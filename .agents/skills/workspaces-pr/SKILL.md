@@ -41,13 +41,20 @@ Add the fork once: `git remote add canvas-3592187 git@git.drupal.org:issue/canva
    issue). PRs are cut in order; if the previous one is open, stop and say so.
 3. Find the GitLab **task** for PR N. Each PR is a child task of the meta
    issue, and its link sits in the PR's own section of the meta issue
-   description, so read the section for the task's number. The API can
-   create and edit a task but cannot make it a child of the meta issue, so
-   if the section has no task yet, stop and ask a human to add one in the
-   GitLab UI (child items of #3592187, titled `Workspaces PR N: <purpose>`),
-   with the section's text as its description. Do not create a stand-alone
-   issue instead.
-4. `git checkout -b <task-nid>-ws-NN-<slug> origin/1.x-workspaces`.
+   description, so read the section for the task's number. If the section
+   has no task yet, create it: `glab api --method POST
+   "projects/project%2Fcanvas/issues" -f "issue_type=task"`, titled
+   `Workspaces PR N: <purpose>`, with the section's text (from the raw
+   description, `glab api "projects/project%2Fcanvas/issues/3592187" | jq -r
+   .description`) as its description, passed with `-F "description=@file"`.
+   The API cannot make it a child of the meta issue, so then ask a human to
+   add it as a child item of #3592187 in the GitLab UI and link it from the
+   PR's section. Carry on with the branch while they do; check it is a child
+   before opening the MR.
+4. `git checkout -b <task-nid>-ws-NN-<slug> origin/1.x-workspaces`, then
+   `git branch --unset-upstream`: the new branch tracks
+   `origin/1.x-workspaces`, so a bare `git push` would push to the feature
+   branch.
 
 ## 2. Read before copying
 
@@ -175,8 +182,16 @@ out. Treat each as a finding, not as something to quietly work around.
 ## 6. Push and watch CI
 
 1. Ask before pushing; never push without a human saying so. Then
-   `git push canvas-3592187 <branch>` and open the MR from the link GitLab
-   prints, as a draft against `1.x-workspaces`.
+   `git push canvas-3592187 <branch>` and open the MR as a draft against
+   `1.x-workspaces`. Every PR uses this one fork; the `#<task-nid>` in the
+   MR title and "Closes <task URL>" in the description link the MR to the
+   task. `glab mr create` refuses because the git remotes use
+   `git.drupal.org` and the API uses `git.drupalcode.org`, so create it
+   through the API: `glab api --method POST
+   "projects/issue%2Fcanvas-3592187/merge_requests" -f "source_branch=<branch>"
+   -f "target_branch=1.x-workspaces" -F "target_project_id=19391" -f
+   "title=Draft: #<task-nid> Workspaces PR N: <purpose>" -F
+   "description=@<file>"`.
 2. Watch the MR pipeline until it finishes:
    `glab ci status -R project/canvas -b <branch>` or
    `glab api "projects/project%2Fcanvas/merge_requests/<iid>"` for
