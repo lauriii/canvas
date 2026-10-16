@@ -39,12 +39,15 @@ Add the fork once: `git remote add canvas-3592187 git@git.drupal.org:issue/canva
 1. `git fetch origin 1.x-workspaces && git fetch canvas-3592187 3592187-optional-wsc`.
 2. Confirm the previous PR has merged into `1.x-workspaces` (the checklist on the
    issue). PRs are cut in order; if the previous one is open, stop and say so.
-3. Find or create the child issue for PR N. If none is linked from the meta
-   issue, create one titled `Workspaces PR N: <purpose from the issue>`, with
-   the PR's section as the body plus "MR targets `1.x-workspaces`", the same
-   labels as the meta issue, linked to #3592187 as "relates to". Ask before
-   creating it; never post without approval.
-4. `git checkout -b <child-nid>-ws-NN-<slug> origin/1.x-workspaces`.
+3. Find the GitLab **task** for PR N. Each PR is a child task of the meta
+   issue, and its link sits in the PR's own section of the meta issue
+   description, so read the section for the task's number. The API can
+   create and edit a task but cannot make it a child of the meta issue, so
+   if the section has no task yet, stop and ask a human to add one in the
+   GitLab UI (child items of #3592187, titled `Workspaces PR N: <purpose>`),
+   with the section's text as its description. Do not create a stand-alone
+   issue instead.
+4. `git checkout -b <task-nid>-ws-NN-<slug> origin/1.x-workspaces`.
 
 ## 2. Read before copying
 
@@ -195,7 +198,8 @@ out. Treat each as a finding, not as something to quietly work around.
   of at most 160 characters, a one-paragraph body, and `Co-authored-by` for
   AI assistance. A PR usually splits as "back end", "tests", "UI", "docs".
 - The MR targets **`1.x-workspaces`** (not `1.x`) and is titled
-  `Draft: #<child-nid> Workspaces PR N: <purpose>` until CI is as expected.
+  `Draft: #<task-nid> Workspaces PR N: <purpose>` until CI is as expected,
+  so GitLab links it to the task.
 - MR description, in this order: what the PR does and why (two or three
   sentences); what it deliberately leaves to later PRs; the reviewer checks
   from the issue as a checklist; the tests run, as a checklist; "known state
@@ -206,7 +210,8 @@ out. Treat each as a finding, not as something to quietly work around.
 
 ## 8. After the merge
 
-- Tick PR N on the meta issue checklist and link the MR.
+- Ask a human to close the task and tick PR N on the meta issue checklist;
+  the API can edit the task, so with approval you may do both.
 - Make sure every finding from "When the plan and the code disagree" that
   touches a later PR has reached the meta issue, so the next PR's section can
   be trusted.
