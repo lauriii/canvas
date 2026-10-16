@@ -1,0 +1,220 @@
+---
+name: workspaces-pr
+description:
+  Use when asked to cut, implement, finish or review one of the Workspaces
+  PRs ("PR 1" to "PR 8", "PR 3b", "PR 7a") from
+  https://git.drupalcode.org/project/canvas/-/work_items/3592187, or any work
+  on the `1.x-workspaces` feature branch that moves code from the Workspaces
+  reference branch into it.
+---
+
+<!-- cspell:disable -->
+
+# Landing a Workspaces PR on `1.x-workspaces`
+
+The Workspaces integration already exists as one finished branch. It lands on
+the `1.x-workspaces` feature branch as a series of small merge requests, one
+concern each, in a fixed order. Your job for "PR N" is to copy that concern
+out of the reference branch, make it a coherent reviewable unit, verify it,
+and open the MR. The plan is the issue; this skill is the mechanics, from the first checkout
+to a green-as-expected MR pipeline.
+
+This skill exists only on `1.x-workspaces`. It is removed when the feature
+branch merges into `1.x`.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| The plan: PR order, per-PR file lists, "partial" files, reviewer checks, open items | https://git.drupalcode.org/project/canvas/-/work_items/3592187 (`glab issue view 3592187 -R project/canvas` prints its Markdown) |
+| Feature branch every MR targets | `origin/1.x-workspaces` on `project/canvas` |
+| Reference branch the files come from | `3592187-optional-wsc` on the issue fork `git@git.drupal.org:issue/canvas-3592187.git`, MR !1845 (never merged) |
+| Design to read before PR 3 onward | `docs/adr/0022-stage-canvas-drafts-in-workspaces-the-workspace-is-the-unit-of-publish.md` and [the Workspaces auto-save diagram](../../../docs/diagrams/workspace-autosave.md) in `docs/diagrams/`, both on the reference branch |
+| Pre-strip reference (Phase 2 `workspace_config` and Phase 3 `canvas_workflows` only) | tag `workspaces-full-reference` on the issue fork. Do not copy from it for PR 1 to PR 8. |
+
+Add the fork once: `git remote add canvas-3592187 git@git.drupal.org:issue/canvas-3592187.git`.
+
+## 1. Set up
+
+1. `git fetch origin 1.x-workspaces && git fetch canvas-3592187 3592187-optional-wsc`.
+2. Confirm the previous PR has merged into `1.x-workspaces` (the checklist on the
+   issue). PRs are cut in order; if the previous one is open, stop and say so.
+3. Find or create the child issue for PR N. If none is linked from the meta
+   issue, create one titled `Workspaces PR N: <purpose from the issue>`, with
+   the PR's section as the body plus "MR targets `1.x-workspaces`", the same
+   labels as the meta issue, linked to #3592187 as "relates to". Ask before
+   creating it; never post without approval.
+4. `git checkout -b <child-nid>-ws-NN-<slug> origin/1.x-workspaces`.
+
+## 2. Read before copying
+
+- The PR N section on the issue: purpose, file list, "partial" notes,
+  reviewer checks, "known state after this PR".
+- "The model each PR builds toward" and "Design points reviewers will ask
+  about" on the issue, so you can tell deliberate complexity from leftovers.
+- The open items on the issue that name PR N.
+- For PR 3 and later, ADR 0022 and the diagram.
+
+## 3. Copy the concern out of the reference branch
+
+```bash
+git ls-tree --name-only -r canvas-3592187/3592187-optional-wsc -- <path>   # exists?
+git checkout canvas-3592187/3592187-optional-wsc -- <paths listed for PR N>
+```
+
+Rules:
+
+- **Whole files** listed without a note: take the reference version as is.
+- **Partial files** (the issue says "partial: … belongs to PR M"): take the
+  reference version, then remove the hunks that belong to a later PR. Keep
+  what earlier PRs already landed. Read the diff against `origin/1.x-workspaces`
+  hunk by hunk; the issue names what to strip.
+- **Verify the list.** The per-PR lists predate the final shape of the
+  reference, so a path may be gone or renamed. Known removals: everything
+  under `modules/canvas_workflows/`, `docs/adr/0023-*`, `openspec/`,
+  `docs/workspace-simplification-*.md`, the `WorkspaceConfigOptionalTestTrait`
+  (now `tests/src/Traits/WorkspacesSchemaTestTrait.php`), the two
+  `AutoSaveConflict*WithoutWorkspaceConfigTest` classes, and the review and
+  schedule parts of the publish UI. If a listed path is missing, look for the
+  renamed file on the reference, and note the difference in the MR description.
+- **Nothing from `workspaces-full-reference`.** `workspace_config` and
+  `canvas_workflows` are later phases with their own issues.
+- **Do not improve along the way.** Anything you find that stands on its own
+  is a finding to report (see "When the plan and the code disagree"), not a
+  change to make in the MR.
+
+## 4. Make it a coherent unit
+
+The feature branch does not have to work as a product at the end of every
+PR, but the PR must compile, carry its own tests and docs, and meet the test
+bar for its position in the order:
+
+- **PR 1 and PR 2: PHPUnit fully green.** PR 2's reviewer check, "every
+  existing test still passes", is a hard gate. If it lands red, every later PR
+  inherits a red suite and reviewers cannot tell new breakage from old.
+- **PR 3 onward: green except the failures the section names** under "known
+  state after this PR" (for example `ApiAutoSaveControllerTest` fails after
+  PR 3 until PR 7a replaces per-item publish). Nothing else may fail.
+- **The final `1.x-workspaces` → `1.x` MR: fully green**, E2E included. Every
+  "fails until PR M" exception must have been closed by then.
+
+- Check every copied file compiles against what is on `1.x-workspaces`, not
+  against the reference: `php -l`, then `composer run lint` and `npm run lint`.
+  A class, service or constant a copied file needs but a later PR introduces
+  means the hunk belongs to that later PR, or the dependency must move
+  forward. The issue's "straddling tests" note says which to prefer.
+- `composer run fix` after PHP edits, `npm run fix` after JS edits.
+- Config, services and OpenAPI: `canvas.services.yml`, `canvas.routing.yml`,
+  `openapi.yml`, `canvas.install` and `canvas.post_update.php` are shared by
+  several PRs. Copy only the entries the section names; strip blank-line churn.
+- Docs: when the section lists `docs/` files, land them with the code; when it
+  says "collapse the amendment history", the ADR describes the end state only.
+
+## 5. Verify
+
+- Run the tests the section names, and every test file the PR copies, one
+  file at a time: `composer run phpunit -- <file>` runs a single file (several
+  paths silently run only the first). On a shared sqlite test database, run one
+  PHPUnit process at a time. Never run a full suite.
+- UI: `npm run --workspace=@drupal-canvas/ui test -- <spec>` for touched unit
+  tests; Cypress and Playwright specs only when the section lists them.
+- A test the section says "fails until PR M" may fail; list it under "known
+  state" in the MR description. Anything else that fails is yours to fix
+  before asking for review (next section).
+
+### Fixing a test that is not expected to fail
+
+1. Diagnose the root cause before touching anything. A failure observed in
+   the UI or in a controller test often has a back end cause; find where the
+   behavior diverges from `1.x-workspaces`, then from the reference branch.
+2. Prefer fixing the copied code over editing the assertion. Usual causes: a
+   hunk that belongs to this PR was left in a partial file or stripped from
+   one; a service, constant or hook the file needs lands in a later PR; a
+   test base on `1.x-workspaces` differs from the reference's.
+3. Change an assertion only when the behavior changed on purpose, and say
+   which ADR 0022 decision or issue section makes it deliberate in the commit
+   body. Never widen an assertion, add a skip, or mark a test incomplete to
+   get green.
+4. Stop and report it (next section) when the fix would need code from a
+   later PR, would change the model the issue describes, or two attempts have
+   not fixed it. Moving a hunk forward from a later PR is a plan change the
+   humans decide.
+
+## When the plan and the code disagree
+
+The issue was written against the reference branch at one point in time, and
+the branch has moved since. Expect to find paths that are gone, hunks the
+section assigns to the wrong PR, a "known state" that no longer matches, or an
+assumption in "The model each PR builds toward" that the code does not bear
+out. Treat each as a finding, not as something to quietly work around.
+
+1. **Tell the human first**, as soon as you are sure of the facts: what the
+   issue says, what the code does, which PRs it affects, and what you propose.
+   Keep a running list; one message per finding is fine while working, a
+   single list is better when asking for review.
+2. **Propose where it should be recorded** and let the human decide:
+   - affects only this PR (a path moved, a hunk stripped or kept, a test
+     adjusted for a deliberate behavior change): the MR description, under
+     "Deviations from the issue";
+   - affects a later PR, the order, or the model (a dependency that must move
+     forward, a "fails until PR M" that is wrong, a design point that does not
+     hold): a comment on the meta issue, so the next PR's section is corrected
+     before it is cut;
+   - a bug or improvement unrelated to Workspaces: a comment on the meta
+     issue naming it as out of scope, or a new issue if the human wants one.
+3. **Post only after approval**, and in the house style for comments: at most
+   180 words, short sentences, facts only, no recommendations, no adjectives.
+   The MR description and the meta issue are read by people who did not watch
+   you work; say what is, not what you did.
+4. **Never change the plan yourself.** Do not reorder PRs, move work between
+   them, or edit the issue; propose the edit and let a human make it.
+
+## 6. Push and watch CI
+
+1. Ask before pushing; never push without a human saying so. Then
+   `git push canvas-3592187 <branch>` and open the MR from the link GitLab
+   prints, as a draft against `1.x-workspaces`.
+2. Watch the MR pipeline until it finishes:
+   `glab ci status -R project/canvas -b <branch>` or
+   `glab api "projects/project%2Fcanvas/merge_requests/<iid>"` for
+   `head_pipeline`, then `glab api "projects/project%2Fcanvas/jobs/<id>/trace"`
+   for a failed job's log.
+3. Compare the failed jobs with two baselines: the latest pipeline on
+   `1.x-workspaces` (already red before this PR) and the latest !1845 pipeline
+   (red in the end state). A failure in neither is new and is yours.
+4. Fix new failures with the loop above, push again after asking, and repeat
+   until the only failures left are the baseline ones and the "fails until
+   PR M" exceptions. Playwright and Cypress shards that hit the job timeout
+   are infrastructure, not branch work; note them, do not chase them.
+5. Then mark the MR ready, name the reviewers, and summarize in the MR
+   description what CI shows and why each remaining failure is expected.
+
+## 7. Commit conventions and the MR text
+
+- Commits follow `AGENTS.md`: one concern per commit, the `🤖 <intent>` line
+  of at most 160 characters, a one-paragraph body, and `Co-authored-by` for
+  AI assistance. A PR usually splits as "back end", "tests", "UI", "docs".
+- The MR targets **`1.x-workspaces`** (not `1.x`) and is titled
+  `Draft: #<child-nid> Workspaces PR N: <purpose>` until CI is as expected.
+- MR description, in this order: what the PR does and why (two or three
+  sentences); what it deliberately leaves to later PRs; the reviewer checks
+  from the issue as a checklist; the tests run, as a checklist; "known state
+  after this PR" and inherited failures with the !1845 pipeline that shows
+  them; deviations from the issue's file list; the AI disclosure per
+  https://www.drupal.org/docs/develop/issues/issue-procedures-and-etiquette/policy-on-the-use-of-ai-when-contributing-to-drupal.
+- Suggest reviewers from the `By:` lines of the touched files' history.
+
+## 8. After the merge
+
+- Tick PR N on the meta issue checklist and link the MR.
+- Make sure every finding from "When the plan and the code disagree" that
+  touches a later PR has reached the meta issue, so the next PR's section can
+  be trusted.
+- Cut the next PR from the new `1.x-workspaces` head, never from your MR branch.
+
+## Reviewing a Workspaces PR
+
+Check the MR against its section: nothing from a later PR, nothing left out
+that the section lists, partial files stripped as described, the reviewer
+checks exercised, inherited failures named. Then review the code on its own
+terms; the "Design points" section explains the complexity that is deliberate.
