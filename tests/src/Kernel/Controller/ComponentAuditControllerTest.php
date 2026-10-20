@@ -274,6 +274,7 @@ final class ComponentAuditControllerTest extends CanvasKernelTestBase {
       'url.query_args:_wrapper_format',
       // @see \Drupal\canvas\Hook\ComponentSourceHooks::pageAttachments()
       'route.name',
+      'workspace',
     ];
     self::assertEqualsCanonicalizing($expected_cache_contexts, $response->getCacheableMetadata()->getCacheContexts());
     self::assertEqualsCanonicalizing([

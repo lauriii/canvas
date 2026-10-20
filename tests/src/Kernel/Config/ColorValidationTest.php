@@ -41,6 +41,7 @@ final class ColorValidationTest extends BetterConfigEntityValidationTestBase {
     'ckeditor5',
     'editor',
     'user',
+    'workspaces',
   ];
 
   /**

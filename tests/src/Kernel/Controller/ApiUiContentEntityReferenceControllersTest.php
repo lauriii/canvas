@@ -311,7 +311,9 @@ class ApiUiContentEntityReferenceControllersTest extends CanvasKernelTestBase {
     self::assertArrayHasKey(Page::ENTITY_TYPE_ID, $data[Page::ENTITY_TYPE_ID]['bundles']);
 
     self::assertInstanceOf(CacheableJsonResponse::class, $response);
-    self::assertSame(['user.permissions'], $response->getCacheableMetadata()->getCacheContexts());
+    // Workspaces' entity access hook adds the 'user' cache context.
+    // @see \Drupal\workspaces\Hook\EntityAccess::entityAccess()
+    self::assertSame(['user.permissions', 'user'], $response->getCacheableMetadata()->getCacheContexts());
   }
 
   public function testContentEntityTypesAccessFiltering(): void {

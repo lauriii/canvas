@@ -150,6 +150,8 @@ class CanvasPageVariantTest extends FunctionalTestBase {
     Role::load('canvaspageadmin')
       ?->grantPermission(Page::EDIT_PERMISSION)
         ->grantPermission(PageVariant::ADMIN_PERMISSION)
+        // Canvas API requests run inside the Canvas workspace.
+        ->grantPermission('view any workspace')
         ->save();
     $this->rebuildContainer();
     $this->generateComponentConfig();
@@ -675,6 +677,12 @@ class CanvasPageVariantTest extends FunctionalTestBase {
       'user.permissions',
       'user.roles:authenticated',
     ], $expected_additional_cache_contexts);
+    // Installing canvas installs workspaces, which adds the 'workspace' cache
+    // context to every render array.
+    // @see \Drupal\workspaces\WorkspacesServiceProvider
+    if ($this->container->get(ModuleHandlerInterface::class)->moduleExists('workspaces')) {
+      $expected_cache_contexts[] = 'workspace';
+    }
     $optimized_cache_contexts = $this->container->get(CacheContextsManager::class)->optimizeTokens($expected_cache_contexts);
     $this->assertCacheContexts($optimized_cache_contexts, include_default_contexts: FALSE);
     $this->assertSession()->responseHeaderEquals('X-Drupal-Cache-Max-Age', '-1 (Permanent)');

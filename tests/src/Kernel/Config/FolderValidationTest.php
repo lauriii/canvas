@@ -40,6 +40,7 @@ class FolderValidationTest extends BetterConfigEntityValidationTestBase {
     'ckeditor5',
     'editor',
     'user',
+    'workspaces',
   ];
 
   protected function setUp(): void {

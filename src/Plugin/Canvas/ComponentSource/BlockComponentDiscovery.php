@@ -49,6 +49,11 @@ final class BlockComponentDiscovery implements ComponentCandidatesDiscoveryInter
     // deprecated: avoid flooding Canvas's tests with this news.
     // @see https://www.drupal.org/node/3519248
     'node_syndicate_block',
+    // Workspaces is auto-save infrastructure here; switching workspaces from
+    // inside a component tree makes no sense.
+
+    // @see \Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace
+    'workspace_switcher',
   ];
 
   public function __construct(

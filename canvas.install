@@ -3,14 +3,46 @@
 declare(strict_types=1);
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\CanvasNotificationHandler;
+use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Health\HealthCheck;
 use Drupal\canvas\Health\HealthRecords;
 use Drupal\Core\Datetime\DateFormatterInterface;
+use Drupal\Core\Entity\ContentEntityTypeInterface;
+use Drupal\Core\Entity\EntityLastInstalledSchemaRepositoryInterface;
+use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Extension\Requirement\RequirementSeverity;
 use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
+use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\StreamWrapper\StreamWrapperManagerInterface;
+
+/**
+ * Implements hook_install().
+ */
+function canvas_install(): void {
+  _canvas_ensure_auto_save_workspace();
+}
+
+/**
+ * Creates the Main (canvas_default) workspace when missing.
+ *
+ * Drafts land there when no workspace is active.
+ *
+ * @see \Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace
+ */
+function _canvas_ensure_auto_save_workspace(): void {
+  $storage = \Drupal::entityTypeManager()->getStorage('workspace');
+  if ($storage->load(AutoSaveWorkspace::ID) !== NULL) {
+    return;
+  }
+  $storage->create([
+    'id' => AutoSaveWorkspace::ID,
+    'label' => AutoSaveWorkspace::LABEL,
+    'uid' => 1,
+  ])->save();
+}
 
 /**
  * Implements hook_module_preinstall().
@@ -158,4 +190,55 @@ function canvas_update_11200(): void {
     // No need to manually flush caches during the update.
     // @see \Drupal\system\Controller\DbUpdateController::triggerBatch()
   }
+}
+
+/**
+ * Workspaces: enables the Workspaces module and creates the Main workspace.
+ */
+function canvas_update_11201(): void {
+  /** @var \Drupal\Core\Extension\ModuleInstallerInterface $installer */
+  $installer = \Drupal::service(ModuleInstallerInterface::class);
+  if (!\Drupal::moduleHandler()->moduleExists('workspaces')) {
+    $installer->install(['workspaces']);
+  }
+  _canvas_ensure_auto_save_workspace();
+}
+
+/**
+ * Makes the canvas_page owner and metatags fields revisionable.
+ *
+ * Pending workspace revisions only carry revisionable fields, so a draft
+ * cannot stage a change to a non-revisionable field.
+ */
+function canvas_update_11202(array &$sandbox): void {
+  $update_manager = \Drupal::entityDefinitionUpdateManager();
+  $entity_type = $update_manager->getEntityType(Page::ENTITY_TYPE_ID);
+  // The entity type is installed with the module, so it is always known here.
+  \assert($entity_type instanceof ContentEntityTypeInterface);
+  /** @var \Drupal\Core\Entity\EntityLastInstalledSchemaRepositoryInterface $repository */
+  $repository = \Drupal::service(EntityLastInstalledSchemaRepositoryInterface::class);
+  $field_storage_definitions = $repository->getLastInstalledFieldStorageDefinitions(Page::ENTITY_TYPE_ID);
+  $changed = FALSE;
+  // The metatags field only exists when the Metatag module is installed.
+  foreach (['owner', 'metatags'] as $field_name) {
+    $definition = $field_storage_definitions[$field_name] ?? NULL;
+    if (!$definition instanceof BaseFieldDefinition || $definition->isRevisionable()) {
+      continue;
+    }
+    // The repository caches these definitions and hands the same objects to
+    // updateFieldableEntityType() as the "original" definitions. Changing a
+    // shared object would make the original table mapping expect the column
+    // in the revision tables while the data copy still reads the old tables,
+    // which do not have it.
+    $definition = clone $definition;
+    $definition->setRevisionable(TRUE);
+    $field_storage_definitions[$field_name] = $definition;
+    $changed = TRUE;
+  }
+  if (!$changed) {
+    return;
+  }
+  $progress = $sandbox;
+  $update_manager->updateFieldableEntityType($entity_type, $field_storage_definitions, $progress);
+  $sandbox = $progress ?? [];
 }

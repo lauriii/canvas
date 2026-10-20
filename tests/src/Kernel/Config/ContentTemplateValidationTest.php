@@ -80,6 +80,7 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
     'ckeditor5',
     'editor',
     'datetime',
+    'workspaces',
   ];
 
   /**

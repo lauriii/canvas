@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel;
 
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\EventSubscriber\LanguageConfigOverrideSchemaChecker;
 use Drupal\config_translation\Form\ConfigTranslationFormBase;
@@ -19,6 +20,8 @@ use Drupal\KernelTests\KernelTestBase;
 use Drupal\language\ConfigurableLanguageManagerInterface;
 use Drupal\Tests\canvas\Traits\AssertSameInputsTrait;
 use Drupal\Tests\canvas\Traits\ConstraintViolationsTestTrait;
+use Drupal\Tests\canvas\Traits\WorkspacesSchemaTestTrait;
+use Drupal\workspaces\Entity\Workspace;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
@@ -48,6 +51,7 @@ abstract class CanvasKernelTestBase extends KernelTestBase {
 
   use AssertSameInputsTrait;
   use ConstraintViolationsTestTrait;
+  use WorkspacesSchemaTestTrait;
 
   /**
    * {@inheritdoc}
@@ -76,6 +80,7 @@ abstract class CanvasKernelTestBase extends KernelTestBase {
     'media_library',
     'options',
     'path',
+    'workspaces',
     // Canvas' indirect dependencies.
     'filter',
     'media',
@@ -100,6 +105,11 @@ abstract class CanvasKernelTestBase extends KernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    // Staging needs the Workspaces schemas and the Main workspace, as on an
+    // installed site.
+    // @see canvas_install()
+    // @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::persistStagedEntity()
+    $this->installWorkspacesSchema();
     $this->container->get(ThemeInstallerInterface::class)->install(['stark']);
     $this->installConfig([
       // Needed for date formats.
@@ -113,6 +123,12 @@ abstract class CanvasKernelTestBase extends KernelTestBase {
       // - …
       'canvas',
     ]);
+    Workspace::create([
+      'id' => AutoSaveWorkspace::ID,
+      'label' => AutoSaveWorkspace::LABEL,
+      'uid' => 1,
+      'provider' => 'default',
+    ])->save();
   }
 
   /**

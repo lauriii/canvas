@@ -23,6 +23,7 @@ class AssetLibraryValidationTest extends BetterConfigEntityValidationTestBase {
   protected static $modules = [
     'canvas',
     'file',
+    'workspaces',
   ];
 
   /**

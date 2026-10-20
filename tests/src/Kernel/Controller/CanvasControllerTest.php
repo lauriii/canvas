@@ -87,6 +87,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
       'languages:language_interface',
       'theme',
       'url.site',
+      'workspace',
     ];
     $actual_contexts = $response->getCacheableMetadata()->getCacheContexts();
     sort($expected_contexts);

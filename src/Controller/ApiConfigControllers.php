@@ -29,6 +29,7 @@ use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\Session\AccountSwitcherInterface;
 use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\Core\Url;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -59,6 +60,13 @@ final class ApiConfigControllers extends ApiControllerBase {
     private readonly AccessManagerInterface $accessManager,
     private readonly AccountProxyInterface $currentUser,
     private readonly ComponentSourceManager $componentSourceManager,
+    // NULL while a 1.x site has not yet run canvas_update_11201(). Read only
+    // once ExecutesOutsideWorkspaceTrait lands.
+    // @todo Workspaces PR 5: remove the two PHPStan ignores once ExecutesOutsideWorkspaceTrait reads $workspaceManager. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+    // @phpstan-ignore property.onlyWritten
+    #[Autowire(service: 'workspaces.manager')]
+    // @phpstan-ignore shipmonk.deadProperty.neverRead
+    private readonly ?WorkspaceManagerInterface $workspaceManager,
   ) {}
 
   /**

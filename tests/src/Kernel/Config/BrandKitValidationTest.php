@@ -25,6 +25,7 @@ final class BrandKitValidationTest extends BetterConfigEntityValidationTestBase 
     'canvas',
     'file',
     'user',
+    'workspaces',
   ];
 
   /**

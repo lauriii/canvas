@@ -50,6 +50,7 @@ final class NodeTemplatesTest extends CanvasKernelTestBase {
     'languages:language_interface',
     'theme',
     'user.permissions',
+    'workspace',
   ];
 
   /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Config;
 
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\Component\Render\FormattableMarkup;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
@@ -11,10 +12,39 @@ use Drupal\Core\Config\Schema\SchemaCheckTrait;
 use Drupal\Core\Config\Schema\SchemaIncompleteException;
 use Drupal\Core\Entity\EntityWithPluginCollectionInterface;
 use Drupal\KernelTests\Core\Config\ConfigEntityValidationTestBase;
+use Drupal\Tests\canvas\Traits\WorkspacesSchemaTestTrait;
+use Drupal\workspaces\Entity\Workspace;
 
 abstract class BetterConfigEntityValidationTestBase extends ConfigEntityValidationTestBase {
 
   use SchemaCheckTrait;
+  use WorkspacesSchemaTestTrait;
+
+  /**
+   * {@inheritdoc}
+   */
+  protected static $modules = [
+    'user',
+    'workspaces',
+  ];
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+    // Every config entity save resolves the active workspace for the
+    // auto-save key prefix, so the Workspaces schemas and Main workspace must
+    // exist.
+    // @see \Drupal\canvas\AutoSave\AutoSaveManager::activeWorkspaceId()
+    $this->installWorkspacesSchema();
+    Workspace::create([
+      'id' => AutoSaveWorkspace::ID,
+      'label' => AutoSaveWorkspace::LABEL,
+      'uid' => 1,
+      'provider' => 'default',
+    ])->save();
+  }
 
   /**
    * Asserts validation errors and zero schema incompleteness errors.

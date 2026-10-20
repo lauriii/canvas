@@ -60,6 +60,8 @@ final class PageHooks {
           ->setLabel(new TranslatableMarkup('Metatags'))
           ->setDescription(new TranslatableMarkup('The meta tags for the entity.'))
           ->setTranslatable(\TRUE)
+          // Drafts are pending revisions, which only carry revisionable fields.
+          ->setRevisionable(\TRUE)
           ->setDisplayOptions('form', [
             'type' => 'metatag_firehose',
             'settings' => ['sidebar' => \TRUE, 'use_details' => \TRUE],

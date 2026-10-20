@@ -42,6 +42,7 @@ services:
       $reasonRepository: '@Drupal\canvas\ComponentIncompatibilityReasonRepository'
       $classResolver: '@Drupal\Core\DependencyInjection\ClassResolverInterface'
       $configInstaller: '@Drupal\Core\Config\ConfigInstallerInterface'
+      $typedConfigManager: '@Drupal\Core\Config\TypedConfigManagerInterface'
       $kernel: '@kernel'
     public: true
   Drupal\canvas\Extension\CanvasExtensionPluginManager:
@@ -244,7 +245,8 @@ services:
   Drupal\canvas\Controller\ApiUiContentTemplateControllers: {}
   Drupal\canvas\Controller\ApiUsageControllers: {}
   Drupal\canvas\Controller\AddPageController: {}
-  Drupal\canvas\Controller\ViewModeDisplayController: {}
+  Drupal\canvas\Controller\ViewModeDisplayController:
+    arguments: ['@controller.entity_form']
   Drupal\canvas\Controller\ApiArtifactController: {}
   Drupal\canvas\Controller\ApiNotificationController: {}
   Drupal\canvas\Controller\ApiPushController: {}

@@ -8,6 +8,17 @@ description:
   reference branch into it.
 ---
 
+<!--
+  HUMANS: before deleting this skill (when `1.x-workspaces` merges into
+  `1.x`), search the whole repository for todos addressed to a Workspaces PR:
+
+      grep -rn "@todo Workspaces PR" --exclude-dir=node_modules --exclude-dir=vendor .
+
+  Every hit is work a PR promised to a later PR (format in "Todos between
+  PRs" below). There must be none left by the time the series is complete:
+  if the search finds any, they still need doing before this file goes.
+-->
+
 <!-- cspell:disable -->
 
 # Landing a Workspaces PR on `1.x-workspaces`
@@ -20,7 +31,8 @@ and open the MR. The plan is the issue; this skill is the mechanics, from the fi
 to a green-as-expected MR pipeline.
 
 This skill exists only on `1.x-workspaces`. It is removed when the feature
-branch merges into `1.x`.
+branch merges into `1.x`, and only once no `@todo Workspaces PR` comment is
+left in the repository (see "Todos between PRs").
 
 ## Where things are
 
@@ -63,6 +75,9 @@ Add the fork once: `git remote add canvas-3592187 git@git.drupal.org:issue/canva
 - "The model each PR builds toward" and "Design points reviewers will ask
   about" on the issue, so you can tell deliberate complexity from leftovers.
 - The open items on the issue that name PR N.
+- The todos earlier PRs left for PR N on `1.x-workspaces`:
+  `grep -rn "@todo Workspaces PR N:" --exclude-dir=node_modules --exclude-dir=vendor .`
+  (see "Todos between PRs"). Each is part of PR N's scope.
 - For PR 3 and later, ADR 0022 and the diagram.
 
 ## 3. Copy the concern out of the reference branch
@@ -106,7 +121,8 @@ bar for its position in the order:
   state after this PR" (for example `ApiAutoSaveControllerTest` fails after
   PR 3 until PR 7a replaces per-item publish). Nothing else may fail.
 - **The final `1.x-workspaces` → `1.x` MR: fully green**, E2E included. Every
-  "fails until PR M" exception must have been closed by then.
+  "fails until PR M" exception must have been closed by then, and
+  `grep -rn "@todo Workspaces PR"` must find nothing.
 
 - Check every copied file compiles against what is on `1.x-workspaces`, not
   against the reference: `php -l`, then `composer run lint` and `npm run lint`.
@@ -119,6 +135,26 @@ bar for its position in the order:
   several PRs. Copy only the entries the section names; strip blank-line churn.
 - Docs: when the section lists `docs/` files, land them with the code; when it
   says "collapse the amendment history", the ADR describes the end state only.
+
+### Todos between PRs
+
+When a PR must leave something only a later PR can fix (a PHPStan ignore for
+a property nothing reads yet, a nullable argument, a stub), mark it in the
+code, on one line, in exactly this form:
+
+```
+@todo Workspaces PR <N>: <what to do>. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+```
+
+- `<N>` is the PR as the issue names it (`5`, `3b`, `7a`), and the one whose
+  section owns the change. No section owns it: that is a finding, not a todo.
+- Never leave a todo for what the current PR can do itself.
+- List every todo the PR adds under "Left for later PRs" in the MR description.
+- Todos addressed to PR N (found in "Read before copying") are PR N's scope:
+  do the work and delete the comment in the same commit. One PR N cannot
+  close is a finding; with approval, re-address it instead of leaving it.
+- Before asking for review, `grep -rn "@todo Workspaces PR N:"` must find
+  nothing for the current PR.
 
 ## 5. Verify
 
@@ -219,7 +255,9 @@ out. Treat each as a finding, not as something to quietly work around.
   sentences); what it deliberately leaves to later PRs; the reviewer checks
   from the issue as a checklist; the tests run, as a checklist; "known state
   after this PR" and inherited failures with the !1845 pipeline that shows
-  them; deviations from the issue's file list; the AI disclosure per
+  them; "Left for later PRs", the `@todo Workspaces PR` comments this PR adds,
+  and the ones addressed to this PR it closes; deviations from the issue's
+  file list; the AI disclosure per
   https://www.drupal.org/docs/develop/issues/issue-procedures-and-etiquette/policy-on-the-use-of-ai-when-contributing-to-drupal.
 - Suggest reviewers from the `By:` lines of the touched files' history.
 
@@ -236,5 +274,7 @@ out. Treat each as a finding, not as something to quietly work around.
 
 Check the MR against its section: nothing from a later PR, nothing left out
 that the section lists, partial files stripped as described, the reviewer
-checks exercised, inherited failures named. Then review the code on its own
+checks exercised, inherited failures named, no `@todo Workspaces PR N:` left
+for this PR, and every todo it adds in the "Todos between PRs" format and
+listed in the description. Then review the code on its own
 terms; the "Design points" section explains the complexity that is deliberate.

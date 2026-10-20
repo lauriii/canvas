@@ -121,6 +121,11 @@ final class Page extends EditorialContentEntityBase implements EntityOwnerInterf
     /** @var \Drupal\Core\Field\BaseFieldDefinition[] $fields */
     $fields = parent::baseFieldDefinitions($entity_type);
     $fields += self::ownerBaseFieldDefinitions($entity_type);
+    // Every stored field is revisionable because Workspaces stores a draft as
+    // a pending revision, and a pending revision only carries revisionable
+    // fields: a change to a non-revisionable field would skip the draft and
+    // land on the live page.
+    $fields['owner']->setRevisionable(TRUE);
     $fields['title'] = BaseFieldDefinition::create('string')
       ->setLabel(t('Title'))
       ->setTranslatable(TRUE)

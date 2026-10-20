@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Plugin\Canvas\ComponentSource;
 
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiAutoSaveController;
 use Drupal\canvas\Entity\Component;
@@ -24,6 +25,7 @@ use Drupal\Tests\canvas\Kernel\ApiLayoutControllerTestBase;
 use Drupal\Tests\canvas\Traits\CanvasFieldTrait;
 use Drupal\Tests\canvas\Traits\ConstraintViolationsTestTrait;
 use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
+use Drupal\workspaces\Entity\Workspace;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -71,6 +73,8 @@ final class FallbackInputTest extends ApiLayoutControllerTestBase {
     'editor',
     // Our module!
     'canvas',
+    // Auto-save stages into a workspace, as config or a fallback row.
+    'workspaces',
     // Test components we can force fallback and recovery on.
     'datetime',
     'canvas_test_sdc',
@@ -81,6 +85,16 @@ final class FallbackInputTest extends ApiLayoutControllerTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    // Staging needs the Workspaces schemas and the Main workspace, as on an
+    // installed site.
+    // @see \Drupal\Tests\canvas\Kernel\CanvasKernelTestBase::setUp()
+    $this->installWorkspacesSchema();
+    Workspace::create([
+      'id' => AutoSaveWorkspace::ID,
+      'label' => AutoSaveWorkspace::LABEL,
+      'uid' => 1,
+      'provider' => 'default',
+    ])->save();
     // Install and configure the default theme.
     $this->container->get(ThemeInstallerInterface::class)->install(['stark']);
     $this->container->get(ConfigFactoryInterface::class)->getEditable('system.theme')->set('default', 'stark')->save();

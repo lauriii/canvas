@@ -1202,16 +1202,20 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
     $moderator_token = $this->createTokenAccount(TRUE, $moderator);
     $this->setCurrentAccount($moderator_token);
     self::assertFalse($moderator_token->hasPermission('use editorial transition publish'));
+    // With Workspaces installed, the "latest version" route resolves to the
+    // canonical revision while no workspace is active: pending revisions are
+    // only visible inside the workspace that tracks them.
+    // @see \Drupal\workspaces\WorkspacesEntityRepository::getActiveMultiple()
     foreach ([
-      '/node/' . $moderated_node->id() . '/latest',
-      '/node/' . $moderated_node->id() . '/revisions/' . $moderated_node->getRevisionId() . '/view',
-    ] as $path) {
+      '/node/' . $moderated_node->id() . '/latest' => 'Published moderated content',
+      '/node/' . $moderated_node->id() . '/revisions/' . $moderated_node->getRevisionId() . '/view' => 'Latest moderated draft',
+    ] as $path => $expected_title) {
       $response = $this->renderContentPath($path);
       $data = self::responseData($response);
       self::assertSame(200, $response->getStatusCode());
       self::assertTrue($data['route']['managedByCanvas']);
-      self::assertSame('Latest moderated draft', $data['head']['title']);
-      self::assertStringContainsString('Latest moderated draft', \json_encode($data['content'], JSON_THROW_ON_ERROR));
+      self::assertSame($expected_title, $data['head']['title']);
+      self::assertStringContainsString($expected_title, \json_encode($data['content'], JSON_THROW_ON_ERROR));
       self::assertSame(0, $response->getCacheableMetadata()->getCacheMaxAge());
     }
     $response = $this->renderContentPath('/node/' . $moderated_node->id(), [CanvasContentApiRequest::EXCLUDE_AUTO_SAVE_QUERY => 'true']);

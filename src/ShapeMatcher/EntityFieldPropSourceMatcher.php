@@ -698,6 +698,14 @@ final class EntityFieldPropSourceMatcher {
     $field_definitions = $this->recurseDataDefinitionInterface($entity_data_definition);
     foreach ($field_definitions as $field_definition) {
       \assert($field_definition instanceof FieldDefinitionInterface);
+      // Explicitly internal fields (e.g. Workspaces' `workspace` revision
+      // metadata) aren't content. Not ::isInternal(): it falls back to
+      // ::isComputed(), which would also drop persisted computed fields like
+      // `path`.
+
+      if (TypedDataHelper::isExplicitlyInternal($field_definition)) {
+        continue;
+      }
       foreach (self::IGNORE_FIELD_TYPES as ['class' => $field_type_class, 'allowed' => $allowed_schemas]) {
         // DO NOT ignore the field type if it's one of a carefully selected set
         // of allowed schemas.

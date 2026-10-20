@@ -1,0 +1,200 @@
+# 22. Stage Canvas drafts in Workspaces: the workspace is the unit of publish
+
+Date: 2026-10-12
+
+Issue: <https://git.drupalcode.org/project/canvas/-/work_items/3592187>
+
+**Also see the [diagram](../diagrams/workspace-autosave.md).**
+
+## Status
+
+Proposed
+
+## Context
+
+Canvas 1.x auto-saves drafts as normalized snapshots in key-value: no
+revisions, invisible to other modules, hash-based conflict detection, and
+publish is per item. Every editor's drafts share one pool, so related edits
+can't be grouped, reviewed, or published atomically alongside non-Canvas
+content.
+
+Core Workspaces already does this for content: pending revisions per
+workspace, isolated preview, one workspace per entity, atomic publish. Core
+has no workspace-aware storage for configuration.
+
+Constraints:
+
+- Workspaces only stages revisionable, publishable content; most Canvas
+  entities are config. A pending revision carries only revisionable fields.
+- Auto-saves may be invalid and must never be refused; publishes must be
+  fully validated.
+- Storage can reject what key-value accepted: an invalid component tree
+  throws in presave.
+- Saving code components, asset libraries, brand kits, staged config updates
+  or staged config translations has side effects a draft must not trigger.
+- Core publishes a workspace whole.
+- API saves skip forms, so nothing stamps revision metadata.
+- Existing key-value drafts must migrate intact.
+
+## Decision
+
+A Canvas staged content write is an entity save inside the active workspace,
+every config draft is a per-workspace fallback row, and the workspace is the
+unit of publish. Workspaces becomes a hard dependency.
+
+1. **Staging follows the active workspace**, falling back to the Main
+   workspace (`canvas_default`): a plain core workspace created at install
+   that can't be deleted. The editor activates Main when negotiation yields
+   nothing; API requests never force a workspace. Auto-save keys are
+   `{workspace}:{type}:{id}[:{langcode}]`, and the key-value collections are
+   per workspace (`canvas.auto_save.{workspace}` for fallback drafts,
+   `canvas.auto_save_meta.{workspace}` for client instance, verbatim draft
+   path and attribution), which caps workspace IDs at 100 characters.
+   - A content draft is the entity's one tracked pending revision; the
+     previous one is deleted. A presave hook after the Workspaces one stamps
+     revision user and time. Every editable field is revisionable.
+   - Every config draft (content template, pattern, page variant, and the
+     side-effect config types above) is a fallback row: config has no
+     workspace-aware storage, and Canvas marks its config entity types
+     workspace-ignored so core allows the Live save at publish.
+   - The fallback store also takes content drafts storage rejected. A
+     fallback row shadows the primary store until the next successful
+     primary persist, so exactly one store holds a target's current draft.
+     A content entity
+     whose first draft was rejected still gets a placeholder pending revision
+     of its unchanged state, so core's lock applies from the first auto-save;
+     the rejection is recorded on the row.
+   - Staging never validates. Client data is converted and validated inside
+     the staging workspace so core's lock passes for an entity drafted there.
+   - Writes are idempotent; reverting to Live values clears staging. Dirty
+     state is computed at read time by hashing staged against Live per
+     translation, with Live loaded outside the workspace. A translation's
+     draft is its own diff against Live, so editing one translation never
+     marks its siblings.
+   - Entities staged implicitly with an item (a page's URL alias) aren't
+     listed separately and follow the host through publish and discard.
+   - Kernel tests provision the same infrastructure as an installed site.
+
+2. **The workspace is the unit of publish.** The publish endpoint takes no
+   item selection; it calls core's workspace publish in one transaction.
+   Core runs the same sequence for every publish (API, Workspaces UI, cron):
+   - A Canvas pre-publish subscriber validates each pending change: entity
+     validation, recorded form violations, update access.
+   - The same subscriber then saves the config fallback drafts to Live,
+     inside the publish transaction. A storage-rejected content draft can't
+     be staged here, since core captured the revision set before the event;
+     it blocks the publish until re-saved or discarded.
+   - Any failure in those two steps throws before the first live write and
+     is reported per item (422). A pre-publish gate that stops the publish
+     is a 409.
+   - Core promotes every tracked revision, translations and path aliases
+     included.
+   - A post-publish subscriber clears Canvas's stores. A named workspace is
+     then deleted and sessions on it fall back to Main. Main persists.
+
+3. **Config drafts are preview-only until publish.** A config auto-save is a
+   fallback row in the workspace's collection: it reads back through the
+   auto-save API and Canvas's own preview overlays, lists as a pending
+   change, and is saved Live by the pre-publish subscriber inside the
+   publish transaction. Outside the Canvas preview, every consumer (view
+   builders, Views, page variant resolution) renders the Live config, inside
+   and outside the workspace. Direct config writes are not staged: Canvas
+   API config create, update and delete requests, component enable and
+   disable, and non-Canvas config edits made while a workspace is active
+   take effect immediately, and the pending list does not show them.
+   Content create and delete, content translation delete and config
+   translation override delete are Live operations too; the controllers
+   step outside the workspace for them, since core has no staged deletion,
+   and content delete access is decided there as well, since core forbids
+   deleting an entity Live has while a workspace is active.
+   Content templates are created enabled. Hashes and dirty state compare
+   against Live.
+
+   Staging config as real workspace-scoped configuration, so that a template
+   edited in a workspace affects pages rendered elsewhere while the workspace
+   is active and direct config writes join the review, is a planned follow-up
+   built on the contrib Workspaces Config module (https://git.drupalcode.org/project/canvas/-/work_items/3592208). That module
+   requires Drupal 11.4, while Canvas keeps supporting 11.3, so it will be an
+   optional dependency.
+
+4. **Extension points for publish gates.** `canvas` exposes an alter on the
+   workspace API representation and a publish-time staging latch so
+   listeners can ignore the pre-publish subscriber's saves. A review
+   workflow and scheduled publishing are a planned follow-up in a separate
+   sub-module (https://git.drupalcode.org/project/canvas/-/work_items/3592209), not in `canvas`.
+
+5. **Cross-workspace locks are surfaced.** Core's one-workspace-per-entity
+   lock applies everywhere, Main included. Staged writes check ownership
+   explicitly (programmatic saves skip validation) and reject foreign-owned
+   entities with a 409 naming the owner. The editor gets lock and
+   active-workspace context at boot.
+
+   The lock does not cover a Live save from outside any workspace that skips
+   validation (Canvas CLI, Drush, config sync), so the 1.x hash-based
+   external-edit conflict detection stays, behind `canvas_dev_cd`
+   (https://git.drupalcode.org/project/canvas/-/work_items/3591732). The hash
+   of the Live copy a content draft started from is recorded in the
+   per-workspace metadata store; fallback rows carry it as on 1.x. The
+   pending list compares it to the current Live copy, loaded outside the
+   workspace. Resolving by keeping the draft advances the recorded hash;
+   keeping Live is the workspace discard. As on 1.x, an unresolved conflict
+   refuses the publish: the pre-publish subscriber adds the conflict
+   violation, and because core dispatches that event for every publish
+   surface, the Workspaces UI and Drush are gated too. One conflicted Page
+   blocks the whole workspace until a version is picked. Detection is
+   `canvas_page` only (https://drupal.org/i/3591544).
+
+6. **Management API**: thin wrappers over core to list viewable workspaces
+   (label, pending count, access flags), create, delete, and activate
+   (persisting through core negotiation).
+
+7. **Update path**, one straight line from 1.x: enable Workspaces, create
+   Main, re-key the form violation stores under the Main prefix; make the
+   page owner field revisionable; move every key-value draft into Main through the staged
+   write path (content → pending revision, config → fallback collection),
+   keeping payload, editor and time,
+   dropping rows whose target is gone, then empty the store; map Canvas
+   permissions to core's ("view any workspace" for editor roles, "edit any
+   workspace" and "create workspace" for publisher roles). The migration
+   uses the unchecked workspace switch, so update.php needs no workspace
+   permissions.
+
+## Consequences
+
+1. **BREAKING: no per-item publish.** You publish the whole workspace. One
+   invalid item blocks it with grouped per-item violations.
+2. Drafts are real entities: standard storage, revisions, cache tags,
+   authorship, and visibility to other modules, read through core
+   negotiation.
+3. Non-Canvas changes made in a workspace publish with it, and the review
+   manifest lists them.
+4. Inside a workspace, every workspace-aware read (views blocks, references,
+   menus) sees staged, possibly invalid data. Renderers must tolerate invalid
+   field values. Live never activates a workspace.
+5. An entity with a Canvas draft can't be edited outside its workspace until
+   published or discarded. The 1.x hash-based conflict detection stays for
+   the Live saves that lock does not cover (decision 5).
+6. Publish access is core's, where publish maps to the `edit` permissions.
+   Coarser than 1.x's publish permission; sites should review grants.
+7. A pattern, folder or component created through the Canvas config API
+   still goes Live on creation; only Canvas editor drafts stage.
+8. One transaction wraps the whole publish on every path, so any failure
+   rolls back content and the fallback config saves together. Neither path
+   restores the caches invalidated along the way.
+9. Core promotes revisions verbatim: unpublished drafts don't auto-publish
+   (the editor stages the status instead), and authorship stays the
+   stager's. Update-access failures are 422 violations, not 403.
+10. Staged state lives in several stores (pending revisions, fallback and
+    metadata collections, form violation stores), kept consistent by the
+    one-store-per-target invariant. No draft history; retention is
+    latest-only.
+11. Workspace switches happen often. A switch can make Layout Builder
+    clear block definitions, which triggers component generation, which
+    saves config and starts the cycle again. To prevent the recursion,
+    generation blocks re-entry and runs outside any workspace, since
+    generated components mirror code, not editorial intent. The block
+    manager decorator regenerates only when the request changed the set
+    of plugin IDs. Changes that touch only definitions wait for the next
+    request.
+12. The upgrade is heavy: a module install, a workspace, a schema change on
+    pages, and a key-value migration before editors can work.

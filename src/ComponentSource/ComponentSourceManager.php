@@ -17,6 +17,7 @@ use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\Component\Assertion\Inspector;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Config\ConfigInstallerInterface;
+use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\DependencyInjection\ClassResolverInterface;
 use Drupal\Core\DrupalKernel;
 use Drupal\Core\Entity\ContentEntityInterface;
@@ -55,6 +56,7 @@ final class ComponentSourceManager extends DefaultPluginManager {
     private readonly ComponentIncompatibilityReasonRepository $reasonRepository,
     private readonly ClassResolverInterface $classResolver,
     private readonly ConfigInstallerInterface $configInstaller,
+    private readonly TypedConfigManagerInterface $typedConfigManager,
     DrupalKernel $kernel,
   ) {
     parent::__construct(
@@ -102,6 +104,24 @@ final class ComponentSourceManager extends DefaultPluginManager {
       // upstream bug is fixed.
       // @phpstan-ignore-next-line function.alreadyNarrowedType
       \assert(!$this->configInstaller->isSyncing());
+      return $this;
+    }
+
+    // TRICKY: Canvas depends on Workspaces, so both install in one batch. Since
+    // Drupal 11.4 a batch shares one container rebuild, so this service exists
+    // while hook_module_preinstall() still runs for other modules in the batch,
+    // but the typed config cache does not yet include Canvas's schema.
+    // Workspaces' preinstall hook updates entity definitions, which invalidates
+    // `entity_field_info`; any cache tag invalidator that reacts by clearing
+    // the block manager (today: Layout Builder's) then reaches here through
+    // BlockManagerDecorator. Version hashes need the schema, so skip;
+    // hook_modules_installed() generates once every install is done.
+    // @see \Drupal\canvas\Block\BlockManagerDecorator::clearCachedDefinitions()
+    // @see \Drupal\canvas\ComponentSource\ComponentSourceBase::generateVersionHash()
+    // @see \Drupal\canvas\Hook\ComponentSourceHooks::modulesInstalled()
+    // @see \Drupal\workspaces\Hook\WorkspacesHooks::modulePreinstall()
+    // @see \Drupal\layout_builder\Cache\ExtraFieldBlockCacheTagInvalidator
+    if (!$this->typedConfigManager->hasConfigSchema('canvas.component_source_settings.*')) {
       return $this;
     }
 

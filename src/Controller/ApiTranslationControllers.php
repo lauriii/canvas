@@ -8,6 +8,8 @@ use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\language\ConfigurableLanguageManagerInterface;
+use Drupal\workspaces\WorkspaceManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -21,6 +23,13 @@ final class ApiTranslationControllers extends ApiControllerBase {
 
   public function __construct(
     private readonly LanguageManagerInterface $languageManager,
+    // NULL while a 1.x site has not yet run canvas_update_11201(). Read only
+    // once ExecutesOutsideWorkspaceTrait lands.
+    // @todo Workspaces PR 5: remove the two PHPStan ignores once ExecutesOutsideWorkspaceTrait reads $workspaceManager. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+    // @phpstan-ignore property.onlyWritten
+    #[Autowire(service: 'workspaces.manager')]
+    // @phpstan-ignore shipmonk.deadProperty.neverRead
+    private readonly ?WorkspaceManagerInterface $workspaceManager,
   ) {}
 
   /**

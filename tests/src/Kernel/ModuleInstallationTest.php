@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\Core\Entity\EntityStorageException;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\entity_test\Entity\EntityTest;
 use Drupal\KernelTests\KernelTestBase;
+use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\user\Entity\User;
+use Drupal\workspaces\Entity\Workspace;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -24,6 +30,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[Group('canvas')]
 final class ModuleInstallationTest extends KernelTestBase {
 
+  use UserCreationTrait;
+
   protected static $modules = ['system', 'user', 'entity_test'];
 
   /**
@@ -32,16 +40,19 @@ final class ModuleInstallationTest extends KernelTestBase {
   protected function setUp(): void {
     parent::setUp();
     $this->installSchema('user', ['users_data']);
+    $this->installEntitySchema('user');
     $this->installEntitySchema('entity_test');
   }
 
   public function testModuleInstallation(): void {
     self::assertFalse($this->container->get(ModuleHandlerInterface::class)->moduleExists('canvas'));
+    self::assertFalse($this->container->get(ModuleHandlerInterface::class)->moduleExists('workspaces'));
     self::assertFalse($this->container->get(ThemeHandlerInterface::class)->themeExists('canvas_stark'));
 
     $this->container->get(ModuleInstallerInterface::class)->install(['canvas']);
     self::assertTrue($this->container->get(ModuleHandlerInterface::class)->moduleExists('canvas'));
     $this->assertTCanvasStarkThemeExists();
+    $this->assertMainWorkspaceExists();
 
     $test_entity = EntityTest::create([
       'name' => 'Test entity',
@@ -59,16 +70,59 @@ final class ModuleInstallationTest extends KernelTestBase {
     self::assertFalse($this->container->get(ModuleHandlerInterface::class)->moduleExists('canvas'));
     $this->assertTCanvasStarkThemeExists();
     self::assertCount(0, $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE), 'Auto-save items are removed after uninstallation.');
+    // Workspaces stays installed and keeps the Main workspace.
+    $this->assertMainWorkspaceExists();
 
-    // Installing the module after uninstallation does not lead to errors.
+    // Installing the module after uninstallation does not lead to errors, and
+    // reuses the existing Main workspace.
     $this->container->get(ModuleInstallerInterface::class)->install(['canvas']);
     self::assertTrue($this->container->get(ModuleHandlerInterface::class)->moduleExists('canvas'));
     $this->assertTCanvasStarkThemeExists();
+    $this->assertMainWorkspaceExists();
+  }
+
+  /**
+   * The Main workspace cannot be deleted; other workspaces can.
+   *
+   * @see \Drupal\canvas\Hook\WorkspaceAutoSaveRevisionHooks
+   */
+  public function testMainWorkspaceCannotBeDeleted(): void {
+    $this->container->get(ModuleInstallerInterface::class)->install(['canvas']);
+    $main = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($main);
+    $other = Workspace::create(['id' => 'stage', 'label' => 'Stage', 'uid' => 1]);
+    $other->save();
+
+    $admin = $this->createUser(['administer workspaces']);
+    self::assertInstanceOf(User::class, $admin);
+    self::assertTrue($main->access('view', $admin));
+    self::assertFalse($main->access('delete', $admin), 'The Main workspace cannot be deleted, even by administrators.');
+    self::assertTrue($other->access('delete', $admin), 'The delete guard only covers the Main workspace.');
+
+    $other->delete();
+    self::assertNull(Workspace::load('stage'));
+
+    $this->expectException(EntityStorageException::class);
+    $this->expectExceptionMessage('The "canvas_default" workspace is the Main Canvas workspace and cannot be deleted until the Canvas module is uninstalled.');
+    $main->delete();
   }
 
   private function assertTCanvasStarkThemeExists(): void {
     $this->container->get(ThemeHandlerInterface::class)->reset();
     self::assertTrue($this->container->get(ThemeHandlerInterface::class)->themeExists('canvas_stark'));
+  }
+
+  /**
+   * Asserts Workspaces is installed and the Main workspace exists.
+   *
+   * @see canvas_install()
+   */
+  private function assertMainWorkspaceExists(): void {
+    self::assertTrue($this->container->get(ModuleHandlerInterface::class)->moduleExists('workspaces'));
+    $workspace = $this->container->get(EntityTypeManagerInterface::class)->getStorage('workspace')->load(AutoSaveWorkspace::ID);
+    self::assertInstanceOf(Workspace::class, $workspace);
+    self::assertSame(AutoSaveWorkspace::LABEL, $workspace->label());
+    self::assertSame('default', $workspace->get('provider')->value);
   }
 
 }

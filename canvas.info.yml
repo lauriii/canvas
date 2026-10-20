@@ -47,6 +47,11 @@ dependencies:
   # @see \Drupal\path\Plugin\Field\FieldType\PathItem
   # @see \Drupal\canvas\JsonSchemaInterpreter\JsonSchemaStringFormat::computeStorablePropShape()
   - drupal:path
+  # Workspace revisions and associations back Canvas auto-save staging of
+  # content, and workspaces are the unit of publish. Config drafts stay in
+  # Canvas' per-workspace fallback store until publish.
+  # @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave
+  - drupal:workspaces
 test_dependencies:
   # For the 5 other components we're using in tests.
   - drupal:sdc_test

@@ -71,6 +71,7 @@ class ComponentValidationTest extends BetterConfigEntityValidationTestBase {
     'ckeditor5',
     'editor',
     'user',
+    'workspaces',
   ];
 
   /**

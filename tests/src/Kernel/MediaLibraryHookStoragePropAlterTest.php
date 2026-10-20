@@ -9,6 +9,7 @@ use Drupal\canvas\PropExpressions\StructuredData\StructuredDataPropExpression;
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\canvas\PropShape\StorablePropShape;
 use Drupal\field\Entity\FieldConfig;
+use Drupal\workspaces\Entity\Workspace;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -87,6 +88,13 @@ class MediaLibraryHookStoragePropAlterTest extends PropShapeRepositoryTest {
 
     // A sample value is generated during the test, which needs this table.
     $this->installSchema('file', ['file_usage']);
+
+    // Workspaces adds a 'workspace' revision metadata field to media. Sample
+    // value generation needs an existing workspace to reference, or it
+    // autocreates a stub that cannot be saved.
+    // @see \Drupal\workspaces\Hook\EntityTypeInfo::entityBaseFieldInfo()
+    // @see \Drupal\Core\Field\Plugin\Field\FieldType\EntityReferenceItem::generateSampleValue()
+    Workspace::create(['id' => 'stage', 'label' => 'Stage'])->save();
 
     // @see \Drupal\media_library\MediaLibraryEditorOpener::__construct()
     $this->installEntitySchema('filter_format');
@@ -225,7 +233,10 @@ class MediaLibraryHookStoragePropAlterTest extends PropShapeRepositoryTest {
    */
   #[Depends('testStorablePropShapes')]
   public function testPropShapesYieldWorkingStaticPropSources(array $storable_prop_shapes): void {
-    $this->setUpCurrentUser(permissions: ['access content', 'administer media']);
+    // Sample value generation for the 'workspace' field must be able to
+    // reference the workspace from ::setUp().
+    // @see \Drupal\workspaces\Plugin\EntityReferenceSelection\WorkspaceSelection::getReferenceableEntities()
+    $this->setUpCurrentUser(permissions: ['access content', 'administer media', 'view any workspace']);
     parent::testPropShapesYieldWorkingStaticPropSources($storable_prop_shapes);
   }
 
