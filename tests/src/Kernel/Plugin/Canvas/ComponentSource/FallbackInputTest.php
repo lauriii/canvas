@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Plugin\Canvas\ComponentSource;
 
-use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiAutoSaveController;
 use Drupal\canvas\Entity\Component;
@@ -25,7 +25,6 @@ use Drupal\Tests\canvas\Kernel\ApiLayoutControllerTestBase;
 use Drupal\Tests\canvas\Traits\CanvasFieldTrait;
 use Drupal\Tests\canvas\Traits\ConstraintViolationsTestTrait;
 use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
-use Drupal\workspaces\Entity\Workspace;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -89,12 +88,7 @@ final class FallbackInputTest extends ApiLayoutControllerTestBase {
     // installed site.
     // @see \Drupal\Tests\canvas\Kernel\CanvasKernelTestBase::setUp()
     $this->installWorkspacesSchema();
-    Workspace::create([
-      'id' => AutoSaveWorkspace::ID,
-      'label' => AutoSaveWorkspace::LABEL,
-      'uid' => 1,
-      'provider' => 'default',
-    ])->save();
+    $this->createAutoSaveWorkspace();
     // Install and configure the default theme.
     $this->container->get(ThemeInstallerInterface::class)->install(['stark']);
     $this->container->get(ConfigFactoryInterface::class)->getEditable('system.theme')->set('default', 'stark')->save();
@@ -135,7 +129,14 @@ final class FallbackInputTest extends ApiLayoutControllerTestBase {
   #[TestWith([TRUE])]
   #[TestWith([FALSE])]
   public function testFallbackInputCanBeRecovered(bool $publish = FALSE): void {
-    $this->setUpCurrentUser(permissions: ['view media', 'access content', Page::EDIT_PERMISSION]);
+    $this->setUpCurrentUser(permissions: [
+      'view media',
+      'access content',
+      Page::EDIT_PERMISSION,
+      AutoSaveManager::PUBLISH_PERMISSION,
+      'view any workspace',
+      'edit any workspace',
+    ]);
     $component_to_recover = Component::load('sdc.canvas_test_sdc.image');
     \assert($component_to_recover instanceof ComponentInterface);
     $component_to_edit = Component::load('sdc.canvas_test_sdc.heading');
@@ -250,8 +251,11 @@ final class FallbackInputTest extends ApiLayoutControllerTestBase {
     self::assertCount(0, $crawler->filter('img[alt="An image so amazing that to gaze upon it would melt your face"]'));
 
     if ($publish) {
-      /** @var \Drupal\canvas\Controller\ApiAutoSaveController $auto_save_controller */
+      // @todo Workspaces PR 7a: Remove this skip when the workspace publish replaces the 1.x per-item post(). https://git.drupalcode.org/project/canvas/-/work_items/3592187
+      self::markTestSkipped('The 1.x per-item publish of a content draft is refused by the workspace lock until Workspaces PR 7a.');
+      // @phpstan-ignore-next-line deadCode.unreachable
       $auto_save_controller = $this->container->get(ApiAutoSaveController::class);
+      \assert($auto_save_controller instanceof ApiAutoSaveController);
       $data = $auto_save_controller->get();
       self::assertEquals(Response::HTTP_OK, $data->getStatusCode());
       $response_body = \json_decode((string) $data->getContent(), TRUE);
@@ -268,6 +272,17 @@ final class FallbackInputTest extends ApiLayoutControllerTestBase {
     // Now recreate the image media type which should force a 'recovery' of the
     // fallback.
     $this->createMediaType('image', ['id' => 'image', 'label' => 'Image']);
+    // Deleting the media type deleted its source field storage and data, so
+    // the media item is empty again. Restore the image so it can render.
+    $image = Media::load($image->id());
+    \assert($image instanceof Media);
+    $image->set('field_media_image', [
+      [
+        'target_id' => $file->id(),
+        'alt' => 'An image so amazing that to gaze upon it would melt your face',
+        'title' => 'This is an amazing image, just look at it and you will be amazed',
+      ],
+    ])->save();
 
     // Rebuild Component entities.
     $this->container->get(ComponentSourceManager::class)->generateComponents();

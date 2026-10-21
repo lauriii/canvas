@@ -99,8 +99,7 @@ final class ContentTemplateAwareViewBuilder extends EntityViewBuilder {
         $autoSaveData->entity->setStatus(TRUE);
         return $autoSaveData->entity;
       }
-      // A newly created template is stored disabled before it has its first
-      // auto-save, but it still needs to render while it is being edited.
+      // Disabled templates still render in the editor preview.
       if (!$template->status()) {
         $template = clone $template;
         $template->setStatus(TRUE);

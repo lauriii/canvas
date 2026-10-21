@@ -403,7 +403,9 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
     \assert($contentTemplate instanceof ContentTemplate);
     self::assertFalse($contentTemplate->status());
     $this->setUpCurrentUser([], [self::getAdminPermission($contentTemplate)]);
-    $this->assertStatusFlags($contentTemplate, TRUE, NULL, NULL);
+    // A template is new until first published; this one exists in Live, so
+    // disabled or not, it isn't new.
+    $this->assertStatusFlags($contentTemplate, FALSE, NULL, NULL);
 
     $contentTemplate->setStatus(TRUE)->save();
     $this->assertStatusFlags($contentTemplate, FALSE, NULL, NULL);

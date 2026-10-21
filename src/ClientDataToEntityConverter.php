@@ -13,13 +13,16 @@ use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\Form\ClientFormSubmissionHelper;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Storage\ComponentTreeLoader;
+use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Component\Render\PlainTextOutput;
 use Drupal\Component\Utility\Crypt;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\content_translation\FieldTranslationSynchronizerInterface;
 use Drupal\Core\Access\AccessException;
 use Drupal\Core\Access\CsrfTokenGenerator;
+use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityChangedInterface;
+use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Field\FieldItemListInterface;
@@ -45,6 +48,7 @@ class ClientDataToEntityConverter {
     private readonly CsrfTokenGenerator $csrfTokenGenerator,
     private readonly ComponentTreeLoader $componentTreeLoader,
     private readonly AutoSaveManager $autoSaveManager,
+    private readonly TimeInterface $time,
     // The synchronizer belongs to content_translation, an optional dependency,
     // so it is NULL when that module is not installed.
     // @see \Drupal\canvas\CanvasServiceProvider
@@ -81,7 +85,12 @@ class ClientDataToEntityConverter {
       \assert($layout['nodeType'] === 'region');
       \assert($layout['id'] === 'content');
       \assert(\is_array($layout['components']));
-      $item_list->setValue(self::convertClientToServer($layout['components'], $model, $entity, $validate));
+      // Storage loads every column, so core's synchronized-fields validator
+      // reads `parent_uuid` and `slot` from each item of the stored revision;
+      // the client omits them for root items.
+      // @see \Drupal\content_translation\Plugin\Validation\Constraint\ContentTranslationSynchronizedFieldsConstraintValidator::hasSynchronizedPropertyChanges()
+      $items = self::convertClientToServer($layout['components'], $model, $entity, $validate);
+      $item_list->setValue(\array_map(static fn (array $item): array => $item + ['parent_uuid' => NULL, 'slot' => NULL], $items));
     }
     catch (ConstraintViolationException $e) {
       // @todo Remove iterator_to_array() after https://www.drupal.org/project/drupal/issues/3497677
@@ -98,6 +107,20 @@ class ClientDataToEntityConverter {
     // @see \Drupal\canvas\ContentTranslation\SymmetricalTranslationSynchronizationTrait
     self::synchronizeTranslations($this->translationSynchronizer, $entity);
 
+    // Validate inside the staging workspace, where core's
+    // EntityWorkspaceConflict lock on the draft passes.
+    $this->autoSaveManager->executeInStagingWorkspace(function () use ($entity, $entity_form_fields, $validate, $item_list): void {
+      $this->validateConverted($entity, $entity_form_fields, $validate, $item_list);
+    });
+  }
+
+  /**
+   * Applies the entity form fields and validates the converted entity.
+   *
+   * @param array<string, mixed> $entity_form_fields
+   *   The entity form fields from the client.
+   */
+  private function validateConverted(FieldableEntityInterface $entity, array $entity_form_fields, bool $validate, FieldItemListInterface $item_list): void {
     // The current user may not have access any other fields on the entity or
     // this function may have been called to only update the layout.
     $form_validation = new EntityConstraintViolationList($entity);
@@ -180,8 +203,26 @@ class ClientDataToEntityConverter {
     throw new AccessException("The current user is not allowed to update the field '$field_name'.");
   }
 
+  /**
+   * Sets the value of a form's `changed` element, wherever it is nested.
+   *
+   * @param array<int|string, mixed> $form
+   *   A processed form, or a render array nested in it.
+   */
+  private static function setChangedElementValue(array &$form, string $value): void {
+    if (($form['#parents'] ?? NULL) === ['changed'] && !empty($form['#input'])) {
+      $form['#value'] = $value;
+      return;
+    }
+    foreach (Element::children($form) as $key) {
+      \assert(\is_array($form[$key]));
+      self::setChangedElementValue($form[$key], $value);
+    }
+  }
+
   private function setEntityFields(FieldableEntityInterface $entity, array $entity_form_fields): array {
     $expect_form_to_update_changed = FALSE;
+    $request_time = $this->time->getRequestTime();
     if ($entity instanceof EntityChangedInterface && $entity->hasField('changed')) {
       // TRICKY: We call `$form_object->submitForm($form, $form_state);` which
       // unless overridden by the form class will call
@@ -195,7 +236,24 @@ class ClientDataToEntityConverter {
       // Drupal Canvas which would use timestamps provided by the server.
       // \Drupal\Core\Entity\EntityChangedInterface::setChangedTime().
       // @see \Drupal\Core\Entity\ContentEntityForm::updateChangedTime()
-      unset($entity_form_fields['changed']);
+      // Submit the request time and raise the entity's own timestamp to it.
+      // EntityChangedConstraint compares 'changed' against loadUnchanged(),
+      // which here is the staged draft that another preview's deferred flush
+      // can advance at any moment, so a build-time timestamp records a false
+      // conflict. The request time is never behind a flush and is what
+      // ::updateChangedTime() persists anyway. Real client staleness is
+      // caught by the autoSaves hashes.
+
+      // @see \Drupal\Core\Entity\Plugin\Validation\Constraint\EntityChangedConstraintValidator
+      // @see \Drupal\canvas\Controller\ApiLayoutController::validateAutoSaves()
+      $entity_form_fields['changed'] = (string) $request_time;
+      if ($entity instanceof ContentEntityInterface && !$entity->isNew()) {
+        foreach (\array_keys($entity->getTranslationLanguages()) as $langcode) {
+          $translation = $entity->getTranslation($langcode);
+          \assert($translation instanceof EntityChangedInterface);
+          $translation->setChangedTime(\max($translation->getChangedTime() ?? 0, $request_time));
+        }
+      }
       $expect_form_to_update_changed = TRUE;
     }
     // Create a form state from the received entity fields.
@@ -287,6 +345,28 @@ class ClientDataToEntityConverter {
       // items in form state so we need to make sure we're using the updated
       // form state.
       $ajax_submitted_form = $this->formBuilder->getCache($entity_form_fields['form_build_id'], $form_state);
+      // The form builder validates through the cached form object, whose
+      // entity the AJAX rebuild built from Live. Raise its `changed` the same
+      // way, or EntityChangedConstraint reads Live as older than the staged
+      // revision and records a false conflict.
+      // @see \Drupal\canvas\Controller\EntityFormController::form()
+      $cached_form_object = $form_state->getFormObject();
+      if ($ajax_submitted_form !== NULL && $expect_form_to_update_changed && $cached_form_object instanceof EntityFormInterface) {
+        $cached_entity = $cached_form_object->getEntity();
+        if ($cached_entity instanceof ContentEntityInterface && $cached_entity instanceof EntityChangedInterface && !$cached_entity->isNew()) {
+          foreach (\array_keys($cached_entity->getTranslationLanguages()) as $langcode) {
+            $translation = $cached_entity->getTranslation($langcode);
+            \assert($translation instanceof EntityChangedInterface);
+            $translation->setChangedTime(\max($translation->getChangedTime() ?? 0, $request_time));
+          }
+        }
+        // A processed form keeps each element's `#value`, which wins over the
+        // input injected above; a hidden `changed` element still holds the
+        // timestamp of the entity the rebuild was built from.
+        // @see \Drupal\node\NodeForm::form()
+        // @see \Drupal\Core\Entity\ContentEntityForm::copyFormValuesToEntity()
+        self::setChangedElementValue($ajax_submitted_form, (string) $request_time);
+      }
       // We've retrieved a form state from the cache, but it might now no longer
       // be programmed - despite us flagging it as so above. When we call
       // ::buildForm below, it will attempt to load the form state from the
@@ -319,8 +399,10 @@ class ClientDataToEntityConverter {
         $form_state->setProcessInput()
           ->setProgrammed()
           ->setProgrammedBypassAccessCheck(FALSE);
+      }
+      if ($ajax_submitted_form !== NULL) {
         // Update the form state cache so that the Form Builder picks up the
-        // programmed version during ::buildForm.
+        // programmed version, and the raised `changed`, during ::buildForm.
         $this->formBuilder->setCache($ajax_form_build_id, $ajax_submitted_form, $form_state);
       }
     }
@@ -349,6 +431,11 @@ class ClientDataToEntityConverter {
     $form_state->setUserInput($entity_form_fields);
 
     $form = $this->formBuilder->buildForm($form_object, $form_state);
+    // 'changed' was injected above, not sent by the client, so skip its field
+    // access check.
+    if ($expect_form_to_update_changed) {
+      unset($entity_form_fields['changed']);
+    }
     $violations_list = new EntityConstraintViolationList($entity);
     $errors = $form_state->getErrors();
     $invalid_fields = [];

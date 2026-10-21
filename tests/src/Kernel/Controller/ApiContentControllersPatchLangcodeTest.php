@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\ClientDataToEntityConverter;
 use Drupal\canvas\Controller\ApiContentControllers;
 use Drupal\canvas\Controller\ApiLayoutController;
@@ -17,6 +18,7 @@ use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\canvas\Traits\OpenApiSpecTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use League\OpenAPIValidation\PSR7\Exception\Validation\InvalidBody;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversMethod;
@@ -213,6 +215,44 @@ class ApiContentControllersPatchLangcodeTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Tests the switch from inside the workspace, with a staged title.
+   *
+   * The editor's requests run in the staging workspace, where the route
+   * upcasts the staged revision, carrying the title the editor typed. That
+   * title must not make the draft look published.
+   */
+  public function testPatchLangcodeInsideWorkspaceWithStagedTitle(): void {
+    $autoSave = $this->container->get(AutoSaveManager::class);
+    self::assertInstanceOf(AutoSaveManager::class, $autoSave);
+    $this->page->set('title', 'Staged title');
+    $autoSave->saveEntity($this->page);
+
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    self::assertInstanceOf(WorkspaceManagerInterface::class, $workspace_manager);
+    $workspace_manager->executeInWorkspace(AutoSaveWorkspace::ID, function (): void {
+      $draft = Page::load($this->page->id());
+      self::assertInstanceOf(Page::class, $draft);
+      self::assertSame('Staged title', $draft->label());
+      self::assertTrue(AutoSaveManager::entityIsConsideredNew($draft));
+      $this->patchLangcode(['langcode' => 'fr'], Response::HTTP_OK);
+    });
+
+    // Live keeps its language until publish; the draft follows the new one,
+    // with its content, and is still a never-published draft.
+    $this->assertLangcodeUnchanged();
+    // The request handling switched back to Live, so re-enter the workspace.
+    $workspace_manager->executeInWorkspace(AutoSaveWorkspace::ID, function () use ($autoSave): void {
+      $draft = Page::load($this->page->id());
+      self::assertInstanceOf(Page::class, $draft);
+      self::assertSame('fr', $draft->language()->getId());
+      self::assertSame('Staged title', $draft->label());
+      self::assertFalse($autoSave->getAutoSaveEntity($draft)->isEmpty());
+      self::assertStringEndsWith(':fr', AutoSaveManager::getAutoSaveKey($draft));
+      self::assertTrue(AutoSaveManager::entityIsConsideredNew($draft));
+    });
+  }
+
+  /**
    * Tests that an auto-save item is migrated when the langcode changes.
    */
   public function testPatchLangcodeMigratesAutoSave(): void {
@@ -230,8 +270,7 @@ class ApiContentControllersPatchLangcodeTest extends CanvasKernelTestBase {
     $this->patchLangcode(['langcode' => 'de'], Response::HTTP_OK);
 
     // Old key must be gone.
-    $store = $this->container->get('keyvalue')->get(AutoSaveManager::AUTO_SAVE_STORE);
-    self::assertNull($store->get($old_auto_save_key), 'Old auto-save key deleted.');
+    self::assertArrayNotHasKey($old_auto_save_key, $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE), 'Old auto-save key deleted.');
 
     // New key must exist.
     $reloaded = Page::load($this->page->id());
@@ -242,7 +281,7 @@ class ApiContentControllersPatchLangcodeTest extends CanvasKernelTestBase {
     self::assertStringEndsWith(':de', $new_auto_save_key, 'Auto-save key using de language id.');
 
     // Serialized langcode field inside the item must reflect the new language.
-    $migrated = $store->get($new_auto_save_key);
+    $migrated = $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE)[$new_auto_save_key] ?? NULL;
     self::assertSame('de', $migrated['langcode'] ?? NULL);
     self::assertSame('de', $migrated['data']['langcode'][0]['value'] ?? NULL);
 
@@ -338,8 +377,7 @@ class ApiContentControllersPatchLangcodeTest extends CanvasKernelTestBase {
     self::assertInstanceOf(Page::class, $reloaded);
     self::assertSame('de', $reloaded->language()->getId(), 'Entity langcode persisted to storage.');
 
-    $store = $this->container->get('keyvalue')->get(AutoSaveManager::AUTO_SAVE_STORE);
-    self::assertNull($store->get(AutoSaveManager::getAutoSaveKey($reloaded)), 'No auto-save item created for the new langcode key.');
+    self::assertTrue($autoSave->getAutoSaveEntity($reloaded)->isEmpty(), 'No auto-save item created for the new langcode key.');
   }
 
   /**

@@ -94,6 +94,8 @@ parameters:
     # canvas_ai and canvas_personalization have their own dead code cleanup tasks.
     - { message: '#^(Unused |Property .+ is never (read|written))#', path: modules/canvas_ai/** }
     - { message: '#^(Unused |Property .+ is never (read|written))#', path: modules/canvas_personalization/** }
+    # @todo Workspaces PR 3b: remove this ignore when the pre-publish subscriber, the only caller, lands. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+    - { message: '#^Unused Drupal\\canvas\\AutoSave\\Workspace\\WorkspaceAutoSave\:\:stageFallbackDrafts$#', path: src/AutoSave/Workspace/WorkspaceAutoSave.php }
     # canvas_ai code is not held to the same standard.
     - { identifier: canvas.requireStaticMethods, path: modules/canvas_ai/** }
 # Canvas' custom PHPStan rules.

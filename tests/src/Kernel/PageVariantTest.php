@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Controller\ApiSettingsController;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
@@ -38,6 +39,7 @@ use Drupal\node\Entity\NodeType;
 use Drupal\Tests\canvas\Kernel\Traits\PageTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpFoundation\Request;
@@ -547,7 +549,9 @@ final class PageVariantTest extends CanvasKernelTestBase {
     self::assertInstanceOf(Page::class, $swept_draft);
     self::assertSame('Draft title', $swept_draft->label());
     self::assertNull($swept_draft->get('page_variant')->value);
-    self::assertSaveWithoutViolations($swept_draft);
+    // The draft is tracked in the staging workspace; core's conflict lock
+    // rejects saving it anywhere else.
+    $auto_save_manager->executeInStagingWorkspace(static fn () => self::assertSaveWithoutViolations($swept_draft));
   }
 
   /**
@@ -1184,7 +1188,12 @@ final class PageVariantTest extends CanvasKernelTestBase {
     ));
     $auto_save_manager->saveEntityFormViolations($pending_draft, $form_violations);
 
-    $other->setStatus(FALSE)->save();
+    // Disable inside the staging workspace, like the HTTP API does: there, a
+    // page load returns its draft, and Live is what the reconciliation and
+    // the options list must compare against.
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    self::assertInstanceOf(WorkspaceManagerInterface::class, $workspace_manager);
+    $workspace_manager->executeInWorkspace(AutoSaveWorkspace::ID, static fn () => $other->setStatus(FALSE)->save());
 
     // Disabling restores the draft's persisted selection while preserving its
     // unrelated changes.
@@ -1212,6 +1221,17 @@ final class PageVariantTest extends CanvasKernelTestBase {
     $resolver = $this->container->get(PageVariantResolver::class);
     self::assertInstanceOf(PageVariantResolver::class, $resolver);
     self::assertSame('other', $resolver->resolve($existing)?->id());
+    // Its draft dropping the selection does not drop the option: Live still
+    // persists it, also when the page loaded inside the workspace is the draft.
+    $existing->set('page_variant', NULL);
+    $auto_save_manager->saveEntity($existing);
+    $workspace_manager->executeInWorkspace(AutoSaveWorkspace::ID, static function () use ($definition, $page): void {
+      $draft = Page::load($page->id());
+      self::assertInstanceOf(Page::class, $draft);
+      self::assertNull($draft->get('page_variant')->value);
+      self::assertSame(['main' => 'Main', 'other' => 'Other'], PageVariant::allowedValues($definition, $draft));
+    });
+    $auto_save_manager->delete($existing);
 
     // A new page cannot select the disabled variant — not even by setting the
     // value directly, because the persisted (not in-memory) selection is what

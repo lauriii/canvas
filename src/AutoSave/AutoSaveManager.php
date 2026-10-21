@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\AutoSave;
 
+use Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\AutoSaveEntity;
 use Drupal\canvas\Controller\ApiContentControllers;
 use Drupal\canvas\Controller\ConflictResolutionOutcomeEnum;
@@ -43,9 +46,11 @@ use Drupal\Core\Field\FieldItemInterface;
 use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
 use Drupal\Core\KeyValueStore\KeyValueStoreInterface;
+use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\metatag\Plugin\Field\FieldType\MetatagFieldItem;
 use Drupal\path\Plugin\Field\FieldType\PathFieldItemList;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -54,9 +59,7 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
 /**
  * Defines a class for storing and retrieving auto-save data.
  *
- * Auto-save data is stored forever in the key-value store. So in principle, it
- * can grow forever.
- * However, auto-save entries for a (content or config) entity are deleted when:
+ * Entries are staged in the active workspace and cleared when:
  * - publishing an entity's auto-save entry
  * - deleting an entity
  *
@@ -64,14 +67,24 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  * @see \Drupal\canvas\Hook\AutoSaveHooks::entityDelete()
  *
  * @phpstan-type ConflictId string
- * @phpstan-type AutoSaveEntry array{data: array, owner: int, updated: int, entity_type: string, entity_id: string|int, label: string, original_hash: string, data_hash: string, client_id: ?string, langcode: ?string, is_default_translation: bool, entity: ?EntityInterface, conflict_id?: string}
+ * @phpstan-type AutoSaveEntry array{data: array, owner: int, updated: int, entity_type: string, entity_id: string|int, label: string, original_hash: ?string, data_hash: string, client_id: ?string, langcode: ?string, is_default_translation: bool, entity: ?EntityInterface, conflict_id?: string}
  */
 class AutoSaveManager implements EventSubscriberInterface {
 
   public const CACHE_TAG = 'canvas__auto_save';
   public const string PUBLISH_PERMISSION = 'publish auto-saves';
+  /**
+   * The 1.x key-value store, read only by the update path.
+   *
+   * @see canvas_post_update_0031_migrate_auto_save_to_workspace()
+   */
   public const string AUTO_SAVE_STORE = 'canvas.auto_save';
   public const string AUTO_SAVE_CONFLICT_KEY = 'conflict_id';
+  /**
+   * Entry key holding the hash of the Live copy a draft is based on.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::getStoredBaseHash()
+   */
   public const string AUTO_SAVE_STORED_ENTITY_HASH_KEY = 'original_hash';
   public const string FORM_VIOLATIONS_STORE = 'canvas.form_violations';
   public const string COMPONENT_INSTANCE_FORM_VIOLATIONS_STORE = 'canvas.component_instance_form_violations';
@@ -96,8 +109,6 @@ class AutoSaveManager implements EventSubscriberInterface {
     'is_default_translation',
   ];
   const ENTITY_DUPLICATE_SUFFIX = ' (Copy)';
-
-  private KeyValueStoreInterface $autoSaveStore;
 
   /**
    * @todo Remove this in https://drupal.org/i/3505018.
@@ -124,13 +135,12 @@ class AutoSaveManager implements EventSubscriberInterface {
     // @see \Drupal\metatag\Plugin\Field\MetatagEntityFieldItemList::computeValue()
     #[Autowire(service: 'canvas.auto_save.entity_memory_cache')]
     private readonly CacheBackendInterface $cache,
-    #[Autowire(service: 'keyvalue')]
     KeyValueFactoryInterface $keyValueFactory,
     private readonly AccountProxyInterface $currentUser,
     private readonly TimeInterface $time,
     private readonly HealthRecords $healthRecords,
+    private readonly WorkspaceAutoSave $workspaceAutoSave,
   ) {
-    $this->autoSaveStore = $keyValueFactory->get(self::AUTO_SAVE_STORE);
     $this->formViolationsStore = $keyValueFactory->get(self::FORM_VIOLATIONS_STORE);
     $this->componentInstanceFormViolationsStore = $keyValueFactory->get(self::COMPONENT_INSTANCE_FORM_VIOLATIONS_STORE);
   }
@@ -171,9 +181,11 @@ class AutoSaveManager implements EventSubscriberInterface {
    * instances as it walks the fields.
    *
    * @see self::isPersistedComputedField()
+   *
+   * @internal
    * @see \Drupal\canvas\Utility\TypedDataHelper::castRawPhpTypes()
    */
-  private static function toStorableArray(EntityInterface $entity): array {
+  public static function toStorableArray(EntityInterface $entity): array {
     if ($entity instanceof FieldableEntityInterface) {
       $values = [];
       foreach ($entity->getFields(include_computed: TRUE) as $name => $field_item_list) {
@@ -202,7 +214,7 @@ class AutoSaveManager implements EventSubscriberInterface {
     return $entity->toArray();
   }
 
-  public function saveEntity(EntityInterface $entity, ?string $clientId = NULL): void {
+  public function saveEntity(EntityInterface $entity, ?string $clientId = NULL, bool $forcePreserve = FALSE): void {
     $key = $this->getAutoSaveKey($entity);
     $data = self::normalizeEntity($entity);
     $data_hash = self::generateHash($data);
@@ -222,17 +234,27 @@ class AutoSaveManager implements EventSubscriberInterface {
     // \array_diff($data_hash, $original_hash)
     // \array_diff($original_hash, $data_hash)
     // @endcode
-    if ($original_hash !== NULL && \hash_equals($original_hash, $data_hash) && !$has_form_violations) {
-      // We've reset back to the original values. Clear the auto-save entry but
-      // keep the hash.
-      $this->delete($entity);
-      return;
+    if (!$forcePreserve && $original_hash !== NULL && \hash_equals($original_hash, $data_hash) && !$has_form_violations) {
+      // Back to the original values, so drop the entry. Unless a sibling
+      // translation still has a draft: the workspace revision carries every
+      // translation, so stage the reset as a write to keep that draft.
+      if (!$this->hasDraftedSiblingTranslation($entity)) {
+        $this->delete($entity);
+        return;
+      }
     }
 
-    // Avoid overwriting the original hash; it would break conflict detection.
-    $existing_entry = $this->autoSaveStore->get($key);
-    if (\is_array($existing_entry) && \array_key_exists(self::AUTO_SAVE_STORED_ENTITY_HASH_KEY, $existing_entry)) {
-      $original_hash = $existing_entry[self::AUTO_SAVE_STORED_ENTITY_HASH_KEY];
+    // Same payload from the same client is a retry; skip it rather than churn
+    // revisions. Unless the primary store rejected that draft: then the retry
+    // is how it gets back in.
+    if (!$forcePreserve && !$has_form_violations && $this->workspaceAutoSave->getRejectedDraftError($entity) === NULL) {
+      $staged = $this->workspaceAutoSave->loadAutoSaveEntity($entity);
+      if (!$staged->isEmpty()
+        && \is_string($staged->hash)
+        && \hash_equals($staged->hash, $data_hash)
+        && $staged->clientId === $clientId) {
+        return;
+      }
     }
 
     $auto_save_data = [
@@ -247,6 +269,9 @@ class AutoSaveManager implements EventSubscriberInterface {
       // avoids a loadUnchanged() call at read time.
       'is_default_translation' => !($entity instanceof TranslatableInterface) || $entity->isDefaultTranslation(),
       'label' => (string) $entity->label(),
+      // The Live hash the draft starts from. The store keeps the first one
+      // recorded; conflict detection compares it to the current Live hash.
+      // @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::persistStagedEntity()
       self::AUTO_SAVE_STORED_ENTITY_HASH_KEY => $original_hash,
       'data_hash' => $data_hash,
       'client_id' => $clientId,
@@ -255,9 +280,25 @@ class AutoSaveManager implements EventSubscriberInterface {
     ];
     \assert(!\is_null($auto_save_data['entity_id']));
 
-    $this->autoSaveStore->set($key, $auto_save_data);
+    $this->workspaceAutoSave->persistStagedEntity($entity, $clientId, $auto_save_data);
     $this->cache->delete($key);
     $this->cacheTagsInvalidator->invalidateTags([self::CACHE_TAG]);
+  }
+
+  /**
+   * Whether another translation of a content entity currently has a draft.
+   */
+  private function hasDraftedSiblingTranslation(EntityInterface $entity): bool {
+    if (!$entity instanceof ContentEntityInterface || $entity->id() === NULL) {
+      return FALSE;
+    }
+    $langcode = $entity->language()->getId();
+    foreach (\array_keys($entity->getTranslationLanguages()) as $sibling_langcode) {
+      if ($sibling_langcode !== $langcode && !$this->getAutoSaveEntity($entity->getTranslation($sibling_langcode))->isEmpty()) {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   /**
@@ -301,10 +342,10 @@ class AutoSaveManager implements EventSubscriberInterface {
    */
   public function saveComponentInstanceFormViolations(string $component_uuid, ?ConstraintViolationListInterface $violations = NULL): self {
     if ($violations === NULL) {
-      $this->componentInstanceFormViolationsStore->delete($component_uuid);
+      $this->componentInstanceFormViolationsStore->delete(self::componentInstanceViolationsKey($component_uuid));
       return $this;
     }
-    $this->componentInstanceFormViolationsStore->set($component_uuid, $violations);
+    $this->componentInstanceFormViolationsStore->set(self::componentInstanceViolationsKey($component_uuid), $violations);
     return $this;
   }
 
@@ -313,10 +354,23 @@ class AutoSaveManager implements EventSubscriberInterface {
    *    https://drupal.org/i/3500795.
    */
   public function getComponentInstanceFormViolations(string $component_uuid): ConstraintViolationListInterface {
-    return $this->componentInstanceFormViolationsStore->get($component_uuid) ?? new ConstraintViolationList();
+    return $this->componentInstanceFormViolationsStore->get(self::componentInstanceViolationsKey($component_uuid)) ?? new ConstraintViolationList();
   }
 
-  private static function normalizeEntity(EntityInterface $entity): array {
+  /**
+   * The store key for a component instance's form violations.
+   *
+   * Workspace-prefixed: config drafts can hold the same component UUID in
+   * different workspaces.
+   */
+  private static function componentInstanceViolationsKey(string $component_uuid): string {
+    return self::activeWorkspaceId() . ':' . $component_uuid;
+  }
+
+  /**
+   * @internal
+   */
+  public static function normalizeEntity(EntityInterface $entity): array {
     if (!$entity instanceof FieldableEntityInterface) {
       return self::toStorableArray($entity);
     }
@@ -338,6 +392,20 @@ class AutoSaveManager implements EventSubscriberInterface {
     // Exclude all computed properties except those that are user-editable and
     // persisted elsewhere on save (path aliases, moderation states).
     $fields = \array_filter($fields, static fn (FieldItemListInterface $field) => !$field->getFieldDefinition()->isComputed() || self::isPersistedComputedField($field->getFieldDefinition()));
+
+    // Skip revision bookkeeping (revision id and metadata, `revision_default`,
+    // `revision_translation_affected`): a staged revision always differs from
+    // Live there, which would make identical content hash differently and
+    // flag untouched sibling translations as pending.
+    $entity_type = $entity->getEntityType();
+    if ($entity_type instanceof ContentEntityTypeInterface && $entity_type->isRevisionable()) {
+      $revision_bookkeeping = \array_filter([
+        $entity_type->getKey('revision'),
+        $entity_type->getKey('revision_translation_affected'),
+        ...\array_values($entity_type->getRevisionMetadataKeys()),
+      ]);
+      $fields = \array_diff_key($fields, \array_flip($revision_bookkeeping));
+    }
 
     foreach ($fields as $items) {
       // Exclude items that are empty.
@@ -403,11 +471,31 @@ class AutoSaveManager implements EventSubscriberInterface {
 
   public static function getAutoSaveKey(EntityInterface $entity): string {
     // @todo Make use of https://www.drupal.org/project/drupal/issues/3026957
-    // @todo This will likely to also take into account the workspace ID.
+    // Workspace-scoped: config entities are not covered by core's
+    // one-workspace-per-entity tracking, so one entity can have drafts in
+    // several workspaces.
+    $key = self::activeWorkspaceId() . ':' . $entity->getEntityTypeId() . ':' . $entity->id();
     if ($entity instanceof TranslatableInterface) {
-      return $entity->getEntityTypeId() . ':' . $entity->id() . ':' . $entity->language()->getId();
+      $key .= ':' . $entity->language()->getId();
     }
-    return $entity->getEntityTypeId() . ':' . $entity->id();
+    return $key;
+  }
+
+  /**
+   * The workspace that staging reads and writes resolve against.
+   *
+   * The active workspace, or Main when none is negotiated (CLI, kernel
+   * tests). Static because ::getAutoSaveKey() is. Work on a non-active
+   * workspace (e.g. cron cleanup) must wrap itself in
+   * WorkspaceManagerInterface::executeInWorkspace().
+   */
+  public static function activeWorkspaceId(): string {
+    // Updating from a release without workspaces runs hooks before the
+    // workspaces module is installed; everything stages in Main until then.
+    if (!\Drupal::hasService(WorkspaceManagerInterface::class)) {
+      return AutoSaveWorkspace::ID;
+    }
+    return AutoSaveWorkspace::stagingId(\Drupal::service(WorkspaceManagerInterface::class));
   }
 
   /**
@@ -417,70 +505,43 @@ class AutoSaveManager implements EventSubscriberInterface {
   public function getClientAutoSaveData(EntityInterface $entity): array {
     $autoSaveEntity = $this->getAutoSaveEntity($entity);
 
-    // We need to load the stored entity to be able to construct the auto-save
-    // starting point.
-    \assert($entity->id() !== NULL);
-    $savedEntity = $this->entityTypeManager->getStorage($entity->getEntityTypeId())
-      ->loadUnchanged($entity->id());
-    \assert($savedEntity instanceof EntityInterface);
+    $auto_save_start_point = $this->workspaceAutoSave->getAutoSaveStartingPoint($entity);
 
-    // If available we must use the revision ID and the changed time because
-    // not all entity types will increment the revision ID on every change.
-    $autoSaveStartRevision = $savedEntity instanceof RevisionableInterface
-      ? $savedEntity->getRevisionId()
-      : \hash('xxh64', \json_encode($savedEntity->toArray(), JSON_THROW_ON_ERROR));
-    if ($savedEntity instanceof EntityChangedInterface) {
-      $autoSaveStartRevision .= '-' . $savedEntity->getChangedTime();
-    }
     return [
-      'autoSaveStartingPoint' => $autoSaveStartRevision,
+      'autoSaveStartingPoint' => $auto_save_start_point,
       'hash' => $autoSaveEntity->hash,
     ];
   }
 
   private function getUnchangedHash(EntityInterface $entity): ?string {
     \assert(!\is_null($entity->id()));
-    $original = $this->entityTypeManager->getStorage($entity->getEntityTypeId())->loadUnchanged($entity->id());
-    if ($original === NULL) {
-      return NULL;
-    }
-    return self::generateHash(self::normalizeEntity($original));
+    // Not loadUnchanged(): inside the staging workspace that returns the draft
+    // itself, so every re-save would look like a reset.
+    // @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::getBaseHash()
+    return $this->workspaceAutoSave->getBaseHash($entity);
+  }
+
+  /**
+   * Runs a callback inside the staging workspace.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::executeInStagingWorkspace()
+   */
+  public function executeInStagingWorkspace(callable $callable): mixed {
+    return $this->workspaceAutoSave->executeInStagingWorkspace($callable);
   }
 
   public function getAutoSaveEntity(EntityInterface $entity, bool $bypass_cache = FALSE): AutoSaveEntity {
-    $key = $this->getAutoSaveKey($entity);
-    if (!$bypass_cache) {
-      $cached = $this->cache->get($key);
-      if ($cached) {
-        \assert($cached->data instanceof AutoSaveEntity);
-        return $cached->data;
-      }
-    }
-    $auto_save_data = $this->autoSaveStore->get($key);
-    if (\is_null($auto_save_data)) {
-      return AutoSaveEntity::empty();
-    }
+    return $this->workspaceAutoSave->loadAutoSaveEntity($entity, $bypass_cache);
+  }
 
-    /** @var AutoSaveEntry $auto_save_data */
-    \assert(\is_array($auto_save_data));
-    \assert(\array_key_exists('data', $auto_save_data));
-    \assert(\array_key_exists('entity_type', $auto_save_data));
-    \assert(\is_array($auto_save_data['data']));
-    $entity = $this->createEntityFromAutoSaveEntry($auto_save_data);
-    $auto_save_entity = new AutoSaveEntity(
-      entity: $entity,
-      hash: $auto_save_data['data_hash'],
-      clientId: $auto_save_data['client_id'],
-      // Used to populate "Updated" element in the side-by-side comparison UI.
-      // @see \Drupal\canvas\ControllerApiLayoutController::get()
-      // @todo Revisit as part of https://www.drupal.org/project/canvas/issues/3591544
-      updated: $auto_save_data['updated']
-    );
-    // Memoize the reconstructed entity to avoid calling ::create() repeatedly
-    // during layout preview rendering. $this->cache MUST be a non-serializing
-    // backend; see the $cache constructor parameter for why.
-    $this->cache->set($key, $auto_save_entity, tags: [self::CACHE_TAG]);
-    return $auto_save_entity;
+  /**
+   * Resolves the entity revision used to build layout JSON and preview HTML.
+   *
+   * Route upcasting can hand back the default revision even when a
+   * workspace-tracked revision has pending edits, so prefer the draft.
+   */
+  public function getEntityForLayoutEditing(ContentEntityInterface $entity): ContentEntityInterface {
+    return $this->workspaceAutoSave->getEntityForLayoutEditing($entity);
   }
 
   /**
@@ -681,7 +742,7 @@ class AutoSaveManager implements EventSubscriberInterface {
    */
   public function getAllAutoSaveList(bool $with_entities, bool $with_conflicts): array {
     /** @var array<string, AutoSaveEntry> $entries */
-    $entries = $this->autoSaveStore->getAll();
+    $entries = $this->workspaceAutoSave->getAllList();
 
     // StagedLanguageConfigOverride entries are internal implementation details:
     // they are published implicitly when their base config entity is published
@@ -697,7 +758,7 @@ class AutoSaveManager implements EventSubscriberInterface {
     // @todo Remove this filtering in https://git.drupalcode.org/project/canvas/-/work_items/3591703.
     $entries = \array_filter(
       $entries,
-      static fn (array $entry): bool => ($entry['entity_type'] ?? NULL) !== StagedLanguageConfigOverride::ENTITY_TYPE_ID,
+      static fn (array $entry): bool => $entry['entity_type'] !== StagedLanguageConfigOverride::ENTITY_TYPE_ID,
     );
 
     // Sort by key to ensure consistent ordering.
@@ -708,8 +769,8 @@ class AutoSaveManager implements EventSubscriberInterface {
     // upon request.
     [
       // Remove the unique session key for anonymous users.
-      'owner' => \is_numeric($entry['owner']) ? (int) $entry['owner'] : 0,
-      'entity' => $with_entities ? $this->createEntityFromAutoSaveEntry($entry) : NULL,
+      'owner' => 0,
+      'entity' => $with_entities && isset($entry['entity_type'], $entry['data']) ? $this->createEntityFromAutoSaveEntry($entry) : NULL,
     ], $entries);
 
     if ($with_conflicts) {
@@ -785,19 +846,24 @@ class AutoSaveManager implements EventSubscriberInterface {
    * This method only handles conflicts in scenarios where an entity on which
    * the auto-save entry was based on is updated externally, e.g. using config
    * syncing, entity saves performed by Drush scripts, or even just using an
-   * entity's canonical edit form.
+   * entity's canonical edit form. Core's workspace entity lock does not cover
+   * those: it only stops edits from another workspace.
    *
-   * Such conflicts are detected by storing the 'original_hash' of the entity
-   * during the ::saveEntity() and comparing it to the hash of the current
-   * version in the entity storage.
+   * Such conflicts are detected by storing the 'original_hash' of the Live
+   * entity during ::saveEntity() and comparing it to the hash of the current
+   * Live version, loaded outside the workspace. Inside the workspace the
+   * latest revision is the draft itself.
    *
    * When a user resolves a conflict without discarding the auto-save item,
-   * ::resolveConflict() advances 'original_hash' to the current stored entity
-   * hash so that subsequent calls find no mismatch.
+   * ::resolveConflict() advances 'original_hash' to the current Live hash so
+   * that subsequent calls find no mismatch.
    *
-   * @param AutoSaveEntry $entry
+   * @param array{entity_type: string, entity_id: string|int, original_hash?: ?string} $entry
+   *   An auto-save entry, or the subset of its keys this check reads.
    *
-   * @return string|null
+   * @return ConflictId|null
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::getBaseHash()
    */
   private function getUnresolvedConflict(array $entry): string|null {
     // For now, only Page entities supported.
@@ -805,18 +871,25 @@ class AutoSaveManager implements EventSubscriberInterface {
     if ($entry['entity_type'] !== Page::ENTITY_TYPE_ID) {
       return NULL;
     }
-
-    $entity = $this->entityTypeManager->getStorage($entry['entity_type'])->loadUnchanged($entry['entity_id']);
-    \assert(!\is_null($entity));
-
-    // Compare the original_hash in auto-save entry vs latest entity hash.
-    if ($entry[self::AUTO_SAVE_STORED_ENTITY_HASH_KEY] === self::generateHash(self::normalizeEntity($entity))) {
+    // A draft staged before the base hash was recorded has nothing to compare.
+    $stored_hash = $entry[self::AUTO_SAVE_STORED_ENTITY_HASH_KEY] ?? NULL;
+    if (!\is_string($stored_hash)) {
+      return NULL;
+    }
+    // A page created inside the workspace has no Live copy to conflict with.
+    $live = $this->workspaceAutoSave->loadUnchangedBase($entry['entity_type'], $entry['entity_id']);
+    if ($live === NULL) {
+      return NULL;
+    }
+    // Compare the original_hash in auto-save entry vs the Live entity hash,
+    // normalized as Live sees it.
+    if ($stored_hash === $this->workspaceAutoSave->hashBase($live)) {
       // Hashes are matching - no conflict.
       return NULL;
     }
 
     // Hashes are not matching - conflict detected.
-    return self::getConflictId($entity);
+    return self::getConflictId($live);
   }
 
   /**
@@ -836,14 +909,15 @@ class AutoSaveManager implements EventSubscriberInterface {
    * @return ConflictId|null
    */
   public function getUnresolvedConflictForEntity(Page $entity): string|NULL {
-    $key = $this->getAutoSaveKey($entity);
-    $auto_save_data = $this->autoSaveStore->get($key);
     // No auto-save, no conflict.
-    if (\is_null($auto_save_data)) {
+    if ($this->getAutoSaveEntity($entity)->isEmpty()) {
       return NULL;
     }
-
-    return $this->getUnresolvedConflict($auto_save_data);
+    return $this->getUnresolvedConflict([
+      'entity_type' => $entity->getEntityTypeId(),
+      'entity_id' => (string) $entity->id(),
+      self::AUTO_SAVE_STORED_ENTITY_HASH_KEY => $this->workspaceAutoSave->getStoredBaseHash($entity),
+    ]);
   }
 
   /**
@@ -854,7 +928,7 @@ class AutoSaveManager implements EventSubscriberInterface {
    * distinguishes every failure reason so callers can map them to distinct
    * responses.
    *
-   * On success, 'original_hash' is advanced to the current stored entity hash
+   * On success, 'original_hash' is advanced to the current Live entity hash
    * so that subsequent ::getUnresolvedConflict() calls find no mismatch.
    *
    * @param \Drupal\Core\Entity\EntityInterface $entity
@@ -866,51 +940,122 @@ class AutoSaveManager implements EventSubscriberInterface {
    *   The outcome of the resolution attempt.
    */
   public function resolveConflict(EntityInterface $entity, string $resolved_conflict_id): ConflictResolutionOutcomeEnum {
-    $key = $this->getAutoSaveKey($entity);
-    $auto_save_data = $this->autoSaveStore->get($key);
-
     // No auto-save entry, so there is nothing to resolve.
-    if (\is_null($auto_save_data)) {
+    if ($this->getAutoSaveEntity($entity)->isEmpty()) {
       return ConflictResolutionOutcomeEnum::NoAutoSaveItem;
     }
 
     \assert(!$entity->isNew());
-    $stored = $this->entityTypeManager->getStorage($entity->getEntityTypeId())->loadUnchanged($entity->id());
-    \assert(!\is_null($stored));
-    $current_hash = self::generateHash(self::normalizeEntity($stored));
-    /** @var AutoSaveEntry $auto_save_data */
+    $live = $this->workspaceAutoSave->loadUnchangedBase($entity->getEntityTypeId(), (string) $entity->id());
+    \assert(!\is_null($live));
+    $current_hash = self::generateHash(self::normalizeEntity($live));
 
-    if ($auto_save_data[self::AUTO_SAVE_STORED_ENTITY_HASH_KEY] === $current_hash) {
+    if ($this->workspaceAutoSave->getStoredBaseHash($entity) === $current_hash) {
       // Hashes match — no conflict to resolve.
       return ConflictResolutionOutcomeEnum::NoActiveConflict;
     }
 
-    $active_conflict = self::getConflictId($stored);
+    $active_conflict = self::getConflictId($live);
 
     // The active conflict differs from the one the request tried to resolve;
     // a newer external change has appeared.
     if ($active_conflict !== $resolved_conflict_id) {
       return ConflictResolutionOutcomeEnum::ConflictMismatch;
     }
-    // Advance stored entity hash.
-    $this->setStoredEntityHash($key, $current_hash, $auto_save_data);
-    $this->cache->delete($key);
+    // Advance the recorded base hash.
+    $this->workspaceAutoSave->setStoredBaseHash($entity, $current_hash);
+    $this->cache->delete($this->getAutoSaveKey($entity));
     $this->cacheTagsInvalidator->invalidateTags([self::CACHE_TAG]);
 
     return ConflictResolutionOutcomeEnum::Resolved;
   }
 
   /**
+   * Discards an entity's draft in the staging workspace.
+   *
    * @see ::onCanvasConfigEntitySave()
+   * @see ::purgeDeletedEntity()
    */
   public function delete(EntityInterface $entity): void {
+    $this->clearBrandKitFileUsage($entity);
+    $this->cacheTagsInvalidator->invalidateTags([self::CACHE_TAG]);
+    $this->workspaceAutoSave->deleteEntity($entity);
+    $this->deleteDraftBookkeeping($entity);
+  }
+
+  /**
+   * Drops every workspace's draft and bookkeeping of a deleted entity.
+   *
+   * Unlike ::delete(), which discards in the staging workspace, this runs
+   * from hook_entity_delete(): the entity is gone everywhere, so a draft left
+   * in any workspace would keep it in that workspace's pending list and, for
+   * a rejected draft, block its publish with nothing to discard it through.
+   *
+   * @see \Drupal\canvas\Hook\AutoSaveHooks::entityDelete()
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::purgeDeletedEntity()
+   */
+  public function purgeDeletedEntity(EntityInterface $entity): void {
+    // Every workspace's draft holds file usage, not just the staging one's.
+    if ($entity instanceof BrandKit) {
+      foreach ($this->workspaceAutoSave->findFallbackDraftsOfType($entity->getEntityTypeId()) as $found) {
+        if ($found['entity'] instanceof BrandKit && $found['entity']->id() === $entity->id()) {
+          BrandKit::clearAutoSaveFileUsage($found['entity'], (string) $entity->id());
+        }
+      }
+    }
+    $this->cacheTagsInvalidator->invalidateTags([self::CACHE_TAG]);
+    $translations = $entity instanceof TranslatableInterface
+      ? \array_map(static fn (LanguageInterface $language): EntityInterface => $entity->getTranslation($language->getId()), $entity->getTranslationLanguages())
+      : [$entity];
+    foreach ($this->workspaceAutoSave->purgeDeletedEntity($entity) as $workspace_id) {
+      foreach ($translations as $translation) {
+        $this->deleteDraftBookkeeping($translation, $workspace_id);
+      }
+    }
+    // Before the update path installs Workspaces, the staging workspace is
+    // the only one.
+    $this->deleteDraftBookkeeping($entity);
+  }
+
+  private function clearBrandKitFileUsage(EntityInterface $entity): void {
     $auto_save_entity = $this->getAutoSaveEntity($entity);
     if (!$auto_save_entity->isEmpty() && $auto_save_entity->entity instanceof CanvasHttpApiEligibleConfigEntityInterface) {
       BrandKit::clearAutoSaveFileUsage($auto_save_entity->entity, (string) $entity->id());
     }
+  }
+
+  /**
+   * Discards one translation's draft after that translation was deleted.
+   *
+   * Unlike ::delete(), the sibling translations' drafts survive.
+   *
+   * @see \Drupal\canvas\Hook\AutoSaveHooks::entityTranslationDelete()
+   */
+  public function deleteTranslation(ContentEntityInterface $translation): void {
     $this->cacheTagsInvalidator->invalidateTags([self::CACHE_TAG]);
-    $key = $this->getAutoSaveKey($entity);
-    $this->autoSaveStore->delete($key);
+    // The delete runs in Live, so the draft is discarded in every workspace;
+    // its bookkeeping goes with it.
+    foreach ($this->workspaceAutoSave->discardStagedTranslation($translation) as $workspace_id) {
+      $this->deleteDraftBookkeeping($translation, $workspace_id);
+    }
+    // Before the update path installs Workspaces, the staging workspace is
+    // the only one.
+    $this->deleteDraftBookkeeping($translation);
+  }
+
+  /**
+   * Removes a draft's violations and health results.
+   *
+   * @param \Drupal\Core\Entity\EntityInterface $entity
+   *   The entity, in the translation whose draft is gone.
+   * @param string|null $workspace_id
+   *   The workspace the draft was in; the staging workspace when NULL.
+   */
+  private function deleteDraftBookkeeping(EntityInterface $entity, ?string $workspace_id = NULL): void {
+    $workspace_id ??= self::activeWorkspaceId();
+    // The same key ::getAutoSaveKey() and ::componentInstanceViolationsKey()
+    // build, for the given workspace.
+    $key = $workspace_id . ':' . AutoSaveFallbackStore::targetKey($entity);
     $this->formViolationsStore->delete($key);
     // A discarded auto-save entry must not leave an orphan health result.
     $this->healthRecords->deleteForEntity($entity, HealthCheck::AutoSave);
@@ -927,7 +1072,10 @@ class AutoSaveManager implements EventSubscriberInterface {
         ...$carry,
         ...\array_column($entity->get($field_name)->getValue(), 'uuid'),
       ], []);
-      $this->componentInstanceFormViolationsStore->deleteMultiple(\array_unique($component_uuids));
+      $this->componentInstanceFormViolationsStore->deleteMultiple(\array_map(
+        static fn (string $component_uuid): string => $workspace_id . ':' . $component_uuid,
+        \array_unique($component_uuids),
+      ));
     }
   }
 
@@ -938,9 +1086,7 @@ class AutoSaveManager implements EventSubscriberInterface {
    * StagedLanguageConfigOverride drafts are separate auto-save entries that
    * must be discarded (and, eventually, published) together: each override's
    * entity ID is "{langcode}.{config_name}", so they are matched by config
-   * name. This is the config-translation sibling of
-   * ::groupContentEntityAutoSaves(), which groups a content entity's
-   * per-translation snapshots.
+   * name.
    *
    * @param \Drupal\canvas\Entity\ComponentTreeConfigEntityBase $entity
    *   The config entity whose staged translation drafts to collect.
@@ -951,13 +1097,14 @@ class AutoSaveManager implements EventSubscriberInterface {
   public function groupConfigEntityAutoSaves(ComponentTreeConfigEntityBase $entity): array {
     $suffix = '.' . $entity->getConfigDependencyName();
     /** @var array<string, AutoSaveEntry> $entries */
-    $entries = $this->autoSaveStore->getAll();
+    $entries = $this->workspaceAutoSave->getAllList();
     $matches = \array_filter(
       $entries,
       static fn (array $entry): bool =>
         ($entry['entity_type'] ?? NULL) === StagedLanguageConfigOverride::ENTITY_TYPE_ID
+        && isset($entry['data'])
         && \is_string($entry['entity_id'] ?? NULL)
-        && \str_ends_with((string) $entry['entity_id'], $suffix),
+        && \str_ends_with($entry['entity_id'], $suffix),
     );
     return \array_values(\array_map(function (array $entry): StagedLanguageConfigOverride {
       $override = $this->createEntityFromAutoSaveEntry($entry);
@@ -1027,13 +1174,16 @@ class AutoSaveManager implements EventSubscriberInterface {
 
   public function deleteAll(): void {
     $this->cacheTagsInvalidator->invalidateTags([self::CACHE_TAG]);
-    $this->autoSaveStore->deleteAll();
+    $this->workspaceAutoSave->deleteAll();
     $this->formViolationsStore->deleteAll();
     $this->componentInstanceFormViolationsStore->deleteAll();
     $this->healthRecords->clear(HealthCheck::AutoSave);
   }
 
-  private static function generateHash(array $data): string {
+  /**
+   * @internal
+   */
+  public static function generateHash(array $data): string {
     // When called from ::recordInitialClientSideRepresentation() and ::save()
     // the keys for an individual component are in different orders. This causes
     // the hash to be different though the data is functionally the same.
@@ -1051,6 +1201,17 @@ class AutoSaveManager implements EventSubscriberInterface {
   public function onCanvasConfigEntitySave(ConfigCrudEvent $event): void {
     [$module] = explode('.', $event->getConfig()->getName(), 2);
     if ($module !== 'canvas') {
+      return;
+    }
+
+    // Publish-time staging is saving the draft itself; re-staging it would
+    // write into the workspace mid-publish.
+    if ($this->workspaceAutoSave->isPublishTimeStaging()) {
+      return;
+    }
+    // Drafts live in workspaces; before the update path installs the module
+    // there are none to reconcile.
+    if (!$this->workspaceAutoSave->isWorkspacesInstalled()) {
       return;
     }
 
@@ -1120,26 +1281,24 @@ class AutoSaveManager implements EventSubscriberInterface {
     // Finally: the goal: to update rather than delete the auto-save entry when
     // safe.
     if ($auto_save_update_needed) {
-      // Advance `original_hash` before `saveEntity()` so the preservation
-      // guard in `saveEntity()` picks up the already-advanced hash in a
-      // single write.
-      $this->setStoredEntityHash(
-        self::getAutoSaveKey($autoSaveEntity),
-        // Hash the freshly-saved stored entity, not the auto-save draft.
-        self::generateHash(self::normalizeEntity($entity)),
-      );
+      // Advance the recorded base hash before `saveEntity()`, which preserves
+      // whatever is recorded: the stored entity was just saved, so the old
+      // hash would read as an external edit.
+      $this->advanceStoredBaseHash($entity);
       $this->saveEntity($autoSaveEntity, $autoSaveData->clientId);
     }
   }
 
   public function onCanvasConfigDelete(ConfigCrudEvent $event): void {
-    $autoSaveEntities = $this->getAllAutoSaveList(with_entities: TRUE, with_conflicts: FALSE);
-    $autoSaveEntities = array_filter($autoSaveEntities, fn($entityData) => $entityData['entity'] instanceof StagedConfigUpdate);
-    foreach ($autoSaveEntities as $autoSaveEntity) {
-      $staged_config_update = $autoSaveEntity['entity'];
+    // Fires for every config deletion, with or without a user: fallback
+    // stores of all workspaces are read without activating any.
+    // @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::findFallbackDraftsOfType()
+    foreach ($this->workspaceAutoSave->findFallbackDraftsOfType(StagedConfigUpdate::ENTITY_TYPE_ID) as $found) {
+      $staged_config_update = $found['entity'];
       \assert($staged_config_update instanceof StagedConfigUpdate);
       if ($staged_config_update->getTarget() === $event->getConfig()->getName()) {
-        $this->delete($staged_config_update);
+        $this->workspaceAutoSave->deleteFallbackDraft($found['workspace'], $found['key']);
+        $this->healthRecords->deleteForEntity($staged_config_update, HealthCheck::AutoSave);
       }
     }
   }
@@ -1158,14 +1317,10 @@ class AutoSaveManager implements EventSubscriberInterface {
    *
    * Called after a new-draft entity's langcode is changed so the auto-save
    * entry — which is keyed by entity type, ID, and langcode — follows the
-   * entity's updated language. Any existing entry stored under the old key is
-   * re-stored under the new key with its langcode metadata updated, and the
-   * old key is deleted.
-   *
-   * The memoized entry under the old key is dropped and the auto-save cache
-   * tag is invalidated so subsequent reads pick up the migrated entry. Nothing
-   * is memoized under the new key: ::getAutoSaveEntity() only caches keys that
-   * have a stored entry, and the new key had none.
+   * entity's updated language. The staged revision is re-staged and the
+   * bookkeeping under the old key (fallback row, client instance, draft path,
+   * form violations) is re-keyed. Memoized entries under both keys are dropped
+   * and the cache tag invalidated.
    *
    * @param \Drupal\Core\Entity\ContentEntityInterface $entity
    *   The entity after its langcode has been updated and saved.
@@ -1173,57 +1328,61 @@ class AutoSaveManager implements EventSubscriberInterface {
    *   The langcode the entity held before the change.
    */
   public function migrateLangcode(ContentEntityInterface $entity, string $old_langcode): void {
-    $old_key = $entity->getEntityTypeId() . ':' . $entity->id() . ':' . $old_langcode;
+    $old_key = self::activeWorkspaceId() . ':' . $entity->getEntityTypeId() . ':' . $entity->id() . ':' . $old_langcode;
     $new_key = self::getAutoSaveKey($entity);
 
     if ($old_key === $new_key) {
       return;
     }
 
-    $existing = $this->autoSaveStore->get($old_key);
-    if (!\is_array($existing)) {
+    $moved = $this->workspaceAutoSave->migrateStagingKey($entity, $old_langcode);
+    // The stored entity was just saved with the new langcode, so its hash no
+    // longer matches the one recorded when the draft was staged. Advance it,
+    // otherwise the migrated draft is reported as a conflict.
+    // @see ::getUnresolvedConflict()
+    $this->advanceStoredBaseHash($entity);
+    $violations = $this->formViolationsStore->get($old_key);
+    if ($violations !== NULL) {
+      $this->formViolationsStore->set($new_key, $violations);
+      $this->formViolationsStore->delete($old_key);
+      $moved = TRUE;
+    }
+    if (!$moved) {
       return;
     }
 
-    \assert(!empty($existing));
-    $langcode_field = $entity->getEntityType()->getKey('langcode');
-    $existing['langcode'] = $entity->language()->getId();
-    // Update the serialized field data so the reconstructed entity carries
-    // the correct langcode. The data uses the field-items format produced by
-    // toStorableArray() / TypedDataHelper::castRawPhpTypes() — a plain list
-    // of field item arrays, without a per-langcode wrapper key.
-    if (\is_string($langcode_field) && isset($existing['data'][$langcode_field])) {
-      $existing['data'][$langcode_field] = [['value' => $entity->language()->getId()]];
-    }
-    // Saving the stored entity with a new langcode deletes the old path alias
-    // entity and creates a new one for the new language; the alias text itself
-    // is not lost. Drop the alias ID and language from auto-saved item 'path'
-    // so publishing creates a new alias entity using the alias text stored in
-    // auto-save item instead of trying to update the deleted one.
-    // @see \Drupal\path\Plugin\Field\FieldType\PathItem::postSave()
-    foreach ($entity->getFieldDefinitions() as $field_name => $field_definition) {
-      if ($field_definition->getType() !== 'path' || !isset($existing['data'][$field_name])) {
-        continue;
-      }
-      foreach ($existing['data'][$field_name] as &$path_item) {
-        unset($path_item['pid'], $path_item['langcode']);
-      }
-      unset($path_item);
-    }
-    // The stored entity was just saved with the new langcode, so its hash no
-    // longer matches the one recorded when the auto-save entry was written.
-    // Advance it, otherwise the migrated entry is reported as a conflict.
-    // @see ::getConflictId()
-    $existing[self::AUTO_SAVE_STORED_ENTITY_HASH_KEY] = $this->getUnchangedHash($entity);
-    $this->autoSaveStore->set($new_key, $existing);
-    $this->autoSaveStore->delete($old_key);
-
     $this->cache->delete($old_key);
+    $this->cache->delete($new_key);
     $this->cacheTagsInvalidator->invalidateTags([self::CACHE_TAG]);
   }
 
+  /**
+   * Re-records a draft's base hash as the current Live hash, if one exists.
+   *
+   * For saves of the stored entity that update the draft rather than discard
+   * it; otherwise the draft would read as externally edited.
+   */
+  private function advanceStoredBaseHash(EntityInterface $entity): void {
+    if ($this->workspaceAutoSave->getStoredBaseHash($entity) === NULL) {
+      return;
+    }
+    $current_hash = $this->getUnchangedHash($entity);
+    if ($current_hash !== NULL) {
+      $this->workspaceAutoSave->setStoredBaseHash($entity, $current_hash);
+    }
+  }
+
   public static function entityIsConsideredNew(ContentEntityInterface|ComponentTreeConfigEntityBase $entity): bool {
-    if ($entity instanceof ContentTemplate || $entity instanceof PageVariant) {
+    if ($entity instanceof ContentTemplate) {
+      // A template created in a workspace has no Live copy until publish.
+      if ($entity->isNew()) {
+        return TRUE;
+      }
+      $workspace_auto_save = \Drupal::service(WorkspaceAutoSave::class);
+      \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+      return $workspace_auto_save->loadUnchangedBase($entity->getEntityTypeId(), (string) $entity->id()) === NULL;
+    }
+    if ($entity instanceof PageVariant) {
       return !$entity->status();
     }
     // Other component-tree config entities (e.g. Pattern) are only ever edited
@@ -1231,24 +1390,15 @@ class AutoSaveManager implements EventSubscriberInterface {
     if ($entity instanceof ComponentTreeConfigEntityBase) {
       return $entity->isNew();
     }
-    return (string) $entity->label() == ApiContentControllers::defaultTitle($entity->getEntityType()) || str_ends_with((string) $entity->label(), self::ENTITY_DUPLICATE_SUFFIX);
-  }
-
-  /**
-   * Sets $current_hash into the stored auto-save item's original_hash key.
-   *
-   * Callers are responsible for any cache invalidation that follows, since the
-   * appropriate scope differs per call site.
-   *
-   * @param AutoSaveEntry|null $auto_save_item
-   */
-  private function setStoredEntityHash(string $auto_save_item_key, string $current_hash, ?array $auto_save_item = NULL): void {
-    if (\is_null($auto_save_item)) {
-      $auto_save_item = $this->autoSaveStore->get($auto_save_item_key);
-      \assert(!\is_null($auto_save_item));
+    // A content draft is a pending revision, so inside a workspace the entity
+    // at hand is the draft, whose title the editor may have changed. Whether
+    // the entity was ever published is Live's to tell.
+    if (!$entity->isNew()) {
+      $workspace_auto_save = \Drupal::service(WorkspaceAutoSave::class);
+      \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+      $entity = $workspace_auto_save->loadLiveVersion($entity);
     }
-    $auto_save_item[self::AUTO_SAVE_STORED_ENTITY_HASH_KEY] = $current_hash;
-    $this->autoSaveStore->set($auto_save_item_key, $auto_save_item);
+    return (string) $entity->label() == ApiContentControllers::defaultTitle($entity->getEntityType()) || str_ends_with((string) $entity->label(), self::ENTITY_DUPLICATE_SUFFIX);
   }
 
 }

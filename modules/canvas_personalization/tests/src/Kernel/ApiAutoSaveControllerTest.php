@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_personalization\Kernel;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Controller\ApiAutoSaveController;
 use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\Entity\Page;
@@ -140,7 +141,7 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     $response_body = \json_decode((string) $response->getContent(), TRUE);
     \assert(\array_key_exists('data', $response_body));
     $content = $response_body['data'];
-    $segmentIdentifier = \sprintf('segment:%s', $segment->id());
+    $segmentIdentifier = \sprintf('%s:segment:%s', AutoSaveWorkspace::ID, $segment->id());
     self::assertEquals([
       $segmentIdentifier,
     ], \array_keys($content));
@@ -287,7 +288,7 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     $autoSave->saveEntity($segment);
 
     $auto_save_data = $this->getAutoSaveStatesFromServer();
-    $segment_auto_save_key = 'segment:' . $segment_id;
+    $segment_auto_save_key = AutoSaveWorkspace::ID . ':segment:' . $segment_id;
     self::assertArrayHasKey($segment_auto_save_key, $auto_save_data);
 
     // Make publish requests that have extra, and out-dated auto-save

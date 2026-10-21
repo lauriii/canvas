@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Entity;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\ClientSideRepresentation;
 use Drupal\canvas\Controller\ClientServerConversionTrait;
 use Drupal\canvas\EntityHandlers\PageVariantAccessControlHandler;
@@ -211,14 +212,16 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
     if (!$entity_type_manager->hasDefinition(Page::ENTITY_TYPE_ID)) {
       return;
     }
-    $page_storage = $entity_type_manager->getStorage(Page::ENTITY_TYPE_ID);
     $auto_save_manager = \Drupal::service(AutoSaveManager::class);
+    $workspace_auto_save = \Drupal::service(WorkspaceAutoSave::class);
+    \assert($workspace_auto_save instanceof WorkspaceAutoSave);
     foreach ($auto_save_manager->getAllAutoSaveList(with_entities: TRUE, with_conflicts: FALSE) as $entry) {
       $draft = $entry['entity'];
       if (!$draft instanceof Page || $draft->get('page_variant')->value !== $this->id()) {
         continue;
       }
-      $persisted = $page_storage->loadUnchanged($entry['entity_id']);
+      // The Live copy: inside a workspace, loadUnchanged() returns the draft.
+      $persisted = $workspace_auto_save->loadUnchangedBase(Page::ENTITY_TYPE_ID, (string) $entry['entity_id']);
       if ($persisted instanceof Page && $persisted->get('page_variant')->value === $this->id()) {
         continue;
       }
@@ -253,7 +256,8 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
    * cannot be selected anew, so they are omitted unless they are the given
    * entity's *persisted* selection. The persisted (not in-memory) value is
    * what keeps an existing page saveable after its variant was disabled,
-   * without letting a new page sneak a disabled variant in.
+   * without letting a new page sneak a disabled variant in. Persisted means
+   * Live: a selection staged in a workspace is not published yet.
    *
    * @param \Drupal\Core\Field\FieldStorageDefinitionInterface|null $definition
    *   The field storage definition, when called by the options module.
@@ -275,9 +279,9 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
     $cacheable = FALSE;
     $persisted_selection = NULL;
     if ($entity !== NULL && !$entity->isNew() && $entity->hasField('page_variant')) {
-      $original = \Drupal::entityTypeManager()
-        ->getStorage($entity->getEntityTypeId())
-        ->loadUnchanged($entity->id());
+      $workspace_auto_save = \Drupal::service(WorkspaceAutoSave::class);
+      \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+      $original = $workspace_auto_save->loadUnchangedBase($entity->getEntityTypeId(), (string) $entity->id());
       if ($original instanceof FieldableEntityInterface) {
         $persisted_selection = $original->get('page_variant')->value;
       }

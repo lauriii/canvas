@@ -17,6 +17,7 @@ use Drupal\Core\Entity\Plugin\Validation\Constraint\EntityChangedConstraint;
 use Drupal\Core\Entity\Plugin\Validation\Constraint\EntityUntranslatableFieldsConstraint;
 use Drupal\Core\Entity\RevisionableStorageInterface;
 use Drupal\Core\Site\Settings;
+use Drupal\workspaces\Plugin\Validation\Constraint\EntityWorkspaceConflictConstraint;
 use Symfony\Component\Validator\ConstraintViolationListInterface;
 
 /**
@@ -43,9 +44,20 @@ final class Doctor {
   public const string KEY_FORMAT = '%s:%s';
 
   /**
+   * Constraints that reject a save, not the stored data.
+   *
+   * Content tracked in a workspace fails core's conflict lock when validated
+   * outside that workspace, so the lock says nothing about the data itself.
+   */
+  private const array SAVE_ONLY_CONSTRAINTS = [
+    EntityWorkspaceConflictConstraint::class,
+  ];
+
+  /**
    * Write-path constraints that always fire on non-default revisions.
    */
   private const array WRITE_PATH_ONLY_CONSTRAINTS = [
+    ...self::SAVE_ONLY_CONSTRAINTS,
     EntityChangedConstraint::class,
     EntityUntranslatableFieldsConstraint::class,
     ContentTranslationSynchronizedFieldsConstraint::class,
@@ -403,7 +415,7 @@ final class Doctor {
         $findings = [];
         foreach (self::getTranslations($entity) as $langcode => $translation) {
           $label = \sprintf('%s %s (default revision, %s)', $entity_type_id, $entity_id, $langcode);
-          $findings[] = self::buildFinding($label, $translation->validate());
+          $findings[] = self::buildFinding($label, $translation->validate(), self::SAVE_ONLY_CONSTRAINTS);
         }
         return $findings;
       });
@@ -500,7 +512,7 @@ final class Doctor {
       // The closure is reached only on a cache miss; it validates the snapshot
       // as the entity it would become when published.
       yield $this->process($key, HealthCheck::AutoSave, $entity_type_id, $signature, $cache, fn (): array => [
-        self::buildFinding($label, $entity instanceof ContentEntityInterface ? $entity->validate() : $entity->getTypedData()->validate()),
+        self::buildFinding($label, $entity instanceof ContentEntityInterface ? $entity->validate() : $entity->getTypedData()->validate(), self::SAVE_ONLY_CONSTRAINTS),
       ]);
     }
   }

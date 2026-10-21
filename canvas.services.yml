@@ -85,6 +85,9 @@ services:
       # converter buildable when it is not installed (argument is then NULL).
       $translationSynchronizer: '@?content_translation.synchronizer'
   Drupal\canvas\AutoSave\AutoSaveManager: {}
+  Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore: { }
+  Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave: { }
+  Drupal\canvas\Hook\WorkspaceAutoSaveRevisionHooks: {}
   # Non-serializing in-memory cache for AutoSaveManager's reconstructed entities.
   # Bounded (LRU) like core's entity.memory_cache so it cannot grow without
   # limit in long-running processes (e.g. FrankenPHP/RoadRunner worker mode).

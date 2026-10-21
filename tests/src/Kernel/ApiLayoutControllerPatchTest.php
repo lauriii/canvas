@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\JavaScriptComponent;
@@ -27,6 +29,8 @@ use Drupal\node\Entity\Node;
 use Drupal\Tests\canvas\TestSite\CanvasTestSetup;
 use Drupal\Tests\canvas\Traits\AutoSaveRequestTestTrait;
 use Drupal\Tests\canvas\Traits\CanvasFieldTrait;
+use Drupal\workspaces\Entity\Workspace;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -759,7 +763,7 @@ final class ApiLayoutControllerPatchTest extends ApiLayoutControllerTestBase {
     ];
 
     $response = $this->request(Request::create($url, method: 'PATCH', content: \json_encode($patchData, JSON_THROW_ON_ERROR)));
-    self::assertEquals(Response::HTTP_OK, $response->getStatusCode());
+    self::assertEquals(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
 
     // Verify auto-save still has only 1 component (parent only).
     // The sidebar child should remain removed.
@@ -786,6 +790,133 @@ final class ApiLayoutControllerPatchTest extends ApiLayoutControllerTestBase {
     self::assertCount(1, $finalTree, 'Published node should only have parent after all slots removed');
     self::assertSame($parent_uuid, $finalTree[0]['uuid']);
     self::assertCount(0, $updatedNode->getTypedData()->validate());
+  }
+
+  /**
+   * A Live content template edited inside a workspace stages as a fallback row.
+   *
+   * Config has no workspace-aware storage, so each auto-save is a fallback
+   * row in the workspace's collection. Live is untouched, only the Canvas
+   * preview reads the draft, the starting point stays stable across
+   * auto-saves, and discarding removes the row.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::retainFallbackDraft()
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::loadUnchangedBase()
+   */
+  public function testWorkspaceStagedContentTemplate(): void {
+    $this->setUpCurrentUser([], [
+      'administer url aliases',
+      ContentTemplate::ADMIN_PERMISSION,
+      'edit any article content',
+    ]);
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($workspace_manager instanceof WorkspaceManagerInterface);
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage(ContentTemplate::ENTITY_TYPE_ID);
+    $template_id = 'node.article.teaser';
+    $heading_uuid = '99cca6bb-4b98-42a2-97fe-e7dbc7268c26';
+    // No active workspace: a Live save.
+    ContentTemplate::create([
+      'id' => $template_id,
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'article',
+      'content_entity_type_view_mode' => 'teaser',
+      'status' => TRUE,
+      'component_tree' => [
+        [
+          'uuid' => $heading_uuid,
+          'component_id' => 'sdc.canvas_test_sdc.heading',
+          'component_version' => '8c01a2bdb897a810',
+          'inputs' => [
+            'text' => 'hello, world!',
+            'element' => 'h1',
+          ],
+        ],
+      ],
+    ])->save();
+    Workspace::create(['id' => 'stage', 'label' => 'Stage'])->save();
+    $live_heading = static function () use ($storage, $template_id): ?string {
+      $live = $storage->loadUnchanged($template_id);
+      \assert($live instanceof ContentTemplate);
+      return $live->getComponentTree()->first()?->getInputs()['text'] ?? NULL;
+    };
+
+    $this->previewEntity = Node::load(1);
+    $workspace_manager->executeInWorkspace('stage', function () use ($template_id, $heading_uuid, $live_heading, $workspace_manager): void {
+      $template = ContentTemplate::load($template_id);
+      \assert($template instanceof ContentTemplate);
+      $key = AutoSaveManager::getAutoSaveKey($template);
+      $url = $this->getLayoutUrl($template)->toString();
+      $autoSave = $this->container->get(AutoSaveManager::class);
+      \assert($autoSave instanceof AutoSaveManager);
+      $fallback_store = $this->container->get(AutoSaveFallbackStore::class);
+      $fallback_key = AutoSaveFallbackStore::targetKey($template);
+
+      $response = $this->parentRequest(Request::create($url));
+      self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+      $this->assertResponseAutoSaves($response, [$template]);
+      $data = self::decodeResponse($response);
+      $starting_point = $data['autoSaves'][$key]['autoSaveStartingPoint'];
+      self::assertNotEmpty($starting_point);
+      self::assertTrue($autoSave->getAutoSaveEntity($template)->isEmpty());
+      $patch = function (string $text) use ($data, $heading_uuid, $template): array {
+        $model = $data['model'][$heading_uuid];
+        $model['resolved']['text'] = $text;
+        return [
+          'model' => $model,
+          'componentType' => 'sdc.canvas_test_sdc.heading@8c01a2bdb897a810',
+          'componentInstanceUuid' => $heading_uuid,
+        ] + $this->getPatchContentsDefaults([$template]);
+      };
+
+      // The draft is a fallback row in the workspace; Live is untouched.
+      $response = $this->request(Request::create($url, method: 'PATCH', content: \json_encode($patch('Staged heading'), JSON_THROW_ON_ERROR)));
+      self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+      self::assertSame($starting_point, self::decodeResponse($response)['autoSaves'][$key]['autoSaveStartingPoint']);
+      self::assertNotNull($fallback_store->getDraft('stage', $fallback_key));
+      self::assertNull($fallback_store->getDraft(AutoSaveWorkspace::ID, $fallback_key));
+      self::assertSame('hello, world!', $live_heading());
+      $draft = $autoSave->getAutoSaveEntity($template)->entity;
+      self::assertInstanceOf(ContentTemplate::class, $draft);
+      self::assertSame('Staged heading', $draft->getComponentTree()->first()?->getInputs()['text'] ?? NULL);
+      self::assertSame($starting_point, $autoSave->getClientAutoSaveData($template)['autoSaveStartingPoint']);
+      self::assertArrayHasKey($key, $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
+
+      // Only the Canvas preview reads the draft: the teaser renders the Live
+      // template on any route, inside and outside the workspace.
+      $node = Node::load(1);
+      \assert($node instanceof Node);
+      $render_teaser = function () use ($node): string {
+        $build = $this->container->get(EntityTypeManagerInterface::class)->getViewBuilder('node')->view($node, 'teaser');
+        return (string) $this->container->get('renderer')->renderInIsolation($build);
+      };
+      self::assertStringContainsString('hello, world!', $render_teaser());
+      self::assertStringNotContainsString('Staged heading', $render_teaser());
+      self::assertStringNotContainsString('Staged heading', $workspace_manager->executeOutsideWorkspace($render_teaser));
+
+      // Another auto-save keeps the starting point.
+      $response = $this->request(Request::create($url, method: 'PATCH', content: \json_encode($patch('Staged heading again'), JSON_THROW_ON_ERROR)));
+      self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+      self::assertSame($starting_point, self::decodeResponse($response)['autoSaves'][$key]['autoSaveStartingPoint']);
+      $draft = $autoSave->getAutoSaveEntity($template)->entity;
+      self::assertInstanceOf(ContentTemplate::class, $draft);
+      self::assertSame('Staged heading again', $draft->getComponentTree()->first()?->getInputs()['text'] ?? NULL);
+
+      // Back to the Live values means no pending change.
+      $response = $this->request(Request::create($url, method: 'PATCH', content: \json_encode($patch('hello, world!'), JSON_THROW_ON_ERROR)));
+      self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+      self::assertTrue($autoSave->getAutoSaveEntity($template)->isEmpty());
+      self::assertArrayNotHasKey($key, $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
+
+      // Discarding removes the row and leaves Live alone.
+      $response = $this->request(Request::create($url, method: 'PATCH', content: \json_encode($patch('Staged again'), JSON_THROW_ON_ERROR)));
+      self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+      self::assertFalse($autoSave->getAutoSaveEntity($template)->isEmpty());
+      $autoSave->delete($template);
+      self::assertTrue($autoSave->getAutoSaveEntity($template)->isEmpty());
+      self::assertNull($fallback_store->getDraft('stage', $fallback_key));
+      self::assertSame('hello, world!', $live_heading());
+      self::assertArrayNotHasKey($key, $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
+    });
   }
 
 }

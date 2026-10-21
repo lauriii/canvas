@@ -229,7 +229,7 @@ abstract class HttpApiTestBase extends FunctionalTestBase {
       ],
     ];
     $expected_list = [
-      $entity->getEntityTypeId() . ':' . $entity->id() => [
+      AutoSaveManager::getAutoSaveKey($entity) => [
         'owner' => [
           'name' => $user->getDisplayName(),
           'avatar' => NULL,

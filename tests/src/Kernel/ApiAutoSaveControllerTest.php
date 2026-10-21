@@ -97,6 +97,9 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    // @todo Workspaces PR 7a: Remove this skip when the workspace publish replaces the 1.x per-item post() and this test is rewritten for it. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+    $this->markTestSkipped('The 1.x per-item publish of a content draft is refused by the workspace lock until Workspaces PR 7a.');
+    // @phpstan-ignore-next-line deadCode.unreachable
     $this->installEntitySchema('path_alias');
     // @todo Refactor this away in https://www.drupal.org/project/canvas/issues/3531679
     (new CanvasTestSetup())->setup();

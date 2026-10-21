@@ -8,6 +8,7 @@ use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\canvas\Workspace\OptionalWorkspaceManagerTrait;
 use Drupal\Component\Assertion\Inspector;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Config\ConfigManagerInterface;
@@ -23,6 +24,8 @@ use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\Query\ConditionInterface;
 use Drupal\Core\Entity\Query\QueryInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
+use Drupal\workspaces\WorkspaceManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Audits where a config entity is used by component trees.
@@ -38,11 +41,15 @@ use Drupal\Core\Entity\RevisionableStorageInterface;
  */
 abstract class ConfigAuditBase {
 
+  use OptionalWorkspaceManagerTrait;
+
   public function __construct(
     protected readonly ConfigManagerInterface $configManager,
     protected readonly EntityTypeManagerInterface $entityTypeManager,
     protected readonly EntityFieldManagerInterface $entityFieldManager,
     protected readonly AutoSaveManager $autoSaveManager,
+    #[Autowire(service: 'workspaces.manager')]
+    protected readonly ?WorkspaceManagerInterface $workspaceManager = NULL,
   ) {}
 
   /**
@@ -94,7 +101,15 @@ abstract class ConfigAuditBase {
         $this->addContentFieldConditions($query, $or_group, (string) $field_name, $target, $version_ids);
       }
       $query->condition($or_group);
-      $ids = $query->execute();
+      // Inside a workspace, core answers default and latest revision queries
+      // with the workspace's revision. The default revision is Live's: a
+      // staged removal must not unblock an operation Live still depends on.
+      // The latest revision is the active workspace's, which is what covers
+      // its staged additions.
+      // @see \Drupal\workspaces\EntityQuery\QueryTrait::prepare()
+      $ids = $which_revisions === RevisionAuditEnum::Default
+        ? $this->executeOutsideWorkspace(static fn (): array => $query->execute())
+        : $query->execute();
       ksort($ids);
       $dependencies[$entity_type_id] = $ids;
     }

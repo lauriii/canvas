@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\ContentTranslation;
 
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Plugin\DataType\ComponentInputs;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
@@ -29,12 +30,23 @@ final class ComponentTreeFieldSymmetricalTranslationSynchronizer implements Fiel
 
   public function __construct(
     private readonly FieldTranslationSynchronizerInterface $decorated,
+    private readonly WorkspaceAutoSave $workspaceAutoSave,
   ) {}
 
   /**
    * {@inheritdoc}
+   *
+   * Synchronization sources from the default translation, so converging a
+   * staged non-default translation draft would overwrite the edit being
+   * drafted. Skip it for staged writes, like the edit path does; Live saves
+   * still converge.
+   *
+   * @see \Drupal\canvas\ContentTranslation\SymmetricalTranslationSynchronizationTrait::canSynchronizeTranslations()
    */
   public function synchronizeFields(ContentEntityInterface $entity, $sync_langcode, $original_langcode = NULL): void {
+    if (!$entity->isDefaultTranslation() && $this->workspaceAutoSave->isStagingWriteOf($entity)) {
+      return;
+    }
     $net_new = $this->getDefaultTranslationNewComponentInstanceUuids($entity);
     $this->decorated->synchronizeFields($entity, $sync_langcode, $original_langcode);
     $this->synchronizeComponentInstanceInputs($entity, $net_new);

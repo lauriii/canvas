@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\canvas\Workspace;
+
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+
+/**
+ * Thrown when a staged write targets an entity another workspace tracks.
+ *
+ * Core allows one workspace per entity. Mapped to a 409 naming the owning
+ * workspace so the client can offer to switch.
+ *
+ * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::persistStagedEntity()
+ * @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber
+ */
+final class WorkspaceEntityLockedException extends ConflictHttpException {
+
+  public function __construct(
+    public readonly string $workspaceId,
+    public readonly string $workspaceLabel,
+  ) {
+    parent::__construct(\sprintf('This content has pending changes in the "%s" workspace. Publish or discard them there first, or switch to that workspace to continue editing.', $workspaceLabel));
+  }
+
+}

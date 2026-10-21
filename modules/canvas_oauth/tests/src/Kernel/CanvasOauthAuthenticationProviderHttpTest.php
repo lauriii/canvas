@@ -24,6 +24,7 @@ use Drupal\Tests\canvas\Kernel\Traits\MockFileUploadTrait;
 use Drupal\Tests\canvas\Kernel\Traits\PredictableImageStyleItokTestTrait;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\canvas\Traits\CreateTestJsComponentTrait;
+use Drupal\Tests\canvas\Traits\WorkspacesSchemaTestTrait;
 use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
 use Drupal\Tests\simple_oauth\Kernel\AuthorizedRequestBase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -44,6 +45,7 @@ class CanvasOauthAuthenticationProviderHttpTest extends AuthorizedRequestBase {
   use MockFileUploadTrait;
   use RequestTrait;
   use PredictableImageStyleItokTestTrait;
+  use WorkspacesSchemaTestTrait;
 
   /**
    * {@inheritdoc}
@@ -55,6 +57,7 @@ class CanvasOauthAuthenticationProviderHttpTest extends AuthorizedRequestBase {
     'media',
     'path',
     'canvas_oauth',
+    'workspaces',
   ];
 
   protected Page $page;
@@ -81,6 +84,12 @@ class CanvasOauthAuthenticationProviderHttpTest extends AuthorizedRequestBase {
     $this->installModule('path_alias');
     $this->installEntitySchema('path_alias');
     $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    // Saving config entities resolves the active workspace, so the Workspaces
+    // schemas and the Main workspace must exist first.
+    // @see \Drupal\canvas\AutoSave\AutoSaveManager::activeWorkspaceId()
+    // @see canvas_install()
+    $this->installWorkspacesSchema();
+    $this->createAutoSaveWorkspace();
     // Set a default theme so Component::normalizeForClientSide() can resolve
     // theme ancestors when listing Component config entities.
     $this->config('system.theme')->set('default', 'stark')->save();
@@ -634,7 +643,7 @@ class CanvasOauthAuthenticationProviderHttpTest extends AuthorizedRequestBase {
    */
   public function testMediaUploadRouteWithValidToken(): void {
     $this->setUpMediaUpload();
-    $access_token = $this->requestAccessToken([Page::CREATE_PERMISSION, 'create image media']);
+    $access_token = $this->requestAccessToken([Page::CREATE_PERMISSION, 'create image media', 'access content']);
     $request = $this->createMediaUploadRequest();
     $request->headers->set('Authorization', 'Bearer ' . $access_token);
     $response = $this->request($request);

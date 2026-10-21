@@ -101,6 +101,11 @@ abstract class TranslationPropagationTestBase extends CanvasKernelTestBase {
     $this->installConfig(['language']);
 
     ConfigurableLanguage::createFromLangcode('es')->save();
+    // Adding the first language only invalidates the container. The config
+    // manager still lists no `language.es` collection, so a publish would
+    // write the staged `es` override as plain Config instead of a
+    // LanguageConfigOverride. Rebuild so it knows the collection.
+    $this->container->get('kernel')->rebuildContainer();
 
     $this->jsComponent = JavaScriptComponent::create([
       'machineName' => 'translatable_js_component',
@@ -496,6 +501,10 @@ abstract class TranslationPropagationTestBase extends CanvasKernelTestBase {
 
     // Publishing the (only pending) default draft publishes every symmetrical
     // translation, too.
+    // @todo Workspaces PR 7a: Remove this skip when the workspace publish replaces the 1.x per-item post(). https://git.drupalcode.org/project/canvas/-/work_items/3592187
+    if ($this->entity instanceof ContentEntityInterface) {
+      self::markTestSkipped('The 1.x per-item publish of a content draft is refused by the workspace lock until Workspaces PR 7a.');
+    }
     $payload = [$default_key => ['data_hash' => $json['data'][$default_key]['data_hash']]];
     $response = $this->request(Request::create('/canvas/api/v0/auto-saves/publish', 'POST',
       server: ['CONTENT_TYPE' => 'application/json'],

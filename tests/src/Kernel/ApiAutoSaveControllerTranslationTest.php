@@ -123,6 +123,11 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $this->installEntitySchema('path_alias');
     $this->installConfig(['language']);
     ConfigurableLanguage::createFromLangcode('es')->save();
+    // Adding the first language only invalidates the container. The config
+    // manager still lists no `language.es` collection, so a publish would
+    // write the staged `es` override as plain Config instead of a
+    // LanguageConfigOverride. Rebuild so it knows the collection.
+    $this->container->get('kernel')->rebuildContainer();
     $this->installEntitySchema(Page::ENTITY_TYPE_ID);
     $this->enableContentTranslation(Page::ENTITY_TYPE_ID, Page::ENTITY_TYPE_ID);
     $this->installEntitySchema('node');
@@ -166,6 +171,8 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $this->setUpCurrentUser(permissions: [
       Page::EDIT_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
+      'view any workspace',
+      'edit any workspace',
     ]);
 
     /** @var \Drupal\canvas\AutoSave\AutoSaveManager $autoSave */
@@ -325,6 +332,8 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $this->setUpCurrentUser(permissions: [
       Page::EDIT_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
+      'view any workspace',
+      'edit any workspace',
     ]);
 
     $autoSave = $this->container->get(AutoSaveManager::class);
@@ -492,9 +501,8 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
   /**
    * Tests publishing an auto-saved *non-default* translation.
    *
-   * The auto-save snapshot belongs to whichever translation was edited. When a
-   * non-default translation is auto-saved and then published, the changes must
-   * land on that translation and must not clobber the default translation. The
+   * The draft belongs to the edited translation. Publishing a non-default
+   * translation's draft must land there and not clobber the default. The
    * edited column here is `inputs`, which is translatable in both the symmetric
    * and asymmetric models, so the outcome is identical for both.
    *
@@ -513,6 +521,8 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $this->setUpCurrentUser(permissions: [
       Page::EDIT_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
+      'view any workspace',
+      'edit any workspace',
     ]);
 
     /** @var \Drupal\canvas\AutoSave\AutoSaveManager $autoSave */
@@ -624,6 +634,8 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $this->setUpCurrentUser(permissions: [
       Page::EDIT_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
+      'view any workspace',
+      'edit any workspace',
     ]);
 
     $autoSave = $this->container->get(AutoSaveManager::class);
@@ -743,6 +755,8 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $this->setUpCurrentUser(permissions: [
       Page::EDIT_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
+      'view any workspace',
+      'edit any workspace',
     ]);
 
     $autoSave = $this->container->get(AutoSaveManager::class);
@@ -870,6 +884,8 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $this->setUpCurrentUser(permissions: [
       Page::EDIT_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
+      'view any workspace',
+      'edit any workspace',
     ]);
 
     $autoSave = $this->container->get(AutoSaveManager::class);
@@ -1035,6 +1051,8 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $this->setUpCurrentUser(permissions: [
       PageVariant::ADMIN_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
+      'view any workspace',
+      'edit any workspace',
     ]);
 
     // 1. Create a JavaScriptComponent with two optional text props.
@@ -1186,6 +1204,8 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
       ContentTemplate::ADMIN_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
       'access content',
+      'view any workspace',
+      'edit any workspace',
     ]);
 
     // 1. Create a JavaScriptComponent with two optional text props.

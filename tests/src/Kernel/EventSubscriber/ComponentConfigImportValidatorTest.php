@@ -109,7 +109,10 @@ final class ComponentConfigImportValidatorTest extends CanvasKernelTestBase {
     $this->container->get(AutoSaveManager::class)->saveEntity($page);
 
     $audit = $this->container->get(ComponentAudit::class);
-    self::assertFalse($audit->hasUsages($component, RevisionAuditEnum::All));
+    self::assertFalse($audit->hasUsages($component, RevisionAuditEnum::Default));
+    // The draft is a pending revision in the workspace, so it is found both as
+    // an auto-save and among all revisions.
+    self::assertTrue($audit->hasUsages($component, RevisionAuditEnum::All));
     self::assertTrue($audit->hasUsages($component, RevisionAuditEnum::AutoSave));
 
     $importer = $this->stageDeletions([

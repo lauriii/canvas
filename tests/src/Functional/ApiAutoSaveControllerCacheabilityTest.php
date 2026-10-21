@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Functional;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Controller\ApiAutoSaveController;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Session\AccountInterface;
@@ -82,14 +83,19 @@ final class ApiAutoSaveControllerCacheabilityTest extends FunctionalTestBase {
     $this->assertArrayHasKey('data', $response_body);
     $content = $response_body['data'];
     self::assertEquals([
-      'node:1:en',
+      AutoSaveWorkspace::ID . ':node:1:en',
     ], \array_keys($content));
 
     // Second request should come from DPC.
     $this->drupalGet($url);
     $this->assertSession()->responseHeaderEquals(DynamicPageCacheSubscriber::HEADER, 'HIT');
 
-    $node1->save();
+    // Don't adopt the draft's values: a staged draft identical to Live is not
+    // a pending change and would drop out of the list.
+    // @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::appendWorkspaceTrackedContentEntities()
+    $node1_unchanged = \Drupal::entityTypeManager()->getStorage('node')->loadUnchanged(1);
+    \assert($node1_unchanged instanceof NodeInterface);
+    $node1_unchanged->save();
 
     // Saving node should invalidate cache and cache MISS.
     $this->drupalGet($url);
@@ -121,8 +127,8 @@ final class ApiAutoSaveControllerCacheabilityTest extends FunctionalTestBase {
     $this->assertArrayHasKey('data', $response_body);
     $content = $response_body['data'];
     self::assertEquals([
-      'node:1:en',
-      'node:2:en',
+      AutoSaveWorkspace::ID . ':node:1:en',
+      AutoSaveWorkspace::ID . ':node:2:en',
     ], \array_keys($content));
 
     // Repeated request should come from DPC.

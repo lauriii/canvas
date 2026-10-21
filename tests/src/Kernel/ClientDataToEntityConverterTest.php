@@ -24,6 +24,8 @@ use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\Field\Plugin\Field\FieldWidget\StringTextfieldWidget;
 use Drupal\Core\Field\WidgetPluginManager;
+use Drupal\Core\Form\FormBuilderInterface;
+use Drupal\Core\Form\FormCacheInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Url;
@@ -499,6 +501,56 @@ class ClientDataToEntityConverterTest extends KernelTestBase {
     $node = $this->assertConvert($client_json, [], 'The updated title.');
     self::assertCount(0, $autoSave->getEntityFormViolations($node));
     self::assertEquals(TestTime::$requestTime, $node->getChangedTime());
+  }
+
+  /**
+   * Tests converting through the form state an AJAX rebuild cached.
+   *
+   * The rebuild builds the page data form from Live, so the cached form
+   * object's entity carries Live's `changed`, which is older than the staged
+   * revision's once a draft exists. The form builder validates through that
+   * cached object.
+   *
+   * @see \Drupal\canvas\Controller\EntityFormController::form()
+   * @see \Drupal\Core\Entity\Plugin\Validation\Constraint\EntityChangedConstraintValidator
+   */
+  public function testCachedAjaxFormRecordsNoChangedConflict(): void {
+    $autoSave = $this->container->get(AutoSaveManager::class);
+    \assert($autoSave instanceof AutoSaveManager);
+    $node = $this->createTestNode();
+    $live_changed = $node->getChangedTime();
+
+    // Stage a draft later than Live.
+    TestTime::$requestTime += 100;
+    $node->setTitle('The staged title.');
+    $autoSave->saveEntity($node);
+    $staged = $autoSave->getAutoSaveEntity($node, bypass_cache: TRUE)->entity;
+    self::assertInstanceOf(NodeInterface::class, $staged);
+    self::assertGreaterThan($live_changed, $staged->getChangedTime());
+
+    // The AJAX rebuild builds the form from Live and caches it; its hidden
+    // `changed` element holds Live's timestamp.
+    $node_id = $node->id();
+    self::assertNotNull($node_id);
+    $live = \Drupal::entityTypeManager()->getStorage('node')->loadUnchanged($node_id);
+    self::assertInstanceOf(NodeInterface::class, $live);
+    self::assertSame($live_changed, $live->getChangedTime());
+    $form_object = \Drupal::entityTypeManager()->getFormObject('node', 'default');
+    $form_state = $this->buildFormState($form_object, $live, 'default');
+    $form = \Drupal::formBuilder()->buildForm($form_object, $form_state);
+    self::assertSame((string) $live_changed, (string) $form['changed']['#value']);
+    $form_cache = $this->container->get(FormBuilderInterface::class);
+    self::assertInstanceOf(FormCacheInterface::class, $form_cache);
+    $form_cache->setCache($form['#build_id'], $form, $form_state);
+
+    TestTime::$requestTime += 100;
+    $client_json = $this->getValidClientJson(FALSE);
+    $client_json['entity_form_fields']['form_id'] = $form['#form_id'];
+    $client_json['entity_form_fields']['form_build_id'] = $form['#build_id'];
+    // Converting validates inside the workspace, against the staged revision.
+    $autoSave->executeInStagingWorkspace(fn () => $this->container->get(ClientDataToEntityConverter::class)->convert($client_json, $node));
+    self::assertCount(0, $autoSave->getEntityFormViolations($node));
+    self::assertSame(TestTime::$requestTime, $node->getChangedTime());
   }
 
   /**

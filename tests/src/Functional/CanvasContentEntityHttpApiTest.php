@@ -1052,7 +1052,13 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
       ],
     ], $response_data);
 
-    $page->set('title', 'Conflicting title update')->save();
+    // An external edit saves the Live copy; the drafted object above points at
+    // the staged revision, so reload it.
+    $live = Page::load(1);
+    \assert($live instanceof Page);
+    $live->set('title', 'Conflicting title update');
+    $live->setNewRevision();
+    $live->save();
 
     $key = AutoSaveManager::getAutoSaveKey($page);
     $auto_save_entries = $auto_save_manager->getAllAutoSaveList(
@@ -1078,7 +1084,7 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
         'meta' => [
           'entity_type' => Page::ENTITY_TYPE_ID,
           'entity_id' => '1',
-          'label' => (string) $page->label(),
+          'label' => (string) $live->label(),
           'api_auto_save_key' => $key,
           'conflict_id' => $original_conflict,
         ],
@@ -1095,7 +1101,7 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
     $this->assertEquals($original_conflict, $auto_save_entries[$key]['conflict_id']);
 
     // Resolve conflict with the current active conflict id.
-    $request_options[RequestOptions::JSON] = [ApiContentAutoSaveControllers::RESOLVED_CONFLICT_KEY => AutoSaveManager::getConflictId($page)];
+    $request_options[RequestOptions::JSON] = [ApiContentAutoSaveControllers::RESOLVED_CONFLICT_KEY => AutoSaveManager::getConflictId($live)];
     $response = $this->makeApiRequest('PATCH', $url, $request_options);
     // Active conflict with this id is found and resolved - 204 is returned.
     $this->assertSame(204, $response->getStatusCode());

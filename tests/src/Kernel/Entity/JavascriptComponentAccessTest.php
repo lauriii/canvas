@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Kernel\Entity;
 use Drupal\canvas\Audit\ComponentAudit;
 use Drupal\canvas\Audit\RevisionAuditEnum;
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
@@ -17,6 +18,7 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\UserInterface;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -159,11 +161,12 @@ final class JavascriptComponentAccessTest extends CanvasKernelTestBase {
       ],
     ]);
     $auto_save_manager->saveEntity($page);
-    $data_hash = $auto_save_manager->getAutoSaveEntity($page)->hash;
     // The suffix is the auto-save `data_hash`: an xxh64 hash of the normalized
-    // entity. It changed because empty path aliases are no longer part of that
-    // normalization.
+    // entity. Read it from the entry rather than hardcoding it, since the
+    // normalization rules change.
     // @see \Drupal\canvas\AutoSave\AutoSaveManager::normalizeEntity()
+    $data_hash = $auto_save_manager->getAutoSaveEntity($page)->hash;
+    self::assertNotNull($data_hash);
     self::assertSame([Page::ENTITY_TYPE_ID => ['auto-save-' . $data_hash => '1']], $audit->getAutoSavesUsingAuditTarget($component));
     // And reset the access cache.
     $entity_type_manager->getAccessControlHandler(JavaScriptComponent::ENTITY_TYPE_ID)->resetCache();
@@ -187,10 +190,12 @@ final class JavascriptComponentAccessTest extends CanvasKernelTestBase {
       ],
     ]);
     $page->save();
-    self::assertSame(5, (int) $page->getRevisionId());
+    // The discarded auto-save was a staged revision, so the ID is not fixed.
+    $forward_revision_id = (int) $page->getRevisionId();
+    self::assertGreaterThan(4, $forward_revision_id);
     self::assertFalse($page->isDefaultRevision());
     self::assertSame([Page::ENTITY_TYPE_ID => []], $audit->getContentRevisionIdsUsingAuditTarget($component, which_revisions: RevisionAuditEnum::Default));
-    self::assertSame([Page::ENTITY_TYPE_ID => [5 => '1']], $audit->getContentRevisionIdsUsingAuditTarget($component, which_revisions: RevisionAuditEnum::Latest));
+    self::assertSame([Page::ENTITY_TYPE_ID => [$forward_revision_id => '1']], $audit->getContentRevisionIdsUsingAuditTarget($component, which_revisions: RevisionAuditEnum::Latest));
     $entity_type_manager->getAccessControlHandler(JavaScriptComponent::ENTITY_TYPE_ID)->resetCache();
     self::assertEquals(
       AccessResult::forbidden('This code component is in use in the latest revision and cannot be deleted.')->addCacheContexts(['user.permissions']),
@@ -202,8 +207,47 @@ final class JavascriptComponentAccessTest extends CanvasKernelTestBase {
     $page->setNewRevision(TRUE);
     $page->isDefaultRevision(FALSE);
     $page->set('components', [])->save();
-    self::assertSame(6, (int) $page->getRevisionId());
+    self::assertSame($forward_revision_id + 1, (int) $page->getRevisionId());
     self::assertSame([Page::ENTITY_TYPE_ID => []], $audit->getContentRevisionIdsUsingAuditTarget($component, which_revisions: RevisionAuditEnum::Latest));
+    $entity_type_manager->getAccessControlHandler(JavaScriptComponent::ENTITY_TYPE_ID)->resetCache();
+    self::assertEquals(
+      AccessResult::allowed()->addCacheContexts(['user.permissions']),
+      $js_component->access('delete', $code_component_maintainer, TRUE),
+    );
+
+    // Inside a workspace, a staged removal of the component does not unblock
+    // deletion while Live still uses it: the default revision is audited
+    // against Live, the latest revision against the active workspace.
+    $page->setNewRevision(TRUE);
+    $page->isDefaultRevision(TRUE);
+    $page->set('components', [
+      [
+        'uuid' => '2c6e91ae-23ac-433d-9bb8-687144464b34',
+        'component_id' => $component_id,
+        'inputs' => [],
+      ],
+    ]);
+    $page->save();
+    $live_revision_id = (int) $page->getRevisionId();
+    $page->set('components', []);
+    $auto_save_manager->saveEntity($page);
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($workspace_manager instanceof WorkspaceManagerInterface);
+    $workspace_manager->executeInWorkspace(AutoSaveWorkspace::ID, static function () use ($audit, $component, $live_revision_id, $entity_type_manager, $js_component, $code_component_maintainer): void {
+      self::assertSame([Page::ENTITY_TYPE_ID => [$live_revision_id => '1']], $audit->getContentRevisionIdsUsingAuditTarget($component, which_revisions: RevisionAuditEnum::Default));
+      self::assertSame([Page::ENTITY_TYPE_ID => []], $audit->getContentRevisionIdsUsingAuditTarget($component, which_revisions: RevisionAuditEnum::Latest));
+      $entity_type_manager->getAccessControlHandler(JavaScriptComponent::ENTITY_TYPE_ID)->resetCache();
+      self::assertEquals(
+        AccessResult::forbidden('This code component is in use in a default revision and cannot be deleted.')->addCacheContexts(['user.permissions']),
+        $js_component->access('delete', $code_component_maintainer, TRUE),
+      );
+    });
+    // Discarding the draft and removing the component from Live restores the
+    // ability to delete.
+    $auto_save_manager->delete($page);
+    $page->setNewRevision(TRUE);
+    $page->isDefaultRevision(TRUE);
+    $page->set('components', [])->save();
     $entity_type_manager->getAccessControlHandler(JavaScriptComponent::ENTITY_TYPE_ID)->resetCache();
     self::assertEquals(
       AccessResult::allowed()->addCacheContexts(['user.permissions']),

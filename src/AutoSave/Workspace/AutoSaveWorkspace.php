@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\AutoSave\Workspace;
 
+use Drupal\workspaces\WorkspaceManagerInterface;
+
 /**
  * Identifies the default workspace backing Canvas auto-saves.
  *
@@ -14,5 +16,16 @@ final class AutoSaveWorkspace {
   public const string ID = 'canvas_default';
 
   public const string LABEL = 'Main Canvas workspace';
+
+  /**
+   * The workspace staging reads and writes resolve against.
+   *
+   * The active workspace, or `canvas_default` (self::ID) when none is
+   * negotiated.
+   */
+  public static function stagingId(WorkspaceManagerInterface $workspaceManager): string {
+    $active = $workspaceManager->getActiveWorkspace();
+    return $active === NULL ? self::ID : (string) $active->id();
+  }
 
 }

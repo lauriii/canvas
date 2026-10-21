@@ -54,15 +54,21 @@ class AutoSaveRevertTest extends BrowserTestBase {
     $page->set('title', 'Test Page - Auto-saved revision');
     $autoSaveManager->saveEntity($page);
 
+    // The draft is a pending revision tracked in the Main workspace. Core
+    // refuses the entity form outside that workspace, so the revert cannot
+    // happen while the draft exists.
+    // @see \Drupal\workspaces\Controller\WorkspacesHtmlEntityFormController::getContentResult()
     $this->drupalGet('/page/' . $page->id() . '/revisions/' . $original_vid . '/revert');
-    $this->assertSession()->pageTextContains('This page has unpublished changed in Drupal Canvas.');
-    $this->submitForm([], 'Revert');
+    $this->assertSession()->pageTextContains('The content is being edited in the Main Canvas workspace workspace. As a result, your changes cannot be saved.');
+    $this->assertSession()->buttonNotExists('Revert');
+    self::assertFalse($autoSaveManager->getAutoSaveEntity($page)->isEmpty());
 
-    $this->assertSession()->addressEquals('page/1/revisions');
-    self::assertTrue($autoSaveManager->getAutoSaveEntity($page)->isEmpty());
-
+    // Discarding the draft unlocks the form again.
+    $autoSaveManager->delete($page);
     $this->drupalGet('/page/' . $page->id() . '/revisions/' . $original_vid . '/revert');
     $this->assertSession()->pageTextNotContains('This page has unpublished changed in Drupal Canvas.');
+    $this->submitForm([], 'Revert');
+    $this->assertSession()->addressEquals('page/1/revisions');
   }
 
   /**

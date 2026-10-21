@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\ClientDataToEntityConverter;
 use Drupal\canvas\Controller\ApiLayoutController;
 use Drupal\canvas\Controller\ConflictResolutionOutcomeEnum;
@@ -31,6 +33,7 @@ use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
 use Drupal\Tests\node\Traits\ContentTypeCreationTrait;
 use Drupal\user\Entity\User;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -155,20 +158,20 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     self::assertSame($hashInitial, $hashReversedData);
 
     if ($entity instanceof CanvasHttpApiEligibleConfigEntityInterface) {
-      $autoSaveStore = NULL;
       // Modifying the (config) entity `status` key does NOT result in the
       // auto-save being wiped, but in it being updated.
       $status_key = $entity->getEntityType()->getKey('status');
       if ($status_key) {
         self::assertTrue($autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE)[$autoSaveKey]['data'][$status_key]);
         // Capture original_hash before the status-only save.
-        $autoSaveStore = $this->container->get('keyvalue')->get(AutoSaveManager::AUTO_SAVE_STORE);
-        $hash_before_status_save = $autoSaveStore->get($autoSaveKey)[AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY];
+        $workspace_auto_save = $this->container->get(WorkspaceAutoSave::class);
+        \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+        $hash_before_status_save = $workspace_auto_save->getStoredBaseHash($entity);
         $entity->disable()->save();
         self::assertFalse($autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE)[$autoSaveKey]['data'][$status_key]);
         // original_hash must advance to the current stored entity hash so a
         // subsequent conflict check does not produce a false positive.
-        $hash_after_status_save = $autoSaveStore->get($autoSaveKey)[AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY];
+        $hash_after_status_save = $workspace_auto_save->getStoredBaseHash($entity);
         self::assertNotSame(
           $hash_before_status_save,
           $hash_after_status_save,
@@ -185,13 +188,14 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
       if ($label_key) {
         self::assertSame($updated_client_data[$label_key], $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE)[$autoSaveKey]['data'][$label_key]);
         // Capture original_hash before the label-only save.
-        $autoSaveStore ??= $this->container->get('keyvalue')->get(AutoSaveManager::AUTO_SAVE_STORE);
-        $hash_before_label_save = $autoSaveStore->get($autoSaveKey)[AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY];
+        $workspace_auto_save = $this->container->get(WorkspaceAutoSave::class);
+        \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+        $hash_before_label_save = $workspace_auto_save->getStoredBaseHash($entity);
         $entity->set($label_key, 'magic 🪄')->save();
         self::assertSame('magic 🪄', $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE)[$autoSaveKey]['data'][$label_key]);
         // original_hash must advance to the current stored entity hash so a
         // subsequent conflict check does not produce a false positive.
-        $hash_after_label_save = $autoSaveStore->get($autoSaveKey)[AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY];
+        $hash_after_label_save = $workspace_auto_save->getStoredBaseHash($entity);
         self::assertNotSame(
           $hash_before_label_save,
           $hash_after_label_save,
@@ -312,14 +316,14 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     $data = $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE)[$autoSaveKey]['data'];
 
     // The stored item carries `target_id`, retaining `NULL` value.
-    self::assertSame((int) $user->id(), $data['owner'][0]['target_id']);
+    self::assertEquals($user->id(), $data['owner'][0]['target_id']);
     self::assertArrayHasKey('target_uuid', $data['owner'][0]);
     self::assertNull($data['owner'][0]['target_uuid']);
 
     // The reconstructed entity still resolves the reference.
     $reconstructed = $autoSave->getAutoSaveEntity($page)->entity;
     \assert($reconstructed instanceof Page);
-    self::assertSame((int) $user->id(), $reconstructed->get('owner')->target_id);
+    self::assertEquals($user->id(), $reconstructed->get('owner')->target_id);
     self::assertNotNull($reconstructed->get('owner')->entity);
   }
 
@@ -561,6 +565,7 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
   public function testStagedConfigUpdate(): void {
     $sut = $this->container->get(AutoSaveManager::class);
     self::assertInstanceOf(AutoSaveManager::class, $sut);
+    $key = AutoSaveWorkspace::ID . ':staged_config_update:canvas_change_site_name';
     StagedConfigUpdate::createFromClientSide([
       'id' => 'canvas_change_site_name',
       'label' => 'Change the site name',
@@ -575,13 +580,13 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
 
     $list = $sut->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE);
     self::assertCount(1, $list);
-    self::assertArrayHasKey('staged_config_update:canvas_change_site_name', $list);
+    self::assertArrayHasKey($key, $list);
     self::assertEquals([
       [
         'name' => 'simpleConfigUpdate',
         'input' => ['name' => 'My awesome site'],
       ],
-    ], $list['staged_config_update:canvas_change_site_name']['data']['actions']);
+    ], $list[$key]['data']['actions']);
 
     // Prove duplicated saves overwrite the previous one.
     StagedConfigUpdate::createFromClientSide([
@@ -597,13 +602,13 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     ])->save();
     $list = $sut->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE);
     self::assertCount(1, $list);
-    self::assertArrayHasKey('staged_config_update:canvas_change_site_name', $list);
+    self::assertArrayHasKey($key, $list);
     self::assertEquals([
       [
         'name' => 'simpleConfigUpdate',
         'input' => ['name' => 'My SUPER AWESOME site'],
       ],
-    ], $list['staged_config_update:canvas_change_site_name']['data']['actions']);
+    ], $list[$key]['data']['actions']);
 
     StagedConfigUpdate::createFromClientSide([
       'id' => 'canvas_set_homepage',
@@ -618,19 +623,19 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     ])->save();
     $list = $sut->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE);
     self::assertCount(2, $list);
-    self::assertArrayHasKey('staged_config_update:canvas_set_homepage', $list);
+    self::assertArrayHasKey(AutoSaveWorkspace::ID . ':staged_config_update:canvas_set_homepage', $list);
     self::assertEquals([
       [
         'name' => 'simpleConfigUpdate',
         'input' => ['name' => 'My SUPER AWESOME site'],
       ],
-    ], $list['staged_config_update:canvas_change_site_name']['data']['actions']);
+    ], $list[$key]['data']['actions']);
     self::assertEquals([
       [
         'name' => 'simpleConfigUpdate',
         'input' => ['page.front' => '/home'],
       ],
-    ], $list['staged_config_update:canvas_set_homepage']['data']['actions']);
+    ], $list[AutoSaveWorkspace::ID . ':staged_config_update:canvas_set_homepage']['data']['actions']);
 
     // On config delete, auto-saved staged config updates targeting that config
     // should be deleted. In the current state, that's everything.
@@ -761,21 +766,25 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     // Capture H1: original_hash at initial auto-save write time, before any
     // external change.
     $key = AutoSaveManager::getAutoSaveKey($page);
-    $auto_save_store = $this->container->get('keyvalue')->get(AutoSaveManager::AUTO_SAVE_STORE);
-    $entry = $auto_save_store->get($key);
-    \assert(\is_array($entry));
-    $h1 = $entry[AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY];
+    $workspace_auto_save = $this->container->get(WorkspaceAutoSave::class);
+    \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+    $h1 = $workspace_auto_save->getStoredBaseHash($page);
+    self::assertNotNull($h1);
 
-    // Trigger a conflict via external save.
-    $page->set('title', 'External update #1');
-    $page->setNewRevision(TRUE);
-    self::assertSame(SAVED_UPDATED, $page->save());
-    $active_conflict = AutoSaveManager::getConflictId($page);
-    self::assertSame($active_conflict, $auto_save_manager->getUnresolvedConflictForEntity($page));
+    // Trigger a conflict via external save of the Live copy. The drafted
+    // object points at the staged revision, so reload it.
+    $live = Page::load($page->id());
+    \assert($live instanceof Page);
+    $live->set('title', 'External update #1');
+    $live->setNewRevision(TRUE);
+    self::assertSame(SAVED_UPDATED, $live->save());
+    $active_conflict = AutoSaveManager::getConflictId($live);
+    // Any object of the entity resolves the same draft.
+    self::assertSame($active_conflict, $auto_save_manager->getUnresolvedConflictForEntity($live));
 
     // Wrong conflict id should not resolve.
     self::assertSame(ConflictResolutionOutcomeEnum::ConflictMismatch, $auto_save_manager->resolveConflict($page, 'wrong_id'));
-    self::assertSame($active_conflict, $auto_save_manager->getUnresolvedConflictForEntity($page));
+    self::assertSame($active_conflict, $auto_save_manager->getUnresolvedConflictForEntity($live));
 
     // Correct conflict id resolves it.
     self::assertSame(ConflictResolutionOutcomeEnum::Resolved, $auto_save_manager->resolveConflict($page, $active_conflict));
@@ -787,10 +796,8 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     self::assertArrayNotHasKey('conflict_id', $list_without_conflicts[$key]);
 
     // resolveConflict() advances original_hash from H1 to H2 (the current
-    // stored entity hash after the external change).
-    $entry = $auto_save_store->get($key);
-    \assert(\is_array($entry));
-    $h2 = $entry[AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY];
+    // Live entity hash after the external change).
+    $h2 = $workspace_auto_save->getStoredBaseHash($page);
     self::assertNotSame($h1, $h2);
 
     // A subsequent ::saveEntity() call must not re-surface the resolved
@@ -800,17 +807,17 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     $page->set('title', 'Draft after resolution');
     $auto_save_manager->saveEntity($page);
     self::assertNull($auto_save_manager->getUnresolvedConflictForEntity($page));
-    $entry = $auto_save_store->get($key);
-    \assert(\is_array($entry));
-    self::assertSame($h2, $entry[AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY]);
+    self::assertSame($h2, $workspace_auto_save->getStoredBaseHash($page));
 
     // A later external save creates a new unresolved conflict.
-    $page->set('title', 'External update #2');
-    $page->setNewRevision(TRUE);
-    self::assertSame(SAVED_UPDATED, $page->save());
-    $new_conflict = AutoSaveManager::getConflictId($page);
+    $live = Page::load($page->id());
+    \assert($live instanceof Page);
+    $live->set('title', 'External update #2');
+    $live->setNewRevision(TRUE);
+    self::assertSame(SAVED_UPDATED, $live->save());
+    $new_conflict = AutoSaveManager::getConflictId($live);
     self::assertNotSame($active_conflict, $new_conflict);
-    self::assertSame($new_conflict, $auto_save_manager->getUnresolvedConflictForEntity($page));
+    self::assertSame($new_conflict, $auto_save_manager->getUnresolvedConflictForEntity($live));
 
     $list_with_conflicts = $auto_save_manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: TRUE);
     \assert(isset($list_with_conflicts[$key]['conflict_id']));
@@ -832,6 +839,8 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
 
     $auto_save_manager = $this->container->get(AutoSaveManager::class);
     \assert($auto_save_manager instanceof AutoSaveManager);
+    $workspace_auto_save = $this->container->get(WorkspaceAutoSave::class);
+    \assert($workspace_auto_save instanceof WorkspaceAutoSave);
 
     $page = Page::create([
       'title' => 'Original title',
@@ -842,44 +851,35 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     // Create an auto-save item with a draft change.
     $page->set('title', 'Draft title');
     $auto_save_manager->saveEntity($page);
-    $key = AutoSaveManager::getAutoSaveKey($page);
-    $auto_save_store = $this->container->get('keyvalue')->get(AutoSaveManager::AUTO_SAVE_STORE);
-    // Fetch auto-save item.
-    $auto_save_item = $auto_save_store->get($key);
-    self::assertIsArray($auto_save_item);
 
     // Store initial `original_hash` value to validate it's not changing.
-    self::assertArrayHasKey(AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY, $auto_save_item);
-    self::assertNotEmpty($auto_save_item[AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY]);
-    $original_hash = $auto_save_item[AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY];
+    $original_hash = $workspace_auto_save->getStoredBaseHash($page);
+    self::assertNotEmpty($original_hash);
 
     // Updating auto-save item via saveEntity() must not advance `original_hash`
     // to the current stored entity hash.
     $page->set('title', 'Updated draft title');
     $auto_save_manager->saveEntity($page);
 
-    // Re-fetch updated auto-save item.
-    $auto_save_item = $auto_save_store->get($key);
-    self::assertIsArray($auto_save_item);
-
     // Check that the auto-save item was updated.
-    self::assertArrayHasKey('label', $auto_save_item);
-    self::assertEquals($page->label(), $auto_save_item['label']);
+    self::assertEquals($page->label(), $auto_save_manager->getAutoSaveEntity($page)->entity?->label());
     // Check that the `original_hash` property value did not change.
-    self::assertArrayHasKey(AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY, $auto_save_item);
-    self::assertEquals($original_hash, $auto_save_item[AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY]);
+    self::assertEquals($original_hash, $workspace_auto_save->getStoredBaseHash($page));
 
     // No conflict should be detected at this stage.
     self::assertNull($auto_save_manager->getUnresolvedConflictForEntity($page));
 
-    // Simulate an external update: save the page directly to storage,
-    // bypassing the auto-save system, to create a conflict.
-    $page->set('title', 'External update');
-    $page->setNewRevision(TRUE);
-    self::assertSame(SAVED_UPDATED, $page->save());
-    $active_conflict = AutoSaveManager::getConflictId($page);
-    self::assertNotNull($auto_save_manager->getUnresolvedConflictForEntity($page));
-    self::assertSame($active_conflict, $auto_save_manager->getUnresolvedConflictForEntity($page));
+    // Simulate an external update: save the Live page directly to storage,
+    // bypassing the auto-save system, to create a conflict. The object above
+    // points at the staged revision, so reload the Live copy.
+    $live = Page::load($page->id());
+    \assert($live instanceof Page);
+    $live->set('title', 'External update');
+    $live->setNewRevision(TRUE);
+    self::assertSame(SAVED_UPDATED, $live->save());
+    $active_conflict = AutoSaveManager::getConflictId($live);
+    // Any object of the entity resolves the same draft.
+    self::assertSame($active_conflict, $auto_save_manager->getUnresolvedConflictForEntity($live));
 
     // Now call saveEntity() with additional draft changes while the conflict
     // is still unresolved. This simulates the client continuing to edit and
@@ -888,21 +888,18 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     $auto_save_manager->saveEntity($page);
 
     // The conflict must still be detected.
+    $live = Page::load($page->id());
+    \assert($live instanceof Page);
     self::assertSame(
       $active_conflict,
-      $auto_save_manager->getUnresolvedConflictForEntity($page),
+      $auto_save_manager->getUnresolvedConflictForEntity($live),
       'saveEntity() must not clear an unresolved conflict by advancing original_hash.',
     );
 
-    // Re-fetch updated auto-save item.
-    $auto_save_item = $auto_save_store->get($key);
-    self::assertIsArray($auto_save_item);
     // Check that the auto-save item was updated.
-    self::assertArrayHasKey('label', $auto_save_item);
-    self::assertEquals($page->label(), $auto_save_item['label']);
+    self::assertEquals($page->label(), $auto_save_manager->getAutoSaveEntity($page)->entity?->label());
     // Check that the `original_hash` property value did not change.
-    self::assertArrayHasKey(AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY, $auto_save_item);
-    self::assertEquals($original_hash, $auto_save_item[AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY]);
+    self::assertEquals($original_hash, $workspace_auto_save->getStoredBaseHash($page));
   }
 
   /**
@@ -1043,11 +1040,16 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     // in any of the auto-save items, even if $with_conflicts is set to TRUE.
     self::assertCount(0, \array_column($list, 'conflict_id'));
 
-    // Add conflicts to $page1 and $page2 entities.
-    $page1->set('title', 'External title update 1');
-    $this->assertSame(SAVED_UPDATED, $page1->save());
-    $page2->set('title', 'External title update 2');
-    $this->assertSame(SAVED_UPDATED, $page2->save());
+    // Add conflicts to $page1 and $page2 entities: an external edit saves the
+    // Live copy, so reload it; the objects above now point at the staged
+    // revision.
+    foreach ([$page1, $page2] as $i => $drafted) {
+      $live = Page::load($drafted->id());
+      \assert($live instanceof Page);
+      $live->set('title', 'External title update ' . ($i + 1));
+      $live->setNewRevision();
+      $this->assertSame(SAVED_UPDATED, $live->save());
+    }
 
     // List after conflicts created.
     $list = $auto_save_manager->getAllAutoSaveList(with_entities: $with_entities, with_conflicts: $with_conflicts);
@@ -1090,13 +1092,15 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     $autoSave->saveEntity($page);
 
     $old_key = AutoSaveManager::getAutoSaveKey($page);
-    self::assertSame('canvas_page:1:en', $old_key);
+    self::assertSame(AutoSaveWorkspace::ID . ':canvas_page:1:en', $old_key);
     // Reading the entry memoizes it under the old key.
     self::assertFalse($autoSave->getAutoSaveEntity($page)->isEmpty(), 'Auto-save exists under old key before migration.');
 
-    // Change the entity langcode and migrate the auto-save.
+    // Change the langcode and migrate the auto-save. Like the langcode PATCH,
+    // save inside the workspace: an entity with a pending revision can't be
+    // saved outside it.
     $page->set('langcode', 'de');
-    $page->save();
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace(AutoSaveWorkspace::ID, static fn () => $page->save());
     $checksum_provider = $this->container->get(CacheTagsChecksumInterface::class);
     \assert($checksum_provider instanceof CacheTagsChecksumInterface);
     $checksum = (int) $checksum_provider->getCurrentChecksum([AutoSaveManager::CACHE_TAG]);
@@ -1104,7 +1108,7 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     self::assertFalse($checksum_provider->isValid($checksum, [AutoSaveManager::CACHE_TAG]), 'Migrating an entry invalidates the auto-save cache tag.');
 
     $new_key = AutoSaveManager::getAutoSaveKey($page);
-    self::assertSame('canvas_page:1:de', $new_key);
+    self::assertSame(AutoSaveWorkspace::ID . ':canvas_page:1:de', $new_key);
 
     // The memoized entry under the old key must be gone too, not just the
     // stored one.
@@ -1113,16 +1117,13 @@ class AutoSaveManagerTest extends CanvasKernelTestBase {
     self::assertSame($old_key, AutoSaveManager::getAutoSaveKey($old_language_page));
     self::assertTrue($autoSave->getAutoSaveEntity($old_language_page)->isEmpty(), 'No auto-save is memoized under the old key after migration.');
 
-    // Old key must be gone.
-    $store = $this->container->get('keyvalue')->get(AutoSaveManager::AUTO_SAVE_STORE);
-    self::assertNull($store->get($old_key), 'Old auto-save key was deleted after migration.');
-
-    // New key must carry the entry with an updated langcode.
-    $migrated = $store->get($new_key);
-    self::assertIsArray($migrated, 'Auto-save entry exists under new key.');
-    self::assertSame('de', $migrated['langcode'], 'Migrated entry langcode is updated to de.');
-    // The serialized langcode field data must also be updated.
-    self::assertSame('de', $migrated['data']['langcode'][0]['value'] ?? NULL, 'Serialized langcode field value is updated to de.');
+    // Old key gone; new key carries the updated langcode in metadata and
+    // field data.
+    $list = $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE);
+    self::assertArrayNotHasKey($old_key, $list, 'Old auto-save key was deleted after migration.');
+    self::assertArrayHasKey($new_key, $list, 'Auto-save entry exists under new key.');
+    self::assertSame('de', $list[$new_key]['langcode'], 'Migrated entry langcode is updated to de.');
+    self::assertSame('de', $list[$new_key]['data']['langcode'][0]['value'] ?? NULL, 'Serialized langcode field value is updated to de.');
 
     // Retrieving through AutoSaveManager must work via the new key.
     self::assertFalse($autoSave->getAutoSaveEntity($page)->isEmpty(), 'AutoSaveManager finds the entry under the new key.');

@@ -1138,8 +1138,14 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
       $autoSaveEntity,
       'Overwriting a tag with metatag\'s config-level default must create an auto-save entry.',
     );
+    // The draft is a saved revision, so metatag's field preSave ran on it and
+    // dropped the tag that now equals the config-level default: that is how
+    // metatag stores "use the default". The other tags still differ from the
+    // config defaults and survive as they were.
+    // @see \Drupal\metatag\Plugin\Field\FieldType\MetatagFieldItem::preSave()
     $decoded = Json::decode($autoSaveEntity->get('metatags')->getValue()[0]['value'] ?? '{}') ?? [];
-    self::assertSame('Global default description, not a Canvas token', $decoded['description'] ?? NULL);
+    self::assertArrayNotHasKey('description', $decoded);
+    self::assertSame('[canvas_page:title] | [site:name]', $decoded['title'] ?? NULL);
   }
 
 }

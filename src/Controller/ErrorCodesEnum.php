@@ -12,6 +12,8 @@ enum ErrorCodesEnum: int {
   case ItemEntityUpdatedExternally = 4;
   case NoActiveConflictMatchingConflictId = 5;
   case AutoSaveItemNotFound = 6;
+  case EntityLockedInAnotherWorkspace = 8;
+  case WorkspaceNoLongerExists = 9;
 
   public function getMessage(): string {
     return match($this) {
@@ -29,6 +31,8 @@ enum ErrorCodesEnum: int {
       // - somebody else resolved the conflict + published the auto-save
       // - somebody else deleted the auto-save
       self::AutoSaveItemNotFound => 'No auto-save item found to resolve a conflict on.',
+      self::EntityLockedInAnotherWorkspace => 'This entity is being edited in another workspace.',
+      self::WorkspaceNoLongerExists => 'The workspace no longer exists.',
     };
   }
 

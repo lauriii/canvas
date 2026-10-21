@@ -2,7 +2,7 @@
 name: workspaces-pr
 description:
   Use when asked to cut, implement, finish or review one of the Workspaces
-  PRs ("PR 1" to "PR 8", "PR 3b", "PR 7a") from
+  PRs ("PR 2" to "PR 8", "PR 3b", "PR 7a") from
   https://git.drupalcode.org/project/canvas/-/work_items/3592187, or any work
   on the `1.x-workspaces` feature branch that moves code from the Workspaces
   reference branch into it.
@@ -30,6 +30,14 @@ out of the reference branch, make it a coherent reviewable unit, verify it,
 and open the MR. The plan is the issue; this skill is the mechanics, from the first checkout
 to a green-as-expected MR pipeline.
 
+PR 2 to PR 8 copy from the reference branch and stay as close to it as they
+can: each fixes only small things (see "Small fixes and major problems"), so
+no PR drifts from the reference the later PRs are cut from. A major problem
+found while landing or reviewing one of them is not fixed in that PR. It
+becomes a follow-up PR, numbered 9 onward: an ordinary MR against
+`1.x-workspaces`, made without this skill, that lands after PR 8 and before
+the feature branch merges into `1.x`.
+
 This skill exists only on `1.x-workspaces`. It is removed when the feature
 branch merges into `1.x`, and only once no `@todo Workspaces PR` comment is
 left in the repository (see "Todos between PRs").
@@ -40,7 +48,7 @@ left in the repository (see "Todos between PRs").
 |---|---|
 | The plan: PR order, per-PR file lists, "partial" files, reviewer checks, open items | https://git.drupalcode.org/project/canvas/-/work_items/3592187 (`glab issue view 3592187 -R project/canvas` prints its Markdown) |
 | Feature branch every MR targets | `origin/1.x-workspaces` on `project/canvas` |
-| Reference branch the files come from | `3592187-optional-wsc` on the issue fork `git@git.drupal.org:issue/canvas-3592187.git`, MR !1845 (never merged) |
+| Reference branch the files come from | `3592187-optional-wsc` on the issue fork `git@git.drupal.org:issue/canvas-3592187.git`, MR !1845 (never merged). Frozen: the only commits it takes are cherry-picks of small fixes from merged PRs (see "Small fixes and major problems") |
 | Design to read before PR 3 onward | `docs/adr/0022-stage-canvas-drafts-in-workspaces-the-workspace-is-the-unit-of-publish.md` and [the Workspaces auto-save diagram](../../../docs/diagrams/workspace-autosave.md) in `docs/diagrams/`, both on the reference branch |
 | Pre-strip reference (Phase 2 `workspace_config` and Phase 3 `canvas_workflows` only) | tag `workspaces-full-reference` on the issue fork. Do not copy from it for PR 1 to PR 8. |
 
@@ -104,9 +112,56 @@ Rules:
   renamed file on the reference, and note the difference in the MR description.
 - **Nothing from `workspaces-full-reference`.** `workspace_config` and
   `canvas_workflows` are later phases with their own issues.
-- **Do not improve along the way.** Anything you find that stands on its own
-  is a finding to report (see "When the plan and the code disagree"), not a
+- **Do not improve along the way.** Fix only what "Small fixes and major
+  problems" below calls small. Everything else is a follow-up task or a
+  finding to report (see "When the plan and the code disagree"), not a
   change to make in the MR.
+
+### Small fixes and major problems
+
+PR 2 to PR 8 must stay close to the reference branch, because every later PR
+is cut from it. A problem found while landing or reviewing one of them is
+handled by its size, never by reworking the PR.
+
+A fix is **small** when all of these hold:
+
+- it is confined to files the PR already owns (listed in its section, or
+  carrying only earlier PRs' hunks);
+- it changes no public method signature, no service definition and nothing
+  the model in ADR 0022 describes;
+- nothing a later PR's files depend on changes;
+- it cherry-picks cleanly onto the reference branch.
+
+New test coverage is small when the test passes against the code the PR
+already contains and this PR or an earlier one owns the behavior it covers.
+A test that needs a production change inherits that change's size. A failing
+test that documents a gap is not coverage; it is evidence for a follow-up
+task.
+
+A small fix goes in the PR as its own commit, and the MR description lists
+it under "Cherry-pick to the reference". After the MR merges, the commit is
+cherry-picked onto `3592187-optional-wsc` (section 8), so the next PR cut
+sees it. A fix that does not cherry-pick cleanly is not small.
+
+Everything else is **major**, including anything that would move a hunk
+forward from a later PR. Do not fix it in the PR:
+
+1. Create a follow-up task, type Task, titled `Workspaces PR <N>: <purpose>`,
+   where `<N>` is the next free number after 8 on the meta issue's "Follow-up
+   PRs" checklist. Use the same `glab api` call as in "Set up"; the
+   description states the problem, the files involved and the PR that found
+   it. Ask a human to add it as a child item of #3592187 and to the
+   checklist.
+2. Leave a todo where the problem lives, in the "Todos between PRs" format,
+   with the task's URL.
+3. List the task under "Left for later PRs" in the MR description.
+
+A follow-up PR is an ordinary MR against `1.x-workspaces`, made without this
+skill: its scope is the task plus every `@todo Workspaces PR N:` addressed
+to it, which it deletes. Follow-up PRs land after PR 8 and block the merge
+into `1.x`. An improvement that is truly optional (the branch is correct
+without it) is not a follow-up PR: it is a regular Canvas issue, noted on
+the meta issue as out of scope, and it blocks nothing.
 
 ## 4. Make it a coherent unit
 
@@ -121,8 +176,8 @@ bar for its position in the order:
   state after this PR" (for example `ApiAutoSaveControllerTest` fails after
   PR 3 until PR 7a replaces per-item publish). Nothing else may fail.
 - **The final `1.x-workspaces` → `1.x` MR: fully green**, E2E included. Every
-  "fails until PR M" exception must have been closed by then, and
-  `grep -rn "@todo Workspaces PR"` must find nothing.
+  "fails until PR M" exception must have been closed and every follow-up PR
+  merged by then, and `grep -rn "@todo Workspaces PR"` must find nothing.
 
 - Check every copied file compiles against what is on `1.x-workspaces`, not
   against the reference: `php -l`, then `composer run lint` and `npm run lint`.
@@ -143,11 +198,16 @@ a property nothing reads yet, a nullable argument, a stub), mark it in the
 code, on one line, in exactly this form:
 
 ```
-@todo Workspaces PR <N>: <what to do>. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+@todo Workspaces PR <N>: <what to do>. <URL>
 ```
 
-- `<N>` is the PR as the issue names it (`5`, `3b`, `7a`), and the one whose
-  section owns the change. No section owns it: that is a finding, not a todo.
+- `<N>` is the PR as the issue names it (`5`, `3b`, `7a`), the one whose
+  section owns the change, or the number of a follow-up task (`9` onward)
+  created for a major problem (see "Small fixes and major problems").
+- `<URL>` is https://git.drupalcode.org/project/canvas/-/work_items/3592187
+  for PR 2 to PR 8, and the follow-up task's own URL for PR 9 onward.
+- No section owns it and it is not a major problem: that is a finding, not a
+  todo.
 - Never leave a todo for what the current PR can do itself.
 - List every todo the PR adds under "Left for later PRs" in the MR description.
 - Todos addressed to PR N (found in "Read before copying") are PR N's scope:
@@ -183,8 +243,9 @@ code, on one line, in exactly this form:
    get green.
 4. Stop and report it (next section) when the fix would need code from a
    later PR, would change the model the issue describes, or two attempts have
-   not fixed it. Moving a hunk forward from a later PR is a plan change the
-   humans decide.
+   not fixed it. Such a fix is not small (see "Small fixes and major
+   problems"): with approval, record it as a follow-up task and leave a todo.
+   Moving a hunk forward from a later PR is a plan change the humans decide.
 
 ## When the plan and the code disagree
 
@@ -206,8 +267,11 @@ out. Treat each as a finding, not as something to quietly work around.
      forward, a "fails until PR M" that is wrong, a design point that does not
      hold): a comment on the meta issue, so the next PR's section is corrected
      before it is cut;
-   - a bug or improvement unrelated to Workspaces: a comment on the meta
-     issue naming it as out of scope, or a new issue if the human wants one.
+   - a major problem in the Workspaces code itself (see "Small fixes and
+     major problems"): a follow-up task, PR 9 onward, and a todo;
+   - a bug or improvement unrelated to Workspaces, or a truly optional
+     improvement: a regular Canvas issue, and a comment on the meta issue
+     naming it as out of scope.
 3. **Post only after approval**, and in the house style for comments: at most
    180 words, short sentences, facts only, no recommendations, no adjectives.
    The MR description and the meta issue are read by people who did not watch
@@ -256,7 +320,9 @@ out. Treat each as a finding, not as something to quietly work around.
   from the issue as a checklist; the tests run, as a checklist; "known state
   after this PR" and inherited failures with the !1845 pipeline that shows
   them; "Left for later PRs", the `@todo Workspaces PR` comments this PR adds,
-  and the ones addressed to this PR it closes; deviations from the issue's
+  the follow-up tasks it created, and the todos addressed to this PR it
+  closes; "Cherry-pick to the reference", the small-fix commits to carry back
+  to `3592187-optional-wsc` after the merge; deviations from the issue's
   file list; the AI disclosure per
   https://www.drupal.org/docs/develop/issues/issue-procedures-and-etiquette/policy-on-the-use-of-ai-when-contributing-to-drupal.
 - Suggest reviewers from the `By:` lines of the touched files' history.
@@ -265,6 +331,12 @@ out. Treat each as a finding, not as something to quietly work around.
 
 - Ask a human to close the task and tick PR N on the meta issue checklist;
   the API can edit the task, so with approval you may do both.
+- Cherry-pick the commits listed under "Cherry-pick to the reference" onto
+  the reference branch: `git checkout -b <slug> canvas-3592187/3592187-optional-wsc`,
+  `git cherry-pick <sha>...`, run the tests those commits touch, and after a
+  human says so, `git push canvas-3592187 <slug>:3592187-optional-wsc`. Do
+  this before the next PR is cut; it is the only kind of commit the reference
+  branch takes.
 - Make sure every finding from "When the plan and the code disagree" that
   touches a later PR has reached the meta issue, so the next PR's section can
   be trusted.
@@ -278,3 +350,7 @@ checks exercised, inherited failures named, no `@todo Workspaces PR N:` left
 for this PR, and every todo it adds in the "Todos between PRs" format and
 listed in the description. Then review the code on its own
 terms; the "Design points" section explains the complexity that is deliberate.
+A problem the review finds is handled by its size (see "Small fixes and major
+problems"): a small fix goes in the MR and is cherry-picked back to the
+reference; a major one gets a follow-up task and a todo, and does not block
+the MR.
