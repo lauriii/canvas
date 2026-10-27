@@ -1,0 +1,351 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\canvas\EventSubscriber\AutoSave;
+
+use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
+use Drupal\canvas\Controller\ApiAutoSaveController;
+use Drupal\canvas\Controller\ErrorCodesEnum;
+use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
+use Drupal\canvas\Entity\EntityConstraintViolationList;
+use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Entity\StagedLanguageConfigOverride;
+use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
+use Drupal\canvas\Workspace\WorkspacePublishValidationException;
+use Drupal\Core\Access\AccessResultInterface;
+use Drupal\Core\Config\ConfigManagerInterface;
+use Drupal\Core\Config\Entity\ConfigEntityInterface;
+use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\Core\Session\AccountInterface;
+use Drupal\workspaces\Event\WorkspacePostPublishEvent;
+use Drupal\workspaces\Event\WorkspacePrePublishEvent;
+use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Component\Validator\ConstraintViolationListInterface;
+
+/**
+ * Validates, stages and finalizes workspace publishes for Canvas.
+ *
+ * Pre-publish: validates every pending change, then stages the fallback
+ * drafts.
+ *
+ * Post-publish: clears the workspace's Canvas staging stores and deletes the
+ * workspace unless it's the Canvas default workspace.
+ *
+ * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher
+ * @see \Drupal\workspaces\WorkspacePublisher::publish()
+ * @see \Drupal\canvas\AutoSave\AutoSaveManager::getUnresolvedConflictForEntity()
+ */
+final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterface {
+
+  public function __construct(
+    private readonly WorkspaceAutoSave $workspaceAutoSave,
+    private readonly AutoSaveManager $autoSaveManager,
+    private readonly AccountInterface $currentUser,
+    private readonly ModuleHandlerInterface $moduleHandler,
+    private readonly ConfigManagerInterface $configManager,
+  ) {}
+
+  public static function getSubscribedEvents(): array {
+    return [
+      // After every other listener, such as content_moderation's at 0, so a
+      // publish one of them stopped stages nothing.
+      WorkspacePrePublishEvent::class => ['onPrePublish', -100],
+      // After core's association cleanup (-500), which still needs the
+      // workspace to exist.
+      // @see \Drupal\workspaces\WorkspaceTracker::getSubscribedEvents()
+      WorkspacePostPublishEvent::class => ['onPostPublish', -600],
+    ];
+  }
+
+  /**
+   * Validates every pending change, then stages the fallback drafts.
+   *
+   * Each item gets an update access check, then validation: entity validation
+   * plus recorded form violations for content, typed data for config. While
+   * `canvas_dev_cd` is installed, a Page draft with an unresolved external
+   * edit conflict is refused. Once all items pass, the config fallback drafts
+   * are saved to Live.
+   *
+   * Core dispatches this event before opening its publish transaction, so
+   * only a publish driven by CanvasWorkspacePublisher rolls those saves back
+   * when core fails. A rejected content draft can't be staged this late, since
+   * core already captured the revisions to promote, so it blocks the publish
+   * until re-saved or discarded.
+   *
+   * Core dispatches this event for every publish surface (API, Workspaces UI,
+   * Drush, cron), so publishing outside Canvas can't skip the conflict check.
+   * Access is checked as the current user, so a publish by a user without
+   * update access, such as Drush or cron, is refused while the workspace holds
+   * any Canvas draft.
+   *
+   * @throws \Drupal\canvas\Workspace\WorkspacePublishValidationException
+   */
+  public function onPrePublish(WorkspacePrePublishEvent $event): void {
+    // An earlier listener refused: core throws its reason after dispatch, so
+    // stage nothing.
+    if ($event->isPublishingStopped()) {
+      return;
+    }
+    $workspace_id = (string) $event->getWorkspace()->id();
+    $this->workspaceAutoSave->executeInWorkspaceUnchecked($workspace_id, function () use ($workspace_id): void {
+      $violation_sets = [];
+      foreach ($this->autoSaveManager->getAllAutoSaveList(with_entities: TRUE, with_conflicts: FALSE) as $entry) {
+        $entity = $entry['entity'];
+        // Both sources of WorkspaceAutoSave::getAllList() set the data the
+        // entity is built from, so a requested entity is never NULL.
+        \assert($entity instanceof EntityInterface);
+        $entity->enforceIsNew(FALSE);
+        $access = $entity->access('update', $this->currentUser, return_as_object: TRUE);
+        \assert($access instanceof AccessResultInterface);
+        // @todo Workspaces MR 4: `discoveryReadsStagedConfig` arrives with staged code component generation, so this skip is inert until then. Replace it with an update access check on the source JavaScriptComponent, so a generated Component draft left without its code component draft still needs the code component permission. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+        if (!$access->isAllowed() && !self::isGeneratedFromStagedConfig($entity)) {
+          $violation_sets[] = self::accessViolation($entity);
+          continue;
+        }
+        $item_violations = $this->validateItem($entity);
+        if ($item_violations !== NULL && $item_violations->count() > 0) {
+          $violation_sets[] = $item_violations;
+        }
+      }
+      // Staged config translations are not listed items, but
+      // stageFallbackDrafts() saves them to Live with the other config drafts.
+      \array_push($violation_sets, ...$this->validateStagedConfigTranslations());
+      if ($violation_sets !== []) {
+        throw new WorkspacePublishValidationException($violation_sets);
+      }
+
+      // @todo Workspaces MR 11: Make these saves atomic with core's revision promotion on every publish surface: core dispatches this event before it opens its transaction, so a failed core publish, or a draft that fails after earlier drafts saved, leaves those drafts Live unless CanvasWorkspacePublisher wraps the call. https://git.drupalcode.org/project/canvas/-/work_items/3592243
+      // A fallback draft the storage layer still rejects blocks the publish.
+      foreach ($this->workspaceAutoSave->stageFallbackDrafts($workspace_id) as $key => $exception) {
+        $violation_sets[] = self::stagingViolation($key, $exception);
+      }
+      if ($violation_sets !== []) {
+        throw new WorkspacePublishValidationException($violation_sets);
+      }
+    });
+  }
+
+  /**
+   * Clears the workspace's Canvas staging stores and deletes the workspace.
+   *
+   * @throws \Drupal\Core\Entity\EntityStorageException
+   */
+  public function onPostPublish(WorkspacePostPublishEvent $event): void {
+    $workspace = $event->getWorkspace();
+    $this->workspaceAutoSave->clearWorkspaceStores((string) $workspace->id());
+    if ($workspace->id() === AutoSaveWorkspace::ID) {
+      // The Canvas default workspace is permanent.
+      return;
+    }
+    // A named workspace is done once published. Sessions still pointing at it
+    // fall back to the Canvas default workspace.
+    // @todo Workspaces MR 13: Stop deleting the workspace here: core keeps a published workspace, this runs for workspaces holding no Canvas entities, bypasses delete access and throws for a workspace with children. https://git.drupalcode.org/project/canvas/-/work_items/3592245
+    $workspace->delete();
+  }
+
+  /**
+   * Validates one pending change.
+   *
+   * @return \Symfony\Component\Validator\ConstraintViolationListInterface|null
+   *   The violations, or NULL when there are none.
+   */
+  private function validateItem(EntityInterface $entity): ?ConstraintViolationListInterface {
+    if ($entity instanceof ConfigEntityInterface) {
+      $violations = $entity->getTypedData()->validate();
+      return $violations->count() > 0 ? new EntityConstraintViolationList($entity, $violations) : NULL;
+    }
+    if ($entity instanceof ContentEntityInterface) {
+      $violations = $entity->validate();
+      $form_violations = $this->autoSaveManager->getEntityFormViolations($entity);
+      foreach ($form_violations as $form_violation) {
+        $violations->add($form_violation);
+      }
+      $conflict_violation = $this->conflictViolation($entity);
+      if ($conflict_violation !== NULL) {
+        $violations->add($conflict_violation);
+      }
+      if ($violations->count() > 0) {
+        // These carry property paths; the generic rejection below would only
+        // repeat them.
+        return ApiAutoSaveController::getViolationSetsFromPropertyPathsAndRoot($entity, $violations);
+      }
+      // A rejected draft never became a workspace revision, so core's publish
+      // can't promote it.
+      $storage_error = $this->workspaceAutoSave->getRejectedDraftError($entity);
+      if ($storage_error !== NULL) {
+        return self::rejectedDraftViolation($entity, $storage_error);
+      }
+      return NULL;
+    }
+    return NULL;
+  }
+
+  /**
+   * Builds the conflict violation for a Page draft whose Live base changed.
+   *
+   * Publishing would overwrite the external edit, so the user must first pick
+   * a version on the conflict resolution page. Only applies to Page entities
+   * if `canvas_dev_cd` is installed.
+   *
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::resolveConflict()
+   * @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber::violationToJsonApiStyleErrorObject()
+   */
+  private function conflictViolation(ContentEntityInterface $entity): ?ConstraintViolation {
+    if (!$entity instanceof Page || !$this->moduleHandler->moduleExists('canvas_dev_cd')) {
+      return NULL;
+    }
+    $conflict = $this->autoSaveManager->getUnresolvedConflictForEntity($entity);
+    if ($conflict === NULL) {
+      return NULL;
+    }
+    $constraint = new AutoSaveEntityConflictConstraint();
+    return new ConstraintViolation(
+      message: $constraint->message,
+      messageTemplate: $constraint->message,
+      parameters: [AutoSaveManager::AUTO_SAVE_CONFLICT_KEY => $conflict],
+      root: $entity,
+      propertyPath: AutoSaveManager::getAutoSaveKey($entity),
+      invalidValue: NULL,
+      plural: NULL,
+      code: (string) ErrorCodesEnum::ItemEntityUpdatedExternally->value,
+      constraint: $constraint,
+      cause: NULL,
+    );
+  }
+
+  /**
+   * Checks whether a Component was generated from staged config.
+   *
+   * Enabling a code component stages its generated Component next to it. The
+   * access check belongs to the code component's own pending change.
+   *
+   * @see \Drupal\canvas\ComponentSource\ComponentSourceManager::generateComponents()
+   */
+  private static function isGeneratedFromStagedConfig(EntityInterface $entity): bool {
+    return $entity instanceof Component
+      && ($entity->getComponentSource()->getPluginDefinition()['discoveryReadsStagedConfig'] ?? FALSE) === TRUE;
+  }
+
+  /**
+   * Builds a per-item violation set for an update access failure.
+   */
+  private static function accessViolation(EntityInterface $entity): EntityConstraintViolationList {
+    $message = \sprintf('You do not have permission to update %s.', (string) ($entity->label() ?? $entity->id()));
+    $violation = new ConstraintViolation(
+      message: $message,
+      messageTemplate: $message,
+      parameters: [],
+      root: $entity,
+      propertyPath: AutoSaveManager::getAutoSaveKey($entity),
+      invalidValue: NULL,
+    );
+    return new EntityConstraintViolationList($entity, [$violation]);
+  }
+
+  /**
+   * Builds a violation set for a content draft the storage layer refused.
+   *
+   * Re-saving (retries the primary store) or discarding resolves it.
+   */
+  private static function rejectedDraftViolation(ContentEntityInterface $entity, string $storage_error): EntityConstraintViolationList {
+    $message = \sprintf('The draft of %s could not be saved to the workspace (%s). Edit it again to retry, or discard it.', (string) ($entity->label() ?? $entity->id()), $storage_error);
+    $violation = new ConstraintViolation(
+      message: $message,
+      messageTemplate: $message,
+      parameters: [],
+      root: $entity,
+      propertyPath: AutoSaveManager::getAutoSaveKey($entity),
+      invalidValue: NULL,
+    );
+    return new EntityConstraintViolationList($entity, [$violation]);
+  }
+
+  /**
+   * Builds a violation set for a config fallback draft that storage rejects.
+   */
+  private static function stagingViolation(string $key, \Throwable $exception): ConstraintViolationListInterface {
+    $message = \sprintf('The draft %s cannot be stored: %s', $key, $exception->getMessage());
+    $violation = new ConstraintViolation(
+      message: $message,
+      messageTemplate: $message,
+      parameters: [],
+      root: NULL,
+      propertyPath: $key,
+      invalidValue: NULL,
+    );
+    return new ConstraintViolationList([$violation]);
+  }
+
+  /**
+   * Checks access to and validates the staged config translation drafts.
+   *
+   * AutoSaveManager::getAllAutoSaveList() hides StagedLanguageConfigOverride
+   * drafts, so the item loop in ::onPrePublish() never sees them, while
+   * WorkspaceAutoSave::stageFallbackDrafts() saves every config draft to
+   * Live. Each override gets its own update access check, which its access
+   * handler delegates to the base config entity. The merged base and
+   * translation data is validated by the base entity's
+   * CanvasConfigEntityTranslationsAreValid constraint, which reads the staged
+   * override: a pending base draft was validated by the item loop, so only a
+   * base without a pending draft is validated here, from Live.
+   *
+   * @return list<\Symfony\Component\Validator\ConstraintViolationListInterface>
+   *   One violation set per failing override or base entity.
+   *
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::groupConfigEntityAutoSaves()
+   * @see \Drupal\canvas\EntityHandlers\StagedLanguageConfigOverrideAccessControlHandler
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\CanvasConfigEntityTranslationsAreValidConstraintValidator
+   */
+  private function validateStagedConfigTranslations(): array {
+    // Override IDs are "{langcode}.{config name}". Deleting the base entity
+    // purges its override rows, so a missing base is not expected.
+    // @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::purgeDeletedEntity()
+    $bases = [];
+    foreach ($this->workspaceAutoSave->getAllList() as $entry) {
+      if (($entry['entity_type'] ?? NULL) !== StagedLanguageConfigOverride::ENTITY_TYPE_ID || !\is_string($entry['entity_id'] ?? NULL)) {
+        continue;
+      }
+      [, $config_name] = \explode('.', $entry['entity_id'], 2);
+      $bases[$config_name] ??= $this->configManager->loadConfigEntityByName($config_name);
+    }
+
+    $violation_sets = [];
+    foreach ($bases as $base) {
+      if (!$base instanceof ComponentTreeConfigEntityBase) {
+        continue;
+      }
+      $access_denied = FALSE;
+      foreach ($this->autoSaveManager->groupConfigEntityAutoSaves($base) as $override) {
+        $override->enforceIsNew(FALSE);
+        $access = $override->access('update', $this->currentUser, return_as_object: TRUE);
+        \assert($access instanceof AccessResultInterface);
+        if (!$access->isAllowed()) {
+          $violation_sets[] = self::accessViolation($override);
+          $access_denied = TRUE;
+          continue;
+        }
+        $violations = $override->getTypedData()->validate();
+        if ($violations->count() > 0) {
+          $violation_sets[] = new EntityConstraintViolationList($override, $violations);
+        }
+      }
+      // As in the item loop, an item that fails access is not validated.
+      if (!$access_denied && $this->autoSaveManager->getAutoSaveEntity($base)->isEmpty()) {
+        $violations = $base->getTypedData()->validate();
+        if ($violations->count() > 0) {
+          $violation_sets[] = new EntityConstraintViolationList($base, $violations);
+        }
+      }
+    }
+    return $violation_sets;
+  }
+
+}

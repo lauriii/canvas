@@ -12,24 +12,37 @@ use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\Controller\ConflictResolutionOutcomeEnum;
 use Drupal\canvas\Controller\ErrorCodesEnum;
+use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\EntityConstraintViolationList;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
+use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
 use Drupal\canvas\Workspace\WorkspaceConflictException;
 use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
+use Drupal\canvas\Workspace\WorkspacePublishValidationException;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\RevisionableInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
+use Drupal\Core\Extension\ModuleInstallerInterface;
+use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
+use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\entity_test\Entity\EntityTest;
 use Drupal\entity_test\Entity\EntityTestMulRevPub;
+use Drupal\language\ConfigurableLanguageManagerInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\path_alias\Entity\PathAlias;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
+use Drupal\Tests\content_moderation\Traits\ContentModerationTestTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
 use Drupal\workspaces\Entity\Workspace;
 use Drupal\workspaces\WorkspaceManager;
 use Drupal\workspaces\WorkspaceManagerInterface;
+use Drupal\workspaces\WorkspacePublishException;
 use Drupal\workspaces\WorkspaceTrackerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -45,6 +58,7 @@ use Symfony\Component\Validator\ConstraintViolationList;
 #[Group('canvas_auto_save')]
 final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
 
+  use ContentModerationTestTrait;
   use UserCreationTrait;
 
   protected static $modules = [
@@ -96,6 +110,55 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
       ->count()
       ->accessCheck(FALSE)
       ->execute();
+  }
+
+  /**
+   * Stages a valid config fallback draft of a new code component.
+   *
+   * Refusal tests add it next to the offending item, to show a refused
+   * publish leaves Live config untouched too.
+   *
+   * @return string
+   *   The fallback store key of the draft.
+   *
+   * @see ::assertConfigDraftNotPublished()
+   */
+  private function stageValidConfigDraft(string $workspace_id = AutoSaveWorkspace::ID): string {
+    $component = JavaScriptComponent::create([
+      'machineName' => 'hero',
+      'name' => 'Hero',
+      'status' => TRUE,
+      'props' => [],
+      'slots' => [],
+      'js' => ['original' => 'console.log("live")', 'compiled' => 'console.log("live")'],
+      'css' => ['original' => '', 'compiled' => ''],
+      'dataDependencies' => [],
+    ]);
+    $component->save();
+    $draft = clone $component;
+    $draft->set('js', ['original' => 'console.log("draft")', 'compiled' => 'console.log("draft")']);
+    $manager = $this->autoSaveManager();
+    if ($workspace_id === AutoSaveWorkspace::ID) {
+      $manager->saveEntity($draft);
+    }
+    else {
+      $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace($workspace_id, static function () use ($manager, $draft): void {
+        $manager->saveEntity($draft);
+      });
+    }
+    $key = AutoSaveFallbackStore::targetKey($component);
+    self::assertNotNull($this->container->get(AutoSaveFallbackStore::class)->getDraft($workspace_id, $key));
+    return $key;
+  }
+
+  /**
+   * Asserts the draft from ::stageValidConfigDraft() is still not on Live.
+   */
+  private function assertConfigDraftNotPublished(string $key, string $workspace_id = AutoSaveWorkspace::ID): void {
+    $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage(JavaScriptComponent::ENTITY_TYPE_ID)->loadUnchanged('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $live);
+    self::assertSame('console.log("live")', $live->get('js')['original'], 'Live config is untouched.');
+    self::assertNotNull($this->container->get(AutoSaveFallbackStore::class)->getDraft($workspace_id, $key), 'The config draft is still pending.');
   }
 
   /**
@@ -392,6 +455,208 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     self::assertSame('staged draft', $live->get('name')->value);
     self::assertTrue($this->autoSaveManager()->getAutoSaveEntity($entity)->isEmpty(), 'Staging is cleared by the publish.');
     self::assertSame(0, $this->trackedRevisionCount('entity_test_mulrevpub', (string) $entity->id()));
+  }
+
+  /**
+   * An invalid draft makes the core publish throw and leaves Live untouched.
+   *
+   * Entity validation and the recorded form violations both count. Every
+   * offending item is reported, and the drafts stay staged to be fixed.
+   *
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPrePublish()
+   */
+  public function testCoreWorkspacePublishRefusesInvalidDraft(): void {
+    $manager = $this->autoSaveManager();
+    self::assertSame([], $manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub');
+    // The name field allows 64 characters.
+    $too_long = EntityTestMulRevPub::create(['name' => 'live one', 'status' => TRUE]);
+    $too_long->save();
+    $draft = clone $too_long;
+    $draft->set('name', \str_repeat('x', 65));
+    $manager->saveEntity($draft);
+    // A draft identical to Live whose form submission recorded a violation.
+    $form_rejected = EntityTestMulRevPub::create(['name' => 'live two', 'status' => TRUE]);
+    $form_rejected->save();
+    $draft = clone $form_rejected;
+    $manager->saveEntityFormViolations($draft, new ConstraintViolationList([
+      new ConstraintViolation('There are no users matching "El Duderino".', NULL, [], NULL, 'name', 'El Duderino'),
+    ]));
+    $manager->saveEntity($draft);
+    $component_key = $this->stageValidConfigDraft();
+    $component = JavaScriptComponent::load('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $component);
+    self::assertEqualsCanonicalizing([
+      AutoSaveManager::getAutoSaveKey($too_long),
+      AutoSaveManager::getAutoSaveKey($form_rejected),
+      AutoSaveManager::getAutoSaveKey($component),
+    ], \array_keys($manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE)));
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+
+    try {
+      $workspace->publish();
+      self::fail('Publishing a workspace with an invalid draft must throw.');
+    }
+    catch (WorkspacePublishValidationException $e) {
+      $violation_sets = $e->getViolationSets();
+      self::assertCount(2, $violation_sets);
+      $messages = [];
+      foreach ($violation_sets as $violations) {
+        self::assertCount(1, $violations);
+        $messages[] = (string) $violations->get(0)->getMessage();
+      }
+      \sort($messages);
+      self::assertSame('<em class="placeholder">Name</em>: may not be longer than 64 characters.', $messages[0]);
+      self::assertSame('There are no users matching "El Duderino".', $messages[1]);
+      // Core's publish form and Drush only log the message, so it names every
+      // offending item.
+      self::assertStringStartsWith(WorkspacePublishValidationException::MESSAGE . ' ', $e->getMessage());
+      self::assertStringContainsString(\str_repeat('x', 65) . ': name.0.value: Name: may not be longer than 64 characters.', $e->getMessage());
+      self::assertStringContainsString('live two: name: There are no users matching "El Duderino".', $e->getMessage());
+    }
+    foreach ([[$too_long, 'live one'], [$form_rejected, 'live two']] as [$entity, $name]) {
+      $live = $storage->loadUnchanged((string) $entity->id());
+      self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+      self::assertSame($name, $live->get('name')->value, 'Live is untouched.');
+      self::assertSame(1, $this->trackedRevisionCount('entity_test_mulrevpub', (string) $entity->id()), 'The draft is still staged.');
+    }
+    $this->assertConfigDraftNotPublished($component_key);
+
+    // Fixing both drafts unblocks the publish.
+    $draft = clone $too_long;
+    $draft->set('name', 'fixed draft');
+    $manager->saveEntity($draft);
+    $draft = clone $form_rejected;
+    $manager->saveEntityFormViolations($draft);
+    $manager->saveEntity($draft);
+    $workspace->publish();
+    $live = $storage->loadUnchanged((string) $too_long->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('fixed draft', $live->get('name')->value);
+    $live = $storage->loadUnchanged((string) $form_rejected->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('live two', $live->get('name')->value);
+    self::assertSame([], $manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
+  }
+
+  /**
+   * The core publish saves the fallback drafts to Live and empties every store.
+   *
+   * Config drafts are fallback rows, not tracked revisions, so core's revision
+   * promotion never sees them: the pre-publish subscriber saves them to Live
+   * and the post-publish subscriber clears the workspace's fallback, metadata
+   * and form violation rows.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::stageFallbackDrafts()
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::clearWorkspaceStores()
+   */
+  public function testCoreWorkspacePublishSavesFallbackDraftsAndClearsStores(): void {
+    $manager = $this->autoSaveManager();
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+    $component = JavaScriptComponent::create([
+      'machineName' => 'hero',
+      'name' => 'Hero',
+      'status' => TRUE,
+      'props' => [],
+      'slots' => [],
+      'js' => ['original' => 'console.log("live")', 'compiled' => 'console.log("live")'],
+      'css' => ['original' => '', 'compiled' => ''],
+      'dataDependencies' => [],
+    ]);
+    $component->save();
+    $component_key = AutoSaveFallbackStore::targetKey($component);
+    $draft = clone $component;
+    $draft->set('js', ['original' => 'console.log("draft")', 'compiled' => 'console.log("draft")']);
+    $manager->saveEntity($draft, 'client-a');
+    self::assertNotNull($store->getDraft(AutoSaveWorkspace::ID, $component_key));
+
+    // A content draft next to it, with its metadata row.
+    $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE]);
+    $entity->save();
+    $content_draft = clone $entity;
+    $content_draft->set('name', 'staged draft');
+    $manager->saveEntity($content_draft);
+    $content_key = AutoSaveFallbackStore::targetKey($entity);
+    self::assertNotSame([], $store->getMetadata(AutoSaveWorkspace::ID, $content_key));
+
+    // A component instance form violation recorded while editing.
+    $manager->saveComponentInstanceFormViolations('component-uuid', new ConstraintViolationList([
+      new ConstraintViolation('Invalid.', NULL, [], NULL, 'label', ''),
+    ]));
+    $violations_store = $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::COMPONENT_INSTANCE_FORM_VIOLATIONS_STORE);
+    self::assertArrayHasKey(AutoSaveWorkspace::ID . ':component-uuid', $violations_store->getAll());
+    self::assertCount(2, $manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
+
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+    $workspace->publish();
+
+    $live_component = JavaScriptComponent::load('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $live_component);
+    self::assertSame('console.log("draft")', $live_component->get('js')['original']);
+    $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->loadUnchanged((string) $entity->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('staged draft', $live->get('name')->value);
+    self::assertSame([], $store->getAllDrafts(AutoSaveWorkspace::ID), 'The fallback rows are gone.');
+    self::assertSame([], $store->getMetadata(AutoSaveWorkspace::ID, $component_key), 'The metadata rows are gone.');
+    self::assertSame([], $store->getMetadata(AutoSaveWorkspace::ID, $content_key), 'The metadata rows are gone.');
+    self::assertSame([], $violations_store->getAll(), 'The form violation rows are gone.');
+    self::assertSame([], $manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
+    self::assertNotNull(Workspace::load(AutoSaveWorkspace::ID), 'Main survives its publish.');
+  }
+
+  /**
+   * A publish stopped by another listener leaves the drafts staged.
+   *
+   * The content_moderation listener stops the publish when the workspace
+   * holds a revision in a draft state. The Canvas listener runs after it and
+   * stages nothing.
+   */
+  public function testStoppedPublishStagesNothing(): void {
+    // The language module's install hook needs its config.
+    $this->installConfig(['language']);
+    $this->container->get(ModuleInstallerInterface::class)->install(['content_moderation']);
+    $workflow = $this->createEditorialWorkflow();
+    $this->addEntityTypeAndBundleToWorkflow($workflow, 'entity_test_mulrevpub', 'entity_test_mulrevpub');
+    $manager = $this->autoSaveManager();
+
+    $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE, 'moderation_state' => 'published']);
+    $entity->save();
+    $draft = clone $entity;
+    $draft->set('name', 'moderated draft');
+    $draft->set('moderation_state', 'draft');
+    $manager->saveEntity($draft);
+    self::assertSame(1, $this->trackedRevisionCount('entity_test_mulrevpub', (string) $entity->id()));
+    $component_key = $this->stageValidConfigDraft();
+
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+    try {
+      $workspace->publish();
+      self::fail('The publish was not stopped.');
+    }
+    catch (WorkspacePublishException $e) {
+      self::assertStringContainsString('unpublished moderation state', $e->getMessage());
+    }
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub');
+    $live = $storage->loadUnchanged((string) $entity->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('live', $live->get('name')->value, 'Live is untouched.');
+    self::assertSame(1, $this->trackedRevisionCount('entity_test_mulrevpub', (string) $entity->id()), 'The draft is still staged.');
+    $this->assertConfigDraftNotPublished($component_key);
+
+    // Moving the revision to a published state unblocks the publish.
+    $draft->set('moderation_state', 'published');
+    $manager->saveEntity($draft);
+    $workspace->publish();
+    $live = $storage->loadUnchanged((string) $entity->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('moderated draft', $live->get('name')->value);
+    $live_component = JavaScriptComponent::load('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $live_component);
+    self::assertSame('console.log("draft")', $live_component->get('js')['original'], 'The staged edit reached Live.');
+    self::assertSame([], $this->container->get(AutoSaveFallbackStore::class)->getAllDrafts(AutoSaveWorkspace::ID), 'The fallback rows are gone.');
   }
 
   /**
@@ -758,6 +1023,295 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   }
 
   /**
+   * An unresolved conflict blocks every publish surface until a version is picked.
+   *
+   * The gate lives in the pre-publish event core dispatches for the Canvas
+   * API, the Workspaces UI and programmatic publishes alike. Without
+   * `canvas_dev_cd` the draft publishes and the external edit is overwritten.
+   *
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPrePublish()
+   */
+  #[TestWith([TRUE])]
+  #[TestWith([FALSE])]
+  public function testPublishIsBlockedByUnresolvedConflict(bool $conflict_detection): void {
+    if ($conflict_detection) {
+      $this->enableModules(['canvas_dev_cd']);
+    }
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    [$live, $key] = $this->stageConflictingPageDraft('campaign');
+    self::assertInstanceOf(Page::class, $live);
+    $manager = $this->autoSaveManager();
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage(Page::ENTITY_TYPE_ID);
+    $page_id = (string) $live->id();
+    $workspace = Workspace::load('campaign');
+    self::assertNotNull($workspace);
+    $component_key = $this->stageValidConfigDraft('campaign');
+
+    // Publish from inside the workspace, as CanvasWorkspacePublisher does.
+    $publish = static fn (): mixed => $workspace_manager->executeInWorkspace('campaign', static fn () => $workspace->publish());
+    if (!$conflict_detection) {
+      $publish();
+      self::assertSame('Draft title', $storage->loadUnchanged($page_id)?->label(), 'Without the flag the draft overwrites the external edit.');
+      return;
+    }
+
+    try {
+      $publish();
+      self::fail('Publishing a workspace with an unresolved conflict must throw.');
+    }
+    catch (WorkspacePublishValidationException $e) {
+      $violation_sets = $e->getViolationSets();
+      self::assertCount(1, $violation_sets);
+      $violation = $violation_sets[0]->get(0);
+      self::assertInstanceOf(AutoSaveEntityConflictConstraint::class, $violation->getConstraint());
+      self::assertSame($key, $violation->getPropertyPath());
+      self::assertSame((string) ErrorCodesEnum::ItemEntityUpdatedExternally->value, $violation->getCode());
+      self::assertSame([AutoSaveManager::AUTO_SAVE_CONFLICT_KEY => AutoSaveManager::getConflictId($live)], $violation->getParameters());
+    }
+    // Core's executeInWorkspace() doesn't restore the previous workspace when
+    // the callback throws; the request negotiator does that for HTTP callers.
+    $workspace_manager->switchToLive();
+    self::assertSame('Externally edited title', $storage->loadUnchanged($page_id)?->label(), 'Live is untouched.');
+    self::assertSame(1, $this->trackedRevisionCount(Page::ENTITY_TYPE_ID, (string) $live->id(), 'campaign'), 'The draft is still staged.');
+    self::assertNotNull(Workspace::load('campaign'));
+    $this->assertConfigDraftNotPublished($component_key, 'campaign');
+
+    // Keeping the draft unblocks the publish.
+    $workspace_manager->executeInWorkspace('campaign', static function () use ($manager, $live): void {
+      self::assertSame(ConflictResolutionOutcomeEnum::Resolved, $manager->resolveConflict($live, AutoSaveManager::getConflictId($live)));
+    });
+    $publish();
+    $published = $storage->loadUnchanged($page_id);
+    self::assertInstanceOf(Page::class, $published);
+    self::assertSame('Draft title', $published->label());
+    self::assertNull(Workspace::load('campaign'), 'A named workspace is deleted once published.');
+  }
+
+  /**
+   * Publishing the workspace drops the base hash with the rest of staging.
+   */
+  public function testPublishClearsBaseHash(): void {
+    $this->enableModules(['canvas_dev_cd']);
+    $this->installEntitySchema('path_alias');
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    $page = Page::create(['title' => 'Live title', 'status' => TRUE, 'components' => []]);
+    $page->save();
+    $manager = $this->autoSaveManager();
+    $workspace_auto_save = $this->container->get(WorkspaceAutoSave::class);
+    \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+
+    $draft = clone $page;
+    $draft->set('title', 'Draft title');
+    $manager->saveEntity($draft);
+    $target_key = AutoSaveFallbackStore::targetKey($page);
+    self::assertArrayHasKey(AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY, $store->getMetadata(AutoSaveWorkspace::ID, $target_key));
+
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+    $workspace->publish();
+
+    self::assertSame('Draft title', Page::load($page->id())?->label());
+    self::assertSame([], $store->getMetadata(AutoSaveWorkspace::ID, $target_key), 'The metadata row is gone after publish.');
+    self::assertNull($workspace_auto_save->getStoredBaseHash($page));
+    self::assertArrayNotHasKey(AutoSaveManager::getAutoSaveKey($page), $manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: TRUE));
+  }
+
+  /**
+   * A pending change the publishing user may not update blocks the publish.
+   */
+  public function testPublishIsBlockedByUpdateAccessViolation(): void {
+    $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE]);
+    $entity->save();
+    $id = (string) $entity->id();
+    $draft = clone $entity;
+    $draft->set('name', 'staged draft');
+    $this->autoSaveManager()->saveEntity($draft);
+    $component_key = $this->stageValidConfigDraft();
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub');
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+
+    // The setUp user is uid 1, which bypasses access checks. This user may
+    // work in the workspace and update the code component, but lacks
+    // 'administer entity_test content'.
+    $admin = $this->container->get(AccountProxyInterface::class)->getAccount();
+    $editor = $this->createUser(['view any workspace', 'edit any workspace', JavaScriptComponent::ADMIN_PERMISSION]);
+    self::assertInstanceOf(User::class, $editor);
+    $this->setCurrentUser($editor);
+    try {
+      $workspace->publish();
+      self::fail('Publishing a draft the current user may not update must throw.');
+    }
+    catch (WorkspacePublishValidationException $e) {
+      $violation_sets = $e->getViolationSets();
+      self::assertCount(1, $violation_sets);
+      $violation = $violation_sets[0]->get(0);
+      self::assertSame('You do not have permission to update staged draft.', (string) $violation->getMessage());
+      self::assertSame(AutoSaveManager::getAutoSaveKey($entity), $violation->getPropertyPath());
+    }
+    $live = $storage->loadUnchanged($id);
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('live', $live->get('name')->value, 'Live is untouched.');
+    self::assertSame(1, $this->trackedRevisionCount('entity_test_mulrevpub', $id), 'The draft is still staged.');
+    $this->assertConfigDraftNotPublished($component_key);
+
+    // A user with update access publishes the same draft.
+    $this->setCurrentUser($admin);
+    $workspace->publish();
+    $live = $storage->loadUnchanged($id);
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('staged draft', $live->get('name')->value);
+    self::assertSame(0, $this->trackedRevisionCount('entity_test_mulrevpub', $id));
+  }
+
+  /**
+   * A staged config translation gets the access and validation gates too.
+   *
+   * StagedLanguageConfigOverride drafts are hidden from the pending list but
+   * are staged to Live with the other config drafts, with or without a pending
+   * draft of their base config entity.
+   *
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::validateStagedConfigTranslations()
+   */
+  public function testStagedConfigTranslationPublishIsGated(): void {
+    // The merged base and translation data is validated by an entity-level
+    // constraint that exists only with config_translation installed.
+    // @see \Drupal\canvas\Hook\ConfigTranslationHooks::entityTypeAlter()
+    $this->installConfig(['language']);
+    $this->container->get(ModuleInstallerInterface::class)->install(['config_translation']);
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    // Adding the first language only invalidates the container; rebuild so the
+    // config manager knows the `language.fr` collection the publish writes to.
+    $this->container->get('kernel')->rebuildContainer();
+    $manager = $this->autoSaveManager();
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+    $language_manager = $this->container->get(LanguageManagerInterface::class);
+    self::assertInstanceOf(ConfigurableLanguageManagerInterface::class, $language_manager);
+    // The marker component ships in the module's default config.
+    $marker = Component::load(Marker::PAGE_CONTENT_COMPONENT_ID);
+    self::assertInstanceOf(Component::class, $marker);
+    $variant = PageVariant::create([
+      'id' => 'hero',
+      'label' => 'Hero',
+      'component_tree' => [
+        [
+          'uuid' => '0d4c6d2e-9a43-4a41-9c5b-1d2f3a4b5c6d',
+          'component_id' => Marker::PAGE_CONTENT_COMPONENT_ID,
+          'component_version' => $marker->getActiveVersion(),
+          'inputs' => [],
+        ],
+      ],
+    ]);
+    $variant->save();
+    $config_name = $variant->getConfigDependencyName();
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+
+    // Only the translation is drafted: the base entity has no pending draft.
+    $override = $variant->getTranslation('fr');
+    $override->setData('label', '');
+    $manager->saveEntity($override);
+    self::assertSame([], $manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE), 'The translation draft is not a listed item.');
+    self::assertCount(1, $store->getAllDrafts(AutoSaveWorkspace::ID));
+
+    // The setUp user is uid 1, which bypasses access checks. This user may
+    // work in the workspace but lacks the page variant's admin permission.
+    $admin = $this->container->get(AccountProxyInterface::class)->getAccount();
+    $editor = $this->createUser(['view any workspace', 'edit any workspace']);
+    self::assertInstanceOf(User::class, $editor);
+    $this->setCurrentUser($editor);
+    try {
+      $workspace->publish();
+      self::fail('Publishing a translation draft the current user may not update must throw.');
+    }
+    catch (WorkspacePublishValidationException $e) {
+      $violation_sets = $e->getViolationSets();
+      self::assertCount(1, $violation_sets);
+      $violation = $violation_sets[0]->get(0);
+      self::assertSame("You do not have permission to update fr translation of $config_name.", (string) $violation->getMessage());
+      self::assertSame(AutoSaveManager::getAutoSaveKey($override), $violation->getPropertyPath());
+    }
+    self::assertTrue($language_manager->getLanguageConfigOverride('fr', $config_name)->isNew(), 'Live has no translation.');
+    self::assertCount(1, $store->getAllDrafts(AutoSaveWorkspace::ID), 'The draft is still staged.');
+
+    // With access, the merged base and translation data is validated against
+    // the base entity's schema: an empty label is not a `required_label`.
+    $this->setCurrentUser($admin);
+    try {
+      $workspace->publish();
+      self::fail('Publishing an invalid translation draft must throw.');
+    }
+    catch (WorkspacePublishValidationException $e) {
+      $violation_sets = $e->getViolationSets();
+      self::assertCount(1, $violation_sets);
+      $violations = $violation_sets[0];
+      self::assertInstanceOf(EntityConstraintViolationList::class, $violations);
+      self::assertSame($variant->id(), $violations->entity->id());
+      self::assertCount(1, $violations);
+      self::assertSame('[fr] [label] This value should not be blank.', \strip_tags((string) $violations->get(0)->getMessage()));
+    }
+    self::assertTrue($language_manager->getLanguageConfigOverride('fr', $config_name)->isNew(), 'Live has no translation.');
+
+    // A valid translation goes live on its own.
+    $override->setData('label', 'Héros');
+    $manager->saveEntity($override);
+    $workspace->publish();
+    self::assertSame('Héros', $language_manager->getLanguageConfigOverride('fr', $config_name)->get('label'));
+    self::assertSame([], $store->getAllDrafts(AutoSaveWorkspace::ID));
+  }
+
+  /**
+   * A content draft the storage layer refused blocks the publish until discarded.
+   */
+  public function testRejectedDraftBlocksPublishUntilDiscarded(): void {
+    // entity_test is neither revisionable nor publishable, so Workspaces
+    // refuses to save it inside a workspace and the fallback row records why.
+    $entity = EntityTest::create(['name' => 'live']);
+    $entity->save();
+    $id = (string) $entity->id();
+    $manager = $this->autoSaveManager();
+    $draft = clone $entity;
+    $draft->set('name', 'unstorable draft');
+    $manager->saveEntity($draft);
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+    $target_key = AutoSaveFallbackStore::targetKey($entity);
+    $storage_error = $store->getDraft(AutoSaveWorkspace::ID, $target_key)[AutoSaveFallbackStore::STORAGE_ERROR_KEY] ?? NULL;
+    self::assertIsString($storage_error);
+    $component_key = $this->stageValidConfigDraft();
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test');
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+
+    try {
+      $workspace->publish();
+      self::fail('Publishing a workspace with a rejected content draft must throw.');
+    }
+    catch (WorkspacePublishValidationException $e) {
+      $violation_sets = $e->getViolationSets();
+      self::assertCount(1, $violation_sets);
+      $violation = $violation_sets[0]->get(0);
+      self::assertSame(\sprintf('The draft of unstorable draft could not be saved to the workspace (%s). Edit it again to retry, or discard it.', $storage_error), (string) $violation->getMessage());
+      self::assertSame(AutoSaveManager::getAutoSaveKey($entity), $violation->getPropertyPath());
+    }
+    $live = $storage->loadUnchanged($id);
+    self::assertInstanceOf(EntityTest::class, $live);
+    self::assertSame('live', $live->get('name')->value, 'Live is untouched.');
+    self::assertNotNull($store->getDraft(AutoSaveWorkspace::ID, $target_key), 'The rejected draft is still pending.');
+    $this->assertConfigDraftNotPublished($component_key);
+
+    // Discarding the draft unblocks the publish.
+    $manager->delete($entity);
+    $workspace->publish();
+    $live = $storage->loadUnchanged($id);
+    self::assertInstanceOf(EntityTest::class, $live);
+    self::assertSame('live', $live->get('name')->value);
+    self::assertNull($store->getDraft(AutoSaveWorkspace::ID, $target_key));
+  }
+
+  /**
    * A Live delete purges the entity's drafts from every workspace.
    *
    * The delete runs outside any workspace, so the per-workspace discard would
@@ -812,6 +1366,11 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
       self::assertSame([], $store->getMetadata($workspace_id, $tracked_key));
       self::assertSame([], $pending($workspace_id));
     }
+    // Nothing blocks the publish any more.
+    $workspace = Workspace::load('campaign');
+    self::assertNotNull($workspace);
+    $workspace->publish();
+    self::assertNull(Workspace::load('campaign'));
   }
 
   /**
