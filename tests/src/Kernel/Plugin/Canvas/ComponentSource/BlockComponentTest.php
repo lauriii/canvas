@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Plugin\Canvas\ComponentSource;
 
 // cspell:ignore gitane
 
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Block\BlockManagerDecorator;
 use Drupal\canvas\Controller\ApiConfigControllers;
 use Drupal\canvas\Entity\Component;
@@ -35,6 +36,7 @@ use Drupal\Tests\canvas\Kernel\BrokenBlockManager;
 use Drupal\Tests\canvas\Kernel\BrokenPluginManagerInterface;
 use Drupal\Tests\canvas\Traits\BlockComponentTreeTestTrait;
 use Drupal\user\Entity\User;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Depends;
@@ -617,14 +619,8 @@ HTML,
       // @see \Drupal\canvas_test_block_form\Plugin\Block\CanvasTestBlockForm::defaultConfiguration
       'canvas_page' => 0,
     ], $input);
-    // @phpstan-ignore-next-line
-    $input = $source->clientModelToInput($uuid, $component, [
-      'resolved' => [
-        'canvas_page' => \sprintf('%s (%d)', $page1->label(), $page1->id()),
-      ],
-    ], NULL);
     // Confirm that block validation and submit methods are called.
-    self::assertEquals([
+    $expected = [
       'canvas_page' => $page1->id(),
       'label' => 'Test block form',
       // This confusingly isn't a boolean, because that what its config schema dictates.
@@ -633,8 +629,29 @@ HTML,
       'label_display' => '0',
       // @see \Drupal\canvas_test_block_form\Plugin\Block\CanvasTestBlockForm::blockSubmit
       'multiplier' => 3,
-    ], $input);
+    ];
+    // @phpstan-ignore-next-line
+    $input = $source->clientModelToInput($uuid, $component, [
+      'resolved' => [
+        'canvas_page' => \sprintf('%s (%d)', $page1->label(), $page1->id()),
+      ],
+    ], NULL);
+    self::assertEquals($expected, $input);
     // @todo This is wrong (it does not conform to `type: block.settings.canvas_test_block_form`) and will be fixed in https://www.drupal.org/project/canvas/issues/3541125
+    self::assertFalse(\is_int($input['canvas_page']));
+    // Inside a workspace, core refuses to submit any form that is not
+    // WorkspaceSafeFormInterface, which would skip blockSubmit() and leave
+    // `multiplier` at 0: the block settings form must be workspace-safe, and
+    // then produces the same input as outside a workspace.
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($workspace_manager instanceof WorkspaceManagerInterface);
+    // @phpstan-ignore-next-line
+    $input = $workspace_manager->executeInWorkspace(AutoSaveWorkspace::ID, static fn (): array => $source->clientModelToInput($uuid, $component, [
+      'resolved' => [
+        'canvas_page' => \sprintf('%s (%d)', $page1->label(), $page1->id()),
+      ],
+    ], NULL));
+    self::assertEquals($expected, $input);
     self::assertFalse(\is_int($input['canvas_page']));
 
     // Confirm that validation errors from submitting the block plugin are

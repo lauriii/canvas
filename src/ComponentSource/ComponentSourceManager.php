@@ -14,6 +14,7 @@ use Drupal\canvas\Entity\VersionedConfigEntityBase;
 use Drupal\canvas\Plugin\DataType\ComponentInputs;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\canvas\Workspace\OptionalWorkspaceManagerTrait;
 use Drupal\Component\Assertion\Inspector;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Config\ConfigInstallerInterface;
@@ -25,6 +26,7 @@ use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Plugin\DefaultPluginManager;
 use Drupal\Core\Update\UpdateKernel;
+use Drupal\workspaces\WorkspaceManagerInterface;
 
 /**
  * Defines a plugin manager for component source plugins.
@@ -37,12 +39,23 @@ use Drupal\Core\Update\UpdateKernel;
  */
 final class ComponentSourceManager extends DefaultPluginManager {
 
+  use OptionalWorkspaceManagerTrait;
+
   /**
    * TRUE if we're running in an update kernel.
    *
    * @var bool
    */
   private readonly bool $isUpdateKernel;
+
+  /**
+   * TRUE while ::generateComponents() is on the call stack.
+   *
+   * Generation saves Component config, which switches workspace context,
+   * which clears entity field definitions, which makes layout_builder clear
+   * block plugin definitions, which re-enters generation.
+   */
+  private bool $generating = FALSE;
 
   /**
    * @param \Traversable<string, string> $namespaces
@@ -58,6 +71,8 @@ final class ComponentSourceManager extends DefaultPluginManager {
     private readonly ConfigInstallerInterface $configInstaller,
     private readonly TypedConfigManagerInterface $typedConfigManager,
     DrupalKernel $kernel,
+    // NULL while a 1.x site has not yet run canvas_update_11201().
+    private readonly ?WorkspaceManagerInterface $workspaceManager = NULL,
   ) {
     parent::__construct(
       'Plugin/Canvas/ComponentSource',
@@ -88,6 +103,10 @@ final class ComponentSourceManager extends DefaultPluginManager {
     if ($this->isUpdateKernel) {
       return $this;
     }
+    // Reentrancy guard: cache invalidations during generation call back here.
+    if ($this->generating) {
+      return $this;
+    }
 
     // Do not auto-create/update Canvas configuration when syncing config o
     // deploying.
@@ -107,41 +126,55 @@ final class ComponentSourceManager extends DefaultPluginManager {
       return $this;
     }
 
-    // TRICKY: Canvas depends on Workspaces, so both install in one batch. Since
-    // Drupal 11.4 a batch shares one container rebuild, so this service exists
-    // while hook_module_preinstall() still runs for other modules in the batch,
-    // but the typed config cache does not yet include Canvas's schema.
-    // Workspaces' preinstall hook updates entity definitions, which invalidates
-    // `entity_field_info`; any cache tag invalidator that reacts by clearing
-    // the block manager (today: Layout Builder's) then reaches here through
-    // BlockManagerDecorator. Version hashes need the schema, so skip;
-    // hook_modules_installed() generates once every install is done.
+    // TRICKY: since Drupal 11.4, modules installed together share one
+    // container rebuild, so another module's hook_module_preinstall() can
+    // reach here (via Workspaces' entity definition updates, Layout Builder
+    // and BlockManagerDecorator) before Canvas's config schema is cached.
+    // Version hashes need that schema, so skip; hook_modules_installed()
+    // generates once every install is done.
+
     // @see \Drupal\canvas\Block\BlockManagerDecorator::clearCachedDefinitions()
     // @see \Drupal\canvas\ComponentSource\ComponentSourceBase::generateVersionHash()
     // @see \Drupal\canvas\Hook\ComponentSourceHooks::modulesInstalled()
-    // @see \Drupal\workspaces\Hook\WorkspacesHooks::modulePreinstall()
-    // @see \Drupal\layout_builder\Cache\ExtraFieldBlockCacheTagInvalidator
     if (!$this->typedConfigManager->hasConfigSchema('canvas.component_source_settings.*')) {
       return $this;
     }
 
-    $source_definitions = $this->getDefinitions();
-    if ($source_id !== NULL) {
-      // Filter the set of definitions down to just the one that was asked for,
-      // if any.
-      $source_definitions = array_filter($source_definitions, fn($key) => $key === $source_id, ARRAY_FILTER_USE_KEY);
-    }
-
-    $existing_components = Component::loadMultiple();
-    \assert(Inspector::assertAllObjects($existing_components, Component::class));
-    foreach ($source_definitions as $source_definition_id => $definition) {
-      if ($definition['discovery'] === FALSE) {
-        continue;
+    $this->generating = TRUE;
+    try {
+      $source_definitions = $this->getDefinitions();
+      if ($source_id !== NULL) {
+        // Filter the set of definitions down to just the one that was asked
+        // for, if any.
+        $source_definitions = array_filter($source_definitions, fn($key) => $key === $source_id, ARRAY_FILTER_USE_KEY);
       }
-      // @todo use static cache
-      $discovery = $this->classResolver->getInstanceFromDefinition($definition['discovery']);
-      \assert($discovery instanceof ComponentCandidatesDiscoveryInterface);
-      $this->generateComponentsForSource($source_definition_id, $discovery, $existing_components, $source_specific_ids);
+      $source_definitions = array_filter($source_definitions, fn(array $definition) => $definition['discovery'] !== FALSE);
+
+      // Component config generated from code mirrors that code, not editorial
+      // intent, so it writes to Live rather than piling up as pending changes
+      // in every workspace. Component config generated from staged config
+      // (code components) follows that config into the active workspace.
+      $generate = function (array $definitions) use ($source_specific_ids): void {
+        $existing_components = Component::loadMultiple();
+        \assert(Inspector::assertAllObjects($existing_components, Component::class));
+        foreach ($definitions as $source_definition_id => $definition) {
+          // @todo use static cache
+          $discovery = $this->classResolver->getInstanceFromDefinition($definition['discovery']);
+          \assert($discovery instanceof ComponentCandidatesDiscoveryInterface);
+          $this->generateComponentsForSource($source_definition_id, $discovery, $existing_components, $source_specific_ids);
+        }
+      };
+      $staged = array_filter($source_definitions, fn(array $definition) => $definition['discoveryReadsStagedConfig'] ?? FALSE);
+      $live = array_diff_key($source_definitions, $staged);
+      if ($live !== []) {
+        $this->executeOutsideWorkspace(fn() => $generate($live));
+      }
+      if ($staged !== []) {
+        $generate($staged);
+      }
+    }
+    finally {
+      $this->generating = FALSE;
     }
     return $this;
   }

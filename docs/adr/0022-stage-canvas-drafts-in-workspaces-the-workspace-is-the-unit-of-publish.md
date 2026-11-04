@@ -192,9 +192,6 @@ unit of publish. Workspaces becomes a hard dependency.
     clear block definitions, which triggers component generation, which
     saves config and starts the cycle again. To prevent the recursion,
     generation blocks re-entry and runs outside any workspace, since
-    generated components mirror code, not editorial intent. The block
-    manager decorator regenerates only when the request changed the set
-    of plugin IDs. Changes that touch only definitions wait for the next
-    request.
+    generated components mirror code, not editorial intent.
 12. The upgrade is heavy: a module install, a workspace, a schema change on
     pages, and a key-value migration before editors can work.

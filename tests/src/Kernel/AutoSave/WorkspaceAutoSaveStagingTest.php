@@ -22,6 +22,7 @@ use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
 use Drupal\canvas\Workspace\WorkspaceConflictException;
 use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
 use Drupal\canvas\Workspace\WorkspacePublishValidationException;
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\RevisionableInterface;
@@ -124,17 +125,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
    * @see ::assertConfigDraftNotPublished()
    */
   private function stageValidConfigDraft(string $workspace_id = AutoSaveWorkspace::ID): string {
-    $component = JavaScriptComponent::create([
-      'machineName' => 'hero',
-      'name' => 'Hero',
-      'status' => TRUE,
-      'props' => [],
-      'slots' => [],
-      'js' => ['original' => 'console.log("live")', 'compiled' => 'console.log("live")'],
-      'css' => ['original' => '', 'compiled' => ''],
-      'dataDependencies' => [],
-    ]);
-    $component->save();
+    $component = self::createLiveCodeComponent();
     $draft = clone $component;
     $draft->set('js', ['original' => 'console.log("draft")', 'compiled' => 'console.log("draft")']);
     $manager = $this->autoSaveManager();
@@ -149,6 +140,24 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $key = AutoSaveFallbackStore::targetKey($component);
     self::assertNotNull($this->container->get(AutoSaveFallbackStore::class)->getDraft($workspace_id, $key));
     return $key;
+  }
+
+  /**
+   * Saves an enabled code component to Live, which generates its Component.
+   */
+  private static function createLiveCodeComponent(): JavaScriptComponent {
+    $component = JavaScriptComponent::create([
+      'machineName' => 'hero',
+      'name' => 'Hero',
+      'status' => TRUE,
+      'props' => [],
+      'slots' => [],
+      'js' => ['original' => 'console.log("live")', 'compiled' => 'console.log("live")'],
+      'css' => ['original' => '', 'compiled' => ''],
+      'dataDependencies' => [],
+    ]);
+    $component->save();
+    return $component;
   }
 
   /**
@@ -1165,6 +1174,105 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     self::assertInstanceOf(EntityTestMulRevPub::class, $live);
     self::assertSame('staged draft', $live->get('name')->value);
     self::assertSame(0, $this->trackedRevisionCount('entity_test_mulrevpub', $id));
+  }
+
+  /**
+   * A generated Component's draft is gated by its code component's access.
+   *
+   * The draft is staged without a draft of the code component, so the check
+   * runs against the Live code component.
+   */
+  public function testGeneratedComponentPublishIsGatedByCodeComponentAccess(): void {
+    $code_component = self::createLiveCodeComponent();
+    $component = Component::load('js.' . $code_component->id());
+    self::assertInstanceOf(Component::class, $component);
+    self::assertSame('js.hero', $component->id());
+    $draft = clone $component;
+    $draft->set('label', 'Hero draft');
+    $this->autoSaveManager()->saveEntity($draft);
+    $key = AutoSaveFallbackStore::targetKey($component);
+    $fallback_store = $this->container->get(AutoSaveFallbackStore::class);
+    self::assertNotNull($fallback_store->getDraft(AutoSaveWorkspace::ID, $key));
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+
+    // The 'administer components' permission grants update access to the
+    // Component itself, but not to the code component it was generated from.
+    $component_admin = $this->createUser(['view any workspace', 'edit any workspace', Component::ADMIN_PERMISSION]);
+    self::assertInstanceOf(User::class, $component_admin);
+    $this->setCurrentUser($component_admin);
+    try {
+      $workspace->publish();
+      self::fail('Publishing a generated Component draft without update access to its code component must throw.');
+    }
+    catch (WorkspacePublishValidationException $e) {
+      $violation_sets = $e->getViolationSets();
+      self::assertCount(1, $violation_sets);
+      $violation = $violation_sets[0]->get(0);
+      self::assertSame('You do not have permission to update Hero draft.', (string) $violation->getMessage());
+      self::assertSame(AutoSaveManager::getAutoSaveKey($component), $violation->getPropertyPath());
+    }
+    $live = Component::load($component->id());
+    self::assertInstanceOf(Component::class, $live);
+    self::assertSame('Hero', $live->label(), 'Live is untouched.');
+    self::assertNotNull($fallback_store->getDraft(AutoSaveWorkspace::ID, $key), 'The draft is still pending.');
+
+    // The 'administer code components' permission grants update access to the
+    // code component, which is what publishing its generated Component needs.
+    $code_component_admin = $this->createUser(['view any workspace', 'edit any workspace', JavaScriptComponent::ADMIN_PERMISSION]);
+    self::assertInstanceOf(User::class, $code_component_admin);
+    $this->setCurrentUser($code_component_admin);
+    $workspace->publish();
+    $live = Component::load($component->id());
+    self::assertInstanceOf(Component::class, $live);
+    self::assertSame('Hero draft', $live->label());
+    self::assertNull($fallback_store->getDraft(AutoSaveWorkspace::ID, $key));
+  }
+
+  /**
+   * Without its code component, a generated Component's draft is checked alone.
+   *
+   * Deleting a code component through the entity API also deletes its
+   * Component and that Component's draft, so this deletes only the code
+   * component's config, leaving the draft behind.
+   */
+  public function testGeneratedComponentPublishWithoutCodeComponentIsGatedByComponentAccess(): void {
+    $code_component = self::createLiveCodeComponent();
+    $component = Component::load('js.' . $code_component->id());
+    self::assertInstanceOf(Component::class, $component);
+    $draft = clone $component;
+    $draft->set('label', 'Hero draft');
+    $this->autoSaveManager()->saveEntity($draft);
+    $key = AutoSaveFallbackStore::targetKey($component);
+    $fallback_store = $this->container->get(AutoSaveFallbackStore::class);
+    $this->container->get(ConfigFactoryInterface::class)->getEditable($code_component->getConfigDependencyName())->delete();
+    $this->container->get(EntityTypeManagerInterface::class)->getStorage(JavaScriptComponent::ENTITY_TYPE_ID)->resetCache();
+    self::assertNull(JavaScriptComponent::load((string) $code_component->id()));
+    self::assertNotNull(Component::load($component->id()));
+    self::assertNotNull($fallback_store->getDraft(AutoSaveWorkspace::ID, $key));
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+
+    // With the code component gone, the 'administer code components'
+    // permission no longer grants it: the check runs against the Component.
+    $code_component_admin = $this->createUser(['view any workspace', 'edit any workspace', JavaScriptComponent::ADMIN_PERMISSION]);
+    self::assertInstanceOf(User::class, $code_component_admin);
+    $this->setCurrentUser($code_component_admin);
+    try {
+      $workspace->publish();
+      self::fail('Publishing a Component draft without update access to the Component must throw.');
+    }
+    catch (WorkspacePublishValidationException $e) {
+      $violation_sets = $e->getViolationSets();
+      self::assertCount(1, $violation_sets);
+      $violation = $violation_sets[0]->get(0);
+      self::assertSame('You do not have permission to update Hero draft.', (string) $violation->getMessage());
+      self::assertSame(AutoSaveManager::getAutoSaveKey($component), $violation->getPropertyPath());
+    }
+    $live = Component::load($component->id());
+    self::assertInstanceOf(Component::class, $live);
+    self::assertSame('Hero', $live->label(), 'Live is untouched.');
+    self::assertNotNull($fallback_store->getDraft(AutoSaveWorkspace::ID, $key), 'The draft is still pending.');
   }
 
   /**

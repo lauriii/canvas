@@ -158,6 +158,7 @@ rearchitected
 recomputations
 redoable
 redocly
+reentrancy
 refetched
 reduxjs
 reimplementation

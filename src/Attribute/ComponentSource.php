@@ -44,6 +44,11 @@ final class ComponentSource extends Plugin {
    * @param class-string $inputs_config_schema_generator
    *   FQCN to a ComponentInstanceInputsConfigSchemaGeneratorInterface
    *   implementation.
+   * @param bool $discoveryReadsStagedConfig
+   *   TRUE when discovery reads configuration that workspaces stage, such as
+   *   config entities edited in Canvas. Generated Component config entities
+   *   then stage in the active workspace too, instead of being written to
+   *   Live from code that the workspace cannot see.
    */
   public function __construct(
     public readonly string $id,
@@ -54,6 +59,7 @@ final class ComponentSource extends Plugin {
     public readonly array $discoveryCacheTags = [],
     public readonly string|false $updater = FALSE,
     public readonly string $inputs_config_schema_generator = FallbackComponentInstanceInputsConfigSchemaGenerator::class,
+    public readonly bool $discoveryReadsStagedConfig = FALSE,
   ) {
     if (\is_string($discovery)) {
       \assert(class_exists($discovery));

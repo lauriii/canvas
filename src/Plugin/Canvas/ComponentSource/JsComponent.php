@@ -54,6 +54,9 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   inputs_config_schema_generator: JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::class,
   // @see \Drupal\canvas\EntityHandlers\JavascriptComponentStorage::doPostSave()
   discoveryCacheTags: ['config:js_component_list'],
+  // Code components are config entities edited in Canvas, so enabling one
+  // is staged in the workspace and its Component must stage with it.
+  discoveryReadsStagedConfig: TRUE,
 )]
 final class JsComponent extends JsonSchemaPropsComponentSourceBase implements UrlRewriteInterface {
 

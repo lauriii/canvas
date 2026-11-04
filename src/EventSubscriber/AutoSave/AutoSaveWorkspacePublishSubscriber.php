@@ -14,6 +14,7 @@ use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\EntityConstraintViolationList;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\StagedLanguageConfigOverride;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
 use Drupal\canvas\Workspace\WorkspacePublishValidationException;
 use Drupal\Core\Access\AccessResultInterface;
@@ -22,6 +23,7 @@ use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\Core\Render\Component\Exception\ComponentNotFoundException;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\workspaces\Event\WorkspacePostPublishEvent;
 use Drupal\workspaces\Event\WorkspacePrePublishEvent;
@@ -103,10 +105,9 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
         // entity is built from, so a requested entity is never NULL.
         \assert($entity instanceof EntityInterface);
         $entity->enforceIsNew(FALSE);
-        $access = $entity->access('update', $this->currentUser, return_as_object: TRUE);
+        $access = self::accessSubject($entity)->access('update', $this->currentUser, return_as_object: TRUE);
         \assert($access instanceof AccessResultInterface);
-        // @todo Workspaces MR 4: `discoveryReadsStagedConfig` arrives with staged code component generation, so this skip is inert until then. Replace it with an update access check on the source JavaScriptComponent, so a generated Component draft left without its code component draft still needs the code component permission. https://git.drupalcode.org/project/canvas/-/work_items/3592187
-        if (!$access->isAllowed() && !self::isGeneratedFromStagedConfig($entity)) {
+        if (!$access->isAllowed()) {
           $violation_sets[] = self::accessViolation($entity);
           continue;
         }
@@ -222,16 +223,29 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
   }
 
   /**
-   * Checks whether a Component was generated from staged config.
+   * Returns the entity whose update access gates publishing a pending change.
    *
-   * Enabling a code component stages its generated Component next to it. The
-   * access check belongs to the code component's own pending change.
+   * A Component generated from a code component mirrors that code component,
+   * so publishing its draft needs update access to the code component (the
+   * `administer code components` permission), whether or not the code
+   * component itself has a draft in the workspace. Without the code component
+   * the Component is checked on its own.
    *
    * @see \Drupal\canvas\ComponentSource\ComponentSourceManager::generateComponents()
    */
-  private static function isGeneratedFromStagedConfig(EntityInterface $entity): bool {
-    return $entity instanceof Component
-      && ($entity->getComponentSource()->getPluginDefinition()['discoveryReadsStagedConfig'] ?? FALSE) === TRUE;
+  private static function accessSubject(EntityInterface $entity): EntityInterface {
+    if ($entity instanceof Component) {
+      $source = $entity->getComponentSource();
+      if ($source instanceof JsComponent) {
+        try {
+          return $source->getJavaScriptComponent();
+        }
+        catch (ComponentNotFoundException) {
+          // The code component is gone; only the Component is left to check.
+        }
+      }
+    }
+    return $entity;
   }
 
   /**
