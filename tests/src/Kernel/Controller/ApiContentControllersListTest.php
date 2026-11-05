@@ -7,13 +7,18 @@ namespace Drupal\Tests\canvas\Kernel\Controller;
 // cspell:ignore Gábor Hojtsy uniquesearchterm gàbor autosave searchterm
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\Controller\ApiContentControllers;
 use Drupal\canvas\Entity\Page;
+use Drupal\Core\Access\AccessManagerInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityPublishedInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Url;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -584,6 +589,8 @@ class ApiContentControllersListTest extends CanvasKernelTestBase {
     $actual_cache_contexts = $cache_metadata->getCacheContexts();
     self::assertEquals($expected_cache_contexts, $actual_cache_contexts, 'Cache contexts should match');
 
+    // The staged draft is a revision of the page, so its entity cache tag is
+    // bubbled along with the auto-save tag.
     $expected_cache_tags = [
       'canvas_page_list',
       'config:system.site',
@@ -594,6 +601,29 @@ class ApiContentControllersListTest extends CanvasKernelTestBase {
     ];
     $actual_cache_tags = $cache_metadata->getCacheTags();
     self::assertEquals($expected_cache_tags, $actual_cache_tags, 'Cache tags should match');
+  }
+
+  /**
+   * The delete link is offered inside the workspace the editor runs in.
+   *
+   * Core forbids deleting an entity Live has while a workspace is active, but
+   * Canvas deletes outside the workspace.
+   *
+   * @legacy-covers ::getEntityOperations
+   *
+   * @see \Drupal\canvas\Controller\ApiContentControllers::delete()
+   */
+  public function testDeleteLinkInsideWorkspace(): void {
+    $page_id = (int) $this->pages['published']->id();
+    $links = $this->executeListRequest()[$page_id]['links'];
+    self::assertArrayHasKey(CanvasUriDefinitions::LINK_REL_DELETE, $links);
+
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace(AutoSaveWorkspace::ID, function () use ($page_id, $links): void {
+      // Access results are cached per request; a request runs in one context.
+      $this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler(Page::ENTITY_TYPE_ID)->resetCache();
+      self::assertSame($links, $this->executeListRequest()[$page_id]['links']);
+      self::assertTrue($this->container->get(AccessManagerInterface::class)->checkNamedRoute('canvas.api.content.delete', ['canvas_page' => $page_id]));
+    });
   }
 
   /**

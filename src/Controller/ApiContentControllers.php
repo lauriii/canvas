@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
@@ -13,10 +14,12 @@ use Drupal\canvas\Resource\CanvasResourceLink;
 use Drupal\canvas\Resource\CanvasResourceLinkCollection;
 use Drupal\canvas\Resource\OffsetPage;
 use Drupal\canvas\Utility\HomePageHelper;
+use Drupal\canvas\Workspace\OptionalWorkspaceManagerTrait;
 use Drupal\Component\Transliteration\TransliterationInterface;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Component\Utility\SortArray;
 use Drupal\Core\Access\AccessResult;
+use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
@@ -37,6 +40,7 @@ use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Render\RenderContext;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\Routing\RouteProviderInterface;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
@@ -51,12 +55,20 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 /**
  * HTTP API for interacting with Canvas-eligible Content entity types.
  *
+ * With a workspace active, the saves here (create, update, duplicate) are
+ * staged in that workspace. Deletes go to Live, since core has no staged
+ * deletion.
+ *
+ * @see docs/adr/0022-stage-canvas-drafts-in-workspaces-the-workspace-is-the-unit-of-publish.md
+ *
  * @internal This HTTP API is intended only for the Canvas UI. These controllers
  *   and associated routes may change at any time.
  *
  * @todo https://www.drupal.org/i/3498525 should generalize this to all eligible content entity types
  */
 final class ApiContentControllers extends ApiControllerBase {
+
+  use OptionalWorkspaceManagerTrait;
 
   /**
    * The maximum number of entity search results to return.
@@ -67,6 +79,7 @@ final class ApiContentControllers extends ApiControllerBase {
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly RendererInterface $renderer,
     private readonly AutoSaveManager $autoSaveManager,
+    private readonly WorkspaceAutoSave $workspaceAutoSave,
     private readonly SelectionPluginManagerInterface $selectionManager,
     private readonly RouteProviderInterface $routeProvider,
     private readonly LanguageManagerInterface $languageManager,
@@ -75,12 +88,8 @@ final class ApiContentControllers extends ApiControllerBase {
     private readonly TransliterationInterface $transliteration,
     private readonly HomePageHelper $homePageHelper,
     private readonly ModuleHandlerInterface $moduleHandler,
-    // NULL while a 1.x site has not yet run canvas_update_11201(). Read only
-    // once ExecutesOutsideWorkspaceTrait lands.
-    // @todo Workspaces PR 5: remove the two PHPStan ignores once ExecutesOutsideWorkspaceTrait reads $workspaceManager. https://git.drupalcode.org/project/canvas/-/work_items/3592187
-    // @phpstan-ignore property.onlyWritten
+    // NULL while a 1.x site has not yet run canvas_update_11201().
     #[Autowire(service: 'workspaces.manager')]
-    // @phpstan-ignore shipmonk.deadProperty.neverRead
     private readonly ?WorkspaceManagerInterface $workspaceManager,
   ) {}
 
@@ -157,12 +166,14 @@ final class ApiContentControllers extends ApiControllerBase {
   /**
    * Updates the primary langcode of a never-published draft.
    *
-   * This is restricted to never-published drafts.
+   * This is restricted to never-published drafts, which is Live's state: the
+   * upcast entity is the staged revision when the request runs inside the
+   * workspace, as the editor's do.
    *
-   * Because the auto-save key relies on the langcode, this change must be
-   * written directly to the stored entity rather than the auto-save entry.
-   * Any existing auto-save data is then migrated to the new langcode key
-   * to preserve unsaved edits and prevent conflict errors.
+   * Because the auto-save key relies on the langcode, this change is saved to
+   * the entity rather than staged as draft data. Inside the workspace that
+   * save is a pending revision; the staging bookkeeping is then migrated to
+   * the new langcode.
    *
    * @see \Drupal\canvas\AutoSave\AutoSaveManager::entityIsConsideredNew()
    * @see \Drupal\canvas\AutoSave\AutoSaveManager::migrateLangcode()
@@ -301,9 +312,26 @@ final class ApiContentControllers extends ApiControllerBase {
    *
    * @throws \Drupal\Core\Entity\EntityStorageException
    */
-  public static function delete(ContentEntityInterface $canvas_page): JsonResponse {
-    $canvas_page->delete();
+  public function delete(ContentEntityInterface $canvas_page): JsonResponse {
+    // Deleting takes another workspace's staged work on the page with it, so
+    // the owner decides: 409 naming it, as for staged writes.
+    $this->workspaceAutoSave->assertNotLockedInAnotherWorkspace($canvas_page);
+    // Core has no staged deletion and forbids deleting inside a workspace, so
+    // this deletes Live directly.
+    $this->executeOutsideWorkspace(static fn () => $canvas_page->delete());
     return new JsonResponse(status: Response::HTTP_NO_CONTENT);
+  }
+
+  /**
+   * Checks delete access against Live.
+   *
+   * Inside a workspace, core forbids deleting an entity that exists in Live.
+   * ::delete() deletes outside the workspace, so decide access there too.
+   *
+   * @see \Drupal\workspaces\Hook\EntityAccess::entityAccess()
+   */
+  public function deleteAccess(ContentEntityInterface $canvas_page, AccountInterface $account): AccessResultInterface {
+    return $this->executeOutsideWorkspace(static fn (): AccessResultInterface => $canvas_page->access('delete', $account, TRUE));
   }
 
   /**
@@ -871,6 +899,12 @@ final class ApiContentControllers extends ApiControllerBase {
         $access = !$should_show_publish
           ? $createForbiddenAccess('Publish action not available for this page state.')
           : $content_entity->access(operation: 'update', account: $this->currentUser, return_as_object: TRUE);
+      }
+      // Deleting happens outside the workspace.
+      // @see ::deleteAccess()
+      // @todo Workspaces MR 14: decide delete access for every row of ::list() in one workspace switch; this call switches twice per row. https://git.drupalcode.org/project/canvas/-/work_items/3592246
+      elseif ($link_rel === CanvasUriDefinitions::LINK_REL_DELETE) {
+        $access = $this->deleteAccess($content_entity, $this->currentUser);
       }
       else {
         $access = $content_entity->access(operation: $entity_operation, return_as_object: TRUE);

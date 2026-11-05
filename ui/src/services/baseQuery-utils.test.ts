@@ -1,9 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { configureStore } from '@reduxjs/toolkit';
+import { createApi } from '@reduxjs/toolkit/query/react';
 
 import {
+  publishReviewSlice,
+  setAutoSavesHash,
+} from '@/components/review/PublishReview.slice';
+import {
+  baseQueryWithAutoSaves,
   extractEntityParams,
   replaceEntityParamsInUrl,
 } from '@/services/baseQuery';
+import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
+
+import type { AutoSavesHash } from '@/types/AutoSaves';
 
 describe('extractEntityParams', () => {
   it('removes query parameters and hash fragments', () => {
@@ -66,5 +76,255 @@ describe('replaceEntityParamsInUrl', () => {
     const url = '/api/static/path';
     const result = replaceEntityParamsInUrl(url);
     expect(result).toBe('/api/static/path');
+  });
+});
+
+describe('baseQueryWithAutoSaves', () => {
+  const BASE_URL = 'http://localhost/';
+  const LAYOUT_URL = 'canvas/api/v0/layout/node/1';
+  const TEMPLATE_LAYOUT_URL =
+    'canvas/api/v0/layout-content-template/node.article.full/1';
+  const CONFIG_URL = 'canvas/api/v0/config/auto-save/js_component/button';
+
+  type SentRequest = {
+    method: string;
+    url: string;
+    body?: Record<string, unknown>;
+    respond: (status: number, body?: unknown) => void;
+  };
+
+  /** The requests that reached fetch, in order. Each one waits for respond(). */
+  let sent: SentRequest[] = [];
+
+  /** When true, fetch responds at once instead of waiting for respond(). */
+  let respondAtOnce = false;
+
+  const testApi = createApi({
+    reducerPath: 'baseQueryTestApi',
+    baseQuery: baseQueryWithAutoSaves,
+    endpoints: (builder) => ({
+      patchLayout: builder.mutation<{ autoSaves?: AutoSavesHash }, string>({
+        query: (change) => ({
+          url: LAYOUT_URL,
+          method: 'PATCH',
+          body: { change },
+        }),
+        // Stores the hash from the response, as the layout mutations do.
+        // @see previewApi.endpoints.updateComponent
+        async onQueryStarted(_change, { dispatch, queryFulfilled }) {
+          try {
+            const { data, meta } = await queryFulfilled;
+            handleAutoSavesHashUpdate(dispatch, data.autoSaves, meta);
+          } catch {
+            // A failed request stores no hash.
+          }
+        },
+      }),
+      // The URL placeholders cannot be replaced outside the editor routes, so
+      // the base query throws.
+      patchLayoutOutsideEditor: builder.mutation<unknown, string>({
+        query: (change) => ({
+          url: 'canvas/api/v0/layout/{entity_type}/{entity_id}',
+          method: 'PATCH',
+          body: { change },
+        }),
+      }),
+      postTemplateLayout: builder.mutation<unknown, string>({
+        query: (change) => ({
+          url: TEMPLATE_LAYOUT_URL,
+          method: 'POST',
+          body: { change },
+        }),
+      }),
+      patchConfig: builder.mutation<unknown, string>({
+        query: (change) => ({
+          url: CONFIG_URL,
+          method: 'PATCH',
+          body: { change },
+        }),
+      }),
+      getLayout: builder.query<unknown, void>({
+        query: () => LAYOUT_URL,
+      }),
+    }),
+  });
+  const {
+    patchLayout,
+    patchLayoutOutsideEditor,
+    postTemplateLayout,
+    patchConfig,
+    getLayout,
+  } = testApi.endpoints;
+
+  const makeStore = () =>
+    configureStore({
+      reducer: {
+        [testApi.reducerPath]: testApi.reducer,
+        publishReview: publishReviewSlice.reducer,
+        configuration: () => ({ baseUrl: BASE_URL }),
+      },
+      middleware: (getDefaultMiddleware) =>
+        getDefaultMiddleware().concat(testApi.middleware),
+    });
+
+  /** Lets every request that is not held back reach fetch. */
+  const settle = async () => {
+    for (let turn = 0; turn < 10; turn++) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  };
+
+  /** The requests that reached fetch, as "METHOD url" or as their change. */
+  const sentLines = () => sent.map(({ method, url }) => `${method} ${url}`);
+  const sentChanges = () => sent.map(({ body }) => body?.change);
+
+  beforeEach(() => {
+    sent = [];
+    respondAtOnce = false;
+    vi.stubGlobal(
+      'fetch',
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init);
+        // Mutations fetch a CSRF token first.
+        if (request.url.includes('session/token')) {
+          return new Response('test-csrf-token', { status: 200 });
+        }
+        const body =
+          request.method === 'GET' ? undefined : await request.json();
+        return new Promise<Response>((resolve) => {
+          const respond = (status: number, responseBody: unknown = {}) =>
+            resolve(
+              new Response(JSON.stringify(responseBody), {
+                status,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+            );
+          sent.push({
+            method: request.method,
+            url: request.url.replace(BASE_URL, ''),
+            body,
+            respond,
+          });
+          if (respondAtOnce) {
+            respond(200);
+          }
+        });
+      },
+    );
+  });
+
+  afterEach(async () => {
+    // The queue is shared by all tests. Respond to every request, so that a
+    // failed test does not block the next one.
+    respondAtOnce = true;
+    sent.forEach(({ respond }) => respond(200));
+    await settle();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['a layout PATCH', () => patchLayout.initiate('second')],
+    [
+      'a content template layout POST',
+      () => postTemplateLayout.initiate('second'),
+    ],
+  ])(
+    'sends %s only after the previous layout mutation resolved',
+    async (_label, secondMutation) => {
+      const store = makeStore();
+      const first = store.dispatch(patchLayout.initiate('first'));
+      const second = store.dispatch(secondMutation());
+
+      await settle();
+      expect(sentChanges()).toEqual(['first']);
+
+      sent[0].respond(200);
+      await first;
+      await settle();
+      expect(sentChanges()).toEqual(['first', 'second']);
+
+      sent[1].respond(200);
+      expect(await second).not.toHaveProperty('error');
+    },
+  );
+
+  it('sends the autoSaves hash that the previous response stored', async () => {
+    const hash = (value: string): AutoSavesHash => ({
+      'node:1:en': { autoSaveStartingPoint: '1', hash: value },
+    });
+    const store = makeStore();
+    store.dispatch(setAutoSavesHash({ [LAYOUT_URL]: hash('before-first') }));
+
+    // Both mutations start while the store holds the same hash.
+    const first = store.dispatch(patchLayout.initiate('first'));
+    const second = store.dispatch(patchLayout.initiate('second'));
+    await settle();
+    expect(sent[0].body?.autoSaves).toEqual(hash('before-first'));
+
+    sent[0].respond(200, { autoSaves: hash('after-first') });
+    await first;
+    await settle();
+    expect(sent[1].body?.autoSaves).toEqual(hash('after-first'));
+
+    sent[1].respond(200, { autoSaves: hash('after-second') });
+    await second;
+    expect(store.getState().publishReview.autoSavesHash).toEqual({
+      [LAYOUT_URL]: hash('after-second'),
+    });
+  });
+
+  it('sends the next layout mutation after the previous one failed', async () => {
+    const store = makeStore();
+    const first = store.dispatch(patchLayout.initiate('first'));
+    const second = store.dispatch(patchLayout.initiate('second'));
+    await settle();
+    expect(sentChanges()).toEqual(['first']);
+
+    sent[0].respond(409, { errors: [{ detail: 'Conflict.' }] });
+    expect(await first).toHaveProperty('error.status', 409);
+    await settle();
+    expect(sentChanges()).toEqual(['first', 'second']);
+
+    sent[1].respond(200);
+    expect(await second).not.toHaveProperty('error');
+  });
+
+  it('sends the next layout mutation after the previous one threw', async () => {
+    // RTK Query logs the error that the base query throws.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const store = makeStore();
+    const first = store.dispatch(patchLayoutOutsideEditor.initiate('first'));
+    const second = store.dispatch(patchLayout.initiate('second'));
+
+    expect(await first).toHaveProperty(
+      'error.message',
+      expect.stringContaining('requires an Entity type'),
+    );
+    await settle();
+    expect(sentChanges()).toEqual(['second']);
+
+    sent[0].respond(200);
+    expect(await second).not.toHaveProperty('error');
+  });
+
+  it('does not hold other requests back while a layout mutation is pending', async () => {
+    const store = makeStore();
+    const layoutMutation = store.dispatch(patchLayout.initiate('first'));
+    const configMutation = store.dispatch(patchConfig.initiate('config'));
+    const layoutQuery = store.dispatch(getLayout.initiate());
+
+    await settle();
+    expect(sentLines()).toHaveLength(3);
+    expect(sentLines()).toEqual(
+      expect.arrayContaining([
+        `PATCH ${LAYOUT_URL}`,
+        `PATCH ${CONFIG_URL}`,
+        `GET ${LAYOUT_URL}`,
+      ]),
+    );
+
+    sent.forEach(({ respond }) => respond(200));
+    await Promise.all([layoutMutation, configMutation, layoutQuery]);
+    layoutQuery.unsubscribe();
   });
 });

@@ -521,6 +521,7 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
       'content_entity_type_bundle' => $bundle,
       'content_entity_type_view_mode' => $view_mode,
       'component_tree' => $data['component_tree'] ?? [],
+      // @todo Workspaces MR 9: restore the 1.x default (created disabled), so a template created in a workspace does not render empty on Live until publish. https://git.drupalcode.org/project/canvas/-/work_items/3592231
       'status' => $data['status'] ?? TRUE,
       // Optional, so that a template can be created with its page template
       // already selected; omitting it falls back to the site default variant.

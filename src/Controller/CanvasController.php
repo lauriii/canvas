@@ -6,6 +6,7 @@ namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\AssetRenderer;
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\Config\ThemeSettingsDiscovery;
 use Drupal\canvas\Entity\BrandKit;
@@ -43,6 +44,7 @@ use Drupal\Core\Template\Attribute;
 use Drupal\Core\Theme\ThemeInitializationInterface;
 use Drupal\Core\Theme\ThemeManagerInterface;
 use Drupal\Core\Url;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final class CanvasController {
@@ -66,6 +68,9 @@ final class CanvasController {
     private readonly ThemeSettingsDiscovery $themeSettingsDiscovery,
     private readonly GlobalImports $globalImports,
     private readonly LanguageManagerInterface $languageManager,
+    // NULL while a 1.x site has not yet run canvas_update_11201().
+    #[Autowire(service: 'workspaces.manager')]
+    private readonly ?WorkspaceManagerInterface $workspaceManager,
   ) {}
 
   private const HTML = <<<HTML
@@ -110,6 +115,17 @@ HTML;
   public function __invoke(?string $entity_type, ?EntityInterface $entity) : HtmlResponse {
     // @phpstan-ignore-next-line function.alreadyNarrowedType
     \assert($this->validateTransformAssetLibraries());
+    // Editing happens in a workspace, so opening the editor without one
+    // activates Main. API routes never force-activate one. Nothing to activate
+    // on a 1.x site that has not run canvas_update_11201() yet.
+    // @todo Workspaces MR 16: decide whether Main stays active once the user leaves the editor; persisting it keeps later admin requests inside Main. https://git.drupalcode.org/project/canvas/-/work_items/3592294
+    if ($this->workspaceManager !== NULL && !$this->workspaceManager->hasActiveWorkspace()) {
+      /** @var \Drupal\workspaces\WorkspaceInterface|null $main_workspace */
+      $main_workspace = $this->entityTypeManager->getStorage('workspace')->load(AutoSaveWorkspace::ID);
+      if ($main_workspace !== NULL && $main_workspace->access('view', $this->currentUser)) {
+        $this->workspaceManager->setActiveWorkspace($main_workspace);
+      }
+    }
     // List of libraries to load in the preview iframe.
     $preview_libraries = [
       'system/base',
@@ -263,6 +279,7 @@ HTML;
               'brandKit' => $this->currentUser->hasPermission(BrandKit::ADMIN_PERMISSION),
               'codeComponents' => $this->currentUser->hasPermission(JavaScriptComponent::ADMIN_PERMISSION),
               'contentTemplates' => $this->currentUser->hasPermission(ContentTemplate::ADMIN_PERMISSION),
+              // @todo Workspaces MR 7a: also require core's `publish` access to the staging workspace, as `ApiAutoSaveController::post()` will. https://git.drupalcode.org/project/canvas/-/work_items/3592187
               'publishChanges' => $this->currentUser->hasPermission(AutoSaveManager::PUBLISH_PERMISSION),
               'folders' => $this->currentUser->hasPermission(Folder::ADMIN_PERMISSION),
               'configureLanguages' => $this->currentUser->hasPermission('administer languages'),
@@ -273,6 +290,8 @@ HTML;
             'siteUrl' => $site_url,
             'loginUrl' => $this->urlGenerator->generateFromRoute('user.login'),
             'viewports' => $theme_settings['viewports'] ?? [],
+            // @todo Workspaces MR 7b: add `workspaces.stagingWorkspaceId` (the active workspace, or Main), which the client names on publish. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+            // @todo Workspaces MR 8: add `workspaces.activeWorkspace` and `workspaces.lockedInWorkspace` for the switcher and the lock notice. https://git.drupalcode.org/project/canvas/-/work_items/3592187
           ],
           // Override actual `canvasData` with dummy data for code component
           // editor development purposes.

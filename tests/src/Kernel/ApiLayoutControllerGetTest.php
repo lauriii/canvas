@@ -13,6 +13,7 @@ use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\Core\DependencyInjection\ClassResolverInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -32,6 +33,8 @@ use Drupal\node\NodeInterface;
 use Drupal\Tests\canvas\TestSite\CanvasTestSetup;
 use Drupal\Tests\canvas\Traits\ConstraintViolationsTestTrait;
 use Drupal\user\Entity\User;
+use Drupal\workspaces\Entity\Workspace;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -501,21 +504,36 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
 
   /**
    * Tests the `autoSaved` query argument in layout GET for Page entities.
+   *
+   * `autoSaved=0` serves the Live version: the review and conflict pages
+   * request it for their "published" pane. Inside a workspace, route upcasting
+   * yields the staged revision, so the controller must swap in Live.
    */
-  #[TestWith([FALSE, self::PUBLISHED_PAGE_TITLE])]
-  #[TestWith([TRUE, self::AUTO_SAVE_PAGE_TITLE])]
+  #[TestWith([FALSE, self::PUBLISHED_PAGE_TITLE, NULL])]
+  #[TestWith([TRUE, self::AUTO_SAVE_PAGE_TITLE, NULL])]
+  #[TestWith([FALSE, self::PUBLISHED_PAGE_TITLE, 'campaign'])]
   public function testGetWithAutoSavedQueryArgument(
     bool $auto_saved,
     string $expected_title,
+    ?string $workspace_id,
   ): void {
     // The `autoSaved` query argument and `updated` response property are gated
     // behind the `canvas_dev_cd` module.
     // @todo Remove in https://git.drupalcode.org/project/canvas/-/work_items/3591732
     $this->enableModules(['canvas_dev_cd']);
 
-    $this->setUpCurrentUser(permissions: [Page::CREATE_PERMISSION, Page::EDIT_PERMISSION]);
+    $permissions = [Page::CREATE_PERMISSION, Page::EDIT_PERMISSION];
+    if ($workspace_id !== NULL) {
+      $permissions[] = 'view any workspace';
+      Workspace::create(['id' => $workspace_id, 'label' => $workspace_id])->save();
+    }
+    $this->setUpCurrentUser(permissions: $permissions);
     $autoSaveManager = $this->container->get(AutoSaveManager::class);
     \assert($autoSaveManager instanceof AutoSaveManager);
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($workspace_manager instanceof WorkspaceManagerInterface);
+    // Without a workspace the callable runs as is.
+    $in_workspace = static fn (callable $callable): mixed => $workspace_id === NULL ? $callable() : $workspace_manager->executeInWorkspace($workspace_id, $callable);
 
     $page = Page::create([
       'title' => self::PUBLISHED_PAGE_TITLE,
@@ -523,15 +541,20 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
       'components' => [],
     ]);
     $page->save();
+    // Read before staging: inside a workspace, staging saves $page itself.
+    $published_updated = $page->getChangedTime();
 
-    // Create an auto-save item that diverges from the published entity.
+    // Create an auto-save item that diverges from the published entity; inside
+    // a workspace this stages a pending revision.
     $page->set('title', self::AUTO_SAVE_PAGE_TITLE);
     $page->setUnpublished();
-    $autoSaveManager->saveEntity($page);
-    $auto_save_entity = $autoSaveManager->getAutoSaveEntity($page);
+    $auto_save_entity = $in_workspace(static function () use ($autoSaveManager, $page) {
+      $autoSaveManager->saveEntity($page);
+      return $autoSaveManager->getAutoSaveEntity($page);
+    });
 
     $url = $this->getLayoutUrl($page);
-    $response = $this->request(Request::create(\sprintf(self::LAYOUT_GET_WITH_QUERY_ARGUMENT_URI_PATTERN, $url->toString(), ApiLayoutController::AUTO_SAVED_QUERY_KEY, ($auto_saved ? '1' : '0'))));
+    $response = $in_workspace(fn (): Response => $this->request(Request::create(\sprintf(self::LAYOUT_GET_WITH_QUERY_ARGUMENT_URI_PATTERN, $url->toString(), ApiLayoutController::AUTO_SAVED_QUERY_KEY, ($auto_saved ? '1' : '0')))));
     self::assertSame(Response::HTTP_OK, $response->getStatusCode());
     $decodedResponse = static::decodeResponse($response);
 
@@ -539,7 +562,19 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
     self::assertSame($expected_title, $decodedResponse['entity_form_fields']['title[0][value]']);
     self::assertSame(!$auto_saved, $decodedResponse['isPublished']);
     self::assertSame($auto_saved, $decodedResponse['hasUnsavedStatusChange']);
-    self::assertSame($auto_saved ? $auto_save_entity->updated : $page->getChangedTime(), $decodedResponse['updated']);
+    self::assertSame($auto_saved ? $auto_save_entity->updated : $published_updated, $decodedResponse['updated']);
+
+    // The title callback swaps in Live the same way.
+    $page_id = $page->id();
+    \assert($page_id !== NULL);
+    $label = $in_workspace(function () use ($page_id, $auto_saved): string {
+      $upcast = $this->container->get(EntityTypeManagerInterface::class)->getStorage(Page::ENTITY_TYPE_ID)->load($page_id);
+      \assert($upcast instanceof Page);
+      $controller = $this->container->get(ClassResolverInterface::class)->getInstanceFromDefinition(ApiLayoutController::class);
+      \assert($controller instanceof ApiLayoutController);
+      return $controller->getLabel(Request::create('/', parameters: [ApiLayoutController::AUTO_SAVED_QUERY_KEY => $auto_saved ? '1' : '0']), $upcast);
+    });
+    self::assertSame($expected_title, $label);
   }
 
   private function assertStatusFlags(EntityInterface $entity, bool $isNew, ?bool $isPublished, ?bool $hasUnsavedStatusChange = NULL): void {

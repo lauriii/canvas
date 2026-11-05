@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Controller;
 
+use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
+use Drupal\canvas\Workspace\OptionalWorkspaceManagerTrait;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
@@ -21,28 +24,37 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class ApiTranslationControllers extends ApiControllerBase {
 
+  use OptionalWorkspaceManagerTrait;
+
   public function __construct(
     private readonly LanguageManagerInterface $languageManager,
-    // NULL while a 1.x site has not yet run canvas_update_11201(). Read only
-    // once ExecutesOutsideWorkspaceTrait lands.
-    // @todo Workspaces PR 5: remove the two PHPStan ignores once ExecutesOutsideWorkspaceTrait reads $workspaceManager. https://git.drupalcode.org/project/canvas/-/work_items/3592187
-    // @phpstan-ignore property.onlyWritten
+    private readonly AutoSaveManager $autoSaveManager,
+    private readonly WorkspaceAutoSave $workspaceAutoSave,
+    // NULL while a 1.x site has not yet run canvas_update_11201().
     #[Autowire(service: 'workspaces.manager')]
-    // @phpstan-ignore shipmonk.deadProperty.neverRead
     private readonly ?WorkspaceManagerInterface $workspaceManager,
   ) {}
 
   /**
    * Deletes a single translation of a canvas_page entity.
    *
+   * The translation is removed from Live and from every workspace's staged
+   * copy: core has no staged deletion, inside a workspace the save would
+   * become a pending revision, and core forbids deleting the translation's
+   * path alias there.
+   *
    * @param \Drupal\Core\Entity\ContentEntityInterface $canvas_page
-   *   The entity whose translation should be deleted.
+   *   The entity whose translation should be deleted. Route upcasting runs
+   *   inside the active workspace, so this may be the staged revision.
    *
    * @return \Symfony\Component\HttpFoundation\JsonResponse
    *   204 No Content on success, 400 if attempting to delete the default
    *   translation.
+   *
+   * @see \Drupal\workspaces\Provider\WorkspaceProviderBase::entityPredelete()
+   * @see \Drupal\canvas\Hook\AutoSaveHooks::entityTranslationDelete()
    */
-  public static function delete(ContentEntityInterface $canvas_page): JsonResponse {
+  public function delete(ContentEntityInterface $canvas_page): JsonResponse {
     // Guard: cannot delete the default (original/untranslated) language via
     // this endpoint. Callers should use the full entity delete route instead.
     // @see \Drupal\canvas\Controller\ApiContentControllers::delete()
@@ -52,9 +64,23 @@ final class ApiTranslationControllers extends ApiControllerBase {
         Response::HTTP_BAD_REQUEST,
       );
     }
-    $untranslated = $canvas_page->getUntranslated();
-    $untranslated->removeTranslation($canvas_page->language()->getId());
-    $untranslated->save();
+    // Another workspace's staged revision may still hold the translation and
+    // would put it back on publish, so the owner decides: 409 naming it, as
+    // for staged writes.
+    $this->workspaceAutoSave->assertNotLockedInAnotherWorkspace($canvas_page);
+    $langcode = $canvas_page->language()->getId();
+    $live = $this->workspaceAutoSave->loadLiveVersion($canvas_page)->getUntranslated();
+    if ($live->hasTranslation($langcode)) {
+      $live->removeTranslation($langcode);
+      // The save fires hook_entity_translation_delete(), which drops the
+      // translation from every workspace's staged copy.
+      $this->executeOutsideWorkspace(static fn () => $live->save());
+    }
+    else {
+      // The translation only exists in the active workspace's draft, so no
+      // Live save fires the hook for it.
+      $this->autoSaveManager->deleteTranslation($canvas_page);
+    }
     return new JsonResponse(status: Response::HTTP_NO_CONTENT);
   }
 
@@ -79,7 +105,9 @@ final class ApiTranslationControllers extends ApiControllerBase {
         Response::HTTP_BAD_REQUEST,
       );
     }
-    $override->delete();
+    // Delete from Live: core has no staged config deletion.
+    // @see \Drupal\canvas\Controller\ApiConfigControllers
+    $this->executeOutsideWorkspace(static fn () => $override->delete());
     return new JsonResponse(status: Response::HTTP_NO_CONTENT);
   }
 

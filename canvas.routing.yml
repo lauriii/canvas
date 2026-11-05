@@ -323,7 +323,7 @@ canvas.api.content.delete:
     _controller: 'Drupal\canvas\Controller\ApiContentControllers::delete'
   requirements:
     _canvas_authentication_required: TRUE
-    _entity_access: 'canvas_page.delete'
+    _custom_access: 'Drupal\canvas\Controller\ApiContentControllers::deleteAccess'
   options:
     parameters:
       canvas_page:

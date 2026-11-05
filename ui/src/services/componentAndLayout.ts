@@ -43,6 +43,7 @@ export type LayoutApiResponse = RootLayoutModel & {
   html: string;
   autoSaves: AutoSavesHash;
   translations?: Record<string, any>;
+  // @todo Workspaces MR 8: add the `lockedInWorkspace` type for the workspace owning the entity's pending change. https://git.drupalcode.org/project/canvas/-/work_items/3592187
   // For content entities: the page variant rendering this entity, null when
   // core block layout renders the page. Absent for config entities.
   resolvedPageVariant?: string | null;
@@ -729,7 +730,7 @@ export const componentAndLayoutApi = createApi({
       },
     }),
     updateAutoSave: builder.mutation<
-      void,
+      { autoSaves: AutoSavesHash },
       {
         id: string;
         data: Partial<CodeComponentSerialized>;
@@ -744,6 +745,14 @@ export const componentAndLayoutApi = createApi({
         { type: 'CodeComponentAutoSave', id },
         { type: 'Components', id: 'LIST' }, // The component list contains markup for the preview thumbnails.
       ],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          const { data, meta } = await queryFulfilled;
+          handleAutoSavesHashUpdate(dispatch, data.autoSaves, meta);
+        } catch {
+          // Errors surface via the mutation hook.
+        }
+      },
     }),
     createContentTemplate: builder.mutation<any, any>({
       query: (body) => ({

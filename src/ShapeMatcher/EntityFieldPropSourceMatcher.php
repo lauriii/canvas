@@ -702,7 +702,6 @@ final class EntityFieldPropSourceMatcher {
       // metadata) aren't content. Not ::isInternal(): it falls back to
       // ::isComputed(), which would also drop persisted computed fields like
       // `path`.
-
       if (TypedDataHelper::isExplicitlyInternal($field_definition)) {
         continue;
       }

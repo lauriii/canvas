@@ -102,11 +102,13 @@ unit of publish. Workspaces becomes a hard dependency.
    API config create, update and delete requests, component enable and
    disable, and non-Canvas config edits made while a workspace is active
    take effect immediately, and the pending list does not show them.
-   Content create and delete, content translation delete and config
-   translation override delete are Live operations too; the controllers
-   step outside the workspace for them, since core has no staged deletion,
-   and content delete access is decided there as well, since core forbids
-   deleting an entity Live has while a workspace is active.
+   Content delete, content translation delete and config translation
+   override delete are Live operations too; the controllers step outside
+   the workspace for them, since core has no staged deletion, and content
+   delete access is decided there as well, since core forbids deleting an
+   entity Live has while a workspace is active. Content create runs inside
+   the workspace: core writes the new entity's first revision to Live,
+   unpublished, and tracks the entity in the workspace until publish.
    Content templates are created enabled. Hashes and dirty state compare
    against Live.
 

@@ -29,7 +29,6 @@ use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\Session\AccountSwitcherInterface;
 use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\Core\Url;
-use Drupal\workspaces\WorkspaceManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -38,6 +37,12 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * Controllers exposing HTTP API for interacting with Canvas's Config entities.
+ *
+ * The Canvas UI uses these routes to read, create, update and delete config
+ * entities. Editing in the Canvas UI always happens in a workspace, but
+ * config entities are not staged in workspaces: every write on these routes
+ * goes to Live at once. Draft edits made in the Canvas UI do not use these
+ * routes: they go to the auto-save API, which stages them in the workspace.
  *
  * @internal This HTTP API is intended only for the Canvas UI. These controllers
  *   and associated routes may change at any time.
@@ -60,13 +65,6 @@ final class ApiConfigControllers extends ApiControllerBase {
     private readonly AccessManagerInterface $accessManager,
     private readonly AccountProxyInterface $currentUser,
     private readonly ComponentSourceManager $componentSourceManager,
-    // NULL while a 1.x site has not yet run canvas_update_11201(). Read only
-    // once ExecutesOutsideWorkspaceTrait lands.
-    // @todo Workspaces PR 5: remove the two PHPStan ignores once ExecutesOutsideWorkspaceTrait reads $workspaceManager. https://git.drupalcode.org/project/canvas/-/work_items/3592187
-    // @phpstan-ignore property.onlyWritten
-    #[Autowire(service: 'workspaces.manager')]
-    // @phpstan-ignore shipmonk.deadProperty.neverRead
-    private readonly ?WorkspaceManagerInterface $workspaceManager,
   ) {}
 
   /**
@@ -309,6 +307,7 @@ final class ApiConfigControllers extends ApiControllerBase {
     }
 
     // Save the Canvas config entity, respond with a 201 if success. Else 409.
+    // Config has no workspace-aware storage, so this writes Live.
     try {
       $canvas_config_entity->save();
     }
@@ -350,7 +349,8 @@ final class ApiConfigControllers extends ApiControllerBase {
       ]);
     }
 
-    // Save the Canvas config entity, respond with a 200.
+    // Save the Canvas config entity, respond with a 200. Config has no
+    // workspace-aware storage, so this writes Live.
     $canvas_config_entity->save();
     $canvas_config_entity_type = $canvas_config_entity->getEntityType();
     \assert($canvas_config_entity_type instanceof ConfigEntityTypeInterface);

@@ -146,6 +146,7 @@ const rawBaseQuery = (appConfiguration: AppConfiguration) => {
     baseUrl,
     prepareHeaders: async (headers, api) => {
       if (api.type === 'mutation') {
+        // @todo Workspaces MR 8: send the `X-Canvas-Workspace` header (the workspace this tab shows) on every mutation. https://git.drupalcode.org/project/canvas/-/work_items/3592187
         try {
           headers.set('X-CSRF-Token', await fetchCsrfToken(baseUrl));
         } catch (error) {
@@ -171,6 +172,52 @@ const rawBaseQuery = (appConfiguration: AppConfiguration) => {
     );
     const newArg = typeof arg == 'string' ? newUrl : { ...arg, url: newUrl };
     return defaultQuery(newArg, api, extraOptions);
+  };
+};
+
+/**
+ * Runs layout POST/PATCH requests one at a time.
+ *
+ * Each response returns a new autoSaves hash. A request sent before the
+ * previous one resolves would carry the old hash and fail with a 409.
+ *
+ * Must wrap withAutoSavesInjection, so the hash is read after the wait.
+ */
+const withSerializedLayoutMutations: (
+  baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError>,
+) => BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = (
+  baseQuery,
+) => {
+  let chain: Promise<void> = Promise.resolve();
+
+  return async (args, api, extraOptions) => {
+    const url = typeof args === 'string' ? args : args.url;
+    const method =
+      typeof args === 'object' && args.method ? String(args.method) : 'GET';
+    const isLayoutDataMutation =
+      api.type === 'mutation' &&
+      (method === 'PATCH' || method === 'POST') &&
+      typeof url === 'string' &&
+      (url.includes('canvas/api/v0/layout/') ||
+        url.includes('canvas/api/v0/layout-content-template/'));
+
+    if (!isLayoutDataMutation) {
+      return baseQuery(args, api, extraOptions);
+    }
+
+    const previous = chain;
+    let release!: () => void;
+    chain = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
+    try {
+      return await baseQuery(args, api, extraOptions);
+    } finally {
+      // The new hash is stored by onQueryStarted handlers, which run after this
+      // function returns. Defer the release so the next request reads it.
+      setTimeout(release, 0);
+    }
   };
 };
 
@@ -235,9 +282,9 @@ export const withAutoSavesInjection: (
   };
 };
 
-// Export a baseQuery with autoSaves injection by default
+// Default base query: autoSaves injection plus serialized layout mutations.
 export const baseQueryWithAutoSaves: BaseQueryFn<
   string | FetchArgs,
   unknown,
   FetchBaseQueryError
-> = withAutoSavesInjection(baseQuery);
+> = withSerializedLayoutMutations(withAutoSavesInjection(baseQuery));

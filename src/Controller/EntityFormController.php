@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ThemeHandlerInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -18,6 +20,7 @@ final class EntityFormController extends ControllerBase {
     private readonly AutoSaveManager $autoSaveManager,
     private readonly RequestStack $requestStack,
     protected ThemeHandlerInterface $themeHandler,
+    private readonly WorkspaceAutoSave $workspaceAutoSave,
   ) {
   }
 
@@ -46,6 +49,18 @@ final class EntityFormController extends ControllerBase {
         \assert($autoSave->entity instanceof FieldableEntityInterface);
         $form_entity = $autoSave->entity;
       }
+    }
+    elseif ($entity instanceof ContentEntityInterface) {
+      // AJAX POST rebuild. The form's AJAX URL carries the `workspace` query
+      // parameter, so the upcast $entity is the staged revision. Multi-value
+      // widgets size their tables from the entity's item count, and the staged
+      // revision already holds the items the client's form still shows in its
+      // trailing empty row, so rebuilding from it adds extra rows. The
+      // submitted values carry the client's state; build from Live instead.
+
+      // @see \Drupal\workspaces\Negotiator\QueryParameterWorkspaceNegotiator
+      // @see \Drupal\Core\Field\WidgetBase::formMultipleElements()
+      $form_entity = $this->workspaceAutoSave->loadLiveVersion($entity);
     }
     $form_state = $this->buildFormState($form, $form_entity, $entity_form_mode);
 

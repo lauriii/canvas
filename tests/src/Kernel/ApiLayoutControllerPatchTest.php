@@ -541,6 +541,8 @@ final class ApiLayoutControllerPatchTest extends ApiLayoutControllerTestBase {
       'edit any article content',
       JavaScriptComponent::ADMIN_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
+      // Workspace publish access maps to this permission.
+      'edit any workspace',
     ]);
 
     // Create a JS component with TWO slots: 'description' and 'sidebar'.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Folder;
 use Drupal\canvas\Entity\JavaScriptComponent;
@@ -23,10 +24,16 @@ use Drupal\Tests\canvas\Kernel\Traits\CanvasUiAssertionsTrait;
 use Drupal\Tests\canvas\Kernel\Traits\PageTrait;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\workspaces\Entity\Workspace;
+use Drupal\workspaces\Event\WorkspaceSwitchEvent;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
 /**
  * Tests the Drupal Canvas UI mount for various entity types.
@@ -219,6 +226,62 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
 
     self::assertSame('Canvas test site', $this->drupalSettings['canvas']['siteName']);
     self::assertSame('http://localhost', $this->drupalSettings['canvas']['siteUrl']);
+  }
+
+  /**
+   * Tests that the editor activates Main when no workspace is active.
+   *
+   * @param list<string> $extra_permissions
+   *   Permissions on top of the ones the editor needs.
+   * @param string|null $active_workspace
+   *   A workspace to request the editor from, or NULL for Live.
+   * @param bool $expect_main_activated
+   *   Whether the boot request should switch to Main.
+   */
+  #[DataProvider('mainWorkspaceActivationData')]
+  public function testMainWorkspaceActivation(array $extra_permissions, ?string $active_workspace, bool $expect_main_activated): void {
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    $this->setUpCurrentUser([], ['access content', Page::CREATE_PERMISSION, Page::EDIT_PERMISSION, ...$extra_permissions]);
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($workspace_manager instanceof WorkspaceManagerInterface);
+
+    $boot = fn (): Response => $this->request(Request::create('/canvas'));
+    // Core dispatches a WorkspaceSwitchEvent on every switch, so the switches
+    // seen during the request show what the controller activated.
+    $switches = [];
+    $listener = static function (WorkspaceSwitchEvent $event) use (&$switches): void {
+      $switches[] = $event->getWorkspace()?->id();
+    };
+    $dispatcher = $this->container->get(EventDispatcherInterface::class);
+    \assert($dispatcher instanceof EventDispatcherInterface);
+    $dispatcher->addListener(WorkspaceSwitchEvent::class, $listener);
+    try {
+      if ($active_workspace === NULL) {
+        $response = $boot();
+      }
+      else {
+        Workspace::create(['id' => $active_workspace, 'label' => $active_workspace])->save();
+        $response = $workspace_manager->executeInWorkspace($active_workspace, $boot);
+      }
+    }
+    finally {
+      $dispatcher->removeListener(WorkspaceSwitchEvent::class, $listener);
+    }
+
+    self::assertSame(200, $response->getStatusCode());
+    self::assertSame($expect_main_activated, \in_array(AutoSaveWorkspace::ID, $switches, TRUE), \sprintf('Switches seen: %s', \json_encode($switches)));
+    // Core persists the switch in the session, so the user stays in Main after
+    // leaving the editor.
+    // @todo Workspaces MR 16: revisit once Main outside the editor is decided. https://git.drupalcode.org/project/canvas/-/work_items/3592294
+    $session = $this->container->get('session');
+    \assert($session instanceof SessionInterface);
+    self::assertSame($expect_main_activated ? AutoSaveWorkspace::ID : NULL, $session->get('active_workspace_id'));
+  }
+
+  public static function mainWorkspaceActivationData(): \Generator {
+    yield 'no active workspace' => [['view any workspace'], NULL, TRUE];
+    yield 'another workspace is active' => [['view any workspace'], 'campaign', FALSE];
+    yield 'no access to Main' => [[], NULL, FALSE];
   }
 
   public static function permissionsData(): array {

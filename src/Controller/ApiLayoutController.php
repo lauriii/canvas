@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\ClientDataToEntityConverter;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
@@ -56,12 +57,16 @@ final class ApiLayoutController {
   use AutoSaveValidateTrait;
   use ClientServerConversionTrait;
   use EntityFormTrait;
+  /**
+   * Query parameter selecting the Live version instead of the draft.
+   */
   public const string AUTO_SAVED_QUERY_KEY = 'autoSaved';
   private array $regions;
   private array $regionsClientSideIds;
 
   public function __construct(
     private readonly AutoSaveManager $autoSaveManager,
+    private readonly WorkspaceAutoSave $workspaceAutoSave,
     private readonly ThemeManagerInterface $themeManager,
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly FormBuilderInterface $formBuilder,
@@ -121,6 +126,15 @@ final class ApiLayoutController {
         \assert($entity instanceof ContentEntityInterface || $entity instanceof ComponentTreeConfigEntityBase);
       }
     }
+    elseif ($entity instanceof ContentEntityInterface) {
+      // Upcasting ran inside the workspace, so $entity may be the staged
+      // revision. Load Live instead, and make it $original_entity too: `isNew`
+      // and `hasUnsavedStatusChange` below are computed from $original_entity,
+      // and comparing Live against the staged revision would report the staged
+      // status as an unsaved change.
+      // @see \Drupal\workspaces\Hook\EntityOperations::entityPreload()
+      $entity = $original_entity = $this->workspaceAutoSave->loadLiveVersion($entity);
+    }
 
     $model = [];
     // Build the content region.
@@ -151,6 +165,7 @@ final class ApiLayoutController {
         [$entity],
         self::getEditableRegions($entity),
       )),
+      // @todo Workspaces MR 8: add `lockedInWorkspace` (the workspace owning the entity's pending change, from `buildWorkspaceLockInfo()`) to the layout response. https://git.drupalcode.org/project/canvas/-/work_items/3592187
     ];
     $available_translations = [];
     $links = [];
@@ -601,7 +616,10 @@ final class ApiLayoutController {
         return (string) $auto_save_data->entity->label();
       }
     }
-
+    elseif ($entity instanceof ContentEntityInterface) {
+      // The upcast entity may be the staged revision.
+      $entity = $this->workspaceAutoSave->loadLiveVersion($entity);
+    }
     return (string) $entity->label();
   }
 

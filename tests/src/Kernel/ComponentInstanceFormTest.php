@@ -29,6 +29,8 @@ use Drupal\Tests\canvas\TestSite\CanvasTestSetup;
 use Drupal\Tests\node\Traits\NodeCreationTrait;
 use Drupal\Tests\system\Functional\Form\StubForm;
 use Drupal\user\Entity\User;
+use Drupal\workspaces\Entity\Workspace;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -80,6 +82,37 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
       $form_canvas_props
     );
     self::assertStringContainsString('The title for the cta', $crawler->text());
+  }
+
+  /**
+   * Tests that core treats the form as safe to submit inside a workspace.
+   *
+   * Core adds a `workspace_safe` value and a validation error to every other
+   * form, and keeps a safe form's AJAX requests in the active workspace.
+   *
+   * @see \Drupal\workspaces\Hook\FormOperations::formAlter()
+   */
+  public function testFormIsWorkspaceSafe(): void {
+    $this->setUpCurrentUser(permissions: ['edit any article content', 'administer themes', Page::EDIT_PERMISSION, 'view any workspace']);
+    $node = $this->createNode(['type' => 'article', 'title' => 'Test node']);
+    $node->save();
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+
+    $component_id = 'sdc.canvas_test_sdc.my-cta';
+    $form_canvas_props = $this->getFormCanvasPropsForComponent($component_id);
+    $component_entity = Component::load($component_id);
+    \assert($component_entity instanceof ComponentInterface);
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($workspace_manager instanceof WorkspaceManagerInterface);
+    $crawler = $workspace_manager->executeInWorkspace('campaign', fn (): Crawler => $this->getCrawlerForFormRequest(
+      \sprintf('/canvas/api/v0/form/component-instance/node/%d', $node->id()),
+      $component_entity,
+      $form_canvas_props,
+    ));
+
+    // Core renders this hidden field only for a workspace-safe form; the
+    // `workspace_safe` value it adds otherwise is never rendered.
+    self::assertCount(1, $crawler->filter('input[name="active_workspace_id"][value="campaign"]'));
   }
 
   #[DataProvider('providerOptionalImages')]
