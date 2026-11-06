@@ -3,9 +3,10 @@ name: workspaces-mr
 description:
   Use when asked to cut, implement, finish or review one of the Workspaces
   MRs ("MR 2" to "MR 8", "MR 3b", "MR 7a") from
-  https://git.drupalcode.org/project/canvas/-/work_items/3592187, or any work
-  on the `1.x-workspaces` feature branch that moves code from the Workspaces
-  reference branch into it.
+  https://git.drupalcode.org/project/canvas/-/work_items/3592187, when one of
+  them has merged and its fixes must be cherry-picked onto the reference
+  branch, or any work on the `1.x-workspaces` feature branch that moves code
+  from the Workspaces reference branch into it.
 ---
 
 <!--
@@ -59,7 +60,19 @@ Add the fork once: `git remote add canvas-3592187 git@git.drupal.org:issue/canva
 1. `git fetch origin 1.x-workspaces && git fetch canvas-3592187 3592187-optional-wsc`.
 2. Confirm the previous MR has merged into `1.x-workspaces` (the checklist on the
    issue). MRs are cut in order; if the previous one is open, stop and say so.
-3. Find the GitLab **task** for MR N. Each MR is a child task of the meta
+3. Confirm the reference branch has the fixes of every merged MR. A human
+   merges a MR, usually after the session that wrote it has ended, so nothing
+   prompts the cherry-picks in section 8: check them here. For each merged
+   MR on the issue's checklist, read "Cherry-pick to the reference" in its
+   description. Every full SHA listed there must be named by a commit on the
+   reference:
+   `git log --oneline --grep=<full-sha> canvas-3592187/3592187-optional-wsc`
+   prints that commit, and nothing when the fix is missing. If a fix is
+   missing, or a merged MR's list has an entry without a SHA, stop and say
+   so: section 8 must be done for that MR before this one is cut. Otherwise
+   a file this MR copies from the reference overwrites the fix on
+   `1.x-workspaces`.
+4. Find the GitLab **task** for MR N. Each MR is a child task of the meta
    issue, and its link sits in the MR's own section of the meta issue
    description, so read the section for the task's number. If the section
    has no task yet, create it: `glab api --method POST
@@ -71,7 +84,7 @@ Add the fork once: `git remote add canvas-3592187 git@git.drupal.org:issue/canva
    add it as a child item of #3592187 in the GitLab UI and link it from the
    MR's section. Carry on with the branch while they do; check it is a child
    before opening the MR.
-4. `git checkout -b <task-nid>-ws-NN-<slug> origin/1.x-workspaces`, then
+5. `git checkout -b <task-nid>-ws-NN-<slug> origin/1.x-workspaces`, then
    `git branch --unset-upstream`: the new branch tracks
    `origin/1.x-workspaces`, so a bare `git push` would push to the feature
    branch.
@@ -98,6 +111,13 @@ git checkout canvas-3592187/3592187-optional-wsc -- <paths listed for MR N>
 Rules:
 
 - **Whole files** listed without a note: take the reference version as is.
+  When the file is already on `1.x-workspaces`, first read
+  `git diff canvas-3592187/3592187-optional-wsc origin/1.x-workspaces -- <path>`.
+  A line that only `1.x-workspaces` has must be 1.x code the reference
+  replaces or a `@todo Workspaces MR` stand-in. A line that the review of an
+  earlier MR added (`git log origin/1.x-workspaces -- <path>` names the MR)
+  is a fix that never reached the reference: do not overwrite it, stop and
+  say so ("Set up", step 3).
 - **Partial files** (the issue says "partial: … belongs to MR M"): take the
   reference version, then remove the hunks that belong to a later MR. Keep
   what earlier MRs already landed. Read the diff against `origin/1.x-workspaces`
@@ -334,6 +354,13 @@ out. Treat each as a finding, not as something to quietly work around.
   to `3592187-optional-wsc` after the merge; deviations from the issue's
   file list; the AI disclosure per
   https://www.drupal.org/docs/develop/issues/issue-procedures-and-etiquette/policy-on-the-use-of-ai-when-contributing-to-drupal.
+- "Cherry-pick to the reference" is a list another person can run without
+  reading the MR: one entry per commit, with its full 40-character SHA, in
+  the order to apply them, then how you checked that they apply to the
+  reference (for example `git cherry-pick -n` in a scratch worktree of it).
+  Compile it once, when the MR is final, because an early entry can be
+  reverted or superseded. A MR with no fix to carry says "None." A fix that
+  cannot be listed as a commit that applies is not small.
 - Suggest reviewers from the `By:` lines of the touched files' history.
 
 ## 8. After the merge
@@ -342,10 +369,18 @@ out. Treat each as a finding, not as something to quietly work around.
   the API can edit the task, so with approval you may do both.
 - Cherry-pick the commits listed under "Cherry-pick to the reference" onto
   the reference branch: `git checkout -b <slug> canvas-3592187/3592187-optional-wsc`,
-  `git cherry-pick <sha>...`, run the tests those commits touch, and after a
+  `git cherry-pick -x <sha>...`, run the tests those commits touch, and after a
   human says so, `git push canvas-3592187 <slug>:3592187-optional-wsc`. Do
   this before the next MR is cut; it is the only kind of commit the reference
-  branch takes.
+  branch takes. `-x` records the source SHA in the commit message, which is
+  what "Set up", step 3 searches for. A commit made by hand (several commits
+  squashed, a hunk carried by hand, a test changed to pass on the reference)
+  names every source SHA in full in its message. The squash merge removes
+  the MR's commits from `1.x-workspaces`; fetch them with
+  `git fetch origin refs/merge-requests/<iid>/head`.
+- Nothing prompts this step, because a human merges the MR. When you are
+  asked to cut the next MR and it was not done, do it first ("Set up",
+  step 3).
 - Make sure every finding from "When the plan and the code disagree" that
   touches a later MR has reached the meta issue, so the next MR's section can
   be trusted.
@@ -357,7 +392,10 @@ Check the MR against its section: nothing from a later MR, nothing left out
 that the section lists, partial files stripped as described, the reviewer
 checks exercised, inherited failures named, no `@todo Workspaces MR N:` left
 for this MR, and every todo it adds in the "Todos between MRs" format and
-listed in the description. Then review the code on its own
+listed in the description. "Cherry-pick to the reference" lists every small
+fix made in the MR by its full SHA, in the order to apply them, and no file
+the MR copied whole from the reference dropped a line an earlier MR's review
+added. Then review the code on its own
 terms; the "Design points" section explains the complexity that is deliberate.
 A problem the review finds is handled by its size (see "Small fixes and major
 problems"): a small fix goes in the MR and is cherry-picked back to the
