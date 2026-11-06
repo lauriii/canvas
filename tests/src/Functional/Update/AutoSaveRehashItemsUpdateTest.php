@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Functional\Update;
 // cspell:ignore texte Bouton Contactez savoir offres Prêt collaborer Prendre rendez vous
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
@@ -84,9 +85,9 @@ final class AutoSaveRehashItemsUpdateTest extends CanvasUpdatePathTestBase {
     $page1->set('title', 'Test page 1 auto save with update 0023');
     $page2->set('title', 'Test page 2 auto save with update 0023');
 
-    // Get auto-save item keys for the page entities.
-    $page1_auto_save_key = AutoSaveManager::getAutoSaveKey($page1);
-    $page2_auto_save_key = AutoSaveManager::getAutoSaveKey($page2);
+    // Get the 1.x auto-save item keys for the page entities.
+    $page1_auto_save_key = self::legacyAutoSaveKey($page1);
+    $page2_auto_save_key = self::legacyAutoSaveKey($page2);
 
     // Create two valid auto-save items with fake data_hash values, that will be
     // recalculated during the update process.
@@ -144,32 +145,81 @@ final class AutoSaveRehashItemsUpdateTest extends CanvasUpdatePathTestBase {
     // Run all pending updates (includes 0023).
     $this->runUpdates();
 
-    // Re-obtain services after the update path rebuilds the container.
-    $keyvalue_factory = \Drupal::service('keyvalue');
-    \assert($keyvalue_factory instanceof KeyValueFactoryInterface);
-    $auto_save_store = $keyvalue_factory->get(AutoSaveManager::AUTO_SAVE_STORE);
-
-    $after = $auto_save_store->getAll();
-    self::assertIsArray($after);
-    self::assertArrayHasKey($page1_auto_save_key, $after);
-    self::assertArrayHasKey($page2_auto_save_key, $after);
+    // The rehashed rows were then moved into workspace staging.
+    // @see canvas_post_update_0031_migrate_auto_save_to_workspace()
+    $after = self::stagedAutoSaveList();
+    $page1_staged_key = self::stagedAutoSaveKey($page1_auto_save_key);
+    $page2_staged_key = self::stagedAutoSaveKey($page2_auto_save_key);
+    self::assertArrayHasKey($page1_staged_key, $after);
+    self::assertArrayHasKey($page2_staged_key, $after);
 
     // Stale data_hash must be recomputed for both auto-save items.
-    foreach ([$page1_auto_save_key, $page2_auto_save_key] as $key) {
+    foreach ([$page1_staged_key, $page2_staged_key] as $key) {
       self::assertArrayHasKey('data_hash', $after[$key]);
-      self::assertNotSame($before[$key]['data_hash'], $after[$key]['data_hash'], 'data_hash must be recomputed by the rehash update.');
+      self::assertNotSame('stale_data_hash', $after[$key]['data_hash'], 'data_hash must be recomputed by the rehash update.');
       self::assertNotEmpty($after[$key]['data_hash']);
+    }
+
+    // The base hash is the current Live hash under the new normalization. Only
+    // canvas_post_update_0026_rehash_auto_save_items() computes it: staging
+    // keeps the recorded value, and the seeded one is a placeholder.
+    $storage = \Drupal::entityTypeManager()->getStorage(Page::ENTITY_TYPE_ID);
+    $normalize = new \ReflectionMethod(AutoSaveManager::class, 'normalizeEntity');
+    $generate_hash = new \ReflectionMethod(AutoSaveManager::class, 'generateHash');
+    foreach ([[$page1, $page1_staged_key], [$page2, $page2_staged_key]] as [$page, $staged_key]) {
+      $page_id = $page->id();
+      self::assertNotNull($page_id);
+      $live = $storage->loadUnchanged($page_id);
+      self::assertInstanceOf(Page::class, $live);
+      self::assertSame(
+        $generate_hash->invoke(NULL, $normalize->invoke(NULL, $live)),
+        $after[$staged_key][AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY],
+        'original_hash is the current Live hash.',
+      );
     }
 
     // Update hook computed original_hash for the page 1 auto-save item, which
     // did not have it before.
-    self::assertArrayHasKey(AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY, $after[$page1_auto_save_key]);
-    self::assertNotEmpty($after[$page1_auto_save_key][AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY], 'original_hash must be recomputed by the rehash update.');
+    self::assertArrayHasKey(AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY, $after[$page1_staged_key]);
+    self::assertNotEmpty($after[$page1_staged_key][AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY], 'original_hash must be recomputed by the rehash update.');
 
     // Update hook recomputed original_hash for the page 2 auto-save item.
-    self::assertArrayHasKey(AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY, $after[$page2_auto_save_key]);
-    self::assertNotSame($before[$page2_auto_save_key][AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY], $after[$page2_auto_save_key][AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY], 'original_hash must be recomputed by the rehash update.');
-    self::assertNotEmpty($after[$page2_auto_save_key][AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY], 'original_hash must be recomputed by the rehash update.');
+    self::assertArrayHasKey(AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY, $after[$page2_staged_key]);
+    self::assertNotSame('stale_original_hash', $after[$page2_staged_key][AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY], 'original_hash must be recomputed by the rehash update.');
+    self::assertNotEmpty($after[$page2_staged_key][AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY], 'original_hash must be recomputed by the rehash update.');
+  }
+
+  /**
+   * The 1.x key of a page's auto-save item: no workspace prefix.
+   */
+  private static function legacyAutoSaveKey(Page $page): string {
+    return $page->getEntityTypeId() . ':' . $page->id() . ':' . $page->language()->getId();
+  }
+
+  /**
+   * The key a migrated 1.x item has in workspace staging.
+   *
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::getAutoSaveKey()
+   */
+  private static function stagedAutoSaveKey(string $legacy_key): string {
+    return AutoSaveWorkspace::ID . ':' . $legacy_key;
+  }
+
+  /**
+   * The auto-save entries after the updates, keyed by staged key.
+   *
+   * The 1.x key-value rows are gone: the migration moved them.
+   *
+   * @return array<string, array<string, mixed>>
+   */
+  private static function stagedAutoSaveList(): array {
+    // Re-obtain services after the update path rebuilds the container.
+    $keyvalue_factory = \Drupal::service('keyvalue');
+    \assert($keyvalue_factory instanceof KeyValueFactoryInterface);
+    self::assertSame([], $keyvalue_factory->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
+    $auto_save_manager = \Drupal::service(AutoSaveManager::class);
+    \assert($auto_save_manager instanceof AutoSaveManager);
+    return $auto_save_manager->getAllAutoSaveList(FALSE, FALSE);
   }
 
   /**
@@ -210,21 +260,20 @@ final class AutoSaveRehashItemsUpdateTest extends CanvasUpdatePathTestBase {
 
     $this->runUpdates();
 
-    // Re-obtain services after the update path rebuilds the container.
-    $keyvalue_factory = \Drupal::service('keyvalue');
-    \assert($keyvalue_factory instanceof KeyValueFactoryInterface);
-    $after = $keyvalue_factory->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll();
-    self::assertArrayHasKey($invalid_page_auto_save_key, $after);
-    self::assertArrayHasKey($valid_page_auto_save_key, $after);
+    $after = self::stagedAutoSaveList();
+    $invalid_page_staged_key = self::stagedAutoSaveKey($invalid_page_auto_save_key);
+    $valid_page_staged_key = self::stagedAutoSaveKey($valid_page_auto_save_key);
+    self::assertArrayHasKey($invalid_page_staged_key, $after);
+    self::assertArrayHasKey($valid_page_staged_key, $after);
 
     // Both items are rehashed.
-    foreach ([$invalid_page_auto_save_key, $valid_page_auto_save_key] as $key) {
+    foreach ([$invalid_page_staged_key, $valid_page_staged_key] as $key) {
       self::assertNotSame('stale_data_hash', $after[$key]['data_hash']);
       self::assertNotSame('stale_original_hash', $after[$key][AutoSaveManager::AUTO_SAVE_STORED_ENTITY_HASH_KEY]);
     }
 
     // The invalid component instance is kept as-is.
-    $component_instance = $after[$invalid_page_auto_save_key]['data']['components'][0];
+    $component_instance = $after[$invalid_page_staged_key]['data']['components'][0];
     self::assertSame('8fe3be948e0194e1', $component_instance['component_version']);
     $inputs = \is_string($component_instance['inputs']) ? \json_decode($component_instance['inputs'], TRUE) : $component_instance['inputs'];
     self::assertSame(['texte', 'titre', 'urlDuBouton', 'texteDuBouton'], \array_keys($inputs));
@@ -305,8 +354,8 @@ final class AutoSaveRehashItemsUpdateTest extends CanvasUpdatePathTestBase {
     $invalid_page->set('title', 'Invalid page auto-save');
     self::assertNotSame([], self::violationsToArray($invalid_page->validate()));
 
-    $valid_page_auto_save_key = AutoSaveManager::getAutoSaveKey($valid_page);
-    $invalid_page_auto_save_key = AutoSaveManager::getAutoSaveKey($invalid_page);
+    $valid_page_auto_save_key = self::legacyAutoSaveKey($valid_page);
+    $invalid_page_auto_save_key = self::legacyAutoSaveKey($invalid_page);
     $auto_save_item = static fn (Page $page): array => [
       'entity_type' => $page->getEntityTypeId(),
       'entity_id' => $page->id(),

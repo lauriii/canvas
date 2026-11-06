@@ -194,6 +194,9 @@ function canvas_update_11200(): void {
 
 /**
  * Workspaces: enables the Workspaces module and creates the Main workspace.
+ *
+ * Then canvas_post_update_0031_migrate_auto_save_to_workspace() moves the
+ * 1.x key-value drafts and form violation rows into the Main workspace.
  */
 function canvas_update_11201(): void {
   /** @var \Drupal\Core\Extension\ModuleInstallerInterface $installer */

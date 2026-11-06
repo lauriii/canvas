@@ -75,6 +75,16 @@ final class WorkspaceAutoSave {
   private ?ContentEntityInterface $saving = NULL;
 
   /**
+   * The editor and edit time of the 1.x row being imported, if any.
+   *
+   * @var array{owner: int|null, updated: int|null}|null
+   *
+   * @see ::importLegacyArray()
+   * @see ::stampAutoSaveWorkspaceRevisionMetadata()
+   */
+  private ?array $legacyAttribution = NULL;
+
+  /**
    * Metadata key holding a content draft's verbatim `path` field value.
    */
   public const string DRAFT_PATH_KEY = 'draft_path';
@@ -165,8 +175,10 @@ final class WorkspaceAutoSave {
     if (!$entity->isNewRevision()) {
       return;
     }
-    $entity->setRevisionCreationTime($this->time->getRequestTime());
-    $entity->setRevisionUserId((int) $this->currentUser->id());
+    // A migrated 1.x row keeps its editor and edit time.
+    // @see ::importLegacyArray()
+    $entity->setRevisionCreationTime($this->legacyAttribution['updated'] ?? $this->time->getRequestTime());
+    $entity->setRevisionUserId($this->legacyAttribution['owner'] ?? (int) $this->currentUser->id());
   }
 
   /**
@@ -270,6 +282,22 @@ final class WorkspaceAutoSave {
    */
   public function executeInStagingWorkspace(callable $callback): mixed {
     return $this->executeInWorkspaceUnchecked($this->getStagingWorkspaceId(), $callback);
+  }
+
+  /**
+   * Whether the entity holds a draft in any store of the staging workspace.
+   */
+  public function hasWorkspaceStaging(EntityInterface $entity): bool {
+    if ($entity->id() === NULL || !$this->isWorkspacesInstalled()) {
+      return FALSE;
+    }
+    if ($this->store->getDraft($this->getStagingWorkspaceId(), AutoSaveFallbackStore::targetKey($entity)) !== NULL) {
+      return TRUE;
+    }
+    if ($entity instanceof ContentEntityInterface) {
+      return !$this->loadWorkspaceStagedContentAutoSave($entity)->isEmpty();
+    }
+    return FALSE;
   }
 
   /**
@@ -386,6 +414,56 @@ final class WorkspaceAutoSave {
     $auto_save_entity = new AutoSaveEntity($staged, $hash, $this->getStagedClientId($entity), $this->stagedRevisionTime($staged));
     $this->cache->set($key, $auto_save_entity, tags: [AutoSaveManager::CACHE_TAG]);
     return $auto_save_entity;
+  }
+
+  /**
+   * Stages a 1.x key-value auto-save row for an entity.
+   *
+   * @param array<string, mixed> $legacy
+   *   The 1.x row.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator
+   */
+  public function importLegacyArray(EntityInterface $entity, array $legacy): void {
+    \assert(isset($legacy['data']) && \is_array($legacy['data']));
+    $staged = $this->reconstructDraft($legacy, $entity);
+    // A 1.x row holds one translation, and ::create() makes it the default.
+    // Overlay it onto a copy of the stored entity, as 1.x did, so the staged
+    // revision keeps the other translations and the real default language.
+    // The base is the revision already staged in this workspace, if any: a
+    // sibling translation's 1.x row may have been imported just before, and
+    // overlaying onto Live would drop that draft. Cloned so the overlay does
+    // not leak into the static entity cache.
+    // @see \Drupal\canvas\AutoSave\AutoSaveManager::createEntityFromAutoSaveEntry()
+    $langcode = $staged->language()->getId();
+    if ($staged instanceof ContentEntityInterface && $entity instanceof ContentEntityInterface && $entity->hasTranslation($langcode)) {
+      $base = clone ($this->loadTrackedRevision($entity) ?? $entity->getUntranslated());
+      // The draft can be of a translation the base entity does not have yet.
+      // Add it, so the draft has a translation to overlay onto.
+      // @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::resolveTarget()
+      if (!$base->hasTranslation($langcode)) {
+        $base->addTranslation($langcode);
+      }
+      $staged = AutoSaveManager::overlaySnapshotOntoStored($staged, $base, $langcode);
+    }
+    // A deleted editor cannot be the revision user: the revision would fail
+    // validation. The revision user is then the current user, which under
+    // `drush updb` is anonymous.
+    // @todo Workspaces MR 19: decide whom a deleted editor's draft is credited to. https://git.drupalcode.org/project/canvas/-/work_items/3592304
+    $owner = isset($legacy['owner']) ? (int) $legacy['owner'] : NULL;
+    if ($owner !== NULL && $this->entityTypeManager->getStorage('user')->load($owner) === NULL) {
+      $owner = NULL;
+    }
+    $this->legacyAttribution = [
+      'owner' => $owner,
+      'updated' => isset($legacy['updated']) ? (int) $legacy['updated'] : NULL,
+    ];
+    try {
+      $this->persistStagedEntity($staged, $legacy['client_id'] ?? NULL, $legacy);
+    }
+    finally {
+      $this->legacyAttribution = NULL;
+    }
   }
 
   /**

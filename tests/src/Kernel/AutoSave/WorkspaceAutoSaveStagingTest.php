@@ -9,6 +9,7 @@ namespace Drupal\Tests\canvas\Kernel\AutoSave;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator;
 use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\Controller\ConflictResolutionOutcomeEnum;
 use Drupal\canvas\Controller\ErrorCodesEnum;
@@ -23,10 +24,12 @@ use Drupal\canvas\Workspace\WorkspaceConflictException;
 use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
 use Drupal\canvas\Workspace\WorkspacePublishValidationException;
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\RevisionableInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
+use Drupal\Core\Entity\TranslatableInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
@@ -1642,6 +1645,402 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
       self::assertSame(AutoSaveWorkspace::ID, $workspace_manager->getActiveWorkspace()?->id(), 'The previous workspace is restored.');
     });
     self::assertFalse($workspace_manager->hasActiveWorkspace());
+  }
+
+  /**
+   * Reloads a saved entity, as a 1.x editor session would hold it.
+   *
+   * @param \Drupal\Core\Entity\ContentEntityInterface $entity
+   *   A saved entity.
+   *
+   * @return \Drupal\Core\Entity\ContentEntityInterface
+   *   A fresh copy of the same class, which can be edited without touching the
+   *   saved one.
+   */
+  private function freshCopy(ContentEntityInterface $entity): ContentEntityInterface {
+    $id = $entity->id();
+    self::assertNotNull($id);
+    $loaded = $this->container->get(EntityTypeManagerInterface::class)->getStorage($entity->getEntityTypeId())->loadUnchanged($id);
+    self::assertInstanceOf($entity::class, $loaded);
+    return $loaded;
+  }
+
+  /**
+   * Seeds a 1.x `canvas.auto_save` row for a draft of an entity.
+   *
+   * @return string
+   *   The 1.x key: no workspace prefix.
+   */
+  private function seedLegacyRow(EntityInterface $draft, array $overrides = []): string {
+    $key = $draft->getEntityTypeId() . ':' . $draft->id() . ($draft instanceof TranslatableInterface ? ':' . $draft->language()->getId() : '');
+    $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->set($key, $overrides + [
+      'entity_type' => $draft->getEntityTypeId(),
+      'entity_id' => (string) $draft->id(),
+      'data' => AutoSaveManager::toStorableArray($draft),
+      'langcode' => $draft->language()->getId(),
+      'is_default_translation' => !($draft instanceof TranslatableInterface) || $draft->isDefaultTranslation(),
+      'label' => (string) $draft->label(),
+      'data_hash' => 'legacy',
+      'client_id' => NULL,
+      'owner' => 1,
+      'updated' => 1700000000,
+    ]);
+    return $key;
+  }
+
+  private function legacyMigrator(): LegacyAutoSaveMigrator {
+    $migrator = $this->container->get(LegacyAutoSaveMigrator::class);
+    self::assertInstanceOf(LegacyAutoSaveMigrator::class, $migrator);
+    return $migrator;
+  }
+
+  /**
+   * A migrated 1.x draft of one translation keeps the sibling translations.
+   *
+   * 1.x rows hold a single translation; publishing Main must not drop the
+   * others from Live.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::migrate()
+   */
+  public function testLegacyDraftKeepsSiblingTranslations(): void {
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    $entity = EntityTestMulRevPub::create(['name' => 'english live', 'status' => TRUE]);
+    $entity->addTranslation('fr', ['name' => 'french live']);
+    $entity->save();
+
+    $draft = $this->freshCopy($entity);
+    $draft->set('name', 'english draft');
+    $key = $this->seedLegacyRow($draft);
+    $this->legacyMigrator()->migrate($key);
+
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+    $workspace->publish();
+
+    $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->loadUnchanged((string) $entity->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('english draft', $live->get('name')->value);
+    self::assertTrue($live->hasTranslation('fr'), 'The French translation survives the publish.');
+    self::assertSame('french live', $live->getTranslation('fr')->get('name')->value);
+  }
+
+  /**
+   * A migrated 1.x draft of a non-default translation keeps the default.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::migrate()
+   */
+  public function testLegacyNonDefaultTranslationDraftKeepsDefaultLanguage(): void {
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    $entity = EntityTestMulRevPub::create(['name' => 'english live', 'status' => TRUE]);
+    $entity->addTranslation('fr', ['name' => 'french live']);
+    $entity->save();
+
+    $fr = $this->freshCopy($entity)->getTranslation('fr');
+    $fr->set('name', 'french draft');
+    $key = $this->seedLegacyRow($fr);
+    $this->legacyMigrator()->migrate($key);
+
+    $staged = $this->autoSaveManager()->getAutoSaveEntity($entity->getTranslation('fr'))->entity;
+    self::assertInstanceOf(EntityTestMulRevPub::class, $staged);
+    self::assertSame('en', $staged->getUntranslated()->language()->getId(), 'The staged revision keeps English as its default language.');
+    self::assertSame('english live', $staged->getUntranslated()->get('name')->value);
+    self::assertSame('french draft', $staged->getTranslation('fr')->get('name')->value);
+  }
+
+  /**
+   * A migrated 1.x draft keeps its editor and edit time.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::importLegacyArray()
+   */
+  public function testLegacyDraftKeepsEditorAndEditTime(): void {
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    $editor = $this->createUser(['access content']);
+    self::assertInstanceOf(User::class, $editor);
+    $page = Page::create(['title' => 'Live title', 'status' => TRUE, 'components' => []]);
+    $page->save();
+    $draft = $this->freshCopy($page);
+    $draft->set('title', 'Draft title');
+    $key = $this->seedLegacyRow($draft, ['owner' => (int) $editor->id()]);
+
+    $this->legacyMigrator()->migrate($key);
+
+    $list = $this->autoSaveManager()->getAllAutoSaveList(FALSE, FALSE);
+    $staged_key = AutoSaveWorkspace::ID . ':' . $key;
+    self::assertArrayHasKey($staged_key, $list);
+    self::assertSame((int) $editor->id(), $list[$staged_key]['owner']);
+    self::assertSame(1700000000, $list[$staged_key]['updated']);
+  }
+
+  /**
+   * A 1.x draft the workspace rejects is kept as a readable fallback row.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::migrate()
+   */
+  public function testLegacyDraftOfUnstorableEntityBecomesFallbackRow(): void {
+    // entity_test is neither revisionable nor publishable.
+    $entity = EntityTest::create(['name' => 'live']);
+    $entity->save();
+    $draft = $this->freshCopy($entity);
+    $draft->set('name', 'legacy draft');
+    $key = $this->seedLegacyRow($draft, ['client_id' => 'client-a']);
+
+    $this->legacyMigrator()->migrate($key);
+
+    self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
+    $row = $this->container->get(AutoSaveFallbackStore::class)->getDraft(AutoSaveWorkspace::ID, AutoSaveFallbackStore::targetKey($entity));
+    self::assertNotNull($row);
+    self::assertSame('client-a', $row['client_id']);
+    $staged = $this->autoSaveManager()->getAutoSaveEntity($entity);
+    self::assertFalse($staged->isEmpty());
+    self::assertInstanceOf(EntityTest::class, $staged->entity);
+    self::assertSame('legacy draft', $staged->entity->get('name')->value);
+  }
+
+  /**
+   * A 1.x config draft is moved into the staging workspace.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::migrate()
+   */
+  public function testLegacyConfigDraftIsReadableAfterMigration(): void {
+    $component = JavaScriptComponent::create([
+      'machineName' => 'hero',
+      'name' => 'Hero',
+      'status' => TRUE,
+      'props' => [],
+      'slots' => [],
+      'js' => ['original' => 'console.log("live")', 'compiled' => 'console.log("live")'],
+      'css' => ['original' => '', 'compiled' => ''],
+      'dataDependencies' => [],
+    ]);
+    $component->save();
+    $draft = clone $component;
+    $draft->set('js', ['original' => 'console.log("draft")', 'compiled' => 'console.log("draft")']);
+    $key = $this->seedLegacyRow($draft);
+
+    $this->legacyMigrator()->migrate($key);
+
+    self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
+    $staged = $this->autoSaveManager()->getAutoSaveEntity($component);
+    self::assertFalse($staged->isEmpty());
+    self::assertInstanceOf(JavaScriptComponent::class, $staged->entity);
+    self::assertSame('console.log("draft")', $staged->entity->get('js')['original']);
+    self::assertArrayHasKey(AutoSaveWorkspace::ID . ':' . $key, $this->autoSaveManager()->getAllAutoSaveList(FALSE, FALSE));
+  }
+
+  /**
+   * The post-update migrates every row, in batches.
+   *
+   * @see canvas_post_update_0031_migrate_auto_save_to_workspace()
+   */
+  public function testLegacyPostUpdateMigratesAllRowsInBatches(): void {
+    \Drupal::moduleHandler()->loadInclude('canvas', 'php', 'canvas.post_update');
+    for ($i = 0; $i < 26; $i++) {
+      $entity = EntityTestMulRevPub::create(['name' => "live $i", 'status' => TRUE]);
+      $entity->save();
+      $draft = $this->freshCopy($entity);
+      $draft->set('name', "draft $i");
+      $this->seedLegacyRow($draft);
+    }
+
+    $sandbox = [];
+    $passes = 0;
+    do {
+      \canvas_post_update_0031_migrate_auto_save_to_workspace($sandbox);
+      $passes++;
+    } while (($sandbox['#finished'] ?? 0) < 1 && $passes < 5);
+
+    self::assertSame(2, $passes, '26 rows take two batches of up to 25.');
+    self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
+    self::assertCount(26, $this->autoSaveManager()->getAllAutoSaveList(FALSE, FALSE));
+  }
+
+  /**
+   * Violation rows of a dropped 1.x draft are removed with it.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::migrate()
+   */
+  public function testLegacyDraftOfDeletedEntityDropsItsViolations(): void {
+    $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE]);
+    $entity->save();
+    $draft = $this->freshCopy($entity);
+    $entity->delete();
+    // Seeded after the delete, as a 1.x site leaves them; the delete hook
+    // would otherwise purge them.
+    $key = $this->seedLegacyRow($draft);
+    // Bare 1.x key: the post-update re-keys the rows after the last migration.
+    $violations = $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::FORM_VIOLATIONS_STORE);
+    $violations->set($key, new ConstraintViolationList());
+
+    $this->legacyMigrator()->migrate($key);
+
+    self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
+    self::assertSame([], $violations->getAll(), 'No violation row outlives its draft.');
+  }
+
+  /**
+   * A 1.x row for an entity already staged in Main keeps the staged draft.
+   *
+   * The staged draft's violation row survives too; the 1.x row's is dropped
+   * with the row, before the post-update re-keys it onto the same key.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::hasWorkspaceStaging()
+   */
+  public function testLegacyRowDoesNotOverwriteStagedDraft(): void {
+    $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE]);
+    $entity->save();
+    $new = clone $entity;
+    $new->set('name', 'new draft');
+    $this->autoSaveManager()->saveEntity($new);
+    $this->autoSaveManager()->saveEntityFormViolations($new, new ConstraintViolationList());
+
+    $old = $this->freshCopy($entity);
+    $old->set('name', 'old draft');
+    $key = $this->seedLegacyRow($old);
+    $violations = $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::FORM_VIOLATIONS_STORE);
+    $violations->set($key, new ConstraintViolationList());
+    $this->legacyMigrator()->migrate($key);
+
+    self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
+    $staged = $this->autoSaveManager()->getAutoSaveEntity($entity)->entity;
+    self::assertInstanceOf(EntityTestMulRevPub::class, $staged);
+    self::assertSame('new draft', $staged->get('name')->value);
+    self::assertSame([AutoSaveWorkspace::ID . ':' . $key], \array_keys($violations->getAll()), 'Only the staged draft keeps a violation row.');
+  }
+
+  /**
+   * Two translations' 1.x drafts with violation rows are both staged.
+   *
+   * The post-update re-keys the violation rows only after the last row is
+   * migrated. Re-keyed earlier, the second translation's row would read as a
+   * draft already staged in Main and be dropped.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::hasWorkspaceStaging()
+   * @see canvas_post_update_0031_migrate_auto_save_to_workspace()
+   */
+  public function testLegacySiblingTranslationDraftsWithViolationsAreBothStaged(): void {
+    \Drupal::moduleHandler()->loadInclude('canvas', 'php', 'canvas.post_update');
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    $entity = EntityTestMulRevPub::create(['name' => 'english live', 'status' => TRUE]);
+    $entity->addTranslation('fr', ['name' => 'french live']);
+    $entity->save();
+
+    $violations = $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::FORM_VIOLATIONS_STORE);
+    $keys = [];
+    foreach (['en' => 'english draft', 'fr' => 'french draft'] as $langcode => $name) {
+      $draft = $this->freshCopy($entity)->getTranslation($langcode);
+      $draft->set('name', $name);
+      $keys[$langcode] = $this->seedLegacyRow($draft);
+      $violations->set($keys[$langcode], new ConstraintViolationList());
+    }
+
+    // The seeded drafts were set on the statically cached entity; the migration
+    // must load Live, not those in-memory changes.
+    $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->resetCache();
+
+    $sandbox = [];
+    do {
+      \canvas_post_update_0031_migrate_auto_save_to_workspace($sandbox);
+    } while (($sandbox['#finished'] ?? 0) < 1);
+
+    self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
+    $staged = $this->autoSaveManager()->getAutoSaveEntity($entity)->entity;
+    self::assertInstanceOf(EntityTestMulRevPub::class, $staged);
+    self::assertSame('english draft', $staged->getTranslation('en')->get('name')->value);
+    self::assertSame('french draft', $staged->getTranslation('fr')->get('name')->value);
+    $expected = \array_map(static fn (string $key): string => AutoSaveWorkspace::ID . ':' . $key, \array_values($keys));
+    \sort($expected);
+    $actual = \array_keys($violations->getAll());
+    \sort($actual);
+    self::assertSame($expected, $actual, 'Both violation rows are re-keyed under the Main workspace.');
+
+    // A second run, for example after a failed updb, leaves the keys alone.
+    $sandbox = [];
+    \canvas_post_update_0031_migrate_auto_save_to_workspace($sandbox);
+    $actual = \array_keys($violations->getAll());
+    \sort($actual);
+    self::assertSame($expected, $actual, 'Re-running the post-update does not prefix the keys again.');
+  }
+
+  /**
+   * A legacy row adding a translation keeps the stored translations.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::resolveTarget()
+   */
+  public function testLegacyDraftAddingTranslationKeepsLiveTranslations(): void {
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    ConfigurableLanguage::createFromLangcode('de')->save();
+    $entity = EntityTestMulRevPub::create(['name' => 'english live', 'status' => TRUE]);
+    $entity->addTranslation('de', ['name' => 'german live']);
+    $entity->save();
+
+    $fr = $this->freshCopy($entity)->addTranslation('fr', ['name' => 'french draft', 'status' => TRUE]);
+    $key = $this->seedLegacyRow($fr);
+    // Clear the cached entity, which has the added translation, so the
+    // migrator loads it from storage without it.
+    $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->resetCache();
+    $this->legacyMigrator()->migrate($key);
+
+    self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+    $workspace->publish();
+
+    $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->loadUnchanged((string) $entity->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('en', $live->getUntranslated()->language()->getId());
+    self::assertSame('english live', $live->getUntranslated()->get('name')->value);
+    self::assertSame('german live', $live->getTranslation('de')->get('name')->value);
+    self::assertSame('french draft', $live->getTranslation('fr')->get('name')->value);
+  }
+
+  /**
+   * A legacy row adding a translation is staged next to a sibling draft.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::hasWorkspaceStaging()
+   */
+  public function testLegacyDraftAddingTranslationIsNotDroppedBySiblingDraft(): void {
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    $entity = EntityTestMulRevPub::create(['name' => 'english live', 'status' => TRUE]);
+    $entity->save();
+
+    $en = $this->freshCopy($entity);
+    $en->set('name', 'english draft');
+    $en_key = $this->seedLegacyRow($en);
+    $fr = $this->freshCopy($entity)->addTranslation('fr', ['name' => 'french draft', 'status' => TRUE]);
+    $fr_key = $this->seedLegacyRow($fr);
+    // Clear the cached entity, which has the added translation, so the
+    // migrator loads it from storage without it.
+    $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->resetCache();
+    $this->legacyMigrator()->migrate($en_key);
+    $this->legacyMigrator()->migrate($fr_key);
+
+    $staged = $this->autoSaveManager()->getAutoSaveEntity($entity)->entity;
+    self::assertInstanceOf(EntityTestMulRevPub::class, $staged);
+    self::assertSame('english draft', $staged->get('name')->value);
+    self::assertTrue($staged->hasTranslation('fr'));
+    self::assertSame('french draft', $staged->getTranslation('fr')->get('name')->value);
+  }
+
+  /**
+   * A legacy row adding a translation in a deleted language is dropped.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::resolveTarget()
+   */
+  public function testLegacyDraftAddingTranslationInDeletedLanguageIsDropped(): void {
+    $french = ConfigurableLanguage::createFromLangcode('fr');
+    $french->save();
+    $entity = EntityTestMulRevPub::create(['name' => 'english live', 'status' => TRUE]);
+    $entity->save();
+
+    $fr = $this->freshCopy($entity)->addTranslation('fr', ['name' => 'french draft', 'status' => TRUE]);
+    $key = $this->seedLegacyRow($fr);
+    $french->delete();
+    // Clear the cached entity, which has the French translation.
+    $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->resetCache();
+    $this->legacyMigrator()->migrate($key);
+
+    self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
+    self::assertSame(0, $this->trackedRevisionCount('entity_test_mulrevpub', (string) $entity->id()));
   }
 
 }

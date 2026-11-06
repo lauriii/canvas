@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\PageVariant;
@@ -190,6 +191,18 @@ final class PageVariantMigration {
 
     $auto_save_manager = \Drupal::service(AutoSaveManager::class);
     \assert($auto_save_manager instanceof AutoSaveManager);
+    // 1.x key-value drafts are moved into workspace staging by
+    // canvas_post_update_0031_migrate_auto_save_to_workspace(), which runs
+    // after this migration. Move the region rows now so the lookups below find
+    // them.
+    $migrator = \Drupal::service(LegacyAutoSaveMigrator::class);
+    \assert($migrator instanceof LegacyAutoSaveMigrator);
+    // @todo Workspaces MR 17: load only the page_region keys, not every row. https://git.drupalcode.org/project/canvas/-/work_items/3592302
+    foreach (\array_keys(\Drupal::keyValue(AutoSaveManager::AUTO_SAVE_STORE)->getAll()) as $key) {
+      if (\str_starts_with((string) $key, PageRegion::ENTITY_TYPE_ID . ':')) {
+        $migrator->migrate((string) $key);
+      }
+    }
     $published_trees = [];
     $draft_trees = [];
     foreach ($regions as $region_name => $region) {

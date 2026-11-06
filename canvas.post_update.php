@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator;
 use Drupal\canvas\CanvasConfigUpdater;
 use Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSynchronizer;
 use Drupal\canvas\Entity\BrandKit;
@@ -815,4 +817,57 @@ function canvas_post_update_0030_page_variant_selection_options(): void {
   // varchar column); only the field type and its settings change.
   $storage_definitions = \Drupal::service(EntityFieldManagerInterface::class)->getFieldStorageDefinitions('canvas_page');
   $update_manager->updateFieldStorageDefinition($storage_definitions['page_variant']);
+}
+
+/**
+ * Moves key-value auto-save drafts into workspace staging.
+ *
+ * Each 1.x `canvas.auto_save` row is persisted through the staged write path
+ * into the Main workspace, keeping payload, editor and last-edit time. Rows
+ * whose target entity is gone are dropped. Once every row is migrated, the
+ * 1.x form violation rows are re-keyed under the Main workspace.
+ *
+ * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator
+ */
+function canvas_post_update_0031_migrate_auto_save_to_workspace(array &$sandbox): void {
+  $kv = \Drupal::service('keyvalue')->get(AutoSaveManager::AUTO_SAVE_STORE);
+  if (!isset($sandbox['keys'])) {
+    // @todo Workspaces MR 17: load only the keys, not every row. https://git.drupalcode.org/project/canvas/-/work_items/3592302
+    $sandbox['keys'] = \array_keys($kv->getAll());
+    $sandbox['total'] = \count($sandbox['keys']);
+  }
+
+  /** @var \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator $migrator */
+  $migrator = \Drupal::service(LegacyAutoSaveMigrator::class);
+  foreach (\array_splice($sandbox['keys'], 0, 25) as $key) {
+    $migrator->migrate((string) $key);
+  }
+  if ($sandbox['keys'] !== []) {
+    $sandbox['#finished'] = 1 - (\count($sandbox['keys']) / $sandbox['total']);
+    return;
+  }
+
+  // 1.x keyed violation rows by the bare auto-save key or component instance
+  // UUID; they now carry a workspace prefix. Done here rather than in
+  // canvas_update_11201() because canvas_post_update_0010_migrate_auto_save()
+  // writes violation rows after every hook_update_N() has run, and after the
+  // rows are migrated so LegacyAutoSaveMigrator can tell a 1.x violation row
+  // (bare key) from one a draft staged in Main already owns (prefixed key).
+  // @see \Drupal\canvas\AutoSave\AutoSaveManager::getAutoSaveKey()
+  $prefix = AutoSaveWorkspace::ID . ':';
+  foreach ([AutoSaveManager::FORM_VIOLATIONS_STORE, AutoSaveManager::COMPONENT_INSTANCE_FORM_VIOLATIONS_STORE] as $collection) {
+    $store = \Drupal::keyValue($collection);
+    // @todo Workspaces MR 17: re-key in batches instead of loading every row. https://git.drupalcode.org/project/canvas/-/work_items/3592302
+    foreach ($store->getAll() as $key => $value) {
+      // A 1.x key starts with an entity type ID or a component instance UUID,
+      // never with the workspace ID: a prefixed row was written after
+      // canvas_update_11201() or by an earlier run of this post-update.
+      if (\str_starts_with((string) $key, $prefix)) {
+        continue;
+      }
+      $store->set($prefix . $key, $value);
+      $store->delete($key);
+    }
+  }
+  $sandbox['#finished'] = 1;
 }

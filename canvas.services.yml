@@ -88,6 +88,7 @@ services:
   Drupal\canvas\AutoSave\AutoSaveManager: {}
   Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore: { }
   Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave: { }
+  Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator: {}
   Drupal\canvas\Hook\WorkspaceAutoSaveRevisionHooks: {}
   # Non-serializing in-memory cache for AutoSaveManager's reconstructed entities.
   # Bounded (LRU) like core's entity.memory_cache so it cannot grow without

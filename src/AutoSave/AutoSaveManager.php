@@ -615,8 +615,11 @@ class AutoSaveManager implements EventSubscriberInterface {
    *
    * @return \Drupal\Core\Entity\ContentEntityInterface
    *   The overlaid translation of $stored.
+   *
+   * @internal
+   *   Public for WorkspaceAutoSave::importLegacyArray() only.
    */
-  private static function overlaySnapshotOntoStored(ContentEntityInterface $snapshot, ContentEntityInterface $stored, string $langcode): ContentEntityInterface {
+  public static function overlaySnapshotOntoStored(ContentEntityInterface $snapshot, ContentEntityInterface $stored, string $langcode): ContentEntityInterface {
     $entity_definition = $stored->getEntityType();
     \assert($entity_definition instanceof ContentEntityTypeInterface);
     // Entity keys and revision metadata identify the stored entity and must not
