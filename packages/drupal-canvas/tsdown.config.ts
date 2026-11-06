@@ -15,6 +15,12 @@ export default defineConfig({
   ],
   sourcemap: process.env.NODE_ENV === 'development',
   platform: 'browser',
-  external: ['react', 'react/jsx-runtime', '@drupal-canvas/discovery'],
+  deps: {
+    neverBundle: ['react', 'react/jsx-runtime', '@drupal-canvas/discovery'],
+  },
   dts: true,
+  // Let an entry that other entries import (e.g. jsonapi-client) keep its own
+  // code instead of being split into a hashed shared chunk. The entry may
+  // then export extra names.
+  inputOptions: { preserveEntrySignatures: 'allow-extension' },
 });

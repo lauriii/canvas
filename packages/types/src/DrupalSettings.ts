@@ -54,11 +54,6 @@ export interface DrupalSettings {
     entityTypeLabels: {
       [entityType: string]: string | { [key: string]: string };
     };
-    globalAssets: {
-      css: string;
-      jsHeader: string;
-      jsFooter: string;
-    };
     viewports?: {
       [viewportId: string]: number | string;
     };
@@ -105,6 +100,7 @@ export interface DrupalSettings {
   };
   canvasData: {
     v0: {
+      langcode: string | null;
       pageTitle: string;
       branding: {
         homeUrl: string;

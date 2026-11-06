@@ -111,6 +111,10 @@ export default defineConfig({
             { label: 'Built-in packages', slug: 'code-components/packages' },
             { label: 'Data fetching', slug: 'code-components/data-fetching' },
             {
+              label: 'Date formatting',
+              slug: 'code-components/date-formatting',
+            },
+            {
               label: 'Responsive images',
               slug: 'code-components/responsive-images',
             },
@@ -143,6 +147,10 @@ export default defineConfig({
             { label: 'Introduction', slug: 'headless' },
             { label: 'Setup', slug: 'headless/setup' },
             { label: 'Multilingual sites', slug: 'headless/multilingual-sites' },
+            {
+              label: 'Managing component changes',
+              slug: 'headless/managing-component-changes',
+            },
             { label: 'FAQ', slug: 'headless/faq' },
           ],
         },

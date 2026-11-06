@@ -9,12 +9,14 @@ use Drupal\canvas\Entity\JavaScriptComponent;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Tests the import-based data dependency backfill for code components.
  */
 #[CoversClass(CanvasConfigUpdater::class)]
 #[Group('canvas')]
+#[RunTestsInSeparateProcesses]
 final class CanvasConfigUpdaterDataDependenciesTest extends CanvasKernelTestBase {
 
   /**
@@ -27,7 +29,11 @@ final class CanvasConfigUpdaterDataDependenciesTest extends CanvasKernelTestBase
     ];
     yield 'context hooks' => [
       "import { usePageContext, useSiteContext, useJsonApiClient } from 'drupal-canvas/react';",
-      ['v0.baseUrl', 'v0.branding', 'v0.themeAssets', 'v0.breadcrumbs', 'v0.pageTitle', 'v0.mainEntity', 'v0.jsonapiSettings'],
+      ['v0.baseUrl', 'v0.branding', 'v0.themeAssets', 'v0.langcode', 'v0.breadcrumbs', 'v0.pageTitle', 'v0.mainEntity', 'v0.jsonapiSettings'],
+    ];
+    yield 'date formatting' => [
+      "import { useDateFormatter } from 'drupal-canvas/react';",
+      ['v0.langcode'],
     ];
     yield 'no data APIs' => [
       "import { cn } from 'drupal-canvas';",

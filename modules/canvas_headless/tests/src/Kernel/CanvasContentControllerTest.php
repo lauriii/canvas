@@ -295,6 +295,7 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
         'logo' => ['url' => 'http://localhost/core/themes/stark/logo.svg'],
         'favicon' => ['url' => 'http://localhost/core/misc/favicon.ico', 'mimeType' => 'image/vnd.microsoft.icon'],
       ],
+      'langcode' => 'en',
     ], $data['context']['site']);
     self::assertContains('config:system.site', $response->getCacheableMetadata()->getCacheTags());
     self::assertContains('url.site', $response->getCacheableMetadata()->getCacheContexts());
@@ -1519,6 +1520,7 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
             'logo' => ['url' => 'http://localhost/core/themes/stark/logo.svg'],
             'favicon' => ['url' => 'http://localhost/core/misc/favicon.ico', 'mimeType' => 'image/vnd.microsoft.icon'],
           ],
+          'langcode' => 'en',
         ],
       ],
     ], self::responseData($without_entity));
@@ -1649,7 +1651,7 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
   /**
    * Tests translated routes render the corresponding translation auto-save.
    */
-  #[\PHPUnit\Framework\Attributes\DataProvider('previewLanguageNegotiationCases')]
+  #[DataProvider('previewLanguageNegotiationCases')]
   public function testPreviewRendersTranslatedAutoSave(string $path_prefix, bool $session): void {
     ConfigurableLanguage::createFromLangcode('fr')->save();
     $page = $this->createPage();
@@ -1689,12 +1691,15 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
     self::assertSame('French draft title', $data['context']['page']['pageTitle']);
     self::assertSame('fr', $data['context']['page']['mainEntity']['requestedLanguage']);
     self::assertSame('fr', $data['context']['page']['mainEntity']['renderedLanguage']);
+    // The site language follows the negotiated language, so Headless formats
+    // dates like Drupal-rendered pages do.
+    self::assertSame('fr', $data['context']['site']['langcode']);
   }
 
   /**
    * Tests draft trees plus translation overrides for both template kinds.
    */
-  #[\PHPUnit\Framework\Attributes\DataProvider('previewLanguageNegotiationCases')]
+  #[DataProvider('previewLanguageNegotiationCases')]
   public function testTranslatedTemplateDrafts(string $path_prefix, bool $session): void {
     ConfigurableLanguage::createFromLangcode('fr')->save();
     $this->config('language.negotiation')->set('url.prefixes', ['en' => 'en', 'fr' => 'fr'])->save();
@@ -2016,7 +2021,7 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
   /**
    * Access is checked on the requested translation, including its auto-save.
    */
-  #[\PHPUnit\Framework\Attributes\DataProvider('inaccessibleTranslationCases')]
+  #[DataProvider('inaccessibleTranslationCases')]
   public function testInaccessiblePreviewTranslation(bool $draft): void {
     ConfigurableLanguage::createFromLangcode('fr')->save();
     $this->config('language.negotiation')->set('url.prefixes', ['en' => '', 'fr' => 'fr'])->save();
@@ -2041,7 +2046,7 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
   /**
    * Transport redirects retain context and queries without duplicating the base.
    */
-  #[\PHPUnit\Framework\Attributes\DataProvider('previewInstallationBases')]
+  #[DataProvider('previewInstallationBases')]
   public function testLanguageRedirectAliasesAndBasePath(string $base, string $script): void {
     ConfigurableLanguage::createFromLangcode('fr')->save();
     $this->config('language.negotiation')->set('url.prefixes', ['en' => 'en', 'fr' => 'fr'])->save();
