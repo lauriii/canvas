@@ -32,4 +32,11 @@ final class WorkspaceConflictException extends ConflictHttpException {
     return new self(ErrorCodesEnum::WorkspaceNoLongerExists, \sprintf('The workspace "%s" no longer exists.', $workspace_id));
   }
 
+  /**
+   * The named workspace isn't the one this session's writes stage into.
+   */
+  public static function notActive(string $named_id, string $active_id): self {
+    return new self(ErrorCodesEnum::ActiveWorkspaceMismatch, \sprintf('The "%s" workspace is no longer the active one; this session is now on "%s".', $named_id, $active_id));
+  }
+
 }

@@ -7,7 +7,6 @@ namespace Drupal\Tests\canvas_personalization\Kernel;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Controller\ApiAutoSaveController;
-use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas_personalization\Entity\Segment;
 use Drupal\Core\Cache\CacheableJsonResponse;
@@ -187,6 +186,8 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       'edit any article content',
       Segment::ADMIN_PERMISSION,
       Page::EDIT_PERMISSION,
+      // Workspace publish access maps to the edit permissions.
+      'edit any workspace',
     ];
     if ($authorized) {
       $permissions[] = AutoSaveManager::PUBLISH_PERMISSION;
@@ -293,50 +294,10 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     $segment_auto_save_key = AutoSaveWorkspace::ID . ':segment:' . $segment_id;
     self::assertArrayHasKey($segment_auto_save_key, $auto_save_data);
 
-    // Make publish requests that have extra, and out-dated auto-save
-    // information.
-    $extra_auto_save_data = $auto_save_data;
-    $extra_key = 'segment:missing_segment';
-    $extra_auto_save_data[$extra_key] = $auto_save_data[$segment_auto_save_key];
-    $response = $this->makePublishAllRequest($extra_auto_save_data);
-    self::assertSame(Response::HTTP_CONFLICT, $response->getStatusCode());
-    self::assertEquals([
-      'errors' => [
-      [
-        'detail' => ErrorCodesEnum::UnexpectedItemInPublishRequest->getMessage(),
-        'source' => [
-          'pointer' => $extra_key,
-        ],
-        'code' => ErrorCodesEnum::UnexpectedItemInPublishRequest->value,
-      ],
-      ],
-    ], \json_decode((string) $response->getContent(), TRUE, flags: JSON_THROW_ON_ERROR));
-
-    $out_dated_auto_save_data = $auto_save_data;
-    $out_dated_auto_save_data[$segment_auto_save_key]['data_hash'] = 'old-hash';
-    $response = $this->makePublishAllRequest($out_dated_auto_save_data);
-    self::assertSame(Response::HTTP_CONFLICT, $response->getStatusCode());
-    self::assertEquals([
-      'errors' => [
-        [
-          'detail' => ErrorCodesEnum::UnmatchedItemInPublishRequest->getMessage(),
-          'source' => [
-            'pointer' => $segment_auto_save_key,
-          ],
-          'code' => ErrorCodesEnum::UnmatchedItemInPublishRequest->value,
-          'meta' => [
-            'entity_type' => 'segment',
-            'entity_id' => $segment->id(),
-            'label' => $new_title,
-            ApiAutoSaveController::AUTO_SAVE_KEY => $autoSave->getAutoSaveKey($segment),
-          ],
-        ],
-      ],
-    ], \json_decode((string) $response->getContent(), TRUE, flags: JSON_THROW_ON_ERROR));
-
+    // Publishing covers the whole workspace: the request takes no selection.
     $response = $this->makePublishAllRequest();
     $json = json_decode((string) $response->getContent(), TRUE);
-    self::assertEquals(Response::HTTP_OK, $response->getStatusCode());
+    self::assertEquals(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
     self::assertEquals(['message' => 'Successfully published 1 item.'], $json);
 
     $stored = $segment_storage->loadUnchanged($segment_id);

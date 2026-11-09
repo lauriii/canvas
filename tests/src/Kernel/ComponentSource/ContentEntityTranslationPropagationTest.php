@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Kernel\ComponentSource;
 // cspell:ignore mundo Opcional Hola Página prueba Optionnel Etiqueta Española Hijo EDITADO
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiAutoSaveController;
 use Drupal\canvas\Controller\ApiLayoutController;
@@ -563,15 +564,16 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
     $all_auto_saves = $auto_save_manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE);
     self::assertCount(2, $all_auto_saves, 'Both EN and ES auto-saves exist after previewing.');
 
-    // Only the default (EN) translation key is publishable via the endpoint.
+    // Only the default (EN) translation key is listed by the endpoint, so it is
+    // the reviewed list the publish confirms.
     $en_key = \array_key_first(\array_filter($all_auto_saves, fn($k) => \str_ends_with($k, ':en'), \ARRAY_FILTER_USE_KEY));
     \assert(\is_string($en_key));
-    $client_payload = [$en_key => ['data_hash' => $all_auto_saves[$en_key]['data_hash']]];
+    $client_payload = [
+      'workspace' => $this->container->get(WorkspaceAutoSave::class)->getStagingWorkspaceId(),
+      'pendingChanges' => [$en_key => $all_auto_saves[$en_key]['data_hash']],
+    ];
     $request = Request::create('/canvas/api/v0/auto-saves/publish', 'POST', content: (string) \json_encode($client_payload));
 
-    // @todo Workspaces PR 7a: Remove this skip when the workspace publish replaces the 1.x per-item post(). https://git.drupalcode.org/project/canvas/-/work_items/3592187
-    self::markTestSkipped('The 1.x per-item publish of a content draft is refused by the workspace lock until Workspaces PR 7a.');
-    // @phpstan-ignore-next-line deadCode.unreachable
     $publish_controller = \Drupal::classResolver(ApiAutoSaveController::class);
     \assert($publish_controller instanceof ApiAutoSaveController);
     $response = $publish_controller->post($request);
@@ -780,11 +782,11 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
 
     // Publishing the EN draft must not rebuild the deleted ES translation.
     $all_auto_saves = $auto_save_manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE);
-    $client_payload = [$en_key => ['data_hash' => $all_auto_saves[$en_key]['data_hash']]];
+    $client_payload = [
+      'workspace' => $this->container->get(WorkspaceAutoSave::class)->getStagingWorkspaceId(),
+      'pendingChanges' => [$en_key => $all_auto_saves[$en_key]['data_hash']],
+    ];
     $request = Request::create('/canvas/api/v0/auto-saves/publish', 'POST', content: (string) \json_encode($client_payload));
-    // @todo Workspaces PR 7a: Remove this skip when the workspace publish replaces the 1.x per-item post(). https://git.drupalcode.org/project/canvas/-/work_items/3592187
-    self::markTestSkipped('The 1.x per-item publish of a content draft is refused by the workspace lock until Workspaces PR 7a.');
-    // @phpstan-ignore-next-line deadCode.unreachable
     $publish_controller = \Drupal::classResolver(ApiAutoSaveController::class);
     \assert($publish_controller instanceof ApiAutoSaveController);
     $response = $publish_controller->post($request);

@@ -7,9 +7,15 @@ use Drupal\Core\Entity\EntityStorageException;
 
 /**
  * Implements hook_entity_presave().
+ *
+ * Throws for any entity whose label contains "cause exception", unless the
+ * `canvas_force_publish_error.throw` state key is FALSE, so a test can make
+ * storage accept a draft it refused before.
  */
 function canvas_force_publish_error_entity_presave(EntityInterface $entity): void {
-  // Check if entity has a title/label and it contains "cause exception".
+  if (!\Drupal::state()->get('canvas_force_publish_error.throw', TRUE)) {
+    return;
+  }
   $label = $entity->label();
   if ($label && stripos((string) $label, 'cause exception') !== FALSE) {
     throw new EntityStorageException('Forced exception for testing purposes.');

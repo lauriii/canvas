@@ -8,7 +8,6 @@ namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Controller\ApiAutoSaveController;
-use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\JavaScriptComponent;
@@ -250,9 +249,7 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $auto_save_data = $this->getAutoSaveStatesFromServer();
     $page_key = AutoSaveManager::getAutoSaveKey($page);
     self::assertArrayHasKey($page_key, $auto_save_data);
-    $response = $this->makePublishAllRequest([
-      $page_key => $auto_save_data[$page_key],
-    ]);
+    $response = $this->makePublishAllRequest();
     self::assertEquals(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
 
     // 5a. The English (default) translation reflects the structural edit,
@@ -436,9 +433,7 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $auto_save_data = $this->getAutoSaveStatesFromServer();
     $page_key = AutoSaveManager::getAutoSaveKey($page);
     self::assertArrayHasKey($page_key, $auto_save_data);
-    $response = $this->makePublishAllRequest([
-      $page_key => $auto_save_data[$page_key],
-    ]);
+    $response = $this->makePublishAllRequest();
     self::assertEquals(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
 
     $published = $page_storage->loadUnchanged($page_id);
@@ -587,25 +582,23 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $all_auto_saves = $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE);
     self::assertArrayHasKey($page_key, $all_auto_saves, 'The auto-save entry must be stored for the Spanish translation.');
 
-    // POST must reject the non-default-translation key with 403
-    // UnexpectedItemInPublishRequest, because GET never exposes it to the
-    // client — there is nothing to publish from the client's perspective.
-    // @todo This should be publishable once https://git.drupalcode.org/project/canvas/-/work_items/3591703 is fixed and
-    //   asymmetrical translations are supported in https://git.drupalcode.org/project/canvas/-/work_items/3571130.
-    $response = $this->makePublishAllRequest([
-      $page_key => \array_diff_key($all_auto_saves[$page_key], \array_flip(AutoSaveManager::AUTO_SAVE_INTERNAL_PROPERTIES)),
-    ]);
-    self::assertEquals(Response::HTTP_FORBIDDEN, $response->getStatusCode(), (string) $response->getContent());
-    $decoded = \json_decode((string) $response->getContent(), TRUE);
-    self::assertCount(1, $decoded['errors']);
-    self::assertSame(ErrorCodesEnum::UnexpectedItemInPublishRequest->value, $decoded['errors'][0]['code']);
-    self::assertSame($page_key, $decoded['errors'][0]['source']['pointer']);
+    // The request selects no items, so the hidden Spanish draft publishes with
+    // everything else in the workspace.
+    $response = $this->makePublishAllRequest();
+    self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
+    self::assertSame([], $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
 
-    // The default-translation content must be untouched (the POST was rejected).
-    $unpublished = $page_storage->loadUnchanged($page_id);
-    \assert($unpublished instanceof Page);
-    self::assertSame('Hello A (en)', self::getItemInputText($unpublished, self::UUID_A), 'English translation must be untouched after rejected publish.');
-    self::assertSame('Hola A (es)', self::getItemInputText($unpublished->getTranslation('es'), self::UUID_A), 'Spanish translation must be untouched after rejected publish.');
+    // Only the Spanish translation changed.
+    $published = $page_storage->loadUnchanged($page_id);
+    \assert($published instanceof Page);
+    self::assertSame('Hello A (en)', self::getItemInputText($published, self::UUID_A), 'English translation must be untouched.');
+    self::assertSame('English A', self::getItem($published, self::UUID_A)->getLabel());
+    self::assertSame('/english-page', $published->get('path')->alias);
+    $es_published = $published->getTranslation('es');
+    \assert($es_published instanceof Page);
+    self::assertSame('Hola A editado (es)', self::getItemInputText($es_published, self::UUID_A), 'Spanish edit must be published.');
+    self::assertSame('Spanish A edited', self::getItem($es_published, self::UUID_A)->getLabel());
+    self::assertSame('/spanish-page-edited', $es_published->get('path')->alias);
   }
 
   /**
@@ -699,9 +692,7 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $auto_save_data = $this->getAutoSaveStatesFromServer();
     $page_key = AutoSaveManager::getAutoSaveKey($page);
     self::assertEquals([$page_key], \array_keys($auto_save_data));
-    $response = $this->makePublishAllRequest([
-      $page_key => $auto_save_data[$page_key],
-    ]);
+    $response = $this->makePublishAllRequest();
     self::assertEquals(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
 
     // 5a. The English (default) translation reflects the edit; its own
@@ -833,9 +824,7 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $auto_save_data = $this->getAutoSaveStatesFromServer();
     $page_key = AutoSaveManager::getAutoSaveKey($page);
     self::assertArrayHasKey($page_key, $auto_save_data);
-    $response = $this->makePublishAllRequest([
-      $page_key => $auto_save_data[$page_key],
-    ]);
+    $response = $this->makePublishAllRequest();
     self::assertEquals(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
 
     // 6. The English edit is applied and the Spanish translation converged on the
@@ -1175,8 +1164,8 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     ], $staged_es->getData());
     self::assertEntityIsValid($variant);
 
-    // 7. Publish only the PageVariant auto-save via the auto-save API.
-    $response = $this->makePublishAllRequest([$variant_key => \array_diff_key($all_auto_saves[$variant_key], \array_flip(AutoSaveManager::AUTO_SAVE_INTERNAL_PROPERTIES))]);
+    // 7. Publish the workspace via the auto-save API.
+    $response = $this->makePublishAllRequest();
     self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
 
     // After publishing, the live ES override must not contain the removed prop.
@@ -1288,8 +1277,8 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $staged_es = $template->getTranslation('es');
     self::assertFalse($staged_es->isEmpty(), 'The ES staged override must not be empty after updateComponentInstances().');
 
-    // 8. Publish only the ContentTemplate auto-save via the auto-save API.
-    $response = $this->makePublishAllRequest([$template_key => \array_diff_key($all_auto_saves[$template_key], \array_flip(AutoSaveManager::AUTO_SAVE_INTERNAL_PROPERTIES))]);
+    // 8. Publish the workspace via the auto-save API.
+    $response = $this->makePublishAllRequest();
     self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
 
     // After publishing, the live ES override must not contain the removed prop.

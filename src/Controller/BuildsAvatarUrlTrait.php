@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\canvas\Controller;
+
+use Drupal\image\Entity\ImageStyle;
+use Drupal\user\UserInterface;
+
+/**
+ * Builds avatar image URLs for users in API payloads.
+ *
+ * Needs $entityTypeManager and $fileUrlGenerator on the using class.
+ */
+trait BuildsAvatarUrlTrait {
+
+  /**
+   * The user's avatar URL, or NULL.
+   */
+  private function buildAvatarUrl(UserInterface $owner): ?string {
+    if (!$owner->hasField('user_picture') || $owner->get('user_picture')->isEmpty()) {
+      return NULL;
+    }
+    /** @var \Drupal\file\FileInterface|null $file */
+    $file = $owner->get('user_picture')->entity;
+    if ($file === NULL) {
+      return NULL;
+    }
+    $uri = $file->getFileUri();
+    if ($uri === NULL) {
+      return NULL;
+    }
+    $imageStyle = $this->entityTypeManager->getStorage('image_style')->load(ApiAutoSaveController::AVATAR_IMAGE_STYLE);
+    if (!$imageStyle instanceof ImageStyle || !$imageStyle->supportsUri($uri)) {
+      return $this->fileUrlGenerator->generateString($uri);
+    }
+    return $imageStyle->buildUrl($uri);
+  }
+
+}

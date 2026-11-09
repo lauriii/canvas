@@ -6,6 +6,7 @@ namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\Config\ThemeSettingsDiscovery;
 use Drupal\canvas\Entity\BrandKit;
@@ -65,6 +66,7 @@ final class CanvasController {
     private readonly ThemeSettingsDiscovery $themeSettingsDiscovery,
     private readonly GlobalImports $globalImports,
     private readonly LanguageManagerInterface $languageManager,
+    private readonly WorkspaceAutoSave $workspaceAutoSave,
     // NULL while a 1.x site has not yet run canvas_update_11201().
     #[Autowire(service: 'workspaces.manager')]
     private readonly ?WorkspaceManagerInterface $workspaceManager,
@@ -211,12 +213,24 @@ HTML;
     $site_url = rtrim(Url::fromRoute('<front>')->setAbsolute()->toString(), '/');
     $site_url_cacheability = (new CacheableMetadata())->setCacheContexts(['url.site']);
 
+    // Publishing needs the Canvas permission for the route and core's publish
+    // access to the staging workspace; hide the button when either is missing.
+    // @see \Drupal\canvas\Controller\ApiAutoSaveController::post()
+    $publish_access = AccessResult::allowedIfHasPermission($this->currentUser, AutoSaveManager::PUBLISH_PERMISSION);
+    if ($publish_access->isAllowed()) {
+      $staging_workspace = $this->entityTypeManager->getStorage('workspace')->load($this->workspaceAutoSave->getStagingWorkspaceId());
+      $publish_access = $staging_workspace === NULL
+        ? AccessResult::forbidden('The staging workspace does not exist.')
+        : $publish_access->andIf($staging_workspace->access('publish', $this->currentUser, TRUE));
+    }
+
     return (new HtmlResponse($this->buildHtml()))
       ->addCacheableDependency($extensions)
       ->addCacheableDependency($system_site_config)
       ->addCacheableDependency($all_content_entity_create_links)
       ->addCacheableDependency($languages_cacheability)
       ->addCacheableDependency($site_url_cacheability)
+      ->addCacheableDependency(CacheableMetadata::createFromObject($publish_access))
       ->setAttachments([
         'library' => [
           'canvas/canvas-ui',
@@ -256,8 +270,7 @@ HTML;
               'brandKit' => $this->currentUser->hasPermission(BrandKit::ADMIN_PERMISSION),
               'codeComponents' => $this->currentUser->hasPermission(JavaScriptComponent::ADMIN_PERMISSION),
               'contentTemplates' => $this->currentUser->hasPermission(ContentTemplate::ADMIN_PERMISSION),
-              // @todo Workspaces MR 7a: also require core's `publish` access to the staging workspace, as `ApiAutoSaveController::post()` will. https://git.drupalcode.org/project/canvas/-/work_items/3592187
-              'publishChanges' => $this->currentUser->hasPermission(AutoSaveManager::PUBLISH_PERMISSION),
+              'publishChanges' => $publish_access->isAllowed(),
               'folders' => $this->currentUser->hasPermission(Folder::ADMIN_PERMISSION),
               'configureLanguages' => $this->currentUser->hasPermission('administer languages'),
             ],

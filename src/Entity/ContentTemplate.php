@@ -453,6 +453,8 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
 
   /**
    * {@inheritdoc}
+   *
+   * @todo Workspaces MR 9: WorkspaceAutoSave::stageFallbackDrafts() calls this at publish so a template created disabled goes live enabled; the reference branch removed it with the 1.x per-item publish. Decide whether it stays once the created-disabled default is restored. https://git.drupalcode.org/project/canvas/-/work_items/3592231
    */
   public function autoSavePublish(): self {
     $this->setStatus(TRUE);

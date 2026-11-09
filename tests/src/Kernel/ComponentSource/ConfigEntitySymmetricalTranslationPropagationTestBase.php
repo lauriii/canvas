@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Kernel\ComponentSource;
 // cspell:ignore Hola mundo opcional optionnel editado
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiAutoSaveController;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
@@ -323,10 +324,10 @@ abstract class ConfigEntitySymmetricalTranslationPropagationTestBase extends Tra
     ], \array_keys($all_auto_saves));
 
     // Publish everything through the real auto-save publish controller.
-    $payload = [];
-    foreach ($all_auto_saves as $key => $info) {
-      $payload[$key] = ['data_hash' => $info['data_hash']];
-    }
+    $payload = [
+      'workspace' => \Drupal::service(WorkspaceAutoSave::class)->getStagingWorkspaceId(),
+      'pendingChanges' => \array_map(static fn (array $info): string => $info['data_hash'], $all_auto_saves),
+    ];
     $request = Request::create('/canvas/api/v0/auto-saves/publish', 'POST', content: (string) \json_encode($payload));
     $controller = \Drupal::classResolver(ApiAutoSaveController::class);
     \assert($controller instanceof ApiAutoSaveController);
@@ -520,7 +521,10 @@ abstract class ConfigEntitySymmetricalTranslationPropagationTestBase extends Tra
     self::assertFalse($auto_save_manager->getAutoSaveEntity($draft)->isEmpty(), 'The override draft is staged, just not listed.');
 
     // Publish the base. Its staged override is published implicitly.
-    $payload = [$base_key => ['data_hash' => $all[$base_key]['data_hash']]];
+    $payload = [
+      'workspace' => \Drupal::service(WorkspaceAutoSave::class)->getStagingWorkspaceId(),
+      'pendingChanges' => [$base_key => $all[$base_key]['data_hash']],
+    ];
     $request = Request::create('/canvas/api/v0/auto-saves/publish', 'POST', content: (string) \json_encode($payload));
     $controller = \Drupal::classResolver(ApiAutoSaveController::class);
     \assert($controller instanceof ApiAutoSaveController);

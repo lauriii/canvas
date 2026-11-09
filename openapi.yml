@@ -319,9 +319,9 @@ paths:
                   data:
                     $ref: '#/components/schemas/AutoSaveCollection'
   /canvas/api/v0/auto-saves/publish:
-    description: TODO
+    description: Publishes the active workspace as a whole.
     post:
-      summary: Publish the specified auto-save entries
+      summary: Publish every pending change in the active workspace
       requestBody:
         content:
           application/json:
@@ -352,11 +352,17 @@ paths:
                     title: Status message
                     examples:
                       - No items to publish
+        '400':
+          description: The body lacks `workspace` or `pendingChanges`.
+          $ref: '#/components/responses/ClientErrorResponse'
+        '403':
+          description: The user lacks the Canvas publish permission or core's publish access to the active workspace.
+          $ref: '#/components/responses/ClientErrorResponse'
         '422':
           description: 'One or more entities have failed validation during publishing'
           $ref: '#/components/responses/ClientErrorResponse'
         '409':
-          description: 'An unresolved conflict exists for one or more of the auto-save entries being published, or an attempt was made to publish non-existent auto-save items'
+          description: 'A pre-publish gate refused the publish (e.g. content_moderation blocking draft moderation states): one error with the gate''s reason as `detail` and pointer `workspace`, without a code, since the refusal comes from outside Canvas. The named workspace no longer exists or is not the active one (pointer `workspace`), or the reviewed `pendingChanges` differ from the pending list (one error per auto-save key): each of these carries an `ErrorCodesEnum` code.'
           $ref: '#/components/responses/ClientErrorResponse'
   /canvas/api/v0/auto-saves/{entityTypeId}/{entityId}:
     description:  Interact with an auto-save entry for a particular entity
@@ -390,6 +396,9 @@ paths:
                     title: Status message
                     examples:
                       - Auto-save data deleted successfully.
+        '403':
+          description: The user lacks the Canvas publish permission or update access to the entity.
+          $ref: '#/components/responses/ClientErrorResponse'
         '404':
           description: Auto-save entry not found
           content:
@@ -402,6 +411,9 @@ paths:
                     title: Error message
                     examples:
                       - No auto-save data found for this entity.
+        '409':
+          description: The entity is being edited in another workspace, named in `meta.workspace`.
+          $ref: '#/components/responses/ClientErrorResponse'
         '413':
           $ref: '#/components/responses/ClientErrorResponse'
   /canvas/api/v0/code-components/validate:
@@ -4825,17 +4837,28 @@ components:
         $ref: '#/components/schemas/AutoSaveEntry'
     PublishAllRequest:
       type: object
-      # @todo Add key validation for the format in {entity_type}:{entity_id}:{langcode} https://drupal.org/i/3506543.
-      additionalProperties:
-        type: object
-        title: Entries to publish
-        description: >
-          The body should be an object with keys that match unpublished
-          entries and a data-hash property for each item.
-        properties:
-          data_hash:
+      description: >
+        The workspace is the unit of publish: the request publishes every
+        pending change in the active workspace, so the body carries no item
+        selection. It confirms what was reviewed: the workspace the client
+        shows and the reviewed changes as auto-save key to `data_hash`, as
+        `GET /auto-saves/pending` returns them. Both are required; a body
+        without them is a 400. Either mismatch is a 409 and nothing is
+        published.
+      required:
+        - workspace
+        - pendingChanges
+      properties:
+        workspace:
+          type: string
+          description: ID of the workspace the client is publishing; must be the active one.
+          examples:
+            - spring_campaign
+        pendingChanges:
+          type: object
+          description: The reviewed pending changes, auto-save key to `data_hash`.
+          additionalProperties:
             type: string
-            title: Expected hash for this item
     AssetLibrary:
       title: Asset Library
       type: object

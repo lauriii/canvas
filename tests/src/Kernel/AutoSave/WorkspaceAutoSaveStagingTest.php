@@ -20,10 +20,12 @@ use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
+use Drupal\canvas\Workspace\CanvasWorkspacePublisher;
 use Drupal\canvas\Workspace\WorkspaceConflictException;
 use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
 use Drupal\canvas\Workspace\WorkspacePublishValidationException;
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -44,12 +46,15 @@ use Drupal\Tests\content_moderation\Traits\ContentModerationTestTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
 use Drupal\workspaces\Entity\Workspace;
+use Drupal\workspaces\Event\WorkspacePrePublishEvent;
+use Drupal\workspaces\WorkspaceAccessException;
 use Drupal\workspaces\WorkspaceManager;
 use Drupal\workspaces\WorkspaceManagerInterface;
 use Drupal\workspaces\WorkspacePublishException;
 use Drupal\workspaces\WorkspaceTrackerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 
@@ -1547,6 +1552,52 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Publishing a named workspace deletes it and drops the session to Live.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher::publish()
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPostPublish()
+   */
+  public function testPublishNamedWorkspaceFallsBackToLive(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE]);
+    $entity->save();
+    $id = (string) $entity->id();
+    $manager = $this->autoSaveManager();
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+
+    $workspace_manager->executeInWorkspace('campaign', static function () use ($entity, $manager): void {
+      $draft = clone $entity;
+      $draft->set('name', 'campaign draft');
+      $manager->saveEntity($draft);
+    });
+    self::assertSame(1, $this->trackedRevisionCount('entity_test_mulrevpub', $id, 'campaign'));
+    self::assertNotSame([], $store->getMetadata('campaign', AutoSaveFallbackStore::targetKey($entity)));
+
+    $publisher = $this->container->get(CanvasWorkspacePublisher::class);
+    self::assertInstanceOf(CanvasWorkspacePublisher::class, $publisher);
+    // Publish with the workspace active, as the API does for a session on it.
+    $published = $workspace_manager->executeInWorkspace('campaign', function () use ($publisher, $workspace_manager): int {
+      $published = $publisher->publish('campaign');
+      // Core's executeInWorkspace() restores the workspace object it started
+      // from after the publisher's own callback, even though that workspace
+      // no longer exists. The publisher must drop the session to Live.
+      self::assertFalse($workspace_manager->hasActiveWorkspace(), 'The session falls back to Live.');
+      return $published;
+    });
+    self::assertSame(1, $published);
+
+    $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->loadUnchanged($id);
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('campaign draft', $live->get('name')->value);
+    self::assertNull(Workspace::load('campaign'), 'A named workspace is deleted once published.');
+    self::assertSame([], $store->getAllDrafts('campaign'), 'The fallback drafts are cleared.');
+    self::assertSame([], $store->getMetadata('campaign', AutoSaveFallbackStore::targetKey($entity)), 'The metadata row is cleared.');
+    self::assertSame([], $manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
+  }
+
+  /**
    * A fallback row staged in a named workspace is readable from Live.
    *
    * Config drafts are fallback rows in the workspace's own collection, so Live
@@ -2041,6 +2092,290 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
 
     self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
     self::assertSame(0, $this->trackedRevisionCount('entity_test_mulrevpub', (string) $entity->id()));
+  }
+
+  /**
+   * Makes every publish refuse, after Canvas has staged its config drafts.
+   *
+   * Canvas's pre-publish listener runs at -100; this one runs after it, so a
+   * refusal here has config already written to Live to roll back.
+   *
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::getSubscribedEvents()
+   */
+  private function refuseEveryPublish(): void {
+    $this->container->get(EventDispatcherInterface::class)->addListener(WorkspacePrePublishEvent::class, static function (WorkspacePrePublishEvent $event): void {
+      $event->stopPublishing();
+      $event->setPublishingStoppedReason('Refused by the test.');
+    }, -200);
+  }
+
+  /**
+   * ROLLBACK: a publish refused from Live leaves the session on Live.
+   *
+   * Expected to pass. A failure means CanvasWorkspacePublisher leaves the
+   * session on the workspace it tried to publish.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher::publish()
+   */
+  public function testRefusedPublishFromLiveRestoresLive(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $this->stageContentDraft('campaign');
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    self::assertFalse($workspace_manager->hasActiveWorkspace());
+    $this->refuseEveryPublish();
+
+    try {
+      $this->canvasPublisher()->publish('campaign');
+      self::fail('The refused publish must throw.');
+    }
+    catch (WorkspacePublishException) {
+    }
+
+    self::assertFalse($workspace_manager->hasActiveWorkspace(), 'The session is back on Live.');
+    self::assertNotNull(Workspace::load('campaign'), 'The refused workspace survives.');
+  }
+
+  /**
+   * ROLLBACK: a publish refused from another workspace restores that one.
+   *
+   * Expected to pass. A failure means the session is left on the workspace the
+   * publish named, or on Live.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher::publish()
+   */
+  public function testRefusedPublishFromOtherWorkspaceRestoresIt(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    Workspace::create(['id' => 'summer', 'label' => 'Summer'])->save();
+    $this->stageContentDraft('campaign');
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $this->refuseEveryPublish();
+    $publisher = $this->canvasPublisher();
+
+    $workspace_manager->executeInWorkspace('summer', static function () use ($publisher, $workspace_manager): void {
+      try {
+        $publisher->publish('campaign');
+        self::fail('The refused publish must throw.');
+      }
+      catch (WorkspacePublishException) {
+      }
+      self::assertSame('summer', $workspace_manager->getActiveWorkspace()?->id(), 'The session is back on the workspace it started on.');
+    });
+  }
+
+  /**
+   * ROLLBACK: a refused publish rolls back config already written to Live.
+   *
+   * Expected to pass. A failure means the transaction in
+   * CanvasWorkspacePublisher does not cover the config the pre-publish
+   * listener applied.
+   *
+   * The assertion reads the config table, not the config factory: kernel tests
+   * use a memory cache for config, which a database rollback does not reach.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher::publish()
+   */
+  public function testRefusedPublishRollsBackStagedConfig(): void {
+    $this->stageValidConfigDraft();
+    $this->stageContentDraft(AutoSaveWorkspace::ID);
+    $this->refuseEveryPublish();
+
+    try {
+      $this->canvasPublisher()->publish(AutoSaveWorkspace::ID);
+      self::fail('The refused publish must throw.');
+    }
+    catch (WorkspacePublishException) {
+    }
+
+    $statement = $this->container->get(Connection::class)->select('config', 'c')->fields('c', ['data'])->condition('name', 'canvas.js_component.hero')->execute();
+    self::assertNotNull($statement);
+    $row = $statement->fetchField();
+    self::assertIsString($row);
+    self::assertSame('console.log("live")', \unserialize($row)['js']['original'], 'Live config is untouched in the database.');
+    // @todo The fallback draft is not asserted: kernel tests keep key-value stores in memory, which a database rollback does not restore, and the pre-publish listener has already deleted the draft by then. Check on a database-backed key-value store whether a refused publish loses the draft.
+  }
+
+  /**
+   * ROLLBACK: publishing a named workspace from elsewhere keeps the session.
+   *
+   * Expected to pass. The session started on another workspace and stays
+   * there; the published workspace is deleted.
+   *
+   * @todo Workspaces MR 13: remove this test together with the workspace deletion in AutoSaveWorkspacePublishSubscriber::onPostPublish() that it asserts. https://git.drupalcode.org/project/canvas/-/work_items/3592245
+   *
+   * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher::publish()
+   */
+  public function testPublishNamedWorkspaceFromElsewhereKeepsSession(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    Workspace::create(['id' => 'summer', 'label' => 'Summer'])->save();
+    $entity = $this->stageContentDraft('campaign');
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $publisher = $this->canvasPublisher();
+
+    $published = $workspace_manager->executeInWorkspace('summer', static function () use ($publisher, $workspace_manager): int {
+      $count = $publisher->publish('campaign');
+      self::assertSame('summer', $workspace_manager->getActiveWorkspace()?->id(), 'The session stays on the workspace it started on.');
+      return $count;
+    });
+
+    self::assertSame(1, $published);
+    self::assertNull(Workspace::load('campaign'), 'The published workspace is deleted.');
+    $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->loadUnchanged((string) $entity->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('campaign draft', $live->get('name')->value);
+  }
+
+  /**
+   * CONCERN: the published count is the number of pending entries.
+   *
+   * CanvasWorkspacePublisher counts getAllAutoSaveList() entries before it
+   * publishes, not the revisions core promotes. The test stages a content
+   * draft with a translation and a config draft, and compares the count with
+   * what reaches Live. It passes if the two agree and fails, showing the
+   * difference, if they do not.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher::publish()
+   */
+  public function testPublishedCountMatchesWhatReachesLive(): void {
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    $manager = $this->autoSaveManager();
+    $entity = EntityTestMulRevPub::create(['name' => 'english live', 'status' => TRUE]);
+    $entity->addTranslation('fr', ['name' => 'french live']);
+    $entity->save();
+    $en_draft = clone $entity;
+    $en_draft->set('name', 'english draft');
+    $manager->saveEntity($en_draft);
+    $fr_draft = (clone $manager->getEntityForLayoutEditing($entity))->getTranslation('fr');
+    $fr_draft->set('name', 'french draft');
+    $manager->saveEntity($fr_draft);
+    $this->stageValidConfigDraft();
+    $pending = \count($manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
+
+    $published = $this->canvasPublisher()->publish(AutoSaveWorkspace::ID);
+
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub');
+    $live = $storage->loadUnchanged((string) $entity->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    $reached_live = 0;
+    $reached_live += $live->get('name')->value === 'english draft' ? 1 : 0;
+    $reached_live += $live->getTranslation('fr')->get('name')->value === 'french draft' ? 1 : 0;
+    $component = $this->container->get(EntityTypeManagerInterface::class)->getStorage(JavaScriptComponent::ENTITY_TYPE_ID)->loadUnchanged('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $component);
+    $reached_live += $component->get('js')['original'] === 'console.log("draft")' ? 1 : 0;
+    self::assertSame($pending, $published, 'The count equals the pending entries.');
+    self::assertSame($published, $reached_live, 'The count equals the changes that reached Live.');
+  }
+
+  /**
+   * ACCESS: a user without `publish` access to the workspace is refused.
+   *
+   * The user may update every item, so only the workspace check refuses them.
+   * Then a user who may also publish the workspace publishes.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher::publish()
+   */
+  public function testPublishRefusesUserWithoutPublishAccess(): void {
+    $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE]);
+    $entity->save();
+    $id = (string) $entity->id();
+    $draft = clone $entity;
+    $draft->set('name', 'staged draft');
+    $this->autoSaveManager()->saveEntity($draft);
+    $component_key = $this->stageValidConfigDraft();
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub');
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    self::assertFalse($workspace_manager->hasActiveWorkspace());
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+
+    $item_editor = $this->createUser(['view any workspace', 'administer entity_test content', JavaScriptComponent::ADMIN_PERMISSION]);
+    self::assertInstanceOf(User::class, $item_editor);
+    self::assertFalse($workspace->access('publish', $item_editor));
+    $this->setCurrentUser($item_editor);
+    try {
+      $this->canvasPublisher()->publish(AutoSaveWorkspace::ID);
+      self::fail('Publishing without publish access must throw.');
+    }
+    catch (WorkspaceAccessException $e) {
+      self::assertSame('You do not have permission to publish the "' . AutoSaveWorkspace::ID . '" workspace.', $e->getMessage());
+    }
+    self::assertFalse($workspace_manager->hasActiveWorkspace(), 'The session is not switched.');
+    $live = $storage->loadUnchanged($id);
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('live', $live->get('name')->value, 'Live is untouched.');
+    self::assertSame(1, $this->trackedRevisionCount('entity_test_mulrevpub', $id), 'The draft is still staged.');
+    $this->assertConfigDraftNotPublished($component_key);
+
+    // Item update access comes from the content and code component
+    // permissions, not the workspace ones.
+    $publisher_user = $this->createUser(['view any workspace', 'edit any workspace', 'administer entity_test content', JavaScriptComponent::ADMIN_PERMISSION]);
+    self::assertInstanceOf(User::class, $publisher_user);
+    $this->setCurrentUser($publisher_user);
+    self::assertSame(2, $this->canvasPublisher()->publish(AutoSaveWorkspace::ID));
+    $live = $storage->loadUnchanged($id);
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('staged draft', $live->get('name')->value);
+  }
+
+  /**
+   * ACCESS: `publish` access to the workspace doesn't grant item access.
+   *
+   * The pre-publish subscriber still refuses an item the user may not update.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher::publish()
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPrePublish()
+   */
+  public function testPublishChecksItemAccess(): void {
+    $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE]);
+    $entity->save();
+    $id = (string) $entity->id();
+    $draft = clone $entity;
+    $draft->set('name', 'staged draft');
+    $this->autoSaveManager()->saveEntity($draft);
+
+    // May publish the workspace, but lacks 'administer entity_test content'.
+    $editor = $this->createUser(['view any workspace', 'edit any workspace']);
+    self::assertInstanceOf(User::class, $editor);
+    $this->setCurrentUser($editor);
+    try {
+      $this->canvasPublisher()->publish(AutoSaveWorkspace::ID);
+      self::fail('Publishing a draft the current user may not update must throw.');
+    }
+    catch (WorkspacePublishValidationException $e) {
+      $violation_sets = $e->getViolationSets();
+      self::assertCount(1, $violation_sets);
+      $violation = $violation_sets[0]->get(0);
+      self::assertSame('You do not have permission to update staged draft.', (string) $violation->getMessage());
+      self::assertSame(AutoSaveManager::getAutoSaveKey($entity), $violation->getPropertyPath());
+    }
+    $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->loadUnchanged($id);
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('live', $live->get('name')->value, 'Live is untouched.');
+    self::assertSame(1, $this->trackedRevisionCount('entity_test_mulrevpub', $id), 'The draft is still staged.');
+  }
+
+  private function canvasPublisher(): CanvasWorkspacePublisher {
+    $publisher = $this->container->get(CanvasWorkspacePublisher::class);
+    self::assertInstanceOf(CanvasWorkspacePublisher::class, $publisher);
+    return $publisher;
+  }
+
+  /**
+   * Stages a name change on a new entity in a workspace.
+   */
+  private function stageContentDraft(string $workspace_id): EntityTestMulRevPub {
+    $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE]);
+    $entity->save();
+    $manager = $this->autoSaveManager();
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace($workspace_id, static function () use ($entity, $manager): void {
+      $draft = clone $entity;
+      $draft->set('name', 'campaign draft');
+      $manager->saveEntity($draft);
+    });
+    return $entity;
   }
 
 }

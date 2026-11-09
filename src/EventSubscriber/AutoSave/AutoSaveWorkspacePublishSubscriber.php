@@ -105,6 +105,7 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
         // entity is built from, so a requested entity is never NULL.
         \assert($entity instanceof EntityInterface);
         $entity->enforceIsNew(FALSE);
+        // @todo Workspaces MR 21: decide whether this per-item update access check stays for revisions core already saved into the workspace, whose stager passed it at staging time. https://git.drupalcode.org/project/canvas/-/work_items/3592308
         $access = self::accessSubject($entity)->access('update', $this->currentUser, return_as_object: TRUE);
         \assert($access instanceof AccessResultInterface);
         if (!$access->isAllowed()) {

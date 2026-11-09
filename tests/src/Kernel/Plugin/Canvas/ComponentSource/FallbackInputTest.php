@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\Plugin\Canvas\ComponentSource;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiAutoSaveController;
 use Drupal\canvas\Entity\Component;
@@ -251,16 +252,16 @@ final class FallbackInputTest extends ApiLayoutControllerTestBase {
     self::assertCount(0, $crawler->filter('img[alt="An image so amazing that to gaze upon it would melt your face"]'));
 
     if ($publish) {
-      // @todo Workspaces PR 7a: Remove this skip when the workspace publish replaces the 1.x per-item post(). https://git.drupalcode.org/project/canvas/-/work_items/3592187
-      self::markTestSkipped('The 1.x per-item publish of a content draft is refused by the workspace lock until Workspaces PR 7a.');
-      // @phpstan-ignore-next-line deadCode.unreachable
+      /** @var \Drupal\canvas\Controller\ApiAutoSaveController $auto_save_controller */
       $auto_save_controller = $this->container->get(ApiAutoSaveController::class);
-      \assert($auto_save_controller instanceof ApiAutoSaveController);
       $data = $auto_save_controller->get();
       self::assertEquals(Response::HTTP_OK, $data->getStatusCode());
       $response_body = \json_decode((string) $data->getContent(), TRUE);
       $this->assertArrayHasKey('data', $response_body);
-      $content = \json_encode($response_body['data'], JSON_THROW_ON_ERROR);
+      $content = \json_encode([
+        'workspace' => $this->container->get(WorkspaceAutoSave::class)->getStagingWorkspaceId(),
+        'pendingChanges' => \array_map(static fn (array $entry): string => $entry['data_hash'], $response_body['data']),
+      ], JSON_THROW_ON_ERROR);
       $request = Request::create(
         Url::fromRoute('canvas.api.auto-save.post')->toString(),
         content: $content

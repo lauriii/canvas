@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Kernel\ComponentSource;
 // cspell:ignore Hola mundo opcional
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
@@ -501,11 +502,10 @@ abstract class TranslationPropagationTestBase extends CanvasKernelTestBase {
 
     // Publishing the (only pending) default draft publishes every symmetrical
     // translation, too.
-    // @todo Workspaces PR 7a: Remove this skip when the workspace publish replaces the 1.x per-item post(). https://git.drupalcode.org/project/canvas/-/work_items/3592187
-    if ($this->entity instanceof ContentEntityInterface) {
-      self::markTestSkipped('The 1.x per-item publish of a content draft is refused by the workspace lock until Workspaces PR 7a.');
-    }
-    $payload = [$default_key => ['data_hash' => $json['data'][$default_key]['data_hash']]];
+    $payload = [
+      'workspace' => $this->container->get(WorkspaceAutoSave::class)->getStagingWorkspaceId(),
+      'pendingChanges' => [$default_key => $json['data'][$default_key]['data_hash']],
+    ];
     $response = $this->request(Request::create('/canvas/api/v0/auto-saves/publish', 'POST',
       server: ['CONTENT_TYPE' => 'application/json'],
       content: \json_encode($payload, flags: \JSON_THROW_ON_ERROR),

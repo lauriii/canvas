@@ -314,6 +314,8 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           ...$page_permissions,
           JavaScriptComponent::ADMIN_PERMISSION,
           AutoSaveManager::PUBLISH_PERMISSION,
+          // Publishing also needs core's publish access to Main.
+          'edit any workspace',
         ],
         [
           'pageVariants' => FALSE,
@@ -322,6 +324,23 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           'codeComponents' => TRUE,
           'contentTemplates' => FALSE,
           'publishChanges' => TRUE,
+          'folders' => FALSE,
+          'configureLanguages' => FALSE,
+        ],
+      ],
+      [
+        [
+          ...$page_permissions,
+          AutoSaveManager::PUBLISH_PERMISSION,
+        ],
+        [
+          'pageVariants' => FALSE,
+          'patterns' => FALSE,
+          'brandKit' => FALSE,
+          'codeComponents' => FALSE,
+          'contentTemplates' => FALSE,
+          // Without core's workspace publish access the API answers 403.
+          'publishChanges' => FALSE,
           'folders' => FALSE,
           'configureLanguages' => FALSE,
         ],
@@ -369,6 +388,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           JavaScriptComponent::ADMIN_PERMISSION,
           ContentTemplate::ADMIN_PERMISSION,
           AutoSaveManager::PUBLISH_PERMISSION,
+          'edit any workspace',
           Folder::ADMIN_PERMISSION,
           'administer languages',
         ],
