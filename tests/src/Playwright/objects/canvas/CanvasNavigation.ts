@@ -252,30 +252,16 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
       await this.page
         .getByRole('button', { name: /Review \d+ changes?/ })
         .click();
-      await expect(async () => {
-        await this.page
-          .getByLabel('Select all changes', { exact: true })
-          .click();
-        if (expectedTitles.length > 0) {
-          await Promise.all(
-            expectedTitles.map(async (title: string) =>
-              expect(
-                this.page.getByLabel(`Select change ${title}`),
-              ).toBeChecked(),
-            ),
-          );
-        }
-        await this.page
-          .getByRole('button', { name: /Publish \d+ selected?/ })
-          .click();
-        await expect(
-          this.page.getByText('All changes published!'),
-        ).toBeVisible();
-      }).toPass({
-        // Probe, wait 1s, probe, wait 2s, probe, wait 10s, probe, wait 10s, probe
-        intervals: [1_000, 2_000, 10_000],
-        // Fail after a minute of trying.
-        timeout: 60_000,
+      const review = this.page.getByTestId('canvas-publish-reviews-content');
+      await expect(review).toBeVisible();
+      for (const title of expectedTitles) {
+        await expect(review.getByText(title, { exact: true })).toBeVisible();
+      }
+      // The workspace publishes as a whole; the click waits for the button to
+      // be enabled, which it is not while the pending changes list refreshes.
+      await review.getByRole('button', { name: 'Publish now' }).click();
+      await expect(review.getByText('All changes published!')).toBeVisible({
+        timeout: 10_000,
       });
     }
   };

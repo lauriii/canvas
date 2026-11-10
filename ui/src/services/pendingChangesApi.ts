@@ -8,6 +8,10 @@ import {
 } from '@/components/review/PublishReview.slice';
 import { baseQuery } from '@/services/baseQuery';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
+import { previewApi, waitForPreviewRequests } from '@/services/preview';
+import { getStagingWorkspaceId } from '@/utils/drupal-globals';
+
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 
 interface Owner {
   name: string;
@@ -36,16 +40,23 @@ interface SuccessResponse {
   message: string;
 }
 
-export interface ConflictError {
+// What the editor reviewed, for the server to confirm before publishing. Both
+// fields are required by the server; a request without them is a 400.
+interface PublishAllRequest {
+  workspace: string | null;
+  pendingChanges: Record<string, string>;
+}
+
+export interface ApiErrorEntry {
   code?: number;
   detail: string;
   source: {
     pointer: string;
   };
-  meta?: ConflictErrorMeta;
+  meta?: ApiErrorMeta;
 }
 
-export interface ConflictErrorMeta {
+export interface ApiErrorMeta {
   entity_type?: string;
   entity_id?: string | number;
   label?: string;
@@ -53,8 +64,11 @@ export interface ConflictErrorMeta {
   conflict_id?: string;
 }
 
+// A 409 error entry describing an unresolved conflict on a pending change.
+export type ConflictError = ApiErrorEntry;
+
 export interface ErrorResponse {
-  errors: Array<ConflictError>;
+  errors: Array<ApiErrorEntry>;
 }
 
 type DiscardPendingChangeArg = PendingChange & {
@@ -70,6 +84,9 @@ export enum CONFLICT_CODE {
   UNEXPECTED = 1,
   EXPECTED = 2,
   DETECTED = 4,
+  WORKSPACE_NO_LONGER_EXISTS = 9,
+  ACTIVE_WORKSPACE_MISMATCH = 10,
+  PENDING_CHANGES_OUTDATED = 11,
 }
 
 export interface PendingChangesResponse {
@@ -155,14 +172,74 @@ export const pendingChangesApi = createApi({
     }),
     publishAllPendingChanges: builder.mutation<
       SuccessResponse | ErrorResponse,
-      PendingChanges
+      void
     >({
-      query: (body) => ({
-        url: `/canvas/api/v0/auto-saves/publish`,
-        method: 'POST',
-        body,
-      }),
-      async onQueryStarted(body, { dispatch, queryFulfilled }) {
+      // Publish the entire active workspace in one atomic request.
+      // We send a snapshot of the current workspace ID and a hash of
+      // all pending changes. The server will reject the request if
+      // another browser tab modified the workspace or change list
+      // since this view was loaded.
+      queryFn: async (
+        _arg,
+        { dispatch, getState },
+        _extraOptions,
+        fetchWithBaseQuery,
+      ) => {
+        // This tab's own auto-saves can still be in flight when the user
+        // clicks publish right after an edit. The cached hashes are then older
+        // than the drafts on the server, which would refuse the request as
+        // "edited after the review". Wait for those requests and reload the
+        // list. Changes made in another tab are not picked up here, so the
+        // server still refuses those.
+        let waitedForAutoSaves = false;
+        for (;;) {
+          await waitForPreviewRequests();
+          const autoSaves = [
+            ...dispatch(previewApi.util.getRunningMutationsThunk()),
+            ...dispatch(componentAndLayoutApi.util.getRunningMutationsThunk()),
+          ];
+          if (!autoSaves.length) {
+            break;
+          }
+          waitedForAutoSaves = true;
+          await Promise.allSettled(autoSaves);
+        }
+        if (waitedForAutoSaves) {
+          await dispatch(
+            pendingChangesApi.endpoints.getAllPendingChanges.initiate(
+              undefined,
+              { subscribe: false, forceRefetch: true },
+            ),
+          );
+        }
+        const reviewed =
+          pendingChangesApi.endpoints.getAllPendingChanges.select(undefined)(
+            getState() as any,
+          ).data ?? {};
+        const body: PublishAllRequest = {
+          workspace: getStagingWorkspaceId(),
+          pendingChanges: Object.fromEntries(
+            Object.entries(reviewed).map(([pointer, change]) => [
+              pointer,
+              change.data_hash,
+            ]),
+          ),
+        };
+        const result = await fetchWithBaseQuery({
+          url: `/canvas/api/v0/auto-saves/publish`,
+          method: 'POST',
+          body,
+        });
+        return result.error
+          ? { error: result.error as FetchBaseQueryError }
+          : { data: result.data as SuccessResponse | ErrorResponse };
+      },
+      async onQueryStarted(_, { dispatch, getState, queryFulfilled }) {
+        // Snapshot so a refused publish can restore the pending changes below.
+        const pendingChangesBeforePublish =
+          pendingChangesApi.endpoints.getAllPendingChanges.select(undefined)(
+            getState() as any,
+          ).data;
         try {
           await queryFulfilled;
 
@@ -171,8 +248,8 @@ export const pendingChangesApi = createApi({
               'getAllPendingChanges',
               undefined,
               (draft) => {
-                // Remove only the changes that were successfully published
-                Object.keys(body).forEach((key) => {
+                // A successful publish clears every pending change.
+                Object.keys(draft).forEach((key) => {
                   delete draft[key];
                 });
                 return draft;
@@ -196,13 +273,12 @@ export const pendingChangesApi = createApi({
         } catch (error: any) {
           dispatch(setErrors(error.error?.data));
 
-          // Handle conflicts
+          // A pre-publish gate refused: restore the untouched pending changes.
           // @todo https://www.drupal.org/i/3503404
           if (error.error?.status === STATUS_CODE.CONFLICT) {
-            // set previous response
-            dispatch(setPreviousPendingChanges(body));
-            // set conflicts
+            dispatch(setPreviousPendingChanges(pendingChangesBeforePublish));
             dispatch(setConflicts(error?.error?.data?.errors));
+            // @todo Workspaces MR 8: invalidate the `Workspaces` tag, as the workspace or its pending list may have changed under this tab. https://git.drupalcode.org/project/canvas/-/work_items/3592187
           }
         }
       },

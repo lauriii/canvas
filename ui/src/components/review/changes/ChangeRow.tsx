@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import {
   ClockIcon,
   DotsVerticalIcon,
@@ -8,7 +8,6 @@ import {
   Avatar,
   Badge,
   Box,
-  Checkbox,
   DropdownMenu,
   Flex,
   IconButton,
@@ -28,8 +27,6 @@ import styles from './ChangeRow.module.css';
 interface ChangeRowProps {
   change: UnpublishedChange;
   isBusy: boolean;
-  selectedChanges: UnpublishedChange[];
-  setSelectedChanges: (changes: UnpublishedChange[]) => void;
   onDiscardClick: (change: UnpublishedChange) => void;
   onViewClick?: (change: UnpublishedChange) => void;
   isViewChangeAvailable?: (change: UnpublishedChange) => boolean;
@@ -43,8 +40,6 @@ interface ChangeRowProps {
 const ChangeRow = ({
   change,
   isBusy = false,
-  selectedChanges,
-  setSelectedChanges,
   onDiscardClick,
   onViewClick,
   isViewChangeAvailable,
@@ -65,10 +60,6 @@ const ChangeRow = ({
   const color = hasConflict ? 'red' : undefined;
   const weight = 'regular';
 
-  const isSelected = useMemo(() => {
-    return selectedChanges.some((c) => c.pointer === change.pointer);
-  }, [change.pointer, selectedChanges]);
-
   // Check if this page is unpublished
   const { isUnpublished, willBeUnpublished } = useMemo(() => {
     if (change.entity_type !== 'canvas_page' || !pageStatusMap) {
@@ -81,6 +72,7 @@ const ChangeRow = ({
     // Determine unpublished status:
     // - Unpublish: unpublished with unsaved status change
     // - Unpublished: unpublished and not new (draft) and no unsaved changes
+    // @todo Workspaces MR 9: keep the "Draft" badge (`isNew`) for a page that has no published Live copy, such as one created in a workspace. https://git.drupalcode.org/project/canvas/-/work_items/3592231
     const isUnpublished =
       !pageStatus.status &&
       !pageStatus.isNew &&
@@ -92,34 +84,11 @@ const ChangeRow = ({
     return { isUnpublished, willBeUnpublished };
   }, [change.entity_type, change.entity_id, pageStatusMap]);
 
-  const handleChangeSelection = useCallback(
-    (checked: boolean) => {
-      if (hasConflict) {
-        return;
-      }
-      if (checked) {
-        setSelectedChanges([...selectedChanges, change]);
-      } else {
-        setSelectedChanges(
-          selectedChanges.filter((c) => c.pointer !== change.pointer),
-        );
-      }
-    },
-    [change, hasConflict, selectedChanges, setSelectedChanges],
-  );
-
   return (
     <li className={styles.changeRow} data-testid="pending-change-row">
       <Flex as="div" direction="row" align="start" justify="between" gap="4">
         <Text as="label" color={color} weight={weight} size="1">
           <Flex as="div" direction="row" align="start" gap="2" pt="1">
-            <Checkbox
-              size="1"
-              disabled={isBusy || hasConflict}
-              aria-label={`Select change ${changeLabel}`}
-              onCheckedChange={handleChangeSelection}
-              checked={isSelected}
-            />
             <Flex height="16px" align="center">
               {hasConflict ? (
                 <Tooltip content="This change has a conflict">

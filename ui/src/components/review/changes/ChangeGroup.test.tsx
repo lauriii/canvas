@@ -39,8 +39,6 @@ describe('ChangeGroup', () => {
           entityType="asset_library"
           changes={[brandKitChange]}
           isBusy={false}
-          selectedChanges={[]}
-          setSelectedChanges={vi.fn()}
           onDiscardClick={vi.fn()}
         />
       </AppWrapper>,
@@ -48,8 +46,5 @@ describe('ChangeGroup', () => {
 
     expect(screen.getByText('Assets')).toBeInTheDocument();
     expect(screen.getByText('Brand kit')).toBeInTheDocument();
-    expect(
-      screen.getByLabelText('Select all changes in Assets'),
-    ).toBeInTheDocument();
   });
 });

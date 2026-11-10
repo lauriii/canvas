@@ -10,7 +10,6 @@ import * as field_cvt_int from './field_cvt_integer.js';
 import * as field_cvt_language from './field_cvt_language.js';
 import * as field_cvt_limited_list_integer from './field_cvt_limited_list_integer.js';
 import * as field_cvt_limited_list_string from './field_cvt_limited_list_string.js';
-import * as field_cvt_moderation_state from './field_cvt_moderation_state.js';
 import * as field_cvt_options_buttons from './field_cvt_options_buttons.js';
 import * as field_cvt_telephone from './field_cvt_telephone.js';
 import * as field_cvt_textarea_summary from './field_cvt_textarea_summary.js';
@@ -34,7 +33,6 @@ import * as field_cvt_uri from './field_cvt_uri.js';
 // @see canvas_test_article_fields_install for where the fields are created.
 export default {
   field_cvt_comment,
-  field_cvt_moderation_state,
   field_cvt_language,
   field_cvt_options_buttons,
   field_cvt_telephone,

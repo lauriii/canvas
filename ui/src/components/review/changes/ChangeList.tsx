@@ -10,8 +10,6 @@ import type {
 interface ChangeListProps {
   groups: UnpublishedChangeGroups;
   isBusy: boolean;
-  selectedChanges: UnpublishedChange[];
-  setSelectedChanges: (changes: UnpublishedChange[]) => void;
   onDiscardClick: (change: UnpublishedChange) => void;
   onViewClick?: (change: UnpublishedChange) => void;
   isViewChangeAvailable?: (change: UnpublishedChange) => boolean;
@@ -25,8 +23,6 @@ interface ChangeListProps {
 const ChangeList = ({
   groups,
   isBusy,
-  selectedChanges,
-  setSelectedChanges,
   onDiscardClick,
   onViewClick,
   isViewChangeAvailable,
@@ -43,8 +39,6 @@ const ChangeList = ({
               entityType={entityType}
               changes={changes}
               isBusy={isBusy}
-              selectedChanges={selectedChanges}
-              setSelectedChanges={setSelectedChanges}
               onDiscardClick={onDiscardClick}
               onViewClick={onViewClick}
               isViewChangeAvailable={isViewChangeAvailable}

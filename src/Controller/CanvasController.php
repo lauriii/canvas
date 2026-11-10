@@ -280,7 +280,12 @@ HTML;
             'siteUrl' => $site_url,
             'loginUrl' => $this->urlGenerator->generateFromRoute('user.login'),
             'viewports' => $theme_settings['viewports'] ?? [],
-            // @todo Workspaces MR 7b: add `workspaces.stagingWorkspaceId` (the active workspace, or Main), which the client names on publish. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+            'workspaces' => [
+              // Where this session's writes stage: the active workspace, or
+              // Main. The client names it on publish so a session another tab
+              // switched can't publish something else.
+              'stagingWorkspaceId' => $this->workspaceAutoSave->getStagingWorkspaceId(),
+            ],
             // @todo Workspaces MR 8: add `workspaces.activeWorkspace` and `workspaces.lockedInWorkspace` for the switcher and the lock notice. https://git.drupalcode.org/project/canvas/-/work_items/3592187
           ],
           // Override actual `canvasData` with dummy data for code component

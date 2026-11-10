@@ -64,7 +64,9 @@ export const usePublishPendingChanges = ({
         .map((change) => String(change.entity_id));
 
       try {
-        await publishAllChanges(changesToPublish).unwrap();
+        // The request takes no selection; $selectedChanges only scopes the
+        // cache cleanup below.
+        await publishAllChanges().unwrap();
       } catch {
         // Error state is handled in pendingChangesApi.publishAllPendingChanges.
         return false;

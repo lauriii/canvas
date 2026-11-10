@@ -4,7 +4,6 @@ import { CheckIcon, Cross2Icon } from '@radix-ui/react-icons';
 import {
   Box,
   Button,
-  Checkbox,
   Flex,
   Heading,
   Popover,
@@ -37,10 +36,10 @@ interface PublishReviewProps {
   changes: UnpublishedChange[];
   errors?: ErrorResponse | undefined;
   open?: boolean;
-  onPublishClick: (selectedChanges: UnpublishedChange[]) => void;
+  onPublishClick: () => void;
   onDiscardClick: (selectedChange: UnpublishedChange) => void;
   onViewClick?: (change: UnpublishedChange) => void;
-  onReviewSelectedChanges?: (selectedChanges: UnpublishedChange[]) => void;
+  onReviewAllChanges?: (changes: UnpublishedChange[]) => void;
   onResolveConflict?: (change?: UnpublishedChange) => void;
   onOpenChangeCallback: (open: boolean) => void;
   isViewChangeAvailable?: (change: UnpublishedChange) => boolean;
@@ -63,7 +62,7 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   onPublishClick,
   onDiscardClick,
   onViewClick,
-  onReviewSelectedChanges,
+  onReviewAllChanges,
   onResolveConflict,
   onOpenChangeCallback,
   isViewChangeAvailable,
@@ -82,115 +81,61 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   // Single source to determine if something is happening
   const isBusy = isUpdating || isPublishing || isDiscarding || isFetching;
 
-  // State to manage selected changes
-  const [selectedChanges, setSelectedChanges] = useState<UnpublishedChange[]>(
-    [],
-  );
-
-  // Memoize the selected changes to avoid unnecessary re-renders
-  const selectableChanges = useMemo(
-    () =>
-      conflictUxEnabled
-        ? changes.filter((change) => !change.hasConflict)
-        : changes,
-    [changes, conflictUxEnabled],
-  );
+  // Publishing covers the whole workspace, so one conflicted change makes the
+  // server refuse the whole request: the conflicts must be resolved first.
+  const hasUnresolvedConflicts = conflictUxEnabled && conflictCount > 0;
 
   const firstConflictedChange = useMemo(
     () => changes.find((change) => change.hasConflict),
     [changes],
   );
 
-  const selectableChangesByPointer = useMemo(
-    () =>
-      new Map(
-        selectableChanges.map((change) => [change.pointer, change] as const),
-      ),
-    [selectableChanges],
-  );
-
-  const selectedAvailableChanges = useMemo(
-    () =>
-      selectedChanges.reduce<UnpublishedChange[]>((currentChanges, change) => {
-        const currentChange = selectableChangesByPointer.get(change.pointer);
-        if (currentChange) {
-          currentChanges.push(currentChange);
-        }
-        return currentChanges;
-      }, []),
-    [selectableChangesByPointer, selectedChanges],
-  );
-
-  const selectionIsCurrent =
-    selectedChanges.length === selectedAvailableChanges.length &&
-    selectedChanges.every(
-      (change, index) => change === selectedAvailableChanges[index],
-    );
-
-  const selectedReviewableChanges = useMemo(() => {
+  // The changes the side-by-side review page can show, in list order.
+  const reviewableChanges = useMemo(() => {
     if (!conflictUxEnabled) {
       return [];
     }
-    return selectedAvailableChanges.filter((change) =>
-      isViewChangeAvailable ? isViewChangeAvailable(change) : true,
+    return changes.filter(
+      (change) =>
+        !change.hasConflict &&
+        (isViewChangeAvailable ? isViewChangeAvailable(change) : true),
     );
-  }, [conflictUxEnabled, isViewChangeAvailable, selectedAvailableChanges]);
+  }, [changes, conflictUxEnabled, isViewChangeAvailable]);
 
-  const allSelected = useMemo(() => {
-    if (!selectableChanges?.length) return false;
-    return selectedAvailableChanges?.length === selectableChanges?.length
-      ? true
-      : 'indeterminate';
-  }, [selectableChanges, selectedAvailableChanges]);
-
-  // Used to display the `Published` state, which resets on new selections
+  // Publishing covers the whole workspace: snapshot the pending pointers and
+  // show the "Published" flash once they have all left the change list.
   const [hasPublished, setHasPublished] = useState<boolean>(false);
+  const [pendingPublishPointers, setPendingPublishPointers] = useState<
+    string[]
+  >([]);
 
   useEffect(() => {
-    if (isPublishing || errors?.errors?.length || !selectedChanges?.length) {
+    if (isPublishing || !pendingPublishPointers.length) {
       return;
     }
 
-    if (selectionIsCurrent) {
+    // The server refused: nothing was published, so forget the snapshot.
+    // Otherwise discarding the refused changes later would flash "Published".
+    if (errors?.errors?.length) {
+      setPendingPublishPointers([]);
       return;
     }
 
-    if (!selectedAvailableChanges.length) {
+    const currentPointers = new Set(changes.map((change) => change.pointer));
+    if (
+      pendingPublishPointers.every((pointer) => !currentPointers.has(pointer))
+    ) {
       setHasPublished(true);
-      setSelectedChanges([]);
-      return;
+      setPendingPublishPointers([]);
     }
+  }, [changes, errors?.errors?.length, isPublishing, pendingPublishPointers]);
 
-    setSelectedChanges(selectedAvailableChanges);
-  }, [
-    errors?.errors?.length,
-    isPublishing,
-    selectedAvailableChanges,
-    selectedChanges.length,
-    selectionIsCurrent,
-  ]);
+  // Clear the flash when new pending changes arrive.
   useEffect(() => {
-    if (selectedAvailableChanges.length > 0) {
+    if (changes.length > 0 && pendingPublishPointers.length === 0) {
       setHasPublished(false);
     }
-  }, [selectedAvailableChanges.length]);
-
-  useEffect(() => {
-    if (!conflictUxEnabled) {
-      return;
-    }
-    const conflictedPointers = new Set(
-      changes
-        .filter((change) => change.hasConflict)
-        .map((change) => change.pointer),
-    );
-    if (!conflictedPointers.size) {
-      return;
-    }
-    setSelectedChanges((existing) =>
-      existing.filter((change) => !conflictedPointers.has(change.pointer)),
-    );
-  }, [changes, conflictUxEnabled]);
+  }, [changes.length, pendingPublishPointers.length]);
 
   // The trigger button text changes based on the pending changes
   const triggerButtonText = useMemo(() => {
@@ -199,15 +144,14 @@ const PublishReview: React.FC<PublishReviewProps> = ({
     return `Review ${changes.length} changes`;
   }, [changes]);
 
-  // The button caption changes based on the state of the review
-  const buttonText = useMemo(() => {
+  // Publish button caption depends on the publish state.
+  const publishButtonText = useMemo(() => {
     if (isPublishing) return 'Publishing';
     if (isBusy) return 'Please wait';
     if (hasPublished) return 'Published';
     if (!changes?.length) return 'No changes available';
-    if (!selectedAvailableChanges?.length) return 'No items selected';
-    return `Publish ${selectedAvailableChanges.length} selected`;
-  }, [isPublishing, isBusy, hasPublished, changes, selectedAvailableChanges]);
+    return 'Publish now';
+  }, [isPublishing, isBusy, hasPublished, changes]);
 
   const groups: UnpublishedChangeGroups = useMemo(() => {
     if (!changes?.length) return {};
@@ -221,35 +165,17 @@ const PublishReview: React.FC<PublishReviewProps> = ({
     }, {} as UnpublishedChangeGroups);
   }, [changes]);
 
-  // Remove selections if all are selected, otherwise select all
-  const handleSelectAll = () => {
-    if (isBusy) return;
-    if (allSelected === true) {
-      setSelectedChanges([]);
-    } else {
-      setSelectedChanges(selectableChanges);
-    }
-  };
-
-  // Publish the selected changes
+  // Publish the whole workspace
   const handlePublishClick = () => {
-    if (onPublishClick && selectedAvailableChanges?.length) {
-      onPublishClick(selectedAvailableChanges);
+    if (!changes?.length) {
+      return;
     }
-  };
-
-  const handleDiscardClick = (change: UnpublishedChange) => {
-    setSelectedChanges((existingChanges) =>
-      existingChanges.filter((c) => c.pointer !== change.pointer),
-    );
-    onDiscardClick(change);
+    setPendingPublishPointers(changes.map((change) => change.pointer));
+    onPublishClick();
   };
 
   const onOpenChangeHandler = (open: boolean): void => {
     setHasPublished(false);
-    if (!open) {
-      setSelectedChanges([]);
-    }
     if (controlledOpen === undefined) {
       setInternalOpen(open);
     }
@@ -261,13 +187,14 @@ const PublishReview: React.FC<PublishReviewProps> = ({
     onResolveConflict?.(change ?? firstConflictedChange);
   };
 
-  const handleReviewSelectedChanges = () => {
-    if (!selectedReviewableChanges.length) {
+  // Review every reviewable change in turn on the side-by-side page.
+  const handleReviewAllChanges = () => {
+    if (!reviewableChanges.length) {
       return;
     }
     setHasPublished(false);
     onOpenChangeHandler(false);
-    onReviewSelectedChanges?.(selectedAvailableChanges);
+    onReviewAllChanges?.(reviewableChanges);
   };
 
   return (
@@ -293,37 +220,16 @@ const PublishReview: React.FC<PublishReviewProps> = ({
       >
         <Box p="0" m="0">
           <Flex p="4" align="center" justify="between" width="100%">
-            <Box>
-              <Heading as="h3" size="3" weight="medium">
-                {title}
-              </Heading>
-            </Box>
+            {/* @todo Workspaces MR 8: add the `workspace` prop (the active workspace from `workspacesApi`): its label as the heading, and its `access.publish` to disable the publish button. https://git.drupalcode.org/project/canvas/-/work_items/3592187 */}
+            <Heading as="h3" size="3" weight="medium">
+              {title}
+            </Heading>
             <Box>
               <Popover.Close className={styles.close} aria-label="Close">
                 <Cross2Icon />
               </Popover.Close>
             </Box>
           </Flex>
-          <Divider />
-          <Box
-            p="4"
-            className={isBusy || !changes?.length ? styles.disabled : ''}
-          >
-            <Text as="label" size="1" className={styles.selectAll}>
-              <Flex align="center" gap="2">
-                <Checkbox
-                  id="select-all-changes"
-                  disabled={isBusy || selectableChanges.length === 0}
-                  checked={allSelected === true}
-                  onCheckedChange={handleSelectAll}
-                  size="1"
-                  aria-label="Select all changes"
-                  data-testid="canvas-publish-review-select-all"
-                />
-                Select All
-              </Flex>
-            </Text>
-          </Box>
           <Divider />
           <Box className={isBusy ? styles.disabled : ''}>
             <ScrollArea
@@ -334,7 +240,9 @@ const PublishReview: React.FC<PublishReviewProps> = ({
               <Box px="4" pt="4">
                 <Text size="1">
                   {changes.length
-                    ? `${selectedAvailableChanges.length} of ${changes?.length ?? 0} changes selected`
+                    ? `${changes.length} unpublished ${
+                        changes.length === 1 ? 'change' : 'changes'
+                      }`
                     : 'All changes published!'}
                 </Text>
               </Box>
@@ -349,55 +257,48 @@ const PublishReview: React.FC<PublishReviewProps> = ({
               )}
               <Box px="4" pt="4">
                 {changes?.length > 0 && (
-                  <>
-                    <ChangeList
-                      groups={groups}
-                      isBusy={isBusy}
-                      selectedChanges={selectedAvailableChanges}
-                      setSelectedChanges={setSelectedChanges}
-                      onDiscardClick={handleDiscardClick}
-                      onViewClick={onViewClick}
-                      isViewChangeAvailable={isViewChangeAvailable}
-                      onResolveConflict={handleResolveConflict}
-                      pageStatusMap={pageStatusMap}
-                    />
-                  </>
+                  <ChangeList
+                    groups={groups}
+                    isBusy={isBusy}
+                    onDiscardClick={onDiscardClick}
+                    onViewClick={onViewClick}
+                    isViewChangeAvailable={isViewChangeAvailable}
+                    onResolveConflict={handleResolveConflict}
+                    pageStatusMap={pageStatusMap}
+                  />
                 )}
               </Box>
             </ScrollArea>
           </Box>
           <Divider />
-          <PermissionCheck hasPermission="publishChanges">
-            <Flex p="4" direction="column" align="stretch" gap="2" width="100%">
+          <Flex p="4" justify="end" align="center" gap="4" width="100%">
+            {conflictUxEnabled && onReviewAllChanges && (
               <Button
-                className={
-                  isPublishing || hasPublished ? styles.buttonBlue : ''
-                }
-                disabled={
-                  !onPublishClick || isBusy || !selectedAvailableChanges.length
-                }
+                size="1"
+                variant="ghost"
+                disabled={isBusy || !reviewableChanges.length}
+                onClick={handleReviewAllChanges}
+              >
+                Review all changes
+              </Button>
+            )}
+            <PermissionCheck hasPermission="publishChanges">
+              <Button
+                className={clsx({
+                  [styles.buttonBlue]: isPublishing || hasPublished,
+                })}
+                disabled={isBusy || !changes?.length || hasUnresolvedConflicts}
                 size="1"
                 variant="solid"
                 onClick={handlePublishClick}
               >
-                {buttonText}
+                {publishButtonText}
                 <Spinner loading={isPublishing}>
                   {(isPublishing || hasPublished) && <CheckIcon />}
                 </Spinner>
               </Button>
-              {conflictUxEnabled && onReviewSelectedChanges && (
-                <Button
-                  size="1"
-                  variant="ghost"
-                  disabled={isBusy || !selectedReviewableChanges.length}
-                  onClick={handleReviewSelectedChanges}
-                  className={styles.reviewSelectedButton}
-                >
-                  Review selected changes
-                </Button>
-              )}
-            </Flex>
-          </PermissionCheck>
+            </PermissionCheck>
+          </Flex>
         </Box>
       </Popover.Content>
     </Popover.Root>

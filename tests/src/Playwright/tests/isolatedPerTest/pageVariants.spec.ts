@@ -598,7 +598,15 @@ test.describe('Page variants', () => {
       { id: 'sdc.canvas_test_sdc.heading' },
       { hasInputs: true },
     );
+    // The edit is saved after a delay; publishing before then drops it.
+    // @todo Publish straight after the edit once https://git.drupalcode.org/project/canvas/-/work_items/3592321 is fixed.
+    const editSaved = page.waitForResponse(
+      (response) =>
+        response.url().includes('/canvas/api/v0/layout/page_variant/') &&
+        response.request().method() === 'PATCH',
+    );
     await canvas.editComponentProp('text', 'MarketingChrome');
+    await editSaved;
     await canvas.publishAllChanges(['Marketing']);
 
     // Reopen the page. It still uses the default template, so the variant's
@@ -692,7 +700,15 @@ test.describe('Page variants', () => {
       { id: 'sdc.canvas_test_sdc.heading' },
       { hasInputs: true },
     );
+    // The edit is saved after a delay; publishing before then drops it.
+    // @todo Publish straight after the edit once https://git.drupalcode.org/project/canvas/-/work_items/3592321 is fixed.
+    const editSaved = page.waitForResponse(
+      (response) =>
+        response.url().includes('/canvas/api/v0/layout/page_variant/') &&
+        response.request().method() === 'PATCH',
+    );
     await canvas.editComponentProp('text', 'DefaultChrome');
+    await editSaved;
     await canvas.publishAllChanges(['Marketing']);
 
     // This page inherits the site default, which does not yet use Marketing.
@@ -744,6 +760,22 @@ test.describe('Page variants', () => {
     // any viewer. A per-page selection (rather than the site default) keeps the
     // login and logout pages rendering normally for the user switch below.
     await drupal.loginAsAdmin();
+    // A user with only "edit canvas_page" lacks "administer page template".
+    // Created before opening the editor: the editor activates the Main
+    // workspace for the session and core then refuses admin forms.
+    await drupal.createRole({ name: 'canvas_no_variant_perms' });
+    await drupal.addPermissions({
+      role: 'canvas_no_variant_perms',
+      permissions: ['edit canvas_page'],
+    });
+    const user = {
+      email: 'novariantperms@example.com',
+      // cspell:disable-next-line
+      username: 'novariantperms',
+      password: 'superstrongpassword1337',
+      roles: ['canvas_no_variant_perms'],
+    };
+    await drupal.createUser(user);
     const canvasPage = await canvas.createCanvas({ title: 'No perms host' });
     await canvas.openCanvas(canvasPage);
     await createMarketingVariant(page);
@@ -765,21 +797,6 @@ test.describe('Page variants', () => {
     await variantSelect.selectOption({ label: 'Marketing' });
     await autoSave;
     await canvas.publishAllChanges();
-
-    // A user with only "edit canvas_page" lacks "administer page template".
-    await drupal.createRole({ name: 'canvas_no_variant_perms' });
-    await drupal.addPermissions({
-      role: 'canvas_no_variant_perms',
-      permissions: ['edit canvas_page'],
-    });
-    const user = {
-      email: 'novariantperms@example.com',
-      // cspell:disable-next-line
-      username: 'novariantperms',
-      password: 'superstrongpassword1337',
-      roles: ['canvas_no_variant_perms'],
-    };
-    await drupal.createUser(user);
     await drupal.logout();
     await drupal.login(user);
 

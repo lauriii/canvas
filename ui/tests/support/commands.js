@@ -1379,8 +1379,10 @@ Cypress.Commands.add(
       });
       await Promise.all(matchers);
     });
-    cy.findByTestId('canvas-publish-review-select-all').click();
-    cy.findByText(`Publish ${changeCount} selected`).click();
+    // The workspace publishes as a whole.
+    cy.get('@publishReview')
+      .findByRole('button', { name: 'Publish now' })
+      .click();
     if (expectNoErrors) {
       cy.findByText('All changes published!').should('exist');
       cy.findByText('Errors').should('not.exist');

@@ -1,9 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { makeStore } from '@/app/store';
+import { selectErrors } from '@/components/review/PublishReview.slice';
+import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import {
   applyConflictStateFromResponse,
   CONFLICT_CODE,
+  pendingChangesApi,
 } from '@/services/pendingChangesApi';
+import { getDrupalSettings } from '@/utils/drupal-globals';
 
 import type { PendingChange } from '@/services/pendingChangesApi';
 
@@ -111,5 +116,160 @@ describe('applyConflictStateFromResponse', () => {
       hasConflict: false,
       conflict_id: undefined,
     });
+  });
+});
+
+describe('publishAllPendingChanges request', () => {
+  const pendingKey = 'canvas_page:2:en';
+  let publishPosts: Array<Record<string, unknown>>;
+  let publishResponse: () => Response;
+  // The hash the pending list reports, and a gate that holds back any request
+  // that is neither the pending list nor the publish (an "auto-save").
+  let serverHash: string;
+  let releaseAutoSave: () => void;
+  let autoSaveGate: Promise<void>;
+
+  const json = (body: unknown, status: number) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  beforeEach(() => {
+    publishPosts = [];
+    publishResponse = () => json({ message: 'Published' }, 200);
+    serverHash = pendingChange.data_hash;
+    autoSaveGate = new Promise((resolve) => {
+      releaseAutoSave = resolve;
+    });
+    (getDrupalSettings() as any).canvas.workspaces = {
+      stagingWorkspaceId: 'main',
+    };
+    vi.stubGlobal(
+      'fetch',
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = new Request(input, init);
+        if (request.url.includes('session/token')) {
+          return new Response('test-csrf-token', { status: 200 });
+        }
+        if (request.method === 'GET') {
+          return json(
+            { [pendingKey]: { ...pendingChange, data_hash: serverHash } },
+            200,
+          );
+        }
+        if (!request.url.includes('auto-saves/publish')) {
+          // An auto-save: the draft on the server changes once it lands.
+          await autoSaveGate;
+          serverHash = 'hash-after-auto-save';
+          return new Response(null, { status: 204 });
+        }
+        publishPosts.push(await request.clone().json());
+        return publishResponse();
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (getDrupalSettings() as any).canvas.workspaces;
+  });
+
+  const setup = async () => {
+    const store = makeStore({
+      configuration: { baseUrl: 'http://localhost/' },
+    } as any);
+    await store.dispatch(
+      pendingChangesApi.endpoints.getAllPendingChanges.initiate(),
+    );
+    const publish = () =>
+      store.dispatch(
+        pendingChangesApi.endpoints.publishAllPendingChanges.initiate(),
+      );
+    const cached = () =>
+      pendingChangesApi.endpoints.getAllPendingChanges.select(undefined)(
+        store.getState(),
+      ).data;
+    return { store, publish, cached };
+  };
+
+  // Asserts that the publish request carries the exact data hashes of the
+  // cached pending changes, ensuring what is reviewed is what gets sent.
+  it('sends the staging workspace and the cached pending list as key => hash', async () => {
+    const { publish } = await setup();
+    await publish();
+    expect(publishPosts).toEqual([
+      {
+        workspace: 'main',
+        pendingChanges: { [pendingKey]: pendingChange.data_hash },
+      },
+    ]);
+  });
+
+  // The user's own edit can still be saving when they click publish. The
+  // request waits for it and sends the hash the draft has afterwards, so the
+  // server does not refuse the user's own edit as "edited after the review".
+  it('waits for an in-flight auto-save of this tab and sends the refreshed hashes', async () => {
+    const { store, publish } = await setup();
+    // Any running mutation of the layout API stands in for the auto-save.
+    const autoSave = store.dispatch(
+      componentAndLayoutApi.endpoints.deletePageTranslation.initiate(
+        'canvas/api/v0/layout/canvas_page/2',
+      ),
+    );
+    const published = publish();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(publishPosts).toEqual([]);
+
+    releaseAutoSave();
+    await autoSave;
+    await published;
+    expect(publishPosts).toEqual([
+      {
+        workspace: 'main',
+        pendingChanges: { [pendingKey]: 'hash-after-auto-save' },
+      },
+    ]);
+  });
+
+  // Asserts that the client always includes the staging workspace ID,
+  // ensuring requests target the correct active workspace.
+  it('sends a null workspace when drupalSettings has no staging workspace id', async () => {
+    delete (getDrupalSettings() as any).canvas.workspaces;
+    const { publish } = await setup();
+    await publish();
+    expect(publishPosts[0]).toEqual({
+      workspace: null,
+      pendingChanges: { [pendingKey]: pendingChange.data_hash },
+    });
+  });
+
+  // A 204 response (even when no changes are technically in the payload)
+  // acts as a full publish: the pending list is emptied, and the review
+  // panel displays the "Published" success state.
+  it('treats a 204 as a successful publish and empties the pending list', async () => {
+    publishResponse = () => new Response(null, { status: 204 });
+    const { publish, cached } = await setup();
+    expect(Object.keys(cached() ?? {})).toEqual([pendingKey]);
+    await publish();
+    expect(cached()).toEqual({});
+  });
+
+  // Concern: asserts current behavior, open for discussion. A 403 (for example
+  // publish access revoked after the page loaded) is resent once by the base
+  // query, which assumes a stale CSRF token, so the publish is POSTed twice.
+  // The 403 body lists plain strings, which the review panel cannot attribute
+  // to an entity (see the ReviewErrors test).
+  it('sends the publish twice when the server answers 403', async () => {
+    publishResponse = () =>
+      json({ errors: ['You do not have permission to publish.'] }, 403);
+    const { store, publish, cached } = await setup();
+    await publish();
+    expect(publishPosts).toHaveLength(2);
+    expect(selectErrors(store.getState())).toEqual({
+      errors: ['You do not have permission to publish.'],
+    });
+    // The pending list is untouched: nothing was published.
+    expect(Object.keys(cached() ?? {})).toEqual([pendingKey]);
   });
 });

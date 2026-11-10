@@ -92,8 +92,9 @@ test.describe('Canvas UI Permissions', () => {
     await page.getByLabel('Sub-heading').fill('New Heading');
     await expect(page.getByLabel('Sub-heading')).toHaveValue('New Heading');
     await page.getByText('Review 1 change').click();
-    await page.getByTestId('canvas-publish-review-select-all').click();
-    await expect(page.getByText('Publish 1 selected')).toBeAttached();
+    await expect(
+      page.getByRole('button', { name: 'Publish now' }),
+    ).toBeAttached();
   });
 
   test('User with no Canvas permissions can load Canvas UI', async ({
@@ -102,8 +103,6 @@ test.describe('Canvas UI Permissions', () => {
     canvas,
   }) => {
     await drupal.loginAsAdmin();
-    const canvasPage = await canvas.createCanvas();
-    await canvas.openCanvas(canvasPage);
     // Create a role with no (well, minimal) Canvas permissions
     await drupal.createRole({ name: 'canvas_no_permissions' });
     await drupal.addPermissions({
@@ -120,6 +119,11 @@ test.describe('Canvas UI Permissions', () => {
       roles: ['canvas_no_permissions'],
     };
     await drupal.createUser(user);
+    // Opening the editor activates the Main workspace for the session, and
+    // core then refuses non-workspace-safe admin forms, so create the page
+    // after the role and user.
+    const canvasPage = await canvas.createCanvas();
+    await canvas.openCanvas(canvasPage);
     await drupal.logout();
     await drupal.login(user);
     await canvas.openCanvas(canvasPage);
@@ -195,9 +199,10 @@ test.describe('Canvas UI Permissions', () => {
         .getByTestId('canvas-publish-reviews-content')
         .filter({ hasText: 'Unpublished changes' }),
     ).toBeVisible();
-    await page.getByTestId('canvas-publish-review-select-all').click();
     // but the user should not be able to publish changes.
-    await expect(page.getByText('Publish 1 selected')).not.toBeAttached();
+    await expect(
+      page.getByRole('button', { name: 'Publish now' }),
+    ).not.toBeAttached();
 
     // User without "administer components" should not be able to access the code editor.
     await page.goto('/canvas/code-editor/code/foobar');

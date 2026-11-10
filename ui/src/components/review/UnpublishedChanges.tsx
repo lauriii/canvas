@@ -153,8 +153,11 @@ const UnpublishedChanges = () => {
     onOpenChangeHandler,
   ]);
 
-  const onPublishClick = async (selectedChanges: UnpublishedChange[]) => {
-    await publishPendingChanges(selectedChanges);
+  const onPublishClick = async () => {
+    // Publishing covers the whole workspace, so every pending change counts
+    // as published for the hook's cleanup.
+    // @todo Workspaces MR 8: after publishing a named workspace (which deletes it), reload like a workspace switch; after publishing Main, invalidate the `Workspaces` tag. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+    await publishPendingChanges(unpublishedChanges);
   };
 
   const navigateToReview = (selectedChanges: UnpublishedChange[]) => {
@@ -275,10 +278,10 @@ const UnpublishedChanges = () => {
       onOpenChangeCallback={onOpenChangeHandler}
       onPublishClick={onPublishClick}
       onDiscardClick={onDiscardClick}
-      onReviewSelectedChanges={conflictUxEnabled ? navigateToReview : undefined}
       onViewClick={
         conflictUxEnabled ? (change) => navigateToReview([change]) : undefined
       }
+      onReviewAllChanges={conflictUxEnabled ? navigateToReview : undefined}
       isViewChangeAvailable={conflictUxEnabled ? isReviewableChange : undefined}
       onResolveConflict={(change) => {
         if (change && conflictUxEnabled) {

@@ -1,0 +1,11 @@
+name: 'Article moderation'
+description: 'Puts an existing article content type under the editorial workflow.'
+type: 'Canvas'
+recipes:
+  - core/recipes/editorial_workflow
+config:
+  strict: false
+  actions:
+    workflows.workflow.editorial:
+      addNodeTypes:
+        - article

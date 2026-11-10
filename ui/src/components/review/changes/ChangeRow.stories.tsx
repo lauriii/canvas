@@ -1,5 +1,4 @@
 // cspell:ignore Balint Takacs Chueka
-import { useState } from 'react';
 import { fn } from 'storybook/test';
 
 import ChangeRow from './ChangeRow';
@@ -120,22 +119,12 @@ const mockChanges: Record<string, UnpublishedChange> = {
   },
 };
 
-// Interactive wrapper component for stories that need state management
-const InteractiveChangeRow = (args: any) => {
-  const [selectedChanges, setSelectedChanges] = useState<UnpublishedChange[]>(
-    args.selectedChanges || [],
-  );
-
-  return (
-    <ul style={{ listStyle: 'none', padding: 0, margin: 0, maxWidth: '600px' }}>
-      <ChangeRow
-        {...args}
-        selectedChanges={selectedChanges}
-        setSelectedChanges={setSelectedChanges}
-      />
-    </ul>
-  );
-};
+// Wrapper that sizes the story.
+const InteractiveChangeRow = (args: any) => (
+  <ul style={{ listStyle: 'none', padding: 0, margin: 0, maxWidth: '600px' }}>
+    <ChangeRow {...args} />
+  </ul>
+);
 
 const meta: Meta<typeof ChangeRow> = {
   title: 'Components/Publish Review/ChangeRow',
@@ -146,15 +135,13 @@ const meta: Meta<typeof ChangeRow> = {
       description: {
         component: `
 ChangeRow displays an individual unpublished change item within the review interface.
-It shows change details, selection state, owner information, and provides actions like view and discard.
+It shows change details and owner information, and provides actions like view and discard.
         `,
       },
     },
   },
   args: {
     isBusy: false,
-    selectedChanges: [],
-    setSelectedChanges: fn(),
     onDiscardClick: fn(),
     onViewClick: fn(),
   },
@@ -166,14 +153,6 @@ It shows change details, selection state, owner information, and provides action
     isBusy: {
       control: 'boolean',
       description: 'Whether operations are in progress (disables interactions)',
-    },
-    selectedChanges: {
-      control: false,
-      description: 'Array of currently selected changes',
-    },
-    setSelectedChanges: {
-      action: 'setSelectedChanges',
-      description: 'Callback to update selected changes',
     },
     onDiscardClick: {
       action: 'onDiscardClick',
@@ -227,14 +206,6 @@ export const RegionChange: Story = {
 };
 
 // State variations
-export const SelectedChange: Story = {
-  render: InteractiveChangeRow,
-  args: {
-    change: mockChanges.page,
-    selectedChanges: [mockChanges.page],
-  },
-};
-
 export const ConflictedChange: Story = {
   render: InteractiveChangeRow,
   args: {
@@ -299,10 +270,6 @@ export const WithViewAction: Story = {
 
 // Component for showing multiple changes
 const MultipleChangesExample = () => {
-  const [selectedChanges, setSelectedChanges] = useState<UnpublishedChange[]>(
-    [],
-  );
-
   return (
     <ul style={{ listStyle: 'none', padding: 0, margin: 0, maxWidth: '600px' }}>
       {Object.values(mockChanges).map((change) => (
@@ -310,8 +277,6 @@ const MultipleChangesExample = () => {
           key={change.pointer}
           change={change}
           isBusy={false}
-          selectedChanges={selectedChanges}
-          setSelectedChanges={setSelectedChanges}
           onDiscardClick={fn()}
           onViewClick={fn()}
         />

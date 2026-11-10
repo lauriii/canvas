@@ -184,9 +184,7 @@ const ReviewFooter = ({
   onApplyVersionSelection: () => void;
 }) => {
   const actionText =
-    selectedVersion === 'published'
-      ? 'Discard changes'
-      : 'Publish selected changes';
+    selectedVersion === 'published' ? 'Discard changes' : 'Publish all changes';
   const isActionDisabled =
     isApplyingSelection ||
     !selectedVersion ||
@@ -205,7 +203,7 @@ const ReviewFooter = ({
               checked={isSelectedForPublishing}
               onCheckedChange={onSelectedForPublishingChange}
             />
-            Selected for publishing
+            Keep new version
           </Flex>
         </Text>
       </Flex>
@@ -297,7 +295,7 @@ export const ReviewCompleteState = ({
           onClick={onPublish}
           disabled={isPublishing || selectedCount === 0}
         >
-          Publish selected changes
+          Publish all changes
           <Spinner loading={isPublishing} />
         </Button>
         <Button variant="outline" onClick={onClose}>

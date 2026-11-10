@@ -14,3 +14,11 @@ canvas_e2e_support.set_state:
     _controller: '\Drupal\canvas_e2e_support\Controller\KeyValueController::setKeyValue'
   requirements:
     _permission: 'access content'
+canvas_e2e_support.update_live:
+  path: '/canvas-test/update-live/{entity_type}/{entity_id}'
+  defaults:
+    _controller: '\Drupal\canvas_e2e_support\Controller\LiveEntityController::updateLive'
+  methods: [POST]
+  requirements:
+    _permission: 'access content'
+    _csrf_request_header_token: 'TRUE'

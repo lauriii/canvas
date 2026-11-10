@@ -322,11 +322,12 @@ describe('Navigation functionality', () => {
       }).should('exist');
       cy.get('html').click();
 
-      // Publish the homepage staged update.
+      // Publish the homepage staged update. The workspace publishes as a
+      // whole.
       cy.findByText('Review 1 change').click();
       cy.findByTestId('canvas-publish-reviews-content').within(() => {
-        cy.findByText('Update homepage').click();
-        cy.findByText(/Publish \d selected/).click();
+        cy.findByText('Update homepage').should('exist');
+        cy.findByRole('button', { name: 'Publish now' }).click();
       });
       cy.wait('@publishChanges').its('response.statusCode').should('eq', 200);
       cy.log('Published homepage staged update');

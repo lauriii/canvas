@@ -12,11 +12,9 @@ type PendingResponse = {
   }>;
 };
 
-const unmatchedPublishErrorMessage =
-  'An item in the publish request did not match the expected format or value. Please refresh your page and try again.';
-
+// Auto-save keys are scoped to the workspace the draft is staged in.
 const pendingPointer = (canvasPageId: string | number) =>
-  `canvas_page:${canvasPageId}:en`;
+  `canvas_default:canvas_page:${canvasPageId}:en`;
 
 const getPendingChanges = async (page: Page): Promise<PendingResponse> => {
   const response = await page.request.get('/canvas/api/v0/auto-saves/pending');
@@ -100,108 +98,22 @@ const updateCanvasPageTitleOutsideAutoSave = async (
   canvasPageId: number,
   title: string,
 ) => {
-  const pageResponse = await page.request.get(
-    `/canvas/api/v0/content/canvas_page/${canvasPageId}`,
-  );
-  expect(pageResponse.ok()).toBe(true);
-  const pageData = await pageResponse.json();
-
+  // The Canvas content API saves into the active workspace, so an external
+  // edit (Drush, config sync, another site's entity form) is simulated by the
+  // canvas_e2e_support route that saves the Live copy outside any workspace.
   const csrfResponse = await page.request.get('/session/token');
   expect(csrfResponse.ok()).toBe(true);
-
-  const response = await page.evaluate(
-    async ({ canvasPageId, csrfToken, data }) => {
-      const result = await fetch(
-        `/canvas/api/v0/content/canvas_page/${canvasPageId}`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': csrfToken,
-          },
-          body: JSON.stringify(data),
-        },
-      );
-
-      return {
-        ok: result.ok,
-        status: result.status,
-        error: result.ok ? '' : await result.text(),
-      };
-    },
+  const response = await page.request.post(
+    `/canvas-test/update-live/canvas_page/${canvasPageId}`,
     {
-      canvasPageId,
-      csrfToken: await csrfResponse.text(),
-      data: {
-        title,
-        status: pageData.status,
-        path: pageData.path,
-        components: pageData.components,
-      },
+      headers: { 'X-CSRF-Token': await csrfResponse.text() },
+      data: { title },
     },
   );
   expect(
-    response.ok,
-    `Canvas page update failed (${response.status}): ${response.error}`,
+    response.ok(),
+    `Live page update failed (${response.status()}): ${await response.text()}`,
   ).toBe(true);
-};
-
-const updateCanvasPageAutoSaveStatus = async (
-  page: Page,
-  canvasPageId: number,
-  status: boolean,
-) => {
-  const csrfResponse = await page.request.get('/session/token');
-  expect(csrfResponse.ok()).toBe(true);
-
-  const response = await page.evaluate(
-    async ({ canvasPageId, csrfToken, status }) => {
-      const result = await fetch(
-        `/canvas/api/v0/content/auto-save/canvas_page/${canvasPageId}`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': csrfToken,
-          },
-          body: JSON.stringify({ status }),
-        },
-      );
-
-      return {
-        ok: result.ok,
-        status: result.status,
-        error: result.ok ? '' : await result.text(),
-      };
-    },
-    {
-      canvasPageId,
-      csrfToken: await csrfResponse.text(),
-      status,
-    },
-  );
-  expect(
-    response.ok,
-    `Canvas page auto-save status update failed (${response.status}): ${response.error}`,
-  ).toBe(true);
-};
-
-const changeCanvasPageAutoSaveHash = async (
-  page: Page,
-  canvasPageId: number,
-) => {
-  const pointer = pendingPointer(canvasPageId);
-  const before = (await getPendingChanges(page)).data?.[pointer]?.data_hash;
-
-  for (const status of [false, true]) {
-    await updateCanvasPageAutoSaveStatus(page, canvasPageId, status);
-    const after = (await getPendingChanges(page)).data?.[pointer]?.data_hash;
-    if (after && after !== before) {
-      return;
-    }
-  }
-
-  throw new Error(`Auto-save hash did not change for ${pointer}`);
 };
 
 const openPublishReview = async (page: Page) => {
@@ -230,7 +142,7 @@ const openPublishReview = async (page: Page) => {
 
 test.describe('Conflict UX enabled', () => {
   test.use({
-    modules: ['canvas_dev_cd'],
+    modules: ['canvas_dev_cd', 'canvas_e2e_support'],
     enableTestExtensions: true,
   });
 
@@ -262,13 +174,8 @@ test.describe('Conflict UX enabled', () => {
     await expect(review.getByTestId('conflict-banner')).toContainText(
       '1 conflict to resolve',
     );
-    await expect(review.getByText('0 of 1 changes selected')).toBeVisible();
-    await expect(
-      review.getByLabel('Select change Conflict resolution page'),
-    ).toBeDisabled();
-    await expect(
-      review.getByTestId('canvas-publish-review-select-all'),
-    ).toBeDisabled();
+    await expect(review.getByText('1 unpublished change')).toBeVisible();
+    await expect(review.getByRole('checkbox')).toHaveCount(0);
     await expect(review.getByTestId('change-conflict-icon')).toHaveCount(1);
 
     const conflictRow = review
@@ -398,7 +305,7 @@ test.describe('Conflict UX enabled', () => {
     await expect(page.getByText('Everything is up to date')).toBeVisible();
   });
 
-  test('auto-unselects a selected page when it becomes conflicted', async ({
+  test('flags a page that becomes conflicted while the review is open', async ({
     page,
     drupal,
     canvas,
@@ -411,8 +318,8 @@ test.describe('Conflict UX enabled', () => {
     await canvas.openCanvas(canvasPage);
     let review = await openPublishReview(page);
 
-    await review.getByLabel('Select change Selectable page').click();
-    await expect(review.getByText('1 of 1 changes selected')).toBeVisible();
+    await expect(review.getByText('1 unpublished change')).toBeVisible();
+    await expect(review.getByTestId('conflict-banner')).toBeHidden();
 
     await updateCanvasPageTitleOutsideAutoSave(
       page,
@@ -428,19 +335,15 @@ test.describe('Conflict UX enabled', () => {
     await expect(review.getByTestId('conflict-banner')).toContainText(
       '1 conflict to resolve',
     );
-    await expect(review.getByText('0 of 1 changes selected')).toBeVisible();
-    await expect(
-      review.getByLabel('Select change Selectable page'),
-    ).toBeDisabled();
-    await expect(
-      review.getByTestId('canvas-publish-review-select-all'),
-    ).toBeDisabled();
+    await expect(review.getByText('1 unpublished change')).toBeVisible();
+    await expect(review.getByRole('checkbox')).toHaveCount(0);
     await expect(review.getByTestId('change-conflict-icon')).toHaveCount(1);
   });
 });
 
 test.describe('Conflict UX disabled', () => {
   test.use({
+    modules: ['canvas_e2e_support'],
     enableTestExtensions: true,
   });
 
@@ -467,71 +370,9 @@ test.describe('Conflict UX disabled', () => {
 
     await expect(review.getByTestId('conflict-banner')).toBeHidden();
     await expect(review.getByTestId('change-conflict-icon')).toBeHidden();
+    await expect(review.getByText('1 unpublished change')).toBeVisible();
     await expect(
-      review.getByLabel('Select change Flag off page'),
+      review.getByRole('button', { name: 'Publish now' }),
     ).toBeEnabled();
-
-    await review.getByTestId('canvas-publish-review-select-all').click();
-    await expect(review.getByText('1 of 1 changes selected')).toBeVisible();
-  });
-
-  test('shows legacy publish conflict errors without conflict detection enabled', async ({
-    page,
-    drupal,
-    canvas,
-  }) => {
-    await drupal.login({ username: 'editor', password: 'editor' });
-
-    const canvasPage = await canvas.createCanvas({
-      title: 'Legacy publish conflict page',
-    });
-    const pointer = pendingPointer(canvasPage.entity_id);
-    await waitForPendingChange(
-      page,
-      canvasPage.entity_id,
-      'Legacy publish conflict page',
-    );
-    await waitForPendingChangeWithoutConflict(page, canvasPage.entity_id);
-
-    const review = await openPublishReview(page);
-
-    await review.getByTestId('canvas-publish-review-select-all').click();
-    await expect(review.getByText('1 of 1 changes selected')).toBeVisible();
-
-    await changeCanvasPageAutoSaveHash(page, canvasPage.entity_id);
-
-    // This legacy path is specifically about preserving the raw 409 publish
-    // error, so the response status is part of the expected behavior.
-    const publishRequestPromise = page.waitForRequest(
-      (request) =>
-        request.url().includes('/canvas/api/v0/auto-saves/publish') &&
-        request.method() === 'POST',
-    );
-    const publishResponsePromise = page.waitForResponse(
-      (response) =>
-        response.url().includes('/canvas/api/v0/auto-saves/publish') &&
-        response.request().method() === 'POST',
-    );
-    await review.getByRole('button', { name: 'Publish 1 selected' }).click();
-
-    const publishRequest = await publishRequestPromise;
-    expect(publishRequest.postDataJSON()).toEqual(
-      expect.objectContaining({
-        [pointer]: expect.any(Object),
-      }),
-    );
-    expect((await publishResponsePromise).status()).toBe(409);
-
-    await expect(
-      review.getByTestId('canvas-review-publish-errors'),
-    ).toContainText(unmatchedPublishErrorMessage);
-    await expect(
-      review.getByTestId('canvas-review-publish-errors'),
-    ).toContainText('Legacy publish conflict page');
-    await expect(review.getByTestId('conflict-banner')).toBeHidden();
-    await expect(review.getByTestId('change-conflict-icon')).toBeHidden();
-    await expect(
-      review.getByRole('menuitem', { name: 'Resolve conflict' }),
-    ).toBeHidden();
   });
 });

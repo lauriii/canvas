@@ -25,6 +25,10 @@ test.describe('AI Features', () => {
         'create canvas_page',
         'edit canvas_page',
         'publish auto-saves',
+        // Publishing the Main workspace is core workspace access.
+        'view any workspace',
+        'edit any workspace',
+        'create workspace',
         'administer code components',
         'use drupal canvas ai',
         'create media',
@@ -60,13 +64,9 @@ test.describe('AI Features', () => {
       /\/canvas\/code-editor\/component\/herobanner/,
     );
     await page.getByTestId('canvas-publish-review').click();
-    await page
-      .getByRole('checkbox', { name: 'Select all changes in Components' })
-      .click();
-    await page
-      .getByRole('checkbox', { name: 'Select all changes in Assets' })
-      .click();
-    await page.getByRole('button', { name: 'Publish 2 selected' }).click();
+    await expect(page.getByText('2 unpublished changes')).toBeVisible();
+    await page.getByRole('button', { name: 'Publish now' }).click();
+    await expect(page.getByText('All changes published!')).toBeVisible();
     await page.getByRole('button', { name: 'Add to components' }).click();
     await page.getByRole('button', { name: 'Add' }).click();
     await expect(page).toHaveURL(/\/canvas\/editor\/canvas_page\/\d+$/);

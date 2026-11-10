@@ -1,14 +1,10 @@
 // cspell:ignore Balint Takacs Chueka
-import { useState } from 'react';
 import { fn } from 'storybook/test';
 
 import ChangeList from './ChangeList';
 
 import type { Meta, StoryObj } from '@storybook/react';
-import type {
-  UnpublishedChange,
-  UnpublishedChangeGroups,
-} from '@/types/Review';
+import type { UnpublishedChangeGroups } from '@/types/Review';
 
 // Mock data for comprehensive testing
 const createMockChangeGroups = (): UnpublishedChangeGroups => ({
@@ -185,22 +181,12 @@ const singleGroupData: UnpublishedChangeGroups = {
 
 const emptyGroupsData: UnpublishedChangeGroups = {};
 
-// Interactive wrapper component for stories that need state management
-const InteractiveChangeList = (args: any) => {
-  const [selectedChanges, setSelectedChanges] = useState<UnpublishedChange[]>(
-    args.selectedChanges || [],
-  );
-
-  return (
-    <div style={{ maxWidth: '700px', width: '100%' }}>
-      <ChangeList
-        {...args}
-        selectedChanges={selectedChanges}
-        setSelectedChanges={setSelectedChanges}
-      />
-    </div>
-  );
-};
+// Wrapper that sizes the story.
+const InteractiveChangeList = (args: any) => (
+  <div style={{ maxWidth: '700px', width: '100%' }}>
+    <ChangeList {...args} />
+  </div>
+);
 
 const meta: Meta<typeof ChangeList> = {
   title: 'Components/Publish Review/ChangeList',
@@ -218,8 +204,6 @@ It renders ChangeGroup components for each entity type that has pending changes.
   },
   args: {
     isBusy: false,
-    selectedChanges: [],
-    setSelectedChanges: fn(),
     onDiscardClick: fn(),
     onViewClick: fn(),
   },
@@ -231,14 +215,6 @@ It renders ChangeGroup components for each entity type that has pending changes.
     isBusy: {
       control: 'boolean',
       description: 'Whether operations are in progress (disables interactions)',
-    },
-    selectedChanges: {
-      control: false,
-      description: 'Array of currently selected changes across all groups',
-    },
-    setSelectedChanges: {
-      action: 'setSelectedChanges',
-      description: 'Callback to update selected changes',
     },
     onDiscardClick: {
       action: 'onDiscardClick',
@@ -303,42 +279,6 @@ export const EmptyGroups: Story = {
       description: {
         story:
           'Empty groups object - component should render nothing when no changes exist.',
-      },
-    },
-  },
-};
-
-// Selection state scenarios
-export const WithSomeSelected: Story = {
-  render: InteractiveChangeList,
-  args: {
-    groups: createMockChangeGroups(),
-    selectedChanges: [
-      createMockChangeGroups().node[0], // First content item
-      createMockChangeGroups().js_component[1], // Second component
-    ],
-  },
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'Change list with some changes pre-selected across different groups, demonstrating cross-group selection state.',
-      },
-    },
-  },
-};
-
-export const WithGroupFullySelected: Story = {
-  render: InteractiveChangeList,
-  args: {
-    groups: createMockChangeGroups(),
-    selectedChanges: createMockChangeGroups().page_region, // All region changes selected
-  },
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'Change list with one entire group selected, showing how group checkboxes respond to full selection.',
       },
     },
   },

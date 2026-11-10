@@ -104,6 +104,10 @@ export const restoreCanvasHeadlessFrontend = () => {
   }
 };
 
+// The workspace this tab believes it is writing into; null without Workspaces.
+export const getStagingWorkspaceId = (): string | null =>
+  drupalSettings?.canvas?.workspaces?.stagingWorkspaceId ?? null;
+
 export const setCanvasDrupalSetting = (
   property: 'layoutUtils' | 'navUtils',
   value: PropsValues,

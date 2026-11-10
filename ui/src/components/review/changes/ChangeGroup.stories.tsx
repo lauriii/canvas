@@ -1,5 +1,4 @@
 // cspell:ignore Balint Takacs Chueka
-import { useState } from 'react';
 import { fn } from 'storybook/test';
 
 import ChangeGroup from './ChangeGroup';
@@ -161,22 +160,12 @@ const mockChanges: Record<string, UnpublishedChange[]> = {
   ],
 };
 
-// Interactive wrapper component for stories that need state management
-const InteractiveChangeGroup = (args: any) => {
-  const [selectedChanges, setSelectedChanges] = useState<UnpublishedChange[]>(
-    args.selectedChanges || [],
-  );
-
-  return (
-    <div style={{ maxWidth: '600px', width: '100%' }}>
-      <ChangeGroup
-        {...args}
-        selectedChanges={selectedChanges}
-        setSelectedChanges={setSelectedChanges}
-      />
-    </div>
-  );
-};
+// Wrapper that sizes the story.
+const InteractiveChangeGroup = (args: any) => (
+  <div style={{ maxWidth: '600px', width: '100%' }}>
+    <ChangeGroup {...args} />
+  </div>
+);
 
 const meta: Meta<typeof ChangeGroup> = {
   title: 'Components/Publish Review/ChangeGroup',
@@ -187,15 +176,13 @@ const meta: Meta<typeof ChangeGroup> = {
       description: {
         component: `
 ChangeGroup displays a group of unpublished changes of the same entity type within the review interface.
-It provides group-level selection functionality and displays all changes of a specific type with their individual actions.
+It displays all changes of a specific type with their individual actions.
         `,
       },
     },
   },
   args: {
     isBusy: false,
-    selectedChanges: [],
-    setSelectedChanges: fn(),
     onDiscardClick: fn(),
     onViewClick: fn(),
   },
@@ -212,14 +199,6 @@ It provides group-level selection functionality and displays all changes of a sp
     isBusy: {
       control: 'boolean',
       description: 'Whether operations are in progress (disables interactions)',
-    },
-    selectedChanges: {
-      control: false,
-      description: 'Array of currently selected changes across all groups',
-    },
-    setSelectedChanges: {
-      action: 'setSelectedChanges',
-      description: 'Callback to update selected changes',
     },
     onDiscardClick: {
       action: 'onDiscardClick',
@@ -315,58 +294,6 @@ export const SingleChange: Story = {
     docs: {
       description: {
         story: 'A group with only one change item.',
-      },
-    },
-  },
-};
-
-// Selection state variations
-export const PartiallySelected: Story = {
-  render: InteractiveChangeGroup,
-  args: {
-    entityType: 'node',
-    changes: mockChanges.pages,
-    selectedChanges: [mockChanges.pages[0]], // Only first change selected
-  },
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'Group with some changes selected, showing indeterminate checkbox state.',
-      },
-    },
-  },
-};
-
-export const FullySelected: Story = {
-  render: InteractiveChangeGroup,
-  args: {
-    entityType: 'node',
-    changes: mockChanges.pages,
-    selectedChanges: mockChanges.pages, // All changes selected
-  },
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'Group with all changes selected, showing checked checkbox state.',
-      },
-    },
-  },
-};
-
-export const NotSelected: Story = {
-  render: InteractiveChangeGroup,
-  args: {
-    entityType: 'node',
-    changes: mockChanges.pages,
-    selectedChanges: [], // No changes selected
-  },
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'Group with no changes selected, showing unchecked checkbox state.',
       },
     },
   },

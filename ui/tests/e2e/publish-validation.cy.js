@@ -33,9 +33,9 @@ describe('Publish review functionality', () => {
       'include.text',
       'Forced exception for testing purposes.',
     );
-    cy.get('button', { timeout: 20000 })
-      .contains(`Publish 1 selected`, { timeout: 20000 })
-      .should('exist');
+    cy.findByRole('button', { name: 'Publish now', timeout: 20000 }).should(
+      'exist',
+    );
   });
 
   it('Has links to the corresponding entity in errors', () => {
@@ -188,8 +188,7 @@ describe('Publish review functionality', () => {
       });
 
       cy.findByText('Review 2 changes').click();
-      cy.findByTestId('canvas-publish-review-select-all').click();
-      cy.findByText('Publish 2 selected').click();
+      cy.findByRole('button', { name: 'Publish now' }).click();
       cy.findByTestId('canvas-review-publish-errors').should('exist');
       cy.findByTestId('canvas-review-publish-errors').should(
         ($errorsContainer) => {
@@ -254,9 +253,8 @@ describe('Form validation ✅', { retries: { openMode: 0, runMode: 3 } }, () => 
     cy.findByTestId('canvas-publish-reviews-content')
       .as('publishReview')
       .should('exist');
-    cy.findByTestId('canvas-publish-review-select-all').click();
     cy.get('@publishReview')
-      .findByRole('button', { name: /Publish \d+ selected/ })
+      .findByRole('button', { name: 'Publish now' })
       .click();
     cy.get('@publishReview')
       .findByTestId('publish-error-detail')

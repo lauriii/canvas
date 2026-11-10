@@ -120,6 +120,8 @@ vi.mock('@/utils/drupal-globals', () => ({
   },
   getCanvasModuleBaseUrl: () => '/modules/contrib/canvas',
   getCanvasPermissions: () => ({}),
+  getStagingWorkspaceId: () =>
+    mockDrupalSettings.canvas.workspaces?.stagingWorkspaceId ?? null,
 }));
 
 vi.mock('@swc/wasm-web', () => ({

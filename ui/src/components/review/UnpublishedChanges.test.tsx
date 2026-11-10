@@ -3,7 +3,6 @@ import { act, render, waitFor } from '@testing-library/react';
 
 import UnpublishedChanges from '@/components/review/UnpublishedChanges';
 
-import type { PendingChanges } from '@/services/pendingChangesApi';
 import type { UnpublishedChange } from '@/types/Review';
 
 const mocks = vi.hoisted(() => {
@@ -197,20 +196,12 @@ describe('UnpublishedChanges', () => {
   it('does not run publish success cleanup when publishing fails', async () => {
     render(<UnpublishedChanges />);
 
-    const selectedChange: UnpublishedChange = {
-      ...mocks.pendingChange,
-      pointer: 'canvas_page:1:en',
-    };
-
     await act(async () => {
-      await mocks.publishReviewProps.onPublishClick([selectedChange]);
+      await mocks.publishReviewProps.onPublishClick();
     });
 
-    expect(mocks.publishAllChanges).toHaveBeenCalledWith({
-      'canvas_page:1:en': {
-        ...mocks.pendingChange,
-      },
-    } satisfies PendingChanges);
+    // Publishing the whole workspace takes no argument.
+    expect(mocks.publishAllChanges).toHaveBeenCalledWith();
     expect(mocks.updateLayoutQueryData).not.toHaveBeenCalled();
     expect(mocks.invalidateContentTags).not.toHaveBeenCalled();
     expect(mocks.invalidateLayoutTags).not.toHaveBeenCalled();
@@ -218,29 +209,29 @@ describe('UnpublishedChanges', () => {
     expect(mocks.dispatch).not.toHaveBeenCalled();
   });
 
-  it('opens review with selected and reviewable pending change pointers', () => {
+  // Asserts that the review panel lists keys matching the cached pending changes,
+  // ensuring the changes reviewed match what is submitted for publishing.
+  it('lists every cached pending change by its auto-save key', () => {
     render(<UnpublishedChanges />);
 
-    const selectedPageChange: UnpublishedChange = {
+    expect(
+      mocks.publishReviewProps.changes.map((change: any) => change.pointer),
+    ).toEqual(Object.keys(mocks.pendingChanges));
+  });
+
+  it('opens the side-by-side review for a viewed change', () => {
+    render(<UnpublishedChanges />);
+
+    const viewedPageChange: UnpublishedChange = {
       ...mocks.pendingChange,
       pointer: 'canvas_page:1:en',
     };
-    const selectedCodeComponentChange: UnpublishedChange = {
-      ...mocks.pendingChange,
-      pointer: 'js_component:hero:en',
-      entity_type: 'js_component',
-      entity_id: 'hero',
-      label: 'Hero',
-    };
 
-    mocks.publishReviewProps.onReviewSelectedChanges([
-      selectedPageChange,
-      selectedCodeComponentChange,
-    ]);
+    mocks.publishReviewProps.onViewClick(viewedPageChange);
 
     expect(mocks.navigate).toHaveBeenCalledWith('/review/canvas_page/1', {
       state: {
-        selectedPointers: ['canvas_page:1:en', 'js_component:hero:en'],
+        selectedPointers: ['canvas_page:1:en'],
         reviewPointers: ['canvas_page:1:en'],
       },
     });
@@ -251,7 +242,6 @@ describe('UnpublishedChanges', () => {
 
     render(<UnpublishedChanges />);
 
-    expect(mocks.publishReviewProps.onReviewSelectedChanges).toBeUndefined();
     expect(mocks.publishReviewProps.onViewClick).toBeUndefined();
     expect(mocks.publishReviewProps.isViewChangeAvailable).toBeUndefined();
   });

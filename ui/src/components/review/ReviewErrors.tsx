@@ -52,7 +52,9 @@ const getEntityLabel = (
   error: ErrorResponse['errors'][number],
 ): string | null => {
   if (!error.meta?.label) {
-    return null;
+    // A gate on the whole publish, such as content moderation refusing an
+    // unpublished state, names no entity.
+    return error.source?.pointer === 'workspace' ? 'Workspace' : null;
   }
 
   if (error.meta.entity_type === 'brand_kit') {

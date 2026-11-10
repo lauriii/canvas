@@ -980,14 +980,7 @@ test.describe('Multivalue Prop Types', () => {
         2,
       );
       // Review the changes and publish them before deleting the row.
-      await page.getByTestId('canvas-publish-review').click();
-      await expect(
-        page
-          .getByTestId('canvas-publish-reviews-content')
-          .filter({ hasText: 'Unpublished changes' }),
-      ).toBeVisible();
-      await page.getByTestId('canvas-publish-review-select-all').click();
-      await page.getByRole('button', { name: 'Publish 1 selected' }).click();
+      await canvas.publishAllChanges();
       await page.reload();
 
       // Review changes: verify all values appear in preview frame.

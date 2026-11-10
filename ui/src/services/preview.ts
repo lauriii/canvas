@@ -28,8 +28,7 @@ import type {
   ResolvedValues,
 } from '@/features/layout/layoutModelSlice';
 import type { EditorFrameContext } from '@/features/ui/uiSlice';
-// @todo Workspaces MR 7b: rename ConflictError to ApiErrorEntry once pendingChangesApi.ts exports it. https://git.drupalcode.org/project/canvas/-/work_items/3592187
-import type { ConflictError } from '@/services/pendingChangesApi';
+import type { ApiErrorEntry } from '@/services/pendingChangesApi';
 import type { AutoSavesHash } from '@/types/AutoSaves';
 import type { InputUIData } from '@/types/Form';
 
@@ -38,7 +37,7 @@ export type UpdateComponentResultType = {
   layout: any;
   model: any;
   autoSaves: AutoSavesHash;
-  errors?: Array<ConflictError>;
+  errors?: Array<ApiErrorEntry>;
 };
 
 export type UpdateComponentQueryArg = {

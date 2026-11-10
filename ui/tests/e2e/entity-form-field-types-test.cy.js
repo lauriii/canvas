@@ -175,9 +175,7 @@ describe(
           const nodeData = data
             .filter((item) => item.attributes.drupal_internal__nid === 2)
             .shift();
-          // Then request the latest working copy of this node using its UUID. We need to
-          // request it specifically because the content moderation widget test marks the
-          // edit as a draft. JSON:API collections do not support working copies.
+          // Then request the latest revision of this node using its UUID.
           cy.request(
             `jsonapi/node/article/${nodeData.id}?resourceVersion=rel:working-copy`,
           ).then((itemResponse) => {

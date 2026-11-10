@@ -88,11 +88,14 @@ const PageStatus = () => {
   }, [changes, fetchedLayout, entityId, entityType]);
 
   // Check if the homepage staged update exists in the current auto-save.
+  // Match on the entry, not its key: keys carry the workspace they are
+  // staged in.
   useEffect(() => {
     if (isGetPendingChangesSuccess) {
-      const containsHomepageConfig = Object.prototype.hasOwnProperty.call(
+      const containsHomepageConfig = findInChanges(
         changes,
-        `staged_config_update:${HOMEPAGE_CONFIG_ID}`,
+        HOMEPAGE_CONFIG_ID,
+        'staged_config_update',
       );
       dispatch(setHomepageStagedConfigExists(containsHomepageConfig));
     }

@@ -77,6 +77,10 @@ export async function setupSite({
         'create media',
         'edit canvas_page',
         'publish auto-saves',
+        // Publishing the Main workspace is core workspace access.
+        'view any workspace',
+        'edit any workspace',
+        'create workspace',
         'administer content templates',
         'create url aliases',
       ],
