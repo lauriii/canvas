@@ -27,6 +27,7 @@ import type {
 import type { AutoSavesHash } from '@/types/AutoSaves';
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { ComponentsList, libraryTypes } from '@/types/Component';
+import type { LockedInWorkspaceSetting } from '@/types/Workspaces';
 
 type getComponentsQueryOptions = {
   libraries: libraryTypes[];
@@ -43,7 +44,7 @@ export type LayoutApiResponse = RootLayoutModel & {
   html: string;
   autoSaves: AutoSavesHash;
   translations?: Record<string, any>;
-  // @todo Workspaces MR 8: add the `lockedInWorkspace` type for the workspace owning the entity's pending change. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+  lockedInWorkspace?: LockedInWorkspaceSetting | null;
   // For content entities: the page variant rendering this entity, null when
   // core block layout renders the page. Absent for config entities.
   resolvedPageVariant?: string | null;

@@ -93,7 +93,10 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
    * @see \Drupal\workspaces\Hook\FormOperations::formAlter()
    */
   public function testFormIsWorkspaceSafe(): void {
-    $this->setUpCurrentUser(permissions: ['edit any article content', 'administer themes', Page::EDIT_PERMISSION, 'view any workspace']);
+    // The form request is a PATCH, so it also needs update access to the
+    // workspace.
+    // @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber::onRequest()
+    $this->setUpCurrentUser(permissions: ['edit any article content', 'administer themes', Page::EDIT_PERMISSION, 'view any workspace', 'edit any workspace']);
     $node = $this->createNode(['type' => 'article', 'title' => 'Test node']);
     $node->save();
     Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();

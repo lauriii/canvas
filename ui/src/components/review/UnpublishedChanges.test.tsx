@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
 
 import UnpublishedChanges from '@/components/review/UnpublishedChanges';
+import { getDrupalSettings } from '@/utils/drupal-globals';
 
 import type { UnpublishedChange } from '@/types/Review';
 
@@ -43,6 +44,10 @@ const mocks = vi.hoisted(() => {
     invalidateLayoutTags: vi.fn(),
     invalidatePageDataFormTags: vi.fn(),
     updateLayoutQueryData: vi.fn(),
+    refetchWorkspaces: vi.fn(),
+    invalidateWorkspacesTags: vi.fn(),
+    reload: vi.fn(),
+    workspacesData: undefined as unknown,
   };
 });
 
@@ -160,6 +165,22 @@ vi.mock('@/services/preview', () => ({
   useUpdateComponentMutation: () => [vi.fn(), { isLoading: false }],
 }));
 
+vi.mock('@/services/workspacesApi', () => ({
+  useGetWorkspacesQuery: () => ({
+    data: mocks.workspacesData,
+    refetch: mocks.refetchWorkspaces,
+  }),
+  workspacesApi: {
+    util: {
+      invalidateTags: mocks.invalidateWorkspacesTags,
+    },
+  },
+}));
+
+const setStagingWorkspace = (id: string) => {
+  (getDrupalSettings().canvas as any).workspaces = { stagingWorkspaceId: id };
+};
+
 describe('UnpublishedChanges', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -168,10 +189,17 @@ describe('UnpublishedChanges', () => {
     mocks.locationSearch = '';
     mocks.locationHash = '';
     mocks.conflictUxEnabled = true;
+    mocks.workspacesData = { data: [], activeWorkspaceId: null };
+    vi.stubGlobal('location', { ...window.location, reload: mocks.reload });
     mocks.publishUnwrap.mockRejectedValue({ status: 409 });
     mocks.publishAllChanges.mockReturnValue({
       unwrap: mocks.publishUnwrap,
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (getDrupalSettings().canvas as any).workspaces;
   });
 
   it('opens the review panel from the reviewChanges query and removes the query', async () => {
@@ -191,6 +219,17 @@ describe('UnpublishedChanges', () => {
       },
       { replace: true },
     );
+  });
+
+  it('refreshes workspaces when the review panel opens', async () => {
+    mocks.locationSearch = '?reviewChanges=1';
+
+    render(<UnpublishedChanges />);
+
+    await waitFor(() => {
+      expect(mocks.publishReviewProps.open).toBe(true);
+    });
+    expect(mocks.refetchWorkspaces).toHaveBeenCalled();
   });
 
   it('does not run publish success cleanup when publishing fails', async () => {
@@ -244,6 +283,60 @@ describe('UnpublishedChanges', () => {
 
     expect(mocks.publishReviewProps.onViewClick).toBeUndefined();
     expect(mocks.publishReviewProps.isViewChangeAvailable).toBeUndefined();
+  });
+
+  it('invalidates the workspaces cache after a successful publish', async () => {
+    mocks.publishUnwrap.mockResolvedValue({ message: 'ok' });
+
+    render(<UnpublishedChanges />);
+
+    await act(async () => {
+      await mocks.publishReviewProps.onPublishClick();
+    });
+
+    expect(mocks.publishAllChanges).toHaveBeenCalledWith();
+    expect(mocks.invalidateWorkspacesTags).toHaveBeenCalledWith(['Workspaces']);
+    expect(mocks.reload).not.toHaveBeenCalled();
+  });
+
+  it('reloads after publishing a named workspace', async () => {
+    mocks.publishUnwrap.mockResolvedValue({ message: 'ok' });
+    setStagingWorkspace('campaign');
+    mocks.workspacesData = {
+      data: [
+        {
+          id: 'campaign',
+          label: 'Campaign',
+          isDefault: false,
+          isActive: true,
+          pendingChangesCount: 1,
+          access: { delete: true, publish: true },
+        },
+      ],
+      activeWorkspaceId: 'campaign',
+    };
+
+    render(<UnpublishedChanges />);
+
+    await act(async () => {
+      await mocks.publishReviewProps.onPublishClick();
+    });
+
+    expect(mocks.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads after publishing a named workspace even if the workspace list has not loaded', async () => {
+    mocks.publishUnwrap.mockResolvedValue({ message: 'ok' });
+    setStagingWorkspace('campaign');
+    mocks.workspacesData = undefined;
+
+    render(<UnpublishedChanges />);
+
+    await act(async () => {
+      await mocks.publishReviewProps.onPublishClick();
+    });
+
+    expect(mocks.reload).toHaveBeenCalledTimes(1);
   });
 
   it('refreshes the current page data form after publishing', async () => {

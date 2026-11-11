@@ -1,0 +1,321 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Theme } from '@radix-ui/themes';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import WorkspaceSwitcher from './WorkspaceSwitcher';
+
+import type { Workspace } from '@/types/Workspaces';
+
+const workspace = (overrides: Partial<Workspace>): Workspace => ({
+  id: 'canvas_default',
+  label: 'Main',
+  isDefault: true,
+  isActive: false,
+  pendingChangesCount: 0,
+  access: { delete: false, publish: true },
+  ...overrides,
+});
+
+const mocks = vi.hoisted(() => ({
+  activate: vi.fn(),
+  create: vi.fn(),
+  remove: vi.fn(),
+  refetch: vi.fn(),
+  reload: vi.fn(),
+  workspaces: [] as Workspace[],
+}));
+
+vi.mock('@/services/workspacesApi', () => ({
+  useGetWorkspacesQuery: () => ({
+    data: { data: mocks.workspaces, activeWorkspaceId: 'canvas_default' },
+    refetch: mocks.refetch,
+  }),
+  useActivateWorkspaceMutation: () => [mocks.activate, { isLoading: false }],
+  useCreateWorkspaceMutation: () => [mocks.create, { isLoading: false }],
+  useDeleteWorkspaceMutation: () => [mocks.remove, { isLoading: false }],
+}));
+vi.mock('@/utils/drupal-globals', () => ({
+  getWorkspacesSettings: () => ({
+    activeWorkspace: { id: 'canvas_default', label: 'Main', isDefault: true },
+    stagingWorkspaceId: 'canvas_default',
+  }),
+}));
+
+const resolves = (value: unknown = {}) => ({
+  unwrap: vi.fn().mockResolvedValue(value),
+});
+const rejects = () => ({
+  unwrap: vi.fn().mockRejectedValue(new Error('request failed')),
+});
+
+const renderSwitcher = () =>
+  render(
+    <Theme>
+      <WorkspaceSwitcher />
+    </Theme>,
+  );
+
+const openAddDialog = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByTestId('canvas-workspace-switcher'));
+  await user.click(screen.getByTestId('canvas-workspace-add-button'));
+};
+
+describe('WorkspaceSwitcher', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.workspaces = [
+      workspace({ isActive: true }),
+      workspace({
+        id: 'campaign',
+        label: 'Campaign',
+        isDefault: false,
+        pendingChangesCount: 2,
+        access: { delete: true, publish: true },
+      }),
+    ];
+    vi.stubGlobal('location', { ...window.location, reload: mocks.reload });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  describe('adding a workspace', () => {
+    it('retries only the activation when activation fails after creation', async () => {
+      mocks.create.mockReturnValue(resolves({ id: 'campaign-2' }));
+      mocks.activate
+        .mockReturnValueOnce(rejects())
+        .mockReturnValueOnce(resolves());
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await openAddDialog(user);
+      await user.type(
+        screen.getByTestId('canvas-workspace-label-input'),
+        'Campaign 2',
+      );
+      const confirm = () =>
+        screen.getByRole('button', { name: 'Add workspace' });
+
+      await user.click(confirm());
+      await waitFor(() => expect(mocks.activate).toHaveBeenCalledTimes(1));
+      expect(mocks.reload).not.toHaveBeenCalled();
+
+      await user.click(confirm());
+      await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
+
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+      expect(mocks.activate).toHaveBeenNthCalledWith(1, 'campaign-2');
+      expect(mocks.activate).toHaveBeenNthCalledWith(2, 'campaign-2');
+    });
+
+    it('keeps the dialog open and does not activate when creation fails', async () => {
+      mocks.create.mockReturnValue(rejects());
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await openAddDialog(user);
+      await user.type(
+        screen.getByTestId('canvas-workspace-label-input'),
+        'Campaign 2',
+      );
+      await user.click(screen.getByRole('button', { name: 'Add workspace' }));
+
+      await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+      expect(mocks.activate).not.toHaveBeenCalled();
+      expect(mocks.reload).not.toHaveBeenCalled();
+      expect(
+        screen.getByTestId('canvas-workspace-label-input'),
+      ).toBeInTheDocument();
+    });
+
+    it('starts fresh after the dialog is closed', async () => {
+      mocks.create
+        .mockReturnValueOnce(resolves({ id: 'first' }))
+        .mockReturnValueOnce(resolves({ id: 'second' }));
+      mocks.activate
+        .mockReturnValueOnce(rejects())
+        .mockReturnValueOnce(resolves());
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await openAddDialog(user);
+      await user.type(
+        screen.getByTestId('canvas-workspace-label-input'),
+        'First',
+      );
+      await user.click(screen.getByRole('button', { name: 'Add workspace' }));
+      await waitFor(() => expect(mocks.activate).toHaveBeenCalledTimes(1));
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await openAddDialog(user);
+      expect(screen.getByTestId('canvas-workspace-label-input')).toHaveValue(
+        '',
+      );
+      await user.type(
+        screen.getByTestId('canvas-workspace-label-input'),
+        'Second',
+      );
+      await user.click(screen.getByRole('button', { name: 'Add workspace' }));
+
+      await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
+      expect(mocks.create).toHaveBeenCalledTimes(2);
+      expect(mocks.activate).toHaveBeenLastCalledWith('second');
+    });
+  });
+
+  describe('switching workspaces', () => {
+    it('activates an inactive workspace and reloads', async () => {
+      mocks.activate.mockReturnValue(resolves());
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await user.click(screen.getByTestId('canvas-workspace-switcher'));
+      await user.click(screen.getByRole('button', { name: 'Campaign' }));
+
+      await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
+      expect(mocks.activate).toHaveBeenCalledWith('campaign');
+    });
+
+    it('does not reload when activation fails', async () => {
+      mocks.activate.mockReturnValue(rejects());
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await user.click(screen.getByTestId('canvas-workspace-switcher'));
+      await user.click(screen.getByRole('button', { name: 'Campaign' }));
+
+      await waitFor(() => expect(mocks.activate).toHaveBeenCalledTimes(1));
+      expect(mocks.reload).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when selecting the active workspace', async () => {
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await user.click(screen.getByTestId('canvas-workspace-switcher'));
+      await user.click(
+        within(screen.getAllByTestId('canvas-workspace-item')[0]).getByRole(
+          'button',
+        ),
+      );
+
+      expect(mocks.activate).not.toHaveBeenCalled();
+      expect(mocks.reload).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deleting a workspace', () => {
+    const deleteCampaign = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByTestId('canvas-workspace-switcher'));
+      await user.click(
+        screen.getByRole('button', { name: 'More options for Campaign' }),
+      );
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Delete workspace' }),
+      );
+      expect(
+        screen.getByText('This will discard 2 pending changes.'),
+      ).toBeVisible();
+      await user.click(
+        screen.getByRole('button', { name: 'Delete workspace' }),
+      );
+    };
+
+    it('reloads after deleting the active workspace', async () => {
+      mocks.workspaces = mocks.workspaces.map((ws) => ({
+        ...ws,
+        isActive: ws.id === 'campaign',
+      }));
+      mocks.remove.mockReturnValue(resolves());
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await deleteCampaign(user);
+
+      await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
+      expect(mocks.remove).toHaveBeenCalledWith('campaign');
+      expect(mocks.refetch).not.toHaveBeenCalled();
+    });
+
+    it('re-fetches without reloading after deleting an inactive workspace', async () => {
+      mocks.remove.mockReturnValue(resolves());
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await deleteCampaign(user);
+
+      await waitFor(() => expect(mocks.refetch).toHaveBeenCalledTimes(1));
+      expect(mocks.remove).toHaveBeenCalledWith('campaign');
+      expect(mocks.reload).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('listing workspaces', () => {
+    it('filters by search text, ignoring case', async () => {
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await user.click(screen.getByTestId('canvas-workspace-switcher'));
+      expect(screen.getAllByTestId('canvas-workspace-item')).toHaveLength(2);
+
+      await user.type(screen.getByLabelText('Search workspaces'), 'CAMP');
+
+      const items = screen.getAllByTestId('canvas-workspace-item');
+      expect(items).toHaveLength(1);
+      expect(items[0]).toHaveTextContent('Campaign');
+    });
+
+    it('says so when no workspace matches the search', async () => {
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await user.click(screen.getByTestId('canvas-workspace-switcher'));
+      await user.type(screen.getByLabelText('Search workspaces'), 'nothing');
+
+      expect(screen.getByText('No workspaces found')).toBeInTheDocument();
+    });
+
+    it('offers delete only for non-default workspaces the user can delete', async () => {
+      mocks.workspaces = [
+        // Main never offers delete, even with the access flag.
+        workspace({ isActive: true, access: { delete: true, publish: true } }),
+        workspace({
+          id: 'campaign',
+          label: 'Campaign',
+          isDefault: false,
+          access: { delete: true, publish: true },
+        }),
+        workspace({
+          id: 'locked',
+          label: 'Locked',
+          isDefault: false,
+          access: { delete: false, publish: true },
+        }),
+      ];
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await user.click(screen.getByTestId('canvas-workspace-switcher'));
+
+      expect(
+        screen.getByRole('button', { name: 'More options for Campaign' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'More options for Main' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'More options for Locked' }),
+      ).not.toBeInTheDocument();
+    });
+  });
+});

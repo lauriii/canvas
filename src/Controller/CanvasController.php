@@ -280,13 +280,7 @@ HTML;
             'siteUrl' => $site_url,
             'loginUrl' => $this->urlGenerator->generateFromRoute('user.login'),
             'viewports' => $theme_settings['viewports'] ?? [],
-            'workspaces' => [
-              // Where this session's writes stage: the active workspace, or
-              // Main. The client names it on publish so a session another tab
-              // switched can't publish something else.
-              'stagingWorkspaceId' => $this->workspaceAutoSave->getStagingWorkspaceId(),
-            ],
-            // @todo Workspaces MR 8: add `workspaces.activeWorkspace` and `workspaces.lockedInWorkspace` for the switcher and the lock notice. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+            'workspaces' => $this->buildWorkspaceSettings(),
           ],
           // Override actual `canvasData` with dummy data for code component
           // editor development purposes.
@@ -405,6 +399,39 @@ HTML;
       ];
     }
     return $libraries;
+  }
+
+  /**
+   * The workspace context for the editor boot payload.
+   *
+   * Provides the active workspace and the workspace this session stages into.
+   * It carries no per-entity data such as the cross-workspace lock: every
+   * editor URL boots through the entity-less route, so the layout response is
+   * the source for that.
+   *
+   * @return array<string, mixed>
+   *
+   * @see \Drupal\canvas\PathProcessor\CanvasPathProcessor
+   * @see \Drupal\canvas\Controller\ApiLayoutController::get()
+   * @see https://git.drupalcode.org/project/canvas/-/work_items/3567161
+   */
+  private function buildWorkspaceSettings(): array {
+    $settings = [
+      'activeWorkspace' => NULL,
+      // Where this session's writes stage: the active workspace, or Main. The
+      // client names it on publish so a session another tab switched can't
+      // publish something else.
+      'stagingWorkspaceId' => $this->workspaceAutoSave->getStagingWorkspaceId(),
+    ];
+    $active = $this->workspaceManager?->getActiveWorkspace();
+    if ($active !== NULL) {
+      $settings['activeWorkspace'] = [
+        'id' => (string) $active->id(),
+        'label' => (string) $active->label(),
+        'isDefault' => $active->id() === AutoSaveWorkspace::ID,
+      ];
+    }
+    return $settings;
   }
 
   /**

@@ -23,6 +23,7 @@ use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
 use Drupal\canvas\Workspace\CanvasWorkspacePublisher;
 use Drupal\canvas\Workspace\WorkspaceConflictException;
 use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
+use Drupal\canvas\Workspace\WorkspaceNormalizer;
 use Drupal\canvas\Workspace\WorkspacePublishValidationException;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Database\Connection;
@@ -327,10 +328,17 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $list = $manager->getAllAutoSaveList(FALSE, FALSE);
     self::assertArrayHasKey(AutoSaveManager::getAutoSaveKey($entity), $list);
 
+    // So does the switcher's pending count.
+    $normalizer = $this->container->get(WorkspaceNormalizer::class);
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertInstanceOf(Workspace::class, $workspace);
+    self::assertSame(1, $normalizer->normalize($workspace, NULL)['pendingChangesCount']);
+
     // Discard removes the fallback row.
     $manager->delete($entity);
     self::assertTrue($manager->getAutoSaveEntity($entity)->isEmpty());
     self::assertNull($store->getDraft(AutoSaveWorkspace::ID, AutoSaveFallbackStore::targetKey($entity)));
+    self::assertSame(0, $normalizer->normalize($workspace, NULL)['pendingChangesCount']);
   }
 
   /**
@@ -1654,6 +1662,100 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $live = JavaScriptComponent::load('hero');
     self::assertInstanceOf(JavaScriptComponent::class, $live);
     self::assertSame('console.log("live")', $live->get('js')['original']);
+  }
+
+  /**
+   * A config draft locks its entity to one workspace, the same as content.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::getOwningWorkspaceId()
+   */
+  public function testCrossWorkspaceLockOfConfigDraft(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    Workspace::create(['id' => 'other', 'label' => 'Other'])->save();
+    $manager = $this->autoSaveManager();
+    $workspace_auto_save = $this->container->get(WorkspaceAutoSave::class);
+    \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $component = JavaScriptComponent::create([
+      'machineName' => 'hero',
+      'name' => 'Hero',
+      'status' => TRUE,
+      'props' => [],
+      'slots' => [],
+      'js' => ['original' => 'console.log("live")', 'compiled' => 'console.log("live")'],
+      'css' => ['original' => '', 'compiled' => ''],
+      'dataDependencies' => [],
+    ]);
+    $component->save();
+    $target_key = AutoSaveFallbackStore::targetKey($component);
+    // The draft's source as stored in one workspace's fallback row.
+    $draft_js = static fn (string $workspace_id): ?string => $store->getDraft($workspace_id, $target_key)['data']['js']['original'] ?? NULL;
+    $stage = static function (string $workspace_id, string $js) use ($component, $manager, $workspace_manager): void {
+      $workspace_manager->executeInWorkspace($workspace_id, static function () use ($component, $manager, $js): void {
+        $draft = clone $component;
+        $draft->set('js', ['original' => $js, 'compiled' => $js]);
+        $manager->saveEntity($draft, 'client-a');
+      });
+    };
+
+    $stage('campaign', 'console.log("campaign")');
+    // The owner is not locked out of its own draft.
+    $stage('campaign', 'console.log("campaign 2")');
+    self::assertNull($workspace_manager->executeInWorkspace('campaign', static fn () => $workspace_auto_save->getOwningWorkspaceId($component)));
+
+    // Neither another named workspace nor Main, with or without it active,
+    // can stage or discard while the campaign holds the draft.
+    $refused = [
+      'other' => static fn () => $stage('other', 'console.log("other")'),
+      'Main, active' => static fn () => $stage(AutoSaveWorkspace::ID, 'console.log("main")'),
+      'Main, from Live' => static function () use ($component, $manager): void {
+        $draft = clone $component;
+        $draft->set('js', ['original' => 'console.log("main")', 'compiled' => 'console.log("main")']);
+        $manager->saveEntity($draft, 'client-a');
+      },
+      'discard from other' => static fn () => $workspace_manager->executeInWorkspace('other', static fn () => $workspace_auto_save->assertNotLockedInAnotherWorkspace($component)),
+    ];
+    foreach ($refused as $case => $attempt) {
+      try {
+        $attempt();
+        self::fail("$case: a config entity drafted in another workspace must be locked.");
+      }
+      catch (WorkspaceEntityLockedException $e) {
+        self::assertSame('campaign', $e->workspaceId, $case);
+        self::assertSame('Campaign', $e->workspaceLabel, $case);
+      }
+    }
+    self::assertNull($draft_js('other'));
+    self::assertNull($draft_js(AutoSaveWorkspace::ID));
+    self::assertSame('console.log("campaign 2")', $draft_js('campaign'));
+
+    // Discarding the owner's draft releases the entity.
+    $workspace_manager->executeInWorkspace('campaign', static function () use ($component, $manager): void {
+      $manager->delete($component);
+    });
+    $stage('other', 'console.log("other")');
+    self::assertSame('console.log("other")', $draft_js('other'));
+
+    // The lock now points at the new owner.
+    try {
+      $stage('campaign', 'console.log("campaign 3")');
+      self::fail('The other workspace now owns the draft.');
+    }
+    catch (WorkspaceEntityLockedException $e) {
+      self::assertSame('other', $e->workspaceId);
+    }
+    // Publishing the owner releases the entity too: the draft goes Live and
+    // Main can stage.
+    $other = Workspace::load('other');
+    self::assertInstanceOf(Workspace::class, $other);
+    $other->publish();
+    $live = JavaScriptComponent::load('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $live);
+    self::assertSame('console.log("other")', $live->get('js')['original']);
+    $stage(AutoSaveWorkspace::ID, 'console.log("main")');
+    self::assertSame('console.log("main")', $draft_js(AutoSaveWorkspace::ID));
   }
 
   /**

@@ -30,6 +30,7 @@ use Drupal\Core\Entity\EntityPublishedInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\Form\FormBuilderInterface;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
@@ -38,6 +39,7 @@ use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\Theme\ThemeManagerInterface;
 use Drupal\Core\Url;
 use Drupal\language\ConfigurableLanguageManagerInterface;
+use Drupal\user\UserInterface;
 use GuzzleHttp\Psr7\Query;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -55,6 +57,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 final class ApiLayoutController {
 
   use AutoSaveValidateTrait;
+  use BuildsAvatarUrlTrait;
   use ClientServerConversionTrait;
   use EntityFormTrait;
   /**
@@ -76,6 +79,7 @@ final class ApiLayoutController {
     private readonly ModuleHandlerInterface $moduleHandler,
     private readonly LanguageManagerInterface $languageManager,
     private readonly AccountProxyInterface $currentUser,
+    private readonly FileUrlGeneratorInterface $fileUrlGenerator,
     private readonly PageVariantResolver $pageVariantResolver,
   ) {
     $theme = $this->themeManager->getActiveTheme()->getName();
@@ -165,7 +169,9 @@ final class ApiLayoutController {
         [$entity],
         self::getEditableRegions($entity),
       )),
-      // @todo Workspaces MR 8: add `lockedInWorkspace` (the workspace owning the entity's pending change, from `buildWorkspaceLockInfo()`) to the layout response. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+      // Workspace-aware locking: when another workspace has pending changes to
+      // this entity, editors need to know so they can resolve conflicts.
+      'lockedInWorkspace' => $this->buildWorkspaceLockInfo($original_entity),
     ];
     $available_translations = [];
     $links = [];
@@ -621,6 +627,39 @@ final class ApiLayoutController {
       $entity = $this->workspaceAutoSave->loadLiveVersion($entity);
     }
     return (string) $entity->label();
+  }
+
+  /**
+   * Lock info for the workspace owning the entity, or NULL.
+   *
+   * @return array{id: string, label: string, canSwitch: bool, updated: int|null, owner: array{name: string, avatar: string|null}|null}|null
+   */
+  private function buildWorkspaceLockInfo(ContentEntityInterface|ComponentTreeConfigEntityBase $entity): ?array {
+    if (!$entity instanceof ContentEntityInterface) {
+      return NULL;
+    }
+    $lock = $this->workspaceAutoSave->getOwningWorkspaceLockInfo($entity);
+    if ($lock === NULL) {
+      return NULL;
+    }
+    $owning = $this->entityTypeManager->getStorage('workspace')->load($lock['workspaceId']);
+    $owner = NULL;
+    if ($lock['ownerId'] > 0) {
+      $user = $this->entityTypeManager->getStorage('user')->load($lock['ownerId']);
+      if ($user instanceof UserInterface && $user->access('view label', $this->currentUser)) {
+        $owner = [
+          'name' => (string) $user->getDisplayName(),
+          'avatar' => $this->buildAvatarUrl($user),
+        ];
+      }
+    }
+    return [
+      'id' => $lock['workspaceId'],
+      'label' => $owning !== NULL ? (string) $owning->label() : $lock['workspaceId'],
+      'canSwitch' => $owning !== NULL && $owning->access('view', $this->currentUser),
+      'updated' => $lock['updated'],
+      'owner' => $owner,
+    ];
   }
 
   /**

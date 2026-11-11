@@ -27,6 +27,11 @@ describe('Navigation functionality', () => {
       .should('exist')
       .and('have.text', 'Homepage')
       .and('be.enabled');
+    // The editor opens in the Main workspace.
+    cy.findByTestId('canvas-workspace-switcher').should(
+      'contain.text',
+      'Main Canvas workspace',
+    );
     cy.loadURLandWaitForCanvasLoaded({ url: 'canvas/editor/canvas_page/2' });
     cy.findByTestId(navigationButtonTestId)
       .should('exist')
@@ -338,6 +343,14 @@ describe('Navigation functionality', () => {
       cy.findByTestId(navigationButtonTestId)
         .should('exist')
         .and('contain.text', 'Homepage');
+      // Publishing emptied the Main workspace, which stays active.
+      cy.findByTestId('canvas-topbar')
+        .findByText('No changes', { selector: 'button' })
+        .should('exist');
+      cy.findByTestId('canvas-workspace-switcher').should(
+        'contain.text',
+        'Main Canvas workspace',
+      );
 
       // Check that the home icon is present in the navigation button.
       cy.findByTestId(navigationButtonTestId)

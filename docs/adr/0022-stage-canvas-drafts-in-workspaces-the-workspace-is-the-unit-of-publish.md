@@ -128,8 +128,18 @@ unit of publish. Workspaces becomes a hard dependency.
 5. **Cross-workspace locks are surfaced.** Core's one-workspace-per-entity
    lock applies everywhere, Main included. Staged writes check ownership
    explicitly (programmatic saves skip validation) and reject foreign-owned
-   entities with a 409 naming the owner. The editor gets lock and
-   active-workspace context at boot.
+   entities with a 409 naming the owner. The editor gets the
+   active-workspace context at boot and the lock in the layout response:
+   every editor URL boots through the entity-less route
+   (https://git.drupalcode.org/project/canvas/-/work_items/3567161).
+
+   A config draft is locked the same way. Core's tracker does not know
+   config drafts, so the same check looks for a fallback row of the entity
+   in any other workspace. Editors do not know which Canvas items are
+   content and which are config, so there is one rule: one workspace at a
+   time until the draft is published or discarded. The editor shows no lock
+   notice for config; the second editor's write gets the 409. A draft of a
+   config entity and a draft of its staged translation lock separately.
 
    The lock does not cover a Live save from outside any workspace that skips
    validation (Canvas CLI, Drush, config sync), so the 1.x hash-based
@@ -149,6 +159,16 @@ unit of publish. Workspaces becomes a hard dependency.
 6. **Management API**: thin wrappers over core to list viewable workspaces
    (label, pending count, access flags), create, delete, and activate
    (persisting through core negotiation).
+
+   Every workspace-aware endpoint reports workspace problems the same way.
+   A workspace ID in the URL that doesn't exist is a 404. A workspace the
+   request resolves to or names (session, body, header) that can't be used,
+   because it was deleted or isn't the active one, is a 409 with
+   `source.pointer: workspace` and an `ErrorCodesEnum` code. An entity
+   another workspace owns is a 409 with the `EntityLockedInAnotherWorkspace`
+   code and the owner in `meta.workspace`. Refused access, including
+   deleting Main, is a 403. Deleting a workspace that has child workspaces,
+   which core forbids, is a plain 409.
 
 7. **Update path**, one straight line from 1.x: enable Workspaces, create
    Main, re-key the form violation stores under the Main prefix; make the
@@ -173,8 +193,8 @@ unit of publish. Workspaces becomes a hard dependency.
 4. Inside a workspace, every workspace-aware read (views blocks, references,
    menus) sees staged, possibly invalid data. Renderers must tolerate invalid
    field values. Live never activates a workspace.
-5. An entity with a Canvas draft can't be edited outside its workspace until
-   published or discarded. The 1.x hash-based conflict detection stays for
+5. An entity with a Canvas draft, content or config, can't be edited outside
+   its workspace until published or discarded. The 1.x hash-based conflict detection stays for
    the Live saves that lock does not cover (decision 5).
 6. Publish access is core's, where publish maps to the `edit` permissions.
    Coarser than 1.x's publish permission; sites should review grants.

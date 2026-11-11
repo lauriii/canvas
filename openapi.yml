@@ -24,7 +24,18 @@ openapi: 3.1.0
 
 info:
   title: Drupal Canvas
-  description: API Spec for Drupal Canvas
+  description: >
+    API Spec for Drupal Canvas.
+
+    Writes stage into the session's active workspace, or the Main Canvas
+    workspace when none is active. A mutating request may carry the optional
+    `X-Canvas-Workspace` header naming the ID of the workspace the client
+    shows, for example `spring_campaign`. The Canvas UI sends it on every
+    mutating request except the workspace management ones. A value other than
+    the workspace the session stages into (a second tab switched, or the
+    workspace was deleted) is a 409 with `source.pointer: workspace` and an
+    error code, and nothing is written. Clients without a workspace context,
+    such as the CLI, omit the header.
   version: 0.x
 
 # - Drupal's session auth (cookies) for all routes.
@@ -2920,6 +2931,8 @@ paths:
                     type: [string, "null"]
                     # @see \Drupal\canvas\PageVariantResolver
                     description: For content entities, the page variant that renders this entity (null when core block layout renders the page). Absent when editing config entities.
+                  lockedInWorkspace:
+                    $ref: '#/components/schemas/WorkspaceLockInfo'
                   updated:
                     type: integer
                     title: Updated timestamp
@@ -4246,6 +4259,126 @@ paths:
                     pattern:
                       title: Test pattern
                       id: test_pattern
+  /canvas/api/v0/workspaces:
+    description: Workspaces the current user may view, and the active one.
+    get:
+      summary: List the top-level workspaces the current user may view
+      responses:
+        '200':
+          description: The visible workspaces and the ID of the active one.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - activeWorkspaceId
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Workspace'
+                  activeWorkspaceId:
+                    type: [ string, "null" ]
+                    description: ID of the active workspace, or null when none is active (live).
+        '401':
+          $ref: '#/components/responses/UnauthorizedErrorResponse'
+        '403':
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+    post:
+      summary: Create a workspace
+      description: The workspace ID is derived from the label.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - label
+              additionalProperties: false
+              properties:
+                label:
+                  type: string
+                  description: Human-readable label; must be non-empty.
+            examples:
+              example:
+                value:
+                  label: Spring campaign
+      responses:
+        '201':
+          description: The created workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '400':
+          description: The label is missing or the workspace fails validation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessages'
+              examples:
+                missingLabel:
+                  value:
+                    errors:
+                      - A non-empty "label" is required.
+                invalidWorkspace:
+                  value:
+                    errors:
+                      - '<em class="placeholder">Workspace name</em>: may not be longer than 128 characters.'
+        '401':
+          $ref: '#/components/responses/UnauthorizedErrorResponse'
+        '403':
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+  /canvas/api/v0/workspaces/{workspace}:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+    delete:
+      summary: Delete a workspace, discarding its staged work
+      description: >
+        Deleting the active workspace switches the current user to live first.
+        The Main Canvas workspace can never be deleted, so deleting it is a 403.
+      responses:
+        '204':
+          description: The workspace was deleted.
+        '401':
+          $ref: '#/components/responses/UnauthorizedErrorResponse'
+        '403':
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+        '404':
+          $ref: '#/components/responses/WorkspaceNotFoundResponse'
+        '409':
+          description: The workspace has child workspaces, so core can't delete it. Nothing is deleted and the active workspace doesn't change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessages'
+              examples:
+                hasChildWorkspaces:
+                  value:
+                    errors:
+                      - The Spring campaign workspace can not be deleted because it has child workspaces.
+  /canvas/api/v0/workspaces/{workspace}/activate:
+    parameters:
+      - $ref: '#/components/parameters/workspace'
+    post:
+      summary: Activate a workspace for the current user
+      description: Persists through core's workspace negotiators, so non-Canvas surfaces observe the same active workspace.
+      responses:
+        '200':
+          description: The now-active workspace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/UnauthorizedErrorResponse'
+        '403':
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+        '404':
+          $ref: '#/components/responses/WorkspaceNotFoundResponse'
 # @see https://spec.openapis.org/oas/v3.1.0.html#components-object
 components:
   # @see https://spec.openapis.org/oas/v3.1.0.html#schema-object
@@ -4735,6 +4868,45 @@ components:
         # round-trip into POST bodies, like isNew/isPublished/translations.
         resolvedPageVariant:
           type: [string, "null"]
+        lockedInWorkspace:
+          $ref: '#/components/schemas/WorkspaceLockInfo'
+    WorkspaceLockInfo:
+      title: Workspace lock info
+      description: >
+        The workspace that owns the entity's pending work when it is not the
+        active one, so the editor can show the lock before the first write.
+        Null when the entity is not locked elsewhere.
+      # @see \Drupal\canvas\Controller\ApiLayoutController::buildWorkspaceLockInfo()
+      type: [object, "null"]
+      additionalProperties: false
+      required:
+        - id
+        - label
+        - canSwitch
+      properties:
+        id:
+          type: string
+          description: The owning workspace ID.
+        label:
+          type: string
+          description: The owning workspace label.
+        canSwitch:
+          type: boolean
+          description: Whether the current user may switch to the owning workspace.
+        updated:
+          type: [integer, "null"]
+          description: When the pending work was last updated. Null when that time is unknown.
+        owner:
+          type: [object, "null"]
+          additionalProperties: false
+          required:
+            - name
+            - avatar
+          properties:
+            name:
+              type: string
+            avatar:
+              type: [string, "null"]
     AutoSaveConcurrencyControl:
       title: Auto Save Concurrency Control
       type: object
@@ -5476,6 +5648,22 @@ components:
               type: string
               description: Only available in HTTP 409 responses. Contains the id of the conflict detected due to external updates to the entity on which the auto-save item was based.
           additionalProperties: false
+    ErrorMessages:
+      title: Error messages
+      description: Default client error body for an HTTP exception thrown on a Canvas API route.
+      # @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber::onException()
+      type: object
+      required:
+        - errors
+      additionalProperties: false
+      properties:
+        errors:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            description: The exception message.
     Model:
       title: model
       type: object
@@ -6125,6 +6313,47 @@ components:
           label:
             type: [ 'null', string ]
             description: Optional label for the component instance.
+    Workspace:
+      type: object
+      description: |
+        The client-side representation of one workspace. Other modules add keys through
+        hook_canvas_workspace_normalize_alter().
+      required:
+        - id
+        - label
+        - isDefault
+        - isActive
+        - pendingChangesCount
+        - access
+      # Open for the keys hook_canvas_workspace_normalize_alter() adds.
+      additionalProperties: true
+      properties:
+        id:
+          type: string
+          description: The workspace ID.
+        label:
+          type: string
+          description: The workspace label.
+        isDefault:
+          type: boolean
+          description: Whether this is the Main Canvas workspace.
+        isActive:
+          type: boolean
+          description: Whether this workspace is active for the current user.
+        pendingChangesCount:
+          type: integer
+          description: Approximate number of entities with pending changes in this workspace.
+        access:
+          type: object
+          required:
+            - delete
+            - publish
+          additionalProperties: false
+          properties:
+            delete:
+              type: boolean
+            publish:
+              type: boolean
   # @see https://spec.openapis.org/oas/v3.1.0.html#response-object
   responses:
     ContentEntityResponse:
@@ -6247,30 +6476,35 @@ components:
       content:
         application/json:
           schema:
-            type: object
-            required:
-              - errors
-            additionalProperties: false
-            properties:
-              errors:
-                type: array
-                description: Error items
-                items:
-                  $ref: '#/components/schemas/Error'
+            $ref: '#/components/schemas/ErrorMessages'
+          examples:
+            anonymous:
+              value:
+                errors:
+                  - You must be logged in to access this resource.
     AuthenticationErrorResponse:
       description: Access denied response.
       content:
         application/json:
           schema:
-            type: object
-            required:
-              - errors
-            properties:
-              errors:
-                type: array
-                description: Error items
-                items:
-                  $ref: '#/components/schemas/Error'
+            $ref: '#/components/schemas/ErrorMessages'
+          examples:
+            missingPermission:
+              value:
+                errors:
+                  - The 'delete canvas_page' permission is required.
+    WorkspaceNotFoundResponse:
+      description: No workspace has this ID.
+      content:
+        application/json:
+          # An entity route parameter that can't be upcast gets an empty body.
+          # @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber::onException()
+          schema:
+            type: array
+            maxItems: 0
+          examples:
+            notFound:
+              value: []
   # @see https://spec.openapis.org/oas/v3.1.0.html#parameter-object
   parameters:
     entityTypeId:
@@ -6336,6 +6570,16 @@ components:
         "A config entity id":
           value:
             sdc.canvas_test_sdc.my-cta
+    workspace:
+      name: workspace
+      in: path
+      required: true
+      description: Workspace ID
+      schema:
+        type: string
+      examples:
+        example:
+          value: spring_campaign
     queryAjaxForm:
       # @see \Drupal\Core\Form\FormBuilderInterface::AJAX_FORM_REQUEST
       # @see \Drupal\Core\Form\EventSubscriber\FormAjaxSubscriber

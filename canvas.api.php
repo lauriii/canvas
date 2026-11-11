@@ -145,6 +145,23 @@ function hook_canvas_importmap_alter(array &$import_maps): void {
 }
 
 /**
+ * Alters the client-side representation of a workspace.
+ *
+ * Every workspace API response returns it; see the `Workspace` schema in
+ * openapi.yml.
+ *
+ * @param array<string, mixed> $normalized
+ *   The normalized workspace.
+ * @param \Drupal\workspaces\WorkspaceInterface $workspace
+ *   The workspace being normalized.
+ *
+ * @see \Drupal\canvas\Workspace\WorkspaceNormalizer::normalize()
+ */
+function hook_canvas_workspace_normalize_alter(array &$normalized, \Drupal\workspaces\WorkspaceInterface $workspace): void {
+  $normalized['myModuleReviewed'] = (bool) $workspace->get('my_module_reviewed')->value;
+}
+
+/**
  * Declare operations to add to a content entity in the Canvas UI.
  *
  * The Canvas counterpart of hook_entity_operation(): the operations appear in

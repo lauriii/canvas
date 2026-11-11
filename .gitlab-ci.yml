@@ -677,9 +677,6 @@ cypress E2E:
   rules:
     - *version-merge-skip-rule
     - *changeset-release-skip-rule
-    # @todo Workspaces PR 8: Remove this rule once the workspace publish (PR 7) and the Canvas workspace UI (PR 8) make the browser suites green again. https://git.drupalcode.org/project/canvas/-/work_items/3592187
-    - if: '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "1.x-workspaces"'
-      allow_failure: true
     - *push-rule
     - <<: *mr-e2e-rule
       changes:
@@ -731,9 +728,6 @@ playwright:
   rules:
     - *version-merge-skip-rule
     - *changeset-release-skip-rule
-    # @todo Workspaces PR 8: Remove this rule once the workspace publish (PR 7) and the Canvas workspace UI (PR 8) make the browser suites green again. https://git.drupalcode.org/project/canvas/-/work_items/3592187
-    - if: '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "1.x-workspaces"'
-      allow_failure: true
     - *push-rule
     - <<: *mr-e2e-rule
       changes:

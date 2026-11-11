@@ -4,6 +4,7 @@ import type {
   Language,
   PropsValues,
 } from '@drupal-canvas/types';
+import type { WorkspacesSettings } from '@/types/Workspaces';
 
 export type { Language };
 
@@ -103,10 +104,12 @@ export const restoreCanvasHeadlessFrontend = () => {
     setCanvasHeadlessFrontend(normalizedStoredFrontend);
   }
 };
+export const getWorkspacesSettings = (): WorkspacesSettings | undefined =>
+  drupalSettings?.canvas?.workspaces;
 
 // The workspace this tab believes it is writing into; null without Workspaces.
 export const getStagingWorkspaceId = (): string | null =>
-  drupalSettings?.canvas?.workspaces?.stagingWorkspaceId ?? null;
+  getWorkspacesSettings()?.stagingWorkspaceId ?? null;
 
 export const setCanvasDrupalSetting = (
   property: 'layoutUtils' | 'navUtils',

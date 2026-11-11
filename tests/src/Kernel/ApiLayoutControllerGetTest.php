@@ -22,6 +22,7 @@ use Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\ParamConverter\ParamNotConvertedException;
 use Drupal\Core\Routing\RouteBuilderInterface;
+use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Core\Url;
 use Drupal\language\ConfigurableLanguageManagerInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
@@ -575,6 +576,58 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
       return $controller->getLabel(Request::create('/', parameters: [ApiLayoutController::AUTO_SAVED_QUERY_KEY => $auto_saved ? '1' : '0']), $upcast);
     });
     self::assertSame($expected_title, $label);
+  }
+
+  /**
+   * The layout names the workspace whose pending change locks the entity.
+   *
+   * @see \Drupal\canvas\Controller\ApiLayoutController::buildWorkspaceLockInfo()
+   */
+  public function testLockedInWorkspace(): void {
+    $this->setUpCurrentUser(permissions: [Page::CREATE_PERMISSION, Page::EDIT_PERMISSION, 'view any workspace']);
+    $editor = $this->container->get(AccountProxyInterface::class)->getAccount();
+    $page = Page::create(['title' => 'Live title', 'status' => TRUE, 'components' => []]);
+    $page->save();
+    $url = $this->getLayoutUrl($page)->toString();
+
+    // Core's one-workspace-per-entity lock only applies once another workspace
+    // tracks a pending revision.
+    self::assertNull(static::decodeResponse($this->request(Request::create($url)))['lockedInWorkspace']);
+
+    // A colleague stages a draft in a named workspace.
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $colleague = $this->createUser([Page::EDIT_PERMISSION, 'view any workspace'], 'colleague');
+    \assert($colleague instanceof User);
+    $this->setCurrentUser($colleague);
+    $auto_save_manager = $this->container->get(AutoSaveManager::class);
+    \assert($auto_save_manager instanceof AutoSaveManager);
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace('campaign', static function () use ($page, $auto_save_manager): void {
+      $draft = clone $page;
+      $draft->set('title', 'Campaign title');
+      $auto_save_manager->saveEntity($draft);
+    });
+
+    $this->setCurrentUser($editor);
+    $lock = static::decodeResponse($this->request(Request::create($url)))['lockedInWorkspace'];
+    self::assertIsInt($lock['updated']);
+    self::assertGreaterThan(0, $lock['updated']);
+    unset($lock['updated']);
+    self::assertSame([
+      'id' => 'campaign',
+      'label' => 'Campaign',
+      'canSwitch' => TRUE,
+      'owner' => ['name' => 'colleague', 'avatar' => NULL],
+    ], $lock);
+
+    // Without view access to the owning workspace the lock is still named, but
+    // the editor can't be offered a switch to it.
+    $outsider = $this->createUser([Page::EDIT_PERMISSION]);
+    \assert($outsider instanceof User);
+    $this->setCurrentUser($outsider);
+    $lock = static::decodeResponse($this->request(Request::create($url)))['lockedInWorkspace'];
+    self::assertSame('campaign', $lock['id']);
+    self::assertFalse($lock['canSwitch']);
+    self::assertSame('colleague', $lock['owner']['name']);
   }
 
   private function assertStatusFlags(EntityInterface $entity, bool $isNew, ?bool $isPublished, ?bool $hasUnsavedStatusChange = NULL): void {

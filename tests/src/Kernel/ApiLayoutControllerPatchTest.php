@@ -810,6 +810,9 @@ final class ApiLayoutControllerPatchTest extends ApiLayoutControllerTestBase {
       'administer url aliases',
       ContentTemplate::ADMIN_PERMISSION,
       'edit any article content',
+      // Writing into a named workspace needs `update` access to it.
+      // @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+      'edit any workspace',
     ]);
     $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
     \assert($workspace_manager instanceof WorkspaceManagerInterface);

@@ -12,6 +12,7 @@ import {
   replaceEntityParamsInUrl,
 } from '@/services/baseQuery';
 import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
+import { getDrupalSettings } from '@/utils/drupal-globals';
 
 import type { AutoSavesHash } from '@/types/AutoSaves';
 
@@ -90,6 +91,7 @@ describe('baseQueryWithAutoSaves', () => {
     method: string;
     url: string;
     body?: Record<string, unknown>;
+    headers: Headers;
     respond: (status: number, body?: unknown) => void;
   };
 
@@ -203,6 +205,7 @@ describe('baseQueryWithAutoSaves', () => {
             method: request.method,
             url: request.url.replace(BASE_URL, ''),
             body,
+            headers: request.headers,
             respond,
           });
           if (respondAtOnce) {
@@ -326,5 +329,42 @@ describe('baseQueryWithAutoSaves', () => {
     sent.forEach(({ respond }) => respond(200));
     await Promise.all([layoutMutation, configMutation, layoutQuery]);
     layoutQuery.unsubscribe();
+  });
+
+  describe('X-Canvas-Workspace header', () => {
+    const setStagingWorkspace = (id: string) => {
+      (getDrupalSettings().canvas as any).workspaces = {
+        stagingWorkspaceId: id,
+      };
+    };
+
+    afterEach(() => {
+      delete (getDrupalSettings().canvas as any).workspaces;
+    });
+
+    it('is sent on writes with the page’s staging workspace', async () => {
+      setStagingWorkspace('campaign');
+      respondAtOnce = true;
+      await makeStore().dispatch(patchConfig.initiate('change'));
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0].headers.get('X-Canvas-Workspace')).toBe('campaign');
+    });
+
+    it('is not sent on reads', async () => {
+      setStagingWorkspace('campaign');
+      respondAtOnce = true;
+      await makeStore().dispatch(getLayout.initiate());
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0].headers.has('X-Canvas-Workspace')).toBe(false);
+    });
+
+    it('is omitted on writes when the page has no staging workspace', async () => {
+      respondAtOnce = true;
+      await makeStore().dispatch(patchConfig.initiate('change'));
+
+      expect(sent[0].headers.has('X-Canvas-Workspace')).toBe(false);
+    });
   });
 });

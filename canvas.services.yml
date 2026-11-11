@@ -88,6 +88,8 @@ services:
   Drupal\canvas\AutoSave\AutoSaveManager: {}
   Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore: { }
   Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave: { }
+  Drupal\canvas\Workspace\WorkspaceNormalizer: { }
+  Drupal\canvas\Workspace\WorkspaceMachineName: { }
   Drupal\canvas\Workspace\CanvasWorkspacePublisher: { }
   Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator: {}
   Drupal\canvas\Hook\WorkspaceAutoSaveRevisionHooks: {}
@@ -173,6 +175,7 @@ services:
       - { name: theme_negotiator, priority: 1001 }
   Drupal\canvas\EventSubscriber\PageVariantSelectorSubscriber: ~
   Drupal\canvas\EventSubscriber\ApiExceptionSubscriber: ~
+  Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber: ~
   Drupal\canvas\PathProcessor\CanvasPathProcessor:
     tags:
       - { name: path_processor_inbound, priority: 200 }
@@ -246,6 +249,7 @@ services:
   Drupal\canvas\Controller\ComponentAuditController: {}
   Drupal\canvas\Controller\CanvasController: {}
   Drupal\canvas\Controller\ApiAutoSaveController: {}
+  Drupal\canvas\Controller\ApiWorkspaceController: {}
   Drupal\canvas\Controller\ApiUiContentEntityReferenceControllers: {}
   Drupal\canvas\Controller\ApiUiContentTemplateControllers: {}
   Drupal\canvas\Controller\ApiUiPreviewAssetsController: {}

@@ -7,6 +7,7 @@ import { makeStore } from '@/app/store';
 import PublishReview from '@/components/review/PublishReview';
 
 import type { UnpublishedChange } from '@/types/Review';
+import type { Workspace } from '@/types/Workspaces';
 
 vi.mock('@/components/PermissionCheck', () => ({
   default: ({ children }: any) => <>{children}</>,
@@ -28,12 +29,24 @@ const baseChange: UnpublishedChange = {
   },
 };
 
-// @todo Workspaces MR 8: pass a `workspace` and assert its label in the header and a disabled publish button without its `access.publish`. https://git.drupalcode.org/project/canvas/-/work_items/3592187
-const renderReview = () => {
+const baseWorkspace: Workspace = {
+  id: 'spring_campaign',
+  label: 'Spring campaign',
+  isDefault: false,
+  isActive: true,
+  pendingChangesCount: 1,
+  access: {
+    delete: true,
+    publish: true,
+  },
+};
+
+const renderReview = (workspace: Workspace) => {
   const store = makeStore();
   const props = {
     changes: [baseChange],
     errors: undefined,
+    workspace,
     onOpenChangeCallback: vi.fn(),
     onPublishClick: vi.fn(),
     onDiscardClick: vi.fn(),
@@ -56,11 +69,12 @@ const openReview = async (user: ReturnType<typeof userEvent.setup>) => {
 };
 
 describe('PublishReview workspace states', () => {
-  it('offers no per-change selection', async () => {
+  it('shows the workspace label in the header', async () => {
     const user = userEvent.setup();
-    renderReview();
+    renderReview(baseWorkspace);
     await openReview(user);
 
+    expect(screen.getByText('Spring campaign')).toBeInTheDocument();
     expect(
       screen.queryByTestId('canvas-publish-review-select-all'),
     ).not.toBeInTheDocument();
@@ -71,10 +85,21 @@ describe('PublishReview workspace states', () => {
 
   it('publishes the whole workspace from the publish button', async () => {
     const user = userEvent.setup();
-    const { props } = renderReview();
+    const { props } = renderReview(baseWorkspace);
     await openReview(user);
 
     await user.click(screen.getByRole('button', { name: 'Publish now' }));
     expect(props.onPublishClick).toHaveBeenCalledWith();
+  });
+
+  it('disables publishing when the user may not publish the workspace', async () => {
+    const user = userEvent.setup();
+    renderReview({
+      ...baseWorkspace,
+      access: { delete: true, publish: false },
+    });
+    await openReview(user);
+
+    expect(screen.getByRole('button', { name: 'Publish now' })).toBeDisabled();
   });
 });

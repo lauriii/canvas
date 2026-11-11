@@ -9,6 +9,7 @@ import {
 import { baseQuery } from '@/services/baseQuery';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { previewApi, waitForPreviewRequests } from '@/services/preview';
+import { workspacesApi } from '@/services/workspacesApi';
 import { getStagingWorkspaceId } from '@/utils/drupal-globals';
 
 import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
@@ -278,7 +279,9 @@ export const pendingChangesApi = createApi({
           if (error.error?.status === STATUS_CODE.CONFLICT) {
             dispatch(setPreviousPendingChanges(pendingChangesBeforePublish));
             dispatch(setConflicts(error?.error?.data?.errors));
-            // @todo Workspaces MR 8: invalidate the `Workspaces` tag, as the workspace or its pending list may have changed under this tab. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+            // The cached workspaces may have changed on the server. The
+            // restored pending changes above trigger their own refetch.
+            dispatch(workspacesApi.util.invalidateTags(['Workspaces']));
           }
         }
       },

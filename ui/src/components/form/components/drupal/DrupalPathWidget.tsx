@@ -73,6 +73,9 @@ const DrupalPathWidget = ({
     entityId && entityType ? { entityId, entityType } : skipToken,
   );
   const isPublished = fetchedLayout?.isPublished;
+  // False once the page exists in Live, which publishing a draft achieves
+  // without changing its published status.
+  const isNew = fetchedLayout?.isNew;
 
   // Initialize state on first render by checking if initial path matches generated path
   useEffect(() => {
@@ -123,8 +126,9 @@ const DrupalPathWidget = ({
 
     const generatedPath = getPathAlias(titleInput);
 
-    // Never update if published with a path
-    if (isPublished && pathValue) {
+    // Never update a path that is live: published, or published once as a
+    // draft. Either way, the URL may be in use.
+    if ((isPublished || isNew === false) && pathValue) {
       return;
     }
 
@@ -167,6 +171,7 @@ const DrupalPathWidget = ({
     pathValue,
     lastGeneratedPath,
     isPublished,
+    isNew,
     initialTitle,
     userHasEditedPath,
     isInitialized,

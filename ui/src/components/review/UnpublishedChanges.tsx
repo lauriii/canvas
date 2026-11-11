@@ -42,6 +42,7 @@ import {
   useQueuedPostPreviewMutation,
   useUpdateComponentMutation,
 } from '@/services/preview';
+import { useGetWorkspacesQuery } from '@/services/workspacesApi';
 
 import type { UnpublishedChange } from '@/types/Review';
 
@@ -73,6 +74,12 @@ const UnpublishedChanges = () => {
     pollingInterval: pollingInterval,
     skipPollingIfUnfocused: true,
   });
+  const { data: workspacesData, refetch: refetchWorkspaces } =
+    useGetWorkspacesQuery();
+  const activeWorkspace = useMemo(
+    () => workspacesData?.data.find((workspace) => workspace.isActive) ?? null,
+    [workspacesData],
+  );
   const { entityType, entityId, codeComponentId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -122,11 +129,14 @@ const UnpublishedChanges = () => {
       if (open) {
         setPollingInterval(0);
         refetch();
+        // The workspace may have changed elsewhere (pending count, access),
+        // so refresh it too.
+        refetchWorkspaces();
       } else {
         setPollingInterval(REFETCH_INTERVAL_MS);
       }
     },
-    [refetch],
+    [refetch, refetchWorkspaces],
   );
 
   useEffect(() => {
@@ -156,7 +166,6 @@ const UnpublishedChanges = () => {
   const onPublishClick = async () => {
     // Publishing covers the whole workspace, so every pending change counts
     // as published for the hook's cleanup.
-    // @todo Workspaces MR 8: after publishing a named workspace (which deletes it), reload like a workspace switch; after publishing Main, invalidate the `Workspaces` tag. https://git.drupalcode.org/project/canvas/-/work_items/3592187
     await publishPendingChanges(unpublishedChanges);
   };
 
@@ -275,6 +284,7 @@ const UnpublishedChanges = () => {
       changes={unpublishedChanges}
       conflictCount={conflictCount}
       errors={errorResponse}
+      workspace={activeWorkspace}
       onOpenChangeCallback={onOpenChangeHandler}
       onPublishClick={onPublishClick}
       onDiscardClick={onDiscardClick}

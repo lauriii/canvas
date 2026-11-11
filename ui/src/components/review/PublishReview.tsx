@@ -26,6 +26,7 @@ import type {
   UnpublishedChange,
   UnpublishedChangeGroups,
 } from '@/types/Review';
+import type { Workspace } from '@/types/Workspaces';
 
 import styles from './PublishReview.module.css';
 
@@ -36,6 +37,7 @@ interface PublishReviewProps {
   changes: UnpublishedChange[];
   errors?: ErrorResponse | undefined;
   open?: boolean;
+  workspace?: Workspace | null;
   onPublishClick: () => void;
   onDiscardClick: (selectedChange: UnpublishedChange) => void;
   onViewClick?: (change: UnpublishedChange) => void;
@@ -59,6 +61,7 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   changes,
   errors,
   open: controlledOpen,
+  workspace = null,
   onPublishClick,
   onDiscardClick,
   onViewClick,
@@ -182,6 +185,9 @@ const PublishReview: React.FC<PublishReviewProps> = ({
     onOpenChangeCallback(open);
   };
 
+  // Without workspace data the panel falls back to plain publishing.
+  const canPublish = !workspace || workspace.access.publish;
+
   const handleResolveConflict = (change?: UnpublishedChange) => {
     onOpenChangeHandler(false);
     onResolveConflict?.(change ?? firstConflictedChange);
@@ -220,9 +226,8 @@ const PublishReview: React.FC<PublishReviewProps> = ({
       >
         <Box p="0" m="0">
           <Flex p="4" align="center" justify="between" width="100%">
-            {/* @todo Workspaces MR 8: add the `workspace` prop (the active workspace from `workspacesApi`): its label as the heading, and its `access.publish` to disable the publish button. https://git.drupalcode.org/project/canvas/-/work_items/3592187 */}
             <Heading as="h3" size="3" weight="medium">
-              {title}
+              {workspace?.label ?? title}
             </Heading>
             <Box>
               <Popover.Close className={styles.close} aria-label="Close">
@@ -287,7 +292,12 @@ const PublishReview: React.FC<PublishReviewProps> = ({
                 className={clsx({
                   [styles.buttonBlue]: isPublishing || hasPublished,
                 })}
-                disabled={isBusy || !changes?.length || hasUnresolvedConflicts}
+                disabled={
+                  isBusy ||
+                  !changes?.length ||
+                  !canPublish ||
+                  hasUnresolvedConflicts
+                }
                 size="1"
                 variant="solid"
                 onClick={handlePublishClick}

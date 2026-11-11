@@ -11,7 +11,6 @@ type PendingResponse = {
   >;
 };
 
-// @todo Workspaces MR 8: add e2e coverage that replicates the user path before the full feature lands: switch the workspace in a second tab, then publish from this tab and expect the refusal (error code 10) with nothing published. https://git.drupalcode.org/project/canvas/-/work_items/3592187
 // Auto-save keys are scoped to the workspace the draft is staged in.
 const pendingPointer = (entityType: string, entityId: string | number) =>
   `canvas_default:${entityType}:${entityId}:en`;

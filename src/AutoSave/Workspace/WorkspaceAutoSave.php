@@ -303,12 +303,18 @@ final class WorkspaceAutoSave {
   /**
    * The workspace, other than the staging one, that owns the entity, if any.
    *
+   * A content entity is owned by the workspace that tracks it; a config entity
+   * by the workspace whose fallback store holds its draft.
+   *
    * @return string|null
    *   NULL when the entity is unowned or owned by the staging workspace.
    */
   public function getOwningWorkspaceId(EntityInterface $entity): ?string {
-    if (!$entity instanceof ContentEntityInterface || $entity->id() === NULL) {
+    if ($entity->id() === NULL) {
       return NULL;
+    }
+    if (!$entity instanceof ContentEntityInterface) {
+      return $this->getFallbackDraftOwningWorkspaceId($entity);
     }
     $tracking_ids = \array_map(\strval(...), $this->workspaceAssociation()->getEntityTrackingWorkspaceIds($entity, TRUE));
     // Core tracks an entity in a workspace and its descendants, and its lock
@@ -321,7 +327,60 @@ final class WorkspaceAutoSave {
   }
 
   /**
+   * The other workspace holding the fallback draft of a config entity, if any.
+   *
+   * Core's tracker does not know config drafts: they are fallback rows. The
+   * rule is the same as for content: one workspace at a time, Main included,
+   * until the draft is published or discarded. Every draft write checks this
+   * first, so at most one workspace holds a draft of a config entity.
+   *
+   * @see ::assertNotLockedInAnotherWorkspace()
+   * @see ::persistStagedEntity()
+   */
+  private function getFallbackDraftOwningWorkspaceId(EntityInterface $entity): ?string {
+    $key = AutoSaveFallbackStore::targetKey($entity);
+    $staging_id = $this->getStagingWorkspaceId();
+    // The staging workspace already holds the draft, so no other one can.
+    if ($this->store->getDraft($staging_id, $key) !== NULL) {
+      return NULL;
+    }
+    foreach ($this->store->workspaceIds() as $workspace_id) {
+      if ($workspace_id !== $staging_id && $this->store->getDraft($workspace_id, $key) !== NULL) {
+        return $workspace_id;
+      }
+    }
+    return NULL;
+  }
+
+  /**
+   * Attribution for the pending change locking an entity to a workspace.
+   *
+   * @return array{workspaceId: string, ownerId: int, updated: int|null}|null
+   *   NULL when the entity is unowned or owned by the staging workspace. The
+   *   owner is 0 and the time NULL when the tracked revision cannot be loaded.
+   */
+  public function getOwningWorkspaceLockInfo(EntityInterface $entity): ?array {
+    $owning_id = $this->getOwningWorkspaceId($entity);
+    if ($owning_id === NULL) {
+      return NULL;
+    }
+    // Attribution is read from the tracked revision, which a config draft
+    // does not have: callers pass content entities only.
+    // @see \Drupal\canvas\Controller\ApiLayoutController::buildWorkspaceLockInfo()
+    \assert($entity instanceof ContentEntityInterface);
+    $info = ['workspaceId' => $owning_id, 'ownerId' => 0, 'updated' => NULL];
+    $staged = $this->loadTrackedRevision($entity, $owning_id);
+    if ($staged !== NULL) {
+      $info['ownerId'] = self::stagedRevisionOwner($staged);
+      $info['updated'] = $this->stagedRevisionTime($staged);
+    }
+    return $info;
+  }
+
+  /**
    * Rejects a write for an entity owned by another workspace.
+   *
+   * Applies to content and config drafts alike.
    *
    * Staged writes and discards call this; so do the Live deletes, which
    * would otherwise throw away or resurrect the owner's staged work.

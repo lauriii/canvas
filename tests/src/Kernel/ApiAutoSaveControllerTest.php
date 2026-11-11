@@ -17,8 +17,10 @@ use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\StagedConfigUpdate;
+use Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber;
 use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\Workspace\WorkspaceConflictException;
 use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
 use Drupal\Core\Access\CsrfRequestHeaderAccessCheck;
 use Drupal\Core\Access\CsrfTokenGenerator;
@@ -1594,6 +1596,97 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
   }
 
   /**
+   * Publish refuses a workspace other than the one the client names.
+   *
+   * @see \Drupal\canvas\Controller\ApiAutoSaveController::post()
+   */
+  public function testPublishNamesTheWorkspace(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign', 'uid' => 1])->save();
+    Workspace::create(['id' => 'summer', 'label' => 'Summer'])->save();
+    $editor = $this->setUpCurrentUser(permissions: [
+      AutoSaveManager::PUBLISH_PERMISSION,
+      // Passes the Canvas UI access check the activate and pending routes need.
+      JavaScriptComponent::ADMIN_PERMISSION,
+      'bypass node access',
+      'view any workspace',
+      'edit any workspace',
+    ]);
+    $campaign_node = $this->stageArticleDraft('campaign', 'Campaign title');
+    $summer_node = $this->stageArticleDraft('summer', 'Summer title');
+    $activate = fn (string $id): Response => $this->request($this->sessionRequest('POST', Url::fromRoute('canvas.api.workspaces.activate', ['workspace' => $id])->toString(), []));
+
+    // The reviewed workspace publishes.
+    $activate('campaign');
+    $reviewed = $this->reviewedChanges();
+    self::assertCount(1, $reviewed);
+    $response = $this->publishReviewed('campaign', $reviewed);
+    self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    self::assertSame('Campaign title', $this->liveTitle($campaign_node));
+    self::assertNull(Workspace::load('campaign'), 'A published workspace is deleted.');
+
+    // Another tab switched the session to a different workspace.
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign', 'uid' => 1])->save();
+    $campaign_node = $this->stageArticleDraft('campaign', 'Second campaign title');
+    $activate('campaign');
+    $reviewed = $this->reviewedChanges();
+    $activate('summer');
+    try {
+      $this->publishReviewed('campaign', $reviewed);
+      self::fail('Publishing a workspace that is no longer active must be refused.');
+    }
+    catch (WorkspaceConflictException $e) {
+      self::assertSame(ErrorCodesEnum::ActiveWorkspaceMismatch, $e->errorCode);
+    }
+    self::assertSame('Live title', $this->liveTitle($summer_node), 'The switched-to workspace is not published.');
+    self::assertSame('Live title', $this->liveTitle($campaign_node));
+
+    // Another user deleted the workspace this session still names.
+    $activate('campaign');
+    $reviewed = $this->reviewedChanges();
+    $this->startNewRequest(FALSE);
+    $campaign = $this->container->get(EntityTypeManagerInterface::class)->getStorage('workspace')->load('campaign');
+    self::assertNotNull($campaign);
+    $campaign->delete();
+    try {
+      $this->publishReviewed('campaign', $reviewed);
+      self::fail('Publishing a deleted workspace must be refused.');
+    }
+    catch (WorkspaceConflictException $e) {
+      self::assertSame(ErrorCodesEnum::WorkspaceNoLongerExists, $e->errorCode);
+    }
+
+    // The editor lost view access to the workspace the session names: core
+    // negotiates Live, so the session stages into Main, not what was reviewed.
+    $this->startNewRequest(FALSE);
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign', 'uid' => 1])->save();
+    $campaign_node = $this->stageArticleDraft('campaign', 'Third campaign title');
+    $main_node = $this->stageArticleDraft(AutoSaveWorkspace::ID, 'Main title');
+    $activate('campaign');
+    $reviewed = $this->reviewedChanges();
+    $this->startNewRequest(FALSE);
+    foreach ($editor->getRoles(TRUE) as $rid) {
+      user_role_revoke_permissions($rid, ['view any workspace']);
+    }
+    $this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler('workspace')->resetCache();
+    try {
+      $this->publishReviewed('campaign', $reviewed);
+      self::fail('Publishing a workspace the session fell out of must be refused.');
+    }
+    catch (WorkspaceConflictException $e) {
+      self::assertSame(ErrorCodesEnum::ActiveWorkspaceMismatch, $e->errorCode);
+    }
+    self::assertSame('Live title', $this->liveTitle($main_node), 'Main is not published in its place.');
+    self::assertSame('Live title', $this->liveTitle($campaign_node));
+
+    // The session fell back to Main, so a review of Main publishes Main. (A
+    // body without `workspace` is a 400: testPublishRequiresWorkspaceAndPendingChanges.)
+    $reviewed = $this->reviewedChanges();
+    $response = $this->publishReviewed(AutoSaveWorkspace::ID, $reviewed);
+    self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    self::assertSame('Main title', $this->liveTitle($main_node));
+  }
+
+  /**
    * Publish refuses a pending list that changed since the review.
    *
    * @see \Drupal\canvas\Controller\ApiAutoSaveController::post()
@@ -1654,6 +1747,151 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     $response = $this->publishReviewed(AutoSaveWorkspace::ID, $reviewed);
     self::assertSame(Response::HTTP_OK, $response->getStatusCode());
     self::assertSame('Reviewed title', $this->liveTitle($reviewed_node));
+  }
+
+  /**
+   * Mutations name the workspace the client shows; a mismatch is refused.
+   *
+   * @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+   */
+  public function testMutationsNameTheWorkspace(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $this->setUpCurrentUser(permissions: [
+      AutoSaveManager::PUBLISH_PERMISSION,
+      JavaScriptComponent::ADMIN_PERMISSION,
+      'bypass node access',
+      'view any workspace',
+      'edit any workspace',
+    ]);
+    $auto_save_manager = $this->container->get(AutoSaveManager::class);
+    \assert($auto_save_manager instanceof AutoSaveManager);
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $node = $this->stageArticleDraft('campaign', 'Campaign title');
+    $has_draft = static fn (): bool => $workspace_manager->executeInWorkspace('campaign', static fn (): bool => !$auto_save_manager->getAutoSaveEntity($node)->isEmpty());
+    $discard = function (?string $named_workspace) use ($node): Response {
+      $this->startNewRequest();
+      $request = $this->sessionRequest('DELETE', Url::fromRoute('canvas.api.auto-save.delete', ['entity_type' => 'node', 'entity' => $node->id()])->toString());
+      if ($named_workspace !== NULL) {
+        $request->headers->set(WorkspaceRequestSubscriber::HEADER, $named_workspace);
+      }
+      return $this->request($request);
+    };
+    $activate_url = Url::fromRoute('canvas.api.workspaces.activate', ['workspace' => 'campaign'])->toString();
+    $this->request($this->sessionRequest('POST', $activate_url, []));
+
+    // The client still shows Main: another tab switched this session.
+    try {
+      $discard(AutoSaveWorkspace::ID);
+      self::fail('A mutation naming a workspace other than the active one must be refused.');
+    }
+    catch (WorkspaceConflictException $e) {
+      self::assertSame(ErrorCodesEnum::ActiveWorkspaceMismatch, $e->errorCode);
+    }
+    // The client shows a workspace that no longer exists.
+    try {
+      $discard('gone');
+      self::fail('A mutation naming a deleted workspace must be refused.');
+    }
+    catch (WorkspaceConflictException $e) {
+      self::assertSame(ErrorCodesEnum::WorkspaceNoLongerExists, $e->errorCode);
+    }
+    self::assertTrue($has_draft(), 'Nothing was discarded.');
+
+    // The workspace routes take the workspace from the URL, so a stale header
+    // doesn't block switching.
+    $this->startNewRequest();
+    $request = $this->sessionRequest('POST', $activate_url, []);
+    $request->headers->set(WorkspaceRequestSubscriber::HEADER, AutoSaveWorkspace::ID);
+    self::assertSame(Response::HTTP_OK, $this->request($request)->getStatusCode());
+
+    // Naming the active workspace, or none at all, proceeds.
+    self::assertSame(Response::HTTP_NO_CONTENT, $discard('campaign')->getStatusCode());
+    self::assertFalse($has_draft());
+    $workspace_manager->executeInWorkspace('campaign', static function () use ($node, $auto_save_manager): void {
+      $draft = clone $node;
+      $draft->setTitle('Campaign title again');
+      $auto_save_manager->saveEntity($draft);
+    });
+    self::assertTrue($has_draft());
+    self::assertSame(Response::HTTP_NO_CONTENT, $discard(NULL)->getStatusCode());
+    self::assertFalse($has_draft());
+  }
+
+  /**
+   * Writing into a named workspace needs update access on it; Main doesn't.
+   *
+   * @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+   */
+  public function testNamedWorkspaceWritesNeedUpdateAccess(): void {
+    // Owned by uid 1, so "view any workspace" lets the viewer activate it but
+    // only "edit any workspace" would let them write into it.
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign', 'uid' => 1])->save();
+    $viewer = $this->setUpCurrentUser(permissions: [
+      AutoSaveManager::PUBLISH_PERMISSION,
+      JavaScriptComponent::ADMIN_PERMISSION,
+      Page::CREATE_PERMISSION,
+      'bypass node access',
+      'view any workspace',
+    ]);
+    $create_page = function (): Response {
+      $this->startNewRequest();
+      return $this->request($this->sessionRequest('POST', Url::fromRoute('canvas.api.content.create', ['entity_type' => Page::ENTITY_TYPE_ID])->toString(), [
+        'title' => 'New page',
+        'status' => FALSE,
+        'path' => '/new-page',
+        'components' => [],
+      ]));
+    };
+    $page_count = fn (): int => \count($this->container->get(EntityTypeManagerInterface::class)->getStorage(Page::ENTITY_TYPE_ID)->loadMultiple());
+    $initial_page_count = $page_count();
+
+    // Main needs no workspace permission: Canvas permissions govern it.
+    self::assertSame(Response::HTTP_CREATED, $create_page()->getStatusCode());
+    self::assertSame($initial_page_count + 1, $page_count());
+
+    // In someone else's workspace, a viewer can neither discard nor stage.
+    $node = $this->stageArticleDraft('campaign', 'Campaign title');
+    $this->request($this->sessionRequest('POST', Url::fromRoute('canvas.api.workspaces.activate', ['workspace' => 'campaign'])->toString(), []));
+    $this->startNewRequest();
+    try {
+      $this->request($this->sessionRequest('DELETE', Url::fromRoute('canvas.api.auto-save.delete', ['entity_type' => 'node', 'entity' => $node->id()])->toString()));
+      self::fail('Discarding from a workspace without update access must be refused.');
+    }
+    catch (AccessDeniedHttpException $e) {
+      self::assertSame('You do not have permission to edit the "Campaign" workspace.', $e->getMessage());
+    }
+    try {
+      $create_page();
+      self::fail('Staging into a workspace without update access must be refused.');
+    }
+    catch (AccessDeniedHttpException $e) {
+      self::assertSame('You do not have permission to edit the "Campaign" workspace.', $e->getMessage());
+    }
+    self::assertSame($initial_page_count + 1, $page_count());
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $auto_save_manager = $this->container->get(AutoSaveManager::class);
+    \assert($auto_save_manager instanceof AutoSaveManager);
+    self::assertFalse($workspace_manager->executeInWorkspace('campaign', static fn (): bool => $auto_save_manager->getAutoSaveEntity($node)->isEmpty()), 'The draft survives.');
+
+    // Per-user writes don't touch the workspace, so neither the missing update
+    // access nor a header naming another workspace blocks them.
+    $this->startNewRequest();
+    self::assertSame(Response::HTTP_NO_CONTENT, $this->request($this->sessionRequest('POST', Url::fromRoute('canvas.api.notifications.read')->toString(), ['ids' => []]))->getStatusCode());
+    $this->startNewRequest();
+    $request = $this->sessionRequest('POST', Url::fromRoute('canvas.api.log_error')->toString(), ['message' => 'Test', 'level' => 'error']);
+    $request->headers->set(WorkspaceRequestSubscriber::HEADER, AutoSaveWorkspace::ID);
+    self::assertSame(Response::HTTP_OK, $this->request($request)->getStatusCode());
+
+    // With update access the write goes through and stages there. Roles are
+    // config, which can only be saved in Live.
+    $this->startNewRequest(FALSE);
+    foreach ($viewer->getRoles(TRUE) as $rid) {
+      user_role_grant_permissions($rid, ['edit any workspace']);
+    }
+    $this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler('workspace')->resetCache();
+    self::assertSame(Response::HTTP_CREATED, $create_page()->getStatusCode());
+    self::assertSame($initial_page_count + 2, $page_count());
+    self::assertNotEmpty($this->container->get(WorkspaceTrackerInterface::class)->getTrackedEntities('campaign', Page::ENTITY_TYPE_ID));
   }
 
   /**

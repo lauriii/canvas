@@ -1,7 +1,10 @@
 import { fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 
 import { fetchCsrfToken, forgetCsrfToken } from '@/utils/csrf';
-import { getCanvasSettings } from '@/utils/drupal-globals';
+import {
+  getCanvasSettings,
+  getStagingWorkspaceId,
+} from '@/utils/drupal-globals';
 
 import type {
   BaseQueryApi,
@@ -146,7 +149,12 @@ const rawBaseQuery = (appConfiguration: AppConfiguration) => {
     baseUrl,
     prepareHeaders: async (headers, api) => {
       if (api.type === 'mutation') {
-        // @todo Workspaces MR 8: send the `X-Canvas-Workspace` header (the workspace this tab shows) on every mutation. https://git.drupalcode.org/project/canvas/-/work_items/3592187
+        // Names the workspace this page was loaded with.
+        // @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+        const stagingWorkspaceId = getStagingWorkspaceId();
+        if (stagingWorkspaceId) {
+          headers.set('X-Canvas-Workspace', stagingWorkspaceId);
+        }
         try {
           headers.set('X-CSRF-Token', await fetchCsrfToken(baseUrl));
         } catch (error) {
