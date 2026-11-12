@@ -71,16 +71,13 @@ const ChangeRow = ({
     }
     // Determine unpublished status:
     // - Unpublish: unpublished with unsaved status change
-    // - Unpublished: unpublished and not new (draft) and no unsaved changes
-    // @todo Workspaces MR 9: keep the "Draft" badge (`isNew`) for a page that has no published Live copy, such as one created in a workspace. https://git.drupalcode.org/project/canvas/-/work_items/3592231
+    // - Unpublished: unpublished and no unsaved changes
+    // A new page is created published inside a workspace, so an unpublished
+    // new page is one the editor unpublished: it is reported like any other.
     const isUnpublished =
-      !pageStatus.status &&
-      !pageStatus.isNew &&
-      !pageStatus.hasUnsavedStatusChange;
+      !pageStatus.status && !pageStatus.hasUnsavedStatusChange;
     const willBeUnpublished =
-      !pageStatus.status &&
-      !pageStatus.isNew &&
-      pageStatus.hasUnsavedStatusChange;
+      !pageStatus.status && pageStatus.hasUnsavedStatusChange;
     return { isUnpublished, willBeUnpublished };
   }, [change.entity_type, change.entity_id, pageStatusMap]);
 

@@ -24,8 +24,9 @@ export const PageStatusBadge: React.FC<PageStatusBadgeProps> = ({
   isPublished,
   hasUnsavedStatusChange,
 }) => {
-  // Show "Draft" only if the page is new (draft) AND unpublished
-  if (isNew && !isPublished) {
+  // Show "Draft" while the page has never been published. Inside a workspace
+  // a new page is created published, so the status alone does not tell.
+  if (isNew) {
     return (
       <Badge size="1" variant="solid" color="blue">
         Draft

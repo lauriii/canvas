@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Controller;
 
+use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiContentControllers;
@@ -13,15 +14,20 @@ use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\Core\Cache\CacheableJsonResponse;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\workspaces\Entity\Workspace;
+use Drupal\workspaces\WorkspaceManagerInterface;
+use Drupal\workspaces\WorkspaceTrackerInterface;
 use League\OpenAPIValidation\PSR7\Exception\Validation\InvalidBody;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversMethod;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -61,7 +67,7 @@ class ApiContentControllersPostTest extends CanvasKernelTestBase {
     $this->installEntitySchema('media');
     $this->installConfig(['system', 'field', 'filter', 'path_alias']);
 
-    $this->setUpCurrentUser([], ['access content', Page::CREATE_PERMISSION, Page::EDIT_PERMISSION]);
+    $this->setUpCurrentUser([], ['access content', Page::CREATE_PERMISSION, Page::EDIT_PERMISSION, 'view any workspace', 'edit any workspace']);
 
     $component_source_manager = \Drupal::service(ComponentSourceManager::class);
     \assert($component_source_manager instanceof ComponentSourceManager);
@@ -172,6 +178,7 @@ class ApiContentControllersPostTest extends CanvasKernelTestBase {
         'pageVariant' => NULL,
         'links' => [
           CanvasUriDefinitions::LINK_REL_EDIT => '/canvas/editor/canvas_page/2',
+          CanvasUriDefinitions::LINK_REL_PUBLISH => '/canvas/api/v0/content/auto-save/canvas_page/2',
           CanvasUriDefinitions::LINK_REL_DUPLICATE => '/canvas/api/v0/content/canvas_page',
           CanvasUriDefinitions::LINK_REL_SET_AS_HOMEPAGE => '/canvas/editor/canvas_page/2',
         ],
@@ -197,6 +204,7 @@ class ApiContentControllersPostTest extends CanvasKernelTestBase {
         'pageVariant' => NULL,
         'links' => [
           CanvasUriDefinitions::LINK_REL_EDIT => '/canvas/editor/canvas_page/2',
+          CanvasUriDefinitions::LINK_REL_PUBLISH => '/canvas/api/v0/content/auto-save/canvas_page/2',
           CanvasUriDefinitions::LINK_REL_DUPLICATE => '/canvas/api/v0/content/canvas_page',
           CanvasUriDefinitions::LINK_REL_SET_AS_HOMEPAGE => '/canvas/editor/canvas_page/2',
         ],
@@ -345,6 +353,107 @@ class ApiContentControllersPostTest extends CanvasKernelTestBase {
           'components' => [],
           'uuid' => $uuid,
         ], JSON_THROW_ON_ERROR),
+      ),
+    );
+  }
+
+  /**
+   * A page created in a workspace is published there and unpublished in Live.
+   *
+   * Without a `status` in the request the page is created published inside a
+   * workspace. Core then saves two revisions: the unpublished default revision
+   * Live shows, and the published pending revision the workspace tracks. The
+   * workspace publish promotes the latter, so the page goes live in its final
+   * state without a publish of the page itself. Outside a workspace the same
+   * requests create the page unpublished, as ::providerPost() asserts.
+   *
+   * @see \Drupal\canvas\Controller\ApiContentControllers::createsPublished()
+   * @see \Drupal\workspaces\Provider\WorkspaceProviderBase::entityPresave()
+   * @see \Drupal\workspaces\Provider\WorkspaceProviderBase::entityInsert()
+   */
+  #[TestWith([['clientInstanceId' => 'client-123'], 'Untitled page'])]
+  #[TestWith([['clientInstanceId' => 'client-123', 'entity_id' => '1'], 'A pre-existing page that can be duplicated (Copy)'])]
+  public function testPostInWorkspaceCreatesPublished(array $body, string $expected_title): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($workspace_manager instanceof WorkspaceManagerInterface);
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage(Page::ENTITY_TYPE_ID);
+
+    $response = $workspace_manager->executeInWorkspace('campaign', fn (): Response => $this->post($body));
+    self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
+    $data = $this->decodeResponse($response);
+    self::assertSame($expected_title, $data['title']);
+    self::assertTrue($data['status'], 'The response reports the staged status.');
+    self::assertTrue($data['isNew'], 'A page that was never published is new, whatever its staged status.');
+    self::assertArrayHasKey(CanvasUriDefinitions::LINK_REL_UNPUBLISH, $data['links']);
+    self::assertArrayNotHasKey(CanvasUriDefinitions::LINK_REL_PUBLISH, $data['links']);
+    $id = (string) $data['id'];
+
+    // Live holds the unpublished default revision.
+    $live = $storage->loadUnchanged($id);
+    self::assertInstanceOf(Page::class, $live);
+    self::assertFalse($live->isPublished(), 'The page is unpublished in Live.');
+    self::assertTrue($live->isDefaultRevision());
+
+    // The workspace tracks a published pending revision.
+    $staged = $workspace_manager->executeInWorkspace('campaign', static function () use ($storage, $id): Page {
+      $storage->resetCache([$id]);
+      $staged = $storage->load($id);
+      self::assertInstanceOf(Page::class, $staged);
+      return $staged;
+    });
+    self::assertTrue($staged->isPublished(), 'The page is published in the workspace.');
+    self::assertFalse($staged->isDefaultRevision());
+    self::assertNotSame($live->getRevisionId(), $staged->getRevisionId());
+    self::assertSame((int) $staged->getRevisionId(), (int) $storage->getLatestRevisionId($id));
+    $tracked = $this->container->get(WorkspaceTrackerInterface::class)->getTrackedEntities('campaign', Page::ENTITY_TYPE_ID, [$id]);
+    self::assertSame([$staged->getRevisionId() => $id], \array_map(\strval(...), $tracked[Page::ENTITY_TYPE_ID] ?? []));
+    self::assertTrue($workspace_manager->executeInWorkspace('campaign', static fn (): bool => AutoSaveManager::entityIsConsideredNew($staged)), 'A page unpublished in Live is new.');
+
+    // After the workspace publish the page is live with its placeholder title,
+    // which alone no longer makes it new.
+    Workspace::load('campaign')?->publish();
+    $live = $storage->loadUnchanged($id);
+    self::assertInstanceOf(Page::class, $live);
+    self::assertTrue($live->isPublished());
+    self::assertSame($expected_title, (string) $live->label());
+    self::assertFalse(AutoSaveManager::entityIsConsideredNew($live), 'A page published in Live is not new.');
+  }
+
+  /**
+   * An explicit `status` in the request wins over the workspace default.
+   */
+  public function testPostInWorkspaceKeepsExplicitStatus(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($workspace_manager instanceof WorkspaceManagerInterface);
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage(Page::ENTITY_TYPE_ID);
+
+    $response = $workspace_manager->executeInWorkspace('campaign', fn (): Response => $this->post([
+      'title' => 'Kept unpublished',
+      'status' => FALSE,
+      'path' => '/kept-unpublished',
+      'components' => [],
+    ]));
+    self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
+    $data = $this->decodeResponse($response);
+    self::assertFalse($data['status']);
+    $id = (string) $data['id'];
+    // An unpublished page needs no second revision: Live and the workspace
+    // share the one unpublished default revision.
+    $live = $storage->loadUnchanged($id);
+    self::assertInstanceOf(Page::class, $live);
+    self::assertFalse($live->isPublished());
+    self::assertSame((int) $live->getRevisionId(), (int) $storage->getLatestRevisionId($id));
+  }
+
+  private function post(array $body): Response {
+    return $this->request(
+      Request::create(
+        self::URL,
+        'POST',
+        server: ['CONTENT_TYPE' => 'application/json'],
+        content: \json_encode($body, JSON_THROW_ON_ERROR),
       ),
     );
   }

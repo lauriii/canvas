@@ -127,8 +127,10 @@ const DrupalPathWidget = ({
     const generatedPath = getPathAlias(titleInput);
 
     // Never update a path that is live: published, or published once as a
-    // draft. Either way, the URL may be in use.
-    if ((isPublished || isNew === false) && pathValue) {
+    // draft. Either way, the URL may be in use. A page that is still new has
+    // no URL on Live, even though inside a workspace its staged revision
+    // reports as published until the workspace publish.
+    if ((isPublished || isNew === false) && !isNew && pathValue) {
       return;
     }
 

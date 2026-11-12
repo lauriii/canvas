@@ -14,10 +14,12 @@ use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\Controller\ConflictResolutionOutcomeEnum;
 use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\EntityConstraintViolationList;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\EntityHandlers\ContentTemplateAwareViewBuilder;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
 use Drupal\canvas\Workspace\CanvasWorkspacePublisher;
@@ -41,9 +43,14 @@ use Drupal\entity_test\Entity\EntityTest;
 use Drupal\entity_test\Entity\EntityTestMulRevPub;
 use Drupal\language\ConfigurableLanguageManagerInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
+use Drupal\node\NodeInterface;
 use Drupal\path_alias\Entity\PathAlias;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
+use Drupal\Tests\canvas\Traits\CrawlerTrait;
+use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use Drupal\Tests\content_moderation\Traits\ContentModerationTestTrait;
+use Drupal\Tests\node\Traits\ContentTypeCreationTrait;
+use Drupal\Tests\node\Traits\NodeCreationTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
 use Drupal\workspaces\Entity\Workspace;
@@ -55,6 +62,7 @@ use Drupal\workspaces\WorkspacePublishException;
 use Drupal\workspaces\WorkspaceTrackerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -69,6 +77,10 @@ use Symfony\Component\Validator\ConstraintViolationList;
 final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
 
   use ContentModerationTestTrait;
+  use ContentTypeCreationTrait;
+  use CrawlerTrait;
+  use GenerateComponentConfigTrait;
+  use NodeCreationTrait;
   use UserCreationTrait;
 
   protected static $modules = [
@@ -1662,6 +1674,103 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $live = JavaScriptComponent::load('hero');
     self::assertInstanceOf(JavaScriptComponent::class, $live);
     self::assertSame('console.log("live")', $live->get('js')['original']);
+  }
+
+  /**
+   * A content template created in a workspace is enabled only by its publish.
+   *
+   * Config has no workspace storage, so a new template is saved to Live at
+   * once, whichever workspace is active. It is created disabled, so the core
+   * display keeps rendering for every visitor. The workspace publish enables
+   * the template when it saves the draft to Live.
+   *
+   * @see \Drupal\canvas\Controller\ApiConfigControllers::post()
+   * @see \Drupal\canvas\Entity\ContentTemplate::createFromClientSide()
+   * @see \Drupal\canvas\Entity\ContentTemplate::autoSavePublish()
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::stageFallbackDrafts()
+   */
+  public function testContentTemplateCreatedInWorkspaceIsEnabledAtPublish(): void {
+    $this->enableModules(['node']);
+    $this->installEntitySchema('node');
+    $this->installConfig(['node', 'filter']);
+    $this->createContentType(['type' => 'article']);
+    $this->generateComponentConfig();
+    $node = $this->createNode([
+      'type' => 'article',
+      'title' => 'An article',
+      'body' => ['value' => 'Rendered by the core display.', 'format' => 'plain_text'],
+    ]);
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $manager = $this->autoSaveManager();
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    self::assertInstanceOf(WorkspaceManagerInterface::class, $workspace_manager);
+    $core_display = 'p:contains("Rendered by the core display.")';
+    $template_display = 'h1:contains("Rendered by the content template.")';
+
+    // As the config API's POST does for the editor's "Add new template".
+    $workspace_manager->executeInWorkspace('campaign', static function (): void {
+      ContentTemplate::createFromClientSide([
+        'entityType' => 'node',
+        'bundle' => 'article',
+        'viewMode' => 'full',
+      ])->save();
+    });
+    $template = ContentTemplate::load('node.article.full');
+    self::assertInstanceOf(ContentTemplate::class, $template);
+    self::assertFalse($template->status(), 'The new template is disabled in Live.');
+    $target_key = AutoSaveFallbackStore::targetKey($template);
+    self::assertNull($store->getDraft('campaign', $target_key), 'Creating the template stages no draft.');
+    $crawler = $this->renderNode($node);
+    self::assertCount(1, $crawler->filter($core_display), 'Live still renders the core display.');
+
+    // An edit in the workspace is a fallback draft: Live does not change.
+    $workspace_manager->executeInWorkspace('campaign', static function () use ($template, $manager): void {
+      $draft = clone $template;
+      $draft->set('component_tree', [
+        [
+          'uuid' => '0b4e3c5a-6a0f-4c8e-9d3b-5e2f7a1c9d41',
+          'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+          'inputs' => ['heading' => 'Rendered by the content template.'],
+        ],
+      ]);
+      $manager->saveEntity($draft);
+    });
+    self::assertNotNull($store->getDraft('campaign', $target_key));
+    $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage(ContentTemplate::ENTITY_TYPE_ID)->loadUnchanged('node.article.full');
+    self::assertInstanceOf(ContentTemplate::class, $live);
+    self::assertFalse($live->status(), 'The template is still disabled in Live.');
+    self::assertCount(0, $live->getComponentTree());
+    $crawler = $this->renderNode($node);
+    self::assertCount(1, $crawler->filter($core_display), 'Live still renders the core display.');
+    self::assertCount(0, $crawler->filter($template_display));
+
+    $workspace = Workspace::load('campaign');
+    self::assertNotNull($workspace);
+    $workspace_manager->executeInWorkspace('campaign', static fn () => $workspace->publish());
+
+    $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage(ContentTemplate::ENTITY_TYPE_ID)->loadUnchanged('node.article.full');
+    self::assertInstanceOf(ContentTemplate::class, $live);
+    self::assertTrue($live->status(), 'The publish enables the template.');
+    self::assertSameInputs(['heading' => 'Rendered by the content template.'], $live->getComponentTree()->first()?->getInputs());
+    self::assertNull($store->getDraft('campaign', $target_key), 'The draft left the fallback store.');
+    $crawler = $this->renderNode($node);
+    self::assertCount(1, $crawler->filter($template_display), 'Live renders the published template.');
+    self::assertCount(0, $crawler->filter($core_display));
+  }
+
+  /**
+   * Renders a node in the `full` view mode, as Live does.
+   */
+  private function renderNode(NodeInterface $node): Crawler {
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('node');
+    $node = $storage->loadUnchanged((string) $node->id());
+    self::assertInstanceOf(NodeInterface::class, $node);
+    $view_builder = $this->container->get(EntityTypeManagerInterface::class)->getViewBuilder('node');
+    self::assertInstanceOf(ContentTemplateAwareViewBuilder::class, $view_builder);
+    $view_builder->resetCache();
+    $build = $view_builder->view($node, 'full');
+    return $this->crawlerForRenderArray($build);
   }
 
   /**

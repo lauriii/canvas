@@ -328,10 +328,12 @@ describe('Navigation functionality', () => {
       cy.get('html').click();
 
       // Publish the homepage staged update. The workspace publishes as a
-      // whole.
-      cy.findByText('Review 1 change').click();
+      // whole, so the page duplicated earlier in this spec is listed too: a
+      // page created in a workspace is a pending change until publish.
+      cy.findByText('Review 2 changes').click();
       cy.findByTestId('canvas-publish-reviews-content').within(() => {
         cy.findByText('Update homepage').should('exist');
+        cy.findByText('Empty Page (Copy)').should('exist');
         cy.findByRole('button', { name: 'Publish now' }).click();
       });
       cy.wait('@publishChanges').its('response.statusCode').should('eq', 200);

@@ -260,7 +260,7 @@ final class ApiContentControllers extends ApiControllerBase {
       // @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber
       $entity_type_definition = $this->entityTypeManager->getDefinition($entity_type);
       $requestBodyTitle = $body['title'] ?? static::defaultTitle($entity_type_definition);
-      $requestStatus = $body['status'] ?? FALSE;
+      $requestStatus = $body['status'] ?? $this->createsPublished();
       $requestComponents = $body['components'] ?? [];
       // @todo This won't check if the alias is already used, potentially
       //   creating duplicated aliases.
@@ -738,6 +738,22 @@ final class ApiContentControllers extends ApiControllerBase {
   }
 
   /**
+   * Whether a page created by this request is published.
+   *
+   * Inside a workspace, yes: core saves the first revision to Live unpublished
+   * and a second, published revision as the pending revision the workspace
+   * tracks, so the page is live in its final state as soon as the workspace is
+   * published. Outside a workspace the save is Live at once, so the page is
+   * created unpublished, as on 1.x. An explicit `status` in the request wins.
+   *
+   * @see \Drupal\workspaces\Provider\WorkspaceProviderBase::entityPresave()
+   * @see \Drupal\workspaces\Provider\WorkspaceProviderBase::entityInsert()
+   */
+  private function createsPublished(): bool {
+    return $this->workspaceManager !== NULL && $this->workspaceManager->hasActiveWorkspace();
+  }
+
+  /**
    * Duplicates entity.
    *
    * @param \Drupal\Core\Entity\ContentEntityInterface $entity
@@ -765,12 +781,11 @@ final class ApiContentControllers extends ApiControllerBase {
     // @phpstan-ignore-next-line
     $duplicate->set($entity_key, $duplicate->label() . AutoSaveManager::ENTITY_DUPLICATE_SUFFIX);
     \assert($duplicate instanceof EntityPublishedInterface);
-    $duplicate->setUnpublished();
+    $this->createsPublished() ? $duplicate->setPublished() : $duplicate->setUnpublished();
+    // Inside a workspace this save is the duplicate's draft: a pending revision
+    // the workspace tracks. Nothing else is staged for a new entity, so there
+    // is no auto-save to clear.
     $duplicate->save();
-
-    // Delete temp data for the duplicate, it should not have it at this point.
-    // Everything is saved.
-    $this->autoSaveManager->delete($duplicate);
 
     return $duplicate;
   }
@@ -854,18 +869,17 @@ final class ApiContentControllers extends ApiControllerBase {
     // otherwise use original.
     $effective_is_published = $auto_save_is_published ?? $original_is_published;
 
-    // Check if this is a draft (never been published).
+    // Whether the page was ever published, for the homepage operation below.
+    // A new page is created published inside a workspace, so its operations
+    // follow its status like any other page's: "Unpublish page" is offered
+    // until the workspace publish, and the editor's main Publish button
+    // publishes the workspace.
+    // @see ::createsPublished()
     \assert($content_entity instanceof ContentEntityInterface);
     $is_draft = AutoSaveManager::entityIsConsideredNew($content_entity);
 
-    // Determine which actions to show based on state.
-    // Drafts use the main Publish button, not unpublish/publish actions.
-    if ($is_draft) {
-      $should_show_unpublish = FALSE;
-      $should_show_publish = FALSE;
-    }
     // Auto-save has opposite status: show revert action.
-    elseif ($auto_save_is_published !== NULL && $auto_save_is_published !== $original_is_published) {
+    if ($auto_save_is_published !== NULL && $auto_save_is_published !== $original_is_published) {
       $should_show_unpublish = $auto_save_is_published;
       $should_show_publish = !$auto_save_is_published;
     }

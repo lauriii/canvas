@@ -16,11 +16,13 @@ use Drupal\Core\Cache\Cache;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityPublishedInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Url;
 use Drupal\user\Entity\Role;
 use Drupal\user\UserInterface;
+use Drupal\workspaces\Entity\Workspace;
 use GuzzleHttp\RequestOptions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -277,9 +279,42 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
       'entity_type' => Page::ENTITY_TYPE_ID,
       'entity_id' => '4',
       'title' => 'Untitled page',
+      // Outside a workspace the page is saved to Live, so it is unpublished.
+      'status' => FALSE,
+      'isNew' => TRUE,
       'path' => Url::fromUri('base://page/4')->toString(),
       'components' => [],
     ]);
+
+    // Inside a workspace the same request creates the page published: the
+    // workspace tracks a published pending revision while Live holds an
+    // unpublished default revision until the workspace is published.
+    // @see \Drupal\canvas\Controller\ApiContentControllers::createsPublished()
+    $this->container->get(ModuleInstallerInterface::class)->install(['workspaces_ui']);
+    Role::load('authenticated')?->grantPermission('view any workspace')->grantPermission('edit any workspace')->save();
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $this->drupalGet('/admin/config/workflow/workspaces/manage/campaign/activate');
+    $this->submitForm([], 'Confirm');
+    $response = $this->makeApiRequest('POST', $url, $request_options);
+    $this->assertSame(201, $response->getStatusCode());
+    $this->assertPostResponse($response, [
+      'entity_type' => Page::ENTITY_TYPE_ID,
+      'entity_id' => '5',
+      'title' => 'Untitled page',
+      'status' => TRUE,
+      'isNew' => TRUE,
+    ]);
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage(Page::ENTITY_TYPE_ID);
+    $live = $storage->loadUnchanged(5);
+    \assert($live instanceof Page);
+    self::assertFalse($live->isPublished(), 'The page is unpublished in Live.');
+    $latest_revision_id = $storage->getLatestRevisionId(5);
+    \assert($latest_revision_id !== NULL);
+    $pending = $storage->loadRevision($latest_revision_id);
+    \assert($pending instanceof Page);
+    self::assertNotSame($live->getRevisionId(), $pending->getRevisionId());
+    self::assertTrue($pending->isPublished(), 'The workspace revision is published.');
+    self::assertFalse($pending->isDefaultRevision());
   }
 
   public function testList(): void {
@@ -347,6 +382,7 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
         'links' => [
           // @todo https://www.drupal.org/i/3498525 should standardize arguments.
           CanvasUriDefinitions::LINK_REL_EDIT => Url::fromUri('base:/canvas/editor/canvas_page/2')->toString(),
+          CanvasUriDefinitions::LINK_REL_PUBLISH => Url::fromUri('base:/canvas/api/v0/content/auto-save/canvas_page/2')->toString(),
           CanvasUriDefinitions::LINK_REL_SET_AS_HOMEPAGE => Url::fromUri('base:/canvas/editor/canvas_page/2')->toString(),
         ],
         'internalPath' => '/page/2',
@@ -669,6 +705,7 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
     $this->assertEquals(
       [
         CanvasUriDefinitions::LINK_REL_EDIT => Url::fromUri('base:/canvas/editor/canvas_page/2')->toString(),
+        CanvasUriDefinitions::LINK_REL_PUBLISH => Url::fromUri('base:/canvas/api/v0/content/auto-save/canvas_page/2')->toString(),
         CanvasUriDefinitions::LINK_REL_SET_AS_HOMEPAGE => Url::fromUri('base:/canvas/editor/canvas_page/2')->toString(),
       ],
       $data_by_id[2]['links'],
@@ -1138,10 +1175,11 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
     $this->assertArrayHasKey(CanvasUriDefinitions::LINK_REL_SET_AS_HOMEPAGE, $data_by_id[1]['links'], 'Published page should have set-as-homepage link.');
     $this->assertFalse($data_by_id[1]['isNew'], 'Published page should not be marked as new.');
 
-    // Page 2 is unpublished draft (never published), should have set-as-homepage link but not unpublish or publish link.
+    // Page 2 is an unpublished draft (never published): its operations follow
+    // its status, so it has set-as-homepage and publish links.
     \assert(\array_key_exists(2, $data_by_id) && \array_key_exists('links', $data_by_id[2]));
     $this->assertArrayNotHasKey(CanvasUriDefinitions::LINK_REL_UNPUBLISH, $data_by_id[2]['links'], 'Draft page should not have unpublish link.');
-    $this->assertArrayNotHasKey(CanvasUriDefinitions::LINK_REL_PUBLISH, $data_by_id[2]['links'], 'Draft page should not have publish link.');
+    $this->assertArrayHasKey(CanvasUriDefinitions::LINK_REL_PUBLISH, $data_by_id[2]['links'], 'Unpublished draft page should have publish link.');
     $this->assertArrayHasKey(CanvasUriDefinitions::LINK_REL_SET_AS_HOMEPAGE, $data_by_id[2]['links'], 'Draft page should have set-as-homepage link.');
     $this->assertTrue($data_by_id[2]['isNew'], 'Draft page should be marked as new.');
 

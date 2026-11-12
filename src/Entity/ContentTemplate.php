@@ -454,7 +454,13 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
   /**
    * {@inheritdoc}
    *
-   * @todo Workspaces MR 9: WorkspaceAutoSave::stageFallbackDrafts() calls this at publish so a template created disabled goes live enabled; the reference branch removed it with the 1.x per-item publish. Decide whether it stays once the created-disabled default is restored. https://git.drupalcode.org/project/canvas/-/work_items/3592231
+   * A template is created disabled, so Live keeps the core display until the
+   * workspace publish saves the template's draft through this method and
+   * enables it. Config has no workspace storage, so this is the only point at
+   * which a staged template changes its Live status.
+   *
+   * @see ::createFromClientSide()
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::stageFallbackDrafts()
    */
   public function autoSavePublish(): self {
     $this->setStatus(TRUE);
@@ -523,8 +529,11 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
       'content_entity_type_bundle' => $bundle,
       'content_entity_type_view_mode' => $view_mode,
       'component_tree' => $data['component_tree'] ?? [],
-      // @todo Workspaces MR 9: restore the 1.x default (created disabled), so a template created in a workspace does not render empty on Live until publish. https://git.drupalcode.org/project/canvas/-/work_items/3592231
-      'status' => $data['status'] ?? TRUE,
+      // Created disabled: config has no workspace storage, so a new template
+      // is saved to Live at once, whichever workspace is active. Publishing
+      // its draft enables it.
+      // @see ::autoSavePublish()
+      'status' => $data['status'] ?? FALSE,
       // Optional, so that a template can be created with its page template
       // already selected; omitting it falls back to the site default variant.
       // Anything that is not a non-empty string means "no selection": the

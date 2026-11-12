@@ -109,8 +109,10 @@ unit of publish. Workspaces becomes a hard dependency.
    entity Live has while a workspace is active. Content create runs inside
    the workspace: core writes the new entity's first revision to Live,
    unpublished, and tracks the entity in the workspace until publish.
-   Content templates are created enabled. Hashes and dirty state compare
-   against Live.
+   A content template is created disabled, because the create request saves
+   it to Live: the core display keeps rendering until the publish of the
+   template's first draft enables it. Hashes and dirty state compare against
+   Live.
 
    Staging config as real workspace-scoped configuration, so that a template
    edited in a workspace affects pages rendered elsewhere while the workspace
@@ -203,9 +205,14 @@ unit of publish. Workspaces becomes a hard dependency.
 8. One transaction wraps the whole publish on every path, so any failure
    rolls back content and the fallback config saves together. Neither path
    restores the caches invalidated along the way.
-9. Core promotes revisions verbatim: unpublished drafts don't auto-publish
-   (the editor stages the status instead), and authorship stays the
-   stager's. Update-access failures are 422 violations, not 403.
+9. Core promotes revisions verbatim, and authorship stays the stager's. A
+   page created in a workspace is therefore created published: core saves
+   an unpublished default revision to Live and a published pending revision
+   tracked by the workspace (`WorkspaceProviderBase::entityPresave()` and
+   `entityInsert()`), so one workspace publish makes the page live. A page
+   created outside a workspace stays unpublished, as on 1.x. The editor
+   stages later status changes. Update-access failures are 422 violations,
+   not 403.
 10. Staged state lives in several stores (pending revisions, fallback and
     metadata collections, form violation stores), kept consistent by the
     one-store-per-target invariant. No draft history; retention is

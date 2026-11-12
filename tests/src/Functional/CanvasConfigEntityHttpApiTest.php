@@ -2828,10 +2828,9 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'viewMode' => 'full',
       'viewModeLabel' => 'Full content',
       'label' => 'Llamas content items — Full content view',
-      // Omitting `status` creates an enabled template.
+      // Omitting `status` creates a disabled template.
       // @see \Drupal\canvas\Entity\ContentTemplate::createFromClientSide()
-      // @todo Workspaces MR 9: expect FALSE again once templates are created disabled. https://git.drupalcode.org/project/canvas/-/work_items/3592231
-      'status' => TRUE,
+      'status' => FALSE,
       'id' => 'node.llama.full',
       'suggestedPreviewEntityId' => NULL,
       'pageVariant' => NULL,

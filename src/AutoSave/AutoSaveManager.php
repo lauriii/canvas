@@ -37,6 +37,7 @@ use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\ContentEntityTypeInterface;
 use Drupal\Core\Entity\EntityChangedInterface;
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityPublishedInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\RevisionableInterface;
@@ -1353,14 +1354,15 @@ class AutoSaveManager implements EventSubscriberInterface {
     if ($entity instanceof ComponentTreeConfigEntityBase) {
       return $entity->isNew();
     }
-    // A content draft is a pending revision, so inside a workspace the entity
-    // at hand is the draft, whose title the editor may have changed. Whether
-    // the entity was ever published is Live's to tell.
-    if (!$entity->isNew()) {
-      $workspace_auto_save = \Drupal::service(WorkspaceAutoSave::class);
-      \assert($workspace_auto_save instanceof WorkspaceAutoSave);
-      $entity = $workspace_auto_save->loadLiveVersion($entity);
+    $workspace_auto_save = \Drupal::service(WorkspaceAutoSave::class);
+    \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+    $entity = $workspace_auto_save->loadLiveVersion($entity);
+    // If there is a published Live entity is not new, whatever its title.
+    if ($entity instanceof EntityPublishedInterface && $entity->isPublished()) {
+      return FALSE;
     }
+    // If there is not a published live version and the title is the default
+    // title or ends with the duplicate suffix, it is considered new.
     return (string) $entity->label() == ApiContentControllers::defaultTitle($entity->getEntityType()) || str_ends_with((string) $entity->label(), self::ENTITY_DUPLICATE_SUFFIX);
   }
 
