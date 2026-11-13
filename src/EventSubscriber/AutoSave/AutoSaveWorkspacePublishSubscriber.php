@@ -16,15 +16,18 @@ use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\StagedLanguageConfigOverride;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
+use Drupal\canvas\Workspace\CanvasWorkspacePublisher;
 use Drupal\canvas\Workspace\WorkspacePublishValidationException;
 use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Config\ConfigManagerInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Render\Component\Exception\ComponentNotFoundException;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\workspaces\Event\WorkspacePostPublishEvent;
 use Drupal\workspaces\Event\WorkspacePrePublishEvent;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -36,7 +39,9 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  * Validates, stages and finalizes workspace publishes for Canvas.
  *
  * Pre-publish: validates every pending change, then stages the fallback
- * drafts.
+ * drafts. The config fallback drafts are saved to Live only while the publish
+ * runs in CanvasWorkspacePublisher's transaction; any other publish of a
+ * workspace that holds them is refused.
  *
  * Post-publish: clears the workspace's Canvas staging stores and deletes the
  * workspace unless it's the Canvas default workspace.
@@ -53,7 +58,18 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
     private readonly AccountInterface $currentUser,
     private readonly ModuleHandlerInterface $moduleHandler,
     private readonly ConfigManagerInterface $configManager,
+    private readonly CanvasWorkspacePublisher $canvasPublisher,
+    private readonly EntityTypeManagerInterface $entityTypeManager,
   ) {}
+
+  /**
+   * The reason a publish outside CanvasWorkspacePublisher is refused.
+   *
+   * Core reports it as the message of its WorkspacePublishException.
+   */
+  public static function configDraftsOutsideTransactionReason(): TranslatableMarkup {
+    return new TranslatableMarkup('This workspace has unpublished configuration changes made in Drupal Canvas. Publish it from Drupal Canvas.');
+  }
 
   public static function getSubscribedEvents(): array {
     return [
@@ -77,10 +93,12 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
    * are saved to Live.
    *
    * Core dispatches this event before opening its publish transaction, so
-   * only a publish driven by CanvasWorkspacePublisher rolls those saves back
-   * when core fails. A rejected content draft can't be staged this late, since
-   * core already captured the revisions to promote, so it blocks the publish
-   * until re-saved or discarded.
+   * only a publish running in CanvasWorkspacePublisher's transaction rolls
+   * those saves back when core fails. Outside it, a workspace that holds
+   * config fallback drafts is refused before anything is written; one that
+   * holds none publishes as core does. A rejected content draft can't be
+   * staged this late, since core already captured the revisions to promote,
+   * so it blocks the publish until re-saved or discarded.
    *
    * Core dispatches this event for every publish surface (API, Workspaces UI,
    * Drush, cron), so publishing outside Canvas can't skip the conflict check.
@@ -97,7 +115,7 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
       return;
     }
     $workspace_id = (string) $event->getWorkspace()->id();
-    $this->workspaceAutoSave->executeInWorkspaceUnchecked($workspace_id, function () use ($workspace_id): void {
+    $this->workspaceAutoSave->executeInWorkspaceUnchecked($workspace_id, function () use ($workspace_id, $event): void {
       $violation_sets = [];
       foreach ($this->autoSaveManager->getAllAutoSaveList(with_entities: TRUE, with_conflicts: FALSE) as $entry) {
         $entity = $entry['entity'];
@@ -124,7 +142,15 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
         throw new WorkspacePublishValidationException($violation_sets);
       }
 
-      // @todo Workspaces MR 11: Make these saves atomic with core's revision promotion on every publish surface: core dispatches this event before it opens its transaction, so a failed core publish, or a draft that fails after earlier drafts saved, leaves those drafts Live unless CanvasWorkspacePublisher wraps the call. https://git.drupalcode.org/project/canvas/-/work_items/3592243
+      // Core opens its transaction after this event. Only a publish running in
+      // CanvasWorkspacePublisher's transaction rolls the saves below back when
+      // it fails later, so any other publish of a workspace that holds config
+      // drafts is refused here, before anything is written.
+      if (!$this->canvasPublisher->isActiveTransaction() && $this->hasConfigFallbackDrafts()) {
+        $event->stopPublishing()->setPublishingStoppedReason(self::configDraftsOutsideTransactionReason());
+        return;
+      }
+
       // A fallback draft the storage layer still rejects blocks the publish.
       foreach ($this->workspaceAutoSave->stageFallbackDrafts($workspace_id) as $key => $exception) {
         $violation_sets[] = self::stagingViolation($key, $exception);
@@ -133,6 +159,23 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
         throw new WorkspacePublishValidationException($violation_sets);
       }
     });
+  }
+
+  /**
+   * Whether the active workspace holds config fallback drafts.
+   *
+   * Content entries do not count: content drafts are tracked revisions, or
+   * rejected fallback rows that never leave the store at publish.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::stageFallbackDrafts()
+   */
+  private function hasConfigFallbackDrafts(): bool {
+    foreach ($this->workspaceAutoSave->getAllList() as $entry) {
+      if (!$this->entityTypeManager->getDefinition($entry['entity_type'])->entityClassImplements(ContentEntityInterface::class)) {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   /**

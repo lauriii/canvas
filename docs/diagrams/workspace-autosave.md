@@ -11,10 +11,13 @@ https://git.drupalcode.org/project/canvas/-/work_items/3592208). The Main worksp
 the permanent default the editor activates when negotiation yields none;
 named workspaces are parallel units of work. The workspace — not the item —
 is the unit of review and publish: `CanvasWorkspacePublisher` calls core
-`Workspace::publish()` in one database transaction, and Canvas's pre-publish
-subscriber validates every pending change and saves the config fallback
-drafts to Live before core promotes anything; a content draft the storage layer
-rejected blocks the publish until it is re-saved or discarded.
+`Workspace::publish()` in one database transaction around the whole publish,
+and Canvas's pre-publish subscriber validates every pending change and saves
+the config fallback drafts to Live before core promotes anything. It saves them only inside that transaction,
+which rolls them back when the publish fails later; a publish from any other
+surface is refused while the workspace holds config drafts. A content draft
+the storage layer rejected blocks the publish until it is re-saved or
+discarded.
 
 Invariant: for any target entity (per type, ID, langcode, and workspace),
 exactly one staging store holds the current draft. Auto-save keys are
@@ -97,6 +100,8 @@ subscriber clears every Canvas staging store for the
 workspace — then deletes a named workspace (its content is live); the Main
 workspace is permanent. Publishes from any surface (Canvas API, core
 Workspaces UI, cron) pass the same pre-publish gate: Canvas's validation.
+Only a publish through `CanvasWorkspacePublisher` saves config drafts to
+Live; the other surfaces publish a workspace with config drafts not at all.
 Discard
 clears staging per translation group, and dependent staged entities such as
 URL aliases follow their host through both.

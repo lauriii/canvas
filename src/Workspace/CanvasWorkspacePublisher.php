@@ -18,7 +18,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * Core's transaction only covers promoting revisions. This wraps the whole
  * publish, including the pre-publish subscribers that apply staged config,
- * so a failed promotion rolls everything back.
+ * so a failed promotion rolls everything back. The pre-publish subscriber
+ * saves the config fallback drafts only while ::isActiveTransaction() is
+ * TRUE, and refuses any other publish of a workspace that holds them.
  *
  * @internal
  *
@@ -28,6 +30,11 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 final class CanvasWorkspacePublisher {
 
   use OptionalWorkspaceManagerTrait;
+
+  /**
+   * Whether ::publish() is running, with its transaction open.
+   */
+  private bool $transactionActive = FALSE;
 
   public function __construct(
     private readonly Connection $database,
@@ -75,6 +82,7 @@ final class CanvasWorkspacePublisher {
     $wm = $this->workspaceManager();
     $previous_workspace = $wm->getActiveWorkspace();
     $transaction = $this->database->startTransaction();
+    $this->transactionActive = TRUE;
     try {
       $published_count = $wm->executeInWorkspace($workspace_id, function () use ($workspace): int {
         // @todo Workspaces MR 22: count what the pending list shows once it decides how translations are listed; this counts every row, including non-default translations the list hides. https://git.drupalcode.org/project/canvas/-/work_items/3592309
@@ -94,6 +102,9 @@ final class CanvasWorkspacePublisher {
       }
       throw $e;
     }
+    finally {
+      $this->transactionActive = FALSE;
+    }
 
     // Publishing deletes named workspaces; don't leave the session pointing
     // at a dead ID.
@@ -103,6 +114,19 @@ final class CanvasWorkspacePublisher {
       $wm->switchToLive();
     }
     return $published_count;
+  }
+
+  /**
+   * Whether a publish is running inside this publisher's transaction.
+   *
+   * Core dispatches WorkspacePrePublishEvent before it opens its own
+   * transaction, so a subscriber that writes there is rolled back only when
+   * this is TRUE.
+   *
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPrePublish()
+   */
+  public function isActiveTransaction(): bool {
+    return $this->transactionActive;
   }
 
 }

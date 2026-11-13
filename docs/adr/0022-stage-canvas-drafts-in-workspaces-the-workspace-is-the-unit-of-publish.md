@@ -85,14 +85,20 @@ unit of publish. Workspaces becomes a hard dependency.
    - Kernel tests provision the same infrastructure as an installed site.
 
 2. **The workspace is the unit of publish.** The publish endpoint takes no
-   item selection; it calls core's workspace publish in one transaction.
-   Core runs the same sequence for every publish (API, Workspaces UI, cron):
+   item selection; `CanvasWorkspacePublisher` calls core's workspace publish
+   in one database transaction around the whole publish. Core runs the same
+   sequence for every publish (API, Workspaces UI, cron):
    - A Canvas pre-publish subscriber validates each pending change: entity
      validation, recorded form violations, update access.
-   - The same subscriber then saves the config fallback drafts to Live,
-     inside the publish transaction. A storage-rejected content draft can't
-     be staged here, since core captured the revision set before the event;
-     it blocks the publish until re-saved or discarded.
+   - The same subscriber then saves the config fallback drafts to Live. Core
+     dispatches this event before it opens its own transaction, so the
+     subscriber saves them only while the publish runs in
+     `CanvasWorkspacePublisher`'s transaction, which rolls them back when the
+     publish fails later. A publish from any other surface is refused while the
+     workspace holds config fallback drafts, before anything is written; a
+     workspace without them publishes as core does. A storage-rejected
+     content draft can't be staged here, since core captured the revision
+     set before the event; it blocks the publish until re-saved or discarded.
    - Any failure in those two steps throws before the first live write and
      is reported per item (422). A pre-publish gate that stops the publish
      is a 409.
@@ -211,9 +217,14 @@ unit of publish. Workspaces becomes a hard dependency.
    Coarser than 1.x's publish permission; sites should review grants.
 7. A pattern, folder or component created through the Canvas config API
    still goes Live on creation; only Canvas editor drafts stage.
-8. One transaction wraps the whole publish on every path, so any failure
-   rolls back content and the fallback config saves together. Neither path
-   restores the caches invalidated along the way.
+8. One transaction wraps the whole publish on the Canvas path, so any
+   failure rolls back content and the fallback config saves together. Other
+   publish surfaces (Workspaces UI, Drush, cron) can publish only workspaces
+   without config fallback drafts. This limit goes away if config drafts become workspace-tracked config
+   (https://git.drupalcode.org/project/canvas/-/work_items/3592208) or if
+   core opens its publish transaction before the pre-publish event. A
+   rollback restores the database only: the config factory and the entity
+   caches still hold what the publish wrote until they are reset.
 9. Core promotes revisions verbatim, and authorship stays the stager's. A
    page created in a workspace is therefore created published: core saves
    an unpublished default revision to Live and a published pending revision

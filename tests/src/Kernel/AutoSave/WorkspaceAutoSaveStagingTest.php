@@ -21,6 +21,7 @@ use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\EntityHandlers\ContentTemplateAwareViewBuilder;
+use Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
 use Drupal\canvas\Workspace\CanvasWorkspacePublisher;
@@ -30,8 +31,10 @@ use Drupal\canvas\Workspace\WorkspaceNormalizer;
 use Drupal\canvas\Workspace\WorkspacePublishValidationException;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Database\Connection;
+use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityStorageException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\RevisionableInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
@@ -63,6 +66,7 @@ use Drupal\workspaces\WorkspacePublishException;
 use Drupal\workspaces\WorkspaceTrackerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Validator\ConstraintViolation;
@@ -105,6 +109,30 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     ]);
     self::assertInstanceOf(User::class, $account);
     $this->setCurrentUser($account);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function register(ContainerBuilder $container): void {
+    parent::register($container);
+    // Kernel tests keep key-value data in memory, which a database rollback
+    // does not restore. On a site the fallback store is in the database.
+    // @see ::testFailedPublishIsRolledBack()
+    // @see ::testRefusedPublishRollsBackStagedConfig()
+    $container->getDefinition(AutoSaveFallbackStore::class)
+      ->setArgument('$keyValueFactory', new Reference('keyvalue.database'));
+  }
+
+  /**
+   * Publishes a workspace through CanvasWorkspacePublisher, as the API does.
+   *
+   * A workspace that holds config fallback drafts publishes only this way.
+   *
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPrePublish()
+   */
+  private function publishInTransaction(Workspace $workspace): void {
+    $this->canvasPublisher()->publish((string) $workspace->id());
   }
 
   private function autoSaveManager(): AutoSaveManager {
@@ -167,10 +195,10 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   /**
    * Saves an enabled code component to Live, which generates its Component.
    */
-  private static function createLiveCodeComponent(): JavaScriptComponent {
+  private static function createLiveCodeComponent(string $machine_name = 'hero'): JavaScriptComponent {
     $component = JavaScriptComponent::create([
-      'machineName' => 'hero',
-      'name' => 'Hero',
+      'machineName' => $machine_name,
+      'name' => \ucfirst($machine_name),
       'status' => TRUE,
       'props' => [],
       'slots' => [],
@@ -568,7 +596,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $draft = clone $form_rejected;
     $manager->saveEntityFormViolations($draft);
     $manager->saveEntity($draft);
-    $workspace->publish();
+    $this->publishInTransaction($workspace);
     $live = $storage->loadUnchanged((string) $too_long->id());
     self::assertInstanceOf(EntityTestMulRevPub::class, $live);
     self::assertSame('fixed draft', $live->get('name')->value);
@@ -584,10 +612,12 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
    * Config drafts are fallback rows, not tracked revisions, so core's revision
    * promotion never sees them: the pre-publish subscriber saves them to Live
    * and the post-publish subscriber clears the workspace's fallback, metadata
-   * and form violation rows.
+   * and form violation rows. The config drafts are saved only inside
+   * CanvasWorkspacePublisher's transaction; a bare core publish is refused.
    *
    * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::stageFallbackDrafts()
    * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::clearWorkspaceStores()
+   * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher
    */
   public function testCoreWorkspacePublishSavesFallbackDraftsAndClearsStores(): void {
     $manager = $this->autoSaveManager();
@@ -628,7 +658,25 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
 
     $workspace = Workspace::load(AutoSaveWorkspace::ID);
     self::assertNotNull($workspace);
-    $workspace->publish();
+
+    // Outside CanvasWorkspacePublisher, a workspace with config drafts is
+    // refused before anything is written: a failure after the config saves
+    // could not roll them back.
+    try {
+      $workspace->publish();
+      self::fail('Publishing config drafts outside CanvasWorkspacePublisher must throw.');
+    }
+    catch (WorkspacePublishException $e) {
+      self::assertSame((string) AutoSaveWorkspacePublishSubscriber::configDraftsOutsideTransactionReason(), $e->getMessage());
+    }
+    $this->assertConfigDraftNotPublished($component_key);
+    $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->loadUnchanged((string) $entity->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('live', $live->get('name')->value, 'Live content is untouched.');
+    self::assertSame(1, $this->trackedRevisionCount('entity_test_mulrevpub', (string) $entity->id()), 'The content draft is still staged.');
+    self::assertCount(2, $manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
+
+    $this->publishInTransaction($workspace);
 
     $live_component = JavaScriptComponent::load('hero');
     self::assertInstanceOf(JavaScriptComponent::class, $live_component);
@@ -687,7 +735,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     // Moving the revision to a published state unblocks the publish.
     $draft->set('moderation_state', 'published');
     $manager->saveEntity($draft);
-    $workspace->publish();
+    $this->publishInTransaction($workspace);
     $live = $storage->loadUnchanged((string) $entity->id());
     self::assertInstanceOf(EntityTestMulRevPub::class, $live);
     self::assertSame('moderated draft', $live->get('name')->value);
@@ -695,6 +743,91 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     self::assertInstanceOf(JavaScriptComponent::class, $live_component);
     self::assertSame('console.log("draft")', $live_component->get('js')['original'], 'The staged edit reached Live.');
     self::assertSame([], $this->container->get(AutoSaveFallbackStore::class)->getAllDrafts(AutoSaveWorkspace::ID), 'The fallback rows are gone.');
+  }
+
+  /**
+   * A publish that fails after the config drafts were saved changes nothing.
+   *
+   * The pre-publish subscriber saves the config fallback drafts to Live before
+   * core opens its own transaction. CanvasWorkspacePublisher rolls those
+   * saves back, returns their rows to the fallback store and leaves the
+   * content draft staged.
+   *
+   * @param string $failing_step
+   *   Where the publish fails:
+   *   - 'config draft': storage refuses one config draft while another one
+   *     saves, so the pre-publish subscriber refuses the publish.
+   *   - 'revision promotion': saving the promoted revision throws, inside
+   *     core's transaction.
+   * @param class-string<\Throwable> $expected_exception
+   *   The exception the publish throws.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPrePublish()
+   * @see canvas_force_publish_error_entity_presave()
+   */
+  #[TestWith(['config draft', WorkspacePublishValidationException::class])]
+  #[TestWith(['revision promotion', EntityStorageException::class])]
+  public function testFailedPublishIsRolledBack(string $failing_step, string $expected_exception): void {
+    $manager = $this->autoSaveManager();
+    $component_key = $this->stageValidConfigDraft();
+    $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE]);
+    $entity->save();
+    $draft = clone $entity;
+    // The label that makes canvas_force_publish_error refuse a save. The
+    // module is not installed yet, so staging the drafts works.
+    $draft->set('name', $failing_step === 'revision promotion' ? 'cause exception' : 'staged draft');
+    $manager->saveEntity($draft);
+    if ($failing_step === 'config draft') {
+      $refused = self::createLiveCodeComponent('teaser');
+      $refused_draft = clone $refused;
+      $refused_draft->set('name', 'cause exception');
+      $manager->saveEntity($refused_draft);
+    }
+    $pending = \array_keys($manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
+    self::assertCount($failing_step === 'config draft' ? 3 : 2, $pending);
+
+    $this->enableModules(['canvas_force_publish_error']);
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+    try {
+      $this->publishInTransaction($workspace);
+      self::fail('The publish did not fail.');
+    }
+    catch (WorkspacePublishValidationException | EntityStorageException $e) {
+      self::assertInstanceOf($expected_exception, $e);
+      self::assertStringContainsString('Forced exception for testing purposes.', $e->getMessage());
+    }
+    self::assertFalse($this->canvasPublisher()->isActiveTransaction(), 'A failed publish clears the transaction flag.');
+
+    // A rollback restores the database only. The config factory and the
+    // entity caches still hold what the publish wrote; kernel tests keep
+    // those in memory.
+    $this->container->get(ConfigFactoryInterface::class)->reset();
+    $this->container->get('cache.config')->deleteAll();
+    $this->container->get('entity.memory_cache')->deleteAll();
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub');
+    $live = $storage->loadUnchanged((string) $entity->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame('live', $live->get('name')->value, 'Live content is untouched.');
+    self::assertSame(1, $this->trackedRevisionCount('entity_test_mulrevpub', (string) $entity->id()), 'The content draft is still staged.');
+    $this->assertConfigDraftNotPublished($component_key);
+    self::assertSame($pending, \array_keys($this->autoSaveManager()->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE)), 'Every pending change is still listed.');
+
+    // Once storage accepts every save, the same drafts publish.
+    $this->disableModules(['canvas_force_publish_error']);
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+    $this->publishInTransaction($workspace);
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub');
+    $live = $storage->loadUnchanged((string) $entity->id());
+    self::assertInstanceOf(EntityTestMulRevPub::class, $live);
+    self::assertSame($draft->get('name')->value, $live->get('name')->value);
+    $live_component = JavaScriptComponent::load('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $live_component);
+    self::assertSame('console.log("draft")', $live_component->get('js')['original']);
+    self::assertSame([], $this->container->get(AutoSaveFallbackStore::class)->getAllDrafts(AutoSaveWorkspace::ID), 'The fallback rows are gone.');
+    self::assertSame([], $this->autoSaveManager()->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
   }
 
   /**
@@ -1088,7 +1221,9 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $component_key = $this->stageValidConfigDraft('campaign');
 
     // Publish from inside the workspace, as CanvasWorkspacePublisher does.
-    $publish = static fn (): mixed => $workspace_manager->executeInWorkspace('campaign', static fn () => $workspace->publish());
+    $publish = function () use ($workspace): void {
+      $this->publishInTransaction($workspace);
+    };
     if (!$conflict_detection) {
       $publish();
       self::assertSame('Draft title', $storage->loadUnchanged($page_id)?->label(), 'Without the flag the draft overwrites the external edit.');
@@ -1198,7 +1333,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
 
     // A user with update access publishes the same draft.
     $this->setCurrentUser($admin);
-    $workspace->publish();
+    $this->publishInTransaction($workspace);
     $live = $storage->loadUnchanged($id);
     self::assertInstanceOf(EntityTestMulRevPub::class, $live);
     self::assertSame('staged draft', $live->get('name')->value);
@@ -1251,7 +1386,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $code_component_admin = $this->createUser(['view any workspace', 'edit any workspace', JavaScriptComponent::ADMIN_PERMISSION]);
     self::assertInstanceOf(User::class, $code_component_admin);
     $this->setCurrentUser($code_component_admin);
-    $workspace->publish();
+    $this->publishInTransaction($workspace);
     $live = Component::load($component->id());
     self::assertInstanceOf(Component::class, $live);
     self::assertSame('Hero draft', $live->label());
@@ -1395,7 +1530,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     // A valid translation goes live on its own.
     $override->setData('label', 'Héros');
     $manager->saveEntity($override);
-    $workspace->publish();
+    $this->publishInTransaction($workspace);
     self::assertSame('Héros', $language_manager->getLanguageConfigOverride('fr', $config_name)->get('label'));
     self::assertSame([], $store->getAllDrafts(AutoSaveWorkspace::ID));
   }
@@ -1441,7 +1576,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
 
     // Discarding the draft unblocks the publish.
     $manager->delete($entity);
-    $workspace->publish();
+    $this->publishInTransaction($workspace);
     $live = $storage->loadUnchanged($id);
     self::assertInstanceOf(EntityTest::class, $live);
     self::assertSame('live', $live->get('name')->value);
@@ -1866,7 +2001,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
 
     $workspace = Workspace::load('campaign');
     self::assertNotNull($workspace);
-    $workspace_manager->executeInWorkspace('campaign', static fn () => $workspace->publish());
+    $this->publishInTransaction($workspace);
 
     $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage(ContentTemplate::ENTITY_TYPE_ID)->loadUnchanged('node.article.full');
     self::assertInstanceOf(ContentTemplate::class, $live);
@@ -1978,7 +2113,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     // Main can stage.
     $other = Workspace::load('other');
     self::assertInstanceOf(Workspace::class, $other);
-    $other->publish();
+    $this->publishInTransaction($other);
     $live = JavaScriptComponent::load('hero');
     self::assertInstanceOf(JavaScriptComponent::class, $live);
     self::assertSame('console.log("other")', $live->get('js')['original']);
@@ -2507,7 +2642,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher::publish()
    */
   public function testRefusedPublishRollsBackStagedConfig(): void {
-    $this->stageValidConfigDraft();
+    $component_key = $this->stageValidConfigDraft();
     $this->stageContentDraft(AutoSaveWorkspace::ID);
     $this->refuseEveryPublish();
 
@@ -2523,7 +2658,10 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $row = $statement->fetchField();
     self::assertIsString($row);
     self::assertSame('console.log("live")', \unserialize($row)['js']['original'], 'Live config is untouched in the database.');
-    // @todo The fallback draft is not asserted: kernel tests keep key-value stores in memory, which a database rollback does not restore, and the pre-publish listener has already deleted the draft by then. Check on a database-backed key-value store whether a refused publish loses the draft.
+    // The fallback store is database-backed in this test, so the rollback
+    // returns the draft the pre-publish listener had deleted.
+    // @see ::register()
+    self::assertNotNull($this->container->get(AutoSaveFallbackStore::class)->getDraft(AutoSaveWorkspace::ID, $component_key), 'The config draft is back in the fallback store.');
   }
 
   /**
