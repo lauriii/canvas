@@ -1,6 +1,12 @@
 import { expect } from '@playwright/test';
 
+
+
 import { isolatedPerTest as test } from '../../fixtures/test.js';
+
+
+
+
 
 test.use({
   modules: ['canvas_test_sdc', 'datetime', 'datetime_range'],
@@ -954,10 +960,7 @@ test.describe('Multivalue Prop Types', () => {
   });
 
   test.describe('Datetime (Unlimited)', () => {
-    test('no ghost row appears when deleting from bottom to top', async ({
-      page,
-      canvas,
-    }) => {
+    test('no ghost row appears when deleting from bottom to top', async ({ page, canvas }) => {
       // Find the DateTime (Unlimited) field - only appears with unlimited cardinality.
       const dateTimeUnlimitedField = page
         .locator('.field--type-datetime')
@@ -1002,14 +1005,7 @@ test.describe('Multivalue Prop Types', () => {
         2,
       );
       // Review the changes and publish them before deleting the row.
-      await page.getByTestId('canvas-publish-review').click();
-      await expect(
-        page
-          .getByTestId('canvas-publish-reviews-content')
-          .filter({ hasText: 'Unpublished changes' }),
-      ).toBeVisible();
-      await page.getByTestId('canvas-publish-review-select-all').click();
-      await page.getByRole('button', { name: 'Publish 1 selected' }).click();
+      await canvas.publishAllChanges();
       await page.reload();
 
       // Review changes: verify all values appear in preview frame.
@@ -1068,6 +1064,6 @@ test.describe('Multivalue Prop Types', () => {
         await expect(items).toHaveCount(initialRowCount - 2);
         await expect(items.nth(0)).toContainText('2025-12-24');
       });
-    });
+    };);
   });
 });
