@@ -1,18 +1,4 @@
-# The Canvas testing image's environment points Composer, npm, Turborepo,
-# Playwright and Cypress at its warm caches. Astro and TypeScript instead write
-# to the repo's own `.cache` directory (which `.drupal-restore-git` links to
-# $CI_PROJECT_DIR/.cache), so link the image's copies in there.
-.canvas-cache: &canvas-cache
-  - |
-    if [ -n "$CANVAS_CACHE_DIR" ]; then
-      mkdir -p "$CI_PROJECT_DIR/.cache"
-      for name in astro tsc; do
-        [ -e "$CI_PROJECT_DIR/.cache/$name" ] || [ -L "$CI_PROJECT_DIR/.cache/$name" ] || ln -s "$CANVAS_CACHE_DIR/$name" "$CI_PROJECT_DIR/.cache/$name"
-      done
-    fi
-
 .canvas-ui: &canvas-ui
-  - *canvas-cache
   - npm ci
   # The UI's build script runs through Turborepo, which builds its workspace
   # dependencies (headless, astro-hydration, and their dependencies) first.
