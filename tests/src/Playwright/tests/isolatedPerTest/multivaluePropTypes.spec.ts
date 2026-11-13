@@ -911,22 +911,44 @@ test.describe('Multivalue Prop Types', () => {
       hasText: 'Forty',
     });
     await expect(optionForty).toHaveClass(/option--is-disabled/);
+    // 18 lines below brought in from
+    // https://git.drupalcode.org/project/canvas/-/work_items/3592335
+    // which is not yet merged but needed to stabilize tests.
+
+    // Verify the state that should persist before reloading.
+    await expect(intChips).toHaveCount(2);
+    await expect(intChips.nth(0)).toContainText('Twenty');
+    await expect(intChips.nth(1)).toContainText('Thirty');
+    await canvas.testInPreviewFrame(
+      '#list-int-list li',
+      async (intListBeforeReload) => {
+        await expect(intListBeforeReload).toHaveCount(2);
+        await expect(intListBeforeReload.nth(0)).toContainText('20');
+        await expect(intListBeforeReload.nth(1)).toContainText('30');
+      },
+    );
 
     // Test persistence after page reload.
+    // eslint-disable-next-line playwright/no-networkidle
+    await page.waitForLoadState('networkidle');
     await page.reload();
     await canvas.waitForEditorUi();
     const intFieldAfterReload = page.locator('.form-item').filter({
       has: page.locator('label', { hasText: 'List Integer (Unlimited)' }),
     });
-    intFieldAfterReload.scrollIntoViewIfNeeded();
+    await intFieldAfterReload.scrollIntoViewIfNeeded();
     const intChipsAfterReload = intFieldAfterReload.locator(
       '[class*="multiValue"]',
     );
     await expect(intChipsAfterReload).toHaveCount(2);
+    await expect(intChipsAfterReload.nth(0)).toContainText('Twenty');
+    await expect(intChipsAfterReload.nth(1)).toContainText('Thirty');
     await canvas.testInPreviewFrame(
       '#list-int-list li',
       async (intListAfterReload) => {
         await expect(intListAfterReload).toHaveCount(2);
+        await expect(intListAfterReload.nth(0)).toContainText('20');
+        await expect(intListAfterReload.nth(1)).toContainText('30');
       },
     );
   });
@@ -980,7 +1002,14 @@ test.describe('Multivalue Prop Types', () => {
         2,
       );
       // Review the changes and publish them before deleting the row.
-      await canvas.publishAllChanges();
+      await page.getByTestId('canvas-publish-review').click();
+      await expect(
+        page
+          .getByTestId('canvas-publish-reviews-content')
+          .filter({ hasText: 'Unpublished changes' }),
+      ).toBeVisible();
+      await page.getByTestId('canvas-publish-review-select-all').click();
+      await page.getByRole('button', { name: 'Publish 1 selected' }).click();
       await page.reload();
 
       // Review changes: verify all values appear in preview frame.
