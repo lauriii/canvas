@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\canvas\EventSubscriber\AutoSave;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
-use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\Controller\ApiAutoSaveController;
 use Drupal\canvas\Controller\ErrorCodesEnum;
@@ -43,8 +42,7 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  * runs in CanvasWorkspacePublisher's transaction; any other publish of a
  * workspace that holds them is refused.
  *
- * Post-publish: clears the workspace's Canvas staging stores and deletes the
- * workspace unless it's the Canvas default workspace.
+ * Post-publish: clears the workspace's Canvas staging stores.
  *
  * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher
  * @see \Drupal\workspaces\WorkspacePublisher::publish()
@@ -76,8 +74,8 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
       // After every other listener, such as content_moderation's at 0, so a
       // publish one of them stopped stages nothing.
       WorkspacePrePublishEvent::class => ['onPrePublish', -100],
-      // After core's association cleanup (-500), which still needs the
-      // workspace to exist.
+      // After core's association cleanup (-500), so the caches cleared here
+      // are not rebuilt from tracking rows core is about to remove.
       // @see \Drupal\workspaces\WorkspaceTracker::getSubscribedEvents()
       WorkspacePostPublishEvent::class => ['onPostPublish', -600],
     ];
@@ -179,21 +177,12 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
   }
 
   /**
-   * Clears the workspace's Canvas staging stores and deletes the workspace.
+   * Clears the workspace's Canvas staging stores.
    *
-   * @throws \Drupal\Core\Entity\EntityStorageException
+   * @see \Drupal\workspaces\WorkspaceTracker::onPostPublish()
    */
   public function onPostPublish(WorkspacePostPublishEvent $event): void {
-    $workspace = $event->getWorkspace();
-    $this->workspaceAutoSave->clearWorkspaceStores((string) $workspace->id());
-    if ($workspace->id() === AutoSaveWorkspace::ID) {
-      // The Canvas default workspace is permanent.
-      return;
-    }
-    // A named workspace is done once published. Sessions still pointing at it
-    // fall back to the Canvas default workspace.
-    // @todo Workspaces MR 13: Stop deleting the workspace here: core keeps a published workspace, this runs for workspaces holding no Canvas entities, bypasses delete access and throws for a workspace with children. https://git.drupalcode.org/project/canvas/-/work_items/3592245
-    $workspace->delete();
+    $this->workspaceAutoSave->clearWorkspaceStores((string) $event->getWorkspace()->id());
   }
 
   /**

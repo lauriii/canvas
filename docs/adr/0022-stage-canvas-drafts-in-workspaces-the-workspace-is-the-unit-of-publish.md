@@ -104,8 +104,7 @@ unit of publish. Workspaces becomes a hard dependency.
      is a 409.
    - Core promotes every tracked revision, translations and path aliases
      included.
-   - A post-publish subscriber clears Canvas's stores. A named workspace is
-     then deleted and sessions on it fall back to Main. Main persists.
+   - A post-publish subscriber clears Canvas's stores.
 
 3. **Config drafts are preview-only until publish.** A config auto-save is a
    fallback row in the workspace's collection: it reads back through the

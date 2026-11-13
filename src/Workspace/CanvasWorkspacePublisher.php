@@ -105,14 +105,6 @@ final class CanvasWorkspacePublisher {
     finally {
       $this->transactionActive = FALSE;
     }
-
-    // Publishing deletes named workspaces; don't leave the session pointing
-    // at a dead ID.
-    // @todo Workspaces MR 13: no more "publishing deletes named workspaces" will make this block redundant and it will need to be deleted. See https://git.drupalcode.org/project/canvas/-/work_items/3592245
-    if ($this->entityTypeManager->getStorage('workspace')->load($workspace_id) === NULL
-      && $wm->getActiveWorkspace()?->id() === $workspace_id) {
-      $wm->switchToLive();
-    }
     return $published_count;
   }
 

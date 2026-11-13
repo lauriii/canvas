@@ -104,7 +104,6 @@ final class ApiWorkspaceController extends ApiControllerBase {
    * as core forbids deleting it.
    *
    * @see \Drupal\canvas\Hook\WorkspaceAutoSaveRevisionHooks::workspaceAccess()
-   * @todo Workspaces MR 13: Revisit this once https://git.drupalcode.org/project/canvas/-/work_items/3592245 is complete.
    */
   public function delete(WorkspaceInterface $workspace): JsonResponse {
     if (!$workspace->access('delete', $this->currentUser)) {

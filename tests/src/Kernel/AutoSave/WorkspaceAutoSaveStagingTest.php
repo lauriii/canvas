@@ -693,6 +693,72 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   }
 
   /**
+   * A publish keeps a named workspace, which then stages new drafts.
+   *
+   * Core removes only the workspace's tracking on publish. Canvas clears its
+   * staging stores and deletes no workspace: not one holding Canvas drafts,
+   * not one with a child workspace (which core refuses to delete) and not one
+   * holding no Canvas draft. The workspace is kept by a publish through
+   * CanvasWorkspacePublisher, the only one that takes config drafts, and by a
+   * bare core publish.
+   *
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPostPublish()
+   * @see \Drupal\workspaces\WorkspaceTracker::onPostPublish()
+   * @see \Drupal\workspaces\Entity\Workspace::preDelete()
+   */
+  public function testCoreWorkspacePublishKeepsNamedWorkspace(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    Workspace::create(['id' => 'campaign_child', 'label' => 'Campaign child', 'parent' => 'campaign'])->save();
+    Workspace::create(['id' => 'no_canvas_drafts', 'label' => 'No Canvas drafts'])->save();
+    $manager = $this->autoSaveManager();
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub');
+    $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE]);
+    $entity->save();
+    $id = (string) $entity->id();
+
+    $stage_and_publish = function (string $name, bool $with_config_draft) use ($manager, $store, $workspace_manager, $storage, $id): void {
+      if ($with_config_draft) {
+        $this->stageValidConfigDraft('campaign');
+      }
+      $workspace_manager->executeInWorkspace('campaign', static function () use ($manager, $storage, $id, $name): void {
+        $draft = $storage->loadUnchanged($id);
+        self::assertInstanceOf(EntityTestMulRevPub::class, $draft);
+        $draft->set('name', $name);
+        $manager->saveEntity($draft);
+      });
+      self::assertSame(1, $this->trackedRevisionCount('entity_test_mulrevpub', $id, 'campaign'));
+      $workspace = Workspace::load('campaign');
+      self::assertNotNull($workspace);
+      $with_config_draft ? $this->publishInTransaction($workspace) : $workspace->publish();
+      self::assertSame($name, $storage->loadUnchanged($id)?->label());
+      self::assertNotNull(Workspace::load('campaign'), 'A named workspace survives its publish.');
+      self::assertSame(0, $this->trackedRevisionCount('entity_test_mulrevpub', $id, 'campaign'));
+      self::assertSame([], $store->getAllDrafts('campaign'), 'The fallback rows are gone.');
+      self::assertSame([], $workspace_manager->executeInWorkspace('campaign', static fn (): array => $manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE)));
+    };
+
+    // The workspace has a child: deleting it would throw after core committed
+    // the publish.
+    $stage_and_publish('first draft', TRUE);
+    self::assertSame('console.log("draft")', JavaScriptComponent::load('hero')?->get('js')['original']);
+    self::assertNotNull(Workspace::load('campaign_child'));
+
+    // The published workspace stages a second draft, which a bare core
+    // publish takes to Live.
+    $stage_and_publish('second draft', FALSE);
+
+    // The subscriber runs for every published workspace, also for one that
+    // never held a Canvas draft.
+    $no_canvas_drafts = Workspace::load('no_canvas_drafts');
+    self::assertNotNull($no_canvas_drafts);
+    $no_canvas_drafts->publish();
+    self::assertNotNull(Workspace::load('no_canvas_drafts'));
+  }
+
+  /**
    * A publish stopped by another listener leaves the drafts staged.
    *
    * The content_moderation listener stops the publish when the workspace
@@ -1259,7 +1325,6 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $published = $storage->loadUnchanged($page_id);
     self::assertInstanceOf(Page::class, $published);
     self::assertSame('Draft title', $published->label());
-    self::assertNull(Workspace::load('campaign'), 'A named workspace is deleted once published.');
   }
 
   /**
@@ -1642,7 +1707,6 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $workspace = Workspace::load('campaign');
     self::assertNotNull($workspace);
     $workspace->publish();
-    self::assertNull(Workspace::load('campaign'));
   }
 
   /**
@@ -1708,12 +1772,12 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Publishing a named workspace deletes it and drops the session to Live.
+   * Publishing a named workspace keeps it and keeps the session on it.
    *
    * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher::publish()
    * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPostPublish()
    */
-  public function testPublishNamedWorkspaceFallsBackToLive(): void {
+  public function testPublishNamedWorkspaceStaysActive(): void {
     Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
     $entity = EntityTestMulRevPub::create(['name' => 'live', 'status' => TRUE]);
     $entity->save();
@@ -1736,10 +1800,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     // Publish with the workspace active, as the API does for a session on it.
     $published = $workspace_manager->executeInWorkspace('campaign', function () use ($publisher, $workspace_manager): int {
       $published = $publisher->publish('campaign');
-      // Core's executeInWorkspace() restores the workspace object it started
-      // from after the publisher's own callback, even though that workspace
-      // no longer exists. The publisher must drop the session to Live.
-      self::assertFalse($workspace_manager->hasActiveWorkspace(), 'The session falls back to Live.');
+      self::assertSame('campaign', $workspace_manager->getActiveWorkspace()?->id(), 'The session stays on the published workspace.');
       return $published;
     });
     self::assertSame(1, $published);
@@ -1747,7 +1808,8 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->loadUnchanged($id);
     self::assertInstanceOf(EntityTestMulRevPub::class, $live);
     self::assertSame('campaign draft', $live->get('name')->value);
-    self::assertNull(Workspace::load('campaign'), 'A named workspace is deleted once published.');
+    self::assertNotNull(Workspace::load('campaign'), 'A named workspace is kept once published.');
+    self::assertSame(0, $this->trackedRevisionCount('entity_test_mulrevpub', $id, 'campaign'), 'The workspace holds no changes.');
     self::assertSame([], $store->getAllDrafts('campaign'), 'The fallback drafts are cleared.');
     self::assertSame([], $store->getMetadata('campaign', AutoSaveFallbackStore::targetKey($entity)), 'The metadata row is cleared.');
     self::assertSame([], $manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
@@ -2668,9 +2730,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
    * ROLLBACK: publishing a named workspace from elsewhere keeps the session.
    *
    * Expected to pass. The session started on another workspace and stays
-   * there; the published workspace is deleted.
-   *
-   * @todo Workspaces MR 13: remove this test together with the workspace deletion in AutoSaveWorkspacePublishSubscriber::onPostPublish() that it asserts. https://git.drupalcode.org/project/canvas/-/work_items/3592245
+   * there; the published workspace is kept.
    *
    * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher::publish()
    */
@@ -2689,7 +2749,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     });
 
     self::assertSame(1, $published);
-    self::assertNull(Workspace::load('campaign'), 'The published workspace is deleted.');
+    self::assertNotNull(Workspace::load('campaign'), 'The published workspace is kept.');
     $live = $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->loadUnchanged((string) $entity->id());
     self::assertInstanceOf(EntityTestMulRevPub::class, $live);
     self::assertSame('campaign draft', $live->get('name')->value);

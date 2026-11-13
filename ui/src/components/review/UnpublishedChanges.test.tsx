@@ -299,22 +299,9 @@ describe('UnpublishedChanges', () => {
     expect(mocks.reload).not.toHaveBeenCalled();
   });
 
-  it('reloads after publishing a named workspace', async () => {
+  it('keeps a published named workspace active, without reloading', async () => {
     mocks.publishUnwrap.mockResolvedValue({ message: 'ok' });
     setStagingWorkspace('campaign');
-    mocks.workspacesData = {
-      data: [
-        {
-          id: 'campaign',
-          label: 'Campaign',
-          isDefault: false,
-          isActive: true,
-          pendingChangesCount: 1,
-          access: { delete: true, publish: true },
-        },
-      ],
-      activeWorkspaceId: 'campaign',
-    };
 
     render(<UnpublishedChanges />);
 
@@ -322,21 +309,8 @@ describe('UnpublishedChanges', () => {
       await mocks.publishReviewProps.onPublishClick();
     });
 
-    expect(mocks.reload).toHaveBeenCalledTimes(1);
-  });
-
-  it('reloads after publishing a named workspace even if the workspace list has not loaded', async () => {
-    mocks.publishUnwrap.mockResolvedValue({ message: 'ok' });
-    setStagingWorkspace('campaign');
-    mocks.workspacesData = undefined;
-
-    render(<UnpublishedChanges />);
-
-    await act(async () => {
-      await mocks.publishReviewProps.onPublishClick();
-    });
-
-    expect(mocks.reload).toHaveBeenCalledTimes(1);
+    expect(mocks.invalidateWorkspacesTags).toHaveBeenCalledWith(['Workspaces']);
+    expect(mocks.reload).not.toHaveBeenCalled();
   });
 
   it('refreshes the current page data form after publishing', async () => {

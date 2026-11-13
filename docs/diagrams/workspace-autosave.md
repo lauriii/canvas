@@ -71,7 +71,7 @@ flowchart TB
 
     subgraph Publish["Workspace publish"]
         publisher["CanvasWorkspacePublisher<br>Workspace::publish() in one transaction"]
-        gate["AutoSaveWorkspacePublishSubscriber<br>pre-publish: validate every pending change,<br>save config fallback drafts to Live (all surfaces);<br>a rejected content draft blocks the publish<br>post-publish: clear staging stores,<br>delete named workspace"]
+        gate["AutoSaveWorkspacePublishSubscriber<br>pre-publish: validate every pending change,<br>save config fallback drafts to Live (all surfaces);<br>a rejected content draft blocks the publish<br>post-publish: clear staging stores,<br>keep the workspace"]
     end
 
     live["Live<br>default revisions + live configuration"]
@@ -91,20 +91,17 @@ flowchart TB
     asm -. "hash baselines loaded<br>outside the workspace" .-> live
 ```
 
-Publishing completes a workspace: Canvas's pre-publish subscriber validates
+Publishing a workspace: Canvas's pre-publish subscriber validates
 every pending change (a content draft the storage layer rejected is a
 violation of its own) and saves the config fallback drafts to Live inside the
 publish transaction, core promotes every tracked revision (sibling
 translations and dependent path aliases included), and the post-publish
-subscriber clears every Canvas staging store for the
-workspace — then deletes a named workspace (its content is live); the Main
-workspace is permanent. Publishes from any surface (Canvas API, core
-Workspaces UI, cron) pass the same pre-publish gate: Canvas's validation.
-Only a publish through `CanvasWorkspacePublisher` saves config drafts to
-Live; the other surfaces publish a workspace with config drafts not at all.
-Discard
-clears staging per translation group, and dependent staged entities such as
-URL aliases follow their host through both.
+subscriber clears every Canvas staging store for the workspace. Publishes from
+any surface (Canvas API, core Workspaces UI, cron) pass the same pre-publish
+gate: Canvas's validation. Only a publish through `CanvasWorkspacePublisher`
+saves config drafts to Live; the other surfaces publish a workspace with config
+drafts not at all. Discard clears staging per translation group, and dependent
+staged entities such as URL aliases follow their host through both.
 
 Core's `EntityWorkspaceConflict` lock applies as is: an entity with a draft
 in one workspace cannot be saved outside that workspace until the draft is

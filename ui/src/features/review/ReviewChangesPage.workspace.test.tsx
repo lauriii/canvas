@@ -1,7 +1,7 @@
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { getDrupalSettings } from '@/utils/drupal-globals';
@@ -111,22 +111,18 @@ describe('ReviewChangesPage workspace handling after publishing', () => {
     delete (getDrupalSettings().canvas as any).workspaces;
   });
 
-  it('reloads after publishing a named workspace, which deletes it', async () => {
-    setStagingWorkspace('campaign');
+  it.each(['campaign', 'canvas_default'])(
+    'refreshes the workspace list, without reloading, after publishing %s',
+    async (workspaceId) => {
+      setStagingWorkspace(workspaceId);
 
-    await publish();
+      await publish();
 
-    await waitFor(() => {
-      expect(mocks.publishAllChanges).toHaveBeenCalled();
-    });
-    expect(mocks.reload).toHaveBeenCalledTimes(1);
-  });
-
-  it('refreshes the workspace list, without reloading, after publishing Main', async () => {
-    await publish();
-
-    expect(await screen.findByText('Editor')).toBeInTheDocument();
-    expect(mocks.reload).not.toHaveBeenCalled();
-    expect(mocks.invalidateWorkspacesTags).toHaveBeenCalledWith(['Workspaces']);
-  });
+      expect(await screen.findByText('Editor')).toBeInTheDocument();
+      expect(mocks.reload).not.toHaveBeenCalled();
+      expect(mocks.invalidateWorkspacesTags).toHaveBeenCalledWith([
+        'Workspaces',
+      ]);
+    },
+  );
 });

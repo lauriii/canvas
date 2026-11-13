@@ -47,7 +47,7 @@ const addWorkspace = async (page: Page, label: string) => {
 };
 
 test.describe('Workspaces', () => {
-  test('A named workspace stages, publishes and is removed', async ({
+  test('A named workspace stages, publishes and is kept', async ({
     page,
     drupal,
     canvas,
@@ -90,27 +90,23 @@ test.describe('Workspaces', () => {
       })
       .toEqual({ canvas_default: 0, campaign: 1 });
 
-    // Publishing a named workspace deletes it, so the editor reloads on Main.
+    // Publishing a named workspace keeps it, and the editor stays on it.
     await page.getByRole('button', { name: 'Review 1 change' }).click();
     const review = page.getByTestId('canvas-publish-reviews-content');
     await expect(
       review.getByText('Campaign title', { exact: true }),
     ).toBeVisible();
-    await Promise.all([
-      page.waitForEvent('load'),
-      review.getByRole('button', { name: 'Publish now' }).click(),
-    ]);
-    await canvas.waitForEditorUi();
-    await expect(switcher).toContainText('Main Canvas workspace');
+    await review.getByRole('button', { name: 'Publish now' }).click();
     await expect(
       page.getByRole('button', { name: 'No changes' }),
     ).toBeVisible();
+    await expect(switcher).toContainText('Campaign');
     await expect(page.getByTestId('canvas-navigation-button')).toContainText(
       'Campaign title',
     );
     workspaces = await listWorkspaces(page);
-    expect(workspaceIds(workspaces)).toEqual(['canvas_default']);
-    expect(workspaces.activeWorkspaceId).toBe('canvas_default');
+    expect(workspaceIds(workspaces)).toEqual(['campaign', 'canvas_default']);
+    expect(workspaces.activeWorkspaceId).toBe('campaign');
   });
 
   test('A publish is refused after another tab switched the workspace', async ({
@@ -380,7 +376,7 @@ test.describe('Workspaces', () => {
     // "Review changes" is part of the dev conflict detection UX.
     test.use({ modules: ['canvas_dev_cd'], enableTestExtensions: true });
 
-    test('Publishing a named workspace from the full-page review reloads on Main', async ({
+    test('Publishing a named workspace from the full-page review keeps it active', async ({
       page,
       drupal,
       canvas,
@@ -406,18 +402,20 @@ test.describe('Workspaces', () => {
       await page.getByRole('button', { name: 'Next' }).click();
       await expect(page).toHaveURL(/\/canvas\/review$/);
 
-      // Publishing deletes the workspace, so the page reloads on Main like the
-      // editor's own publish does.
-      await Promise.all([
-        page.waitForEvent('load'),
-        page.getByRole('button', { name: 'Publish all changes' }).click(),
-      ]);
-      // The reload stays on the review page. The workspace and switcher
-      // alone confirm the scope changed.
-      await expect(switcher).toContainText('Main Canvas workspace');
+      // The published workspace is kept and stays active, so no reload.
+      await page.getByRole('button', { name: 'Publish all changes' }).click();
+      await expect
+        .poll(
+          async () =>
+            (await listWorkspaces(page)).data.find(
+              (workspace) => workspace.id === 'campaign',
+            )?.pendingChangesCount,
+        )
+        .toBe(0);
+      await expect(switcher).toContainText('Campaign');
       const workspaces = await listWorkspaces(page);
-      expect(workspaceIds(workspaces)).toEqual(['canvas_default']);
-      expect(workspaces.activeWorkspaceId).toBe('canvas_default');
+      expect(workspaceIds(workspaces)).toEqual(['campaign', 'canvas_default']);
+      expect(workspaces.activeWorkspaceId).toBe('campaign');
     });
   });
 

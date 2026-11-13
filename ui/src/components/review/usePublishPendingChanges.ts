@@ -9,8 +9,6 @@ import { contentApi } from '@/services/content';
 import { pageDataFormApi } from '@/services/pageDataForm';
 import { usePublishAllPendingChangesMutation } from '@/services/pendingChangesApi';
 import { workspacesApi } from '@/services/workspacesApi';
-import { MAIN_WORKSPACE_ID } from '@/types/Workspaces';
-import { getStagingWorkspaceId } from '@/utils/drupal-globals';
 import { findInChanges } from '@/utils/function-utils';
 
 import type { PendingChanges } from '@/services/pendingChangesApi';
@@ -163,15 +161,9 @@ export const usePublishPendingChanges = ({
       // details so the delete gate reflects the new state.
       dispatch(brandKitApi.util.invalidateTags(['ColorUsageDetails']));
 
-      const stagingWorkspaceId = getStagingWorkspaceId();
-      if (stagingWorkspaceId && stagingWorkspaceId !== MAIN_WORKSPACE_ID) {
-        // Publishing deleted this named workspace. Reload to re-scope the tab
-        // to Main.
-        window.location.reload();
-      } else {
-        // Main persists after publishing. Refresh the cached workspace list.
-        dispatch(workspacesApi.util.invalidateTags(['Workspaces']));
-      }
+      // The published workspace, Main or named, is kept and stays active, so
+      // no reload. Refresh the cached workspace list for its pending count.
+      dispatch(workspacesApi.util.invalidateTags(['Workspaces']));
 
       return true;
     },

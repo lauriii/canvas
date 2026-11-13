@@ -1622,10 +1622,9 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     $response = $this->publishReviewed('campaign', $reviewed);
     self::assertSame(Response::HTTP_OK, $response->getStatusCode());
     self::assertSame('Campaign title', $this->liveTitle($campaign_node));
-    self::assertNull(Workspace::load('campaign'), 'A published workspace is deleted.');
+    self::assertNotNull(Workspace::load('campaign'), 'A published workspace is not deleted.');
 
     // Another tab switched the session to a different workspace.
-    Workspace::create(['id' => 'campaign', 'label' => 'Campaign', 'uid' => 1])->save();
     $campaign_node = $this->stageArticleDraft('campaign', 'Second campaign title');
     $activate('campaign');
     $reviewed = $this->reviewedChanges();
@@ -1643,10 +1642,11 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     // Another user deleted the workspace this session still names.
     $activate('campaign');
     $reviewed = $this->reviewedChanges();
-    $this->startNewRequest(FALSE);
     $campaign = $this->container->get(EntityTypeManagerInterface::class)->getStorage('workspace')->load('campaign');
-    self::assertNotNull($campaign);
+    self::assertInstanceOf(Workspace::class, $campaign);
     $campaign->delete();
+
+    $this->startNewRequest(FALSE);
     try {
       $this->publishReviewed('campaign', $reviewed);
       self::fail('Publishing a deleted workspace must be refused.');
