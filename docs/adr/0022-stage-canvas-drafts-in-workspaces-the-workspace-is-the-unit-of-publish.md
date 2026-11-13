@@ -57,6 +57,15 @@ unit of publish. Workspaces becomes a hard dependency.
      side-effect config types above) is a fallback row: config has no
      workspace-aware storage, and Canvas marks its config entity types
      workspace-ignored so core allows the Live save at publish.
+   - A config save reaches Live whatever workspace is active, while the
+     entity's draft is in the one workspace that owns it (decision 5), which
+     need not be the active one. Each save of a Canvas config entity is
+     reconciled with that draft, wherever it is: a change to `label`,
+     `status`, `dependencies` or a content template's `page_variant` is
+     copied into the draft and advances its recorded base hash; a change to
+     any other exported property discards the draft, which would otherwise
+     revert the save when its workspace is published. The saves a workspace
+     publish makes are not reconciled (the latch in decision 4).
    - The fallback store also takes content drafts storage rejected. A
      fallback row shadows the primary store until the next successful
      primary persist, so exactly one store holds a target's current draft.

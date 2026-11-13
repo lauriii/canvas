@@ -937,6 +937,10 @@ class AutoSaveManager implements EventSubscriberInterface {
   /**
    * Discards an entity's draft in the staging workspace.
    *
+   * Not for the Live save or delete of the entity itself: that draft can be
+   * in any workspace, so ::onCanvasConfigEntitySave() and
+   * ::purgeDeletedEntity() look it up wherever it is.
+   *
    * @see ::onCanvasConfigEntitySave()
    * @see ::purgeDeletedEntity()
    */
@@ -1162,14 +1166,29 @@ class AutoSaveManager implements EventSubscriberInterface {
     return \hash('xxh64', \json_encode($data, JSON_THROW_ON_ERROR));
   }
 
+  /**
+   * Reconciles the draft of a saved Canvas config entity, in any workspace.
+   *
+   * Config has no workspace-aware storage, so a config save reaches Live
+   * whatever workspace is active, while the draft of the saved entity is in
+   * the one workspace that owns it. The draft gets this rule: a change to
+   * `label`, `status`, `dependencies` or a content template's `page_variant`
+   * is copied into the draft, and a change to any other exported property
+   * discards it.
+   *
+   * The saves the workspace publish makes are not reconciled.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::findFallbackDraftOfEntity()
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::isPublishTimeStaging()
+   */
   public function onCanvasConfigEntitySave(ConfigCrudEvent $event): void {
     [$module] = explode('.', $event->getConfig()->getName(), 2);
     if ($module !== 'canvas') {
       return;
     }
 
-    // Publish-time staging is saving the draft itself; re-staging it would
-    // write into the workspace mid-publish.
+    // Publish-time staging is saving one workspace's drafts to Live. Those
+    // saves must not re-stage the draft being published.
     if ($this->workspaceAutoSave->isPublishTimeStaging()) {
       return;
     }
@@ -1189,18 +1208,16 @@ class AutoSaveManager implements EventSubscriberInterface {
       return;
     }
 
-    $autoSaveData = $this->getAutoSaveEntity($entity);
-    if ($autoSaveData->isEmpty()) {
+    $found = $this->workspaceAutoSave->findFallbackDraftOfEntity($entity);
+    if ($found === NULL) {
       return;
     }
-    $autoSaveEntity = $autoSaveData->entity;
-    \assert($autoSaveEntity instanceof CanvasHttpApiEligibleConfigEntityInterface);
+    ['workspace' => $workspace_id, 'draft' => $draft] = $found;
 
     // Update the properties of the config entity that can be changed without
     // invalidating the draft (`label`, `status`, and the exceptions below), if
     // they've changed.
     // @todo Consider auto-updating the auto-save entries for other config entity properties, but that will need very careful evaluation.
-    $auto_save_update_needed = FALSE;
     \assert($entity->getEntityType() instanceof ConfigEntityTypeInterface);
     $properties_to_assess = $entity->getEntityType()->getPropertiesToExport();
     \assert(\is_array($properties_to_assess));
@@ -1225,32 +1242,44 @@ class AutoSaveManager implements EventSubscriberInterface {
       $auto_save_updatable_properties['page_variant'] = 'page_variant';
     }
 
-    // Ensure that no other properties were modified; otherwise the auto-save
-    // entry must be deleted.
+    // Discard the draft in its owning workspace if any other property changed.
+    // The draft is built on the Live copy this save replaced, and publishing
+    // its workspace would revert the save.
     $auto_save_not_updatable_properties = \array_diff_key($properties_to_assess, array_flip($auto_save_updatable_properties));
     foreach ($auto_save_not_updatable_properties as $property) {
       if ($event->isChanged($property)) {
-        $this->delete($entity);
+        // Discard the draft in its owning workspace. Both calls name the
+        // workspace, so no switch is needed.
+        if ($draft->entity instanceof CanvasHttpApiEligibleConfigEntityInterface) {
+          BrandKit::clearAutoSaveFileUsage($draft->entity, (string) $entity->id());
+        }
+        $this->workspaceAutoSave->deleteFallbackDraft($workspace_id, AutoSaveFallbackStore::targetKey($entity));
+        $this->deleteDraftBookkeeping($entity, $workspace_id);
         return;
       }
     }
 
-    foreach ($auto_save_updatable_properties as $auto_save_updatable_property) {
-      if ($event->isChanged($auto_save_updatable_property)) {
-        $autoSaveEntity->set($auto_save_updatable_property, $entity->get($auto_save_updatable_property));
-        $auto_save_update_needed = TRUE;
-      }
+    $changed_properties = \array_filter($auto_save_updatable_properties, $event->isChanged(...));
+    if ($changed_properties === []) {
+      return;
     }
 
     // Finally: the goal: to update rather than delete the auto-save entry when
     // safe.
-    if ($auto_save_update_needed) {
+    $draft_entity = $draft->entity;
+    \assert($draft_entity instanceof CanvasHttpApiEligibleConfigEntityInterface);
+    foreach ($changed_properties as $changed_property) {
+      $draft_entity->set($changed_property, $entity->get($changed_property));
+    }
+    // The recorded base hash and ::saveEntity() resolve against the staging
+    // workspace, so re-persist the draft from inside its own workspace.
+    $this->workspaceAutoSave->executeInWorkspaceUnchecked($workspace_id, function () use ($entity, $draft_entity, $draft): void {
       // Advance the recorded base hash before `saveEntity()`, which preserves
       // whatever is recorded: the stored entity was just saved, so the old
       // hash would read as an external edit.
       $this->advanceStoredBaseHash($entity);
-      $this->saveEntity($autoSaveEntity, $autoSaveData->clientId);
-    }
+      $this->saveEntity($draft_entity, $draft->clientId);
+    });
   }
 
   public function onCanvasConfigDelete(ConfigCrudEvent $event): void {

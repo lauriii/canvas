@@ -39,6 +39,7 @@ use Drupal\node\Entity\NodeType;
 use Drupal\Tests\canvas\Kernel\Traits\PageTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\workspaces\Entity\Workspace;
 use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
@@ -561,7 +562,9 @@ final class PageVariantTest extends CanvasKernelTestBase {
    *
    * The selection is edited on its own through the config API rather than
    * through the layout auto-save flow, so saving it must not look like an
-   * out-of-band change that invalidates the editor's unpublished work.
+   * out-of-band change that invalidates the editor's unpublished work. The
+   * template is saved to Live whatever workspace is active, so the draft picks
+   * the selection up even in a workspace other than the staging one.
    *
    * @see \Drupal\canvas\AutoSave\AutoSaveManager::onCanvasConfigEntitySave()
    */
@@ -605,8 +608,15 @@ final class PageVariantTest extends CanvasKernelTestBase {
       'inputs' => [],
     ],
     ]);
-    $auto_save_manager->saveEntity($draft);
-    self::assertFalse($auto_save_manager->getAutoSaveEntity($template)->isEmpty());
+    // Staged in a named workspace, while the Live save below runs outside any
+    // workspace, so Main is the staging one.
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    self::assertInstanceOf(WorkspaceManagerInterface::class, $workspace_manager);
+    $workspace_manager->executeInWorkspace('campaign', static function () use ($auto_save_manager, $draft, $template): void {
+      $auto_save_manager->saveEntity($draft);
+      self::assertFalse($auto_save_manager->getAutoSaveEntity($template)->isEmpty());
+    });
 
     // Selecting a page variant is a separate, deliberate change to the stored
     // template. It also changes the derived `dependencies`.
@@ -615,7 +625,7 @@ final class PageVariantTest extends CanvasKernelTestBase {
 
     // The pending component change survives, and the draft picked up the new
     // selection so publishing it does not revert the selection.
-    $surviving = $auto_save_manager->getAutoSaveEntity($template)->entity;
+    $surviving = $workspace_manager->executeInWorkspace('campaign', static fn () => $auto_save_manager->getAutoSaveEntity($template, TRUE)->entity);
     self::assertInstanceOf(ContentTemplate::class, $surviving);
     self::assertCount(1, $surviving->getComponentTree());
     self::assertSame('promo', $surviving->getPageVariant());

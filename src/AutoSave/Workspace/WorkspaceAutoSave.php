@@ -1029,8 +1029,7 @@ final class WorkspaceAutoSave {
     if ($entity->id() !== NULL) {
       $row = $this->store->getDraft($this->getStagingWorkspaceId(), AutoSaveFallbackStore::targetKey($entity));
       if ($row !== NULL) {
-        $staged = $this->reconstructDraft($row, $entity);
-        $auto_save_entity = new AutoSaveEntity($staged, $row['data_hash'] ?? NULL, $row['client_id'] ?? NULL, isset($row['updated']) ? (int) $row['updated'] : NULL);
+        $auto_save_entity = $this->autoSaveEntityFromFallbackRow($row, $entity);
         $this->cache->set($key, $auto_save_entity, tags: [AutoSaveManager::CACHE_TAG]);
         return $auto_save_entity;
       }
@@ -1041,6 +1040,18 @@ final class WorkspaceAutoSave {
     }
 
     return AutoSaveEntity::empty();
+  }
+
+  /**
+   * The draft a fallback row holds, as ::loadAutoSaveEntity() returns it.
+   *
+   * @param array<string, mixed> $row
+   *   A fallback row.
+   * @param \Drupal\Core\Entity\EntityInterface $target
+   *   The stored entity the draft targets.
+   */
+  private function autoSaveEntityFromFallbackRow(array $row, EntityInterface $target): AutoSaveEntity {
+    return new AutoSaveEntity($this->reconstructDraft($row, $target), $row['data_hash'] ?? NULL, $row['client_id'] ?? NULL, isset($row['updated']) ? (int) $row['updated'] : NULL);
   }
 
   /**
@@ -1150,6 +1161,38 @@ final class WorkspaceAutoSave {
       }
     }
     return $found;
+  }
+
+  /**
+   * The fallback draft of one entity, in whichever workspace holds it.
+   *
+   * ::loadAutoSaveEntity() reads the staging workspace only. A config save
+   * reaches Live whatever workspace is active, so the listener reconciling it
+   * needs the saved entity's draft wherever it is. The cross-workspace lock
+   * keeps a config draft to one workspace. Like ::findFallbackDraftsOfType(),
+   * this reads only the fallback store and never switches workspace.
+   *
+   * @return array{workspace: string, draft: \Drupal\canvas\AutoSaveEntity}|null
+   *   NULL when no workspace holds a draft of the entity.
+   *
+   * @see ::getFallbackDraftOwningWorkspaceId()
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::onCanvasConfigEntitySave()
+   */
+  public function findFallbackDraftOfEntity(EntityInterface $entity): ?array {
+    if ($entity->id() === NULL) {
+      return NULL;
+    }
+    $key = AutoSaveFallbackStore::targetKey($entity);
+    foreach ($this->store->workspaceIds() as $workspace_id) {
+      $row = $this->store->getDraft($workspace_id, $key);
+      if ($row !== NULL) {
+        return [
+          'workspace' => $workspace_id,
+          'draft' => $this->autoSaveEntityFromFallbackRow($row, $entity),
+        ];
+      }
+    }
+    return NULL;
   }
 
   /**

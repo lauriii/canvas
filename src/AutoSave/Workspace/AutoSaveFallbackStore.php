@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\AutoSave\Workspace;
 
 use Drupal\Core\Entity\EntityInterface;
+use Drupal\Core\Entity\EntityLastInstalledSchemaRepositoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\TranslatableInterface;
 use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
@@ -47,6 +48,7 @@ final class AutoSaveFallbackStore {
   public function __construct(
     private readonly KeyValueFactoryInterface $keyValueFactory,
     private readonly EntityTypeManagerInterface $entityTypeManager,
+    private readonly EntityLastInstalledSchemaRepositoryInterface $entityLastInstalledSchemaRepository,
   ) {}
 
   /**
@@ -133,10 +135,19 @@ final class AutoSaveFallbackStore {
   }
 
   /**
+   * The IDs of every workspace.
+   *
+   * Returns an empty array if the workspace entity type is defined in code but
+   * its database schema is not yet installed (e.g., when module installation
+   * clears plugin caches and triggers Canvas config saves before entity tables
+   * are created).
+   *
    * @return list<string>
+   *
+   * @see \Drupal\Core\Extension\ModuleInstaller::doInstall()
    */
   public function workspaceIds(): array {
-    if (!$this->entityTypeManager->hasDefinition('workspace')) {
+    if (!$this->entityTypeManager->hasDefinition('workspace') || $this->entityLastInstalledSchemaRepository->getLastInstalledDefinition('workspace') === NULL) {
       return [];
     }
     $ids = $this->entityTypeManager->getStorage('workspace')->getQuery()->accessCheck(FALSE)->execute();

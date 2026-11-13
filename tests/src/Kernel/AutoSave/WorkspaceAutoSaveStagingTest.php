@@ -14,6 +14,7 @@ use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\Controller\ConflictResolutionOutcomeEnum;
 use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\EntityConstraintViolationList;
 use Drupal\canvas\Entity\JavaScriptComponent;
@@ -1674,6 +1675,124 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $live = JavaScriptComponent::load('hero');
     self::assertInstanceOf(JavaScriptComponent::class, $live);
     self::assertSame('console.log("live")', $live->get('js')['original']);
+  }
+
+  /**
+   * A Live config save reconciles the entity's draft, whichever workspace has it.
+   *
+   * Config has no workspace-aware storage: the save reaches Live whatever
+   * workspace is active, while the draft is a fallback row of the one
+   * workspace that owns the entity, which need not be the staging one.
+   *
+   * @param string $draft_workspace_id
+   *   The workspace holding the draft.
+   * @param string|null $active_workspace_id
+   *   The workspace active during the Live saves; NULL for none.
+   *
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::onCanvasConfigEntitySave()
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::findFallbackDraftOfEntity()
+   */
+  #[TestWith([AutoSaveWorkspace::ID, NULL], 'Main draft, no active workspace')]
+  #[TestWith([AutoSaveWorkspace::ID, 'campaign'], 'Main draft, a named workspace is active')]
+  #[TestWith(['campaign', NULL], 'named workspace draft, no active workspace')]
+  #[TestWith(['campaign', 'campaign'], 'named workspace draft, that workspace is active')]
+  public function testLiveConfigSaveReconcilesDraftInAnyWorkspace(string $draft_workspace_id, ?string $active_workspace_id): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $workspace_auto_save = $this->container->get(WorkspaceAutoSave::class);
+    \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $manager = $this->autoSaveManager();
+    $component = self::createLiveCodeComponent();
+    $key = AutoSaveFallbackStore::targetKey($component);
+    $workspace_manager->executeInWorkspace($draft_workspace_id, static function () use ($component, $manager): void {
+      $draft = clone $component;
+      $draft->set('js', ['original' => 'console.log("draft")', 'compiled' => 'console.log("draft")']);
+      $manager->saveEntity($draft, 'client-a');
+    });
+    $recorded = $workspace_auto_save->getStoredBaseHash($component, $draft_workspace_id);
+    self::assertSame($workspace_auto_save->getBaseHash($component), $recorded);
+    $save_live = static function (string $property, mixed $value) use ($workspace_manager, $active_workspace_id): void {
+      $save = static function () use ($property, $value): void {
+        $live = JavaScriptComponent::load('hero');
+        self::assertInstanceOf(JavaScriptComponent::class, $live);
+        $live->set($property, $value)->save();
+      };
+      $active_workspace_id === NULL ? $save() : $workspace_manager->executeInWorkspace($active_workspace_id, $save);
+      self::assertFalse($workspace_manager->hasActiveWorkspace(), 'The save left no workspace active.');
+    };
+
+    // A label change is copied into the draft.
+    $save_live('name', 'Hero, renamed');
+    $row = $store->getDraft($draft_workspace_id, $key);
+    self::assertNotNull($row, 'The draft survives a label-only change.');
+    self::assertSame('Hero, renamed', $row['data']['name']);
+    self::assertSame('Hero, renamed', $row['label']);
+    self::assertSame('console.log("draft")', $row['data']['js']['original'], 'The draft keeps its own change.');
+    self::assertSame('client-a', $row['client_id']);
+    self::assertNotSame($recorded, $workspace_auto_save->getStoredBaseHash($component, $draft_workspace_id));
+    self::assertSame($workspace_auto_save->getBaseHash($component), $workspace_auto_save->getStoredBaseHash($component, $draft_workspace_id), 'The draft is based on the renamed Live copy.');
+
+    // A change to any other property discards the draft.
+    $save_live('js', ['original' => 'console.log("live, edited")', 'compiled' => 'console.log("live, edited")']);
+    self::assertNull($store->getDraft($draft_workspace_id, $key), 'The draft is discarded.');
+    self::assertSame([], $workspace_auto_save->getAllList($draft_workspace_id));
+  }
+
+  /**
+   * Deleting a used code component in Live discards its Component's draft.
+   *
+   * The delete does not reach the Component: Component::onDependencyRemoval()
+   * sees the usage, switches the Component to the fallback version and
+   * disables it, so core saves it. That save is reconciled like any other in
+   * the owning workspace, and the version change discards the draft.
+   *
+   * @see \Drupal\canvas\Entity\Component::onDependencyRemoval()
+   */
+  public function testLiveCodeComponentDeleteDiscardsDraftOfUsedComponent(): void {
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+    $workspace_auto_save = $this->container->get(WorkspaceAutoSave::class);
+    \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $code_component = self::createLiveCodeComponent();
+    $component = Component::load('js.' . $code_component->id());
+    self::assertInstanceOf(Component::class, $component);
+    $key = AutoSaveFallbackStore::targetKey($component);
+    $page = Page::create([
+      'title' => 'Uses the hero',
+      'status' => TRUE,
+      'components' => [
+        [
+          'uuid' => '6f1a0b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c',
+          'component_id' => $component->id(),
+          'component_version' => $component->getActiveVersion(),
+          'inputs' => [],
+        ],
+      ],
+    ]);
+    $page->save();
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $workspace_manager->executeInWorkspace('campaign', function () use ($component): void {
+      $draft = clone $component;
+      $draft->set('label', 'Hero draft');
+      $this->autoSaveManager()->saveEntity($draft);
+    });
+    self::assertNotNull($store->getDraft('campaign', $key));
+    self::assertNotNull($workspace_auto_save->getStoredBaseHash($component, 'campaign'));
+
+    $code_component->delete();
+
+    self::assertNull(JavaScriptComponent::load((string) $code_component->id()));
+    $live = Component::load($component->id());
+    self::assertInstanceOf(Component::class, $live);
+    self::assertSame(ComponentInterface::FALLBACK_VERSION, $live->getActiveVersion(), 'The used Component is kept at the fallback version.');
+    self::assertFalse($live->status());
+    self::assertNull($store->getDraft('campaign', $key), 'The named workspace draft is discarded.');
+    self::assertNull($workspace_auto_save->getStoredBaseHash($component, 'campaign'));
+    self::assertSame([], $workspace_auto_save->getAllList('campaign'));
   }
 
   /**
