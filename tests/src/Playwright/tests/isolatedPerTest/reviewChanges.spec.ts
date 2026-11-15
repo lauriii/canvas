@@ -91,7 +91,6 @@ const keepOldVersion = async (page: Page, entityId: number) => {
 
 test.describe('Review selected changes', () => {
   test.use({
-    modules: ['canvas_dev_cd'],
     enableTestExtensions: true,
   });
 
@@ -269,42 +268,5 @@ test.describe('Review selected changes', () => {
     ).toContainText('unpublished moderation state');
     // The draft is kept for the editor to resolve.
     await expect(review.getByText('1 unpublished change')).toBeVisible();
-  });
-});
-
-test.describe('Review selected changes disabled', () => {
-  test.use({
-    enableTestExtensions: true,
-  });
-
-  test('hides side-by-side review actions and redirects direct review visits when conflict detection is disabled', async ({
-    page,
-    drupal,
-    canvas,
-  }) => {
-    await drupal.login({ username: 'editor', password: 'editor' });
-
-    const canvasPage = await canvas.createCanvas({
-      title: 'Review flag off page',
-    });
-    await waitForPendingChange(page, 'canvas_page', canvasPage.entity_id);
-
-    const review = await openPublishReview(page);
-    await expect(
-      review.getByRole('button', { name: 'Review all changes' }),
-    ).toBeHidden();
-
-    const reviewRow = review
-      .getByTestId('pending-change-row')
-      .filter({ hasText: 'Review flag off page' });
-    await reviewRow.getByRole('button', { name: 'More options' }).click();
-    await expect(
-      page.getByRole('menuitem', { name: 'Review changes' }),
-    ).toBeHidden();
-
-    await page.goto(`/canvas/review/canvas_page/${canvasPage.entity_id}`);
-
-    await expect(page).toHaveURL(/\/canvas\/editor$/);
-    await expect(page.getByTestId('review-changes-page')).toBeHidden();
   });
 });

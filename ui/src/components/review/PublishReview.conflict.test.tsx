@@ -215,7 +215,7 @@ describe('PublishReview conflict UI', () => {
     ).toBeDisabled();
   });
 
-  it('hides the side-by-side review action when conflict UX is disabled', async () => {
+  it('shows the side-by-side review action when conflict UX is disabled', async () => {
     const user = userEvent.setup();
     conflictUxEnabled = false;
     renderReview([baseChange], { onReviewAllChanges: vi.fn() });
@@ -223,8 +223,8 @@ describe('PublishReview conflict UI', () => {
     await user.click(screen.getByTestId('canvas-publish-review'));
 
     expect(
-      screen.queryByRole('button', { name: 'Review all changes' }),
-    ).not.toBeInTheDocument();
+      screen.getByRole('button', { name: 'Review all changes' }),
+    ).toBeInTheDocument();
   });
 
   // A click on Publish snapshots the pending pointers, and the "Published"
