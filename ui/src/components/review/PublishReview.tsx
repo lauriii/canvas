@@ -299,6 +299,11 @@ const PublishReview: React.FC<PublishReviewProps> = ({
     onResolveConflict?.(change ?? firstConflictedChange);
   };
 
+  const handleViewClick = (change: UnpublishedChange) => {
+    onOpenChangeHandler(false);
+    onViewClick?.(change);
+  };
+
   // Review every reviewable change in turn on the side-by-side page.
   const handleReviewAllChanges = () => {
     if (!reviewableChanges.length) {
@@ -549,7 +554,7 @@ const PublishReview: React.FC<PublishReviewProps> = ({
                       groups={groups}
                       isBusy={isBusy}
                       onDiscardClick={onDiscardClick}
-                      onViewClick={onViewClick}
+                      onViewClick={onViewClick ? handleViewClick : undefined}
                       isViewChangeAvailable={isViewChangeAvailable}
                       onResolveConflict={handleResolveConflict}
                       pageStatusMap={pageStatusMap}
