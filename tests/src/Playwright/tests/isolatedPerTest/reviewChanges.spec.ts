@@ -270,3 +270,36 @@ test.describe('Review selected changes', () => {
     await expect(review.getByText('1 unpublished change')).toBeVisible();
   });
 });
+
+test.describe('Review a single change', () => {
+  test.use({
+    enableTestExtensions: true,
+  });
+
+  test('opens a change from its menu and goes back to the editor', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    await drupal.login({ username: 'editor', password: 'editor' });
+
+    const canvasPage = await canvas.createCanvas({
+      title: 'Review menu page',
+    });
+    await waitForPendingChange(page, 'canvas_page', canvasPage.entity_id);
+    const editorUrl = page.url();
+
+    const review = await openPublishReview(page);
+    await openReviewOfChange(page, review, 'Review menu page');
+
+    await expect(page).toHaveURL(
+      new RegExp(`/canvas/review/canvas_page/${canvasPage.entity_id}$`),
+    );
+    await expect(page.getByTestId('review-changes-page')).toBeVisible();
+    // The publish panel closes instead of covering the review.
+    await expect(review).toBeHidden();
+
+    await page.getByRole('button', { name: 'Go back' }).click();
+    await expect(page).toHaveURL(editorUrl);
+  });
+});

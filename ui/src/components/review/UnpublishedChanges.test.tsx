@@ -279,6 +279,7 @@ describe('UnpublishedChanges', () => {
   });
 
   it('opens the side-by-side review for a viewed change', () => {
+    mocks.locationPathname = '/editor/canvas_page/5';
     render(<UnpublishedChanges />);
 
     const viewedPageChange: UnpublishedChange = {
@@ -292,6 +293,7 @@ describe('UnpublishedChanges', () => {
       state: {
         selectedPointers: ['canvas_page:1:en'],
         reviewPointers: ['canvas_page:1:en'],
+        returnTo: '/editor/canvas_page/5',
       },
     });
   });
