@@ -52,6 +52,10 @@ dependencies:
   # Canvas' per-workspace fallback store until publish.
   # @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave
   - drupal:workspaces
+  # A named workspace stays active outside the Canvas editor. Workspaces UI
+  # shows the active workspace there and offers the switch back to Live.
+  # @see \Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator
+  - drupal:workspaces_ui
 test_dependencies:
   # For the 5 other components we're using in tests.
   - drupal:sdc_test

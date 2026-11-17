@@ -188,8 +188,7 @@ final class PatternLayoutTest extends ApiLayoutControllerTestBase {
    * @see ui/src/features/pattern/RenamePatternDialog.tsx
    */
   public function testRenameWithPendingDraft(): void {
-    // Publishing follows core workspace access.
-    $this->setUpCurrentUser([], [Pattern::ADMIN_PERMISSION, AutoSaveManager::PUBLISH_PERMISSION, 'view any workspace', 'edit any workspace']);
+    $this->setUpCurrentUser([], [Pattern::ADMIN_PERMISSION, AutoSaveManager::PUBLISH_PERMISSION]);
     $pattern = self::createPattern('Original name');
     $this->createEmptyTreeDraft();
     $autoSave = $this->container->get(AutoSaveManager::class);

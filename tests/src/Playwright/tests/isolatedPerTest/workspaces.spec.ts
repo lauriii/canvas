@@ -57,7 +57,7 @@ test.describe('Workspaces', () => {
 
     // A page that exists in Live.
     const livePage = await canvas.createCanvas({ title: 'Lifecycle page' });
-    await expect(switcher).toContainText('Main Canvas workspace');
+    await expect(switcher).toContainText('Canvas drafts');
     await canvas.publishAllChanges(['Lifecycle page']);
 
     await addWorkspace(page, 'Campaign');
@@ -119,7 +119,7 @@ test.describe('Workspaces', () => {
     // This tab stages a new page in Main.
     await canvas.createCanvas({ title: 'Cross-tab page' });
     await expect(page.getByTestId('canvas-workspace-switcher')).toContainText(
-      'Main Canvas workspace',
+      'Canvas drafts',
     );
     // The review panel is open with the reviewed list before the session
     // changes under this tab.
@@ -135,7 +135,7 @@ test.describe('Workspaces', () => {
     await otherTab.goto(page.url());
     await expect(
       otherTab.getByTestId('canvas-workspace-switcher'),
-    ).toContainText('Main Canvas workspace');
+    ).toContainText('Canvas drafts');
     await addWorkspace(otherTab, 'Campaign');
     await expect(
       otherTab.getByTestId('canvas-workspace-switcher'),
@@ -236,7 +236,7 @@ test.describe('Workspaces', () => {
     await colleagueCanvas.openCanvas(livePage);
     await expect(
       colleaguePage.getByTestId('canvas-workspace-switcher'),
-    ).toContainText('Main Canvas workspace');
+    ).toContainText('Canvas drafts');
     const notice = colleaguePage.getByTestId('canvas-workspace-lock-notice');
     await expect(notice).toBeVisible();
     await expect(notice).toContainText('editor has pending changes in');
@@ -325,7 +325,7 @@ test.describe('Workspaces', () => {
             .click(),
         ]);
         await canvas.waitForEditorUi();
-        await expect(switcher).toContainText('Main Canvas workspace');
+        await expect(switcher).toContainText('Canvas drafts');
         const workspaces = await listWorkspaces(page);
         expect(workspaceIds(workspaces)).toEqual(['canvas_default']);
         expect(workspaces.activeWorkspaceId).toBe('canvas_default');

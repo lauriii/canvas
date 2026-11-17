@@ -143,7 +143,7 @@ class SegmentHttpApiTest extends HttpApiTestBase {
     ], $body);
 
     // Re-retrieve list: 200, unchanged, but now is a Dynamic Page Cache hit.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions'], ['config:segment_list', 'http_response'], 'UNCACHEABLE (request policy)', 'HIT');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user'], ['config:segment_list', 'http_response', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', self::UNCACHEABLE_IN_MAIN);
     $this->assertSame([
       Segment::DEFAULT_ID => $this->expectedDefaultSegment,
     ], $body);
@@ -276,13 +276,13 @@ class SegmentHttpApiTest extends HttpApiTestBase {
     $this->assertExpectedResponse('DELETE', Url::fromUri('base:/canvas/api/v0/config/segment/complex_segment'), [], 204, NULL, NULL, NULL, NULL);
 
     // Re-retrieve list: 200, non-empty list. Dynamic Page Cache miss.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions'], ['config:segment_list', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user'], ['config:segment_list', 'http_response', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', self::UNCACHEABLE_IN_MAIN);
     $this->assertSame([
       "my_segment" => $expected_segment_normalization,
       Segment::DEFAULT_ID => $this->expectedDefaultSegment,
     ], $body);
     // Use the individual URL in the list response body.
-    $individual_body = $this->assertExpectedResponse('GET', Url::fromUri('base:/canvas/api/v0/config/segment/my_segment'), [], 200, ['user.permissions'], ['config:canvas_personalization.segment.my_segment', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $individual_body = $this->assertExpectedResponse('GET', Url::fromUri('base:/canvas/api/v0/config/segment/my_segment'), [], 200, ['user'], ['config:canvas_personalization.segment.my_segment', 'http_response', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', self::UNCACHEABLE_IN_MAIN);
     $expected_individual_body_normalization = $expected_segment_normalization;
     $this->assertSame($expected_individual_body_normalization, $individual_body);
 
@@ -351,7 +351,7 @@ class SegmentHttpApiTest extends HttpApiTestBase {
     $this->assertSame($expected_individual_body_normalization, $body);
 
     // Re-retrieve list: 200, non-empty list. Dynamic Page Cache miss.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions'], ['config:segment_list', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user'], ['config:segment_list', 'http_response', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', self::UNCACHEABLE_IN_MAIN);
     $this->assertSame([
       "my_segment" => $expected_segment_normalization,
       Segment::DEFAULT_ID => $this->expectedDefaultSegment,
@@ -361,11 +361,12 @@ class SegmentHttpApiTest extends HttpApiTestBase {
     Segment::load('my_segment')?->disable()->save();
     // Assert that disabled segments are still showing in the list.
     $body = $this->assertExpectedResponse('GET', $list_url, [], 200, [
-      'user.permissions',
+      'user',
     ], [
       'config:segment_list',
       'http_response',
-    ], 'UNCACHEABLE (request policy)', 'MISS');
+      self::MAIN_WORKSPACE_CACHE_TAG,
+    ], 'UNCACHEABLE (request policy)', self::UNCACHEABLE_IN_MAIN);
     $this->assertSame([
       "my_segment" => $expected_segment_normalization,
       Segment::DEFAULT_ID => $this->expectedDefaultSegment,
@@ -414,7 +415,7 @@ class SegmentHttpApiTest extends HttpApiTestBase {
 
     // Authenticated & authorized: 200, list includes the default segment.
     $this->drupalLogin($this->httpApiUser);
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions'], ["config:{$entity_type_id}_list", 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user'], ["config:{$entity_type_id}_list", 'http_response', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', self::UNCACHEABLE_IN_MAIN);
     $this->assertSame([
       Segment::DEFAULT_ID => $this->expectedDefaultSegment,
     ], $body);
@@ -484,7 +485,7 @@ class SegmentHttpApiTest extends HttpApiTestBase {
       'status' => TRUE,
     ];
 
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions'], ['config:segment_list', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user'], ['config:segment_list', 'http_response', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', self::UNCACHEABLE_IN_MAIN);
     // Check the order of the segments based on their weights.
     $this->assertSame([
       "test_segment" => $test_segment_1_expected_data,
@@ -506,7 +507,7 @@ class SegmentHttpApiTest extends HttpApiTestBase {
     $request_options[RequestOptions::JSON] = $segment_to_send;
     $this->assertExpectedResponse('PATCH', Url::fromUri('base:/canvas/api/v0/config/segment/test_segment'), $request_options, 200, NULL, NULL, NULL, NULL);
 
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions'], ['config:segment_list', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user'], ['config:segment_list', 'http_response', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', self::UNCACHEABLE_IN_MAIN);
     // Re-check the order of the segments based on the updated weight.
     $this->assertSame([
       "another_test_segment" => $test_segment_2_expected_data,
@@ -532,7 +533,7 @@ class SegmentHttpApiTest extends HttpApiTestBase {
     $this->assertNull($body);
 
     // Re-retrieve list: 200, empty list. Dynamic Page Cache miss.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions'], [$list_cache_tag, 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user'], [$list_cache_tag, 'http_response', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', self::UNCACHEABLE_IN_MAIN);
     $this->assertSame([
       Segment::DEFAULT_ID => $this->expectedDefaultSegment,
     ], $body);

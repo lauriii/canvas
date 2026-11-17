@@ -15,6 +15,8 @@ use Drupal\canvas\Validation\JitSafeRegexValidator;
 use Drupal\canvas\Validation\JsonSchema\CanvasColorStringConstraint;
 use Drupal\canvas\Validation\JsonSchema\ContentEntityReferenceObjectConstraint;
 use Drupal\canvas\Validation\JsonSchema\UriSchemeAwareFormatConstraint;
+use Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator;
+use Drupal\canvas\Workspace\CanvasMainWorkspaceProvider;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\DependencyInjection\ServiceProviderBase;
 use Drupal\Core\Theme\Component\ComponentValidator;
@@ -37,6 +39,23 @@ class CanvasServiceProvider extends ServiceProviderBase {
       $container->register('canvas.media_library.opener', MediaLibraryCanvasPropOpener::class)
         ->addArgument(new Reference(CanvasUiAccessCheck::class))
         ->addTag('media_library.opener');
+    }
+
+    // These classes extend Workspaces classes, so they can only be loaded once
+    // Workspaces is installed. A site updating from 1.x does not have it until
+    // canvas_update_11201() runs.
+    // @see \Drupal\canvas\Workspace\OptionalWorkspaceManagerTrait
+    if (\array_key_exists('workspaces', $modules)) {
+      // Below core's session negotiator (50): a workspace the session holds
+      // wins over Main.
+      $container->register(CanvasMainWorkspaceNegotiator::class)
+        ->setAutowired(TRUE)
+        ->setPublic(TRUE)
+        ->addTag('workspace_negotiator', ['priority' => 10]);
+      $container->register(CanvasMainWorkspaceProvider::class)
+        ->setAutowired(TRUE)
+        ->setPublic(TRUE)
+        ->addTag('workspace_provider');
     }
 
     // Register the theme settings discovery service.

@@ -30,7 +30,7 @@ describe('Navigation functionality', () => {
     // The editor opens in the Main workspace.
     cy.findByTestId('canvas-workspace-switcher').should(
       'contain.text',
-      'Main Canvas workspace',
+      'Canvas drafts',
     );
     cy.loadURLandWaitForCanvasLoaded({ url: 'canvas/editor/canvas_page/2' });
     cy.findByTestId(navigationButtonTestId)
@@ -345,13 +345,13 @@ describe('Navigation functionality', () => {
       cy.findByTestId(navigationButtonTestId)
         .should('exist')
         .and('contain.text', 'Homepage');
-      // Publishing emptied the Main workspace, which stays active.
+      // Publishing emptied the Main workspace, which the editor stays in.
       cy.findByTestId('canvas-topbar')
         .findByText('No changes', { selector: 'button' })
         .should('exist');
       cy.findByTestId('canvas-workspace-switcher').should(
         'contain.text',
-        'Main Canvas workspace',
+        'Canvas drafts',
       );
 
       // Check that the home icon is present in the navigation button.

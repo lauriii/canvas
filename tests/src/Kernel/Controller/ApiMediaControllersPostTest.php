@@ -61,6 +61,7 @@ class ApiMediaControllersPostTest extends CanvasKernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->defaultWorkspaceHeader = 'live';
 
     $this->installEntitySchema('user');
     $this->installEntitySchema(Page::ENTITY_TYPE_ID);

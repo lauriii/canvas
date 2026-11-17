@@ -196,21 +196,24 @@ class ApiConfigAutoSaveControllersTest extends HttpApiTestBase {
       ],
     ], $body);
 
+    // The user has no Canvas config admin permission, so in Main the pending
+    // list varies by user.
+    // @see self::UNCACHEABLE_IN_MAIN
     // Assert auto-saving works for:
     // 1. The given *valid* entity values.
     $this->drupalLogin($this->httpApiUser);
     $this->performAutoSave($patch_update + $initial_entity, $updated_entity, $entity_type_id, $entity_id);
     $original_entity->updateFromClientSide($patch_update);
-    $this->assertSingleConfigAutoSaveList($original_entity, $this->httpApiUser);
+    $this->assertSingleConfigAutoSaveList($original_entity, $this->httpApiUser, varies_by_user: TRUE);
     // 2. The given *valid* entity values, with a garbage key-value pair added.
     $this->performAutoSave($patch_update + $initial_entity + ['new_key' => 'new_value'], $updated_entity, $entity_type_id, $entity_id);
-    $this->assertSingleConfigAutoSaveList($original_entity, $this->httpApiUser);
+    $this->assertSingleConfigAutoSaveList($original_entity, $this->httpApiUser, varies_by_user: TRUE);
     // 3. For just a patch update (missing other values).
     $this->performAutoSave($patch_update, $updated_entity, $entity_type_id, $entity_id);
-    $this->assertSingleConfigAutoSaveList($original_entity, $this->httpApiUser);
+    $this->assertSingleConfigAutoSaveList($original_entity, $this->httpApiUser, varies_by_user: TRUE);
     // 4. For missing values + garbage.
     $this->performAutoSave($patch_update + ['any_key' => ['any' => 'value']], $updated_entity, $entity_type_id, $entity_id);
-    $this->assertSingleConfigAutoSaveList($original_entity, $this->httpApiUser);
+    $this->assertSingleConfigAutoSaveList($original_entity, $this->httpApiUser, varies_by_user: TRUE);
 
     $this->assertSame($original_entity_array, $storage->loadUnchanged($entity_id)?->toArray(), 'The original entity was not changed by the auto-save.');
   }

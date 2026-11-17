@@ -62,6 +62,7 @@ const WorkspaceSwitcher = () => {
     [workspacesData],
   );
   const activeWorkspace = workspaces.find((ws) => ws.isActive) ?? null;
+  const canCreate = workspacesData?.canCreate ?? false;
 
   const filteredWorkspaces = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -230,19 +231,23 @@ const WorkspaceSwitcher = () => {
               </Flex>
             ))}
           </ScrollArea>
-          <Separator size="4" my="2" />
-          <Button
-            variant="ghost"
-            size="1"
-            data-testid="canvas-workspace-add-button"
-            onClick={() => {
-              setOpen(false);
-              setAddDialogOpen(true);
-            }}
-          >
-            <PlusIcon />
-            Add workspace
-          </Button>
+          {canCreate && (
+            <>
+              <Separator size="4" my="2" />
+              <Button
+                variant="ghost"
+                size="1"
+                data-testid="canvas-workspace-add-button"
+                onClick={() => {
+                  setOpen(false);
+                  setAddDialogOpen(true);
+                }}
+              >
+                <PlusIcon />
+                Add workspace
+              </Button>
+            </>
+          )}
         </Popover.Content>
       </Popover.Root>
       <Dialog

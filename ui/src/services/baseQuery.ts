@@ -148,13 +148,14 @@ const rawBaseQuery = (appConfiguration: AppConfiguration) => {
   const defaultQuery = fetchBaseQuery({
     baseUrl,
     prepareHeaders: async (headers, api) => {
+      // Names the workspace this page was loaded with. Routes that load or
+      // save content entities require it on every request.
+      // @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+      const stagingWorkspaceId = getStagingWorkspaceId();
+      if (stagingWorkspaceId) {
+        headers.set('X-Canvas-Workspace', stagingWorkspaceId);
+      }
       if (api.type === 'mutation') {
-        // Names the workspace this page was loaded with.
-        // @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
-        const stagingWorkspaceId = getStagingWorkspaceId();
-        if (stagingWorkspaceId) {
-          headers.set('X-Canvas-Workspace', stagingWorkspaceId);
-        }
         try {
           headers.set('X-CSRF-Token', await fetchCsrfToken(baseUrl));
         } catch (error) {

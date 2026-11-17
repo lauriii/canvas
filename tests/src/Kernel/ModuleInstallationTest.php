@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\Workspace\CanvasMainWorkspaceProvider;
 use Drupal\Core\Entity\EntityStorageException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
@@ -54,6 +55,8 @@ final class ModuleInstallationTest extends KernelTestBase {
     $this->assertTCanvasStarkThemeExists();
     $this->assertMainWorkspaceExists();
 
+    Workspace::create(['id' => 'stage', 'label' => 'Stage', 'uid' => 1])->save();
+
     $test_entity = EntityTest::create([
       'name' => 'Test entity',
     ]);
@@ -70,11 +73,24 @@ final class ModuleInstallationTest extends KernelTestBase {
     self::assertFalse($this->container->get(ModuleHandlerInterface::class)->moduleExists('canvas'));
     $this->assertTCanvasStarkThemeExists();
     self::assertCount(0, $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE), 'Auto-save items are removed after uninstallation.');
-    // Workspaces stays installed and keeps the Main workspace.
-    $this->assertMainWorkspaceExists();
+    // Workspaces stays installed, without the Main workspace: its workspace
+    // provider is gone with Canvas.
+    self::assertTrue($this->container->get(ModuleHandlerInterface::class)->moduleExists('workspaces'));
+    $workspace_storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('workspace');
+    $workspace_storage->resetCache();
+    self::assertNull($workspace_storage->load(AutoSaveWorkspace::ID));
+    $stage = $workspace_storage->load('stage');
+    self::assertInstanceOf(Workspace::class, $stage, 'Other workspaces are kept.');
+    // Access checks on the remaining workspaces work without the provider.
+    $viewer = $this->createUser(['view any workspace']);
+    self::assertInstanceOf(User::class, $viewer);
+    self::assertTrue($stage->access('view', $viewer));
+    // Workspaces can be uninstalled once the other workspaces are deleted.
+    $stage->delete();
+    self::assertSame([], $this->container->get(ModuleInstallerInterface::class)->validateUninstall(['workspaces']));
 
     // Installing the module after uninstallation does not lead to errors, and
-    // reuses the existing Main workspace.
+    // creates the Main workspace again.
     $this->container->get(ModuleInstallerInterface::class)->install(['canvas']);
     self::assertTrue($this->container->get(ModuleHandlerInterface::class)->moduleExists('canvas'));
     $this->assertTCanvasStarkThemeExists();
@@ -84,7 +100,8 @@ final class ModuleInstallationTest extends KernelTestBase {
   /**
    * The Main workspace cannot be deleted; other workspaces can.
    *
-   * @see \Drupal\canvas\Hook\WorkspaceAutoSaveRevisionHooks
+   * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider::checkAccess()
+   * @see \Drupal\canvas\Hook\WorkspaceAutoSaveRevisionHooks::workspacePredelete()
    */
   public function testMainWorkspaceCannotBeDeleted(): void {
     $this->container->get(ModuleInstallerInterface::class)->install(['canvas']);
@@ -95,7 +112,7 @@ final class ModuleInstallationTest extends KernelTestBase {
 
     $admin = $this->createUser(['administer workspaces']);
     self::assertInstanceOf(User::class, $admin);
-    self::assertTrue($main->access('view', $admin));
+    self::assertFalse($main->access('view', $admin), 'The Main workspace can only be viewed in a Canvas editor request.');
     self::assertFalse($main->access('delete', $admin), 'The Main workspace cannot be deleted, even by administrators.');
     self::assertTrue($other->access('delete', $admin), 'The delete guard only covers the Main workspace.');
 
@@ -103,7 +120,7 @@ final class ModuleInstallationTest extends KernelTestBase {
     self::assertNull(Workspace::load('stage'));
 
     $this->expectException(EntityStorageException::class);
-    $this->expectExceptionMessage('The "canvas_default" workspace is the Main Canvas workspace and cannot be deleted until the Canvas module is uninstalled.');
+    $this->expectExceptionMessage('The "canvas_default" workspace (Canvas drafts) cannot be deleted until the Canvas module is uninstalled.');
     $main->delete();
   }
 
@@ -122,7 +139,7 @@ final class ModuleInstallationTest extends KernelTestBase {
     $workspace = $this->container->get(EntityTypeManagerInterface::class)->getStorage('workspace')->load(AutoSaveWorkspace::ID);
     self::assertInstanceOf(Workspace::class, $workspace);
     self::assertSame(AutoSaveWorkspace::LABEL, $workspace->label());
-    self::assertSame('default', $workspace->get('provider')->value);
+    self::assertSame(CanvasMainWorkspaceProvider::ID, $workspace->get('provider')->value);
   }
 
 }

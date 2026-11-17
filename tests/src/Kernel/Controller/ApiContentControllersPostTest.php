@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiContentControllers;
@@ -12,6 +13,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -19,6 +21,7 @@ use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\workspaces\Entity\Workspace;
+use Drupal\workspaces\WorkspaceManager;
 use Drupal\workspaces\WorkspaceManagerInterface;
 use Drupal\workspaces\WorkspaceTrackerInterface;
 use League\OpenAPIValidation\PSR7\Exception\Validation\InvalidBody;
@@ -60,6 +63,7 @@ class ApiContentControllersPostTest extends CanvasKernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->defaultWorkspaceHeader = 'live';
 
     $this->installEntitySchema('user');
     $this->installEntitySchema('canvas_page');
@@ -308,6 +312,48 @@ class ApiContentControllersPostTest extends CanvasKernelTestBase {
     ];
   }
 
+  /**
+   * The X-Canvas-Workspace header picks Main for the editor and Live otherwise.
+   *
+   * One route runs the same controller for both. Without the header the route
+   * refuses the request, so a Canvas user cannot write into Main by accident.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator::isEditorRequest()
+   * @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+   */
+  #[TestWith([AutoSaveWorkspace::ID, TRUE])]
+  #[TestWith([WorkspaceRequestSubscriber::LIVE, FALSE])]
+  public function testPostInEditorAndExternalRequest(string $workspace_header, bool $expected_in_main): void {
+    $this->defaultWorkspaceHeader = $workspace_header;
+    // Kernel tests share one WorkspaceManager across requests; production
+    // negotiates the active workspace afresh per request.
+    $manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($manager instanceof WorkspaceManager);
+    (function (): void {
+      $this->activeWorkspace = NULL;
+    })->call($manager);
+    $this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler('workspace')->resetCache();
+
+    $response = $this->request(
+      Request::create(
+        self::URL,
+        'POST',
+        server: ['CONTENT_TYPE' => 'application/json'],
+        content: \json_encode([
+          'title' => 'New page',
+          'status' => FALSE,
+          'path' => '/new-page',
+          'components' => [],
+        ], JSON_THROW_ON_ERROR),
+      ),
+    );
+    self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
+    self::assertSame($expected_in_main ? AutoSaveWorkspace::ID : NULL, $manager->getActiveWorkspace()?->id());
+
+    $tracked = $this->container->get(WorkspaceTrackerInterface::class)->getTrackedEntities(AutoSaveWorkspace::ID, Page::ENTITY_TYPE_ID);
+    self::assertSame($expected_in_main, $tracked !== []);
+  }
+
   public function testPostWithExplicitUuid(): void {
     $uuid = 'a1b2c3d4-e5f6-4789-8abc-def012345678';
     $response = $this->request(
@@ -374,6 +420,7 @@ class ApiContentControllersPostTest extends CanvasKernelTestBase {
   #[TestWith([['clientInstanceId' => 'client-123'], 'Untitled page'])]
   #[TestWith([['clientInstanceId' => 'client-123', 'entity_id' => '1'], 'A pre-existing page that can be duplicated (Copy)'])]
   public function testPostInWorkspaceCreatesPublished(array $body, string $expected_title): void {
+    $this->defaultWorkspaceHeader = 'campaign';
     Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
     $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
     \assert($workspace_manager instanceof WorkspaceManagerInterface);
@@ -424,6 +471,7 @@ class ApiContentControllersPostTest extends CanvasKernelTestBase {
    * An explicit `status` in the request wins over the workspace default.
    */
   public function testPostInWorkspaceKeepsExplicitStatus(): void {
+    $this->defaultWorkspaceHeader = 'campaign';
     Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
     $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
     \assert($workspace_manager instanceof WorkspaceManagerInterface);

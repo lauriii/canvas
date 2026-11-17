@@ -8,18 +8,26 @@ use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiContentControllers;
+use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber;
+use Drupal\canvas\Workspace\WorkspaceConflictException;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableJsonResponse;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\workspaces\Entity\Workspace;
+use Drupal\workspaces\WorkspaceManager;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversMethod;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 /**
  * Tests the ApiContentControllers::get() method.
@@ -48,6 +56,7 @@ class ApiContentControllersGetTest extends CanvasKernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->defaultWorkspaceHeader = 'live';
 
     $this->installEntitySchema('user');
     $this->installEntitySchema('canvas_page');
@@ -95,6 +104,100 @@ class ApiContentControllersGetTest extends CanvasKernelTestBase {
     $this->assertSame($expected_cacheability['cache_contexts'], $cacheability->getCacheContexts());
     $this->assertSame($expected_cacheability['cache_max_age'], $cacheability->getCacheMaxAge());
 
+  }
+
+  /**
+   * The page GET route returns the Live page, also to a Canvas editor.
+   *
+   * The route is for external clients and is not an editor request, so Main
+   * is not the active workspace there. The response has the Live page, plus
+   * the label, path and status of its draft, as on 1.x.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator::isEditorRequest()
+   */
+  public function testGetReturnsLivePage(): void {
+    $page = Page::create([
+      'title' => 'Live title',
+      'description' => 'Live description',
+      'status' => TRUE,
+      'path' => ['alias' => '/test-page'],
+      'components' => [],
+    ]);
+    $page->save();
+    $draft = clone $page;
+    $draft->set('title', 'Staged title');
+    $draft->set('description', 'Staged description');
+    $auto_save_manager = $this->container->get(AutoSaveManager::class);
+    \assert($auto_save_manager instanceof AutoSaveManager);
+    $auto_save_manager->saveEntity($draft);
+
+    $get = function () use ($page): array {
+      // Kernel tests share one WorkspaceManager across requests; production
+      // negotiates the active workspace afresh per request.
+      $manager = $this->container->get(WorkspaceManagerInterface::class);
+      \assert($manager instanceof WorkspaceManager);
+      (fn () => $this->activeWorkspace = NULL)->call($manager);
+      $entity_type_manager = $this->container->get(EntityTypeManagerInterface::class);
+      $entity_type_manager->getAccessControlHandler('workspace')->resetCache();
+      $entity_type_manager->getStorage(Page::ENTITY_TYPE_ID)->resetCache();
+      $data = $this->decodeResponse($this->request(Request::create(\sprintf(self::URL, $page->id()))));
+      // Back to Live, where the test itself runs.
+      (fn () => $this->activeWorkspace = FALSE)->call($manager);
+      return \array_intersect_key($data, \array_flip(['title', 'description', 'autoSaveLabel']));
+    };
+
+    // The user from ::setUp() may edit pages, so may use the Canvas UI and
+    // would be in Main in an editor request.
+    self::assertSame([
+      'title' => 'Live title',
+      'autoSaveLabel' => 'Staged title',
+      'description' => 'Live description',
+    ], $get());
+
+    $this->setUpCurrentUser([], ['access content']);
+    self::assertSame([
+      'title' => 'Live title',
+      'autoSaveLabel' => 'Staged title',
+      'description' => 'Live description',
+    ], $get());
+  }
+
+  /**
+   * A request to the page GET route must say which workspace it works in.
+   *
+   * @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber::onRequest()
+   */
+  public function testGetRequiresWorkspaceHeader(): void {
+    $page = Page::create([
+      'title' => 'Live title',
+      'status' => TRUE,
+      'path' => ['alias' => '/test-page'],
+      'components' => [],
+    ]);
+    $page->save();
+
+    // No header: refused, also for a user who would be in Main otherwise.
+    $this->defaultWorkspaceHeader = NULL;
+    try {
+      $this->request(Request::create(\sprintf(self::URL, $page->id())));
+      self::fail('A request without the workspace header is refused.');
+    }
+    catch (BadRequestHttpException $e) {
+      self::assertStringContainsString(WorkspaceRequestSubscriber::HEADER, $e->getMessage());
+    }
+
+    // Naming Live while the request runs in a workspace is a conflict.
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($manager instanceof WorkspaceManagerInterface);
+    $this->defaultWorkspaceHeader = WorkspaceRequestSubscriber::LIVE;
+    try {
+      $manager->executeInWorkspace('campaign', fn () => $this->request(Request::create(\sprintf(self::URL, $page->id()))));
+      self::fail('A request naming Live is refused in a workspace.');
+    }
+    catch (WorkspaceConflictException $e) {
+      self::assertSame(ErrorCodesEnum::ActiveWorkspaceMismatch, $e->errorCode);
+    }
   }
 
   public static function providerGet(): \Generator {

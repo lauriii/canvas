@@ -74,6 +74,7 @@ class CanvasOauthAuthenticationProvider implements AuthenticationProviderInterfa
       'canvas.api.push.start',
       'canvas.api.layout.content_template_draft',
       'canvas.api.ui.content_entity_reference.preview',
+      'canvas.api.ui.content_template.suggestions.preview_content_entities',
     ];
     if (\in_array($route_match->getRouteName(), $named_routes, TRUE)) {
       return $this->simpleOauthAuthenticationProvider->applies($request);

@@ -41,6 +41,8 @@ export async function fetchDraftContentTemplatePreview(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Accept: 'application/json',
+    // The preview shows the published site, not Canvas drafts.
+    'X-Canvas-Workspace': 'live',
   };
   if (csrfToken) {
     headers['X-CSRF-Token'] = csrfToken;

@@ -40,12 +40,57 @@ Constraints:
 
 A Canvas staged content write is an entity save inside the active workspace,
 every config draft is a per-workspace fallback row, and the workspace is the
-unit of publish. Workspaces becomes a hard dependency.
+unit of publish. Workspaces and Workspaces UI become hard dependencies.
 
 1. **Staging follows the active workspace**, falling back to the Main
-   workspace (`canvas_default`): a plain core workspace created at install
-   that can't be deleted. The editor activates Main when negotiation yields
-   nothing; API requests never force a workspace. Auto-save keys are
+   workspace (`canvas_default`, labeled "Canvas drafts"): a workspace
+   created at install that can't be deleted. Main is the 1.x auto-save under a new name and exists only
+   in the Canvas editor (https://git.drupalcode.org/project/canvas/-/work_items/3592294):
+   - Main uses a Canvas workspace provider, not core's default one. Core
+     therefore leaves it out of the workspace listing page, the parent
+     selector and the switcher form.
+   - A Canvas workspace negotiator, after core's, makes Main the active
+     workspace of every editor and Canvas API request whose session holds no
+     workspace. The headless content API is not an editor request, and neither
+     is a request whose `X-Canvas-Workspace` header is `live`.
+   - Main is never stored in the session. Choosing Main in the Canvas
+     switcher clears the session workspace. The provider refuses `view` on
+     Main outside an editor request, so core's activate URL is a 403 for
+     Main and a session that holds Main is in Live there.
+   - A form built in Main does not carry Main, unlike a form built in a named
+     workspace: Canvas removes core's `active_workspace_id` value and
+     `workspace` query parameters from it. A request that such a form sends
+     to a path outside the editor, for example to the media library, runs in
+     Live: media uploaded there is saved Live, as on 1.x.
+   - Core's workspace selection leaves Main out of a matched or limited
+     result too: Canvas excludes Main from that query, which core does not
+     filter by provider.
+   - Leaving the editor from Main therefore always lands in Live, whatever
+     route led to Main. A named workspace stays active outside the editor,
+     as in core; Workspaces UI shows it there and offers the switch back.
+   - Canvas access governs Main, as it governed the 1.x auto-save store; no
+     core workspace permission and no new Canvas permission is needed to use
+     it. Every user who may use the Canvas UI may `view` Main in an editor
+     request. Anyone else gets no active workspace there; staging still
+     falls back to Main. The "publish auto-saves" permission publishes Main;
+     publishing switches into Main unchecked, so the publisher need not be
+     in Main. Nobody may delete Main. Named workspaces need core's workspace
+     permissions: to view, to write into (`update`), to publish, to create
+     and to delete one.
+   - A request names its workspace in the `X-Canvas-Workspace` header: a
+     workspace ID, or `live` for the published site, which is no workspace.
+     The routes that load or save content entities require the header (the
+     `canvas_requires_workspace` route option) and answer 400 without it, so
+     no account that may use the Canvas UI writes into Main by accident. The
+     Canvas UI sends the ID of the workspace its page was loaded with on every
+     request. External clients, such as the Canvas CLI and Workbench, send
+     `live` and read and write Live, as on 1.x: a page PATCH changes the Live
+     page. `live` while the request runs in a workspace, for example because
+     the session holds one, is a 409. The routes and their URLs are the same
+     for the editor and for external clients, whatever authenticated the
+     request.
+
+   Auto-save keys are
    `{workspace}:{type}:{id}[:{langcode}]`, and the key-value collections are
    per workspace (`canvas.auto_save.{workspace}` for fallback drafts,
    `canvas.auto_save_meta.{workspace}` for client instance, verbatim draft
@@ -174,7 +219,8 @@ unit of publish. Workspaces becomes a hard dependency.
 
 6. **Management API**: thin wrappers over core to list viewable workspaces
    (label, pending count, access flags), create, delete, and activate
-   (persisting through core negotiation).
+   (a named workspace persists through core negotiation; Main clears the
+   session workspace, see decision 1).
 
    Every workspace-aware endpoint reports workspace problems the same way.
    A workspace ID in the URL that doesn't exist is a 404. A workspace the
@@ -191,11 +237,11 @@ unit of publish. Workspaces becomes a hard dependency.
    page owner field revisionable; move every key-value draft into Main through the staged
    write path (content → pending revision, config → fallback collection),
    keeping payload, editor and time,
-   dropping rows whose target is gone, then empty the store; map Canvas
-   permissions to core's ("view any workspace" for editor roles, "edit any
-   workspace" and "create workspace" for publisher roles). The migration
-   uses the unchecked workspace switch, so update.php needs no workspace
-   permissions.
+   dropping rows whose target is gone, then empty the store. No role
+   changes: Canvas roles keep working in Main with the permissions they
+   have, and a site grants core's workspace permissions to the roles that
+   should use named workspaces. The migration uses the unchecked workspace
+   switch, so update.php needs no workspace permissions.
 
 ## Consequences
 
@@ -212,8 +258,10 @@ unit of publish. Workspaces becomes a hard dependency.
 5. An entity with a Canvas draft, content or config, can't be edited outside
    its workspace until published or discarded. The 1.x hash-based conflict detection stays for
    the Live saves that lock does not cover (decision 5).
-6. Publish access is core's, where publish maps to the `edit` permissions.
-   Coarser than 1.x's publish permission; sites should review grants.
+6. Publish access to Main is the 1.x publish permission. Publish access to a
+   named workspace is core's, where publish maps to the `edit` permissions.
+   A site that already uses Workspaces keeps its grants: they decide who
+   uses named workspaces, in Canvas and elsewhere.
 7. A pattern, folder or component created through the Canvas config API
    still goes Live on creation; only Canvas editor drafts stage.
 8. One transaction wraps the whole publish on the Canvas path, so any
@@ -241,5 +289,12 @@ unit of publish. Workspaces becomes a hard dependency.
     saves config and starts the cycle again. To prevent the recursion,
     generation blocks re-entry and runs outside any workspace, since
     generated components mirror code, not editorial intent.
-12. The upgrade is heavy: a module install, a workspace, a schema change on
-    pages, and a key-value migration before editors can work.
+12. The upgrade is heavy: two module installs, a workspace, a schema change
+    on pages, and a key-value migration before editors can work.
+13. With no named workspace in the session, Canvas editor requests run in
+    Main and all other requests run in Live. Changes made outside the
+    editor are then Live changes: they do not join Main and do not wait for
+    a Canvas publish. A page with a draft in Main still can't be saved in
+    Live (consequence 5): the external API answers such a PATCH with a 409.
+14. A site with neither Toolbar nor Navigation shows no active workspace
+    outside the editor, as with core Workspaces alone.

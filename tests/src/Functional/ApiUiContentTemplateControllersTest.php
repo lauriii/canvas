@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Functional;
 
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
@@ -654,6 +655,21 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $this->assertSame(['errors' => [\sprintf("The '%s' permission is required.", ContentTemplate::ADMIN_PERMISSION)]], $json);
   }
 
+  /**
+   * The suggestions route requires the workspace header.
+   *
+   * @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+   */
+  public function testSuggestPreviewContentEntitiesWorkspaceHeader(): void {
+    $url = Url::fromUri('base:/canvas/api/v0/ui/content_template/suggestions/preview/node/article');
+    $request = fn (array $headers) => $this->makeApiRequest('GET', $url, ['headers' => $headers]);
+    // The editor names its workspace, external clients name Live; without the
+    // header the request fails.
+    $this->assertSame(Response::HTTP_BAD_REQUEST, $request([])->getStatusCode());
+    $this->assertSame(Response::HTTP_OK, $request(['X-Canvas-Workspace' => AutoSaveWorkspace::ID])->getStatusCode());
+    $this->assertSame(Response::HTTP_OK, $request(['X-Canvas-Workspace' => 'live'])->getStatusCode());
+  }
+
   public function testSuggestPreviewContentEntities(): void {
     $content_entity_type_id = 'node';
     $bundle = 'article';
@@ -662,7 +678,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $json = $this->assertExpectedResponse(
       method: 'GET',
       url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/preview/$content_entity_type_id/$bundle"),
-      request_options: [],
+      request_options: ['headers' => ['X-Canvas-Workspace' => AutoSaveWorkspace::ID]],
       expected_status: Response::HTTP_OK,
       expected_cache_contexts: [
         'user.node_grants:view',
@@ -697,14 +713,14 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $json = $this->assertExpectedResponse(
       method: 'GET',
       url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/preview/$content_entity_type_id/$bundle"),
-      request_options: [],
+      request_options: ['headers' => ['X-Canvas-Workspace' => AutoSaveWorkspace::ID]],
       expected_status: Response::HTTP_OK,
       expected_cache_contexts: [
-        'user.node_grants:view',
-        'user.permissions',
+        'user',
       ],
       expected_cache_tags: [
         'http_response',
+        self::MAIN_WORKSPACE_CACHE_TAG,
         $content_entity_type_id . ':1',
         $content_entity_type_id . ':2',
         $content_entity_type_id . ':3',
@@ -713,7 +729,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         $content_entity_type_id . '_list:' . $bundle,
       ],
       expected_page_cache: 'UNCACHEABLE (request policy)',
-      expected_dynamic_page_cache: 'MISS',
+      expected_dynamic_page_cache: self::UNCACHEABLE_IN_MAIN,
     );
     $this->assertSame($expected, $json);
 
@@ -726,14 +742,14 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $json = $this->assertExpectedResponse(
       method: 'GET',
       url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/preview/$content_entity_type_id/$bundle"),
-      request_options: [],
+      request_options: ['headers' => ['X-Canvas-Workspace' => AutoSaveWorkspace::ID]],
       expected_status: Response::HTTP_OK,
       expected_cache_contexts: [
-        'user.node_grants:view',
-        'user.permissions',
+        'user',
       ],
       expected_cache_tags: [
         'http_response',
+        self::MAIN_WORKSPACE_CACHE_TAG,
         $content_entity_type_id . ':1',
         $content_entity_type_id . ':2',
         $content_entity_type_id . ':3',
@@ -743,7 +759,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         $content_entity_type_id . '_list:' . $bundle,
       ],
       expected_page_cache: 'UNCACHEABLE (request policy)',
-      expected_dynamic_page_cache: 'MISS',
+      expected_dynamic_page_cache: self::UNCACHEABLE_IN_MAIN,
     );
     $expected = [6 => ['id' => '6', 'label' => 'Entity LAST']] + $expected;
     $this->assertSame($expected, $json);
@@ -755,14 +771,14 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $json = $this->assertExpectedResponse(
       method: 'GET',
       url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/preview/$content_entity_type_id/$bundle"),
-      request_options: [],
+      request_options: ['headers' => ['X-Canvas-Workspace' => AutoSaveWorkspace::ID]],
       expected_status: Response::HTTP_OK,
       expected_cache_contexts: [
-        'user.node_grants:view',
-        'user.permissions',
+        'user',
       ],
       expected_cache_tags: [
         'http_response',
+        self::MAIN_WORKSPACE_CACHE_TAG,
         $content_entity_type_id . ':1',
         $content_entity_type_id . ':2',
         $content_entity_type_id . ':3',
@@ -772,7 +788,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         $content_entity_type_id . '_list:' . $bundle,
       ],
       expected_page_cache: 'UNCACHEABLE (request policy)',
-      expected_dynamic_page_cache: 'MISS',
+      expected_dynamic_page_cache: self::UNCACHEABLE_IN_MAIN,
     );
     $expected = [
       3 => ['id' => '3', 'label' => 'Updated article'],
@@ -822,13 +838,14 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $json = $this->assertExpectedResponse(
       method: 'GET',
       url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/preview/$content_entity_type_id/$bundle"),
-      request_options: [],
+      request_options: ['headers' => ['X-Canvas-Workspace' => AutoSaveWorkspace::ID]],
       expected_status: Response::HTTP_OK,
       expected_cache_contexts: [
         'user',
       ],
       expected_cache_tags: [
         'http_response',
+        self::MAIN_WORKSPACE_CACHE_TAG,
         $content_entity_type_id . ':1',
         $content_entity_type_id . ':10',
         $content_entity_type_id . ':11',
@@ -907,21 +924,21 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $json = $this->assertExpectedResponse(
       method: 'GET',
       url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/preview/$content_entity_type_id/$bundle"),
-      request_options: [],
+      request_options: ['headers' => ['X-Canvas-Workspace' => AutoSaveWorkspace::ID]],
       expected_status: Response::HTTP_OK,
       expected_cache_contexts: [
-        'user.node_grants:view',
-        'user.permissions',
+        'user',
       ],
       expected_cache_tags: [
         'http_response',
+        self::MAIN_WORKSPACE_CACHE_TAG,
         $content_entity_type_id . ':1',
         $content_entity_type_id . ':2',
         $content_entity_type_id . ':3',
         $content_entity_type_id . '_list:' . $bundle,
       ],
       expected_page_cache: 'UNCACHEABLE (request policy)',
-      expected_dynamic_page_cache: 'MISS',
+      expected_dynamic_page_cache: self::UNCACHEABLE_IN_MAIN,
     );
 
     // Only published entities should be returned,

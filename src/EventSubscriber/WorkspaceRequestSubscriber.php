@@ -15,6 +15,7 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
@@ -26,10 +27,15 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * adds two additional guards, skipped for workspace management routes (which
  * take the workspace from the URL) and for per-user-only routes:
  *
- * - Header check: Mutating requests must include an X-Canvas-Workspace header
+ * - Header check: Mutating requests may include an X-Canvas-Workspace header
  *   matching the server's current staging workspace. A mismatch returns 409.
- *   Clients that omit the header (such as the CLI) bypass this check. Layout
- *   writes already use workspace-prefixed autoSave keys; this covers the rest.
+ *   Layout writes already use workspace-prefixed autoSave keys; this covers
+ *   the rest. The value `live` names Live, which is no workspace at all.
+ *
+ * - Required header: Routes with the `canvas_requires_workspace` option load
+ *   or save content entities, so the client must say which workspace it works
+ *   in, on every method: a workspace ID, or `live`. Without it the request
+ *   would run in Main for any account that can use the Canvas UI.
  *
  * - Permission check: Named workspaces require 'update' access to write into.
  *   Core only checks 'view' for activation, so without this, anyone who can see
@@ -42,6 +48,16 @@ use Symfony\Component\HttpKernel\KernelEvents;
 final class WorkspaceRequestSubscriber implements EventSubscriberInterface {
 
   public const string HEADER = 'X-Canvas-Workspace';
+
+  /**
+   * The header value that names Live, which is not a workspace.
+   */
+  public const string LIVE = 'live';
+
+  /**
+   * The route option that makes the header mandatory.
+   */
+  public const string REQUIRES_WORKSPACE_OPTION = 'canvas_requires_workspace';
 
   private const array MUTATING_METHODS = ['POST', 'PATCH', 'PUT', 'DELETE'];
 
@@ -70,12 +86,25 @@ final class WorkspaceRequestSubscriber implements EventSubscriberInterface {
 
   public function onRequest(RequestEvent $event): void {
     $request = $event->getRequest();
-    if ($this->workspaceManager === NULL || !$event->isMainRequest() || !$this->isMutatingCanvasApiRequest($request)) {
+    if ($this->workspaceManager === NULL || !$event->isMainRequest()) {
+      return;
+    }
+    $named_id = $request->headers->get(self::HEADER);
+    $requires_workspace = (bool) $this->routeMatch->getRouteObject()?->getOption(self::REQUIRES_WORKSPACE_OPTION);
+    if ($named_id === NULL && $requires_workspace) {
+      throw new BadRequestHttpException(\sprintf('This route requires the %s header: a workspace ID, or "%s" to work with the published content.', self::HEADER, self::LIVE));
+    }
+    if (!$requires_workspace && !$this->isMutatingCanvasApiRequest($request)) {
       return;
     }
     $staging_id = AutoSaveWorkspace::stagingId($this->workspaceManager);
 
-    $named_id = $request->headers->get(self::HEADER);
+    if ($named_id === self::LIVE) {
+      if ($this->workspaceManager->hasActiveWorkspace()) {
+        throw WorkspaceConflictException::notActive(self::LIVE, $staging_id);
+      }
+      return;
+    }
     if ($named_id !== NULL && $named_id !== $staging_id) {
       throw $this->entityTypeManager->getStorage('workspace')->load($named_id) === NULL
         ? WorkspaceConflictException::noLongerExists($named_id)

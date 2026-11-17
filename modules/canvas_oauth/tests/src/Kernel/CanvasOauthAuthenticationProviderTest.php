@@ -126,6 +126,7 @@ class CanvasOauthAuthenticationProviderTest extends CanvasKernelTestBase {
       ['canvas.api.settings.default_page_variant.get', [], TRUE],
       ['canvas.api.settings.default_page_variant.set', [], TRUE],
       ['canvas.api.ui.content_entity_reference.preview', [], TRUE],
+      ['canvas.api.ui.content_template.suggestions.preview_content_entities', [], TRUE],
     ];
   }
 

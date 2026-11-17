@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Canvas\PHPStan\UsageProvider;
 
 use Drupal\media_library\MediaLibraryFieldWidgetOpener;
+use Drupal\workspaces\Negotiator\WorkspaceIdNegotiatorInterface;
+use Drupal\workspaces\Negotiator\WorkspaceNegotiatorInterface;
 use Drupal\workspaces\Provider\WorkspaceProviderBase;
+use Drupal\workspaces\Provider\WorkspaceProviderInterface;
 use ShipMonk\PHPStan\DeadCode\Provider\ReflectionBasedMemberUsageProvider;
 use ShipMonk\PHPStan\DeadCode\Provider\VirtualUsageData;
 
@@ -23,6 +26,12 @@ use ShipMonk\PHPStan\DeadCode\Provider\VirtualUsageData;
  * 1. MediaLibraryCanvasPropOpener::checkAccess(): overrides
  *    MediaLibraryFieldWidgetOpener::checkAccess() called via polymorphic
  *    dispatch by the media library opener system.
+ * 2. CanvasMainWorkspaceProvider::getId(): implements
+ *    WorkspaceProviderInterface::getId(), which the Workspaces module calls to
+ *    index the tagged workspace providers.
+ * 3. CanvasMainWorkspaceNegotiator: implements the workspace negotiator
+ *    interfaces, whose methods the workspace manager calls on every tagged
+ *    negotiator.
  */
 final class DrupalPolymorphicDispatchUsageProvider extends ReflectionBasedMemberUsageProvider {
 
@@ -36,6 +45,17 @@ final class DrupalPolymorphicDispatchUsageProvider extends ReflectionBasedMember
     // MediaLibraryCanvasPropOpener; the media library opener system calls it
     // via $this->checkAccess() polymorphic dispatch.
     'checkAccess' => [MediaLibraryFieldWidgetOpener::class, WorkspaceProviderBase::class],
+    // The Workspaces module is not in vendor/, so implementations of its
+    // interfaces are not recognized as used.
+    // @see \Drupal\workspaces\Provider\WorkspaceProviderCollector
+    'getId' => [WorkspaceProviderInterface::class],
+    // @see \Drupal\workspaces\WorkspaceManager::getActiveWorkspace()
+    // @see \Drupal\workspaces\WorkspaceManager::setActiveWorkspace()
+    // @see \Drupal\workspaces\WorkspaceManager::switchToLive()
+    'applies' => [WorkspaceNegotiatorInterface::class],
+    'getActiveWorkspaceId' => [WorkspaceIdNegotiatorInterface::class],
+    'setActiveWorkspace' => [WorkspaceNegotiatorInterface::class],
+    'unsetActiveWorkspace' => [WorkspaceNegotiatorInterface::class],
   ];
 
   protected function shouldMarkMethodAsUsed(\ReflectionMethod $method): ?VirtualUsageData {

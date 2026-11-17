@@ -29,7 +29,6 @@ use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
-use Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\SessionConfigurationInterface;
 use Drupal\Core\State\StateInterface;
@@ -784,8 +783,6 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       'bypass node access',
       Page::EDIT_PERMISSION,
       ContentTemplate::ADMIN_PERMISSION,
-      // Workspace publish access maps to the edit permissions.
-      'edit any workspace',
     ];
     if ($authorized) {
       $permissions[] = AutoSaveManager::PUBLISH_PERMISSION;
@@ -1696,8 +1693,6 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       AutoSaveManager::PUBLISH_PERMISSION,
       JavaScriptComponent::ADMIN_PERMISSION,
       'bypass node access',
-      'view any workspace',
-      'edit any workspace',
     ]);
     $auto_save_manager = $this->container->get(AutoSaveManager::class);
     \assert($auto_save_manager instanceof AutoSaveManager);
@@ -1833,20 +1828,22 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       'bypass node access',
       'view any workspace',
     ]);
-    $create_page = function (): Response {
+    $create_page = function (string $workspace_header): Response {
       $this->startNewRequest();
-      return $this->request($this->sessionRequest('POST', Url::fromRoute('canvas.api.content.create', ['entity_type' => Page::ENTITY_TYPE_ID])->toString(), [
+      $request = $this->sessionRequest('POST', Url::fromRoute('canvas.api.content.create', ['entity_type' => Page::ENTITY_TYPE_ID])->toString(), [
         'title' => 'New page',
         'status' => FALSE,
         'path' => '/new-page',
         'components' => [],
-      ]));
+      ]);
+      $request->headers->set(WorkspaceRequestSubscriber::HEADER, $workspace_header);
+      return $this->request($request);
     };
     $page_count = fn (): int => \count($this->container->get(EntityTypeManagerInterface::class)->getStorage(Page::ENTITY_TYPE_ID)->loadMultiple());
     $initial_page_count = $page_count();
 
     // Main needs no workspace permission: Canvas permissions govern it.
-    self::assertSame(Response::HTTP_CREATED, $create_page()->getStatusCode());
+    self::assertSame(Response::HTTP_CREATED, $create_page('live')->getStatusCode());
     self::assertSame($initial_page_count + 1, $page_count());
 
     // In someone else's workspace, a viewer can neither discard nor stage.
@@ -1861,7 +1858,7 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       self::assertSame('You do not have permission to edit the "Campaign" workspace.', $e->getMessage());
     }
     try {
-      $create_page();
+      $create_page('campaign');
       self::fail('Staging into a workspace without update access must be refused.');
     }
     catch (AccessDeniedHttpException $e) {
@@ -1889,7 +1886,7 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       user_role_grant_permissions($rid, ['edit any workspace']);
     }
     $this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler('workspace')->resetCache();
-    self::assertSame(Response::HTTP_CREATED, $create_page()->getStatusCode());
+    self::assertSame(Response::HTTP_CREATED, $create_page('campaign')->getStatusCode());
     self::assertSame($initial_page_count + 2, $page_count());
     self::assertNotEmpty($this->container->get(WorkspaceTrackerInterface::class)->getTrackedEntities('campaign', Page::ENTITY_TYPE_ID));
   }
@@ -1953,8 +1950,6 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       'view own unpublished content',
       'edit any article content',
       AutoSaveManager::PUBLISH_PERMISSION,
-      // Workspace publish access maps to the edit permissions.
-      'edit any workspace',
       'use editorial transition create_new_draft',
       'use editorial transition publish',
     ]);
@@ -2027,8 +2022,6 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       'bypass node access',
       Page::EDIT_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
-      // Workspace publish access maps to the edit permissions.
-      'edit any workspace',
     ]);
 
     /** @var \Drupal\canvas\AutoSave\AutoSaveManager $autoSave */
@@ -2180,8 +2173,6 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       'bypass node access',
       Page::EDIT_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
-      // Workspace publish access maps to the edit permissions.
-      'edit any workspace',
     ]);
 
     /** @var \Drupal\canvas\AutoSave\AutoSaveManager $autoSave */
@@ -2393,27 +2384,12 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     $auto_save_data = $autoSave->getAllAutoSaveList(FALSE, FALSE);
     self::assertCount(3, $auto_save_data, 'Only the 3 auto-saves exist that were just created are present.');
 
-    // 1. Publishing needs workspace publish access, which maps to edit.
-    $this->setUpCurrentUser(permissions: [
-      'access content',
-      'edit any article content',
-      AutoSaveManager::PUBLISH_PERMISSION,
-    ]);
-    try {
-      $this->makePublishAllRequest();
-      $this->fail('Expected access denied error when publishing without workspace publish access.');
-    }
-    catch (CacheableAccessDeniedHttpException $exception) {
-      self::assertSame(\sprintf('You do not have permission to publish the "%s" workspace.', AutoSaveWorkspace::LABEL), $exception->getMessage());
-    }
-
-    // 2. Without update access to the Page items, the whole publish aborts
+    // Without update access to the Page items, the whole publish aborts
     // with per-item violations; the accessible article isn't published either.
     $this->setUpCurrentUser(permissions: [
       'access content',
       'edit any article content',
       AutoSaveManager::PUBLISH_PERMISSION,
-      'edit any workspace',
     ]);
     // GET lists everything pending in the workspace.
     $available_to_publish = $this->getAutoSaveStatesFromServer();

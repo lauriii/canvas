@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Traits;
 
+use Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -12,6 +13,16 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\TerminableInterface;
 
 trait RequestTrait {
+
+  /**
+   * The X-Canvas-Workspace header value added to requests that have none.
+   *
+   * Routes that load or save content entities require the header, as external
+   * clients send it.
+   *
+   * @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber::REQUIRES_WORKSPACE_OPTION
+   */
+  protected ?string $defaultWorkspaceHeader = NULL;
 
   /**
    * Passes a request to the HTTP kernel and returns a response.
@@ -34,6 +45,10 @@ trait RequestTrait {
     $previous_requests = [];
     while ($request_stack->getCurrentRequest() !== NULL) {
       $previous_requests[] = $request_stack->pop();
+    }
+
+    if ($this->defaultWorkspaceHeader !== NULL && !$request->headers->has(WorkspaceRequestSubscriber::HEADER)) {
+      $request->headers->set(WorkspaceRequestSubscriber::HEADER, $this->defaultWorkspaceHeader);
     }
 
     $http_kernel = $this->container->get(HttpKernelInterface::class);

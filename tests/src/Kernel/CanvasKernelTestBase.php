@@ -79,6 +79,7 @@ abstract class CanvasKernelTestBase extends KernelTestBase {
     'options',
     'path',
     'workspaces',
+    'workspaces_ui',
     // Canvas' indirect dependencies.
     'filter',
     'media',

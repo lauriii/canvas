@@ -73,10 +73,6 @@ test.describe('brand kit fonts', () => {
         'create canvas_page',
         'edit canvas_page',
         'publish auto-saves',
-        // Publishing the Main workspace is core workspace access.
-        'view any workspace',
-        'edit any workspace',
-        'create workspace',
         'administer code components',
         'administer brand kit',
       ],

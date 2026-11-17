@@ -570,7 +570,8 @@ class CanvasTestSetup implements TestSetupInterface {
         Page::EDIT_PERMISSION,
         Page::DELETE_PERMISSION,
         AutoSaveManager::PUBLISH_PERMISSION,
-        // Publishing the Main workspace is core workspace access.
+        // Named workspaces need core's workspace permissions; Main does not.
+        // @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider::checkAccess()
         'view any workspace',
         'edit any workspace',
         'create workspace',

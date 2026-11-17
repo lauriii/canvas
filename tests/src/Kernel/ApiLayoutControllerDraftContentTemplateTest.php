@@ -41,6 +41,7 @@ class ApiLayoutControllerDraftContentTemplateTest extends ApiLayoutControllerTes
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->defaultWorkspaceHeader = 'live';
     $this->container->get(ModuleInstallerInterface::class)->install(['system']);
     (new CanvasTestSetup())->setup(TRUE);
     $this->setUpCurrentUser([], [ContentTemplate::ADMIN_PERMISSION, 'edit any article content']);

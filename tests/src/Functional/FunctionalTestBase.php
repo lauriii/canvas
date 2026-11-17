@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Functional;
 
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\EventSubscriber\LanguageConfigOverrideSchemaChecker;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -26,6 +27,36 @@ abstract class FunctionalTestBase extends BrowserTestBase {
 
   use TestFileCreationTrait;
   use CanvasFieldCreationTrait;
+
+  /**
+   * The Dynamic Page Cache header of a response that varies by user in Main.
+   *
+   * In the Main workspace, core's entity access hook adds the `user` cache
+   * context to the access result of every content entity. Dynamic Page Cache
+   * does not store a response with that context. This applies to a response
+   * that checks access to a content entity. It also applies to every response
+   * for a user whose Canvas UI access comes from content entity access and not
+   * from a Canvas config admin permission.
+   *
+   * @see \Drupal\workspaces\Hook\EntityAccess::bypassAccessResult()
+   * @see \Drupal\canvas\Access\CanvasUiAccessCheck::access()
+   * @todo Remove in https://git.drupalcode.org/project/canvas/-/work_items/3592372, which restores Dynamic Page Cache for these responses.
+   */
+  protected const string UNCACHEABLE_IN_MAIN = 'UNCACHEABLE (poor cacheability)';
+
+  /**
+   * The cache tag of the Main workspace.
+   *
+   * In the Main workspace, core's entity access hook adds this tag to the
+   * access result of every content entity. A config entity HTTP API response
+   * keeps this tag but not the `user` cache context: the controller normalizes
+   * the config entity again as the anonymous user and removes that context. The
+   * response then stays in Dynamic Page Cache.
+   *
+   * @see \Drupal\workspaces\Hook\EntityAccess::bypassAccessResult()
+   * @see \Drupal\canvas\Controller\ApiConfigControllers::normalize()
+   */
+  protected const string MAIN_WORKSPACE_CACHE_TAG = 'workspace:' . AutoSaveWorkspace::ID;
 
   /**
    * {@inheritdoc}

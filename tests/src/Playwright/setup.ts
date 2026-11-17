@@ -77,7 +77,7 @@ export async function setupSite({
         'create media',
         'edit canvas_page',
         'publish auto-saves',
-        // Publishing the Main workspace is core workspace access.
+        // Named workspaces need core's workspace permissions; Main does not.
         'view any workspace',
         'edit any workspace',
         'create workspace',

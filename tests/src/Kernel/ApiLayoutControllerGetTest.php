@@ -75,6 +75,7 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->defaultWorkspaceHeader = 'live';
     $this->container->get(ModuleInstallerInterface::class)->install(['system']);
     (new CanvasTestSetup())->setup(TRUE);
     $this->setUpCurrentUser([], ['edit any article content']);

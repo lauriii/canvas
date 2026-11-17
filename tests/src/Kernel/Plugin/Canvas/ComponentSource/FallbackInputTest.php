@@ -135,8 +135,6 @@ final class FallbackInputTest extends ApiLayoutControllerTestBase {
       'access content',
       Page::EDIT_PERMISSION,
       AutoSaveManager::PUBLISH_PERMISSION,
-      'view any workspace',
-      'edit any workspace',
     ]);
     $component_to_recover = Component::load('sdc.canvas_test_sdc.image');
     \assert($component_to_recover instanceof ComponentInterface);

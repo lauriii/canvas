@@ -315,6 +315,9 @@ canvas.api.content.create:
   options:
     # Indicate that external applications may use this route. For authentication, see `modules/canvas_oauth/README.md`.
     canvas_external_api: true
+    # Loads or saves content entities, so the client names its workspace.
+    # @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+    canvas_requires_workspace: true
   methods: ['POST']
 # @todo https://www.drupal.org/i/3498525 should generalize this to all eligible content entity types by using a route callback
 canvas.api.content.delete:
@@ -331,6 +334,9 @@ canvas.api.content.delete:
     _format: 'json'
     # Indicate that external applications may use this route. For authentication, see `modules/canvas_oauth/README.md`.
     canvas_external_api: true
+    # Loads or saves content entities, so the client names its workspace.
+    # @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+    canvas_requires_workspace: true
   methods: ['DELETE']
 # @todo https://www.drupal.org/i/3498525 should generalize this to all eligible content entity types by using a route callback
 canvas.api.content.get:
@@ -347,6 +353,9 @@ canvas.api.content.get:
     _format: 'json'
     # Indicate that external applications may use this route. For authentication, see `modules/canvas_oauth/README.md`.
     canvas_external_api: true
+    # Loads or saves content entities, so the client names its workspace.
+    # @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+    canvas_requires_workspace: true
   methods: [GET]
 # @todo https://www.drupal.org/i/3498525 should generalize this to all eligible content entity types by using a route callback
 canvas.api.content.get.by_uuid:
@@ -363,6 +372,9 @@ canvas.api.content.get.by_uuid:
     _format: 'json'
     # Indicate that external applications may use this route. For authentication, see `modules/canvas_oauth/README.md`.
     canvas_external_api: true
+    # Loads or saves content entities, so the client names its workspace.
+    # @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+    canvas_requires_workspace: true
   methods: [GET]
 # @todo https://www.drupal.org/i/3498525 should generalize this to all eligible content entity types by using a route callback
 canvas.api.content.langcode.patch:
@@ -392,6 +404,9 @@ canvas.api.content.list:
     _format: 'json'
     # Indicate that external applications may use this route. For authentication, see `modules/canvas_oauth/README.md`.
     canvas_external_api: true
+    # Loads or saves content entities, so the client names its workspace.
+    # @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+    canvas_requires_workspace: true
 # @todo https://www.drupal.org/i/3498525 should generalize this to all eligible content entity types by using a route callback
 canvas.api.content.patch:
   path: '/canvas/api/v0/content/canvas_page/{canvas_page}'
@@ -407,6 +422,9 @@ canvas.api.content.patch:
     _format: 'json'
     # Indicate that external applications may use this route. For authentication, see `modules/canvas_oauth/README.md`.
     canvas_external_api: true
+    # Loads or saves content entities, so the client names its workspace.
+    # @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+    canvas_requires_workspace: true
   methods: [PATCH]
 
 canvas.api.content.translation.delete:
@@ -539,6 +557,9 @@ canvas.api.layout.content_template_draft:
       preview_entity:
         type: entity:{entity_type}
     canvas_external_api: true
+    # Loads or saves content entities, so the client names its workspace.
+    # @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+    canvas_requires_workspace: true
   methods: [POST]
 
 canvas.api.layout.get: &layout_get_route
@@ -694,6 +715,9 @@ canvas.api.media.upload:
       media_type:
         type: entity:media_type
     canvas_external_api: true
+    # Loads or saves content entities, so the client names its workspace.
+    # @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+    canvas_requires_workspace: true
 
 canvas.api.notifications.get:
   path: '/canvas/api/v0/notifications'
@@ -832,6 +856,9 @@ canvas.api.ui.content_entity_reference.preview:
   methods: [POST]
   options:
     canvas_external_api: true
+    # Loads or saves content entities, so the client names its workspace.
+    # @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+    canvas_requires_workspace: true
     parameters:
       entity:
         type: entity:{entity_type}
@@ -845,6 +872,11 @@ canvas.api.ui.content_template.suggestions.preview_content_entities:
     _canvas_authentication_required: TRUE
     _canvas_entity_create_access: 'content_template'
     _format: 'json'
+  options:
+    # The editor previews in its workspace, the CLI and Workbench in Live, so the
+    # client names its workspace.
+    # @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+    canvas_requires_workspace: true
   methods: [GET]
 
 canvas.api.ui.content_template.suggestions.prop_sources:

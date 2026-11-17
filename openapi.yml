@@ -28,14 +28,16 @@ info:
     API Spec for Drupal Canvas.
 
     Writes stage into the session's active workspace, or the Main Canvas
-    workspace when none is active. A mutating request may carry the optional
-    `X-Canvas-Workspace` header naming the ID of the workspace the client
-    shows, for example `spring_campaign`. The Canvas UI sends it on every
-    mutating request except the workspace management ones. A value other than
-    the workspace the session stages into (a second tab switched, or the
-    workspace was deleted) is a 409 with `source.pointer: workspace` and an
-    error code, and nothing is written. Clients without a workspace context,
-    such as the CLI, omit the header.
+    workspace when none is active. The `X-Canvas-Workspace` header names the
+    workspace the client works in: the ID of a workspace, for example
+    `spring_campaign`, or `live` for the published site, which is no
+    workspace. The Canvas UI sends it on every request. The routes that load
+    or save content entities, such as pages, media uploads and previews,
+    require it: without it the response is a 400. A value other than the
+    workspace the request runs in (a second tab switched, or the workspace
+    was deleted) is a 409 with `source.pointer: workspace` and an error code,
+    and nothing is written. Clients that work with the published site, such
+    as the CLI, send `X-Canvas-Workspace: live`.
   version: 0.x
 
 # - Drupal's session auth (cookies) for all routes.
@@ -1898,7 +1900,7 @@ paths:
         '404':
           description: Content entity not found.
   '/canvas/api/v0/content/canvas_page/{entityId}':
-    description: Endpoint for retrieving or deleting content entities.
+    description: Endpoint for retrieving, updating or deleting content entities.
     get:
       summary: Returns a single content entity with its component tree.
       parameters:
@@ -1924,18 +1926,8 @@ paths:
         '404':
           description: Content entity not found.
         '409':
-          description: Conflict because existing auto-saved data exists.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  error:
-                    type: string
-              examples:
-                "existing auto-saved data":
-                  value:
-                    error: "Page with ID 23 has existing auto-saved data. Please use the UI to publish it or discard it."
+          description: The content entity has unpublished changes in a workspace, named in the error's `detail`. Publish or discard them in the Canvas UI first.
+          $ref: '#/components/responses/ClientErrorResponse'
     delete:
       summary: Deletes a content entity.
       parameters:
@@ -2036,7 +2028,7 @@ paths:
           description: Translation deleted successfully.
         '400':
           description: Cannot delete the default translation. Use the entity delete endpoint to remove the whole entity.
-  '/canvas/api/v0/content/{entity_type}':
+  '/canvas/api/v0/content/{entity_type}': &content_collection
     get:
       summary: Provides api for page listing.
       parameters:
@@ -3694,6 +3686,7 @@ paths:
         '404':
           description: Non-existent entity type or selected entity.
           $ref: '#/components/responses/ClientErrorResponse'
+# @see https://spec.openapis.org/oas/v3.1.0.html#components-object
   /canvas/api/v0/ui/content-entity-reference/{entityType}/{bundle}:
     get:
       summary: Lists fields with derivable prop expressions on an entity type + bundle.
@@ -4265,7 +4258,7 @@ paths:
       summary: List the top-level workspaces the current user may view
       responses:
         '200':
-          description: The visible workspaces and the ID of the active one.
+          description: The visible workspaces, the ID of the active one, and whether the user may create one.
           content:
             application/json:
               schema:
@@ -4273,6 +4266,7 @@ paths:
                 required:
                   - data
                   - activeWorkspaceId
+                  - canCreate
                 additionalProperties: false
                 properties:
                   data:
@@ -4282,6 +4276,9 @@ paths:
                   activeWorkspaceId:
                     type: [ string, "null" ]
                     description: ID of the active workspace, or null when none is active (live).
+                  canCreate:
+                    type: boolean
+                    description: Whether the current user may create a workspace.
         '401':
           $ref: '#/components/responses/UnauthorizedErrorResponse'
         '403':
@@ -4339,7 +4336,7 @@ paths:
       summary: Delete a workspace, discarding its staged work
       description: >
         Deleting the active workspace switches the current user to live first.
-        The Main Canvas workspace can never be deleted, so deleting it is a 403.
+        The Main workspace can never be deleted, so deleting it is a 403.
       responses:
         '204':
           description: The workspace was deleted.
@@ -4365,7 +4362,7 @@ paths:
       - $ref: '#/components/parameters/workspace'
     post:
       summary: Activate a workspace for the current user
-      description: Persists through core's workspace negotiators, so non-Canvas surfaces observe the same active workspace.
+      description: A named workspace persists through core's workspace negotiators, so non-Canvas surfaces observe the same active workspace. The Main workspace is never persisted. Activating it clears the session workspace, and non-Canvas surfaces are then in Live.
       responses:
         '200':
           description: The now-active workspace.
@@ -4379,7 +4376,6 @@ paths:
           $ref: '#/components/responses/AuthenticationErrorResponse'
         '404':
           $ref: '#/components/responses/WorkspaceNotFoundResponse'
-# @see https://spec.openapis.org/oas/v3.1.0.html#components-object
 components:
   # @see https://spec.openapis.org/oas/v3.1.0.html#schema-object
   schemas:
@@ -6336,7 +6332,7 @@ components:
           description: The workspace label.
         isDefault:
           type: boolean
-          description: Whether this is the Main Canvas workspace.
+          description: Whether this is the Main workspace, labeled "Canvas drafts".
         isActive:
           type: boolean
           description: Whether this workspace is active for the current user.

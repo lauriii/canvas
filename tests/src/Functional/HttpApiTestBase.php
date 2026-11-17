@@ -222,7 +222,7 @@ abstract class HttpApiTestBase extends FunctionalTestBase {
     }
   }
 
-  protected function assertSingleConfigAutoSaveList(EntityInterface $entity, UserInterface $user): void {
+  protected function assertSingleConfigAutoSaveList(EntityInterface $entity, UserInterface $user, bool $varies_by_user = FALSE): void {
     $request_options = [
       RequestOptions::HEADERS => [
         'Content-Type' => 'application/json',
@@ -242,7 +242,15 @@ abstract class HttpApiTestBase extends FunctionalTestBase {
         'label' => $entity->label(),
       ],
     ];
-    $body = $this->assertExpectedResponse('GET', Url::fromUri("base:/canvas/api/v0/auto-saves/pending"), $request_options, 200, ['user.permissions', 'workspace'], [...$entity->getCacheTags(), 'config:user.settings', AutoSaveManager::CACHE_TAG, 'http_response', "user:{$user->id()}"], 'UNCACHEABLE (request policy)', 'MISS');
+    $expected_cache_contexts = ['user.permissions', 'workspace'];
+    $expected_cache_tags = [...$entity->getCacheTags(), 'config:user.settings', AutoSaveManager::CACHE_TAG, 'http_response', "user:{$user->id()}"];
+    $expected_dynamic_page_cache = 'MISS';
+    if ($varies_by_user) {
+      $expected_cache_contexts = ['user', 'workspace'];
+      $expected_cache_tags[] = self::MAIN_WORKSPACE_CACHE_TAG;
+      $expected_dynamic_page_cache = self::UNCACHEABLE_IN_MAIN;
+    }
+    $body = $this->assertExpectedResponse('GET', Url::fromUri("base:/canvas/api/v0/auto-saves/pending"), $request_options, 200, $expected_cache_contexts, $expected_cache_tags, 'UNCACHEABLE (request policy)', $expected_dynamic_page_cache);
     $id = \array_keys($expected_list)[0];
     \assert(\is_array($body));
     self::assertArrayHasKey('data', $body);

@@ -142,6 +142,7 @@ final class ApiWorkspaceControllerTest extends CanvasKernelTestBase {
         self::normalized(AutoSaveWorkspace::ID, AutoSaveWorkspace::LABEL, FALSE, can_delete: FALSE),
       ],
       'activeWorkspaceId' => NULL,
+      'canCreate' => TRUE,
     ], $data);
 
     // Only workspaces the user may view are listed. Main is owned by uid 1.
@@ -150,8 +151,9 @@ final class ApiWorkspaceControllerTest extends CanvasKernelTestBase {
     $this->setCurrentUser($viewer);
     $response = $this->request($this->jsonRequest('GET', self::listUrl(), with_csrf_token: FALSE));
     $data = self::decodeResponse($response);
-    self::assertSame(['mine'], \array_column($data['data'], 'id'));
-    self::assertSame(['delete' => FALSE, 'publish' => FALSE], $data['data'][0]['access']);
+    self::assertSame([AutoSaveWorkspace::ID, 'mine'], \array_column($data['data'], 'id'));
+    self::assertSame(['delete' => FALSE, 'publish' => FALSE], $data['data'][1]['access']);
+    self::assertFalse($data['canCreate']);
     $this->setCurrentUser($this->editor);
 
     // The active workspace is flagged.
@@ -246,7 +248,17 @@ final class ApiWorkspaceControllerTest extends CanvasKernelTestBase {
     self::assertSame(Response::HTTP_OK, $response->getStatusCode());
     self::assertSame(self::normalized('campaign', 'Campaign', TRUE), self::decodeResponse($response));
     self::assertSame('campaign', $workspace_manager->getActiveWorkspace()?->id());
-    $workspace_manager->switchToLive();
+    $session = $this->container->get('session');
+    self::assertSame('campaign', $session->get('active_workspace_id'));
+
+    // Main is never stored in the session: choosing it clears the session
+    // workspace, so the user is in Live outside the Canvas editor.
+    // @see \Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator
+    $response = $this->request($this->jsonRequest('POST', self::workspaceUrl('canvas.api.workspaces.activate', AutoSaveWorkspace::ID), []));
+    self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    self::assertSame(self::normalized(AutoSaveWorkspace::ID, AutoSaveWorkspace::LABEL, TRUE, can_delete: FALSE), self::decodeResponse($response));
+    self::assertNull($session->get('active_workspace_id'));
+    self::assertFalse($workspace_manager->hasActiveWorkspace());
 
     // Viewing is the bar for switching.
     $this->setCurrentUser($this->createEditor(['view own workspace']));
@@ -274,8 +286,8 @@ final class ApiWorkspaceControllerTest extends CanvasKernelTestBase {
    * @legacy-covers \Drupal\canvas\Controller\ApiWorkspaceController::delete
    */
   public function testDelete(): void {
-    // Main is permanent: the access hook forbids deleting it.
-    // @see \Drupal\canvas\Hook\WorkspaceAutoSaveRevisionHooks::workspaceAccess()
+    // Main is permanent: its workspace provider forbids deleting it.
+    // @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider::checkAccess()
     try {
       $this->request($this->jsonRequest('DELETE', self::workspaceUrl('canvas.api.workspaces.delete', AutoSaveWorkspace::ID)));
       self::fail('Deleting Main must be refused.');

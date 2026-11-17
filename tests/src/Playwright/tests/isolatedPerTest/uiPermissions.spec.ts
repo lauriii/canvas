@@ -194,10 +194,12 @@ test.describe('Canvas UI Permissions', () => {
 
     await canvas.addComponent({ name: 'Hero' });
     await page.getByTestId('canvas-publish-review').click();
+    // Canvas UI access is enough to view the Main workspace, so the panel
+    // shows its label.
     await expect(
       page
         .getByTestId('canvas-publish-reviews-content')
-        .filter({ hasText: 'Unpublished changes' }),
+        .filter({ hasText: 'Canvas drafts' }),
     ).toBeVisible();
     // but the user should not be able to publish changes.
     await expect(

@@ -79,6 +79,8 @@ export async function supportsPageVariants(siteUrl?: string): Promise<boolean> {
             headers: {
               Accept: 'application/json',
               'X-Canvas-CLI': '1',
+              // The CLI works with the published site, not with Canvas drafts.
+              'X-Canvas-Workspace': 'live',
             },
             timeout: 10000,
           },

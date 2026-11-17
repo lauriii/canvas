@@ -12,6 +12,7 @@ use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiContentAutoSaveControllers;
 use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityInterface;
@@ -59,6 +60,17 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
    */
 
   protected array $pages;
+
+  /**
+   * {@inheritdoc}
+   *
+   * The content routes require the X-Canvas-Workspace header, so unless a
+   * request names a workspace, it works with Live.
+   */
+  protected function makeApiRequest($method, Url $url, array $request_options): ResponseInterface {
+    $request_options['headers'][WorkspaceRequestSubscriber::HEADER] ??= WorkspaceRequestSubscriber::LIVE;
+    return parent::makeApiRequest($method, $url, $request_options);
+  }
 
   /**
    * {@inheritdoc}
@@ -295,6 +307,7 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
     Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
     $this->drupalGet('/admin/config/workflow/workspaces/manage/campaign/activate');
     $this->submitForm([], 'Confirm');
+    $request_options['headers'][WorkspaceRequestSubscriber::HEADER] = 'campaign';
     $response = $this->makeApiRequest('POST', $url, $request_options);
     $this->assertSame(201, $response->getStatusCode());
     $this->assertPostResponse($response, [
@@ -1080,8 +1093,8 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
         'meta' => [
           'entity_type' => Page::ENTITY_TYPE_ID,
           'entity_id' => '1',
-          // The route-loaded entity still has its stored label; only the
-          // auto-save entry carries the updated title.
+          // The Live page still has its stored label; only the auto-save
+          // entry carries the updated title.
           'label' => 'Page 1',
           'api_auto_save_key' => $key,
         ],

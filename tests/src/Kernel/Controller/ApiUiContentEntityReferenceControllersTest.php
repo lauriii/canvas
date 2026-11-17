@@ -77,6 +77,7 @@ class ApiUiContentEntityReferenceControllersTest extends CanvasKernelTestBase {
 
   protected function setUp(): void {
     parent::setUp();
+    $this->defaultWorkspaceHeader = 'live';
     // Install schemas for every content entity type the controller iterates;
     // their access handlers query the schema (e.g., FileAccessControlHandler
     // calls file_get_file_references()).

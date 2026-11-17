@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Controller;
 
+use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiContentControllers;
@@ -13,9 +15,13 @@ use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\Core\Cache\CacheableJsonResponse;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\workspaces\WorkspaceManager;
+use Drupal\workspaces\WorkspaceManagerInterface;
+use Drupal\workspaces\WorkspaceTrackerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversMethod;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -52,6 +58,7 @@ class ApiContentControllersPatchTest extends CanvasKernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->defaultWorkspaceHeader = 'live';
 
     $this->installEntitySchema('user');
     $this->installEntitySchema('canvas_page');
@@ -64,6 +71,109 @@ class ApiContentControllersPatchTest extends CanvasKernelTestBase {
     $component_source_manager = \Drupal::service(ComponentSourceManager::class);
     \assert($component_source_manager instanceof ComponentSourceManager);
     $component_source_manager->generateComponents();
+  }
+
+  /**
+   * The PATCH route changes the Live page, also for a Canvas editor.
+   *
+   * The route is for external clients and is not an editor request, so the
+   * save is not staged in Main, as on 1.x.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator::isEditorRequest()
+   */
+  public function testPatchChangesLivePage(): void {
+    $page = Page::create([
+      'title' => 'Initial title',
+      'status' => TRUE,
+      'path' => ['alias' => '/test-page'],
+      'components' => [],
+    ]);
+    $page->save();
+
+    // Kernel tests share one WorkspaceManager across requests; production
+    // negotiates the active workspace afresh per request.
+    $manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($manager instanceof WorkspaceManager);
+    (function (): void {
+      $this->activeWorkspace = NULL;
+    })->call($manager);
+    $this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler('workspace')->resetCache();
+
+    // The user from ::setUp() may edit pages, so may use the Canvas UI and
+    // would be in Main in an editor request.
+    $response = $this->request(Request::create(\sprintf(self::URL, $page->id()),
+      'PATCH',
+      server: ['CONTENT_TYPE' => 'application/json'],
+      content: \json_encode([
+        'title' => 'Changed title',
+        'status' => TRUE,
+        'path' => '/test-page',
+        'components' => [],
+      ], JSON_THROW_ON_ERROR),
+    ));
+    self::assertSame(200, $response->getStatusCode());
+    self::assertNull($manager->getActiveWorkspace());
+
+    $tracked = $this->container->get(WorkspaceTrackerInterface::class)->getTrackedEntities(AutoSaveWorkspace::ID, Page::ENTITY_TYPE_ID);
+    self::assertSame([], $tracked);
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage(Page::ENTITY_TYPE_ID);
+    $storage->resetCache();
+    $page_id = $page->id();
+    self::assertNotNull($page_id);
+    self::assertSame('Changed title', $storage->load($page_id)?->label());
+  }
+
+  /**
+   * A page with a draft in Main cannot be changed in Live: 409.
+   *
+   * @see \Drupal\workspaces\Plugin\Validation\Constraint\EntityWorkspaceConflictConstraintValidator
+   */
+  public function testPatchPageWithMainDraft(): void {
+    $page = Page::create([
+      'title' => 'Live title',
+      'status' => TRUE,
+      'path' => ['alias' => '/test-page'],
+      'components' => [],
+    ]);
+    $page->save();
+    $draft = clone $page;
+    $draft->set('title', 'Staged title');
+    $auto_save_manager = $this->container->get(AutoSaveManager::class);
+    \assert($auto_save_manager instanceof AutoSaveManager);
+    $auto_save_manager->saveEntity($draft);
+
+    // Kernel tests share one WorkspaceManager across requests; production
+    // negotiates the active workspace afresh per request.
+    $manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($manager instanceof WorkspaceManager);
+    (function (): void {
+      $this->activeWorkspace = NULL;
+    })->call($manager);
+    $this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler('workspace')->resetCache();
+
+    $response = $this->request(Request::create(\sprintf(self::URL, $page->id()),
+      'PATCH',
+      server: ['CONTENT_TYPE' => 'application/json'],
+      content: \json_encode([
+        'title' => 'Changed title',
+        'status' => TRUE,
+        'path' => '/test-page',
+        'components' => [],
+      ], JSON_THROW_ON_ERROR),
+    ));
+    self::assertSame(Response::HTTP_CONFLICT, $response->getStatusCode());
+    self::assertNull($manager->getActiveWorkspace());
+    $errors = \json_decode((string) $response->getContent(), TRUE, flags: JSON_THROW_ON_ERROR)['errors'];
+    self::assertSame(
+      [\sprintf('The content is being edited in the %s workspace. As a result, your changes cannot be saved.', AutoSaveWorkspace::LABEL)],
+      \array_column($errors, 'detail'),
+    );
+
+    $storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage(Page::ENTITY_TYPE_ID);
+    $page_id = $page->id();
+    self::assertNotNull($page_id);
+    $live_title = $manager->executeOutsideWorkspace(static fn (): string => (string) $storage->loadUnchanged($page_id)?->label());
+    self::assertSame('Live title', $live_title);
   }
 
   /**

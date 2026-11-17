@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Controller;
 
+use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Workspace\OptionalWorkspaceManagerTrait;
 use Drupal\canvas\Workspace\WorkspaceMachineName;
 use Drupal\canvas\Workspace\WorkspaceNormalizer;
@@ -44,6 +45,9 @@ final class ApiWorkspaceController extends ApiControllerBase {
 
   /**
    * Lists the workspaces the current user may view.
+   *
+   * Every editor may view Main. `canCreate` says whether the user may create
+   * a workspace, so the UI only offers it then.
    */
   public function list(): JsonResponse {
     $storage = $this->entityTypeManager->getStorage('workspace');
@@ -60,7 +64,11 @@ final class ApiWorkspaceController extends ApiControllerBase {
       }
       $data[] = $this->normalizer->normalize($workspace, $active_id);
     }
-    return new JsonResponse(data: ['data' => $data, 'activeWorkspaceId' => $active_id], status: Response::HTTP_OK);
+    return new JsonResponse(data: [
+      'data' => $data,
+      'activeWorkspaceId' => $active_id,
+      'canCreate' => $this->entityTypeManager->getAccessControlHandler('workspace')->createAccess(NULL, $this->currentUser),
+    ], status: Response::HTTP_OK);
   }
 
   /**
@@ -99,11 +107,11 @@ final class ApiWorkspaceController extends ApiControllerBase {
   /**
    * Deletes a workspace, discarding its staged work.
    *
-   * Main is permanent: the access hook forbids deleting it, so that's a 403
-   * like any other refused delete. A workspace with child workspaces is a 409,
-   * as core forbids deleting it.
+   * Main is permanent: its workspace provider forbids deleting it, so that's a
+   * 403 like any other refused delete. A workspace with child workspaces is a
+   * 409, as core forbids deleting it.
    *
-   * @see \Drupal\canvas\Hook\WorkspaceAutoSaveRevisionHooks::workspaceAccess()
+   * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider::checkAccess()
    */
   public function delete(WorkspaceInterface $workspace): JsonResponse {
     if (!$workspace->access('delete', $this->currentUser)) {
@@ -130,13 +138,24 @@ final class ApiWorkspaceController extends ApiControllerBase {
 
   /**
    * Activates a workspace for the current user.
+   *
+   * A named workspace is stored in the session, so it stays active outside
+   * the Canvas editor. Main is never stored: choosing it clears the session
+   * workspace, and Main is then negotiated for Canvas editor requests only.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator
    */
   public function activate(WorkspaceInterface $workspace): JsonResponse {
     if (!$workspace->access('view', $this->currentUser)) {
       throw new AccessDeniedHttpException('You do not have permission to switch to this workspace.');
     }
     $wm = $this->workspaceManager();
-    $wm->setActiveWorkspace($workspace);
+    if ((string) $workspace->id() === AutoSaveWorkspace::ID) {
+      $wm->switchToLive();
+    }
+    else {
+      $wm->setActiveWorkspace($workspace);
+    }
     return new JsonResponse(data: $this->normalizer->normalize($workspace, (string) $workspace->id()), status: Response::HTTP_OK);
   }
 

@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Functional\Update;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Workspace\CanvasMainWorkspaceProvider;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -15,10 +16,10 @@ use Symfony\Component\Validator\ConstraintViolationList;
 /**
  * Tests the Workspaces auto-save upgrade path on the bare Canvas dump.
  *
- * Canvas_update_11201() enables Workspaces, installs the staging schema and
- * creates the Main workspace; canvas_post_update_0031 then moves 1.x
- * `canvas.auto_save` key-value rows into workspace staging. Key-value data is
- * seeded before the updates and must be gone afterward.
+ * Canvas_update_11201() enables Workspaces and Workspaces UI, installs the
+ * staging schema and creates the Main workspace; canvas_post_update_0031 then
+ * moves 1.x `canvas.auto_save` key-value rows into workspace staging. Key-value
+ * data is seeded before the updates and must be gone afterward.
  *
  * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator
  *
@@ -90,8 +91,9 @@ final class CanvasWorkspacesAutoSaveUpdate11201Test extends CanvasUpdatePathTest
     $workspace = \Drupal::entityTypeManager()->getStorage('workspace')->load(AutoSaveWorkspace::ID);
     self::assertNotNull($workspace);
     self::assertSame(AutoSaveWorkspace::LABEL, $workspace->label());
-    self::assertSame('default', $workspace->get('provider')->value);
+    self::assertSame(CanvasMainWorkspaceProvider::ID, $workspace->get('provider')->value);
     self::assertTrue(\Drupal::moduleHandler()->moduleExists('workspaces'));
+    self::assertTrue(\Drupal::moduleHandler()->moduleExists('workspaces_ui'));
     self::assertTrue(\Drupal::moduleHandler()->moduleExists('canvas_dev_cd'), 'The 1.x conflict detection flag module stays installed.');
 
     // Attribution survives: the legacy editor and edit time, not the migration

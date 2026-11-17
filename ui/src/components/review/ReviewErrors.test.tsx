@@ -52,7 +52,7 @@ describe('ReviewErrors', () => {
       errors: [
         {
           detail:
-            'The Main Canvas workspace workspace can not be published because it contains 1 item in an unpublished moderation state.',
+            'The Canvas drafts workspace can not be published because it contains 1 item in an unpublished moderation state.',
           source: {
             pointer: 'workspace',
           },

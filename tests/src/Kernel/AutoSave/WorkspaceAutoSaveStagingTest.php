@@ -69,6 +69,8 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 
@@ -475,21 +477,32 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Main workspace access follows core workspace permissions.
+   * In the editor, Canvas access and core's workspace permissions govern Main.
+   *
+   * @see \Drupal\Tests\canvas\Kernel\CanvasMainWorkspaceTest::testViewAccess()
    */
   public function testMainWorkspaceAccess(): void {
     $workspace = Workspace::load(AutoSaveWorkspace::ID);
     self::assertNotNull($workspace);
+    // Main can only be viewed in a Canvas editor request.
+    // @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider::checkAccess()
+    $request_stack = $this->container->get(RequestStack::class);
+    $editor_request = Request::create('/canvas');
+    $editor_request->setSession($request_stack->getSession());
+    while ($request_stack->getCurrentRequest() !== NULL) {
+      $request_stack->pop();
+    }
+    $request_stack->push($editor_request);
 
     $editor = $this->createUser([AutoSaveManager::PUBLISH_PERMISSION]);
     self::assertInstanceOf(User::class, $editor);
-    self::assertFalse($workspace->access('view', $editor), 'Canvas permissions alone grant no workspace access.');
-    self::assertFalse($workspace->access('publish', $editor));
+    self::assertFalse($workspace->access('view', $editor), 'The publish permission alone does not open the Canvas UI.');
+    self::assertTrue($workspace->access('publish', $editor), 'The Canvas publish permission publishes Main.');
 
     $plain = $this->createUser(['view any workspace', 'edit any workspace']);
     self::assertInstanceOf(User::class, $plain);
     self::assertTrue($workspace->access('view', $plain));
-    self::assertTrue($workspace->access('publish', $plain), 'Publish follows core workspace permissions.');
+    self::assertTrue($workspace->access('publish', $plain), 'Core workspace permissions publish Main too.');
     self::assertFalse($workspace->access('delete', $plain), 'The Main workspace cannot be deleted.');
 
     $admin = $this->createUser(['administer workspaces']);

@@ -24,11 +24,16 @@ const mocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   reload: vi.fn(),
   workspaces: [] as Workspace[],
+  canCreate: true,
 }));
 
 vi.mock('@/services/workspacesApi', () => ({
   useGetWorkspacesQuery: () => ({
-    data: { data: mocks.workspaces, activeWorkspaceId: 'canvas_default' },
+    data: {
+      data: mocks.workspaces,
+      activeWorkspaceId: 'canvas_default',
+      canCreate: mocks.canCreate,
+    },
     refetch: mocks.refetch,
   }),
   useActivateWorkspaceMutation: () => [mocks.activate, { isLoading: false }],
@@ -64,6 +69,7 @@ const openAddDialog = async (user: ReturnType<typeof userEvent.setup>) => {
 describe('WorkspaceSwitcher', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.canCreate = true;
     mocks.workspaces = [
       workspace({ isActive: true }),
       workspace({
@@ -261,6 +267,31 @@ describe('WorkspaceSwitcher', () => {
   });
 
   describe('listing workspaces', () => {
+    it('offers "Add workspace" to a user who may create one', async () => {
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await user.click(screen.getByTestId('canvas-workspace-switcher'));
+
+      expect(screen.getAllByTestId('canvas-workspace-item')).toHaveLength(2);
+      expect(
+        screen.getByTestId('canvas-workspace-add-button'),
+      ).toBeInTheDocument();
+    });
+
+    it('hides "Add workspace" from a user who may not create one', async () => {
+      mocks.canCreate = false;
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await user.click(screen.getByTestId('canvas-workspace-switcher'));
+
+      expect(screen.getAllByTestId('canvas-workspace-item')).toHaveLength(2);
+      expect(
+        screen.queryByTestId('canvas-workspace-add-button'),
+      ).not.toBeInTheDocument();
+    });
+
     it('filters by search text, ignoring case', async () => {
       const user = userEvent.setup();
       renderSwitcher();

@@ -668,7 +668,7 @@ test.describe('Language Select', () => {
     await login({ username: 'editor', password: 'editor', drupal });
     const canvasPage = await canvas.createCanvas({ title: 'Brouillon' });
     const topbar = page.locator('[data-testid="canvas-topbar"]');
-    await expect(topbar.getByText('Draft')).toBeVisible();
+    await expect(topbar.getByText('Draft', { exact: true })).toBeVisible();
 
     const languageButton = topbar.locator(
       '[data-testid="language-select-trigger"]',
@@ -694,7 +694,7 @@ test.describe('Language Select', () => {
     );
     await canvas.waitForEditorUi();
     await expect(languageButton).toContainText('FR');
-    await expect(topbar.getByText('Draft')).toBeVisible();
+    await expect(topbar.getByText('Draft', { exact: true })).toBeVisible();
     await expect(
       page.locator('[data-drupal-selector="edit-title-0-value"]'),
     ).toHaveValue('Brouillon');
@@ -728,6 +728,31 @@ test.describe('Language Select', () => {
     // And forward again, so the published page below is French.
     await languageButton.click();
     await page.locator('[aria-label="More options for French"]').click();
+    // The reloaded editor auto-saves the page, then fetches the pending
+    // changes again. The review panel re-renders on both, which can swallow
+    // the clicks of the publish below on a slow runner.
+    let autoSaved = false;
+    const autoSaveSettled = Promise.all([
+      page
+        .waitForResponse(
+          (response) =>
+            response.request().method() === 'POST' &&
+            response
+              .url()
+              .includes(
+                `/canvas/api/v0/layout/canvas_page/${canvasPage.entity_id}`,
+              ),
+        )
+        .then(() => {
+          autoSaved = true;
+        }),
+      page.waitForResponse(
+        (response) =>
+          autoSaved &&
+          response.request().method() === 'GET' &&
+          response.url().includes('/canvas/api/v0/auto-saves/pending'),
+      ),
+    ]);
     await switchButton.click();
     await page.waitForURL(
       new RegExp(`/editor/canvas_page/${canvasPage.entity_id}$`),
@@ -735,10 +760,11 @@ test.describe('Language Select', () => {
     );
     await canvas.waitForEditorUi();
     await expect(languageButton).toContainText('FR');
+    await autoSaveSettled;
 
     // Once published, the page is no longer a draft: no "Switch language".
     await canvas.publishAllChanges(['Brouillon']);
-    await expect(topbar.getByText('Draft')).toHaveCount(0);
+    await expect(topbar.getByText('Draft', { exact: true })).toHaveCount(0);
     await languageButton.click();
     await expect(
       page.locator('[data-testid="language-option-fr"]'),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Workspace;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
@@ -41,6 +42,7 @@ final class CanvasWorkspacePublisher {
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly AutoSaveManager $autoSaveManager,
     private readonly AccountInterface $currentUser,
+    private readonly WorkspaceAutoSave $workspaceAutoSave,
     // NULL while a 1.x site has not yet run canvas_update_11201().
     #[Autowire(service: 'workspaces.manager')]
     private readonly ?WorkspaceManagerInterface $workspaceManager,
@@ -84,7 +86,9 @@ final class CanvasWorkspacePublisher {
     $transaction = $this->database->startTransaction();
     $this->transactionActive = TRUE;
     try {
-      $published_count = $wm->executeInWorkspace($workspace_id, function () use ($workspace): int {
+      // Publish access is checked above, not by view access to the workspace: a
+      // publisher need not be in Main.
+      $published_count = $this->workspaceAutoSave->executeInWorkspaceUnchecked($workspace_id, function () use ($workspace): int {
         // @todo Workspaces MR 22: count what the pending list shows once it decides how translations are listed; this counts every row, including non-default translations the list hides. https://git.drupalcode.org/project/canvas/-/work_items/3592309
         $count = \count($this->autoSaveManager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
         $workspace->publish();

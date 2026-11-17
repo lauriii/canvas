@@ -95,7 +95,9 @@ See the `canvas.api.config.*` routes.
 
 Some of these routes are treated with the `canvas_external_api: true` route option to indicate they can be used by third-party
 applications, too. The Canvas OAuth module, an optional submodule of Canvas, provides OAuth2 authentication for these routes.
-(See [`canvas_oauth/README.md`](../modules/canvas_oauth/README.md) for more info.)
+(See [`canvas_oauth/README.md`](../modules/canvas_oauth/README.md) for more info.) The routes that load or save
+_content_ entities also have the `canvas_requires_workspace: true` route option: the request must carry an
+`X-Canvas-Workspace` header, a workspace ID or `live`, which works with the published content.
 
 ### 3.1 `Component config entity`
 

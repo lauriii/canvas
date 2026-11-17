@@ -114,17 +114,10 @@ HTML;
   public function __invoke(?string $entity_type, ?EntityInterface $entity) : HtmlResponse {
     // @phpstan-ignore-next-line function.alreadyNarrowedType
     \assert($this->validateTransformAssetLibraries());
-    // Editing happens in a workspace, so opening the editor without one
-    // activates Main. API routes never force-activate one. Nothing to activate
-    // on a 1.x site that has not run canvas_update_11201() yet.
-    // @todo Workspaces MR 16: decide whether Main stays active once the user leaves the editor; persisting it keeps later admin requests inside Main. https://git.drupalcode.org/project/canvas/-/work_items/3592294
-    if ($this->workspaceManager !== NULL && !$this->workspaceManager->hasActiveWorkspace()) {
-      /** @var \Drupal\workspaces\WorkspaceInterface|null $main_workspace */
-      $main_workspace = $this->entityTypeManager->getStorage('workspace')->load(AutoSaveWorkspace::ID);
-      if ($main_workspace !== NULL && $main_workspace->access('view', $this->currentUser)) {
-        $this->workspaceManager->setActiveWorkspace($main_workspace);
-      }
-    }
+    // Editing happens in a workspace. When the session holds none, Main is
+    // negotiated for this request and for every Canvas API request, and never
+    // stored in the session: leaving the editor from Main lands in Live.
+    // @see \Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator
     $canvas_module_path = $this->moduleHandler->getModule('canvas')->getPath();
     $dev_mode = $this->moduleHandler->moduleExists('canvas_dev_mode');
     // @todo Remove the use of 'canvas_dev_cd' flag in https://git.drupalcode.org/project/canvas/-/work_items/3591732
@@ -213,9 +206,12 @@ HTML;
     $site_url = rtrim(Url::fromRoute('<front>')->setAbsolute()->toString(), '/');
     $site_url_cacheability = (new CacheableMetadata())->setCacheContexts(['url.site']);
 
-    // Publishing needs the Canvas permission for the route and core's publish
-    // access to the staging workspace; hide the button when either is missing.
+    // Publishing needs the Canvas permission for the route and publish access
+    // to the staging workspace; hide the button when either is missing. For
+    // Main the Canvas permission is that access; a named workspace needs
+    // core's.
     // @see \Drupal\canvas\Controller\ApiAutoSaveController::post()
+    // @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider::checkAccess()
     $publish_access = AccessResult::allowedIfHasPermission($this->currentUser, AutoSaveManager::PUBLISH_PERMISSION);
     if ($publish_access->isAllowed()) {
       $staging_workspace = $this->entityTypeManager->getStorage('workspace')->load($this->workspaceAutoSave->getStagingWorkspaceId());

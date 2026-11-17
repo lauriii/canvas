@@ -33,17 +33,12 @@ describe('Publish review functionality', () => {
 
       cy.findByText('Review 1 change').click();
 
-      // The editor session keeps its workspace active on every page, so the
-      // editor sees the draft on the node page itself, while Live is what a
-      // visitor outside that session sees.
-      // @todo Workspaces MR 16: decide whether Main stays active once the user leaves the editor. https://git.drupalcode.org/project/canvas/-/work_items/3592294
-      cy.visit('/node/1');
-      cy.findByText('hello, world! updated').should('exist');
-      cy.drupalLogout();
+      // Main exists only in the editor: on the node page the same session is
+      // in Live, so the editor sees what a visitor sees until the draft is
+      // published.
       cy.visit('/node/1');
       cy.findByText('hello, world!').should('exist');
       cy.findByText('hello, world! updated').should('not.exist');
-      cy.drupalLogin('canvasUser', 'canvasUser');
 
       cy.loadURLandWaitForCanvasLoaded({ clearAutoSave: false });
 

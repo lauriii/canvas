@@ -351,13 +351,13 @@ describe('baseQueryWithAutoSaves', () => {
       expect(sent[0].headers.get('X-Canvas-Workspace')).toBe('campaign');
     });
 
-    it('is not sent on reads', async () => {
+    it('is sent on reads, which load content entities too', async () => {
       setStagingWorkspace('campaign');
       respondAtOnce = true;
       await makeStore().dispatch(getLayout.initiate());
 
       expect(sent).toHaveLength(1);
-      expect(sent[0].headers.has('X-Canvas-Workspace')).toBe(false);
+      expect(sent[0].headers.get('X-Canvas-Workspace')).toBe('campaign');
     });
 
     it('is omitted on writes when the page has no staging workspace', async () => {

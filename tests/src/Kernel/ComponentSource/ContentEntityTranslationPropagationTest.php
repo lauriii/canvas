@@ -656,7 +656,7 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
    * {@inheritdoc}
    */
   protected function previewAndPublishPermissions(): array {
-    return [Page::EDIT_PERMISSION, AutoSaveManager::PUBLISH_PERMISSION, 'view any workspace', 'edit any workspace'];
+    return [Page::EDIT_PERMISSION, AutoSaveManager::PUBLISH_PERMISSION];
   }
 
   /**

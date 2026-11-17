@@ -9,6 +9,7 @@ use Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore;
 use Drupal\canvas\Controller\ApiContentControllers;
 use Drupal\canvas\Controller\ApiTranslationControllers;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber;
 use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Routing\RouteBuilderInterface;
@@ -106,11 +107,19 @@ class ApiContentControllersDeleteTest extends CanvasKernelTestBase {
   }
 
   private function deletePage(Page $page): Response {
-    return $this->request(Request::create(\sprintf('/canvas/api/v0/content/canvas_page/%d', $page->id()), 'DELETE'));
+    return $this->request($this->withWorkspaceHeader(Request::create(\sprintf('/canvas/api/v0/content/canvas_page/%d', $page->id()), 'DELETE')));
   }
 
   private function deleteFrenchTranslation(Page $page): Response {
-    return $this->request(Request::create(\sprintf('/fr/canvas/api/v0/content/canvas_page/%d/translations', $page->id()), 'DELETE'));
+    return $this->request($this->withWorkspaceHeader(Request::create(\sprintf('/fr/canvas/api/v0/content/canvas_page/%d/translations', $page->id()), 'DELETE')));
+  }
+
+  /**
+   * Names the active workspace, or Live, in the X-Canvas-Workspace header.
+   */
+  private function withWorkspaceHeader(Request $request): Request {
+    $request->headers->set(WorkspaceRequestSubscriber::HEADER, (string) ($this->workspaceManager->getActiveWorkspace()?->id() ?? WorkspaceRequestSubscriber::LIVE));
+    return $request;
   }
 
   /**

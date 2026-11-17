@@ -15,7 +15,10 @@ final class AutoSaveWorkspace {
 
   public const string ID = 'canvas_default';
 
-  public const string LABEL = 'Main Canvas workspace';
+  /**
+   * The label people see. Code and docs call this workspace "Main".
+   */
+  public const string LABEL = 'Canvas drafts';
 
   /**
    * The workspace staging reads and writes resolve against.

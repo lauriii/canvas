@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Functional\Update;
 
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Workspace\CanvasMainWorkspaceProvider;
 use Drupal\Core\Entity\EntityLastInstalledSchemaRepositoryInterface;
 use Drupal\workspaces\Entity\Workspace;
 use PHPUnit\Framework\Attributes\Group;
@@ -43,7 +44,8 @@ final class WorkspacesDependencyUpdateTest extends CanvasUpdatePathTestBase {
     $workspace = Workspace::load(AutoSaveWorkspace::ID);
     self::assertInstanceOf(Workspace::class, $workspace);
     self::assertSame(AutoSaveWorkspace::LABEL, $workspace->label());
-    self::assertSame('default', $workspace->get('provider')->value);
+    self::assertSame(CanvasMainWorkspaceProvider::ID, $workspace->get('provider')->value);
+    self::assertTrue(\Drupal::moduleHandler()->moduleExists('workspaces_ui'));
     self::assertTrue(self::ownerFieldIsRevisionable());
   }
 

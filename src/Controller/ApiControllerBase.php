@@ -6,6 +6,7 @@ namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\Entity\EntityConstraintViolationList;
 use Drupal\canvas\EventSubscriber\ApiExceptionSubscriber;
+use Drupal\workspaces\Plugin\Validation\Constraint\EntityWorkspaceConflictConstraint;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -57,7 +58,8 @@ class ApiControllerBase {
    *
    * @return \Symfony\Component\HttpFoundation\JsonResponse|null
    *   A JSON:API-style error response, with a top-level `errors` member that
-   *   contains an array of `error` objects.
+   *   contains an array of `error` objects. The status is 409 when a
+   *   violation reports a conflict, and 422 otherwise.
    *
    * @see https://jsonapi.org/format/#document-top-level
    * @see https://jsonapi.org/format/#error-objects
@@ -83,10 +85,17 @@ class ApiControllerBase {
       $violationList instanceof EntityConstraintViolationList && $violationList->findByCodes((string) ErrorCodesEnum::ItemEntityUpdatedExternally->value)->count() > 0
     );
 
+    // Core's lock on an entity that is tracked in a workspace the request does
+    // not run in is a conflict too. Its violation carries no code.
+    // @see \Drupal\workspaces\Plugin\Validation\Constraint\EntityWorkspaceConflictConstraintValidator::validate()
+    $workspace_lock_found = \array_any($violationSets, static fn (ConstraintViolationListInterface $violationList) : bool =>
+      \array_any(\iterator_to_array($violationList), static fn (ConstraintViolationInterface $violation): bool => $violation->getConstraint() instanceof EntityWorkspaceConflictConstraint)
+    );
+
     // If there are conflict errors use HTTP 409, otherwise use HTTP 422.
     return new JsonResponse(
       data: $data,
-      status: $conflict_code_found ? Response::HTTP_CONFLICT : Response::HTTP_UNPROCESSABLE_ENTITY
+      status: $conflict_code_found || $workspace_lock_found ? Response::HTTP_CONFLICT : Response::HTTP_UNPROCESSABLE_ENTITY
     );
   }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Utility\HomePageHelper;
 use Drupal\Core\Entity\ContentEntityInterface;
@@ -25,6 +26,7 @@ final class ApiContentAutoSaveControllers {
     private readonly AutoSaveManager $autoSaveManager,
     private readonly HomePageHelper $homePageHelper,
     private readonly ModuleHandlerInterface $moduleHandler,
+    private readonly WorkspaceAutoSave $workspaceAutoSave,
   ) {}
 
   /**
@@ -86,7 +88,10 @@ final class ApiContentAutoSaveControllers {
       // - success: 204
       $outcome = $this->autoSaveManager->resolveConflict($canvas_page, $resolved_conflict_id);
 
-      return $outcome->toResponse($canvas_page);
+      // Upcasting ran inside the workspace, so $canvas_page may be the staged
+      // revision. A conflict is with the Live page: its label and revision
+      // identify the conflict.
+      return $outcome->toResponse($this->workspaceAutoSave->loadLiveVersion($canvas_page));
     }
 
     // Check if this is an unpublish operation or publish operation.

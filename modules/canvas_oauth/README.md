@@ -157,9 +157,14 @@ the resource, for example `administer code components` for code components and g
 | `GET`, `PATCH`, `DELETE` | `/canvas/api/v0/config/asset_library/{configEntityId}`  |
 | `GET`, `POST`            | `/canvas/api/v0/config/brand_kit`                       |
 | `GET`, `PATCH`, `DELETE` | `/canvas/api/v0/config/brand_kit/{configEntityId}`      |
-| `GET`, `POST`            | `/canvas/api/v0/content/canvas_page`                    |
-| `GET`                    | `/canvas/api/v0/content/canvas_page/by-uuid/{uuid}`     |
-| `GET`, `PATCH`, `DELETE` | `/canvas/api/v0/content/canvas_page/{contentEntityId}`  |
+| `GET`, `POST`            | `/canvas/api/v0/content/canvas_page`           |
+| `GET`                    | `/canvas/api/v0/content/canvas_page/by-uuid/{uuid}` |
+| `GET`, `PATCH`, `DELETE` | `/canvas/api/v0/content/canvas_page/{contentEntityId}` |
 | `POST`                   | `/canvas/api/v0/artifacts/upload`                       |
-| `POST`                   | `/canvas/api/v0/media/{media_type}/upload`              |
+| `POST`                   | `/canvas/api/v0/media/{media_type}/upload`     |
 | `GET`                    | `/canvas/api/v0/config/component`                       |
+
+Routes that load or save content entities, and the media upload, require the `X-Canvas-Workspace` header. Send
+`X-Canvas-Workspace: live` to read and write the published site, never the unpublished changes of the Canvas editor.
+Without the header the response is a 400. A page created or changed with another workspace ID is an unpublished change
+until it is published in the editor.

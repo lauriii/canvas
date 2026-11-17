@@ -59,7 +59,7 @@ class AutoSaveRevertTest extends BrowserTestBase {
     // happen while the draft exists.
     // @see \Drupal\workspaces\Controller\WorkspacesHtmlEntityFormController::getContentResult()
     $this->drupalGet('/page/' . $page->id() . '/revisions/' . $original_vid . '/revert');
-    $this->assertSession()->pageTextContains('The content is being edited in the Main Canvas workspace workspace. As a result, your changes cannot be saved.');
+    $this->assertSession()->pageTextContains('The content is being edited in the Canvas drafts workspace. As a result, your changes cannot be saved.');
     $this->assertSession()->buttonNotExists('Revert');
     self::assertFalse($autoSaveManager->getAutoSaveEntity($page)->isEmpty());
 

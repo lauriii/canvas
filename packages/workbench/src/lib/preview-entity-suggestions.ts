@@ -22,7 +22,7 @@ export async function fetchPreviewEntitySuggestions(
   const url = `/canvas/api/v0/ui/content_template/suggestions/preview/${encodeURIComponent(entityTypeId)}/${encodeURIComponent(bundle)}`;
   const response = await fetch(url, {
     credentials: 'include',
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', 'X-Canvas-Workspace': 'live' },
     ...(signal ? { signal } : {}),
   });
   if (!response.ok) {

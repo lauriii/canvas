@@ -186,8 +186,6 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       'edit any article content',
       Segment::ADMIN_PERMISSION,
       Page::EDIT_PERMISSION,
-      // Workspace publish access maps to the edit permissions.
-      'edit any workspace',
     ];
     if ($authorized) {
       $permissions[] = AutoSaveManager::PUBLISH_PERMISSION;

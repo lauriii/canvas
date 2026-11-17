@@ -8,6 +8,8 @@ import type { Workspace } from '@/types/Workspaces';
 export interface WorkspacesListResponse {
   data: Workspace[];
   activeWorkspaceId: string | null;
+  // Whether the current user may create a workspace.
+  canCreate: boolean;
 }
 
 export interface CreateWorkspaceArg {

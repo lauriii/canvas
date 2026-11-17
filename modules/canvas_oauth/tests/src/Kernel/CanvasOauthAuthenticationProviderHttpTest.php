@@ -524,6 +524,9 @@ class CanvasOauthAuthenticationProviderHttpTest extends AuthorizedRequestBase {
     if (\in_array($method, ['POST', 'PATCH'], TRUE)) {
       $request->headers->set('Content-Type', 'application/json');
     }
+    // External clients name the workspace they work in: the published site.
+    // @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+    $request->headers->set('X-Canvas-Workspace', 'live');
     return $request;
   }
 
@@ -625,6 +628,7 @@ class CanvasOauthAuthenticationProviderHttpTest extends AuthorizedRequestBase {
       ],
       server: ['CONTENT_TYPE' => 'multipart/form-data'],
     );
+    $request->headers->set('X-Canvas-Workspace', 'live');
     return $request;
   }
 

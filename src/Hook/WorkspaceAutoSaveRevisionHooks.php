@@ -23,6 +23,13 @@ use Drupal\workspaces\WorkspaceInterface;
  */
 final class WorkspaceAutoSaveRevisionHooks {
 
+  /**
+   * Whether the Main workspace is being deleted by the Canvas uninstall.
+   *
+   * @see ::deleteMainWorkspaceOnUninstall()
+   */
+  private static bool $uninstalling = FALSE;
+
   public function __construct(
     private readonly WorkspaceAutoSave $workspaceAutoSave,
   ) {}
@@ -50,13 +57,43 @@ final class WorkspaceAutoSaveRevisionHooks {
   /**
    * Implements hook_ENTITY_TYPE_predelete() for workspace entities.
    *
-   * Access denial covers the UI and API; this covers programmatic deletes of
-   * the Main workspace.
+   * The workspace provider's access denial covers the UI and API; this covers
+   * programmatic deletes of the Main workspace. Only the Canvas uninstall
+   * deletes it.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider::checkAccess()
+   * @see ::deleteMainWorkspaceOnUninstall()
    */
   #[Hook('workspace_predelete')]
   public static function workspacePredelete(WorkspaceInterface $workspace): void {
-    if ((string) $workspace->id() === AutoSaveWorkspace::ID) {
-      throw new \LogicException(\sprintf('The "%s" workspace is the %s and cannot be deleted until the Canvas module is uninstalled.', AutoSaveWorkspace::ID, AutoSaveWorkspace::LABEL));
+    if (!self::$uninstalling && (string) $workspace->id() === AutoSaveWorkspace::ID) {
+      throw new \LogicException(\sprintf('The "%s" workspace (%s) cannot be deleted until the Canvas module is uninstalled.', AutoSaveWorkspace::ID, AutoSaveWorkspace::LABEL));
+    }
+  }
+
+  /**
+   * Deletes the Main workspace while Canvas is being uninstalled.
+   *
+   * Main uses the Canvas workspace provider, which is not registered once
+   * Canvas is uninstalled: core cannot check access to a Main that outlives
+   * Canvas.
+   *
+   * @see canvas_module_preuninstall()
+   * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider
+   *
+   * @internal
+   */
+  public static function deleteMainWorkspaceOnUninstall(): void {
+    $main = \Drupal::entityTypeManager()->getStorage('workspace')->load(AutoSaveWorkspace::ID);
+    if ($main === NULL) {
+      return;
+    }
+    self::$uninstalling = TRUE;
+    try {
+      $main->delete();
+    }
+    finally {
+      self::$uninstalling = FALSE;
     }
   }
 
@@ -74,17 +111,14 @@ final class WorkspaceAutoSaveRevisionHooks {
   /**
    * Implements hook_ENTITY_TYPE_access() for workspace entities.
    *
-   * Forbids deleting Main, and grants the view access core needs while a
-   * bookkeeping switch is entering a workspace.
+   * Grants the view access core needs while a bookkeeping switch is entering
+   * a workspace. Access to Main is decided by its workspace provider.
    *
-   * @see ::workspacePredelete()
    * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::executeInWorkspaceUnchecked()
+   * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider::checkAccess()
    */
   #[Hook('workspace_access')]
   public function workspaceAccess(WorkspaceInterface $workspace, string $operation): AccessResultInterface {
-    if ($operation === 'delete' && (string) $workspace->id() === AutoSaveWorkspace::ID) {
-      return AccessResult::forbidden(\sprintf('The %s cannot be deleted until the Canvas module is uninstalled.', AutoSaveWorkspace::LABEL))->addCacheableDependency($workspace);
-    }
     if ($operation === 'view' && $this->workspaceAutoSave->isUncheckedSwitchInto((string) $workspace->id())) {
       return AccessResult::allowed()->setCacheMaxAge(0);
     }

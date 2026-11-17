@@ -26,6 +26,7 @@ use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\workspaces\Entity\Workspace;
 use Drupal\workspaces\Event\WorkspaceSwitchEvent;
+use Drupal\workspaces\WorkspaceManager;
 use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -229,25 +230,26 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Tests that the editor activates Main when no workspace is active.
+   * Tests that the editor runs in Main without storing it in the session.
    *
-   * @param list<string> $extra_permissions
-   *   Permissions on top of the ones the editor needs.
    * @param string|null $active_workspace
    *   A workspace to request the editor from, or NULL for Live.
-   * @param bool $expect_main_activated
-   *   Whether the boot request should switch to Main.
+   * @param string $expected_editor_workspace
+   *   The workspace the editor reports as active.
+   *
+   * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator
    */
-  #[DataProvider('mainWorkspaceActivationData')]
-  public function testMainWorkspaceActivation(array $extra_permissions, ?string $active_workspace, bool $expect_main_activated): void {
+  #[DataProvider('editorWorkspaceData')]
+  public function testEditorWorkspace(?string $active_workspace, string $expected_editor_workspace): void {
     $this->installEntitySchema(Page::ENTITY_TYPE_ID);
-    $this->setUpCurrentUser([], ['access content', Page::CREATE_PERMISSION, Page::EDIT_PERMISSION, ...$extra_permissions]);
+    $this->setUpCurrentUser([], ['access content', Page::CREATE_PERMISSION, Page::EDIT_PERMISSION, 'view any workspace']);
     $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
     \assert($workspace_manager instanceof WorkspaceManagerInterface);
 
     $boot = fn (): Response => $this->request(Request::create('/canvas'));
-    // Core dispatches a WorkspaceSwitchEvent on every switch, so the switches
-    // seen during the request show what the controller activated.
+    // Core dispatches a WorkspaceSwitchEvent on every switch that is not
+    // negotiated, so the switches seen during the request show what the
+    // controller activated.
     $switches = [];
     $listener = static function (WorkspaceSwitchEvent $event) use (&$switches): void {
       $switches[] = $event->getWorkspace()?->id();
@@ -257,6 +259,13 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
     $dispatcher->addListener(WorkspaceSwitchEvent::class, $listener);
     try {
       if ($active_workspace === NULL) {
+        // Core negotiates the active workspace once per process, and the test
+        // set-up already asked for it outside an editor request.
+        self::assertInstanceOf(WorkspaceManager::class, $workspace_manager);
+        (function (): void {
+          $this->activeWorkspace = NULL;
+        })->call($workspace_manager);
+        $this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler('workspace')->resetCache();
         $response = $boot();
       }
       else {
@@ -269,19 +278,18 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
     }
 
     self::assertSame(200, $response->getStatusCode());
-    self::assertSame($expect_main_activated, \in_array(AutoSaveWorkspace::ID, $switches, TRUE), \sprintf('Switches seen: %s', \json_encode($switches)));
-    // Core persists the switch in the session, so the user stays in Main after
-    // leaving the editor.
-    // @todo Workspaces MR 16: revisit once Main outside the editor is decided. https://git.drupalcode.org/project/canvas/-/work_items/3592294
+    self::assertSame($expected_editor_workspace, $this->drupalSettings['canvas']['workspaces']['activeWorkspace']['id']);
+    // Main is negotiated for the editor request, never switched to nor stored
+    // in the session: the user is in Live after leaving the editor.
+    self::assertNotContains(AutoSaveWorkspace::ID, $switches);
     $session = $this->container->get('session');
     \assert($session instanceof SessionInterface);
-    self::assertSame($expect_main_activated ? AutoSaveWorkspace::ID : NULL, $session->get('active_workspace_id'));
+    self::assertNull($session->get('active_workspace_id'));
   }
 
-  public static function mainWorkspaceActivationData(): \Generator {
-    yield 'no active workspace' => [['view any workspace'], NULL, TRUE];
-    yield 'another workspace is active' => [['view any workspace'], 'campaign', FALSE];
-    yield 'no access to Main' => [[], NULL, FALSE];
+  public static function editorWorkspaceData(): \Generator {
+    yield 'no active workspace' => [NULL, AutoSaveWorkspace::ID];
+    yield 'another workspace is active' => ['campaign', 'campaign'];
   }
 
   public static function permissionsData(): array {
@@ -314,8 +322,6 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           ...$page_permissions,
           JavaScriptComponent::ADMIN_PERMISSION,
           AutoSaveManager::PUBLISH_PERMISSION,
-          // Publishing also needs core's publish access to Main.
-          'edit any workspace',
         ],
         [
           'pageVariants' => FALSE,
@@ -339,8 +345,8 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           'brandKit' => FALSE,
           'codeComponents' => FALSE,
           'contentTemplates' => FALSE,
-          // Without core's workspace publish access the API answers 403.
-          'publishChanges' => FALSE,
+          // The Canvas permission is enough to publish Main.
+          'publishChanges' => TRUE,
           'folders' => FALSE,
           'configureLanguages' => FALSE,
         ],
@@ -388,7 +394,6 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
           JavaScriptComponent::ADMIN_PERMISSION,
           ContentTemplate::ADMIN_PERMISSION,
           AutoSaveManager::PUBLISH_PERMISSION,
-          'edit any workspace',
           Folder::ADMIN_PERMISSION,
           'administer languages',
         ],

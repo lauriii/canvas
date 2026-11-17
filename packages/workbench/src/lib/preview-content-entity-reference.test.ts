@@ -55,6 +55,7 @@ describe('preview-content-entity-reference', () => {
           'Content-Type': 'application/json',
           Accept: 'application/json',
           'X-CSRF-Token': 'csrf-token',
+          'X-Canvas-Workspace': 'live',
         },
         body: JSON.stringify({
           entityFields: {

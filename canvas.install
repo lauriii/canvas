@@ -8,6 +8,8 @@ use Drupal\canvas\CanvasNotificationHandler;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Health\HealthCheck;
 use Drupal\canvas\Health\HealthRecords;
+use Drupal\canvas\Hook\WorkspaceAutoSaveRevisionHooks;
+use Drupal\canvas\Workspace\CanvasMainWorkspaceProvider;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Entity\ContentEntityTypeInterface;
 use Drupal\Core\Entity\EntityLastInstalledSchemaRepositoryInterface;
@@ -28,9 +30,11 @@ function canvas_install(): void {
 /**
  * Creates the Main (canvas_default) workspace when missing.
  *
- * Drafts land there when no workspace is active.
+ * Drafts land there when no workspace is active. Main uses the Canvas
+ * workspace provider.
  *
  * @see \Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace
+ * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider
  */
 function _canvas_ensure_auto_save_workspace(): void {
   $storage = \Drupal::entityTypeManager()->getStorage('workspace');
@@ -41,6 +45,7 @@ function _canvas_ensure_auto_save_workspace(): void {
     'id' => AutoSaveWorkspace::ID,
     'label' => AutoSaveWorkspace::LABEL,
     'uid' => 1,
+    'provider' => CanvasMainWorkspaceProvider::ID,
   ])->save();
 }
 
@@ -70,6 +75,9 @@ function canvas_module_preuninstall(string $module, bool $is_syncing): void {
   }
 
   \Drupal::service(AutoSaveManager::class)->deleteAll();
+  // Main holds only Canvas drafts and uses the Canvas workspace provider, so
+  // it does not outlive Canvas.
+  WorkspaceAutoSaveRevisionHooks::deleteMainWorkspaceOnUninstall();
 }
 
 /**
@@ -193,16 +201,20 @@ function canvas_update_11200(): void {
 }
 
 /**
- * Workspaces: enables the Workspaces module and creates the Main workspace.
+ * Workspaces: enables Workspaces and Workspaces UI, creates the Main workspace.
  *
- * Then canvas_post_update_0031_migrate_auto_save_to_workspace() moves the
- * 1.x key-value drafts and form violation rows into the Main workspace.
+ * Workspaces UI shows the active workspace outside the Canvas editor. Then
+ * canvas_post_update_0031_migrate_auto_save_to_workspace() moves the 1.x
+ * key-value drafts and form violation rows into the Main workspace.
  */
 function canvas_update_11201(): void {
-  /** @var \Drupal\Core\Extension\ModuleInstallerInterface $installer */
-  $installer = \Drupal::service(ModuleInstallerInterface::class);
-  if (!\Drupal::moduleHandler()->moduleExists('workspaces')) {
-    $installer->install(['workspaces']);
+  $module_handler = \Drupal::moduleHandler();
+  $missing = \array_values(\array_filter(
+    ['workspaces', 'workspaces_ui'],
+    static fn (string $module): bool => !$module_handler->moduleExists($module),
+  ));
+  if ($missing !== []) {
+    \Drupal::service(ModuleInstallerInterface::class)->install($missing);
   }
   _canvas_ensure_auto_save_workspace();
 }

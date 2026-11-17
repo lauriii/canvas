@@ -44,7 +44,7 @@ trait AutoSaveConflictTestTrait {
     (new CanvasTestSetup())->setup();
 
     $this->setUpEntity();
-    $this->setUpCurrentUser(permissions: [...self::getPermissions(), 'view any workspace', 'edit any workspace']);
+    $this->setUpCurrentUser(permissions: self::getPermissions());
   }
 
   protected function getAutoSaveManager(): AutoSaveManager {

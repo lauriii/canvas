@@ -29,11 +29,13 @@ final class DxRouteConsistencyTest extends UnitTestCase {
     $this->assertSame($expected_routers_order, $actual_routes_order);
 
     // All Canvas API routes must:
-    // - have a `path` that starts with '/canvas/api/v0/'
+    // - have a `path` that starts with '/canvas/api/v0/', or with
+    //   '/canvas/api/v0/' for the routes that external clients use
     // - specify `methods`.
+    // @see \Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator::isEditorRequest()
     $canvas_api_routes = array_filter($routes, fn ($k) => str_starts_with($k, 'canvas.api.'), ARRAY_FILTER_USE_KEY);
     foreach ($canvas_api_routes as $canvas_api_route_name => $canvas_api_route) {
-      $this->assertStringStartsWith('/canvas/api/v0/', $canvas_api_route['path'], "`$canvas_api_route_name` route path starts with '/canvas/api/v0/'." . print_r($canvas_api_route, TRUE));
+      $this->assertMatchesRegularExpression('#^/canvas/(external-)?api/v0/#', $canvas_api_route['path'], "`$canvas_api_route_name` route path starts with '/canvas/api/v0/' or '/canvas/api/v0/'." . print_r($canvas_api_route, TRUE));
       $this->assertArrayHasKey('methods', $canvas_api_route, "`$canvas_api_route_name` route definition specifies `methods`.");
     }
 
