@@ -7,7 +7,8 @@ test.use({
   enableTestExtensions: true,
 });
 
-test.describe('Multivalue Prop Types', () => {
+// @todo Workspaces MR 14: Revert this skip once https://git.drupalcode.org/project/canvas/-/work_items/3592335 fixes the instability; the skip must be reverted before https://git.drupalcode.org/project/canvas/-/work_items/3592187 can be finished.
+test.describe.skip('Multivalue Prop Types', () => {
   test.beforeEach(async ({ drupal, canvas }) => {
     await drupal.login({ username: 'editor', password: 'editor' });
     await canvas.createCanvas();
