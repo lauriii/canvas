@@ -1,0 +1,7 @@
+name: 'Drupal Canvas Test Workspace Provider'
+type: module
+description: 'Registers a workspace provider of another module, to test that Canvas leaves its workspaces alone'
+package: Testing
+dependencies:
+  - canvas:canvas
+  - drupal:workspaces

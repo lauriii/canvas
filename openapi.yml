@@ -4253,9 +4253,9 @@ paths:
                       title: Test pattern
                       id: test_pattern
   /canvas/api/v0/workspaces:
-    description: Workspaces the current user may view, and the active one.
+    description: Top-level workspaces of core's default provider, and Main, that the current user may view.
     get:
-      summary: List the top-level workspaces the current user may view
+      summary: List the top-level workspaces of the default provider, and Main, that the current user may view
       responses:
         '200':
           description: The visible workspaces, the ID of the active one, and whether the user may create one.
@@ -4337,6 +4337,8 @@ paths:
       description: >
         Deleting the active workspace switches the current user to live first.
         The Main workspace can never be deleted, so deleting it is a 403.
+        Only workspaces Canvas lists can be deleted: a sub-workspace or a
+        workspace of another module's provider is a 404, like an unknown ID.
       responses:
         '204':
           description: The workspace was deleted.
@@ -4362,7 +4364,9 @@ paths:
       - $ref: '#/components/parameters/workspace'
     post:
       summary: Activate a workspace for the current user
-      description: A named workspace persists through core's workspace negotiators, so non-Canvas surfaces observe the same active workspace. The Main workspace is never persisted. Activating it clears the session workspace, and non-Canvas surfaces are then in Live.
+      description: >
+        A named workspace persists through core's workspace negotiators, so non-Canvas surfaces observe the same active workspace. The Main workspace is never persisted. Activating it clears the session workspace, and non-Canvas surfaces are then in Live.
+        Only workspaces Canvas lists can be activated: a sub-workspace or a workspace of another module's provider is a 404, like an unknown ID.
       responses:
         '200':
           description: The now-active workspace.

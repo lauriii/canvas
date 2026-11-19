@@ -29,6 +29,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * The workspace management API: list, create, activate and delete.
@@ -49,6 +50,7 @@ final class ApiWorkspaceControllerTest extends CanvasKernelTestBase {
     'field',
     'entity_test',
     'path_alias',
+    'canvas_test_workspace_provider',
   ];
 
   /**
@@ -129,6 +131,15 @@ final class ApiWorkspaceControllerTest extends CanvasKernelTestBase {
     Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
     // Sub-workspaces can't be published, so the UI never lists them.
     Workspace::create(['id' => 'child', 'label' => 'Child', 'parent' => 'campaign'])->save();
+    // A workspace of another module's provider belongs to that module, as in
+    // core's own UI, so it's not listed.
+    Workspace::create(['id' => 'foreign', 'label' => 'Foreign', 'provider' => 'canvas_test_foreign'])->save();
+    // The workspace is stored with its provider and the editor may view it, so
+    // only the provider check keeps it out of the list.
+    $foreign = Workspace::load('foreign');
+    self::assertInstanceOf(Workspace::class, $foreign);
+    self::assertSame('canvas_test_foreign', $foreign->get('provider')->value);
+    self::assertTrue($foreign->access('view', $this->editor));
 
     $response = $this->request($this->jsonRequest('GET', self::listUrl(), with_csrf_token: FALSE));
     self::assertSame(Response::HTTP_OK, $response->getStatusCode());
@@ -346,6 +357,34 @@ final class ApiWorkspaceControllerTest extends CanvasKernelTestBase {
     self::assertNotNull(Workspace::load('parent'));
     self::assertSame('parent', $workspace_manager->getActiveWorkspace()->id());
     $workspace_manager->switchToLive();
+
+    // A workspace outside the Canvas flow is a 404 on both routes that take
+    // a workspace: the API does not reveal it. The 404 has the same cause
+    // as an unknown ID, failed param conversion. The kernel's exception
+    // event, bypassed here, gives both the same empty response body.
+    // @see \Drupal\Core\Routing\Enhancer\ParamConversionEnhancer::onException()
+    Workspace::create(['id' => 'foreign', 'label' => 'Foreign', 'provider' => 'canvas_test_foreign'])->save();
+    // The workspace is stored with its provider and the editor may view and
+    // delete it. Only the provider check can refuse it.
+    $foreign = Workspace::load('foreign');
+    self::assertInstanceOf(Workspace::class, $foreign);
+    self::assertSame('canvas_test_foreign', $foreign->get('provider')->value);
+    self::assertTrue($foreign->access('view', $this->editor));
+    self::assertTrue($foreign->access('delete', $this->editor));
+    foreach (['POST' => 'canvas.api.workspaces.activate', 'DELETE' => 'canvas.api.workspaces.delete'] as $method => $route) {
+      foreach (['foreign', 'parent_child'] as $workspace_id) {
+        try {
+          $this->request($this->jsonRequest($method, self::workspaceUrl($route, $workspace_id), $method === 'POST' ? [] : NULL));
+          self::fail(\sprintf('%s %s must be a 404.', $method, $workspace_id));
+        }
+        catch (NotFoundHttpException $e) {
+          self::assertInstanceOf(ParamNotConvertedException::class, $e->getPrevious());
+        }
+      }
+    }
+    self::assertNotNull(Workspace::load('foreign'));
+    self::assertNotNull(Workspace::load('parent_child'));
+    self::assertFalse($workspace_manager->hasActiveWorkspace());
 
     // Deleting needs delete access.
     Workspace::create(['id' => 'other', 'label' => 'Other'])->save();

@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\Workspace\CanvasMainWorkspaceProvider;
 use Drupal\canvas\Workspace\OptionalWorkspaceManagerTrait;
 use Drupal\canvas\Workspace\WorkspaceMachineName;
 use Drupal\canvas\Workspace\WorkspaceNormalizer;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\ParamConverter\ParamNotConvertedException;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\workspaces\Provider\DefaultWorkspaceProvider;
 use Drupal\workspaces\WorkspaceInterface;
 use Drupal\workspaces\WorkspaceManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -19,6 +22,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Workspace management endpoints for the Canvas UI.
@@ -58,8 +62,7 @@ final class ApiWorkspaceController extends ApiControllerBase {
       if (!$workspace->access('view', $this->currentUser)) {
         continue;
       }
-      // Sub-workspaces can't be published, so they're not part of the flow.
-      if ($workspace->hasParent()) {
+      if (!self::isInCanvasFlow($workspace)) {
         continue;
       }
       $data[] = $this->normalizer->normalize($workspace, $active_id);
@@ -114,6 +117,7 @@ final class ApiWorkspaceController extends ApiControllerBase {
    * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider::checkAccess()
    */
   public function delete(WorkspaceInterface $workspace): JsonResponse {
+    self::assertInCanvasFlow($workspace);
     if (!$workspace->access('delete', $this->currentUser)) {
       throw new AccessDeniedHttpException('You do not have permission to delete this workspace.');
     }
@@ -146,6 +150,7 @@ final class ApiWorkspaceController extends ApiControllerBase {
    * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator
    */
   public function activate(WorkspaceInterface $workspace): JsonResponse {
+    self::assertInCanvasFlow($workspace);
     if (!$workspace->access('view', $this->currentUser)) {
       throw new AccessDeniedHttpException('You do not have permission to switch to this workspace.');
     }
@@ -157,6 +162,40 @@ final class ApiWorkspaceController extends ApiControllerBase {
       $wm->setActiveWorkspace($workspace);
     }
     return new JsonResponse(data: $this->normalizer->normalize($workspace, (string) $workspace->id()), status: Response::HTTP_OK);
+  }
+
+  /**
+   * Whether the workspace is part of the Canvas editing flow.
+   *
+   * Two kinds of workspace are in the flow: Main, which Canvas owns, and
+   * top-level workspaces of core's default provider, which Canvas creates
+   * and publishes. Everything else is out. Sub-workspaces can't be
+   * published, and a workspace of another module's provider belongs to that
+   * module. Core keeps both out of its own UI for the same reasons.
+   *
+   * @see \Drupal\workspaces\WorkspaceListBuilder::getEntityListQuery()
+   */
+  private static function isInCanvasFlow(WorkspaceInterface $workspace): bool {
+    if ($workspace->hasParent()) {
+      return FALSE;
+    }
+    $provider_ids = [
+      DefaultWorkspaceProvider::getId(),
+      CanvasMainWorkspaceProvider::ID,
+    ];
+    return \in_array($workspace->get('provider')->value, $provider_ids, TRUE);
+  }
+
+  /**
+   * Refuses a workspace outside the Canvas flow with a 404, as if unknown.
+   */
+  private static function assertInCanvasFlow(WorkspaceInterface $workspace): void {
+    if (!self::isInCanvasFlow($workspace)) {
+      // The same 404 as for an unknown workspace ID: an empty response body.
+      // The API does not reveal a workspace it does not list.
+      // @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber::onException()
+      throw new NotFoundHttpException(previous: new ParamNotConvertedException());
+    }
   }
 
 }

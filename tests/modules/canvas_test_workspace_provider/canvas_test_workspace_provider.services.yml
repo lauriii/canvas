@@ -1,0 +1,5 @@
+services:
+  Drupal\canvas_test_workspace_provider\ForeignWorkspaceProvider:
+    autowire: true
+    tags:
+      - { name: workspace_provider }
