@@ -42,6 +42,7 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\RevisionableInterface;
 use Drupal\Core\Entity\TranslatableInterface;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Field\FieldDefinitionInterface;
 use Drupal\Core\Field\FieldItemInterface;
 use Drupal\Core\Field\FieldItemListInterface;
@@ -51,6 +52,7 @@ use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\metatag\Plugin\Field\FieldType\MetatagFieldItem;
 use Drupal\path\Plugin\Field\FieldType\PathFieldItemList;
+use Drupal\workspaces\WorkspaceInterface;
 use Drupal\workspaces\WorkspaceManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -141,6 +143,7 @@ class AutoSaveManager implements EventSubscriberInterface {
     private readonly TimeInterface $time,
     private readonly HealthRecords $healthRecords,
     private readonly WorkspaceAutoSave $workspaceAutoSave,
+    private readonly ModuleHandlerInterface $moduleHandler,
   ) {
     $this->formViolationsStore = $keyValueFactory->get(self::FORM_VIOLATIONS_STORE);
     $this->componentInstanceFormViolationsStore = $keyValueFactory->get(self::COMPONENT_INSTANCE_FORM_VIOLATIONS_STORE);
@@ -248,14 +251,18 @@ class AutoSaveManager implements EventSubscriberInterface {
     // Same payload from the same client is a retry; skip it rather than churn
     // revisions. Unless the primary store rejected that draft: then the retry
     // is how it gets back in.
-    if (!$forcePreserve && !$has_form_violations && $this->workspaceAutoSave->getRejectedDraftError($entity) === NULL) {
-      $staged = $this->workspaceAutoSave->loadAutoSaveEntity($entity);
-      if (!$staged->isEmpty()
-        && \is_string($staged->hash)
-        && \hash_equals($staged->hash, $data_hash)
-        && $staged->clientId === $clientId) {
-        return;
-      }
+    $is_retry_check_needed = !$forcePreserve && !$has_form_violations && $this->workspaceAutoSave->getRejectedDraftError($entity) === NULL;
+    // The staged draft is read before it is overwritten, and only when
+    // something uses it.
+    $staged = $is_retry_check_needed || $this->hasStagedWriteImplementations()
+      ? $this->workspaceAutoSave->loadAutoSaveEntity($entity)
+      : NULL;
+    $is_staged_content_unchanged = $staged !== NULL
+      && !$staged->isEmpty()
+      && \is_string($staged->hash)
+      && \hash_equals($staged->hash, $data_hash);
+    if ($is_retry_check_needed && $is_staged_content_unchanged && $staged?->clientId === $clientId) {
+      return;
     }
 
     $auto_save_data = [
@@ -284,6 +291,10 @@ class AutoSaveManager implements EventSubscriberInterface {
     $this->workspaceAutoSave->persistStagedEntity($entity, $clientId, $auto_save_data);
     $this->cache->delete($key);
     $this->cacheTagsInvalidator->invalidateTags([self::CACHE_TAG]);
+    // The same content from another client only changes who holds the draft.
+    if (!$is_staged_content_unchanged) {
+      $this->invokeStagedWriteHook();
+    }
   }
 
   /**
@@ -300,6 +311,33 @@ class AutoSaveManager implements EventSubscriberInterface {
       }
     }
     return FALSE;
+  }
+
+  /**
+   * Whether anything implements hook_canvas_workspace_staged_write().
+   */
+  private function hasStagedWriteImplementations(): bool {
+    return $this->moduleHandler->hasImplementations('canvas_workspace_staged_write')
+      && $this->entityTypeManager->hasDefinition('workspace');
+  }
+
+  /**
+   * Invokes hook_canvas_workspace_staged_write() for the staging workspace.
+   *
+   * Needed because fallback-store writes and discards never hit
+   * hook_entity_presave(), and because an entity save cannot tell whether the
+   * staged content changed.
+   *
+   * @see hook_canvas_workspace_staged_write()
+   */
+  private function invokeStagedWriteHook(): void {
+    if (!$this->hasStagedWriteImplementations()) {
+      return;
+    }
+    $workspace = $this->entityTypeManager->getStorage('workspace')->load(self::activeWorkspaceId());
+    if ($workspace instanceof WorkspaceInterface) {
+      $this->moduleHandler->invokeAll('canvas_workspace_staged_write', [$workspace]);
+    }
   }
 
   /**
@@ -945,10 +983,15 @@ class AutoSaveManager implements EventSubscriberInterface {
    * @see ::purgeDeletedEntity()
    */
   public function delete(EntityInterface $entity): void {
+    $had_draft = !$this->getAutoSaveEntity($entity)->isEmpty();
     $this->clearBrandKitFileUsage($entity);
     $this->cacheTagsInvalidator->invalidateTags([self::CACHE_TAG]);
     $this->workspaceAutoSave->deleteEntity($entity);
     $this->deleteDraftBookkeeping($entity);
+    // Discarding a draft changes what the workspace publishes, like a write.
+    if ($had_draft) {
+      $this->invokeStagedWriteHook();
+    }
   }
 
   /**

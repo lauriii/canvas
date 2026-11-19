@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Kernel;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Workspace\CanvasMainWorkspaceProvider;
+use Drupal\canvas_workflows\Plugin\WorkflowType\WorkspaceReviewWorkflowType;
 use Drupal\Core\Entity\EntityStorageException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
@@ -17,6 +18,7 @@ use Drupal\KernelTests\KernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
 use Drupal\workspaces\Entity\Workspace;
+use Drupal\workspaces\WorkspaceInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -54,6 +56,71 @@ final class ModuleInstallationTest extends KernelTestBase {
     self::assertTrue($this->container->get(ModuleHandlerInterface::class)->moduleExists('canvas'));
     $this->assertTCanvasStarkThemeExists();
     $this->assertMainWorkspaceExists();
+
+    // A workspace that exists before canvas_workflows is installed has no
+    // stored review workflow.
+    Workspace::create(['id' => 'preexisting', 'label' => 'Preexisting', 'uid' => 1])->save();
+    // A workspace a module keeps for its own purpose, such as an automated
+    // sync, uses its own provider. Core saves it without the provider being
+    // registered.
+    Workspace::create(['id' => 'preexisting_sync', 'label' => 'Sync', 'uid' => 1, 'provider' => 'test'])->save();
+
+    // canvas_workflows adds workspace base fields and ships a workflow; both
+    // must install cleanly and leave no trace after uninstall.
+    $this->container->get(ModuleInstallerInterface::class)->install(['canvas_workflows']);
+    self::assertTrue($this->container->get(ModuleHandlerInterface::class)->moduleExists('canvas_workflows'));
+    $workspace_storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('workspace');
+    $main = $workspace_storage->loadUnchanged(AutoSaveWorkspace::ID);
+    self::assertInstanceOf(WorkspaceInterface::class, $main);
+    self::assertTrue($main->hasField('canvas_workspace_status'));
+    // Main stores no review data: it is outside the review process.
+    foreach (['canvas_workspace_status', 'canvas_review_workflow', 'canvas_scheduled_publish_at'] as $field_name) {
+      self::assertTrue($main->get($field_name)->isEmpty(), "$field_name is empty on the Main workspace.");
+    }
+    // A named workspace that existed before the install requires review.
+    $preexisting = $workspace_storage->loadUnchanged('preexisting');
+    self::assertInstanceOf(WorkspaceInterface::class, $preexisting);
+    self::assertSame(WorkspaceReviewWorkflowType::DEFAULT_WORKFLOW_ID, $preexisting->get('canvas_review_workflow')->target_id);
+    self::assertTrue($preexisting->get('canvas_workspace_status')->isEmpty());
+    // A workspace of another provider is outside the review process, so it
+    // is left without a review workflow.
+    $preexisting_sync = $workspace_storage->loadUnchanged('preexisting_sync');
+    self::assertInstanceOf(WorkspaceInterface::class, $preexisting_sync);
+    self::assertTrue($preexisting_sync->get('canvas_review_workflow')->isEmpty());
+    // The same applies when the module is installed by a config import.
+    $preexisting->set('canvas_review_workflow', NULL)->save();
+    $this->container->get(ModuleHandlerInterface::class)->loadInclude('canvas_workflows', 'install');
+    canvas_workflows_install(TRUE);
+    $preexisting = $workspace_storage->loadUnchanged('preexisting');
+    self::assertInstanceOf(WorkspaceInterface::class, $preexisting);
+    self::assertSame(WorkspaceReviewWorkflowType::DEFAULT_WORKFLOW_ID, $preexisting->get('canvas_review_workflow')->target_id);
+    $preexisting_sync = $workspace_storage->loadUnchanged('preexisting_sync');
+    self::assertInstanceOf(WorkspaceInterface::class, $preexisting_sync);
+    self::assertTrue($preexisting_sync->get('canvas_review_workflow')->isEmpty());
+    $workflow_storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('workflow');
+    self::assertNotNull($workflow_storage->load(WorkspaceReviewWorkflowType::DEFAULT_WORKFLOW_ID));
+
+    // A named workspace stores its review workflow. Core moves stored
+    // base field values aside when the module is uninstalled, so the data
+    // does not block the uninstall.
+    // @see \Drupal\Core\Field\FieldStorageDefinitionListener::onFieldStorageDefinitionDelete()
+    $named = Workspace::create(['id' => 'named', 'label' => 'Named']);
+    $named->save();
+    self::assertFalse($named->get('canvas_review_workflow')->isEmpty());
+
+    $this->container->get(ModuleInstallerInterface::class)->uninstall(['canvas_workflows']);
+    self::assertFalse($this->container->get(ModuleHandlerInterface::class)->moduleExists('canvas_workflows'));
+    $workspace_storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('workspace');
+    $main = $workspace_storage->loadUnchanged(AutoSaveWorkspace::ID);
+    self::assertInstanceOf(WorkspaceInterface::class, $main);
+    self::assertFalse($main->hasField('canvas_workspace_status'), 'The review base fields are removed with the sub-module.');
+    self::assertNull($this->container->get(EntityTypeManagerInterface::class)->getStorage('workflow')->load(WorkspaceReviewWorkflowType::DEFAULT_WORKFLOW_ID), 'The shipped workflow is removed with the sub-module.');
+
+    // These workspaces must not block the workspaces uninstall validated
+    // below.
+    $named_workspaces = $workspace_storage->loadMultiple(['preexisting', 'preexisting_sync', 'named']);
+    self::assertCount(3, $named_workspaces);
+    $workspace_storage->delete($named_workspaces);
 
     Workspace::create(['id' => 'stage', 'label' => 'Stage', 'uid' => 1])->save();
 

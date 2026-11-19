@@ -375,7 +375,7 @@ paths:
           description: 'One or more entities have failed validation during publishing'
           $ref: '#/components/responses/ClientErrorResponse'
         '409':
-          description: 'A pre-publish gate refused the publish (e.g. content_moderation blocking draft moderation states): one error with the gate''s reason as `detail` and pointer `workspace`, without a code, since the refusal comes from outside Canvas. The named workspace no longer exists or is not the active one (pointer `workspace`), or the reviewed `pendingChanges` differ from the pending list (one error per auto-save key): each of these carries an `ErrorCodesEnum` code.'
+          description: 'A pre-publish gate refused the publish (e.g. a review workflow, or content_moderation blocking draft moderation states): one error with the gate''s reason as `detail` and pointer `workspace`, without a code, since the refusal comes from outside Canvas. The named workspace no longer exists or is not the active one (pointer `workspace`), or the reviewed `pendingChanges` differ from the pending list (one error per auto-save key): each of these carries an `ErrorCodesEnum` code.'
           $ref: '#/components/responses/ClientErrorResponse'
   /canvas/api/v0/auto-saves/{entityTypeId}/{entityId}:
     description:  Interact with an auto-save entry for a particular entity
@@ -6312,8 +6312,9 @@ components:
     Workspace:
       type: object
       description: |
-        The client-side representation of one workspace. Other modules add keys through
-        hook_canvas_workspace_normalize_alter().
+        The client-side representation of one workspace. Sub-modules add keys through
+        hook_canvas_workspace_normalize_alter(); the review and schedule keys are present only when the
+        canvas_workflows module is installed (see modules/canvas_workflows/openapi.yml).
       required:
         - id
         - label
@@ -6336,6 +6337,47 @@ components:
         isActive:
           type: boolean
           description: Whether this workspace is active for the current user.
+        status:
+          type: [ string, "null" ]
+          description: The review workflow state ID, or null when the workspace has no review workflow. Present only when the canvas_workflows module is installed.
+        statusLabel:
+          type: [ string, "null" ]
+          description: The review workflow state label, or null when the workspace has no review workflow. Present only when the canvas_workflows module is installed.
+        statusIsApproved:
+          type: boolean
+          description: Whether the review state allows publishing. Present only when the canvas_workflows module is installed.
+        statusIsInitial:
+          type: boolean
+          description: Whether the review state is the workflow's initial state. Present only when the canvas_workflows module is installed.
+        requireReview:
+          type: boolean
+          description: Whether publishing requires review approval, which is when the workspace has a review workflow. Present only when the canvas_workflows module is installed.
+        reviewWorkflow:
+          type: [ string, "null" ]
+          description: The ID of the workflow the workspace must be approved in, or null when it needs no review. Present only when the canvas_workflows module is installed.
+        canSetReviewWorkflow:
+          type: boolean
+          description: Whether the current user may choose the workspace's review workflow. Present only when the canvas_workflows module is installed.
+        availableTransitions:
+          type: array
+          description: Review workflow transitions the current user may execute. Present only when the canvas_workflows module is installed.
+          items:
+            type: object
+            required:
+              - id
+              - label
+            additionalProperties: false
+            properties:
+              id:
+                type: string
+              label:
+                type: string
+        scheduledPublishAt:
+          type: [ integer, "null" ]
+          description: Unix timestamp of the scheduled publish, or null. Present only when the canvas_workflows module is installed.
+        scheduledPublishError:
+          type: [ string, "null" ]
+          description: The error from the last failed scheduled publish, or null. Present only when the canvas_workflows module is installed.
         pendingChangesCount:
           type: integer
           description: Approximate number of entities with pending changes in this workspace.

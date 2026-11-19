@@ -723,7 +723,7 @@ playwright:
   allow_failure: true
   parallel:
     matrix:
-      - SHARD: [ "1/6", "2/6", "3/6", "4/6", "5/6", "6/6" ]
+      - SHARD: [ "1/7", "2/7", "3/7", "4/7", "5/7", "6/7", "7/7" ]
         #PROJECT: [ "chromium", "firefox", "webkit" ]
   rules:
     - *version-merge-skip-rule

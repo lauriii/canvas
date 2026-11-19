@@ -44,6 +44,9 @@ use Symfony\Component\Validator\ConstraintViolationListInterface;
  *
  * Post-publish: clears the workspace's Canvas staging stores.
  *
+ * Other gates (e.g. the canvas_workflows review gate) are separate
+ * subscribers.
+ *
  * @see \Drupal\canvas\Workspace\CanvasWorkspacePublisher
  * @see \Drupal\workspaces\WorkspacePublisher::publish()
  * @see \Drupal\canvas\AutoSave\AutoSaveManager::getUnresolvedConflictForEntity()

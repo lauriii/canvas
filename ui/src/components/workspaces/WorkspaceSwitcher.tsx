@@ -20,11 +20,20 @@ import {
 } from '@radix-ui/themes';
 
 import Dialog from '@/components/Dialog';
+import ReviewWorkflowSelect from '@/components/workspaces/ReviewWorkflowSelect';
+import {
+  formatScheduledDate,
+  isWorkspaceWorkflowsEnabled,
+} from '@/components/workspaces/utils';
+import WorkspaceStatusBadge from '@/components/workspaces/WorkspaceStatusBadge';
 import {
   useActivateWorkspaceMutation,
   useCreateWorkspaceMutation,
   useDeleteWorkspaceMutation,
+  useGetReviewWorkflowsQuery,
   useGetWorkspacesQuery,
+  useSetWorkspaceReviewWorkflowMutation,
+  useUnscheduleWorkspacePublishMutation,
 } from '@/services/workspacesApi';
 import { getWorkspacesSettings } from '@/utils/drupal-globals';
 
@@ -34,6 +43,7 @@ import styles from './WorkspaceSwitcher.module.css';
 
 const WorkspaceSwitcher = () => {
   const workspacesSettings = getWorkspacesSettings();
+  const workflowsEnabled = isWorkspaceWorkflowsEnabled();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -46,6 +56,18 @@ const WorkspaceSwitcher = () => {
   const [deleteCandidate, setDeleteCandidate] = useState<Workspace | null>(
     null,
   );
+  // The review workflow chosen for the new workspace: undefined until the
+  // user chooses, which means the default; null means no review.
+  const [newWorkflow, setNewWorkflow] = useState<string | null | undefined>(
+    undefined,
+  );
+  // The workspace whose review workflow is being changed, and the choice.
+  const [workflowCandidate, setWorkflowCandidate] = useState<Workspace | null>(
+    null,
+  );
+  const [candidateWorkflow, setCandidateWorkflow] = useState<string | null>(
+    null,
+  );
 
   const { data: workspacesData, refetch } = useGetWorkspacesQuery(undefined, {
     skip: !workspacesSettings,
@@ -56,6 +78,17 @@ const WorkspaceSwitcher = () => {
     useCreateWorkspaceMutation();
   const [deleteWorkspace, { isLoading: isDeleting }] =
     useDeleteWorkspaceMutation();
+  const [unschedulePublish] = useUnscheduleWorkspacePublishMutation();
+  const { data: reviewWorkflows } = useGetReviewWorkflowsQuery(undefined, {
+    skip: !workspacesSettings || !workflowsEnabled,
+  });
+  const [setReviewWorkflow, { isLoading: isSettingWorkflow }] =
+    useSetWorkspaceReviewWorkflowMutation();
+  // Only users with the permission choose; others get the default workflow.
+  const canChooseWorkflow = workflowsEnabled && !!reviewWorkflows?.canChoose;
+  const defaultWorkflow = reviewWorkflows?.default ?? null;
+  const selectedNewWorkflow =
+    newWorkflow === undefined ? defaultWorkflow : newWorkflow;
 
   const workspaces = useMemo(
     () => workspacesData?.data ?? [],
@@ -80,6 +113,8 @@ const WorkspaceSwitcher = () => {
     activeWorkspace?.label ??
     workspacesSettings.activeWorkspace?.label ??
     'Select workspace';
+  const triggerBadgeInfo =
+    activeWorkspace ?? workspacesSettings.activeWorkspace;
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
@@ -106,7 +141,7 @@ const WorkspaceSwitcher = () => {
 
   const handleAddWorkspace = async () => {
     const label = newLabel.trim();
-    if (!label || isCreating || isActivating) {
+    if (!label || isCreating || isActivating || isSettingWorkflow) {
       return;
     }
     try {
@@ -115,6 +150,13 @@ const WorkspaceSwitcher = () => {
         const workspace = await createWorkspace({ label }).unwrap();
         workspaceId = workspace.id;
         setCreatedWorkspaceId(workspaceId);
+      }
+      // The server gives a new workspace the default workflow.
+      if (canChooseWorkflow && selectedNewWorkflow !== defaultWorkflow) {
+        await setReviewWorkflow({
+          id: workspaceId,
+          workflow: selectedNewWorkflow,
+        }).unwrap();
       }
       await activateWorkspace(workspaceId).unwrap();
     } catch {
@@ -145,6 +187,26 @@ const WorkspaceSwitcher = () => {
     refetch();
   };
 
+  const handleSetReviewWorkflow = async () => {
+    if (!workflowCandidate || isSettingWorkflow) {
+      return;
+    }
+    try {
+      await setReviewWorkflow({
+        id: workflowCandidate.id,
+        workflow: candidateWorkflow,
+      }).unwrap();
+    } catch {
+      // Errors surface through the global query error handling.
+      return;
+    }
+    setWorkflowCandidate(null);
+  };
+
+  const handleCancelSchedule = (workspace: Workspace) => {
+    unschedulePublish(workspace.id);
+  };
+
   const deletePendingCount = deleteCandidate?.pendingChangesCount ?? 0;
 
   return (
@@ -159,6 +221,9 @@ const WorkspaceSwitcher = () => {
           >
             <Flex gap="2" align="center">
               {triggerLabel}
+              {triggerBadgeInfo && (
+                <WorkspaceStatusBadge workspace={triggerBadgeInfo} />
+              )}
               <ChevronDownIcon />
             </Flex>
           </Button>
@@ -202,8 +267,18 @@ const WorkspaceSwitcher = () => {
                   <Text size="1" className={styles.rowLabel}>
                     {workspace.label}
                   </Text>
+                  <WorkspaceStatusBadge workspace={workspace} />
+                  {workflowsEnabled && workspace.scheduledPublishAt && (
+                    <Text size="1" className={styles.scheduledDate}>
+                      {formatScheduledDate(workspace.scheduledPublishAt)}
+                    </Text>
+                  )}
                 </button>
-                {!workspace.isDefault && workspace.access.delete && (
+                {((!workspace.isDefault && workspace.access.delete) ||
+                  (canChooseWorkflow && workspace.canSetReviewWorkflow) ||
+                  (workflowsEnabled &&
+                    workspace.scheduledPublishAt &&
+                    workspace.access.publish)) && (
                   <DropdownMenu.Root>
                     <DropdownMenu.Trigger>
                       <IconButton
@@ -216,15 +291,39 @@ const WorkspaceSwitcher = () => {
                       </IconButton>
                     </DropdownMenu.Trigger>
                     <DropdownMenu.Content>
-                      <DropdownMenu.Item
-                        color="red"
-                        onSelect={() => {
-                          setOpen(false);
-                          setDeleteCandidate(workspace);
-                        }}
-                      >
-                        Delete workspace
-                      </DropdownMenu.Item>
+                      {workflowsEnabled &&
+                        workspace.scheduledPublishAt &&
+                        workspace.access.publish && (
+                          <DropdownMenu.Item
+                            onSelect={() => handleCancelSchedule(workspace)}
+                          >
+                            Cancel scheduled publish
+                          </DropdownMenu.Item>
+                        )}
+                      {canChooseWorkflow && workspace.canSetReviewWorkflow && (
+                        <DropdownMenu.Item
+                          onSelect={() => {
+                            setOpen(false);
+                            setCandidateWorkflow(
+                              workspace.reviewWorkflow ?? null,
+                            );
+                            setWorkflowCandidate(workspace);
+                          }}
+                        >
+                          Change review workflow
+                        </DropdownMenu.Item>
+                      )}
+                      {!workspace.isDefault && workspace.access.delete && (
+                        <DropdownMenu.Item
+                          color="red"
+                          onSelect={() => {
+                            setOpen(false);
+                            setDeleteCandidate(workspace);
+                          }}
+                        >
+                          Delete workspace
+                        </DropdownMenu.Item>
+                      )}
                     </DropdownMenu.Content>
                   </DropdownMenu.Root>
                 )}
@@ -257,6 +356,7 @@ const WorkspaceSwitcher = () => {
           if (!dialogOpen) {
             setNewLabel('');
             setCreatedWorkspaceId(null);
+            setNewWorkflow(undefined);
           }
         }}
         title="Add workspace"
@@ -265,23 +365,58 @@ const WorkspaceSwitcher = () => {
           confirmText: 'Add workspace',
           onConfirm: handleAddWorkspace,
           isConfirmDisabled: !newLabel.trim(),
-          isConfirmLoading: isCreating || isActivating,
+          isConfirmLoading: isCreating || isActivating || isSettingWorkflow,
         }}
       >
-        <Flex direction="column" gap="2">
-          <Text as="label" size="1" htmlFor="canvas-workspace-label">
-            Label
-          </Text>
-          <TextField.Root
-            id="canvas-workspace-label"
-            data-testid="canvas-workspace-label-input"
-            value={newLabel}
-            onChange={(event) => {
-              setNewLabel(event.target.value);
-              setCreatedWorkspaceId(null);
-            }}
-          />
+        <Flex direction="column" gap="3">
+          <Flex direction="column" gap="2">
+            <Text as="label" size="1" htmlFor="canvas-workspace-label">
+              Label
+            </Text>
+            <TextField.Root
+              id="canvas-workspace-label"
+              data-testid="canvas-workspace-label-input"
+              value={newLabel}
+              onChange={(event) => {
+                setNewLabel(event.target.value);
+                setCreatedWorkspaceId(null);
+              }}
+            />
+          </Flex>
+          {canChooseWorkflow && (
+            <ReviewWorkflowSelect
+              id="canvas-workspace-review-workflow"
+              workflows={reviewWorkflows?.data ?? []}
+              value={selectedNewWorkflow}
+              onChange={setNewWorkflow}
+            />
+          )}
         </Flex>
+      </Dialog>
+      <Dialog
+        open={!!workflowCandidate}
+        onOpenChange={(dialogOpen) => {
+          if (!dialogOpen) {
+            setWorkflowCandidate(null);
+          }
+        }}
+        title={`Review workflow of ${workflowCandidate?.label ?? 'workspace'}`}
+        description="Changing the review workflow resets the review state and cancels a scheduled publish."
+        footer={{
+          cancelText: 'Cancel',
+          confirmText: 'Save',
+          onConfirm: handleSetReviewWorkflow,
+          isConfirmDisabled:
+            candidateWorkflow === (workflowCandidate?.reviewWorkflow ?? null),
+          isConfirmLoading: isSettingWorkflow,
+        }}
+      >
+        <ReviewWorkflowSelect
+          id="canvas-workspace-change-review-workflow"
+          workflows={reviewWorkflows?.data ?? []}
+          value={candidateWorkflow}
+          onChange={setCandidateWorkflow}
+        />
       </Dialog>
       <Dialog
         open={!!deleteCandidate}

@@ -1,0 +1,7 @@
+administer canvas workspace review:
+  title: 'Administer workspace review workflows'
+  description: 'Choose the workflow a workspace must be approved in before it can be published, or that it needs no review.'
+  restrict access: true
+
+permission_callbacks:
+  - \Drupal\canvas_workflows\WorkspaceReviewPermissions::transitions

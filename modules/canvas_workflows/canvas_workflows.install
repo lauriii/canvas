@@ -1,0 +1,32 @@
+<?php
+
+/**
+ * @file
+ * Install hooks for Drupal Canvas Workflows.
+ */
+
+declare(strict_types=1);
+
+use Drupal\canvas_workflows\Plugin\WorkflowType\WorkspaceReviewWorkflowType;
+use Drupal\canvas_workflows\WorkspaceReview;
+use Drupal\workspaces\Entity\Workspace;
+
+/**
+ * Implements hook_install().
+ *
+ * Workspaces that exist before the install store no review workflow, which
+ * reads as "no review". Give the ones in the review process the default new
+ * workspaces get. Workspaces of other providers, such as the Main workspace
+ * or one a module uses for an automated sync, are left alone. This also runs
+ * during a config import: it writes content entities, not config.
+ */
+function canvas_workflows_install(bool $is_syncing): void {
+  // During a config import the shipped workflow is imported after this hook.
+  $workflow_id = \Drupal::service(WorkspaceReview::class)->getDefaultWorkflowId() ?? WorkspaceReviewWorkflowType::DEFAULT_WORKFLOW_ID;
+  foreach (Workspace::loadMultiple() as $workspace) {
+    if (!WorkspaceReview::isReviewable($workspace) || !$workspace->get('canvas_review_workflow')->isEmpty()) {
+      continue;
+    }
+    $workspace->set('canvas_review_workflow', $workflow_id)->save();
+  }
+}

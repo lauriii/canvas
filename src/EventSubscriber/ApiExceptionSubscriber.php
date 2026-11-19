@@ -33,6 +33,17 @@ use Symfony\Component\Validator\ConstraintViolationInterface;
  */
 final class ApiExceptionSubscriber implements EventSubscriberInterface {
 
+  /**
+   * Route name prefixes of the API routes that always respond with JSON.
+   *
+   * Optional sub-modules add their own prefix, because their routes are named
+   * after the module.
+   */
+  public const array API_ROUTE_PREFIXES = [
+    'canvas.api.',
+    'canvas_workflows.api.',
+  ];
+
   public function __construct(
     private readonly RouteMatchInterface $routeMatch,
     private readonly ConfigFactoryInterface $configFactory,
@@ -60,7 +71,7 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface {
     // @todo Consider adding a `_format` requirement to all Canvas API routes, that
     // might allow this to be simplified.
     $route_name = $this->routeMatch->getRouteName() ?? ($previous_exception instanceof ParamNotConvertedException ? $previous_exception->getRouteName() : NULL);
-    if (str_starts_with($route_name ?? '', 'canvas.api.')) {
+    if (self::isApiRoute($route_name ?? '')) {
       $exception = $event->getThrowable();
 
       $status = match (TRUE) {
@@ -152,6 +163,15 @@ final class ApiExceptionSubscriber implements EventSubscriberInterface {
         $event->setResponse(new JsonResponse($response, $status, $headers));
       }
     }
+  }
+
+  private static function isApiRoute(string $route_name): bool {
+    foreach (self::API_ROUTE_PREFIXES as $prefix) {
+      if (str_starts_with($route_name, $prefix)) {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   /**

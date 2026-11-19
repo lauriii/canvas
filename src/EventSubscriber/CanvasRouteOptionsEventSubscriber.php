@@ -187,7 +187,7 @@ final class CanvasRouteOptionsEventSubscriber implements EventSubscriberInterfac
 
   public static function addCsrfToken(RouteBuildEvent $event): void {
     foreach ($event->getRouteCollection() as $name => $route) {
-      if (str_starts_with($name, 'canvas.api.') &&
+      if (self::isApiRoute($name) &&
         // Drupal's AJAX submits to these URL and doesn't know that it needs to
         // add an X-CSRF-Token header. These routes use Drupal's form API which
         // already includes CSRF protection via a hidden input.
@@ -213,10 +213,22 @@ final class CanvasRouteOptionsEventSubscriber implements EventSubscriberInterfac
 
   public static function enforceJsonFormatForApis(RouteBuildEvent $event): void {
     foreach ($event->getRouteCollection() as $route_name => $route) {
-      if (str_starts_with($route_name, 'canvas.api.')) {
+      if (self::isApiRoute($route_name)) {
         $route->setRequirement('_format', 'json');
       }
     }
+  }
+
+  /**
+   * Whether the route is part of a Canvas API that always responds with JSON.
+   */
+  private static function isApiRoute(string $route_name): bool {
+    foreach (ApiExceptionSubscriber::API_ROUTE_PREFIXES as $prefix) {
+      if (str_starts_with($route_name, $prefix)) {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   /**

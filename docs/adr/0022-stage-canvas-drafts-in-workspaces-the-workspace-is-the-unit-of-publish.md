@@ -180,11 +180,13 @@ unit of publish. Workspaces and Workspaces UI become hard dependencies.
    requires Drupal 11.4, while Canvas keeps supporting 11.3, so it will be an
    optional dependency.
 
-4. **Extension points for publish gates.** `canvas` exposes an alter on the
-   workspace API representation and a publish-time staging latch so
-   listeners can ignore the pre-publish subscriber's saves. A review
-   workflow and scheduled publishing are a planned follow-up in a separate
-   sub-module (https://git.drupalcode.org/project/canvas/-/work_items/3592209), not in `canvas`.
+4. **Extension points for publish gates.** `canvas` exposes a hook on every
+   staged write into a workspace, an alter on the workspace API
+   representation, and a publish-time staging latch so listeners can ignore
+   the pre-publish subscriber's saves. Review and scheduling are built on
+   these in a separate module
+   ([ADR 23](0023-workspace-review-and-scheduled-publishing-as-an-optional-sub-module.md)),
+   not in `canvas`.
 
 5. **Cross-workspace locks are surfaced.** Core's one-workspace-per-entity
    lock applies everywhere, Main included. Staged writes check ownership

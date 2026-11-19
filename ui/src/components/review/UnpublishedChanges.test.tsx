@@ -45,6 +45,9 @@ const mocks = vi.hoisted(() => {
     invalidatePageDataFormTags: vi.fn(),
     updateLayoutQueryData: vi.fn(),
     refetchWorkspaces: vi.fn(),
+    transitionStatus: vi.fn(),
+    schedulePublish: vi.fn(),
+    unschedulePublish: vi.fn(),
     invalidateWorkspacesTags: vi.fn(),
     reload: vi.fn(),
     workspacesData: undefined as unknown,
@@ -105,6 +108,11 @@ vi.mock('@/components/review/PublishReview', () => ({
 
 vi.mock('@/features/conflict/conflictUtils', () => ({
   isConflictUxEnabled: () => mocks.conflictUxEnabled,
+}));
+
+vi.mock('@/components/workspaces/utils', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  isWorkspaceWorkflowsEnabled: () => true,
 }));
 
 vi.mock('@/services/brandKit', () => ({
@@ -170,6 +178,18 @@ vi.mock('@/services/workspacesApi', () => ({
     data: mocks.workspacesData,
     refetch: mocks.refetchWorkspaces,
   }),
+  useTransitionWorkspaceStatusMutation: () => [
+    mocks.transitionStatus,
+    { isLoading: false },
+  ],
+  useScheduleWorkspacePublishMutation: () => [
+    mocks.schedulePublish,
+    { isLoading: false },
+  ],
+  useUnscheduleWorkspacePublishMutation: () => [
+    mocks.unschedulePublish,
+    { isLoading: false },
+  ],
   workspacesApi: {
     util: {
       invalidateTags: mocks.invalidateWorkspacesTags,
@@ -330,5 +350,128 @@ describe('UnpublishedChanges', () => {
     expect(mocks.invalidatePageDataFormTags).toHaveBeenCalledWith([
       { type: 'PageDataForm', id: 'FORM' },
     ]);
+  });
+
+  describe('refused review requests', () => {
+    const activeWorkspace = {
+      id: 'campaign',
+      label: 'Campaign',
+      isActive: true,
+    };
+
+    beforeEach(() => {
+      mocks.workspacesData = {
+        data: [activeWorkspace],
+        activeWorkspaceId: 'campaign',
+      };
+    });
+
+    const refuse = (mock: ReturnType<typeof vi.fn>, status: number) =>
+      mock.mockReturnValue({
+        unwrap: () => Promise.reject({ status, data: { errors: [] } }),
+      });
+
+    const requests = {
+      status: () => mocks.publishReviewProps.onTransitionStatus('approve'),
+      schedule: () => mocks.publishReviewProps.onSchedulePublish(2_000_000_000),
+      unschedule: () => mocks.publishReviewProps.onCancelSchedule(),
+    } as const;
+    const mockFor = {
+      status: () => mocks.transitionStatus,
+      schedule: () => mocks.schedulePublish,
+      unschedule: () => mocks.unschedulePublish,
+    } as const;
+
+    it.each(['status', 'schedule', 'unschedule'] as const)(
+      'shows a neutral notice when the %s request hits a stale state (409)',
+      async (request) => {
+        render(<UnpublishedChanges />);
+        refuse(mockFor[request](), 409);
+
+        await act(async () => {
+          await requests[request]();
+        });
+
+        expect(mocks.publishReviewProps.reviewNotice).toMatchObject({
+          tone: 'info',
+        });
+        expect(mocks.publishReviewProps.reviewNotice.message).toMatch(
+          /changed/i,
+        );
+      },
+    );
+
+    it('resolves false so the schedule dialog stays open', async () => {
+      render(<UnpublishedChanges />);
+      refuse(mocks.schedulePublish, 409);
+
+      let scheduled: unknown;
+      await act(async () => {
+        scheduled = await requests.schedule();
+      });
+
+      expect(scheduled).toBe(false);
+      expect(mocks.publishReviewProps.reviewNotice.tone).toBe('info');
+    });
+
+    it('resolves true when the schedule is accepted, with no notice', async () => {
+      render(<UnpublishedChanges />);
+      mocks.schedulePublish.mockReturnValue({
+        unwrap: () => Promise.resolve({}),
+      });
+
+      let scheduled: unknown;
+      await act(async () => {
+        scheduled = await requests.schedule();
+      });
+
+      expect(scheduled).toBe(true);
+      expect(mocks.publishReviewProps.reviewNotice).toBeUndefined();
+    });
+
+    it('explains a past time (400)', async () => {
+      render(<UnpublishedChanges />);
+      refuse(mocks.schedulePublish, 400);
+
+      await act(async () => {
+        await requests.schedule();
+      });
+
+      expect(mocks.publishReviewProps.reviewNotice).toEqual({
+        tone: 'error',
+        message: 'Choose a time in the future.',
+      });
+    });
+
+    it('shows a general error for a missing permission (403)', async () => {
+      render(<UnpublishedChanges />);
+      refuse(mocks.transitionStatus, 403);
+
+      await act(async () => {
+        await requests.status();
+      });
+
+      expect(mocks.publishReviewProps.reviewNotice).toMatchObject({
+        tone: 'error',
+      });
+      expect(mocks.publishReviewProps.reviewNotice.message).toBeTruthy();
+    });
+
+    it.each(['status', 'schedule', 'unschedule'] as const)(
+      'tells the user a deleted workspace is gone, then reloads (%s, 404)',
+      async (request) => {
+        render(<UnpublishedChanges />);
+        refuse(mockFor[request](), 404);
+
+        await act(async () => {
+          await requests[request]();
+        });
+
+        expect(mocks.publishReviewProps.reviewNotice).toMatchObject({
+          message: 'This workspace was deleted. Reloading...',
+        });
+        expect(mocks.reload).toHaveBeenCalled();
+      },
+    );
   });
 });

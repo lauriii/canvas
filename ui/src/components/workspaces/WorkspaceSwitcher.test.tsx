@@ -25,6 +25,10 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
   workspaces: [] as Workspace[],
   canCreate: true,
+  setWorkflow: vi.fn(),
+  // Whether the canvas_workflows module is installed.
+  workflowsEnabled: false,
+  canChooseWorkflow: true,
 }));
 
 vi.mock('@/services/workspacesApi', () => ({
@@ -39,8 +43,30 @@ vi.mock('@/services/workspacesApi', () => ({
   useActivateWorkspaceMutation: () => [mocks.activate, { isLoading: false }],
   useCreateWorkspaceMutation: () => [mocks.create, { isLoading: false }],
   useDeleteWorkspaceMutation: () => [mocks.remove, { isLoading: false }],
+  useUnscheduleWorkspacePublishMutation: () => [vi.fn(), { isLoading: false }],
+  useGetReviewWorkflowsQuery: (_arg: unknown, options: { skip: boolean }) => ({
+    data: options.skip
+      ? undefined
+      : {
+          data: [
+            { id: 'canvas_workspace_review', label: 'Workspace review' },
+            { id: 'legal', label: 'Legal review' },
+          ],
+          default: 'canvas_workspace_review',
+          canChoose: mocks.canChooseWorkflow,
+        },
+  }),
+  useSetWorkspaceReviewWorkflowMutation: () => [
+    mocks.setWorkflow,
+    { isLoading: false },
+  ],
 }));
 vi.mock('@/utils/drupal-globals', () => ({
+  // Without the canvas_workflows module there is no review state, no review
+  // workflow and no schedule.
+  getCanvasSettings: () => ({
+    workflowsExtensionAvailable: mocks.workflowsEnabled,
+  }),
   getWorkspacesSettings: () => ({
     activeWorkspace: { id: 'canvas_default', label: 'Main', isDefault: true },
     stagingWorkspaceId: 'canvas_default',
@@ -70,6 +96,8 @@ describe('WorkspaceSwitcher', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.canCreate = true;
+    mocks.workflowsEnabled = false;
+    mocks.canChooseWorkflow = true;
     mocks.workspaces = [
       workspace({ isActive: true }),
       workspace({
@@ -81,6 +109,9 @@ describe('WorkspaceSwitcher', () => {
       }),
     ];
     vi.stubGlobal('location', { ...window.location, reload: mocks.reload });
+    // Radix Select needs these, and jsdom has neither.
+    Element.prototype.hasPointerCapture = () => false;
+    Element.prototype.scrollIntoView = () => {};
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -347,6 +378,147 @@ describe('WorkspaceSwitcher', () => {
       expect(
         screen.queryByRole('button', { name: 'More options for Locked' }),
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('choosing a review workflow', () => {
+    const select = () =>
+      screen.getByTestId('canvas-workspace-review-workflow-select');
+    const choose = async (
+      user: ReturnType<typeof userEvent.setup>,
+      option: string,
+    ) => {
+      await user.click(select());
+      await user.click(await screen.findByRole('option', { name: option }));
+    };
+
+    beforeEach(() => {
+      mocks.workflowsEnabled = true;
+      mocks.create.mockReturnValue(resolves({ id: 'campaign-2' }));
+      mocks.activate.mockReturnValue(resolves());
+      mocks.setWorkflow.mockReturnValue(resolves());
+    });
+
+    it('is not offered without the canvas_workflows module', async () => {
+      mocks.workflowsEnabled = false;
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await openAddDialog(user);
+
+      expect(
+        screen.queryByTestId('canvas-workspace-review-workflow-select'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('is not offered to a user who may not choose', async () => {
+      mocks.canChooseWorkflow = false;
+      mocks.workspaces = [
+        workspace({ isActive: true }),
+        workspace({
+          id: 'campaign',
+          label: 'Campaign',
+          isDefault: false,
+          reviewWorkflow: 'canvas_workspace_review',
+          canSetReviewWorkflow: false,
+        }),
+      ];
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await user.click(screen.getByTestId('canvas-workspace-switcher'));
+      expect(
+        screen.queryByRole('button', { name: 'More options for Campaign' }),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByTestId('canvas-workspace-add-button'));
+      expect(
+        screen.queryByTestId('canvas-workspace-review-workflow-select'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('creates a workspace with the default workflow unless another is chosen', async () => {
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await openAddDialog(user);
+      expect(select()).toHaveTextContent('Workspace review');
+      await user.type(
+        screen.getByTestId('canvas-workspace-label-input'),
+        'Campaign 2',
+      );
+      await user.click(screen.getByRole('button', { name: 'Add workspace' }));
+      await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
+
+      expect(mocks.create).toHaveBeenCalledWith({ label: 'Campaign 2' });
+      // The server already gave the workspace the default workflow.
+      expect(mocks.setWorkflow).not.toHaveBeenCalled();
+    });
+
+    it('creates a workspace without review when "None" is chosen', async () => {
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await openAddDialog(user);
+      await user.type(
+        screen.getByTestId('canvas-workspace-label-input'),
+        'Campaign 2',
+      );
+      await choose(user, 'None');
+      await user.click(screen.getByRole('button', { name: 'Add workspace' }));
+      await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
+
+      expect(mocks.setWorkflow).toHaveBeenCalledWith({
+        id: 'campaign-2',
+        workflow: null,
+      });
+      expect(mocks.activate).toHaveBeenCalledWith('campaign-2');
+    });
+
+    it('changes the review workflow of an existing workspace', async () => {
+      mocks.workspaces = [
+        workspace({ isActive: true }),
+        workspace({
+          id: 'campaign',
+          label: 'Campaign',
+          isDefault: false,
+          reviewWorkflow: 'canvas_workspace_review',
+          canSetReviewWorkflow: true,
+        }),
+      ];
+      const user = userEvent.setup();
+      renderSwitcher();
+
+      await user.click(screen.getByTestId('canvas-workspace-switcher'));
+      await user.click(
+        screen.getByRole('button', { name: 'More options for Campaign' }),
+      );
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Change review workflow' }),
+      );
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Review workflow of Campaign',
+      });
+      const save = within(dialog).getByRole('button', { name: 'Save' });
+      // Nothing to save until the choice differs from the stored workflow.
+      expect(save).toBeDisabled();
+      expect(select()).toHaveTextContent('Workspace review');
+
+      await choose(user, 'Legal review');
+      await user.click(save);
+
+      await waitFor(() =>
+        expect(mocks.setWorkflow).toHaveBeenCalledWith({
+          id: 'campaign',
+          workflow: 'legal',
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('dialog', { name: 'Review workflow of Campaign' }),
+        ).not.toBeInTheDocument(),
+      );
+      // The switcher stays in the same workspace, so there is no reload.
+      expect(mocks.reload).not.toHaveBeenCalled();
     });
   });
 });

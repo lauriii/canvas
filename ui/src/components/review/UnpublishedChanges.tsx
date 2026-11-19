@@ -42,12 +42,25 @@ import {
   useQueuedPostPreviewMutation,
   useUpdateComponentMutation,
 } from '@/services/preview';
-import { useGetWorkspacesQuery } from '@/services/workspacesApi';
+import {
+  useGetWorkspacesQuery,
+  useScheduleWorkspacePublishMutation,
+  useTransitionWorkspaceStatusMutation,
+  useUnscheduleWorkspacePublishMutation,
+} from '@/services/workspacesApi';
 
+import type { ReviewNotice } from '@/components/review/PublishReview';
 import type { UnpublishedChange } from '@/types/Review';
+import type { WorkspaceStatusTransition } from '@/types/Workspaces';
 
 const REFETCH_INTERVAL_MS = 10000;
 const REVIEW_CHANGES_QUERY_PARAM = 'reviewChanges';
+
+const STALE_STATE_NOTICE: ReviewNotice = {
+  tone: 'info',
+  message:
+    'The review state changed since you opened this panel. Showing the latest state.',
+};
 
 const UnpublishedChanges = () => {
   const previousPendingChanges = useAppSelector(selectPreviousPendingChanges);
@@ -65,6 +78,7 @@ const UnpublishedChanges = () => {
   const [pollingInterval, setPollingInterval] =
     useState<number>(REFETCH_INTERVAL_MS);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewNotice, setReviewNotice] = useState<ReviewNotice | undefined>();
   const {
     data: changes,
     error,
@@ -76,6 +90,12 @@ const UnpublishedChanges = () => {
   });
   const { data: workspacesData, refetch: refetchWorkspaces } =
     useGetWorkspacesQuery();
+  const [transitionStatus, { isLoading: isTransitioning }] =
+    useTransitionWorkspaceStatusMutation();
+  const [schedulePublish, { isLoading: isScheduling }] =
+    useScheduleWorkspacePublishMutation();
+  const [unschedulePublish, { isLoading: isCancelingSchedule }] =
+    useUnscheduleWorkspacePublishMutation();
   const activeWorkspace = useMemo(
     () => workspacesData?.data.find((workspace) => workspace.isActive) ?? null,
     [workspacesData],
@@ -126,11 +146,12 @@ const UnpublishedChanges = () => {
   const onOpenChangeHandler = useCallback(
     (open: boolean): void => {
       setReviewOpen(open);
+      setReviewNotice(undefined);
       if (open) {
         setPollingInterval(0);
         refetch();
-        // The workspace may have changed elsewhere (pending count, access),
-        // so refresh it too.
+        // The workspace status may have changed elsewhere (approval, scheduled
+        // publish), so refresh it too.
         refetchWorkspaces();
       } else {
         setPollingInterval(REFETCH_INTERVAL_MS);
@@ -167,6 +188,73 @@ const UnpublishedChanges = () => {
     // Publishing covers the whole workspace, so every pending change counts
     // as published for the hook's cleanup.
     await publishPendingChanges(unpublishedChanges);
+  };
+
+  // Runs a review request and explains a refusal in the panel. Resolves to
+  // whether the server accepted it.
+  const runReviewRequest = async (
+    request: () => Promise<unknown>,
+  ): Promise<boolean> => {
+    setReviewNotice(undefined);
+    try {
+      await request();
+      return true;
+    } catch (error: any) {
+      switch (error?.status) {
+        case 409:
+          // The state changed since the panel loaded: show the latest.
+          setReviewNotice(STALE_STATE_NOTICE);
+          refetchWorkspaces();
+          break;
+        case 400:
+          setReviewNotice({
+            tone: 'error',
+            message: 'Choose a time in the future.',
+          });
+          break;
+        case 404:
+          setReviewNotice({
+            tone: 'info',
+            message: 'This workspace was deleted. Reloading...',
+          });
+          // @todo Workspaces PR 26: Handle ErrorCodesEnum::WorkspaceNoLongerExists for every mutation, not only review requests. https://git.drupalcode.org/project/canvas/-/work_items/3592385
+          window.location.reload();
+          break;
+        case 403:
+          setReviewNotice({
+            tone: 'error',
+            message: 'You no longer have permission to do that.',
+          });
+          break;
+        default:
+          setReviewNotice({
+            tone: 'error',
+            message: 'The request could not be completed. Try again.',
+          });
+      }
+      return false;
+    }
+  };
+
+  const onTransitionStatus = async (transition: WorkspaceStatusTransition) => {
+    if (!activeWorkspace) return;
+    await runReviewRequest(() =>
+      transitionStatus({ id: activeWorkspace.id, transition }).unwrap(),
+    );
+  };
+
+  const onSchedulePublish = async (publishAt: number): Promise<boolean> => {
+    if (!activeWorkspace) return false;
+    return runReviewRequest(() =>
+      schedulePublish({ id: activeWorkspace.id, publishAt }).unwrap(),
+    );
+  };
+
+  const onCancelSchedule = async () => {
+    if (!activeWorkspace) return;
+    await runReviewRequest(() =>
+      unschedulePublish(activeWorkspace.id).unwrap(),
+    );
   };
 
   const navigateToReview = (selectedChanges: UnpublishedChange[]) => {
@@ -300,8 +388,14 @@ const UnpublishedChanges = () => {
         }
         refetch();
       }}
+      onTransitionStatus={onTransitionStatus}
+      onSchedulePublish={onSchedulePublish}
+      onCancelSchedule={onCancelSchedule}
       isPublishing={isPublishing}
       isDiscarding={isDiscarding}
+      isTransitioning={isTransitioning}
+      isScheduling={isScheduling || isCancelingSchedule}
+      reviewNotice={reviewNotice}
       pageStatusMap={pageStatusMap}
     />
   );

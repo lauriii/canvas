@@ -239,7 +239,7 @@ final class ApiAutoSaveController extends ApiControllerBase {
       return $violations_response;
     }
     catch (WorkspacePublishException $e) {
-      // A pre-publish gate such as content_moderation refused: a conflict
+      // A pre-publish gate (review, content_moderation) refused: a conflict
       // the client can resolve, not a server error.
 
       return new JsonResponse(data: [

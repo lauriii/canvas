@@ -86,6 +86,8 @@ export interface DrupalSettings {
     siteUrl: string;
     // ⚠️ This is highly experimental and *will* be refactored.
     personalizationExtensionAvailable: boolean;
+    // Whether canvas_workflows is installed (review state, scheduled publish).
+    workflowsExtensionAvailable: boolean;
     // ⚠️ This is highly experimental and *will* be refactored.
     canvasAiMaxFileSize: number;
     // Present when the user may generate Canvas Headless previews. Also gates

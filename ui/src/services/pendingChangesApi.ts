@@ -313,6 +313,8 @@ export const pendingChangesApi = createApi({
               { type: 'PendingChanges', id: 'LIST' },
             ]),
           );
+          // The workspace badge reflects whether it has pending changes.
+          dispatch(workspacesApi.util.invalidateTags(['Workspaces']));
 
           // Reset errors
           dispatch(setConflicts());

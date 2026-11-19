@@ -3,13 +3,26 @@ import { createApi } from '@reduxjs/toolkit/query/react';
 
 import { baseQuery } from '@/services/baseQuery';
 
-import type { Workspace } from '@/types/Workspaces';
+import type {
+  Workspace,
+  WorkspaceReviewWorkflow,
+  WorkspaceStatusTransition,
+} from '@/types/Workspaces';
 
 export interface WorkspacesListResponse {
   data: Workspace[];
   activeWorkspaceId: string | null;
   // Whether the current user may create a workspace.
   canCreate: boolean;
+}
+
+// Present only with the canvas_workflows module.
+export interface ReviewWorkflowsResponse {
+  data: WorkspaceReviewWorkflow[];
+  // The workflow a new workspace gets.
+  default: string | null;
+  // Whether the current user may choose a workspace's review workflow.
+  canChoose: boolean;
 }
 
 export interface CreateWorkspaceArg {
@@ -48,6 +61,50 @@ export const workspacesApi = createApi({
       }),
       invalidatesTags: ['Workspaces'],
     }),
+    transitionWorkspaceStatus: builder.mutation<
+      Workspace,
+      { id: string; transition: WorkspaceStatusTransition }
+    >({
+      query: ({ id, transition }) => ({
+        url: `/canvas/api/v0/workspaces/${id}/status`,
+        method: 'POST',
+        body: { transition },
+      }),
+      invalidatesTags: ['Workspaces'],
+    }),
+    scheduleWorkspacePublish: builder.mutation<
+      Workspace,
+      { id: string; publishAt: number }
+    >({
+      query: ({ id, publishAt }) => ({
+        url: `/canvas/api/v0/workspaces/${id}/schedule`,
+        method: 'POST',
+        body: { publishAt },
+      }),
+      invalidatesTags: ['Workspaces'],
+    }),
+    getReviewWorkflows: builder.query<ReviewWorkflowsResponse, void>({
+      query: () => '/canvas/api/v0/workspace-review-workflows',
+    }),
+    // A null workflow means the workspace needs no review.
+    setWorkspaceReviewWorkflow: builder.mutation<
+      Workspace,
+      { id: string; workflow: string | null }
+    >({
+      query: ({ id, workflow }) => ({
+        url: `/canvas/api/v0/workspaces/${id}/review-workflow`,
+        method: 'POST',
+        body: { workflow },
+      }),
+      invalidatesTags: ['Workspaces'],
+    }),
+    unscheduleWorkspacePublish: builder.mutation<Workspace, string>({
+      query: (id) => ({
+        url: `/canvas/api/v0/workspaces/${id}/schedule`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: ['Workspaces'],
+    }),
   }),
 });
 
@@ -56,4 +113,9 @@ export const {
   useCreateWorkspaceMutation,
   useActivateWorkspaceMutation,
   useDeleteWorkspaceMutation,
+  useTransitionWorkspaceStatusMutation,
+  useScheduleWorkspacePublishMutation,
+  useUnscheduleWorkspacePublishMutation,
+  useGetReviewWorkflowsQuery,
+  useSetWorkspaceReviewWorkflowMutation,
 } = workspacesApi;

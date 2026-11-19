@@ -17,6 +17,7 @@ import {
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 import { brandKitApi } from '@/services/brandKit';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
+import { workspacesApi } from '@/services/workspacesApi';
 import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
 
 import type { RootLayoutModel } from '@/features/layout/layoutModelSlice';
@@ -361,6 +362,8 @@ export const componentAndLayoutApi = createApi({
             { type: 'PendingChanges', id: 'LIST' },
           ]),
         );
+        // The workspace badge reflects whether it has pending changes.
+        dispatch(workspacesApi.util.invalidateTags(['Workspaces']));
         dispatch(brandKitApi.util.invalidateTags(['ColorUsageDetails']));
         // Update our template preview slice.
         dispatch(setHtml(html));
@@ -385,6 +388,8 @@ export const componentAndLayoutApi = createApi({
             { type: 'PendingChanges', id: 'LIST' },
           ]),
         );
+        // The workspace badge reflects whether it has pending changes.
+        dispatch(workspacesApi.util.invalidateTags(['Workspaces']));
         dispatch(brandKitApi.util.invalidateTags(['ColorUsageDetails']));
         dispatch(setHtml(html));
         handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
@@ -411,6 +416,8 @@ export const componentAndLayoutApi = createApi({
             { type: 'PendingChanges', id: 'LIST' },
           ]),
         );
+        // The workspace badge reflects whether it has pending changes.
+        dispatch(workspacesApi.util.invalidateTags(['Workspaces']));
         dispatch(brandKitApi.util.invalidateTags(['ColorUsageDetails']));
         // Update our pattern preview slice.
         dispatch(setHtml(html));
@@ -435,6 +442,8 @@ export const componentAndLayoutApi = createApi({
             { type: 'PendingChanges', id: 'LIST' },
           ]),
         );
+        // The workspace badge reflects whether it has pending changes.
+        dispatch(workspacesApi.util.invalidateTags(['Workspaces']));
         dispatch(brandKitApi.util.invalidateTags(['ColorUsageDetails']));
         dispatch(setHtml(html));
         handleAutoSavesHashUpdate(dispatch, autoSaves, meta);

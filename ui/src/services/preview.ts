@@ -17,6 +17,7 @@ import {
   pushCanvasLayoutRequest,
 } from '@/services/baseQuery';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
+import { workspacesApi } from '@/services/workspacesApi';
 import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
 import { getEntityTitle } from '@/utils/entityTitle';
 
@@ -76,6 +77,8 @@ export const previewApi = createApi({
               { type: 'PendingChanges', id: 'LIST' },
             ]),
           );
+          // The workspace badge reflects whether it has pending changes.
+          dispatch(workspacesApi.util.invalidateTags(['Workspaces']));
           dispatch(setHtml(html));
           handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
           previewSuccessCount++;
@@ -189,6 +192,8 @@ export const previewApi = createApi({
             { type: 'PendingChanges', id: 'LIST' },
           ]),
         );
+        // The workspace badge reflects whether it has pending changes.
+        dispatch(workspacesApi.util.invalidateTags(['Workspaces']));
         // Clear any stale snapshot (e.g. from a prior language/template preview)
         // so selectPreviewHtml returns this fresh editor html instead of the
         // preview snapshot, which selectPreviewHtml prefers while set.

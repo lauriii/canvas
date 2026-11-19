@@ -145,6 +145,31 @@ function hook_canvas_importmap_alter(array &$import_maps): void {
 }
 
 /**
+ * Reacts to a Canvas staged write into a workspace.
+ *
+ * Invoked after Canvas persists an auto-save that changes the staged content,
+ * fallback-store writes included, and after it discards a draft. Not invoked
+ * when a write stages the same content again, such as when another client
+ * opens the draft, nor when there was no draft to discard. Workspace saves
+ * made outside Canvas (node forms) don't pass through here; use
+ * hook_entity_presave() for those, and skip Canvas's own saves there with
+ * \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::isStagingWriteOf(). To
+ * skip publish-time staging, check
+ * \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::isPublishTimeStaging().
+ *
+ * @param \Drupal\workspaces\WorkspaceInterface $workspace
+ *   The workspace the write was staged into.
+ *
+ * @see \Drupal\canvas\AutoSave\AutoSaveManager::saveEntity()
+ * @see \Drupal\canvas\AutoSave\AutoSaveManager::delete()
+ */
+function hook_canvas_workspace_staged_write(\Drupal\workspaces\WorkspaceInterface $workspace): void {
+  if ($workspace->hasField('my_module_reviewed')) {
+    $workspace->set('my_module_reviewed', FALSE)->save();
+  }
+}
+
+/**
  * Alters the client-side representation of a workspace.
  *
  * Every workspace API response returns it; see the `Workspace` schema in

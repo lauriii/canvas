@@ -8,9 +8,6 @@ namespace Drupal\canvas\Controller;
  * Error codes the Canvas HTTP API sends alongside an error message.
  *
  * Codes 1 to 3 belonged to the 1.x per-item publish and 7 to the workspace
- * review gate that moves to the canvas_workflows sub-module in
- * https://git.drupalcode.org/project/canvas/-/work_items/3592209. Retired
- * numbers are not reused.
  *
  * @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber
  */

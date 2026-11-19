@@ -53,7 +53,7 @@ flowchart TB
     end
 
     subgraph HTTP["Canvas HTTP API (canvas.api.* routes)"]
-        wsCtl["ApiWorkspaceController<br>list, create, delete, activate"]
+        wsCtl["ApiWorkspaceController<br>list, create, delete, activate<br>(canvas_workflows adds<br>review transitions, schedule)"]
         layoutCtl["ApiLayoutController<br>(edit + preview)"]
         autoSaveCtl["ApiAutoSaveController<br>(pending list, publish, discard)"]
     end
@@ -98,10 +98,12 @@ publish transaction, core promotes every tracked revision (sibling
 translations and dependent path aliases included), and the post-publish
 subscriber clears every Canvas staging store for the workspace. Publishes from
 any surface (Canvas API, core Workspaces UI, cron) pass the same pre-publish
-gate: Canvas's validation. Only a publish through `CanvasWorkspacePublisher`
-saves config drafts to Live; the other surfaces publish a workspace with config
-drafts not at all. Discard clears staging per translation group, and dependent
-staged entities such as URL aliases follow their host through both.
+gates: Canvas's validation, and — with the optional `canvas_workflows`
+sub-module — a review-required workspace must sit in an approved-for-publishing
+workflow state. Only a publish through `CanvasWorkspacePublisher` saves config
+drafts to Live; the other surfaces publish a workspace with config drafts not
+at all. Discard clears staging per translation group, and dependent staged
+entities such as URL aliases follow their host through both.
 
 Core's `EntityWorkspaceConflict` lock applies as is: an entity with a draft
 in one workspace cannot be saved outside that workspace until the draft is

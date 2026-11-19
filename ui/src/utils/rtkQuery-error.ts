@@ -102,6 +102,14 @@ export const normalizeError = (
   };
 };
 
+// Requests whose refusals the review panel explains itself. Storing them as
+// the latest error would replace the editor with the conflict warning.
+const PANEL_HANDLED_ENDPOINTS = new Set([
+  'transitionWorkspaceStatus',
+  'scheduleWorkspacePublish',
+  'unscheduleWorkspacePublish',
+]);
+
 /**
  * Middleware to handle RTK Query errors
  * - Normalizes errors into a standard format
@@ -117,7 +125,12 @@ export const rtkQueryErrorHandler: Middleware =
       console.error('RTK Query error:', normalizedError);
 
       // Dispatch to the error slice so we can handle specific errors.
-      api.dispatch(setLatestError(normalizedError));
+      const endpointName = (
+        action as { meta?: { arg?: { endpointName?: string } } }
+      ).meta?.arg?.endpointName;
+      if (!endpointName || !PANEL_HANDLED_ENDPOINTS.has(endpointName)) {
+        api.dispatch(setLatestError(normalizedError));
+      }
     }
 
     return next(action);

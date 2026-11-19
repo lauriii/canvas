@@ -128,6 +128,7 @@ HTML;
     $ai_extension_available = $this->moduleHandler->moduleExists('canvas_ai');
     // ⚠️ This is highly experimental and *will* be refactored.
     $personalization_extension_available = $this->moduleHandler->moduleExists('canvas_personalization');
+    $workflows_extension_available = $this->moduleHandler->moduleExists('canvas_workflows');
     $system_site_config = $this->configFactory->get('system.site');
     $entity_types_with_keys = [];
     $entity_type_labels = [];
@@ -259,6 +260,7 @@ HTML;
             'pageExtensions' => $page_extensions,
             'aiExtensionAvailable' => $ai_extension_available,
             'personalizationExtensionAvailable' => $personalization_extension_available,
+            'workflowsExtensionAvailable' => $workflows_extension_available,
             'canvasModulePath' => $canvas_module_path,
             'permissions' => [
               'pageVariants' => $this->currentUser->hasPermission(PageVariant::ADMIN_PERMISSION),

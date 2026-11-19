@@ -8,6 +8,8 @@ import {
   CONFLICT_CODE,
   pendingChangesApi,
 } from '@/services/pendingChangesApi';
+import { previewApi } from '@/services/preview';
+import { workspacesApi } from '@/services/workspacesApi';
 import { getDrupalSettings } from '@/utils/drupal-globals';
 
 import type { PendingChange } from '@/services/pendingChangesApi';
@@ -271,5 +273,97 @@ describe('publishAllPendingChanges request', () => {
     });
     // The pending list is untouched: nothing was published.
     expect(Object.keys(cached() ?? {})).toEqual([pendingKey]);
+  });
+});
+
+describe('workspace badge freshness', () => {
+  const json = (body: unknown, status: number) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const request = new Request(input);
+      if (request.url.includes('session/token')) {
+        return new Response('test-csrf-token', { status: 200 });
+      }
+      if (request.method === 'DELETE') {
+        return json({ message: 'Discarded' }, 200);
+      }
+      return json({ html: '', autoSaves: {} }, 200);
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const makeTestStore = () =>
+    makeStore({ configuration: { baseUrl: 'http://localhost/' } } as any);
+
+  // The workspace badge shows whether the workspace has pending changes, so
+  // a change to the pending changes has to refresh the cached workspaces.
+  it('refreshes the cached workspaces after a discard', async () => {
+    const invalidate = vi.spyOn(workspacesApi.util, 'invalidateTags');
+    const store = makeTestStore();
+    await store.dispatch(
+      pendingChangesApi.endpoints.discardPendingChange.initiate(pendingChange),
+    );
+    expect(invalidate).toHaveBeenCalledWith(['Workspaces']);
+  });
+
+  it('refreshes the cached workspaces after an auto-save', async () => {
+    const invalidate = vi.spyOn(workspacesApi.util, 'invalidateTags');
+    const store = makeTestStore();
+    await store.dispatch(
+      previewApi.endpoints.postPreview.initiate({
+        entityType: 'canvas_page',
+        entityId: '2',
+        layout: [],
+        model: {},
+        entity_form_fields: {},
+      }),
+    );
+    expect(invalidate).toHaveBeenCalledWith(['Workspaces']);
+  });
+});
+
+describe('review request refusals', () => {
+  const refuse = (status: number, body: string, contentType: string) =>
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const request = new Request(input);
+      if (request.url.includes('session/token')) {
+        return new Response('test-csrf-token', { status: 200 });
+      }
+      return new Response(body, {
+        status,
+        headers: { 'Content-Type': contentType },
+      });
+    });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // The panel branches on the HTTP status of the rejected request, so it has
+  // to reach it through the real base query, not a mocked rejection.
+  it('rejects a stale transition with its HTTP status', async () => {
+    refuse(409, JSON.stringify({ errors: ['Stale'] }), 'application/json');
+    const store = makeStore({
+      configuration: { baseUrl: 'http://localhost/' },
+    } as any);
+    await expect(
+      store
+        .dispatch(
+          workspacesApi.endpoints.transitionWorkspaceStatus.initiate({
+            id: 'campaign',
+            transition: 'approve',
+          }),
+        )
+        .unwrap(),
+    ).rejects.toMatchObject({ status: 409 });
   });
 });
