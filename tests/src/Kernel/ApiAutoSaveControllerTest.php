@@ -1813,18 +1813,18 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
   }
 
   /**
-   * Writing into a named workspace needs update access on it; Main doesn't.
+   * A viewer of a named workspace works in it; entity access governs writes.
    *
    * @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
    */
-  public function testNamedWorkspaceWritesNeedUpdateAccess(): void {
-    // Owned by uid 1, so "view any workspace" lets the viewer activate it but
-    // only "edit any workspace" would let them write into it.
+  public function testNamedWorkspaceViewerUsesCanvasApi(): void {
+    // Owned by uid 1, so "view any workspace" lets the viewer activate it.
     Workspace::create(['id' => 'campaign', 'label' => 'Campaign', 'uid' => 1])->save();
-    $viewer = $this->setUpCurrentUser(permissions: [
+    $this->setUpCurrentUser(permissions: [
       AutoSaveManager::PUBLISH_PERMISSION,
       JavaScriptComponent::ADMIN_PERMISSION,
       Page::CREATE_PERMISSION,
+      Page::EDIT_PERMISSION,
       'bypass node access',
       'view any workspace',
     ]);
@@ -1839,6 +1839,10 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       $request->headers->set(WorkspaceRequestSubscriber::HEADER, $workspace_header);
       return $this->request($request);
     };
+    $activate = function (string $workspace_id): Response {
+      $this->startNewRequest();
+      return $this->request($this->sessionRequest('POST', Url::fromRoute('canvas.api.workspaces.activate', ['workspace' => $workspace_id])->toString(), []));
+    };
     $page_count = fn (): int => \count($this->container->get(EntityTypeManagerInterface::class)->getStorage(Page::ENTITY_TYPE_ID)->loadMultiple());
     $initial_page_count = $page_count();
 
@@ -1846,49 +1850,53 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     self::assertSame(Response::HTTP_CREATED, $create_page('live')->getStatusCode());
     self::assertSame($initial_page_count + 1, $page_count());
 
-    // In someone else's workspace, a viewer can neither discard nor stage.
+    // In someone else's workspace, a viewer can read, stage and discard.
     $node = $this->stageArticleDraft('campaign', 'Campaign title');
-    $this->request($this->sessionRequest('POST', Url::fromRoute('canvas.api.workspaces.activate', ['workspace' => 'campaign'])->toString(), []));
+    $activate('campaign');
+    $request = $this->sessionRequest('GET', Url::fromRoute('canvas.api.content.list', ['entity_type' => Page::ENTITY_TYPE_ID])->toString());
+    $request->headers->set(WorkspaceRequestSubscriber::HEADER, 'campaign');
+    self::assertSame(Response::HTTP_OK, $this->request($request)->getStatusCode());
+    self::assertSame(Response::HTTP_CREATED, $create_page('campaign')->getStatusCode());
+    self::assertSame($initial_page_count + 2, $page_count());
+    self::assertNotEmpty($this->container->get(WorkspaceTrackerInterface::class)->getTrackedEntities('campaign', Page::ENTITY_TYPE_ID));
     $this->startNewRequest();
-    try {
-      $this->request($this->sessionRequest('DELETE', Url::fromRoute('canvas.api.auto-save.delete', ['entity_type' => 'node', 'entity' => $node->id()])->toString()));
-      self::fail('Discarding from a workspace without update access must be refused.');
-    }
-    catch (AccessDeniedHttpException $e) {
-      self::assertSame('You do not have permission to edit the "Campaign" workspace.', $e->getMessage());
-    }
-    try {
-      $create_page('campaign');
-      self::fail('Staging into a workspace without update access must be refused.');
-    }
-    catch (AccessDeniedHttpException $e) {
-      self::assertSame('You do not have permission to edit the "Campaign" workspace.', $e->getMessage());
-    }
-    self::assertSame($initial_page_count + 1, $page_count());
+    self::assertSame(Response::HTTP_NO_CONTENT, $this->request($this->sessionRequest('DELETE', Url::fromRoute('canvas.api.auto-save.delete', ['entity_type' => 'node', 'entity' => $node->id()])->toString()))->getStatusCode());
     $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
     $auto_save_manager = $this->container->get(AutoSaveManager::class);
     \assert($auto_save_manager instanceof AutoSaveManager);
+    self::assertTrue($workspace_manager->executeInWorkspace('campaign', static fn (): bool => $auto_save_manager->getAutoSaveEntity($node)->isEmpty()), 'The draft is discarded.');
+
+    // Without node access the same viewer is refused by entity access, not by
+    // the workspace: the draft survives.
+    $node = $this->stageArticleDraft('campaign', 'Campaign title again');
+    // Roles are config, which can only be saved in Live.
+    $this->startNewRequest(FALSE);
+    // Note: no Page::EDIT_PERMISSION, no node Create, no bypass node access.
+    $this->setUpCurrentUser(permissions: [
+      AutoSaveManager::PUBLISH_PERMISSION,
+      JavaScriptComponent::ADMIN_PERMISSION,
+      'view any workspace',
+    ]);
+    $activate('campaign');
+    $this->startNewRequest();
+    try {
+      $this->request($this->sessionRequest('DELETE', Url::fromRoute('canvas.api.auto-save.delete', ['entity_type' => 'node', 'entity' => $node->id()])->toString()));
+      self::fail('Discarding without access to the entity must be refused.');
+    }
+    catch (AccessDeniedHttpException $e) {
+      // Entity access refusal (403), not the subscriber's workspace check.
+      self::assertSame(403, $e->getStatusCode());
+    }
     self::assertFalse($workspace_manager->executeInWorkspace('campaign', static fn (): bool => $auto_save_manager->getAutoSaveEntity($node)->isEmpty()), 'The draft survives.');
 
-    // Per-user writes don't touch the workspace, so neither the missing update
-    // access nor a header naming another workspace blocks them.
+    // Per-user writes don't touch the workspace, so a header naming another
+    // workspace doesn't block them.
     $this->startNewRequest();
     self::assertSame(Response::HTTP_NO_CONTENT, $this->request($this->sessionRequest('POST', Url::fromRoute('canvas.api.notifications.read')->toString(), ['ids' => []]))->getStatusCode());
     $this->startNewRequest();
     $request = $this->sessionRequest('POST', Url::fromRoute('canvas.api.log_error')->toString(), ['message' => 'Test', 'level' => 'error']);
     $request->headers->set(WorkspaceRequestSubscriber::HEADER, AutoSaveWorkspace::ID);
     self::assertSame(Response::HTTP_OK, $this->request($request)->getStatusCode());
-
-    // With update access the write goes through and stages there. Roles are
-    // config, which can only be saved in Live.
-    $this->startNewRequest(FALSE);
-    foreach ($viewer->getRoles(TRUE) as $rid) {
-      user_role_grant_permissions($rid, ['edit any workspace']);
-    }
-    $this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler('workspace')->resetCache();
-    self::assertSame(Response::HTTP_CREATED, $create_page('campaign')->getStatusCode());
-    self::assertSame($initial_page_count + 2, $page_count());
-    self::assertNotEmpty($this->container->get(WorkspaceTrackerInterface::class)->getTrackedEntities('campaign', Page::ENTITY_TYPE_ID));
   }
 
   /**

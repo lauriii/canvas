@@ -8,13 +8,11 @@ use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Workspace\WorkspaceConflictException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Routing\RouteMatchInterface;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\workspaces\WorkspaceManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\KernelEvents;
 
@@ -36,10 +34,6 @@ use Symfony\Component\HttpKernel\KernelEvents;
  *   or save content entities, so the client must say which workspace it works
  *   in, on every method: a workspace ID, or `live`. Without it the request
  *   would run in Main for any account that can use the Canvas UI.
- *
- * - Permission check: Named workspaces require 'update' access to write into.
- *   Core only checks 'view' for activation, so without this, anyone who can see
- *   a workspace could stage or discard changes. Main uses Canvas permissions.
  *
  * @see \Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace::stagingId()
  * @see \Drupal\canvas\Controller\AutoSaveValidateTrait::validateAutoSaves()
@@ -72,7 +66,6 @@ final class WorkspaceRequestSubscriber implements EventSubscriberInterface {
   public function __construct(
     private readonly RouteMatchInterface $routeMatch,
     private readonly EntityTypeManagerInterface $entityTypeManager,
-    private readonly AccountInterface $currentUser,
     // NULL while a site has not yet run canvas_update_11201().
     #[Autowire(service: 'workspaces.manager')]
     private readonly ?WorkspaceManagerInterface $workspaceManager,
@@ -109,13 +102,6 @@ final class WorkspaceRequestSubscriber implements EventSubscriberInterface {
       throw $this->entityTypeManager->getStorage('workspace')->load($named_id) === NULL
         ? WorkspaceConflictException::noLongerExists($named_id)
         : WorkspaceConflictException::notActive($named_id, $staging_id);
-    }
-
-    if ($staging_id !== AutoSaveWorkspace::ID) {
-      $workspace = $this->workspaceManager->getActiveWorkspace();
-      if ($workspace !== NULL && !$workspace->access('update', $this->currentUser)) {
-        throw new AccessDeniedHttpException(\sprintf('You do not have permission to edit the "%s" workspace.', (string) $workspace->label()));
-      }
     }
   }
 
