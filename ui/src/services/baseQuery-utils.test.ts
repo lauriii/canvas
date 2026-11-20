@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureStore } from '@reduxjs/toolkit';
 import { createApi } from '@reduxjs/toolkit/query/react';
 
-import { setMaintenanceMessage } from '@/features/error-handling/queryErrorSlice';
 import {
   publishReviewSlice,
   setAutoSavesHash,
 } from '@/components/review/PublishReview.slice';
+import { setMaintenanceMessage } from '@/features/error-handling/queryErrorSlice';
 import {
   baseQuery,
   baseQueryWithAutoSaves,
@@ -227,6 +227,8 @@ describe('baseQueryWithAutoSaves', () => {
     sent.forEach(({ respond }) => respond(200));
     await settle();
     vi.unstubAllGlobals();
+    // The CSRF token is cached per base URL, which later tests share.
+    forgetCsrfToken(BASE_URL);
   });
 
   it.each([
