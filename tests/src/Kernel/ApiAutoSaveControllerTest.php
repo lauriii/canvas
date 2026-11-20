@@ -1976,14 +1976,14 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     ]);
     $auto_save->saveEntity($draft);
 
-    $auto_save_key = 'js_component:translated';
-    $response = $this->makePublishAllRequest([$auto_save_key => $this->getAutoSaveStatesFromServer()[$auto_save_key]]);
+    self::assertCount(1, $this->getAutoSaveStatesFromServer());
+    $response = $this->makePublishAllRequest();
     self::assertSame(Response::HTTP_OK, $response->getStatusCode());
     // The source code is published, with unknown strings.
     $published = JavaScriptComponent::load('translated');
     self::assertStringContainsString('useTranslation', $published?->get('js')['original']);
     self::assertNull($published?->getTranslatableStrings());
-    self::assertArrayNotHasKey($auto_save_key, $this->getAutoSaveStatesFromServer());
+    self::assertSame([], $this->getAutoSaveStatesFromServer());
   }
 
   /**
