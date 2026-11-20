@@ -6,10 +6,7 @@ import {
   isPreviewEditedSince,
   notePreviewEdit,
 } from '@/features/layout/preview/previewEdits';
-import {
-  selectPreviewHtml,
-  selectPreviewHtmlEditsAtRequest,
-} from '@/features/pagePreview/previewSlice';
+import { selectPreviewHtmlEditsAtRequest } from '@/features/pagePreview/previewSlice';
 import { EditorFrameContext } from '@/features/ui/uiSlice';
 import { previewApi } from '@/services/preview';
 
@@ -23,14 +20,31 @@ const layout = [
   },
 ];
 
-/** Settles the held requests, in the order they were sent. */
+/**
+ * Settles the held requests, in the order they were sent.
+ *
+ * Layout mutations are sent one at a time, so a request is only sent once
+ * every request dispatched before it has settled.
+ *
+ * @see withSerializedLayoutMutations
+ */
 let respond: Array<(body: unknown) => void> = [];
+
+/** The number of requests dispatched so far, sent or not. */
+let dispatched = 0;
+
+/** Settles the request dispatched at `index`, once it has been sent. */
+const settle = async (index: number, body: unknown) => {
+  await vi.waitFor(() => expect(respond[index]).toBeTypeOf('function'));
+  respond[index](body);
+};
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('updateComponent', () => {
   beforeEach(() => {
     respond = [];
+    dispatched = 0;
     window.history.pushState({}, '', '/canvas/editor/node/1');
     vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
       if ((input as Request).url.includes('session/token')) {
@@ -68,9 +82,9 @@ describe('updateComponent', () => {
         }),
       );
       await flush();
-      const index = respond.length - 1;
+      const index = dispatched++;
       return async () => {
-        respond[index]({
+        await settle(index, {
           html: `<p>${text}</p>`,
           layout,
           model: { [C]: { resolved: { text } } },
@@ -92,31 +106,20 @@ describe('updateComponent', () => {
         }),
       );
       await flush();
-      const index = respond.length - 1;
+      const index = dispatched++;
       return async () => {
-        respond[index]({ html: `<p>moved, ${text}</p>`, autoSaves: {} });
+        await settle(index, { html: `<p>moved, ${text}</p>`, autoSaves: {} });
         await request;
         await flush();
       };
     };
     const isStale = () =>
       isPreviewEditedSince(selectPreviewHtmlEditsAtRequest(store.getState()));
-    return { store, patch, render, isStale };
+    return { patch, render, isStale };
   };
 
-  // A prop value reaches the model only with the PATCH response, so a render
-  // requested meanwhile, e.g. after a move, doesn't show it.
-  it('shows a prop value whose response arrives after the render of a later move', async () => {
-    const { store, patch, render, isStale } = setup();
-    const settlePatch = await patch('new');
-    notePreviewEdit();
-    const settleRender = await render('old');
-    await settleRender();
-    await settlePatch();
-    expect(selectPreviewHtml(store.getState())).toBe('<p>new</p>');
-    expect(isStale()).toBe(false);
-  });
-
+  // A render requested during a prop edit, e.g. after a move, is sent once the
+  // PATCH has settled, so its response cannot arrive before the PATCH response.
   it('keeps a later move shown while its render is on its way', async () => {
     const { patch, render, isStale } = setup();
     const settlePatch = await patch('new');
@@ -128,16 +131,16 @@ describe('updateComponent', () => {
     expect(isStale()).toBe(false);
   });
 
-  it('keeps typing shown when an earlier response arrives last', async () => {
+  it('keeps typing shown until the response for the last keystroke arrives', async () => {
     const { patch, isStale } = setup();
     // Each keystroke is shown in the preview, then sent.
     notePreviewEdit();
     const settleA = await patch('a');
     notePreviewEdit();
     const settleAb = await patch('ab');
-    await settleAb();
-    expect(isStale()).toBe(false);
     await settleA();
     expect(isStale()).toBe(true);
+    await settleAb();
+    expect(isStale()).toBe(false);
   });
 });
