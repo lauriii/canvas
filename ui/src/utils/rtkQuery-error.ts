@@ -102,21 +102,19 @@ export const normalizeError = (
   };
 };
 
-// Requests whose refusals the review panel explains itself. Storing them as
-// the latest error would replace the editor with the conflict warning.
-const PANEL_HANDLED_ENDPOINTS = new Set([
+/**
+ * Endpoints whose callers handle failures inline (e.g. a dialog-local error
+ * message, or the review panel explaining a refused workspace request). Their
+ * rejections are expected flow control — a 409 for a taken slot-field name,
+ * say — and must not reach the global error screen, which would replace the
+ * editor while the dialog or panel is open.
+ */
+const LOCALLY_HANDLED_ENDPOINTS = new Set([
+  'createSlotField',
   'transitionWorkspaceStatus',
   'scheduleWorkspacePublish',
   'unscheduleWorkspacePublish',
 ]);
-
-/**
- * Endpoints whose callers handle failures inline (e.g. a dialog-local error
- * message). Their rejections are expected flow control — a 409 for a taken
- * slot-field name, say — and must not reach the global error screen, which
- * would replace the editor while the dialog is open.
- */
-const LOCALLY_HANDLED_ENDPOINTS = new Set(['createSlotField']);
 
 /**
  * Middleware to handle RTK Query errors
@@ -139,12 +137,7 @@ export const rtkQueryErrorHandler: Middleware =
       console.error('RTK Query error:', normalizedError);
 
       // Dispatch to the error slice so we can handle specific errors.
-      const endpointName = (
-        action as { meta?: { arg?: { endpointName?: string } } }
-      ).meta?.arg?.endpointName;
-      if (!endpointName || !PANEL_HANDLED_ENDPOINTS.has(endpointName)) {
-        api.dispatch(setLatestError(normalizedError));
-      }
+      api.dispatch(setLatestError(normalizedError));
     }
 
     return next(action);
