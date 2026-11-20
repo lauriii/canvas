@@ -1374,7 +1374,8 @@ final class ApiLayoutController {
       // reads `parent_uuid` and `slot` from each item of the stored revision;
       // the client omits them for root items.
       // @see \Drupal\canvas\ClientDataToEntityConverter::convert()
-      $entity->set($field_name, \array_map(static fn (array $row): array => $row + ['parent_uuid' => NULL, 'slot' => NULL], \array_values($rows)));
+      $defaults = ['parent_uuid' => NULL, 'slot' => NULL];
+      $entity->set($field_name, \array_map(static fn (array $row): array => $row + $defaults, \array_values($rows)));
     }
     // Not ::convert(): it expects a single Canvas field, which a templated
     // entity does not have. Called after the slot fields are written, so the
