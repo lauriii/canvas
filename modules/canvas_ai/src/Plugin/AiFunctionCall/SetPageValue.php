@@ -37,8 +37,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
       required: TRUE,
       constraints: [
         'AllowedValues' => [
-          'title',
-          'description',
+          'choices' => [
+            'title',
+            'description',
+          ],
         ],
       ],
     ),
@@ -55,7 +57,7 @@ final class SetPageValue extends FunctionCallBase implements ExecutableFunctionC
   /**
    * {@inheritdoc}
    */
-  public function execute(): void {
+  public function execute(?object $object = NULL): void {
     $key = $this->getContextValue('key');
     $value = $this->getContextValue('value');
 

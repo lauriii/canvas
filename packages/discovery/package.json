@@ -27,7 +27,8 @@
   },
   "dependencies": {
     "@drupal-canvas/json-schema-validation": "*",
-    "glob": "^13.0.1",
+    "get-tsconfig": "^4.14.0",
+    "glob": "^14.0.6",
     "ignore": "^7.0.5",
     "yaml": "^2.8.3"
   },

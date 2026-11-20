@@ -115,6 +115,10 @@ export default defineConfig({
               slug: 'code-components/date-formatting',
             },
             {
+              label: 'Interface translation',
+              slug: 'code-components/interface-translation',
+            },
+            {
               label: 'Responsive images',
               slug: 'code-components/responsive-images',
             },
@@ -148,6 +152,10 @@ export default defineConfig({
             { label: 'Setup', slug: 'headless/setup' },
             { label: 'Multilingual sites', slug: 'headless/multilingual-sites' },
             {
+              label: 'Interface translation',
+              slug: 'headless/interface-translation',
+            },
+            {
               label: 'Managing component changes',
               slug: 'headless/managing-component-changes',
             },
@@ -179,6 +187,7 @@ export default defineConfig({
           items: [
             { label: 'Introduction', slug: 'guides' },
             { label: 'Translations', slug: 'guides/translations' },
+            { label: 'Exposed slots', slug: 'guides/exposed-slots' },
           ],
         },
         {
@@ -188,7 +197,8 @@ export default defineConfig({
             { label: 'Customizing forms', slug: 'apis/customizing-forms' },
             { label: 'Theme settings', slug: 'apis/theme-settings' },
           ],
-        }
+        },
+        { label: 'Contributed modules', slug: 'contributed-modules' },
       ],
     }),
   ],

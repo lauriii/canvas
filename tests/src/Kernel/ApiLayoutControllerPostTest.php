@@ -35,6 +35,7 @@ use Drupal\Tests\canvas\Traits\CanvasFieldTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -282,7 +283,10 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     else {
       $expected_heading_text = $static_heading_text;
     }
-    unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html']);
+    // `exposedSlots` is a read-only, client-facing representation emitted in the
+    // GET response; the write path reads `exposed_slots` instead, so it cannot
+    // be POSTed back verbatim.
+    unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html'], $json['exposedSlots'], $json['previewSlotOverrides']);
     $json['layout'][0]['components'][] = [
       'nodeType' => 'component',
       'uuid' => $uuid,
@@ -649,7 +653,10 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     $cache->invalidateTags([\sprintf('entity.memory_cache:%s', JavaScriptComponent::ENTITY_TYPE_ID)]);
     $this->container->get(ConfigFactoryInterface::class)->reset();
 
-    unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html']);
+    // `exposedSlots` is a read-only, client-facing representation emitted in the
+    // GET response; the write path reads `exposed_slots` instead, so it cannot
+    // be POSTed back verbatim.
+    unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html'], $json['exposedSlots'], $json['previewSlotOverrides']);
     $node = Node::load(1);
     \assert($node instanceof NodeInterface);
     $json += $this->getPostContentsDefaults($node);
@@ -712,14 +719,14 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
   }
 
   /**
-   * @testWith ["image-optional-with-example", "<img src=\"https://example.com/cat.jpg\" alt=\"Boring placeholder\" />"]
-   *           ["image-optional-without-example", ""]
-   *           ["image-required-with-example", "<img src=\"!!REFERENCED_MEDIA!!\" alt=\"The bones equal dollars\" />"]
-   *           ["image-optional-with-example-and-additional-prop", "<h1><!-- canvas-prop-start-166c9eee-35e9-4795-8c6f-24537728e95e/heading -->Heading the right direction?<!-- canvas-prop-end-166c9eee-35e9-4795-8c6f-24537728e95e/heading --></h1><img src=\"/Canvas/MODULE/PATH/tests/modules/canvas_test_sdc/components/image-optional-with-example-and-additional-prop/gracie.jpg\" alt=\"A good dog\" width=\"601\" height=\"402\"></img>"]
-   *
    * Note: `image-required-without-example` is not tested because it does not meet the requirement.
+   *
    * @see \Drupal\Tests\canvas\Kernel\Config\ComponentTest::testComponentAutoCreate()
    */
+  #[TestWith(['image-optional-with-example', '<img src="https://example.com/cat.jpg" alt="Boring placeholder" />'])]
+  #[TestWith(['image-optional-without-example', ''])]
+  #[TestWith(['image-required-with-example', '<img src="!!REFERENCED_MEDIA!!" alt="The bones equal dollars" />'])]
+  #[TestWith(['image-optional-with-example-and-additional-prop', '<h1><!-- canvas-prop-start-166c9eee-35e9-4795-8c6f-24537728e95e/heading -->Heading the right direction?<!-- canvas-prop-end-166c9eee-35e9-4795-8c6f-24537728e95e/heading --></h1><img src="/Canvas/MODULE/PATH/tests/modules/canvas_test_sdc/components/image-optional-with-example-and-additional-prop/gracie.jpg" alt="A good dog" width="601" height="402"></img>'])]
   public function testImageComponentPermutations(string $sdc, string $expected_preview_html): void {
     $content = $this->parentRequest(Request::create('/canvas/api/v0/layout/node/1'))->getContent();
     $this->assertIsString($content);
@@ -1043,21 +1050,19 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     );
 
     // Lastly, the no-module-churn path into that same empty-storage state: a
-    // site admin configures metatag defaults for canvas_page with the same
-    // tokens as Canvas's field-level defaults (the natural choice at
+    // site admin edits Canvas's metatag defaults for canvas_page to also hold
+    // Canvas's field-level default tokens (the natural choice at
     // /admin/config/search/metatag). MetatagFieldItem::preSave() then strips
     // every stored tag on the next real save, so the page persists `{}` while
     // the widget keeps prefilling the tokens.
     // @see \Drupal\canvas\Hook\PageHooks::entityBaseFieldInfo()
-    MetatagDefaults::create([
-      'id' => Page::ENTITY_TYPE_ID,
-      'label' => 'Canvas page',
-      'tags' => [
-        'title' => '[canvas_page:title] | [site:name]',
-        'description' => '[canvas_page:description]',
-        'canonical_url' => '[canvas_page:url]',
-        'image_src' => '[canvas_page:image:entity:field_media_image:entity:url]',
-      ],
+    $canvas_page_defaults = MetatagDefaults::load(Page::ENTITY_TYPE_ID);
+    \assert($canvas_page_defaults instanceof MetatagDefaults);
+    $canvas_page_defaults->set('tags', [
+      'title' => '[canvas_page:title] | [site:name]',
+      'description' => '[canvas_page:description]',
+      'canonical_url' => '[canvas_page:url]',
+      'image_src' => '[canvas_page:image:entity:field_media_image:entity:url]',
     ])->save();
 
     $stripped_page = Page::create([
@@ -1065,7 +1070,7 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
       'components' => [],
     ]);
     $stripped_page->save();
-    // preSave() stripped all four field-default tags as config-default
+    // preSave() stripped all three field-default tags as config-default
     // matches.
     self::assertSame('[]', $stripped_page->get('metatags')->getValue()[0]['value'] ?? NULL);
     self::assertTrue($autoSave->getAutoSaveEntity($stripped_page)->isEmpty());
@@ -1102,12 +1107,10 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     // A bundle-level metatag default distinct from Canvas's own field
     // default for the same tag.
     // @see \Drupal\canvas\Hook\PageHooks::entityBaseFieldInfo()
-    MetatagDefaults::create([
-      'id' => Page::ENTITY_TYPE_ID,
-      'label' => 'Canvas page',
-      'tags' => [
-        'description' => 'Global default description, not a Canvas token',
-      ],
+    $canvas_page_defaults = MetatagDefaults::load(Page::ENTITY_TYPE_ID);
+    \assert($canvas_page_defaults instanceof MetatagDefaults);
+    $canvas_page_defaults->set('tags', [
+      'description' => 'Global default description, not a Canvas token',
     ])->save();
 
     $page = Page::create([

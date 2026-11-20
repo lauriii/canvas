@@ -4,7 +4,6 @@ include:
   - local: .gitlab/ci/test.yml
 
 stages:
-  - cache
   - validate
   - test
   - report
@@ -15,11 +14,11 @@ variables:
   # (Useful when early in an MR and/or developing low-level functionality that is unlikely to affect E2E tests.)
   E2E_TESTS_ENABLED: "true"
 
-  PLAYWRIGHT_BROWSERS_PATH: $CI_PROJECT_DIR/.cache/ms-playwright
-  COMPOSER_CACHE_DIR: $CI_PROJECT_DIR/.cache/composer
-  npm_config_cache: $CI_PROJECT_DIR/.cache/npm
-  # Persist Turborepo's task cache between jobs and pipelines.
-  TURBO_CACHE_DIR: $CI_PROJECT_DIR/.cache/turbo
+  # Composer, npm, Turborepo, Playwright and Cypress caches come warm in the
+  # Canvas testing image, which sets COMPOSER_CACHE_DIR, npm_config_cache,
+  # TURBO_CACHE_DIR, PLAYWRIGHT_BROWSERS_PATH and CYPRESS_CACHE_FOLDER to
+  # $CANVAS_CACHE_DIR. Don't set them here, or the image's caches go unused.
+  # @see https://github.com/drupal-canvas/drupal-testing#canvas-image
 
   # Disable npm lifecycle scripts.
   npm_config_ignore_scripts: "true"
@@ -37,8 +36,8 @@ variables:
 
   # Target a specific release, not 11.x.x-dev, to avoid breaking on evolving
   # test expectations unnecessarily.
-  DRUPAL_CORE: 11.3.10
-  DRUPAL_CORE_NEXT_MINOR: 11.4.1
+  DRUPAL_CORE: 11.3.22
+  DRUPAL_CORE_NEXT_MINOR: 11.4.13
 
   DRUPAL_TEST_WEBSERVER_USER: www-data
 
@@ -168,6 +167,11 @@ variables:
 # Jobs #
 ########
 .image-node: &image-node node:24-alpine
+# Rebuilt nightly against 1.x with warm dependency caches, so forks start with
+# the same caches as the main project. drupal.org's runners don't allow setting
+# pull_policy, so whether a runner re-pulls `nightly` is up to its own config.
+.image-canvas: &image-canvas
+  name: ghcr.io/drupal-canvas/drupal-testing/canvas:nightly
 
 workflow:
   auto_cancel:
@@ -190,61 +194,8 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "web"
 
 default:
-  image: ghcr.io/drupal-canvas/drupal-testing:2.1.1
+  image: *image-canvas
   interruptible: true
-  cache:
-    key: ${CI_PARENT_PROJECT_NAME}-default-${CI_COMMIT_REF_NAME}
-    fallback_keys:
-      - ${CI_PARENT_PROJECT_NAME}-default-${CI_DEFAULT_BRANCH}
-    paths:
-      - .cache/composer
-      - .cache/npm
-      - .cache/astro
-      - .cache/tsc
-      - .cache/turbo
-    policy: pull
-
-cache dependencies:
-  stage: cache
-  allow_failure: true
-  needs: []
-  rules:
-    - *changeset-release-skip-rule
-    - *push-rule
-    - <<: *mr-rule
-      changes:
-        paths:
-          - composer.lock
-          - package-lock.json
-        compare_to: 'refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME'
-  cache:
-    - key: ${CI_PARENT_PROJECT_NAME}-default-${CI_COMMIT_REF_NAME}
-      paths:
-        - .cache/composer
-        - .cache/npm
-        - .cache/astro
-        - .cache/tsc
-        - .cache/turbo
-    - key: ${CI_PARENT_PROJECT_NAME}-phplint-${CI_COMMIT_REF_NAME}
-      paths:
-        - .cache/phpcs
-        - .cache/phpstan
-    - key: ${CI_PARENT_PROJECT_NAME}-playwright-${CI_COMMIT_REF_NAME}
-      fallback_keys:
-        - ${CI_PARENT_PROJECT_NAME}-playwright-${CI_DEFAULT_BRANCH}
-      paths:
-        - .cache/ms-playwright
-    - key: ${CI_PARENT_PROJECT_NAME}-cypress-${CI_COMMIT_REF_NAME}
-      fallback_keys:
-        - ${CI_PARENT_PROJECT_NAME}-cypress-${CI_DEFAULT_BRANCH}
-      paths:
-        - .cache/cypress
-  before_script:
-    - !reference [ .drupal-with-dev-dependencies ]
-    - !reference [ .canvas-ui ]
-  script:
-    - npx playwright install
-    - npx cypress install
 
 renovate:
   stage: validate
@@ -352,24 +303,15 @@ lint (php):
     - *mr-rule
   variables:
     COMPOSER_ROOT_VERSION: 0.0.0
+  # The image has no PHPCS or PHPStan caches; these depend on the code itself.
   cache:
-    - key: ${CI_PARENT_PROJECT_NAME}-default-${CI_COMMIT_REF_NAME}
-      fallback_keys:
-        - ${CI_PARENT_PROJECT_NAME}-default-${CI_DEFAULT_BRANCH}
-      paths:
-        - .cache/composer
-        - .cache/npm
-        - .cache/astro
-        - .cache/tsc
-        - .cache/turbo
-      policy: pull
     - key: ${CI_PARENT_PROJECT_NAME}-phplint-${CI_COMMIT_REF_NAME}
       fallback_keys:
         - ${CI_PARENT_PROJECT_NAME}-phplint-${CI_DEFAULT_BRANCH}
       paths:
         - .cache/phpcs
         - .cache/phpstan
-      policy: pull
+      policy: pull-push
   before_script:
     - !reference [ .drupal-files-with-dev-dependencies ]
     - mkdir -p test-results
@@ -403,12 +345,12 @@ lint (php):
 
 lint (node):
   stage: validate
-  image: *image-node
   needs: []
   rules:
     - *push-rule
     - *mr-rule
   script:
+    - !reference [ .canvas-cache ]
     - npm ci
     # Runs every lint:* script across the whole repository, plus type-check
     # in every workspace. Turborepo builds workspace dependencies first where
@@ -427,7 +369,7 @@ lint (node):
 # change private packages pass without one.
 changesets:
   stage: validate
-  # Runs git commands, so it uses the default drupal-testing image; the node
+  # Runs git commands, so it uses the default Canvas testing image; the node
   # images do not contain git.
   needs: []
   variables:
@@ -491,6 +433,7 @@ phpunit (11.3 sqlite):
         DRUPAL_TEST_CONCURRENCY: '14'
   before_script:
     - !reference [ .drupal-with-dev-dependencies ]
+    - !reference [ .deno ]
     - !reference [ .canvas-ui ]
   script:
     - !reference [ .test_runner ]
@@ -597,7 +540,6 @@ phpunit (11.4 mysql):
 
 vitest:
   stage: test
-  image: *image-node
   rules:
     - *version-merge-skip-rule
     - *changeset-release-skip-rule
@@ -608,6 +550,7 @@ vitest:
         compare_to: 'refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME'
     - *manual-rule
   script:
+    - !reference [ .canvas-cache ]
     - npm ci
     - npm run test --workspace=@drupal-canvas/ui -- --reporter=junit --outputFile=$CI_PROJECT_DIR/ui-vitest-junit.xml
   artifacts:
@@ -622,28 +565,12 @@ vitest:
 
 .cypress-base:
   stage: test
-  cache:
-    - key: ${CI_PARENT_PROJECT_NAME}-default-${CI_COMMIT_REF_NAME}
-      fallback_keys:
-        - ${CI_PARENT_PROJECT_NAME}-default-${CI_DEFAULT_BRANCH}
-      paths:
-        - .cache/composer
-        - .cache/npm
-        - .cache/astro
-        - .cache/tsc
-        - .cache/turbo
-      policy: pull
-    - key: ${CI_PARENT_PROJECT_NAME}-cypress-${CI_COMMIT_REF_NAME}
-      fallback_keys:
-        - ${CI_PARENT_PROJECT_NAME}-cypress-${CI_DEFAULT_BRANCH}
-      paths:
-        - .cache/cypress
-      policy: pull
   before_script:
     - !reference [ .drupal-with-dev-dependencies ]
     - !reference [ .drupal-enable-test-modules ]
     - !reference [ .canvas-ui ]
     - cd ui
+    # A no-op when the image already has this Cypress version.
     - npx cypress install
     - cp .env.example .env
     - echo "BASE_URL='${SIMPLETEST_BASE_URL}'" >> .env
@@ -653,7 +580,6 @@ vitest:
   variables:
     DRUPAL_PROJECT_FOLDER: "$CI_PROJECT_DIR/_drupal/web/modules/contrib/canvas"
     _TARGET_DB_TYPE: sqlite
-    CYPRESS_CACHE_FOLDER: $CI_PROJECT_DIR/_drupal/web/modules/contrib/canvas/.cache/cypress
     DRUPAL_TEST_WEBSERVER_USER: www-data
     DRUPAL_TEST_WEBDRIVER_AUTOSTART: true
     DRUPAL_TEST_WEBDRIVER_BINARY: "chromedriver"
@@ -744,23 +670,6 @@ playwright:
           - tests/src/Playwright/**/*
         compare_to: 'refs/heads/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME'
     - *manual-rule
-  cache:
-    - key: ${CI_PARENT_PROJECT_NAME}-default-${CI_COMMIT_REF_NAME}
-      fallback_keys:
-        - ${CI_PARENT_PROJECT_NAME}-default-${CI_DEFAULT_BRANCH}
-      paths:
-        - .cache/composer
-        - .cache/npm
-        - .cache/astro
-        - .cache/tsc
-        - .cache/turbo
-      policy: pull
-    - key: ${CI_PARENT_PROJECT_NAME}-playwright-${CI_COMMIT_REF_NAME}
-      fallback_keys:
-        - ${CI_PARENT_PROJECT_NAME}-playwright-${CI_DEFAULT_BRANCH}
-      paths:
-        - .cache/ms-playwright
-      policy: pull
   variables:
     _TARGET_DB_TYPE: sqlite
     DRUPAL_TEST_BASE_URL: http://localhost
@@ -769,10 +678,21 @@ playwright:
     - !reference [ .drupal-with-dev-dependencies ]
     - !reference [ .canvas-ui ]
   script:
-    - npm ci
+    # Installs the Chromium headless shell, which is a no-op when the image
+    # already has this Playwright version's, then runs the tests.
     - npm run test:playwright -- --shard=$SHARD
   after_script:
     - cp -R _drupal/web/modules/contrib/$CI_PARENT_PROJECT_NAME/blob-report $CI_PROJECT_DIR/blob-report
+    # Prints the tests that failed in this attempt to the job log. The `flaky
+    # tests report` job compares the attempts of a retried job, to find tests
+    # that pass on a job retry. The log outlives the blob report artifact.
+    - |
+      cd _drupal/web/modules/contrib/$CI_PARENT_PROJECT_NAME
+      if [ -d blob-report ]; then
+        npx playwright merge-reports --reporter=json ./blob-report > /tmp/playwright-shard.json \
+          && node scripts/flaky-tests-report.js --shard-summary /tmp/playwright-shard.json \
+          || echo "Could not summarize the Playwright results."
+      fi
   artifacts:
     when: always
     expire_in: 1 day
@@ -792,6 +712,8 @@ playwright-reports:
     - mkdir -p test-results
     - npx playwright merge-reports --reporter=html ./blob-report
     - npx playwright merge-reports --reporter=junit ./blob-report > test-results/playwright.xml
+    # Read by the `flaky tests report` job.
+    - npx playwright merge-reports --reporter=json ./blob-report > test-results/playwright.json
     - |
       cat > test-results/links.json << EOF
       {
@@ -842,6 +764,39 @@ playwright-reports:
         - test-results/playwright.xml
       annotations: test-results/links.json
 
+# Records Playwright tests that failed and then passed on a retry, jobs that
+# failed for a reason other than their script (for example, a terminated
+# runner pod), and merged merge requests. Scans all pipelines of the project,
+# and adds recent data to the CSV files already published under `flaky-tests/`,
+# so the record outlives the artifacts and logs. See
+# docs/testing/playwright.md#flaky-tests.
+flaky tests report:
+  stage: report
+  image: *image-node
+  interruptible: false
+  needs: []
+  cache: []
+  rules:
+    - *nightly-rule
+    - if: $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+  script:
+    - |
+      # With a path prefix, CI_PAGES_URL usually ends with the prefix already.
+      BASE_URL="${CI_PAGES_URL%/}"
+      case "$BASE_URL" in */flaky-tests) ;; *) BASE_URL="$BASE_URL/flaky-tests" ;; esac
+      export FLAKY_TESTS_PREVIOUS_URL="$BASE_URL"
+      node scripts/flaky-tests-report.js flaky-tests
+  artifacts:
+    when: always
+    paths:
+      - flaky-tests/
+  pages:
+    publish: flaky-tests
+    path_prefix: flaky-tests
+    expire_in: never
+
 # Builds and tests every npm workspace package. Runs against an installed
 # Drupal site because the CLI's integration tests exercise the Internal HTTP
 # API; tests that need the site skip themselves when it is unavailable.
@@ -884,7 +839,6 @@ test (packages):
 # must not make releasing impossible.
 audit (packages):
   stage: validate
-  image: *image-node
   needs: []
   allow_failure: true
   rules:
@@ -898,7 +852,7 @@ audit (packages):
 # `publish packages`. Requires GITLAB_CI_RELEASE_TOKEN with api scope.
 version packages:
   stage: publish
-  # Runs git commands, so it uses the default drupal-testing image; the node
+  # Runs git commands, so it uses the default Canvas testing image; the node
   # images do not contain git.
   interruptible: false
   needs: []
@@ -961,7 +915,7 @@ version packages:
 # published versions are skipped, so a failed job can be retried safely.
 publish packages:
   stage: publish
-  # Runs git commands, so it uses the default drupal-testing image; the node
+  # Runs git commands, so it uses the default Canvas testing image; the node
   # images do not contain git.
   interruptible: false
   # Serialize publishes across pipelines; `changeset publish` skips versions
@@ -1001,7 +955,6 @@ publish packages:
 # User facing documentation.
 pages-mr:
   stage: publish
-  image: *image-node
   needs: []
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
@@ -1010,6 +963,7 @@ pages-mr:
     ASTRO_SITE: https://project.pages.drupalcode.org
     ASTRO_BASE: /$CI_PARENT_PROJECT_NAME/mr-$CI_MERGE_REQUEST_IID/
   script:
+    - !reference [ .canvas-cache ]
     - npm ci
     - npm run build --workspace=docs
   pages:
@@ -1042,7 +996,6 @@ stop-pages-mr:
 pages-publish:
   stage: publish
   interruptible: false
-  image: *image-node
   needs: []
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE != "schedule"
@@ -1051,6 +1004,7 @@ pages-publish:
     ASTRO_SITE: https://$CI_PAGES_HOSTNAME
     ASTRO_BASE: /$CI_PROJECT_NAME/
   script:
+    - !reference [ .canvas-cache ]
     - npm ci
     - npm run build --workspace=docs
   pages:

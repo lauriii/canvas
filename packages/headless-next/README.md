@@ -142,13 +142,17 @@ import { CanvasRuntime } from '@drupal-canvas/headless-next/CanvasRuntime';
 renders `<DraftSession>` from `@drupal-canvas/headless-next/client` with a
 render prop that owns the banner markup.
 
-**6. Component tree** — pass the structured content returned by `fetchPage()` to
-`<CanvasComponentTree>`:
+**6. Component tree** — pass the json-render content returned by `fetchPage()`
+to `<CanvasComponentTree>`:
 
 ```tsx
 import { CanvasComponentTree } from '@drupal-canvas/headless-next/CanvasComponentTree';
 
-<CanvasComponentTree tree={page.content} context={page.context} />;
+<CanvasComponentTree
+  tree={page.content}
+  preview={page.isPreview}
+  context={page.context}
+/>;
 ```
 
 `withCanvas()` generates a registry of every discovered component
@@ -160,6 +164,13 @@ render on the server for the initial HTML and hydrate in the browser, where
 hooks and interactivity run. `context={page.context}` lets components read the
 page and site data through `usePageContext()` and `useSiteContext()`; an
 explicit `jsonApi` prop replaces the configuration `CanvasRuntime` supplies.
+
+`page.context` also carries the translations of the components' interface
+strings. To use the application's own dictionary instead, render
+`TranslationsProvider` from `@drupal-canvas/headless-next` above the tree, and
+around your component-preview page with a dictionary for the language you want
+previews to show. See
+[Interface translation](https://project.pages.drupalcode.org/canvas/headless/interface-translation).
 
 ### Server rendering and SWR
 
@@ -206,7 +217,8 @@ are created from; `CanvasRuntime` passes it down automatically, and
 mount.
 
 `fetchEntity({ type, id, viewMode })` renders one content entity without
-page-level route or head data. Use it for embedded renders such as teaser cards.
+page-level route or head data. Use it for embedded renders such as teaser cards,
+passing `result.content` and `result.isPreview` to `<CanvasComponentTree>`.
 
 `toNextMetadata()` maps the Canvas head entries that Next.js Metadata can
 represent. It omits entries that Next.js Metadata cannot represent. Render

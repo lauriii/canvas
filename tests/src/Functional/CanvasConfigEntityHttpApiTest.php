@@ -30,6 +30,7 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\Url;
+use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\file\Entity\File;
 use Drupal\media\Entity\Media;
 use Drupal\node\Entity\Node;
@@ -188,6 +189,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'type' => 'component',
       'weight' => 0,
       'items' => [
+        'marker.empty_slot',
         'marker.page_content',
         'sdc.canvas_broken_sdcs.invalid-filter',
         'sdc.canvas_broken_sdcs.malformed-image',
@@ -1128,6 +1130,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'sourceCodeCss' => '',
       'compiledJs' => '',
       'compiledCss' => '',
+      'translatableStrings' => NULL,
       'dataDependencies' => [],
       'links' => [
         'delete-form' => \base_path() . 'canvas/api/v0/config/js_component/disabled_js_component',
@@ -1173,7 +1176,9 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'required' => [],
       'slots' => [],
       'dataDependencies' => [],
-      'links' => [],
+      'links' => [
+        'delete-form' => \base_path() . 'canvas/api/v0/config/js_component/external_component',
+      ],
     ], $body);
     self::assertArrayNotHasKey('default_markup', $body);
     JavaScriptComponent::load('external_component')?->delete();
@@ -1218,14 +1223,14 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'name' => 'Test Code Component',
       'props' => [],
       'slots' => [
-        'test-slot' => [
+        'test_slot' => [
           'description' => 'Title',
           'examples' => [
             'Test 1',
             'Test 2',
           ],
         ],
-        'test-slot-only-required' => [
+        'test_slot_only_required' => [
           'title' => 'test',
         ],
       ],
@@ -1239,12 +1244,12 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $request_options[RequestOptions::JSON] = $code_component_to_send;
     $body = $this->assertExpectedResponse('POST', $list_url, $request_options, 500, NULL, NULL, NULL, NULL);
     $this->assertSame([
-      'message' => 'Body does not match schema for content-type "application/json" for Request [post /canvas/api/v0/config/js_component]. [Keyword validation failed: Required property \'title\' must be present in the object in slots->test-slot->title]',
+      'message' => 'Body does not match schema for content-type "application/json" for Request [post /canvas/api/v0/config/js_component]. [Keyword validation failed: Required property \'title\' must be present in the object in slots->test_slot->title]',
     ], $body, 'Fails with invalid shape.');
 
     // Create a Code Component via the Canvas HTTP API, but forget
     // 'importedJsComponents' while sending JS source code: 422.
-    $code_component_to_send['slots']['test-slot']['title'] = 'Test';
+    $code_component_to_send['slots']['test_slot']['title'] = 'Test';
     unset($code_component_to_send['importedJsComponents']);
     $request_options[RequestOptions::JSON] = $code_component_to_send;
     $body = $this->assertExpectedResponse('POST', $list_url, $request_options, 422, NULL, NULL, NULL, NULL);
@@ -1396,7 +1401,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         ],
       ],
       'slots' => [
-        'test-slot' => [
+        'test_slot' => [
           'title' => 'test',
           'description' => 'Title',
           'examples' => [
@@ -1404,7 +1409,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
             'Test 2',
           ],
         ],
-        'test-slot-only-required' => [
+        'test_slot_only_required' => [
           'title' => 'test',
         ],
       ],
@@ -1412,6 +1417,12 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'sourceCodeCss' => '.test { display: none; }',
       'compiledJs' => 'console.log("Test")',
       'compiledCss' => '.test{display:none;}',
+      'translatableStrings' => [
+        ['source' => 'Test'],
+        ['source' => 'Test', 'context' => 'Log'],
+        ['source' => 'Test'],
+        ['source' => '1 test', 'plural' => '@count tests'],
+      ],
       'importedJsComponents' => ['another_component'],
       'dataDependencies' => [],
     ];
@@ -1459,7 +1470,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         'integer',
       ],
       'slots' => [
-        'test-slot' => [
+        'test_slot' => [
           'title' => 'test',
           'description' => 'Title',
           'examples' => [
@@ -1467,7 +1478,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
             'Test 2',
           ],
         ],
-        'test-slot-only-required' => [
+        'test_slot_only_required' => [
           'title' => 'test',
         ],
       ],
@@ -1475,6 +1486,12 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'sourceCodeCss' => '.test { display: none; }',
       'compiledJs' => 'console.log("Test")',
       'compiledCss' => '.test{display:none;}',
+      // Deduplicated and sorted.
+      'translatableStrings' => [
+        ['source' => '1 test', 'plural' => '@count tests'],
+        ['source' => 'Test'],
+        ['source' => 'Test', 'context' => 'Log'],
+      ],
       'dataDependencies' => [],
       'links' => [
         'delete-form' => \base_path() . 'canvas/api/v0/config/js_component/test',
@@ -1501,8 +1518,9 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     ], $body);
 
     // Admin should be able to get the Code Component from the Canvas HTTP API.
+    // Its preview translates its strings, so it varies with their translations.
     $canonical_url = Url::fromUri('base:/canvas/api/v0/config/js_component/test');
-    $body = $this->assertExpectedResponse('GET', $canonical_url, [], 200, ['languages:language_interface', 'theme', 'user.permissions', 'workspace'], [AutoSaveManager::CACHE_TAG, 'config:canvas.js_component.another_component', 'config:canvas.js_component.test', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $canonical_url, [], 200, ['languages:language_interface', 'theme', 'user.permissions', 'workspace'], [AutoSaveManager::CACHE_TAG, 'config:canvas.js_component.another_component', 'config:canvas.js_component.test', 'http_response', 'locale'], 'UNCACHEABLE (request policy)', 'MISS');
     self::assertIsArray($body);
     $body_without_preview = self::assertPreviewForJavaScriptComponentIsPresentThenOmit($body, 'test', []);
     $this->assertSame($expected_component, $body_without_preview);
@@ -1526,6 +1544,32 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
         ],
       ],
     ]), $body_without_preview);
+
+    // Source code sent without its translatable strings, such as by an older
+    // Canvas CLI, makes them unknown, whatever the source code: 200.
+    $request_options[RequestOptions::JSON] = [
+      ...\array_diff_key($code_component_to_send, ['translatableStrings' => TRUE]),
+      'sourceCodeJs' => "import { useTranslation } from 'drupal-canvas/react';",
+    ];
+    $body = $this->assertExpectedResponse('PATCH', Url::fromUri('base:/canvas/api/v0/config/js_component/test'), $request_options, 200, NULL, NULL, NULL, NULL);
+    self::assertIsArray($body);
+    self::assertNull($body['translatableStrings']);
+
+    // Translatable strings that Drupal cannot store are still rejected: 422.
+    // The OpenAPI schema allows a non-ASCII context; Locale does not.
+    $request_options[RequestOptions::JSON] = [
+      ...$code_component_to_send,
+      'translatableStrings' => [['source' => 'May', 'context' => 'Month – long']],
+    ];
+    $body = $this->assertExpectedResponse('PATCH', Url::fromUri('base:/canvas/api/v0/config/js_component/test'), $request_options, 422, NULL, NULL, NULL, NULL);
+    $this->assertSame([
+      'errors' => [
+        [
+          'detail' => 'A translation context must contain only ASCII characters.',
+          'source' => ['pointer' => 'translatableStrings.0.context'],
+        ],
+      ],
+    ], $body);
 
     // Modify a JavaScriptComponent incorrectly (shape-wise): 500.
     $request_options[RequestOptions::JSON] = [
@@ -1623,6 +1667,8 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       AutoSaveManager::CACHE_TAG,
       'config:js_component_list',
       'http_response',
+      // The preview of `test` translates its strings.
+      'locale',
     ], 'UNCACHEABLE (request policy)', 'MISS');
     // Ensure the order matches.
     \assert(\is_array($body));
@@ -1701,11 +1747,15 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       AutoSaveManager::CACHE_TAG,
       'config:canvas.js_component.another_component',
       'config:canvas.js_component.test',
+      // The preview of `test` translates its strings.
+      'locale',
     ]);
     $this->assertExposedCodeComponents(['js.test'], 'HIT', $request_options, [
       AutoSaveManager::CACHE_TAG,
       'config:canvas.js_component.another_component',
       'config:canvas.js_component.test',
+      // The preview of `test` translates its strings.
+      'locale',
     ]);
     // Confirm that there STILL is an auto-save, and its `status` was updated!
     $expected_auto_save['status'] = TRUE;
@@ -1742,6 +1792,8 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       AutoSaveManager::CACHE_TAG,
       'config:js_component_list',
       'http_response',
+      // The preview of `test` translates its strings.
+      'locale',
     ], 'UNCACHEABLE (request policy)', 'MISS');
     self::assertIsArray($body);
     $body_without_preview = $body;
@@ -2673,8 +2725,6 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
    * @see \Drupal\canvas\Entity\ContentTemplate
    */
   public function testContentTemplate(): void {
-    // @todo Expand this test coverage in https://www.drupal.org/i/3498525, once more content entity types can have ContentTemplates, for now restricted to only `node`
-
     // Test with multiple bundles of each content entity type.
     NodeType::create(['type' => 'bunny', 'name' => 'Bunnies'])->save();
     NodeType::create(['type' => 'llama', 'name' => 'Llamas'])->save();
@@ -2686,26 +2736,44 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     // Even though the list of ContentTemplates is empty, the hierarchy of the
     // supported entity types and bundles is still present.
     $expected_empty_list_normalization = [
+      'media' => [
+        'label' => 'Media types',
+        'entityTypeLabel' => 'Media entities',
+        'bundles' => [],
+      ],
       'node' => [
         'label' => 'Content types',
+        'entityTypeLabel' => 'Content',
         'bundles' => [
           'article' => [
             'label' => 'Articles',
             'viewModes' => [],
-            'deleteUrl' => NULL,
             'editFieldsUrl' => NULL,
+            'deleteUrl' => NULL,
           ],
           'bunny' => [
             'label' => 'Bunnies',
             'viewModes' => [],
-            'deleteUrl' => NULL,
             'editFieldsUrl' => NULL,
+            'deleteUrl' => NULL,
           ],
           'llama' => [
             'label' => 'Llamas',
             'viewModes' => [],
-            'deleteUrl' => NULL,
             'editFieldsUrl' => NULL,
+            'deleteUrl' => NULL,
+          ],
+        ],
+      ],
+      'user' => [
+        'label' => 'Users',
+        'entityTypeLabel' => 'Users',
+        'bundles' => [
+          'user' => [
+            'label' => NULL,
+            'viewModes' => [],
+            'editFieldsUrl' => NULL,
+            'deleteUrl' => NULL,
           ],
         ],
       ],
@@ -2714,7 +2782,9 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'config:core.extension',
       'config:content_template_list',
       'config:node_type_list',
+      'config:media_type_list',
       'entity_bundles',
+      'entity_types',
       'http_response',
     ];
 
@@ -2750,10 +2820,11 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'suggestedPreviewEntityId' => NULL,
       'pageVariant' => NULL,
       'component_tree' => [],
+      'exposed_slots' => [],
     ];
 
     // The list response MUST contain unpublished ContentTemplates.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions', 'user.node_grants:view'], ['config:core.extension', 'config:content_template_list', 'http_response', 'entity_bundles', 'config:node_type_list', 'node_list:bunny'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions', 'user.node_grants:view'], ['config:core.extension', 'config:content_template_list', 'http_response', 'entity_bundles', 'config:node_type_list', 'node_list:bunny', 'config:media_type_list', 'entity_types'], 'UNCACHEABLE (request policy)', 'MISS');
     $expected_list_normalization = $expected_empty_list_normalization;
     $expected_list_normalization['node']['bundles']['bunny']['viewModes']['full'] = $expected_full_bunny_normalization;
     $this->assertSame($expected_list_normalization, $body);
@@ -2797,10 +2868,6 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
           'source' => ['pointer' => 'content_entity_type_id'],
         ],
         [
-          'detail' => 'The value you selected is not a valid choice.',
-          'source' => ['pointer' => 'content_entity_type_id'],
-        ],
-        [
           'detail' => 'The \'llama\' bundle does not exist on the \'fake_entity_type\' entity type.',
           'source' => ['pointer' => 'content_entity_type_bundle'],
         ],
@@ -2812,7 +2879,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     ], $body);
 
     // Re-retrieve list: 200, unchanged, but now is a Dynamic Page Cache hit.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions', 'user.node_grants:view'], ['config:core.extension', 'config:content_template_list', 'http_response', 'entity_bundles', 'config:node_type_list', 'node_list:bunny'], 'UNCACHEABLE (request policy)', 'HIT');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions', 'user.node_grants:view'], ['config:core.extension', 'config:content_template_list', 'http_response', 'entity_bundles', 'config:node_type_list', 'node_list:bunny', 'config:media_type_list', 'entity_types'], 'UNCACHEABLE (request policy)', 'HIT');
     $this->assertSame($expected_list_normalization, $body);
 
     // Create a ContentTemplate via the Canvas HTTP API, correctly: 201.
@@ -2836,6 +2903,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'suggestedPreviewEntityId' => NULL,
       'pageVariant' => NULL,
       'component_tree' => [],
+      'exposed_slots' => [],
     ];
     $this->assertSame($expected_full_llama_normalization, $body);
     // The same normalization should be present when GETting the `Location`.
@@ -2848,14 +2916,14 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'viewModes' => [
         'full' => $expected_full_llama_normalization,
       ],
-      'deleteUrl' => NULL,
       'editFieldsUrl' => NULL,
+      'deleteUrl' => NULL,
     ];
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node_list:bunny', 'node_list:llama'], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node_list:bunny', 'node_list:llama', 'config:media_type_list', 'entity_types'], 'UNCACHEABLE (request policy)', 'MISS');
     $this->assertSame($expected_list_normalization, $body);
 
     // Re-retrieve list: 200, unchanged, but now is a Dynamic Page Cache hit.
-    $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node_list:bunny', 'node_list:llama'], 'UNCACHEABLE (request policy)', 'HIT');
+    $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node_list:bunny', 'node_list:llama', 'config:media_type_list', 'entity_types'], 'UNCACHEABLE (request policy)', 'HIT');
     // @phpstan-ignore-next-line method.alreadyNarrowedType
     $this->assertSame($expected_list_normalization, $body);
 
@@ -2871,7 +2939,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     // Re-retrieve list: 200, now has suggested preview entity, Dynamic Page
     // Cache miss. Note the presence of the suggested preview entity's
     // individual cache tag: this is because it had its "view" access checked.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:bunny', 'node_list:llama', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:bunny', 'node_list:llama', 'config:media_type_list', 'entity_types', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'MISS');
     // Change the expectation from `NULL` to the entity ID.
     $expected_list_normalization['node']['bundles']['llama']['viewModes']['full']['suggestedPreviewEntityId'] = (int) $node->id();
     $this->assertSame($expected_list_normalization, $body);
@@ -2887,7 +2955,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
 
     // Re-retrieve empty list: 200. Dynamic Page Cache miss. Note that the cache
     // tag related to the `bunny` NodeType has disappeared.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:llama', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:llama', 'config:media_type_list', 'entity_types', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'MISS');
     unset($expected_list_normalization['node']['bundles']['bunny']['viewModes']['full']);
     $this->assertSame($expected_list_normalization, $body);
 
@@ -2900,11 +2968,11 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $expected_list_normalization['node']['bundles']['cat'] = [
       'label' => 'Cats',
       'viewModes' => [],
-      'deleteUrl' => NULL,
       'editFieldsUrl' => NULL,
+      'deleteUrl' => NULL,
     ];
     ksort($expected_list_normalization['node']['bundles']);
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:llama', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:llama', 'config:media_type_list', 'entity_types', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'MISS');
     $this->assertSame($expected_list_normalization, $body);
 
     // PATCH the existing llama template (CLI push path).
@@ -2936,8 +3004,73 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     self::assertTrue($body['status']);
     self::assertSame([], $body['component_tree']);
 
+    // Create a slot field for the llama template: 201.
+    $slot_field_url = Url::fromUri('base:/canvas/api/v0/config/content_template/node.llama.full/slot-fields');
+    $request_options[RequestOptions::JSON] = [
+      'fieldName' => 'canvas_slot_sidebar',
+      'label' => 'Sidebar',
+    ];
+    $body = $this->assertExpectedResponse('POST', $slot_field_url, $request_options, 201, NULL, NULL, NULL, NULL);
+    self::assertSame(['fieldName' => 'canvas_slot_sidebar', 'label' => 'Sidebar'], $body);
+
+    // Without the X-CSRF-Token request header: 403.
+    $request_options[RequestOptions::JSON]['fieldName'] = 'canvas_slot_other';
+    $response = $this->makeApiRequest('POST', $slot_field_url, $request_options);
+    self::assertSame(403, $response->getStatusCode());
+    self::assertSame(['errors' => ['X-CSRF-Token request header is missing']], \json_decode((string) $response->getBody(), TRUE));
+
+    // Without the `administer content templates` permission: 403.
+    $this->drupalLogin($this->limitedPermissionsUser);
+    $request_options[RequestOptions::HEADERS]['X-CSRF-Token'] = $this->drupalGet('session/token');
+    self::assertSame(403, $this->makeApiRequest('POST', $slot_field_url, $request_options)->getStatusCode());
+
+    // Anonymous: 401.
+    $this->drupalLogout();
+    unset($request_options[RequestOptions::HEADERS]['X-CSRF-Token']);
+    self::assertSame(401, $this->makeApiRequest('POST', $slot_field_url, $request_options)->getStatusCode());
+    self::assertNull(FieldStorageConfig::loadByName('node', 'canvas_slot_other'));
+
     // Clean up the templates we just created/mutated.
+    $this->drupalLogin($this->httpApiUser);
     $this->assertExpectedResponse('DELETE', Url::fromUri('base:/canvas/api/v0/config/content_template/node.cat.full'), [], 204, NULL, NULL, NULL, NULL);
+
+    // The suggested preview entity is determined for the current user, not for
+    // the anonymous user: an unpublished node the current user owns and may
+    // view is a valid preview entity even though anonymous users cannot see it.
+    \assert($this->loggedInUser instanceof UserInterface);
+    $rid = $this->drupalCreateRole(['view own unpublished content']);
+    \assert(\is_string($rid));
+    $this->loggedInUser->addRole($rid)->save();
+    $unpublished_node = Node::create([
+      'type' => 'llama',
+      'title' => 'Unpublished llama',
+      'status' => FALSE,
+      'uid' => $this->loggedInUser->id(),
+    ]);
+    $unpublished_node->save();
+    $body = \json_decode((string) $this->makeApiRequest('GET', $list_url, [])->getBody(), TRUE);
+    self::assertIsArray($body);
+    self::assertSame((int) $unpublished_node->id(), $body['node']['bundles']['llama']['viewModes']['full']['suggestedPreviewEntityId']);
+
+    // The suggested preview entity must be the most recently changed entity
+    // that the current user can view, not just the most recently changed one.
+    // The current user cannot view other users' profiles, only their own, so a
+    // blocked user created last must be skipped in favor of the current user.
+    // (On a real site, the anonymous user is such a never-viewable user.)
+    $this->createUser([], NULL, FALSE, ['status' => 0]);
+    $request_options[RequestOptions::JSON] = [
+      'entityType' => 'user',
+      'bundle' => 'user',
+      'viewMode' => 'full',
+      'status' => TRUE,
+      'component_tree' => [],
+    ];
+    $this->assertExpectedResponse('POST', $list_url, $request_options, 201, NULL, NULL, NULL, NULL);
+    $body = \json_decode((string) $this->makeApiRequest('GET', $list_url, [])->getBody(), TRUE);
+    self::assertIsArray($body);
+    \assert($this->loggedInUser instanceof UserInterface);
+    self::assertSame((int) $this->loggedInUser->id(), $body['user']['bundles']['user']['viewModes']['full']['suggestedPreviewEntityId']);
+    $this->assertExpectedResponse('DELETE', Url::fromUri('base:/canvas/api/v0/config/content_template/user.user.full'), [], 204, NULL, NULL, NULL, NULL);
   }
 
   public function testColor(): void {

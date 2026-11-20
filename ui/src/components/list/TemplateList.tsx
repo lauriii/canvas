@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useErrorBoundary } from 'react-error-boundary';
 import NewTabIcon from '@assets/icons/new-tab.svg?react';
-import { ContextMenu, Flex, Skeleton } from '@radix-ui/themes';
+import { ContextMenu, Flex } from '@radix-ui/themes';
 
 import Dialog from '@/components/Dialog';
 import SidebarFolder from '@/components/sidePanel/SidebarFolder';
@@ -12,62 +11,52 @@ import { useGetEditedTemplateId } from '@/hooks/useGetEditedTemplateId';
 import { useSmartRedirect } from '@/hooks/useSmartRedirect';
 import {
   useDeleteContentTemplateMutation,
-  useGetContentTemplatesQuery,
   useUpdateContentTemplateMutation,
 } from '@/services/componentAndLayout';
 import { useGetPageVariantsQuery } from '@/services/pageVariants';
+import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
 import type {
   TemplateInBundle,
+  TemplatesInBundle,
   TemplateViewMode,
 } from '@/services/componentAndLayout';
 
 import nodeStyles from '@/components/sidePanel/SidebarNode.module.css';
 
+type TemplateListProps = {
+  entityTypeId: string;
+  // The bundles of one entity type, as returned by the content templates list.
+  bundles: TemplatesInBundle;
+};
+
 type BundleListItemProps = {
+  entityTypeId: string;
+  bundleKey: string;
   bundle: TemplateInBundle;
 };
-const TemplateList = () => {
-  const { showBoundary } = useErrorBoundary();
 
-  const { data, isLoading, isFetching, error } = useGetContentTemplatesQuery();
-  useEffect(() => {
-    if (error) {
-      showBoundary(error);
-    }
-  }, [error, showBoundary]);
+const TemplateList = ({ entityTypeId, bundles }: TemplateListProps) => (
+  <>
+    {Object.entries(bundles)
+      .filter(([, bundle]) => Object.keys(bundle.viewModes).length > 0)
+      .map(([bundleKey, bundle]) => (
+        <BundleListItem
+          key={bundleKey}
+          entityTypeId={entityTypeId}
+          bundleKey={bundleKey}
+          bundle={bundle}
+        />
+      ))}
+  </>
+);
 
-  return (
-    <>
-      <Skeleton
-        loading={isLoading || isFetching}
-        height="1.2rem"
-        width="100%"
-        my="3"
-      >
-        {!!data?.node?.bundles &&
-          Object.entries(data.node.bundles).map(([bundleKey, bundle]) => (
-            <BundleListItem key={bundleKey} bundle={bundle} />
-          ))}
-      </Skeleton>
-      <Skeleton
-        loading={isLoading || isFetching}
-        height="1.2rem"
-        width="100%"
-        my="3"
-      />
-      <Skeleton
-        loading={isLoading || isFetching}
-        height="1.2rem"
-        width="100%"
-        my="3"
-      />
-    </>
-  );
-};
-
-const BundleListItem = ({ bundle }: BundleListItemProps) => {
+const BundleListItem = ({
+  entityTypeId,
+  bundleKey,
+  bundle,
+}: BundleListItemProps) => {
   const [isOpen, setIsOpen] = useState(true);
   const menuItems = [];
 
@@ -85,6 +74,11 @@ const BundleListItem = ({ bundle }: BundleListItemProps) => {
     );
   }
   if (bundle.deleteUrl) {
+    // Only bundles that are config entities have a delete URL, so their entity
+    // type has a bundle label, such as "Content type" or "Vocabulary".
+    const bundleLabel =
+      getCanvasSettings()?.contentTemplateEntityTypes?.[entityTypeId]
+        ?.bundleLabel;
     if (menuItems.length > 0) {
       menuItems.push(<UnifiedMenu.Separator key="pre-delete-separator" />);
     }
@@ -95,7 +89,7 @@ const BundleListItem = ({ bundle }: BundleListItemProps) => {
         color="red"
         onClick={() => window.open(bundle.deleteUrl, '_blank')}
       >
-        Delete content type
+        {bundleLabel ? `Delete ${bundleLabel.toLowerCase()}` : 'Delete'}
         <Flex align="end">
           <NewTabIcon />
         </Flex>
@@ -110,20 +104,29 @@ const BundleListItem = ({ bundle }: BundleListItemProps) => {
     );
   }
 
+  const listItems = (
+    <Flex pl="0" direction="column">
+      {Object.entries(bundle.viewModes).map(([key, viewMode]) => (
+        <TemplateListItem key={`${viewMode.id}-${key}`} viewMode={viewMode} />
+      ))}
+    </Flex>
+  );
+
+  if (!bundle.label) {
+    return listItems;
+  }
+
   return (
     <SidebarFolder
-      id={bundle.label}
+      // Bundle labels are not unique across entity types.
+      id={`${entityTypeId}.${bundleKey}`}
       name={bundle.label}
       menuItems={menuItems.length ? menuItems : undefined}
       isOpen={isOpen}
       onOpenChange={setIsOpen}
       className={nodeStyles.contextualAccordionVariant}
     >
-      <Flex pl="0" direction="column">
-        {Object.entries(bundle.viewModes).map(([key, viewMode]) => (
-          <TemplateListItem key={`${viewMode.id}-${key}`} viewMode={viewMode} />
-        ))}
-      </Flex>
+      {listItems}
     </SidebarFolder>
   );
 };

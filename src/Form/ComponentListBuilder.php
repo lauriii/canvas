@@ -6,6 +6,8 @@ namespace Drupal\canvas\Form;
 
 use Drupal\canvas\Audit\ComponentAudit;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\Entity\ConfigEntityListBuilder;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityStorageInterface;
@@ -75,8 +77,22 @@ final class ComponentListBuilder extends ConfigEntityListBuilder {
     return $row + parent::buildRow($entity);
   }
 
-  public function getOperations(EntityInterface $entity): array {
-    return parent::getOperations($entity) + [
+  /**
+   * {@inheritdoc}
+   */
+  public function getDefaultOperations(EntityInterface $entity, ?CacheableMetadata $cacheability = NULL): array {
+    $operations = parent::getDefaultOperations(...\func_get_args());
+    // Core offers "Enable" for every disabled entity, but the empty slot marker
+    // always stays disabled.
+    // @see \Drupal\canvas\EntityHandlers\ContentCreatorVisibleCanvasConfigEntityAccessControlHandler::checkAccess()
+    if ($entity->id() === Marker::EMPTY_SLOT_COMPONENT_ID) {
+      unset($operations['enable']);
+    }
+    return $operations;
+  }
+
+  public function getOperations(EntityInterface $entity, ?CacheableMetadata $cacheability = NULL): array {
+    return parent::getOperations($entity, $cacheability) + [
       'audit' => [
         'title' => $this->t('Audit'),
         'url' => Url::fromRoute('entity.component.audit', ['component' => $entity->id()]),

@@ -83,13 +83,17 @@ component renders `<DraftSession>` from
 `@drupal-canvas/headless-tanstack-start/client` with a render prop that owns the
 banner markup.
 
-**5. Component tree** — pass the structured content and context returned by
+**5. Component tree** — pass the json-render content and context returned by
 `fetchPage()` to `<CanvasComponentTree>`:
 
 ```tsx
 import { CanvasComponentTree } from '@drupal-canvas/headless-tanstack-start/CanvasComponentTree';
 
-<CanvasComponentTree tree={page.content} context={page.context} />;
+<CanvasComponentTree
+  tree={page.content}
+  preview={page.isPreview}
+  context={page.context}
+/>;
 ```
 
 `context` lets registered components read the page and site data through
@@ -99,6 +103,13 @@ the root route's loader calls (alongside the session state) and render
 `JsonApiRuntimeProvider` from `@drupal-canvas/headless-react` around the outlet;
 `CanvasComponentTree` also accepts it as an explicit `jsonApi` prop. The
 configuration is serializable and carries no credentials.
+
+`context` also carries the translations of the components' interface strings. To
+use the application's own dictionary instead, render `TranslationsProvider` from
+`@drupal-canvas/headless-tanstack-start` above the tree, and around the
+component preview with a dictionary for the language you want previews to show.
+See
+[Interface translation](https://project.pages.drupalcode.org/canvas/headless/interface-translation).
 
 During server rendering `useJsonApiClient()` returns the same draft-aware client
 as in the browser, so SWR fallback data supplied through `SWRConfig` renders
@@ -153,4 +164,5 @@ responses with `DefaultSerializer`. `getJsonApiRuntimeConfig()` and
 `handleJsonApiProxy()` back the browser client and the proxy route.
 
 `fetchEntity({ type, id, viewMode })` renders one content entity without
-page-level route or head data. Use it for embedded renders such as teaser cards.
+page-level route or head data. Use it for embedded renders such as teaser cards,
+passing `result.content` and `result.isPreview` to `<CanvasComponentTree>`.

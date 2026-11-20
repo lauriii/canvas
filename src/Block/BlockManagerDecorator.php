@@ -18,6 +18,9 @@ use Drupal\Core\Block\BlockManagerInterface;
  * entities for the "block" component source. Without this, newly added block
  * plugins (e.g. Views blocks) do not appear in Canvas until a full cache clear.
  *
+ * This is skipped while a module is being installed, because the module's
+ * database tables may not exist yet.
+ *
  * @todo Refactor this after https://www.drupal.org/project/drupal/issues/3001284 lands.
  *
  * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\BlockComponent
@@ -26,7 +29,38 @@ use Drupal\Core\Block\BlockManagerInterface;
  * @see https://www.drupal.org/project/canvas/issues/3578142
  * @internal
  */
-final readonly class BlockManagerDecorator implements BlockManagerInterface, FallbackPluginManagerInterface, CachedDiscoveryInterface {
+final class BlockManagerDecorator implements BlockManagerInterface, FallbackPluginManagerInterface, CachedDiscoveryInterface {
+
+  /**
+   * TRUE while a module is being installed or uninstalled.
+   *
+   * While a module installs, core clears the plugin caches before it creates
+   * the module's database tables. While a module uninstalls, core drops the
+   * module's database tables, and other modules (for example Layout Builder)
+   * then trigger a block plugin cache clear. Generating block components at
+   * either moment reads tables that don't exist, and the install or uninstall
+   * crashes halfway. So clearCachedDefinitions() skips generation until the
+   * install or uninstall is done.
+   *
+   * This lives on the service, so a container rebuild resets it. That is
+   * fine: core rebuilds the container before invoking
+   * hook_module_preinstall(), and any later rebuild happens after the tables
+   * exist. On uninstall, core rebuilds the container after the module's
+   * tables are gone, and the cache clear that follows regenerates components
+   * without the uninstalled module.
+   *
+   * @var bool
+   *
+   * @see \Drupal\Core\Extension\ModuleInstaller::doInstall()
+   * @see \Drupal\Core\Extension\ModuleInstaller::uninstall()
+   * @see \Drupal\canvas\Hook\ComponentSourceHooks::modulePreinstall()
+   * @see \Drupal\canvas\Hook\ComponentSourceHooks::modulesInstalled()
+   * @see \Drupal\canvas\Hook\ComponentSourceHooks::modulePreuninstall()
+   * @see \Drupal\canvas\Hook\ComponentSourceHooks::modulesUninstalled()
+   * @see https://www.drupal.org/project/canvas/issues/3582851
+   * @see https://www.drupal.org/project/canvas/issues/3592377
+   */
+  public bool $moduleInstallOrUninstallInProgress = FALSE;
 
   /**
    * The decorated block plugin manager is responsible for caching, not this!
@@ -34,8 +68,8 @@ final readonly class BlockManagerDecorator implements BlockManagerInterface, Fal
    * @phpstan-ignore pluginManagerSetsCacheBackend.missingCacheBackend
    */
   public function __construct(
-    private BlockManagerInterface&FallbackPluginManagerInterface&CachedDiscoveryInterface $decorated,
-    private ComponentSourceManager $componentSourceManager,
+    private readonly BlockManagerInterface&FallbackPluginManagerInterface&CachedDiscoveryInterface $decorated,
+    private readonly ComponentSourceManager $componentSourceManager,
   ) {}
 
   /**
@@ -43,6 +77,15 @@ final readonly class BlockManagerDecorator implements BlockManagerInterface, Fal
    */
   public function clearCachedDefinitions(): void {
     $this->decorated->clearCachedDefinitions();
+
+    // During a module install, Canvas generates all components once the
+    // install is done. During a module uninstall, core's own cache clear after
+    // the container rebuild regenerates them.
+    // @see ::$moduleInstallOrUninstallInProgress
+    // @see \Drupal\canvas\Hook\ComponentSourceHooks::modulesInstalled()
+    if ($this->moduleInstallOrUninstallInProgress) {
+      return;
+    }
     $this->componentSourceManager->generateComponents(BlockComponent::SOURCE_PLUGIN_ID);
   }
 
@@ -105,15 +148,15 @@ final readonly class BlockManagerDecorator implements BlockManagerInterface, Fal
   /**
    * {@inheritdoc}
    */
-  public function getSortedDefinitions(?array $definitions = NULL): array {
-    return $this->decorated->getSortedDefinitions($definitions);
+  public function getSortedDefinitions(?array $definitions = NULL, string $label_key = 'label'): array {
+    return $this->decorated->getSortedDefinitions($definitions, $label_key);
   }
 
   /**
    * {@inheritdoc}
    */
-  public function getGroupedDefinitions(?array $definitions = NULL): array {
-    return $this->decorated->getGroupedDefinitions($definitions);
+  public function getGroupedDefinitions(?array $definitions = NULL, string $label_key = 'label'): array {
+    return $this->decorated->getGroupedDefinitions($definitions, $label_key);
   }
 
   /**

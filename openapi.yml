@@ -1033,6 +1033,109 @@ paths:
       responses:
         '204':
           description: Deleted individual ContentTemplate entity.
+  '/canvas/api/v0/config/content_template/{content_template}/slot-fields':
+    description: The `component_tree` fields backing a content template's exposed slots.
+    get:
+      summary: Lists the entity type's reusable slot fields for a content template.
+      description: >
+        Lists the bundle's `component_tree` fields, plus slot fields (prefixed
+        `canvas_slot_`) that exist only on other bundles of the entity type and
+        can be attached here by sharing their storage. Sorted content-first.
+      parameters:
+        - name: content_template
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The reusable slot fields.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - fields
+                properties:
+                  fields:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        - fieldName
+                        - label
+                        - onThisBundle
+                        - contentCount
+                      properties:
+                        fieldName:
+                          type: string
+                        label:
+                          type: string
+                        onThisBundle:
+                          type: boolean
+                          description: Whether the field is already on the content template's bundle.
+                        contentCount:
+                          type: integer
+                          description: How many of the bundle's entities store content in the field.
+        '403':
+          description: Access denied response.
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+    post:
+      summary: Creates a `component_tree` slot field on the content template's bundle.
+      description: Creates the field storage if needed, or attaches the existing storage of a slot field defined on another bundle.
+      parameters:
+        - name: content_template
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - fieldName
+                - label
+              properties:
+                fieldName:
+                  type: string
+                  description: Machine name, prefixed `canvas_slot_`, of at most 32 characters.
+                  pattern: '^canvas_slot_[a-z0-9_]*[a-z0-9]$'
+                  maxLength: 32
+                label:
+                  type: string
+                  minLength: 1
+      responses:
+        '201':
+          description: The created slot field.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - fieldName
+                  - label
+                properties:
+                  fieldName:
+                    type: string
+                  label:
+                    type: string
+        '400':
+          description: A missing or invalid machine name or label.
+          $ref: '#/components/responses/ClientErrorResponse'
+        '403':
+          description: Access denied response.
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+        '409':
+          description: The bundle already has a field with this machine name.
+          $ref: '#/components/responses/ClientErrorResponse'
+        '422':
+          description: The content template is not for the `full` view mode, or a field with this machine name exists but is not a `component_tree` field.
+          $ref: '#/components/responses/ClientErrorResponse'
   '/canvas/api/v0/config/content_template/{configEntityId}/translations':
     description: Endpoint for deleting a specific translation of a Content Template. Note that the path can be prefixed with a langcode to negotiate deleting that particular translation.
     delete:
@@ -1044,6 +1147,41 @@ paths:
           description: Translation deleted successfully.
         '400':
           description: No translation exists for the current language.
+  '/canvas/api/v0/config/content_template/{content_template}/slot-fields/{field_name}/usage':
+    description: Usage statistics for one exposed slot's backing field.
+    get:
+      summary: Reports how many of the bundle's entities have overridden a slot.
+      parameters:
+        - name: content_template
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: field_name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The number of overriding entities.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - overridden
+                properties:
+                  overridden:
+                    type: integer
+                    description: How many of the bundle's entities store content in the slot field.
+        '403':
+          description: Access denied response.
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+        '404':
+          description: The bundle has no slot field with this machine name.
+          $ref: '#/components/responses/ClientErrorResponse'
   /canvas/api/v0/config/folder:
     description: TODO
     get:
@@ -2390,6 +2528,60 @@ paths:
               schema:
                 type: object
                 description: A Drupal AJAX response.
+  /canvas/api/v0/interface-translation:
+    description: The languages that interface text can be translated into, for tools that preview code components, such as Canvas Workbench.
+    get:
+      summary: Lists the languages that interface text can be translated into.
+      responses:
+        '200':
+          description: The languages, without locked languages such as "Not specified".
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterfaceTranslationLanguages'
+        '403':
+          $ref: '#/components/responses/ClientErrorResponse'
+  /canvas/api/v0/interface-translation/{langcode}:
+    description: >-
+      Looks up the interface translations of strings, for tools that preview
+      code components, such as Canvas Workbench. Lookups never register the
+      strings with Locale.
+    parameters:
+      - name: langcode
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      summary: Looks up the translations of strings in a language.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [strings]
+              properties:
+                strings:
+                  type: array
+                  maxItems: 1000
+                  items:
+                    $ref: '#/components/schemas/TranslatableString'
+      responses:
+        '200':
+          description: The translations of the strings that are translated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterfaceTranslations'
+        '403':
+          $ref: '#/components/responses/ClientErrorResponse'
+        '404':
+          description: The language does not exist.
+          $ref: '#/components/responses/ClientErrorResponse'
+        '422':
+          description: The strings are invalid.
+          $ref: '#/components/responses/ClientErrorResponse'
   '/canvas/api/v0/layout-content-template-draft/{entityTypeId}/{entityId}':
     description: >
       Resolves a content template draft (provided in the request body) against
@@ -2526,6 +2718,9 @@ paths:
                     # @see \Drupal\canvas\AutoSave\AutoSaveManager::entityIsConsideredNew()
                     # @see https://www.drupal.org/node/3505118#comment-15982801
                     description: Whether the edited content entity is considered new.
+                  previewSlotOverrides:
+                    description: The preview entity's override state per exposed slot.
+                    $ref: '#/components/schemas/PreviewSlotOverrides'
         '401':
           description: Unauthorized (unauthenticated) response.
           $ref: '#/components/responses/UnauthorizedErrorResponse'
@@ -2607,6 +2802,9 @@ paths:
                     description: The HTML preview.
                   autoSaves:
                     $ref: '#/components/schemas/AutoSaveConcurrencyControl'
+                  previewSlotOverrides:
+                    description: The preview entity's override state per exposed slot.
+                    $ref: '#/components/schemas/PreviewSlotOverrides'
         '401':
           description: Unauthorized (unauthenticated) response.
           $ref: '#/components/responses/UnauthorizedErrorResponse'
@@ -2925,6 +3123,64 @@ paths:
                     description: For content entities, the page variant that renders this entity (null when core block layout renders the page). Absent when editing config entities.
                   lockedInWorkspace:
                     $ref: '#/components/schemas/WorkspaceLockInfo'
+                  exposedSlots:
+                    description: The exposed slots of the applicable content template (per-content mode) or of the edited content template itself. Absent otherwise. This is the client-side shape (`slotName`, `componentUuid`). Writes use the stored shape (`slot_name`, `component_uuid`), see the layout POST's `exposed_slots`.
+                    $ref: '#/components/schemas/ClientExposedSlots'
+                  slotOverrides:
+                    type: object
+                    # @see \Drupal\canvas\Controller\ApiLayoutController::computeSlotOverrides()
+                    description: Per-content mode only. For each exposed slot, keyed by backing field name, whether the entity overrides the template default, and whether that override is an intentionally empty slot.
+                    additionalProperties:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        - overridden
+                        - empty
+                      properties:
+                        overridden:
+                          type: boolean
+                        empty:
+                          type: boolean
+                  slotDefaults:
+                    type: object
+                    # @see \Drupal\canvas\Controller\ApiLayoutController::computeSlotDefaults()
+                    description: Per-content mode only. For each exposed slot, keyed by backing field name, the template's default content as client-side layout and model fragments, or null when the slot has no default content.
+                    additionalProperties:
+                      type: [object, "null"]
+                      required:
+                        - layout
+                        - model
+                      properties:
+                        layout:
+                          type: array
+                          items:
+                            type: object
+                        model:
+                          $ref: '#/components/schemas/Model'
+                  contentTemplate:
+                    type: object
+                    description: Per-content mode only. The applicable content template's identity.
+                    additionalProperties: false
+                    required:
+                      - entityType
+                      - bundle
+                      - viewMode
+                    properties:
+                      entityType:
+                        type: string
+                      bundle:
+                        type: string
+                      viewMode:
+                        type: string
+                  editFormUrl:
+                    type: [string, "null"]
+                    description: Per-content mode only. The URL of the entity's edit form, or null when the entity type has none.
+                  emptySlotMarkerType:
+                    type: string
+                    # @see \Drupal\canvas\Plugin\Canvas\ComponentSource\Marker
+                    description: Per-content mode only. The component type (`<component id>@<active version>`) to place in a slot to override it with empty content.
+                    examples:
+                      - marker.empty_slot@0123456789abcdef
                   updated:
                     type: integer
                     title: Updated timestamp
@@ -3029,6 +3285,11 @@ paths:
                     description: The HTML preview.
                   autoSaves:
                     $ref: '#/components/schemas/AutoSaveConcurrencyControl'
+        '400':
+          description: >
+            Malformed request body. In per-content mode, this includes layout
+            nodes other than the exposed slots, and slot components without a
+            UUID.
         '401':
           description: Unauthorized (unauthenticated) response.
           $ref: '#/components/responses/UnauthorizedErrorResponse'
@@ -3048,6 +3309,10 @@ paths:
                   error:
                     type: string
                     description: Error message indicating the conflict.
+        '422':
+          description: >
+            For a content template, the submitted `exposed_slots` fail config
+            validation.
   /canvas/api/v0/log-error:
     description: TODO
     post:
@@ -3668,6 +3933,7 @@ paths:
                     data:
                       article:
                         __type: article
+                        __url: /node/1
                         label: How to turn model output into product stories people remember
                         path: ''
                         field_image:
@@ -3712,7 +3978,7 @@ paths:
             expression strings rooted at the original entity.
       responses:
         '200':
-          description: Array of field descriptors, each with its pickable properties. Internal and multi-valued fields are omitted.
+          description: Array of field descriptors, each with its pickable properties. Internal fields are omitted.
           content:
             application/json:
               schema:
@@ -3892,26 +4158,60 @@ paths:
                 type: object
                 # There may be 0 content suggestions for this content template.
                 minProperties: 0
+                # Keyed by entity ID.
                 additionalProperties:
                   type: object
-                properties:
-                  id:
-                    type: integer
-                    examples:
-                      - 24
-                  label:
-                    type: string
-                    examples:
-                      - Black Mamba
+                  required:
+                    - id
+                    - label
+                    - editUrl
+                    - canvasUrl
+                    - manageFieldsUrl
+                  properties:
+                    id:
+                      type: string
+                      examples:
+                        - '24'
+                    label:
+                      type: string
+                      examples:
+                        - Black Mamba
+                    editUrl:
+                      description: The entity's edit form URL. NULL when the entity has no edit form or the user may not update it.
+                      type:
+                        - string
+                        - 'null'
+                      examples:
+                        - /node/24/edit
+                    canvasUrl:
+                      description: The entity's Canvas editor URL. NULL when the user may not edit the entity in Canvas, for example when its bundle's `full` content template has no exposed slots.
+                      type:
+                        - string
+                        - 'null'
+                      examples:
+                        - /canvas/editor/node/24
+                    manageFieldsUrl:
+                      description: The bundle's Field UI "Manage fields" URL. NULL when Field UI is not enabled for the entity type or the user may not administer its fields.
+                      type:
+                        - string
+                        - 'null'
+                      examples:
+                        - /admin/structure/types/manage/article/fields
               examples:
                 Suggestions for a node articles:
                   value:
                     23:
-                      id: 23
+                      id: '23'
                       label: "This Article's Title"
+                      editUrl: /node/23/edit
+                      canvasUrl: /canvas/editor/node/23
+                      manageFieldsUrl: /admin/structure/types/manage/article/fields
                     42:
-                      id: 42
+                      id: '42'
                       label: "The answer to everything"
+                      editUrl: null
+                      canvasUrl: null
+                      manageFieldsUrl: null
         # @todo fix in https://www.drupal.org/i/3541366
         '403':
           description: Access denied response.
@@ -4021,9 +4321,9 @@ paths:
         '404':
           description: Non-existent content entity type, bundle or Component.
           $ref: '#/components/responses/ClientErrorResponse'
-  /canvas/api/v0/ui/content_template/view_modes/node:
+  /canvas/api/v0/ui/content_template/view_modes:
     get:
-      summary: Gets the list of view modes for the Node entity type.
+      summary: Gets the list of view modes for supported content entity types.
       responses:
         '200':
           description: List of Entity View Displays
@@ -4037,56 +4337,94 @@ paths:
                 additionalProperties:
                   title: List of Entity Bundles
                   type: object
+                  minProperties: 0
+                  additionalProperties:
+                    title: List of Entity View Displays
+                    type: object
+                    minProperties: 0
+                    additionalProperties:
+                      title: Entity View Display
+                      type: object
+                      properties:
+                        label:
+                          type: string
+                          description: Entity View Display label
+                        hasTemplate:
+                          type: boolean
+                          description: Boolean flag indicating if ContentTemplate for this Entity View Display exists
+              examples:
+                view modes per content entity type:
+                  value:
+                    node:
+                      article:
+                        rss:
+                          label: RSS
+                          hasTemplate: false
+                        search_index:
+                          label: Search index
+                          hasTemplate: false
+                        search_result:
+                          label: Search result highlighting input
+                          hasTemplate: false
+                        full:
+                          label: Full content
+                          hasTemplate: true
+                        teaser:
+                          label: Teaser
+                          hasTemplate: false
+                      page:
+                        rss:
+                          label: RSS
+                          hasTemplate: false
+                        search_index:
+                          label: Search index
+                          hasTemplate: false
+                        search_result:
+                          label: Search result highlighting input
+                          hasTemplate: false
+                        full:
+                          label: Full content
+                          hasTemplate: true
+                        teaser:
+                          label: Teaser
+                          hasTemplate: true
+                    taxonomy_term:
+                      tags:
+                        full:
+                          label: Full content
+                          hasTemplate: false
+  /canvas/api/v0/ui/link-autocomplete:
+    get:
+      summary: Autocompletes link props against content entities of multiple entity types.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: The typed string.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching entities, in the format of core's entity autocomplete, with the entity type encoded in each value.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - value
+                    - label
+                  additionalProperties: false
                   properties:
+                    value:
+                      type: string
+                      description: The entity label followed by `(entity_type_id/entity_id)`.
+                      examples:
+                        - About our team (canvas_page/1)
                     label:
                       type: string
-                    bundles:
-                      type: object
-                      minProperties: 0
-                      additionalProperties:
-                        title: List of Entity View Displays
-                        type: object
-                        properties:
-                          id:
-                            type: string
-                            description: Entity View Display Id
-                          hasTemplate:
-                            type: boolean
-                            description: Boolean flag indicating if ContentTemplate for this Entity View Display exists
-              examples:
-                node:
-                  article:
-                    rss:
-                      label: RSS
-                      hasTemplate: false
-                    search_index:
-                      label: Search index
-                      hasTemplate: false
-                    search_result:
-                      label: Search result highlighting input
-                      hasTemplate: false
-                    full:
-                      label: Full content
-                      hasTemplate: true
-                    teaser:
-                      label: Teaser
-                      hasTemplate: false
-                  page:
-                    rss:
-                      label: RSS
-                      hasTemplate: false
-                    search_index:
-                      label: Search index
-                      hasTemplate: false
-                    search_result:
-                      label: Search result highlighting input
-                      hasTemplate: false
-                    full:
-                      label: Full content
-                      hasTemplate: true
-                    teaser:
-                      label: Teaser
-                      hasTemplate: true
+                      description: HTML markup with the entity label, path and type.
   /canvas/api/v0/ui/preview-assets:
     get:
       summary: Gets the global assets to load in component preview iframes, rendered with the front-end theme.
@@ -4476,6 +4814,66 @@ components:
           description: The URL for this link.
     # Update ensure required and optional properties are present in
     #    https://drupal.org/i/3507427.
+    TranslatableString:
+      description: A string that code passes to `t()` or `formatPlural()` of `useTranslation()`.
+      type: object
+      additionalProperties: false
+      required:
+        - source
+      properties:
+        source:
+          type: string
+          minLength: 1
+        plural:
+          type: string
+          minLength: 1
+          description: The plural form, for `formatPlural()`.
+        context:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: ASCII text. Omitted when there is no context.
+    InterfaceTranslationLanguages:
+      type: object
+      additionalProperties: false
+      required: [defaultLangcode, languages]
+      properties:
+        defaultLangcode:
+          type: string
+        languages:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [langcode, label, direction]
+            properties:
+              langcode:
+                type: string
+              label:
+                type: string
+              direction:
+                type: string
+                enum: [ltr, rtl]
+    InterfaceTranslations:
+      description: The shape of the Canvas context's `translations`.
+      type: object
+      additionalProperties: false
+      required: [strings]
+      properties:
+        strings:
+          description: >-
+            Translated strings keyed by context (empty string when none), then
+            by source string. Plural forms are joined with U+0003.
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: string
+        pluralFormula:
+          description: The plural form index for counts up to 199, with a `default`.
+          type: object
+          additionalProperties:
+            type: integer
     ClientSideTransforms:
       title: Client-side transforms
       type: object
@@ -4676,6 +5074,17 @@ components:
           type: string
         compiledCss:
           type: string
+        translatableStrings:
+          # The strings `sourceCodeJs` passes to `t()` and `formatPlural()`, sent together with it. Sending
+          # `sourceCodeJs` without them, or `null`, makes them unknown: the component's strings are then not
+          # translated.
+          # @see \Drupal\canvas\Entity\JavaScriptComponent::updateFromClientSide()
+          # Not `type: ['array', 'null']`: the request validator only accepts `items` for `type: array`.
+          oneOf:
+            - type: array
+              items:
+                $ref: '#/components/schemas/TranslatableString'
+            - type: 'null'
         dataDependencies:
           type: object
           schema:
@@ -4849,6 +5258,9 @@ components:
           description: Client instance ID for the layout preview
         entity_form_fields:
           type: object
+        exposed_slots:
+          $ref: '#/components/schemas/ExposedSlots'
+          description: The template editor's working set of exposed slots, sent with the template layout so they persist alongside the tree. Uses the stored shape (`slot_name`, `component_uuid`), as the config API and the content template draft endpoint do. The layout GET serves the same data in the client-side shape, as `exposedSlots`.
         translations:
           type: object
           description: Translation metadata for the entity.
@@ -5874,10 +6286,15 @@ components:
         type: object
         required:
           - label
+          - entityTypeLabel
           - bundles
         properties:
           label:
             type: string
+            description: Collection label of the entity type's bundles, for example "Content types".
+          entityTypeLabel:
+            type: string
+            description: Collection label of the entity type itself, for example "Content".
           bundles:
             type: object
             minProperties: 0
@@ -5933,6 +6350,9 @@ components:
         component_tree:
           $ref: '#/components/schemas/ComponentTree'
           description: Initial component tree. Defaults to an empty tree when omitted.
+        exposed_slots:
+          $ref: '#/components/schemas/ExposedSlots'
+          description: Exposed slot definitions. Defaults to none when omitted.
     UpdateContentTemplate:
       title: ContentTemplate fields the client may PATCH on the server side.
       type: object
@@ -5947,6 +6367,9 @@ components:
         component_tree:
           $ref: '#/components/schemas/ComponentTree'
           description: Replacement component tree.
+        exposed_slots:
+          $ref: '#/components/schemas/ExposedSlots'
+          description: Replacement exposed slot definitions.
     Extension:
       title: Canvas Extension metadata
       description: Canvas Extension metadata
@@ -6247,6 +6670,7 @@ components:
         - viewModeLabel
         - pageVariant
         - component_tree
+        - exposed_slots
       properties:
         entityType:
           type: string
@@ -6264,8 +6688,8 @@ components:
           type: string
           description: ContentTemplate id, follows format of `entity_type.bundle.view_mode`.
         suggestedPreviewEntityId:
-          type: [integer, "null"]
-          description: Suggested content entity ID to use for preview. Can be null if no preview entity is available.
+          type: [integer, string, "null"]
+          description: Suggested content entity ID to use for preview. An integer for entity types with integer IDs, a string otherwise. Can be null if no preview entity is available.
         label:
           type: string
           description: Content Template entity label.
@@ -6278,6 +6702,68 @@ components:
         component_tree:
           $ref: '#/components/schemas/ComponentTree'
           description: The persisted component tree.
+        exposed_slots:
+          $ref: '#/components/schemas/ExposedSlots'
+          description: The persisted exposed slot definitions.
+    ExposedSlots:
+      title: Exposed slot definitions keyed by backing field machine name.
+      description: >
+        Each key is the machine name of a `component_tree` field on the
+        template's bundle, which stores each entity's content for that slot.
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+          - component_uuid
+          - slot_name
+          - label
+        properties:
+          component_uuid:
+            type: string
+            description: UUID of the template component instance that contains the exposed slot.
+          slot_name:
+            type: string
+            description: Machine name of the component slot being exposed.
+          label:
+            type: string
+            description: Human-readable label for the exposed slot.
+    ClientExposedSlots:
+      title: Exposed slot definitions as sent to the client, keyed by backing field machine name.
+      # @see \Drupal\canvas\Controller\ApiLayoutController::normalizeExposedSlotsForClient()
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+          - label
+          - slotName
+          - componentUuid
+        properties:
+          label:
+            type: string
+          slotName:
+            type: string
+            description: Machine name of the component slot being exposed.
+          componentUuid:
+            type: string
+            description: UUID of the template component instance that contains the exposed slot.
+    PreviewSlotOverrides:
+      title: Per exposed slot, keyed by backing field machine name, whether the content template's preview entity overrides it. The preview shows an overriding entity's content in that slot.
+      # @see \Drupal\canvas\Controller\ApiLayoutController::computeSlotOverrides()
+      type: object
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+          - overridden
+          - empty
+        properties:
+          overridden:
+            type: boolean
+          empty:
+            type: boolean
+            description: Whether the override is an intentionally empty slot.
     ComponentTree:
       title: A flat array of component tree items.
       description: >

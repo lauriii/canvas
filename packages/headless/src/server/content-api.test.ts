@@ -18,7 +18,16 @@ describe('language negotiation transport', () => {
     async (foreign) => {
       const received: Array<{ url: string; authorization?: string }> = [];
       const result = {
-        content: { element: 'canvas-page' },
+        content: {
+          root: 'canvas-page',
+          elements: {
+            'canvas-page': {
+              type: 'canvas-page',
+              props: {},
+              children: [],
+            },
+          },
+        },
         head: { title: 'French draft' },
         route: { managedByCanvas: true },
       };
@@ -111,7 +120,12 @@ describe('isPageRedirect', () => {
     ).toBe(true);
     expect(
       isPageRedirect({
-        content: { element: 'canvas-page' },
+        content: {
+          root: 'el-0',
+          elements: {
+            'el-0': { type: 'canvas-page', props: {}, children: [] },
+          },
+        },
         head: { title: 'Page' },
         context: { page: null, site: null },
         route: {
@@ -148,6 +162,7 @@ describe('isPageRedirect', () => {
             langcode: 'en',
           },
         },
+        isPreview: false,
       }),
     ).toBe(false);
     expect(
@@ -164,6 +179,7 @@ describe('isPageRedirect', () => {
           translations: [],
           entity: null,
         },
+        isPreview: false,
       }),
     ).toBe(false);
   });
@@ -398,5 +414,31 @@ describe('preview request URL helpers', () => {
         excludeAutoSave: false,
       }),
     ).toBe('/page?tag=a%20b&tag=c#');
+  });
+});
+
+describe('interface translations', () => {
+  it("returns Drupal's translations in the page context", async () => {
+    const drupal = {
+      strings: { '': { Hello: 'Bonjour' } },
+      pluralFormula: { 1: 0, default: 1 },
+    };
+    const result = await fetchPage('/fr/page/1', {
+      baseUrl: 'https://drupal.example',
+      fetchImpl: vi.fn().mockResolvedValue(
+        Response.json({
+          content: {
+            root: 'greeting',
+            elements: {
+              greeting: { type: 'js.greeting', props: {}, children: [] },
+            },
+          },
+          head: { title: 'Page' },
+          route: { managedByCanvas: false, negotiatedLanguage: 'fr' },
+          context: { page: null, site: null, translations: drupal },
+        }),
+      ),
+    });
+    expect(result).toMatchObject({ context: { translations: drupal } });
   });
 });

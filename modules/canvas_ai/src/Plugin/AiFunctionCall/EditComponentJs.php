@@ -112,7 +112,7 @@ final class EditComponentJs extends FunctionCallBase implements ExecutableFuncti
   /**
    * {@inheritdoc}
    */
-  public function execute(): void {
+  public function execute(?object $object = NULL): void {
     // Make sure that the user has the right permissions.
     if (!$this->currentUser->hasPermission(CanvasAiPermissions::USE_CANVAS_AI)) {
       throw new \Exception('The current user does not have the right permissions to run this tool.');
@@ -202,7 +202,9 @@ final class EditComponentJs extends FunctionCallBase implements ExecutableFuncti
           'slots' => $transformed_slots,
           'dataDependencies' => [],
         ];
-        $violations = JavaScriptComponent::createFromClientSide($output)->getTypedData()->validate();
+        // The UI finds the translatable strings when it saves the component.
+        // @see packages/translatable-strings/src/extract.ts
+        $violations = JavaScriptComponent::createFromClientSide($output + ['translatableStrings' => []])->getTypedData()->validate();
         if ($violations->count() > 0) {
           // Translate constraint property paths to match YAML input structure
           $translatedViolations = $this->translateConstraintPropertyPathsAndRoot(

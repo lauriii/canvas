@@ -2,7 +2,7 @@
   "name": "@drupal-canvas/root",
   "version": "0.0.0",
   "engines": {
-    "node": ">=22.19.0 <23 || >=24.5.0"
+    "node": ">=22.23.4 <23 || >=24.5.0"
   },
   "description": "The Drupal Canvas module will 1) enable site builders without Drupal experience to easily theme and build their entire website using only their browser, without the need to write code beyond basic HTML, CSS, and templating markup (e.g., Twig) AND 2) it will enable content creators to and compose content on any part of the page without relying on developers.",
   "type": "module",
@@ -24,7 +24,7 @@
     "packages:dev": "turbo run dev --filter='./packages/*'",
     "packages:test": "turbo run test --filter='./packages/*'",
     "packages:type-check": "turbo run type-check --filter='./packages/*'",
-    "test:playwright": "playwright install && playwright test",
+    "test:playwright": "playwright install --only-shell chromium && playwright test",
     "build": "npm run build --workspace=@drupal-canvas/ui",
     "lint:eslint": "npm run test:eslint && eslint",
     "lint:openapi": "redocly lint openapi.yml modules/canvas_headless/openapi.yml modules/canvas_workflows/openapi.yml",
@@ -32,7 +32,7 @@
     "lint:stylelint": "stylelint \"**/*.css\"",
     "lint:tsc": "turbo run type-check",
     "lint:cspell": "cspell . --no-progress",
-    "lint:yaml": "yamllint '**/*.(yaml|yml)' --ignore='.gitlab/**' --ignore='.gitlab-ci.yml' --ignore='node_modules/**'",
+    "lint:yaml": "eslint --config eslint.yml.config.mjs \"**/*.{yml,yaml}\"",
     "test:eslint": "vitest run --dir tests/eslint",
     "fix": "npm run lint:prettier -- --write && npm run lint:eslint -- --fix && npm run lint:stylelint -- --fix",
     "test": "turbo run --continue test:playwright",
@@ -54,7 +54,7 @@
     "@playwright/test": "1.59.0",
     "@redocly/cli": "^2.34.0",
     "@types/node": "^22.14.0",
-    "@vitest/eslint-plugin": "^1.6.19",
+    "@vitest/eslint-plugin": "1.6.27",
     "cspell": "^10.0.0",
     "dotenv-defaults": "^6.0.0",
     "eslint": "^9.26.0",
@@ -80,7 +80,7 @@
     "yaml-lint": "^1.7.0"
   },
   "overrides": {
-    "glob": "^13.0.1",
+    "glob": "^14.0.6",
     "qs": "^6.15.2",
     "minimatch@10.2.4": {
       "brace-expansion": "^5.0.6"
@@ -92,6 +92,24 @@
       "react-dom": "^18.2.0"
     },
     "js-yaml": "^4.2.0",
-    "shell-quote": "^1.8.4"
+    "shell-quote": "^1.8.4",
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.8"
+    },
+    "@ts-morph/common": {
+      "minimatch": "^11.0.8"
+    },
+    "archiver": {
+      "readdir-glob": "^4.0.0"
+    },
+    "@storybook/react-vite": {
+      "@joshwooding/vite-plugin-react-docgen-typescript": "^0.9.1"
+    },
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
+    },
+    "tsup": {
+      "esbuild": "^0.28.2"
+    }
   }
 }

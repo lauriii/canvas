@@ -97,9 +97,59 @@ class ClientDataToEntityConverter {
       throw new ConstraintViolationException(new EntityConstraintViolationList($entity, iterator_to_array($e->getConstraintViolationList())));
     }
 
+    // The current user may not have access any other fields on the entity or
+    // this function may have been called to only update the layout. This also
+    // converges the translations before either validation below runs.
+    $form_validation = $this->applyEntityFormFields($entity, $entity_form_fields, $validate);
+
+    // Validate the updated entity:
+    // - at minimum the component tree field has been updated based on `layout`
+    //   and `model`
+    // - perhaps also other fields, if `entity_form_fields` was not empty
+    // Validate inside the staging workspace, where core's
+    // EntityWorkspaceConflict lock on the draft passes.
+    $this->autoSaveManager->executeInStagingWorkspace(function () use ($entity, $form_validation, $validate, $item_list): void {
+      $updated_entity_violations = $entity->validate();
+      $updated_entity_violations->addAll($form_validation);
+      // Validation happens using the server-side representation, but the
+      // error message should use the client-side representation received in
+      // the request body.
+      // @see ::convertClientToServer()
+      if ($updated_entity_violations->count() && $validate) {
+        $field_name = $item_list->getFieldDefinition()->getName();
+        // @todo Remove iterator_to_array() after https://www.drupal.org/project/drupal/issues/3497677
+        throw (new ConstraintViolationException(new EntityConstraintViolationList($entity, iterator_to_array($updated_entity_violations))))->renamePropertyPaths([
+          "$field_name.0.tree[" . ComponentTreeItemList::ROOT_UUID . "]" => 'layout.children',
+          "$field_name.0.tree" => 'layout',
+          "$field_name.0.inputs" => 'model',
+        ]);
+      }
+    });
+  }
+
+  /**
+   * Converges translations, then applies submitted entity form fields.
+   *
+   * Unlike ::convert(), this does not touch a Canvas field, so it also works
+   * for templated entities, whose slot fields the caller writes. Call it after
+   * writing the component tree(s): it first converges them across the
+   * translations, as ::convert() does. As with ::convert(), the entity must
+   * then only be auto-saved, NOT saved via ::save().
+   *
+   * @param \Drupal\Core\Entity\FieldableEntityInterface $entity
+   *   The entity to update.
+   * @param array<string, mixed> $entity_form_fields
+   *   The submitted entity form field values.
+   * @param bool $validate
+   *   Whether validation errors should surface (vs. be recorded on auto-save).
+   *
+   * @return \Drupal\canvas\Entity\EntityConstraintViolationList
+   *   The form-field constraint violations, if any.
+   */
+  public function applyEntityFormFields(FieldableEntityInterface $entity, array $entity_form_fields, bool $validate = TRUE): EntityConstraintViolationList {
     // Converge stale sibling translations' non-translatable component inputs
-    // before either validation below runs, mirroring what content_translation's
-    // presave hook does on save. Otherwise
+    // before any validation runs, mirroring what content_translation's presave
+    // hook does on save. Otherwise
     // ComponentTreeSymmetricalTranslationConstraint records a violation —
     // persisted via AutoSaveManager::saveEntityFormViolations() and re-attached
     // at publish — for a transient state the save path converges anyway.
@@ -107,56 +157,25 @@ class ClientDataToEntityConverter {
     // @see \Drupal\canvas\ContentTranslation\SymmetricalTranslationSynchronizationTrait
     self::synchronizeTranslations($this->translationSynchronizer, $entity);
 
-    // Validate inside the staging workspace, where core's
+    // Apply the form fields inside the staging workspace, where core's
     // EntityWorkspaceConflict lock on the draft passes.
-    $this->autoSaveManager->executeInStagingWorkspace(function () use ($entity, $entity_form_fields, $validate, $item_list): void {
-      $this->validateConverted($entity, $entity_form_fields, $validate, $item_list);
-    });
-  }
-
-  /**
-   * Applies the entity form fields and validates the converted entity.
-   *
-   * @param array<string, mixed> $entity_form_fields
-   *   The entity form fields from the client.
-   */
-  private function validateConverted(FieldableEntityInterface $entity, array $entity_form_fields, bool $validate, FieldItemListInterface $item_list): void {
-    // The current user may not have access any other fields on the entity or
-    // this function may have been called to only update the layout.
-    $form_validation = new EntityConstraintViolationList($entity);
-    if (\count($entity_form_fields) > 0) {
-      try {
-        $this->setEntityFields($entity, $entity_form_fields);
-        $this->autoSaveManager->saveEntityFormViolations($entity);
-      }
-      catch (ConstraintViolationException $e) {
-        if (!$validate) {
-          // @todo Remove this in https://drupal.org/i/3505018
-          $this->autoSaveManager->saveEntityFormViolations($entity, $e->getConstraintViolationList());
+    return $this->autoSaveManager->executeInStagingWorkspace(function () use ($entity, $entity_form_fields, $validate): EntityConstraintViolationList {
+      $form_validation = new EntityConstraintViolationList($entity);
+      if (\count($entity_form_fields) > 0) {
+        try {
+          $this->setEntityFields($entity, $entity_form_fields);
+          $this->autoSaveManager->saveEntityFormViolations($entity);
         }
-        $form_validation->addAll($e->getConstraintViolationList());
+        catch (ConstraintViolationException $e) {
+          if (!$validate) {
+            // @todo Remove this in https://drupal.org/i/3505018
+            $this->autoSaveManager->saveEntityFormViolations($entity, $e->getConstraintViolationList());
+          }
+          $form_validation->addAll($e->getConstraintViolationList());
+        }
       }
-    }
-
-    // Validate the updated entity:
-    // - at minimum the component tree field has been updated based on `layout`
-    //   and `model`
-    // - perhaps also other fields, if `entity_form_fields` was not empty
-    $updated_entity_violations = $entity->validate();
-    $updated_entity_violations->addAll($form_validation);
-    // Validation happens using the server-side representation, but the
-    // error message should use the client-side representation received in
-    // the request body.
-    // @see ::convertClientToServer()
-    if ($updated_entity_violations->count() && $validate) {
-      $field_name = $item_list->getFieldDefinition()->getName();
-      // @todo Remove iterator_to_array() after https://www.drupal.org/project/drupal/issues/3497677
-      throw (new ConstraintViolationException(new EntityConstraintViolationList($entity, iterator_to_array($updated_entity_violations))))->renamePropertyPaths([
-        "$field_name.0.tree[" . ComponentTreeItemList::ROOT_UUID . "]" => 'layout.children',
-        "$field_name.0.tree" => 'layout',
-        "$field_name.0.inputs" => 'model',
-      ]);
-    }
+      return $form_validation;
+    });
   }
 
   /**
