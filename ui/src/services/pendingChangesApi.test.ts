@@ -383,7 +383,13 @@ describe('publishAllPendingChanges', () => {
       if (url.endsWith('session/token')) {
         return new Response('token');
       }
-      return new Response('{}', {
+      // The publish request sends the cached pending list, so the server has
+      // to list the change first.
+      const requestUrl = input instanceof Request ? input.url : url;
+      const body = requestUrl.endsWith('canvas/api/v0/auto-saves/pending')
+        ? { key: published }
+        : {};
+      return new Response(JSON.stringify(body), {
         headers: { 'Content-Type': 'application/json' },
       });
     });
@@ -406,9 +412,10 @@ describe('publishAllPendingChanges', () => {
     const before = countTemplateListFetches();
     expect(before).toBe(1);
     await store.dispatch(
-      pendingChangesApi.endpoints.publishAllPendingChanges.initiate({
-        key: published,
-      }),
+      pendingChangesApi.endpoints.getAllPendingChanges.initiate(),
+    );
+    await store.dispatch(
+      pendingChangesApi.endpoints.publishAllPendingChanges.initiate(),
     );
     // Let a refetch triggered by tag invalidation start.
     await new Promise((resolve) => setTimeout(resolve, 0));

@@ -244,6 +244,12 @@ export const pendingChangesApi = createApi({
         try {
           await queryFulfilled;
 
+          // The whole workspace was published: the cached list, which the
+          // request may have reloaded, holds what that was.
+          const published =
+            pendingChangesApi.endpoints.getAllPendingChanges.select(undefined)(
+              getState() as any,
+            ).data ?? {};
           dispatch(
             pendingChangesApi.util.updateQueryData(
               'getAllPendingChanges',
@@ -274,7 +280,7 @@ export const pendingChangesApi = createApi({
           // lists entities by. Exposing or removing slots also decides whether
           // the preview entities offer "Edit in Canvas".
           if (
-            Object.values(body).some(
+            Object.values(published).some(
               (change) => change.entity_type === 'content_template',
             )
           ) {
