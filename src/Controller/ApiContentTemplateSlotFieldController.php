@@ -8,12 +8,15 @@ use Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSyn
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Validation\Constraint\ValidExposedSlotConstraint;
+use Drupal\canvas\Workspace\OptionalWorkspaceManagerTrait;
 use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Entity\EntityStorageException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\workspaces\WorkspaceManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -32,6 +35,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  */
 final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
 
+  use OptionalWorkspaceManagerTrait;
+
   /**
    * The machine-name prefix for slot fields created from the expose dialog.
    */
@@ -41,6 +46,9 @@ final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
     private readonly EntityFieldManagerInterface $entityFieldManager,
     private readonly ModuleHandlerInterface $moduleHandler,
     private readonly EntityTypeManagerInterface $entityTypeManager,
+    // NULL while a 1.x site has not yet run canvas_update_11201().
+    #[Autowire(service: 'workspaces.manager')]
+    private readonly ?WorkspaceManagerInterface $workspaceManager,
   ) {}
 
   /**
@@ -93,6 +101,9 @@ final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
    * The field is not added to any form or view display: its content is the
    * canvas itself, merged into the template's target slot at render time.
    * Only templates of the view mode that can expose slots accept new fields.
+   *
+   * The field is saved to Live, also when a workspace is active: core refuses
+   * to save field config in a workspace, and a field cannot be staged.
    */
   public function create(Request $request, ContentTemplate $content_template): JsonResponse {
     if ($content_template->getMode() !== ValidExposedSlotConstraint::EXPOSED_SLOTS_VIEW_MODE) {
@@ -137,7 +148,7 @@ final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
         'type' => ComponentTreeItem::PLUGIN_ID,
       ]);
       try {
-        $field_storage->save();
+        $this->executeOutsideWorkspace(static fn () => $field_storage->save());
         $storage_created = TRUE;
       }
       catch (EntityStorageException $e) {
@@ -168,7 +179,7 @@ final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
     // Saving the field config also clears the field definitions and field map.
     // @see \Drupal\Core\Field\FieldConfigBase::postSave()
     try {
-      $field_config->save();
+      $this->executeOutsideWorkspace(static fn () => $field_config->save());
     }
     catch (\Exception $e) {
       // A parallel request for the same bundle saved the field first.
@@ -183,7 +194,7 @@ final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
         'field_name' => $field_name,
       ]);
       if ($storage_created && $fields === []) {
-        $field_storage->delete();
+        $this->executeOutsideWorkspace(static fn () => $field_storage->delete());
       }
       throw $e;
     }
