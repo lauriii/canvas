@@ -783,7 +783,12 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       ],
     ])->save();
     $url = Url::fromUri('base:/canvas/api/v0/config/page_variant/cacheable');
-    foreach (['MISS', 'HIT'] as $cache_status) {
+    // Resolving the image checks access to the media and file entities. In a
+    // workspace, core varies every entity access result by user, which Dynamic
+    // Page Cache does not cache. So each response is computed anew.
+    // @see \Drupal\workspaces\Hook\EntityAccess::bypassAccessResult()
+    $uncacheable = 'UNCACHEABLE (poor cacheability)';
+    foreach ([$uncacheable, $uncacheable] as $cache_status) {
       $response = $this->makeApiRequest('GET', $url, []);
       self::assertSame(200, $response->getStatusCode());
       self::assertSame($cache_status, $response->getHeaderLine('X-Drupal-Dynamic-Cache'));
@@ -793,8 +798,8 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
 
     $media->set('field_media_image', ['target_id' => $file->id(), 'alt' => 'Updated alt']);
     $media->save();
-    foreach (['MISS', 'HIT'] as $cache_status) {
-      $body = $this->assertExpectedResponse('GET', $url, [], 200, ['languages:language_interface', 'theme', 'user.permissions', 'workspace'], [
+    foreach ([$uncacheable, $uncacheable] as $cache_status) {
+      $body = $this->assertExpectedResponse('GET', $url, [], 200, ['languages:language_interface', 'theme', 'user', 'workspace'], [
         'config:canvas.page_variant.cacheable',
         'config:filter.format.canvas_html_block',
         'config:image.style.canvas_parametrized_width',
@@ -2951,10 +2956,14 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     self::assertCount(0, $node->validate());
     $node->save();
 
-    // Re-retrieve list: 200, now has suggested preview entity, Dynamic Page
-    // Cache miss. Note the presence of the suggested preview entity's
-    // individual cache tag: this is because it had its "view" access checked.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:bunny', 'node_list:llama', 'config:media_type_list', 'entity_types', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'MISS');
+    // Re-retrieve list: 200, now has suggested preview entity. Note the
+    // presence of the suggested preview entity's individual cache tag: this is
+    // because it had its "view" access checked.
+    // TRICKY: that access check runs in the staging workspace, where core
+    // varies every entity access result by user. Dynamic Page Cache does not
+    // cache such a response.
+    // @see \Drupal\workspaces\Hook\EntityAccess::bypassAccessResult()
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:bunny', 'node_list:llama', 'config:media_type_list', 'entity_types', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'UNCACHEABLE (poor cacheability)');
     // Change the expectation from `NULL` to the entity ID.
     $expected_list_normalization['node']['bundles']['llama']['viewModes']['full']['suggestedPreviewEntityId'] = (int) $node->id();
     $this->assertSame($expected_list_normalization, $body);
@@ -2970,7 +2979,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
 
     // Re-retrieve empty list: 200. Dynamic Page Cache miss. Note that the cache
     // tag related to the `bunny` NodeType has disappeared.
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:llama', 'config:media_type_list', 'entity_types', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:llama', 'config:media_type_list', 'entity_types', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'UNCACHEABLE (poor cacheability)');
     unset($expected_list_normalization['node']['bundles']['bunny']['viewModes']['full']);
     $this->assertSame($expected_list_normalization, $body);
 
@@ -2987,7 +2996,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'deleteUrl' => NULL,
     ];
     ksort($expected_list_normalization['node']['bundles']);
-    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.node_grants:view', 'user.permissions'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:llama', 'config:media_type_list', 'entity_types', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'MISS');
+    $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user'], ['config:core.extension', 'config:content_template_list', 'entity_bundles', 'config:node_type_list', 'http_response', 'node:1', 'node_list:llama', 'config:media_type_list', 'entity_types', self::MAIN_WORKSPACE_CACHE_TAG], 'UNCACHEABLE (request policy)', 'UNCACHEABLE (poor cacheability)');
     $this->assertSame($expected_list_normalization, $body);
 
     // PATCH the existing llama template (CLI push path).

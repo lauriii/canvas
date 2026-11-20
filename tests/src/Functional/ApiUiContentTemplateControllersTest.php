@@ -925,7 +925,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $json = $this->assertExpectedResponse(
       method: 'GET',
       url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/preview/$content_entity_type_id/$bundle"),
-      request_options: [],
+      request_options: ['headers' => ['X-Canvas-Workspace' => AutoSaveWorkspace::ID]],
       expected_status: Response::HTTP_OK,
       expected_cache_contexts: ['user'],
       expected_cache_tags: [
@@ -935,6 +935,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         'entity_bundles',
         'entity_field_info',
         'http_response',
+        self::MAIN_WORKSPACE_CACHE_TAG,
         $content_entity_type_id . ':1',
         $content_entity_type_id . ':10',
         $content_entity_type_id . ':11',
@@ -1045,24 +1046,24 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $json = $this->assertExpectedResponse(
       method: 'GET',
       url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/preview/$content_entity_type_id/$bundle"),
-      request_options: [],
+      request_options: ['headers' => ['X-Canvas-Workspace' => AutoSaveWorkspace::ID]],
       expected_status: Response::HTTP_OK,
       expected_cache_contexts: [
-        'user.node_grants:view',
-        'user.permissions',
+        'user',
       ],
       expected_cache_tags: [
         'content_template_list',
         'entity_bundles',
         'entity_field_info',
         'http_response',
+        self::MAIN_WORKSPACE_CACHE_TAG,
         $content_entity_type_id . ':1',
         $content_entity_type_id . ':2',
         $content_entity_type_id . ':3',
         $content_entity_type_id . '_list:' . $bundle,
       ],
       expected_page_cache: 'UNCACHEABLE (request policy)',
-      expected_dynamic_page_cache: 'MISS',
+      expected_dynamic_page_cache: self::UNCACHEABLE_IN_MAIN,
     );
     $manage_fields_url = '/admin/structure/types/manage/article/fields';
     $this->assertSame([
