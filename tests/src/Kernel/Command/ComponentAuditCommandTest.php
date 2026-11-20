@@ -73,7 +73,10 @@ final class ComponentAuditCommandTest extends ComponentAuditTestBase {
       ],
     ]);
     $page->set('title', 'Audited page (draft)');
-    $this->container->get(AutoSaveManager::class)->saveEntity($page);
+    $auto_save_manager = $this->container->get(AutoSaveManager::class);
+    $auto_save_manager->saveEntity($page);
+    $draft = $auto_save_manager->getAutoSaveEntity($page)->entity;
+    \assert($draft instanceof Page);
 
     $content_usage = [
       'component' => $component_id,
@@ -110,18 +113,33 @@ final class ComponentAuditCommandTest extends ComponentAuditTestBase {
       'label' => 'Audited page (draft)',
     ];
 
+    // The auto-save is stored as a revision in the staging workspace, so the
+    // search of content entity revisions finds it too.
+    $draft_usage = [
+      'component' => $component_id,
+      'version' => $new_version,
+      'kind' => 'content',
+      'entity_type' => Page::ENTITY_TYPE_ID,
+      'id' => (string) $page->id(),
+      'revision' => (string) $draft->getRevisionId(),
+      'default' => FALSE,
+      'latest' => TRUE,
+      'label' => 'Audited page (draft)',
+    ];
+
     // By component ID and version.
     self::assertSame([$content_usage, $config_usage], $this->runCommand("$component_id@$old_version"));
-    self::assertSame([$auto_save_usage], $this->runCommand("$component_id@$new_version"));
+    self::assertSame([$draft_usage, $auto_save_usage], $this->runCommand("$component_id@$new_version"));
     // By component ID: all versions.
-    $all_usages = [$content_usage, $config_usage, $auto_save_usage];
+    $all_usages = [$content_usage, $config_usage, $draft_usage, $auto_save_usage];
     self::assertEqualsCanonicalizing($all_usages, $this->runCommand($component_id));
     // By component source: all components of that source.
     self::assertEqualsCanonicalizing($all_usages, $this->runCommand('sdc'));
     self::assertSame([], $this->runCommand('block'));
     // Only the default revision: the first revision is no longer searched.
     self::assertEqualsCanonicalizing([$config_usage, $auto_save_usage], $this->runCommand($component_id, ['--revisions' => 'default']));
-    self::assertEqualsCanonicalizing([$config_usage, $auto_save_usage], $this->runCommand($component_id, ['--revisions' => 'latest']));
+    // The latest revision is the draft in the staging workspace.
+    self::assertEqualsCanonicalizing([$config_usage, $draft_usage, $auto_save_usage], $this->runCommand($component_id, ['--revisions' => 'latest']));
 
     // Invalid targets and options.
     $invalid_inputs = [
