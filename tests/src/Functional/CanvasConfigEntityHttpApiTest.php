@@ -2782,21 +2782,6 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
           ],
         ],
       ],
-      // The Workspaces module, which Canvas depends on, opts its entity type
-      // into Field UI.
-      // @see \Drupal\canvas\ContentTemplateRepository::isSupportedEntityType()
-      'workspace' => [
-        'label' => 'Workspaces',
-        'entityTypeLabel' => 'Workspaces',
-        'bundles' => [
-          'workspace' => [
-            'label' => NULL,
-            'viewModes' => [],
-            'editFieldsUrl' => NULL,
-            'deleteUrl' => NULL,
-          ],
-        ],
-      ],
     ];
     $initial_cache_tags = [
       'config:core.extension',

@@ -28,7 +28,7 @@ final class ContentTemplateRepositoryTest extends CanvasKernelTestBase {
    * 2. Stored: `contact_message`.
    * 3. No component tree of its own: `canvas_page`.
    *
-   * `comment` is excluded by name.
+   * `comment` and `workspace` are excluded by name.
    *
    * @param string $entity_type_id
    *   The entity type to check.
@@ -48,6 +48,7 @@ final class ContentTemplateRepositoryTest extends CanvasKernelTestBase {
   #[TestWith(['contact_message', ['contact'], FALSE])]
   #[TestWith([Page::ENTITY_TYPE_ID, [], FALSE])]
   #[TestWith(['comment', ['comment'], FALSE])]
+  #[TestWith(['workspace', [], FALSE])]
   public function testIsSupportedEntityType(string $entity_type_id, array $modules, bool $expected): void {
     if ($modules !== []) {
       $this->enableModules($modules);

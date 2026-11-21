@@ -284,6 +284,8 @@ When rendering content entities, a content template will be used to render the e
 
    Special case: `Comment` is excluded, because a comment is rendered in a thread, whose threading and indentation a content template would lose.
 
+   Special case: `Workspace` is excluded, because a workspace is where template changes are staged, not content that a visitor views.
+
 When a content template renders an entity, the component instances in the template decide how it looks. So what the entity type's own view builder adds for presentation is intentionally not applied. For example, the behavior plugins of [Paragraphs](https://www.drupal.org/project/paragraphs) let an editor set things like a background color or a layout per paragraph. They have no effect on a paragraph that a content template renders, and they are not needed there: express that presentation with the template's component instances instead.
 
 Which content entity types can be _edited_ in Canvas is a separate question, tracked in https://www.drupal.org/i/3498525.

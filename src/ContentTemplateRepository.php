@@ -24,8 +24,8 @@ final readonly class ContentTemplateRepository {
    *
    * A content entity type is eligible if 3 conditions are met: 1) opted into
    * Field UI, 2) stored, and 3) does not have a component tree of its own.
-   * `comment` is excluded. The reason for each condition, with examples, is in
-   * docs/config-management.md.
+   * `comment` and `workspace` are excluded. The reason for each condition, with
+   * examples, is in docs/config-management.md.
    *
    * @param \Drupal\Core\Entity\EntityTypeInterface $entity_type
    *   The entity type to check.
@@ -47,7 +47,10 @@ final readonly class ContentTemplateRepository {
       // TRICKY: `comment` is excluded by name. A comment is rendered in a
       // thread, whose threading and indentation a content template would lose.
       // @see \Drupal\comment\CommentViewBuilder::alterBuild()
-      && $entity_type->id() !== 'comment';
+      && $entity_type->id() !== 'comment'
+      // TRICKY: `workspace` is excluded by name. A workspace is where template
+      // changes are staged, not content that a visitor views.
+      && $entity_type->id() !== 'workspace';
   }
 
   /**
