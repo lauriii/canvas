@@ -115,6 +115,7 @@ final class ComponentAuditCommandTest extends ComponentAuditTestBase {
 
     // The auto-save is stored as a revision in the staging workspace, so the
     // search of content entity revisions finds it too.
+    // @todo Expect one usage for the draft. https://git.drupalcode.org/project/canvas/-/work_items/3592415
     $draft_usage = [
       'component' => $component_id,
       'version' => $new_version,

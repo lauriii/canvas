@@ -113,6 +113,7 @@ final class ComponentAuditCommand extends Command {
     }
     $which_revisions = RevisionAuditEnum::tryFrom((string) $input->getOption('revisions'));
     // Auto-saves are not revisions of the entity: they are always searched.
+    // @todo List the draft of a content entity once: it is a revision in a workspace, so both the revision search and the auto-save search find it. https://git.drupalcode.org/project/canvas/-/work_items/3592415
     if (!\in_array($which_revisions, [RevisionAuditEnum::All, RevisionAuditEnum::Default, RevisionAuditEnum::Latest], TRUE)) {
       $io->error(\sprintf('Unknown revisions value "%s". Use all, default or latest.', $input->getOption('revisions')));
       return self::INVALID;
