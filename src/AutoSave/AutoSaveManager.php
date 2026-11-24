@@ -1413,9 +1413,10 @@ class AutoSaveManager implements EventSubscriberInterface {
     }
     // Publish-time staging is saving one workspace's drafts to Live: its own
     // draft of the entity is being published too, and was checked before
-    // staging began. A draft of the entity in any other workspace still needs
-    // its hash advanced: a config entity and its staged translation lock
-    // separately, so another workspace can hold that draft.
+    // staging began. A config entity and its staged translations share one
+    // lock, so no other workspace holds a draft of the entity then. A Live
+    // save of the translation from outside a publish has no such guarantee:
+    // the draft it reaches can be in any workspace.
     // @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::getOwningWorkspaceId()
     // @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::stageFallbackDrafts()
     if ($this->workspaceAutoSave->isPublishTimeStaging() && $found['workspace'] === $this->workspaceAutoSave->getStagingWorkspaceId()) {

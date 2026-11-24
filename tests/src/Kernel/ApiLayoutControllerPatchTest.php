@@ -7,22 +7,30 @@ namespace Drupal\Tests\canvas\Kernel;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\EventSubscriber\ApiExceptionSubscriber;
+use Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber;
 use Drupal\canvas\Plugin\DataType\ComputedUrlWithQueryString;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\ImageItemOverride;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\Storage\ComponentTreeLoader;
+use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
+use Drupal\Core\Routing\RouteMatch;
+use Drupal\Core\Routing\RouteProviderInterface;
+use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\file\FileInterface;
+use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\media\Entity\Media;
 use Drupal\media\MediaInterface;
 use Drupal\node\Entity\Node;
@@ -37,9 +45,12 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\Routing\Route;
 
 /**
  * Tests Api Layout Controller Patch.
@@ -920,6 +931,157 @@ final class ApiLayoutControllerPatchTest extends ApiLayoutControllerTestBase {
       self::assertSame('hello, world!', $live_heading());
       self::assertArrayNotHasKey($key, $autoSave->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE));
     });
+  }
+
+  /**
+   * A layout PATCH in another workspace gets the 409 lock error body.
+   *
+   * The JSON error carries EntityLockedInAnotherWorkspace and the owning
+   * workspace, the owner keeps its draft, and the refused workspace is left
+   * with no partial draft. A staged config translation shares the parent's
+   * lock, so a workspace holding only the translation draft also refuses the
+   * parent's PATCH.
+   *
+   * @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber::onException()
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::getFallbackDraftOwningWorkspaceId()
+   */
+  public function testWorkspaceStagedContentTemplateLockedInAnotherWorkspace(): void {
+    $this->container->get(ModuleInstallerInterface::class)->install(['language']);
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    // Adding the first language only invalidates the container; rebuild so the
+    // config manager knows the `language.fr` collection.
+    $this->container->get('kernel')->rebuildContainer();
+    $this->setUpCurrentUser([], [
+      'administer url aliases',
+      ContentTemplate::ADMIN_PERMISSION,
+      'edit any article content',
+      // Writing into a named workspace needs `update` access to it.
+      // @see \Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber
+      'edit any workspace',
+    ]);
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    \assert($workspace_manager instanceof WorkspaceManagerInterface);
+    $autoSave = $this->container->get(AutoSaveManager::class);
+    \assert($autoSave instanceof AutoSaveManager);
+    $fallback_store = $this->container->get(AutoSaveFallbackStore::class);
+    \assert($fallback_store instanceof AutoSaveFallbackStore);
+    $template_id = 'node.article.teaser';
+    $heading_uuid = '99cca6bb-4b98-42a2-97fe-e7dbc7268c26';
+    // No active workspace: a Live save.
+    ContentTemplate::create([
+      'id' => $template_id,
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'article',
+      'content_entity_type_view_mode' => 'teaser',
+      'status' => TRUE,
+      'component_tree' => [
+        [
+          'uuid' => $heading_uuid,
+          'component_id' => 'sdc.canvas_test_sdc.heading',
+          'component_version' => '8c01a2bdb897a810',
+          'inputs' => [
+            'text' => 'hello, world!',
+            'element' => 'h1',
+          ],
+        ],
+      ],
+    ])->save();
+    Workspace::create(['id' => 'stage', 'label' => 'Stage'])->save();
+    Workspace::create(['id' => 'other', 'label' => 'Other'])->save();
+    $this->previewEntity = Node::load(1);
+    $template = ContentTemplate::load($template_id);
+    \assert($template instanceof ContentTemplate);
+    $url = $this->getLayoutUrl($template)->toString();
+    $fallback_key = AutoSaveFallbackStore::targetKey($template);
+    $override_key = 'staged_language_config_override:fr.' . $template->getConfigDependencyName();
+
+    // The session carries the active workspace between requests, as it does
+    // for the UI. Attaching it to each request lets the negotiator read it.
+    // @see \Drupal\workspaces\Negotiator\SessionWorkspaceNegotiator
+    $session = $this->container->get('session');
+    $patch_request = function (string $workspace_id, string $text) use ($url, $session, $workspace_manager, $heading_uuid, $template): Response {
+      // Activate the workspace as the canvas.api.workspaces.activate route
+      // does, then stay in it for the requests.
+      // @see \Drupal\canvas\Controller\ApiWorkspaceController::activate()
+      $workspace = Workspace::load($workspace_id);
+      self::assertInstanceOf(Workspace::class, $workspace);
+      $workspace_manager->setActiveWorkspace($workspace);
+      $request = Request::create($url);
+      $request->setSession($session);
+      $response = $this->parentRequest($request);
+      self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+      $data = self::decodeResponse($response);
+      $model = $data['model'][$heading_uuid];
+      $model['resolved']['text'] = $text;
+      $request = Request::create($url, method: 'PATCH', content: \json_encode([
+        'model' => $model,
+        'componentType' => 'sdc.canvas_test_sdc.heading@8c01a2bdb897a810',
+        'componentInstanceUuid' => $heading_uuid,
+      ] + $this->getPatchContentsDefaults([$template]), JSON_THROW_ON_ERROR));
+      $request->setSession($session);
+      $request->headers->set(WorkspaceRequestSubscriber::HEADER, $workspace_id);
+      $request->headers->set('Content-Type', 'application/json');
+      // The request helper passes catch: FALSE to the HTTP kernel, so the
+      // exception surfaces here and ApiExceptionSubscriber never runs. Call
+      // the subscriber directly to assert the response body it builds. Its
+      // route gate reads the current route match, which is reset with the
+      // request stack, so give it a route match for this route.
+      try {
+        return $this->parentRequest($request);
+      }
+      catch (WorkspaceEntityLockedException $e) {
+        $route = $this->container->get(RouteProviderInterface::class)->getRouteByName('canvas.api.layout.patch.content_template');
+        \assert($route instanceof Route);
+        $route_match = new RouteMatch('canvas.api.layout.patch.content_template', $route, [], []);
+        $subscriber = new ApiExceptionSubscriber(
+          $route_match,
+          $this->container->get(ConfigFactoryInterface::class),
+          $this->container->get(AccountProxyInterface::class),
+        );
+        $event = new ExceptionEvent($this->container->get(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST, $e);
+        $subscriber->onException($event);
+        self::assertTrue($event->hasResponse());
+        return $event->getResponse();
+      }
+      finally {
+        $workspace_manager->switchToLive();
+      }
+    };
+
+    // Stage a draft in `stage` through the API.
+    $response = $patch_request('stage', 'Staged heading');
+    self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    self::assertNotNull($fallback_store->getDraft('stage', $fallback_key));
+
+    // The same PATCH in `other` is refused with the lock error body; `stage`
+    // keeps its draft and `other` has none.
+    $response = $patch_request('other', 'Other heading');
+    self::assertSame(Response::HTTP_CONFLICT, $response->getStatusCode());
+    $errors = self::decodeResponse($response)['errors'];
+    self::assertSame(ErrorCodesEnum::EntityLockedInAnotherWorkspace->value, $errors[0]['code']);
+    self::assertSame(['id' => 'stage', 'label' => 'Stage'], $errors[0]['meta']['workspace']);
+    self::assertNotNull($fallback_store->getDraft('stage', $fallback_key));
+    self::assertSame([], $fallback_store->getAllDrafts('other'));
+
+    // Turn it around: `stage` discards the parent draft and stages only the
+    // fr translation. A parent PATCH from `other` must still be refused, with
+    // no partial parent draft landing.
+    $workspace_manager->executeInWorkspace('stage', function () use ($autoSave, $template): void {
+      $autoSave->delete($template);
+      $override = $template->getTranslation('fr');
+      $override->setData('component_tree', $template->get('component_tree'));
+      $autoSave->saveEntity($override);
+    });
+    self::assertNull($fallback_store->getDraft('stage', $fallback_key));
+    self::assertNotNull($fallback_store->getDraft('stage', $override_key));
+
+    $response = $patch_request('other', 'Other heading');
+    self::assertSame(Response::HTTP_CONFLICT, $response->getStatusCode());
+    $errors = self::decodeResponse($response)['errors'];
+    self::assertSame(ErrorCodesEnum::EntityLockedInAnotherWorkspace->value, $errors[0]['code']);
+    self::assertSame(['id' => 'stage', 'label' => 'Stage'], $errors[0]['meta']['workspace']);
+    self::assertSame([], $fallback_store->getAllDrafts('other'), 'The refused PATCH left no partial draft.');
+    self::assertNotNull($fallback_store->getDraft('stage', $override_key), 'The owner keeps its translation draft.');
   }
 
 }

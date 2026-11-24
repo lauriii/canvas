@@ -8,6 +8,7 @@ use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSaveEntity;
 use Drupal\canvas\Entity\AutoSaveDraftMarker;
 use Drupal\canvas\Entity\AutoSavePublishAwareInterface;
+use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\StagedLanguageConfigOverride;
 use Drupal\canvas\EntityHandlers\StagedConfigUpdateStorage;
 use Drupal\canvas\EntityHandlers\StagedLanguageConfigOverrideStorage;
@@ -17,6 +18,7 @@ use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
+use Drupal\Core\Config\ConfigManagerInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Config\Entity\ConfigEntityStorageInterface;
 use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
@@ -30,6 +32,7 @@ use Drupal\Core\Entity\RevisionableStorageInterface;
 use Drupal\Core\Entity\RevisionLogInterface;
 use Drupal\Core\Entity\TranslatableInterface;
 use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\user\EntityOwnerInterface;
 use Drupal\workspaces\WorkspaceManagerInterface;
@@ -133,6 +136,8 @@ final class WorkspaceAutoSave {
     private readonly CacheBackendInterface $cache,
     private readonly CacheTagsInvalidatorInterface $cacheTagsInvalidator,
     private readonly KeyValueFactoryInterface $keyValueFactory,
+    private readonly ConfigManagerInterface $configManager,
+    private readonly LanguageManagerInterface $languageManager,
     #[Autowire(service: 'logger.channel.canvas')]
     private readonly LoggerInterface $logger,
   ) {}
@@ -309,7 +314,9 @@ final class WorkspaceAutoSave {
    * The workspace, other than the staging one, that owns the entity, if any.
    *
    * A content entity is owned by the workspace that tracks it; a config entity
-   * by the workspace whose fallback store holds its draft.
+   * by the workspace whose fallback store holds its draft. A staged config
+   * translation shares its config entity's lock: a draft of either one owns
+   * both.
    *
    * @return string|null
    *   NULL when the entity is unowned or owned by the staging workspace.
@@ -339,6 +346,12 @@ final class WorkspaceAutoSave {
    * until the draft is published or discarded. Every draft write checks this
    * first, so at most one workspace holds a draft of a config entity.
    *
+   * A config entity and its staged translations (StagedLanguageConfigOverride
+   * drafts, keyed on the entity's config name) form one lock group: a draft
+   * of any member locks them all. Otherwise a workspace could stage the
+   * parent, then fail on the translation the owner holds, leaving a partial
+   * draft.
+   *
    * The fallback row is the lock, not its marker: a staged config translation
    * and a row migrated from 1.x have no marker.
    *
@@ -347,18 +360,57 @@ final class WorkspaceAutoSave {
    * @see \Drupal\canvas\AutoSave\AutoSaveManager::hasChangedLiveBase()
    */
   private function getFallbackDraftOwningWorkspaceId(EntityInterface $entity): ?string {
-    $key = AutoSaveFallbackStore::targetKey($entity);
+    // A staged translation locks with its parent config entity: find the
+    // base's key and the config name the override keys carry.
+    $base_key = AutoSaveFallbackStore::targetKey($entity);
+    $config_name = NULL;
+    if ($entity instanceof StagedLanguageConfigOverride) {
+      $config_name = $entity->getName();
+      // @see \Drupal\canvas\AutoSave\AutoSaveManager::getTranslationGroupAutoSaves()
+      $base = $this->configManager->loadConfigEntityByName($config_name);
+      if ($base instanceof EntityInterface) {
+        $base_key = AutoSaveFallbackStore::targetKey($base);
+      }
+    }
+    // Only component tree config entities can have staged translations.
+    // @see \Drupal\canvas\Entity\StagedLanguageConfigOverride::__construct()
+    elseif ($entity instanceof ComponentTreeConfigEntityBase) {
+      $config_name = $entity->getConfigDependencyName();
+    }
+    // One staged override key per language, shared by every workspace checked.
+    $override_keys = $config_name === NULL ? [] : \array_map(
+      static fn (string $langcode): string => StagedLanguageConfigOverride::ENTITY_TYPE_ID . ':' . $langcode . '.' . $config_name,
+      \array_keys($this->languageManager->getLanguages()),
+    );
     $staging_id = $this->getStagingWorkspaceId();
-    // The staging workspace already holds the draft, so no other one can.
-    if ($this->store->getDraft($staging_id, $key) !== NULL) {
+    // The staging workspace already holds a draft in the group, so no other
+    // one can.
+    if ($this->holdsLockGroupDraft($staging_id, $base_key, $override_keys)) {
       return NULL;
     }
     foreach ($this->store->workspaceIds() as $workspace_id) {
-      if ($workspace_id !== $staging_id && $this->store->getDraft($workspace_id, $key) !== NULL) {
+      if ($workspace_id !== $staging_id && $this->holdsLockGroupDraft($workspace_id, $base_key, $override_keys)) {
         return $workspace_id;
       }
     }
     return NULL;
+  }
+
+  /**
+   * Whether a workspace holds a draft of a config entity's lock group.
+   *
+   * The group is the entity itself plus every staged translation of it.
+   *
+   * @param string $workspace_id
+   *   The workspace to check.
+   * @param string $base_key
+   *   The config entity's fallback target key.
+   * @param list<string> $override_keys
+   *   The fallback keys of the entity's staged translations, one per site
+   *   language. Empty for an entity that cannot have staged translations.
+   */
+  private function holdsLockGroupDraft(string $workspace_id, string $base_key, array $override_keys): bool {
+    return $this->store->getDrafts($workspace_id, [$base_key, ...$override_keys]) !== [];
   }
 
   /**
@@ -389,7 +441,8 @@ final class WorkspaceAutoSave {
   /**
    * Rejects a write for an entity owned by another workspace.
    *
-   * Applies to content and config drafts alike.
+   * Applies to content and config drafts alike. A staged config translation
+   * shares its config entity's lock, so a draft of either one owns both.
    *
    * Staged writes and discards call this; so do the Live deletes, which
    * would otherwise throw away or resurrect the owner's staged work.

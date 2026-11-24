@@ -209,8 +209,10 @@ the workspace is the unit of publish. Workspaces and Workspaces UI become hard d
    in any other workspace. Editors do not know which Canvas items are
    content and which are config, so there is one rule: one workspace at a
    time until the draft is published or discarded. The editor shows no lock
-   notice for config; the second editor's write gets the 409. A draft of a
-   config entity and a draft of its staged translation lock separately.
+   notice for config; the second editor's write gets the 409. A staged
+   translation shares its config entity's lock: a draft of either one locks
+   both, so a write can never partially pass (the parent staged, then the
+   translation refused).
 
    The lock does not cover a Live save from outside any workspace that skips
    validation (Canvas CLI, Drush, config sync), so the 1.x hash-based

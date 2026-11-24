@@ -92,6 +92,20 @@ final class AutoSaveFallbackStore {
   }
 
   /**
+   * The drafts stored under the given keys; keys without a draft are omitted.
+   *
+   * @param list<string> $keys
+   *
+   * @return array<string, array<string, mixed>>
+   */
+  public function getDrafts(string $workspace_id, array $keys): array {
+    return \array_filter(
+      $this->drafts($workspace_id)->getMultiple($keys),
+      static fn ($row): bool => \is_array($row) && isset($row['entity_type'], $row['data']),
+    );
+  }
+
+  /**
    * @return array<string, array<string, mixed>>
    */
   public function getAllDrafts(string $workspace_id): array {

@@ -1776,23 +1776,6 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     }
     self::assertTrue($language_manager->getLanguageConfigOverride('fr', $config_name)->isNew(), 'Live has no translation.');
 
-    // Another workspace drafts the base entity: it and its staged translation
-    // lock separately.
-    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
-    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
-    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
-    $workspace_manager->executeInWorkspace('campaign', static function () use ($manager): void {
-      $draft = PageVariant::load('hero');
-      self::assertInstanceOf(PageVariant::class, $draft);
-      $manager->saveEntity($draft->set('label', 'Hero, campaign'));
-    });
-    $has_changed_live_base = static fn (): bool => $workspace_manager->executeInWorkspace('campaign', static function () use ($manager): bool {
-      $live = PageVariant::load('hero');
-      self::assertInstanceOf(PageVariant::class, $live);
-      return $manager->hasChangedLiveBase($live);
-    });
-    self::assertFalse($has_changed_live_base());
-
     // A valid translation goes live on its own.
     $override->setData('label', 'Héros');
     $manager->saveEntity($override);
@@ -1800,11 +1783,21 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     self::assertSame('Héros', $language_manager->getLanguageConfigOverride('fr', $config_name)->get('label'));
     self::assertSame([], $store->getAllDrafts(AutoSaveWorkspace::ID));
 
-    // The entity's first translation changes the normalized form its base hash
-    // is made from. The publish advanced the hash of the other workspace's
-    // draft, so that draft does not read as based on a changed Live copy.
-    // @see \Drupal\canvas\AutoSave\AutoSaveManager::onCanvasConfigOverrideChange()
-    self::assertFalse($has_changed_live_base(), 'A translation published from another workspace does not block the draft.');
+    // The publish released the lock the translation draft shared with its base
+    // entity, so another workspace can draft the base entity. Its draft is
+    // based on the translated Live copy.
+    // @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::getOwningWorkspaceId()
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $workspace_manager->executeInWorkspace('campaign', static function () use ($manager): void {
+      $draft = PageVariant::load('hero');
+      self::assertInstanceOf(PageVariant::class, $draft);
+      $manager->saveEntity($draft->set('label', 'Hero, campaign'));
+      $live = PageVariant::load('hero');
+      self::assertInstanceOf(PageVariant::class, $live);
+      self::assertFalse($manager->hasChangedLiveBase($live));
+    });
     $campaign = Workspace::load('campaign');
     self::assertNotNull($campaign);
     $this->publishInTransaction($campaign);
@@ -2506,6 +2499,114 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     self::assertCount(1, $this->markerIds(AutoSaveWorkspace::ID));
     $stage('campaign', 'console.log("campaign 5")');
     self::assertSame('console.log("campaign 5")', $draft_js('campaign'));
+  }
+
+  /**
+   * A staged config translation shares its config entity's lock, in both directions.
+   *
+   * A workspace holding only the fr translation draft of a config entity locks
+   * the parent too, and one holding the parent draft locks the translation:
+   * both are members of one lock group, so a write can never partially pass.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::getFallbackDraftOwningWorkspaceId()
+   */
+  public function testCrossWorkspaceLockOfConfigTranslationDraft(): void {
+    $this->installConfig(['language']);
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    // Adding the first language only invalidates the container; rebuild so the
+    // config manager knows the `language.fr` collection.
+    $this->container->get('kernel')->rebuildContainer();
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    Workspace::create(['id' => 'other', 'label' => 'Other'])->save();
+    $manager = $this->autoSaveManager();
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    // The marker component ships in the module's default config.
+    $marker = Component::load(Marker::PAGE_CONTENT_COMPONENT_ID);
+    self::assertInstanceOf(Component::class, $marker);
+    $variant = PageVariant::create([
+      'id' => 'hero',
+      'label' => 'Hero',
+      'component_tree' => [
+        [
+          'uuid' => '0d4c6d2e-9a43-4a41-9c5b-1d2f3a4b5c6d',
+          'component_id' => Marker::PAGE_CONTENT_COMPONENT_ID,
+          'component_version' => $marker->getActiveVersion(),
+          'inputs' => [],
+        ],
+      ],
+    ]);
+    $variant->save();
+    $parent_key = AutoSaveFallbackStore::targetKey($variant);
+    $config_name = $variant->getConfigDependencyName();
+    $override_key = 'staged_language_config_override:fr.' . $config_name;
+    $stage_parent = static function (string $workspace_id) use ($variant, $manager, $workspace_manager): void {
+      $workspace_manager->executeInWorkspace($workspace_id, static function () use ($variant, $manager): void {
+        $draft = clone $variant;
+        $draft->set('label', 'Hero draft');
+        $manager->saveEntity($draft);
+      });
+    };
+    $stage_override = static function (string $workspace_id) use ($variant, $manager, $workspace_manager): void {
+      $workspace_manager->executeInWorkspace($workspace_id, static function () use ($variant, $manager): void {
+        $override = $variant->getTranslation('fr');
+        $override->setData('label', 'Héros');
+        $manager->saveEntity($override);
+      });
+    };
+
+    // Campaign stages only the fr translation draft: the parent has no draft.
+    $stage_override('campaign');
+    self::assertNotNull($store->getDraft('campaign', $override_key));
+    self::assertNull($store->getDraft('campaign', $parent_key));
+
+    // The lock group is closed: no workspace, Main included, can stage the
+    // parent or the translation while campaign holds a member of the group.
+    $refused = [
+      'other stages the parent' => static fn () => $stage_parent('other'),
+      'Main stages the parent' => static fn () => $stage_parent(AutoSaveWorkspace::ID),
+      'other stages the fr override' => static fn () => $stage_override('other'),
+    ];
+    foreach ($refused as $case => $attempt) {
+      try {
+        $attempt();
+        self::fail("$case: a member of a lock group drafted in another workspace must be locked.");
+      }
+      catch (WorkspaceEntityLockedException $e) {
+        self::assertSame('campaign', $e->workspaceId, $case);
+        self::assertSame('Campaign', $e->workspaceLabel, $case);
+      }
+    }
+    self::assertSame([], $store->getAllDrafts('other'), 'No partial draft landed in the other workspace.');
+    self::assertNull($store->getDraft(AutoSaveWorkspace::ID, $parent_key));
+
+    // Discarding the owner's translation draft releases the group.
+    $workspace_manager->executeInWorkspace('campaign', static function () use ($variant, $manager): void {
+      $manager->delete($variant->getTranslation('fr'));
+    });
+    self::assertNull($store->getDraft('campaign', $override_key));
+    $stage_parent('other');
+    self::assertNotNull($store->getDraft('other', $parent_key));
+
+    // The parent draft locks the translation the other way around.
+    try {
+      $stage_override('campaign');
+      self::fail('A workspace holding the parent draft locks its translations.');
+    }
+    catch (WorkspaceEntityLockedException $e) {
+      self::assertSame('other', $e->workspaceId);
+      self::assertSame('Other', $e->workspaceLabel);
+    }
+    self::assertNull($store->getDraft('campaign', $override_key));
+
+    // Publishing the owner releases the group: Main can stage the override.
+    $other = Workspace::load('other');
+    self::assertInstanceOf(Workspace::class, $other);
+    $this->publishInTransaction($other);
+    self::assertNull($store->getDraft('other', $parent_key));
+    $stage_override(AutoSaveWorkspace::ID);
+    self::assertNotNull($store->getDraft(AutoSaveWorkspace::ID, $override_key));
   }
 
   /**
