@@ -1510,8 +1510,8 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $this->assertExposedCodeComponents([], 'MISS', $request_options);
     $this->assertExposedCodeComponents([], 'HIT', $request_options);
     // Confirm no auto-save entity has been created.
-    $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions'], [AutoSaveManager::CACHE_TAG, 'http_response', 'config:canvas.js_component.another_component', 'config:canvas.js_component.test'], 'UNCACHEABLE (request policy)', 'MISS');
-    $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions'], [AutoSaveManager::CACHE_TAG, 'http_response', 'config:canvas.js_component.another_component', 'config:canvas.js_component.test'], 'UNCACHEABLE (request policy)', 'HIT');
+    $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions', 'workspace'], [AutoSaveManager::CACHE_TAG, 'http_response', 'config:canvas.js_component.another_component', 'config:canvas.js_component.test'], 'UNCACHEABLE (request policy)', 'MISS');
+    $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions', 'workspace'], [AutoSaveManager::CACHE_TAG, 'http_response', 'config:canvas.js_component.another_component', 'config:canvas.js_component.test'], 'UNCACHEABLE (request policy)', 'HIT');
 
     // Creating a JavaScriptComponent with an already-in-use ID: 409.
     $request_options[RequestOptions::JSON] = $code_component_to_send;
@@ -2024,8 +2024,8 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     ]);
     $this->assertSame($body, $asset_library_to_send);
     // Confirm no auto-save entity has been created.
-    $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions'], [AutoSaveManager::CACHE_TAG, 'http_response', 'config:canvas.asset_library.global'], 'UNCACHEABLE (request policy)', 'MISS');
-    $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions'], [AutoSaveManager::CACHE_TAG, 'http_response', 'config:canvas.asset_library.global'], 'UNCACHEABLE (request policy)', 'HIT');
+    $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions', 'workspace'], [AutoSaveManager::CACHE_TAG, 'http_response', 'config:canvas.asset_library.global'], 'UNCACHEABLE (request policy)', 'MISS');
+    $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions', 'workspace'], [AutoSaveManager::CACHE_TAG, 'http_response', 'config:canvas.asset_library.global'], 'UNCACHEABLE (request policy)', 'HIT');
 
     // Modify the asset library: 200.
     $asset_library_to_send['label'] = 'Updated asset library label';
@@ -2231,7 +2231,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $this->assertSame($updated_label, $body['label']);
 
     // Auto-save endpoint: 200.
-    $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions'], [AutoSaveManager::CACHE_TAG, 'http_response', 'config:canvas.brand_kit.global'], 'UNCACHEABLE (request policy)', 'MISS');
+    $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions', 'workspace'], [AutoSaveManager::CACHE_TAG, 'http_response', 'config:canvas.brand_kit.global'], 'UNCACHEABLE (request policy)', 'MISS');
 
     // Cannot delete the global brand kit: 403.
     $this->assertExpectedResponse('DELETE', $canonical_url, [], 403, NULL, NULL, NULL, NULL);

@@ -6,8 +6,11 @@ namespace Drupal\canvas\AutoSave\Workspace;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSaveEntity;
+use Drupal\canvas\Entity\AutoSaveDraftMarker;
 use Drupal\canvas\Entity\AutoSavePublishAwareInterface;
 use Drupal\canvas\Entity\StagedLanguageConfigOverride;
+use Drupal\canvas\EntityHandlers\StagedConfigUpdateStorage;
+use Drupal\canvas\EntityHandlers\StagedLanguageConfigOverrideStorage;
 use Drupal\canvas\Workspace\OptionalWorkspaceManagerTrait;
 use Drupal\canvas\Workspace\WorkspaceConflictException;
 use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
@@ -15,6 +18,7 @@ use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
+use Drupal\Core\Config\Entity\ConfigEntityStorageInterface;
 use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityChangedInterface;
@@ -119,6 +123,7 @@ final class WorkspaceAutoSave {
     #[Autowire(service: 'workspaces.tracker')]
     private readonly ?WorkspaceTrackerInterface $workspaceAssociation,
     private readonly AutoSaveFallbackStore $store,
+    private readonly AutoSaveDraftMarkerManager $markers,
     private readonly AccountProxyInterface $currentUser,
     private readonly TimeInterface $time,
     // Must not serialize: that would run cached entities' ::__sleep() and
@@ -334,8 +339,12 @@ final class WorkspaceAutoSave {
    * until the draft is published or discarded. Every draft write checks this
    * first, so at most one workspace holds a draft of a config entity.
    *
+   * The fallback row is the lock, not its marker: a staged config translation
+   * and a row migrated from 1.x have no marker.
+   *
    * @see ::assertNotLockedInAnotherWorkspace()
    * @see ::persistStagedEntity()
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::hasChangedLiveBase()
    */
   private function getFallbackDraftOwningWorkspaceId(EntityInterface $entity): ?string {
     $key = AutoSaveFallbackStore::targetKey($entity);
@@ -567,8 +576,8 @@ final class WorkspaceAutoSave {
    *   and the source of the recorded metadata otherwise.
    */
   public function persistStagedEntity(EntityInterface $entity, ?string $clientId, array $entry): void {
-    // Core tracks an entity in one workspace at a time; never retarget
-    // silently.
+    // Core tracks an entity in one workspace at a time, and a config entity
+    // has a draft in one workspace at a time; never retarget silently.
     $this->assertNotLockedInAnotherWorkspace($entity);
 
     // A workspace deleted mid-request must fail the write, not fall through
@@ -784,6 +793,13 @@ final class WorkspaceAutoSave {
       $row[AutoSaveFallbackStore::STORAGE_ERROR_KEY] = $rejection->getMessage();
     }
     $this->store->drafts($workspace_id)->set(AutoSaveFallbackStore::targetKey($entity), $row);
+    // A config draft gets a tracked marker so core's workspace screens list
+    // it. A rejected content draft already has a placeholder revision (see
+    // ::claimEntityForWorkspace()), and a staged config translation is part
+    // of its config entity's draft.
+    if ($rejection === NULL && !$entity instanceof StagedLanguageConfigOverride) {
+      $this->markers->ensure($workspace_id, $entity, (int) $row['owner']);
+    }
   }
 
   /**
@@ -1200,6 +1216,7 @@ final class WorkspaceAutoSave {
    */
   public function deleteFallbackDraft(string $workspace_id, string $key): void {
     $this->store->deleteTarget($workspace_id, $key);
+    $this->markers->delete($workspace_id, $key);
     $this->cache->delete($workspace_id . ':' . $key);
     $this->cacheTagsInvalidator->invalidateTags([AutoSaveManager::CACHE_TAG]);
   }
@@ -1215,9 +1232,10 @@ final class WorkspaceAutoSave {
     $tracked = $this->workspaceAssociation()->getTrackedEntities($workspace_id);
     foreach ($tracked as $entity_type_id => $revision_map) {
       // Dependents (e.g. a staged page's path alias) aren't pending changes of
-      // their own.
+      // their own, and a draft marker stands for a fallback row already listed.
       // @see ::discardDependentStagedEntities()
-      if (\in_array($entity_type_id, self::DEPENDENT_ENTITY_TYPE_IDS, TRUE)) {
+      // @see \Drupal\canvas\AutoSave\Workspace\AutoSaveDraftMarkerManager
+      if (\in_array($entity_type_id, self::DEPENDENT_ENTITY_TYPE_IDS, TRUE) || $entity_type_id === AutoSaveDraftMarker::ENTITY_TYPE_ID) {
         continue;
       }
       $storage = $this->entityTypeManager->getStorage($entity_type_id);
@@ -1459,6 +1477,7 @@ final class WorkspaceAutoSave {
           $key = (string) $key;
           if ($key === $prefix || \str_starts_with($key, $prefix . ':') || $is_staged_override($key)) {
             $collection->delete($key);
+            $this->markers->delete($workspace_id, $key);
             $this->cache->delete($workspace_id . ':' . $key);
           }
         }
@@ -1478,7 +1497,9 @@ final class WorkspaceAutoSave {
     }
     $workspace_id = $this->getStagingWorkspaceId();
     if ($entity->id() !== NULL) {
-      $this->store->deleteTarget($workspace_id, AutoSaveFallbackStore::targetKey($entity));
+      $key = AutoSaveFallbackStore::targetKey($entity);
+      $this->store->deleteTarget($workspace_id, $key);
+      $this->markers->delete($workspace_id, $key);
     }
     if ($entity instanceof ContentEntityInterface && $entity->id() !== NULL) {
       $this->discardTrackedRevisions($entity->getEntityTypeId(), (string) $entity->id(), $workspace_id);
@@ -1544,6 +1565,7 @@ final class WorkspaceAutoSave {
    * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPostPublish()
    */
   public function clearWorkspaceStores(string $workspace_id): void {
+    $this->markers->deleteWorkspace($workspace_id);
     $this->store->deleteWorkspace($workspace_id);
     $prefix = $workspace_id . ':';
     $collections = [
@@ -1567,6 +1589,8 @@ final class WorkspaceAutoSave {
    */
   public function deleteAll(): void {
     $workspace_id = $this->getStagingWorkspaceId();
+    // Before the tracked loop below: a deleted marker drops its own tracking.
+    $this->markers->deleteWorkspace($workspace_id);
     $this->store->deleteWorkspace($workspace_id);
     // Tracked revisions are staging too; drop them or they reappear.
     $tracked = $this->workspaceAssociation()->getTrackedEntities($workspace_id);
@@ -1606,12 +1630,22 @@ final class WorkspaceAutoSave {
    * Loads the saved copy an auto-save draft is based on.
    *
    * Content loads outside the workspace, where loadUnchanged() would return
-   * the draft itself. Config drafts are fallback rows, so config loads as is.
+   * the draft itself. Config drafts are fallback rows, so config loads as is,
+   * without language overrides.
    */
   public function loadUnchangedBase(string $entityTypeId, string|int $id): ?EntityInterface {
     $storage = $this->entityTypeManager->getStorage($entityTypeId);
     if ($this->entityTypeManager->getDefinition($entityTypeId) instanceof ConfigEntityTypeInterface) {
-      return $storage->loadUnchanged($id);
+      // Stored only in auto-save, so there are no overrides, and load() can
+      // return a memoized copy.
+      if ($storage instanceof StagedConfigUpdateStorage || $storage instanceof StagedLanguageConfigOverrideStorage) {
+        return $storage->loadUnchanged($id);
+      }
+      // Override-free: with the request's config override language applied,
+      // the base hash would differ between requests in different languages.
+      \assert($storage instanceof ConfigEntityStorageInterface);
+      $storage->resetCache([$id]);
+      return $storage->loadOverrideFree($id);
     }
     return $this->workspaceManager()->executeOutsideWorkspace(static fn () => $storage->loadUnchanged($id));
   }

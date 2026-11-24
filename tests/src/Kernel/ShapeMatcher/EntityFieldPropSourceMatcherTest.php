@@ -76,6 +76,7 @@ class EntityFieldPropSourceMatcherTest extends PropSourceMatcherTestBase {
     'entity:path_alias' => FALSE,
     'entity:file' => FALSE,
     'entity:workspace' => FALSE,
+    'entity:canvas_auto_save_draft_marker' => FALSE,
     // This would be 99% identical to `entity:media:baby_videos`.
     'entity:media:vacation_videos' => FALSE,
     // Covered by ::testDocumentShapeFileExtensionFiltering().

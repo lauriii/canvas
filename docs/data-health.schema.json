@@ -34,6 +34,7 @@
         "code_tagged_releases": { "$ref": "#/$defs/codeTaggedReleasesEntry" },
         "update_path_executed": { "$ref": "#/$defs/updatesExecutedEntry" },
         "update_path_escaped_config": { "$ref": "#/$defs/updatesEscapedConfigEntry" },
+        "auto_save_draft_markers": { "$ref": "#/$defs/checkEntry" },
         "component_source_supports_schema_evolution": { "$ref": "#/$defs/checkEntry" },
         "config": { "$ref": "#/$defs/dataCheckEntry" },
         "content": { "$ref": "#/$defs/dataCheckEntry" },

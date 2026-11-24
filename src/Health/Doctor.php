@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Health;
 
+use Drupal\canvas\AutoSave\Workspace\AutoSaveDraftMarkerManager;
 use Drupal\canvas\CanvasConfigUpdater;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Fallback;
@@ -71,6 +72,7 @@ final class Doctor {
     private readonly EnvironmentInterface $environment,
     private readonly CacheTagsChecksumInterface $cacheTagsChecksum,
     private readonly ComponentSourceManager $componentSourceManager,
+    private readonly AutoSaveDraftMarkerManager $draftMarkers,
   ) {}
 
   /**
@@ -90,6 +92,7 @@ final class Doctor {
       HealthCheck::CodeTaggedReleases => $this->runCodeTaggedReleasesCheck(),
       HealthCheck::UpdatesExecuted => $this->runUpdatesExecutedCheck(),
       HealthCheck::UpdatesEscapedConfig => $this->runUpdatesEscapedConfigCheck(),
+      HealthCheck::AutoSaveDraftMarkers => $this->runAutoSaveDraftMarkersCheck(),
       HealthCheck::ComponentSourceSchemaEvolution => $this->runComponentSourceSchemaEvolutionCheck(),
       HealthCheck::Config,
       HealthCheck::Content,
@@ -211,6 +214,34 @@ final class Doctor {
   }
 
   /**
+   * Compares the config drafts of every workspace with their markers.
+   *
+   * A risk, not a failure: a draft that predates its marker and the markers a
+   * stopped publish leaves behind are expected states that clear on their own.
+   *
+   * @return SystemCheckResult
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\AutoSaveDraftMarkerManager::audit()
+   */
+  private function runAutoSaveDraftMarkersCheck(): array {
+    $audit = $this->draftMarkers->audit();
+    $descriptions = [
+      'missing' => 'config draft without a marker, so core\'s workspace screens do not list it',
+      'orphaned' => 'marker without a config draft',
+    ];
+    $problems = [];
+    foreach ($descriptions as $kind => $description) {
+      foreach ($audit[$kind] as $label) {
+        $problems[] = ['label' => $label, 'description' => $description];
+      }
+    }
+    return self::systemCheckResult(HealthCheck::AutoSaveDraftMarkers, $audit['drafts'], $problems, [
+      'missing' => $audit['missing'],
+      'orphaned' => $audit['orphaned'],
+    ]);
+  }
+
+  /**
    * Reports component sources that cannot auto-migrate their instances.
    *
    * Checks every component source plugin (except the fallback) for a
@@ -283,6 +314,7 @@ final class Doctor {
         HealthCheck::CodeTaggedReleases,
         HealthCheck::UpdatesExecuted,
         HealthCheck::UpdatesEscapedConfig,
+        HealthCheck::AutoSaveDraftMarkers,
         HealthCheck::ComponentSourceSchemaEvolution => throw new \LogicException(\sprintf('No data-check handler for %s.', $check->value)),
       };
     }

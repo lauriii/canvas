@@ -88,6 +88,7 @@ services:
       $translationSynchronizer: '@?content_translation.synchronizer'
   Drupal\canvas\AutoSave\AutoSaveManager: {}
   Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore: { }
+  Drupal\canvas\AutoSave\Workspace\AutoSaveDraftMarkerManager: { }
   Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave: { }
   Drupal\canvas\Workspace\WorkspaceNormalizer: { }
   Drupal\canvas\Workspace\WorkspaceMachineName: { }

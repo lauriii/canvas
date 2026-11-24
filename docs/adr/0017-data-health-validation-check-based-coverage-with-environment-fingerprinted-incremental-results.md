@@ -45,6 +45,7 @@ Several forces shape the design:
    - **`code_tagged_releases`** — every installed extension is at a tagged release. A development checkout is an **advisory risk, not a failure** (decision 7): it disables incremental reuse but doesn't itself indicate broken data.
    - **`update_path_executed`** — the installed schema version and which post-update functions have and have not been applied. Pending post-updates make downstream results untrustworthy.
    - **`update_path_escaped_config`** — config entities with a *detectable* pending data-model migration. (They are detectable whenever config entities get an update path that follows [the proposed best practice in Drupal core](https://www.drupal.org/node/3521618).) A partial signal: update paths implemented without such a `needs*()` detector are invisible here, so `update_path_executed` is the authority for those.
+   - **`auto_save_draft_markers`** — whether every Canvas config draft in a workspace has a tracked marker, and every marker has a draft. Reported as a **risk, not a failure** (see decision 7): a draft that predates its marker, or a publish that stopped midway, is an expected state that clears on its own.
    - **`component_source_supports_schema_evolution`** — component sources lacking a `ComponentInstanceUpdaterInterface`. This is reported as a **risk, not a failure** (see decision 7).
 
 3. **Results are persisted per data item for incremental reuse.** A stored result is reused only while **both** are unchanged:
@@ -70,7 +71,7 @@ Several forces shape the design:
    - validation may legitimately become stricter across releases, so a previously clean report can later surface failures — a correct signal, not a regression;
    - over a long run the data set is not frozen, so a clean result is eventually-consistent, not a point-in-time guarantee.
 
-7. **Risks are distinguished from failures.** A check may surface a condition worth flagging that is not itself a data-integrity failure. Two checks do this: `component_source_supports_schema_evolution` — a source without an updater cannot auto-migrate existing instances, making a schema change breaking for that source; and `code_tagged_releases` — a development-checkout extension disables incremental reuse. Both are a risk to weigh, not broken data: reported as risks (`⚠️`) with a pointer to guidance, and excluded from the health verdict and exit code. Only failures (`❌`) make a run unhealthy.
+7. **Risks are distinguished from failures.** A check may surface a condition worth flagging that is not itself a data-integrity failure. Three checks do this: `component_source_supports_schema_evolution` — a source without an updater cannot auto-migrate existing instances, making a schema change breaking for that source; and `code_tagged_releases` — a development-checkout extension disables incremental reuse; and `auto_save_draft_markers` — a config draft without its tracked marker is not listed by core's Workspaces screens, and a marker without a draft is left by a publish that stopped midway. All are a risk to weigh, not broken data: reported as risks (`⚠️`) with a pointer to guidance, and excluded from the health verdict and exit code. Only failures (`❌`) make a run unhealthy.
 
 ## Consequences
 

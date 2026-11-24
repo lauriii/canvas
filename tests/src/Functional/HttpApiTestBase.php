@@ -148,7 +148,7 @@ abstract class HttpApiTestBase extends FunctionalTestBase {
     // - 204 if there isn't one
     // - 404 if this entity does not exist (anymore)
     if ($expected_status_code < 400) {
-      $auto_save_data = $this->assertExpectedResponse('GET', $auto_save_url, $request_options, $expected_status_code, ['user.permissions'], $cacheTags, 'UNCACHEABLE (request policy)', 'MISS');
+      $auto_save_data = $this->assertExpectedResponse('GET', $auto_save_url, $request_options, $expected_status_code, ['user.permissions', 'workspace'], $cacheTags, 'UNCACHEABLE (request policy)', 'MISS');
       $this->assertIsArray($auto_save_data);
       $this->assertArrayHasKey('data', $auto_save_data);
       $this->assertSame($expected_auto_save, $auto_save_data['data']);
@@ -160,7 +160,7 @@ abstract class HttpApiTestBase extends FunctionalTestBase {
     if ($expected_status_code < 400) {
       // Repeat the same request: same status code, but now is a Dynamic Page
       // Cache hit.
-      $auto_save_data = $this->assertExpectedResponse('GET', $auto_save_url, $request_options, $expected_status_code, ['user.permissions'], $cacheTags, 'UNCACHEABLE (request policy)', 'HIT');
+      $auto_save_data = $this->assertExpectedResponse('GET', $auto_save_url, $request_options, $expected_status_code, ['user.permissions', 'workspace'], $cacheTags, 'UNCACHEABLE (request policy)', 'HIT');
       $this->assertIsArray($auto_save_data);
       $this->assertArrayHasKey('data', $auto_save_data);
       $this->assertSame($expected_auto_save, $auto_save_data['data']);

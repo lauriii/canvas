@@ -7,10 +7,11 @@ namespace Drupal\canvas\Workspace;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
- * Thrown when a staged write targets an entity another workspace tracks.
+ * Thrown when a staged write targets an entity another workspace owns.
  *
- * Core allows one workspace per entity. Mapped to a 409 naming the owning
- * workspace so the client can offer to switch.
+ * Core allows one workspace per content entity, and Canvas one workspace per
+ * config draft. Mapped to a 409 naming the owning workspace so the client can
+ * offer to switch.
  *
  * @todo Workspaces MR 14: Move this class to Drupal\canvas\Exception\Workspace, the folder Canvas keeps its exceptions in. https://git.drupalcode.org/project/canvas/-/work_items/3592246
  *

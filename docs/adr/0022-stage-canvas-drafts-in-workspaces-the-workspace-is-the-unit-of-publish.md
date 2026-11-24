@@ -39,8 +39,8 @@ Constraints:
 ## Decision
 
 A Canvas staged content write is an entity save inside the active workspace,
-every config draft is a per-workspace fallback row, and the workspace is the
-unit of publish. Workspaces and Workspaces UI become hard dependencies.
+every config draft is a per-workspace fallback row plus a tracked marker, and
+the workspace is the unit of publish. Workspaces and Workspaces UI become hard dependencies.
 
 1. **Staging follows the active workspace**, falling back to the Main
    workspace (`canvas_default`, labeled "Canvas drafts"): a workspace
@@ -98,10 +98,18 @@ unit of publish. Workspaces and Workspaces UI become hard dependencies.
    - A content draft is the entity's one tracked pending revision; the
      previous one is deleted. A presave hook after the Workspaces one stamps
      revision user and time. Every editable field is revisionable.
-   - Every config draft (content template, pattern, page variant, and the
-     side-effect config types above) is a fallback row: config has no
-     workspace-aware storage, and Canvas marks its config entity types
-     workspace-ignored so core allows the Live save at publish.
+   - Every config draft is a fallback row plus a tracked marker. Config has
+     no workspace-aware storage, and Canvas marks its config entity types
+     workspace-ignored so core allows the Live save at publish. The fallback
+     row, not the marker, locks the entity (decision 5).
+     - Every config draft also gets a tracked, internal
+     `canvas_auto_save_draft_marker` content entity so core Workspaces lists and
+     counts config drafts instead of treating config-only workspaces as empty.
+     Created once on first auto-save (reading label and timestamp dynamically
+     from the fallback store) and deleted outside any workspace when the draft
+     is discarded or the entity/workspace is deleted or published. Canvas's
+     pending list skips markers; the `auto_save_draft_markers` Doctor check
+     flags missing or orphaned markers as an advisory risk.
    - A config save reaches Live whatever workspace is active, while the
      entity's draft is in the one workspace that owns it (decision 5), which
      need not be the active one. Each save of a Canvas config entity is
@@ -215,9 +223,11 @@ unit of publish. Workspaces and Workspaces UI become hard dependencies.
    keeping Live is the workspace discard. As on 1.x, an unresolved conflict
    refuses the publish: the pre-publish subscriber adds the conflict
    violation, and because core dispatches that event for every publish
-   surface, the Workspaces UI and Drush are gated too. One conflicted Page
-   blocks the whole workspace until a version is picked. Detection is
-   `canvas_page` only (https://drupal.org/i/3591544).
+   surface, the Workspaces UI and Drush are gated too. This applies to config
+   drafts as well (refusing publish if the Live entity changed after the draft
+   started, which handles concurrent drafts left behind when a workspace
+   publishes). One conflicted item (detection is `canvas_page` only for full
+   resolution flows) blocks the whole workspace until resolved or discarded.
 
 6. **Management API**: thin wrappers over core to list viewable workspaces
    (label, pending count, access flags), create, delete, and activate
@@ -258,7 +268,9 @@ unit of publish. Workspaces and Workspaces UI become hard dependencies.
    menus) sees staged, possibly invalid data. Renderers must tolerate invalid
    field values. Live never activates a workspace.
 5. An entity with a Canvas draft, content or config, can't be edited outside
-   its workspace until published or discarded. The 1.x hash-based conflict detection stays for
+   its workspace until published or discarded. One workspace with a draft of
+   a shared config entity, such as the global asset library, blocks every
+   other workspace from drafting it. The 1.x hash-based conflict detection stays for
    the Live saves that lock does not cover (decision 5).
 6. Publish access to Main is the 1.x publish permission. Publish access to a
    named workspace is core's, where publish maps to the `edit` permissions.

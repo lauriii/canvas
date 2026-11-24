@@ -22,6 +22,8 @@ enum HealthCheck: string {
   case ContentForwardRevisions = 'content_forward_revisions';
   // @see \Drupal\canvas\AutoSave\AutoSaveManager
   case AutoSave = 'auto_save';
+  // @see \Drupal\canvas\AutoSave\Workspace\AutoSaveDraftMarkerManager::audit()
+  case AutoSaveDraftMarkers = 'auto_save_draft_markers';
   // @see \Drupal\canvas\ComponentSource\ComponentInstanceUpdaterInterface
   case ComponentSourceSchemaEvolution = 'component_source_supports_schema_evolution';
 
@@ -36,6 +38,7 @@ enum HealthCheck: string {
       self::CodeTaggedReleases,
       self::UpdatesExecuted,
       self::UpdatesEscapedConfig,
+      self::AutoSaveDraftMarkers,
       self::ComponentSourceSchemaEvolution => TRUE,
       self::Config,
       self::Content,
@@ -57,6 +60,7 @@ enum HealthCheck: string {
     return match ($this) {
       self::CodeTaggedReleases,
       self::AutoSave,
+      self::AutoSaveDraftMarkers,
       self::ComponentSourceSchemaEvolution => TRUE,
       self::UpdatesExecuted,
       self::UpdatesEscapedConfig,
@@ -75,6 +79,7 @@ enum HealthCheck: string {
       self::CodeTaggedReleases => 'Whether every installed extension is at a tagged release. Development checkouts are an advisory risk: they disable incremental result reuse.',
       self::UpdatesExecuted => 'Canvas schema version and applied vs. pending post-updates. Pending updates make all results untrustworthy.',
       self::UpdatesEscapedConfig => 'Config entities with a pending data-model migration detectable via CanvasConfigUpdater::needs*().',
+      self::AutoSaveDraftMarkers => 'Whether every Canvas config draft in a workspace has a tracked marker and every marker has a draft. Core\'s Workspaces screens list drafts through their markers. A draft that predates its marker, or a publish that stopped midway, is an advisory risk, not a failure.',
       self::ComponentSourceSchemaEvolution => 'Whether each ComponentSource plugin can auto-update existing instances to a new component version — a risk, not a failure. See https://www.drupal.org/node/3521221.',
       self::Config => 'Validates every Canvas config entity, and its translations transitively (via CanvasConfigEntityTranslationsAreValidConstraint).',
       self::Content => 'Validates the default revision of every content entity holding a component_tree field, and each translation.',
@@ -100,6 +105,7 @@ enum HealthCheck: string {
       self::Content,
       self::ContentForwardRevisions => 'Fix the value at the reported property path (run with <info>--details</info>) via the editor UI, config import, or a targeted update, then re-run.',
       self::ComponentSourceSchemaEvolution => 'Avoid schema changes to the flagged component sources, or implement ComponentInstanceUpdaterInterface. (For blocks: blocked on Drupal core issue: https://www.drupal.org/project/drupal/issues/3521221.)',
+      self::AutoSaveDraftMarkers => 'Edit a flagged draft again to create its marker, or discard it. Markers without a draft clear on the next publish or when the workspace is deleted.',
       self::ContentPastRevisions,
       self::AutoSave => NULL,
     };

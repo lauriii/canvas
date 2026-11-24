@@ -88,10 +88,11 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
    * Validates every pending change, then stages the fallback drafts.
    *
    * Each item gets an update access check, then validation: entity validation
-   * plus recorded form violations for content, typed data for config. While
-   * `canvas_dev_cd` is installed, a Page draft with an unresolved external
-   * edit conflict is refused. Once all items pass, the config fallback drafts
-   * are saved to Live.
+   * plus recorded form violations for content, typed data for config. A
+   * config draft whose Live copy changed after the draft was started is
+   * refused. While `canvas_dev_cd` is installed, a Page draft with an
+   * unresolved external edit conflict is refused. Once all items pass, the
+   * config fallback drafts are saved to Live.
    *
    * Core dispatches this event before opening its publish transaction, so
    * only a publish running in CanvasWorkspacePublisher's transaction rolls
@@ -196,6 +197,11 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
    */
   private function validateItem(EntityInterface $entity): ?ConstraintViolationListInterface {
     if ($entity instanceof ConfigEntityInterface) {
+      // Checked for every draft before any is staged, so a draft saved to
+      // Live by this publish never reads as a change to another one.
+      if ($this->autoSaveManager->hasChangedLiveBase($entity)) {
+        return self::changedLiveBaseViolation($entity);
+      }
       $violations = $entity->getTypedData()->validate();
       return $violations->count() > 0 ? new EntityConstraintViolationList($entity, $violations) : NULL;
     }
@@ -307,6 +313,27 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
    */
   private static function rejectedDraftViolation(ContentEntityInterface $entity, string $storage_error): EntityConstraintViolationList {
     $message = \sprintf('The draft of %s could not be saved to the workspace (%s). Edit it again to retry, or discard it.', (string) ($entity->label() ?? $entity->id()), $storage_error);
+    $violation = new ConstraintViolation(
+      message: $message,
+      messageTemplate: $message,
+      parameters: [],
+      root: $entity,
+      propertyPath: AutoSaveManager::getAutoSaveKey($entity),
+      invalidValue: NULL,
+    );
+    return new EntityConstraintViolationList($entity, [$violation]);
+  }
+
+  /**
+   * Builds a violation set for a config draft whose Live copy has changed.
+   *
+   * Publishing would replace that change. A config draft has no conflict
+   * resolution flow, so discarding it and editing again resolves it.
+   *
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::hasChangedLiveBase()
+   */
+  private static function changedLiveBaseViolation(ConfigEntityInterface $entity): EntityConstraintViolationList {
+    $message = \sprintf('%s was changed after this draft was started, and publishing the draft would replace that change. Discard the draft, then edit again.', (string) ($entity->label() ?? $entity->id()));
     $violation = new ConstraintViolation(
       message: $message,
       messageTemplate: $message,

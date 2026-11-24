@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Health;
 
+use Drupal\canvas\AutoSave\Workspace\AutoSaveDraftMarkerManager;
 use Drupal\canvas\CanvasConfigUpdater;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Page;
@@ -85,11 +86,16 @@ final class CanvasDoctorTest extends CanvasKernelTestBase {
     $updates_executed = $this->validator->runSystemCheck(HealthCheck::UpdatesExecuted);
     $code_tagged_releases = $this->validator->runSystemCheck(HealthCheck::CodeTaggedReleases);
     $schema_evolution = $this->validator->runSystemCheck(HealthCheck::ComponentSourceSchemaEvolution);
+    $draft_markers = $this->validator->runSystemCheck(HealthCheck::AutoSaveDraftMarkers);
 
     // Every system check returns the same envelope shape.
-    foreach ([$updates_escaped_config, $updates_executed, $code_tagged_releases, $schema_evolution] as $result) {
+    foreach ([$updates_escaped_config, $updates_executed, $code_tagged_releases, $schema_evolution, $draft_markers] as $result) {
       self::assertSame($envelope_keys, \array_keys($result));
     }
+
+    // AutoSaveDraftMarkers: a site with no config drafts has nothing to compare.
+    self::assertSame('healthy', $draft_markers['status']);
+    self::assertSame(['missing', 'orphaned'], \array_keys($draft_markers['details']));
 
     // UpdatesEscapedConfig: a clean site has no config entities pending an update path.
     self::assertSame('healthy', $updates_escaped_config['status']);
@@ -313,6 +319,7 @@ final class CanvasDoctorTest extends CanvasKernelTestBase {
       $environment,
       $this->container->get(CacheTagsChecksumInterface::class),
       $this->container->get(ComponentSourceManager::class),
+      $this->container->get(AutoSaveDraftMarkerManager::class),
     );
     return [$engine, $healthRecords];
   }

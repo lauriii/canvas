@@ -131,7 +131,7 @@ class ApiStagedConfigUpdateAutoSaveControllerTest extends HttpApiTestBase {
     self::assertNotNull($original_entity);
 
     // Created staged config updates are stored in auto-save.
-    $auto_save_data = $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions'], [AutoSaveManager::CACHE_TAG, 'config:system.site', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
+    $auto_save_data = $this->assertExpectedResponse('GET', $auto_save_url, $request_options, 200, ['user.permissions', 'workspace'], [AutoSaveManager::CACHE_TAG, 'config:system.site', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
     self::assertIsArray($auto_save_data);
     self::assertArrayHasKey('data', $auto_save_data);
     $this->assertSame($entity_data, $auto_save_data['data']);

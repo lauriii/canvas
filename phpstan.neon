@@ -31,6 +31,8 @@ parameters:
     entityMapping:
       asset_library:
         class: Drupal\canvas\Entity\AssetLibrary
+      canvas_auto_save_draft_marker:
+        class: Drupal\canvas\Entity\AutoSaveDraftMarker
       component:
         class: Drupal\canvas\Entity\Component
       js_component:

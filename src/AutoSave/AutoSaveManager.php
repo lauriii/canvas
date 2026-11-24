@@ -10,6 +10,7 @@ use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\AutoSaveEntity;
 use Drupal\canvas\Controller\ApiContentControllers;
 use Drupal\canvas\Controller\ConflictResolutionOutcomeEnum;
+use Drupal\canvas\Entity\AutoSaveDraftMarker;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
@@ -31,6 +32,7 @@ use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
 use Drupal\Core\Config\ConfigCrudEvent;
 use Drupal\Core\Config\ConfigEvents;
 use Drupal\Core\Config\ConfigManagerInterface;
+use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
 use Drupal\Core\Entity\ContentEntityBase;
 use Drupal\Core\Entity\ContentEntityInterface;
@@ -865,7 +867,7 @@ class AutoSaveManager implements EventSubscriberInterface {
    *
    * @return ConflictId|null
    *
-   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::getBaseHash()
+   * @see ::getChangedLiveBase()
    */
   private function getUnresolvedConflict(array $entry): string|null {
     // For now, only Page entities supported.
@@ -873,25 +875,68 @@ class AutoSaveManager implements EventSubscriberInterface {
     if ($entry['entity_type'] !== Page::ENTITY_TYPE_ID) {
       return NULL;
     }
+    $live = $this->getChangedLiveBase($entry);
+    return $live === NULL ? NULL : self::getConflictId($live);
+  }
+
+  /**
+   * The Live copy a draft is based on, if it changed since the draft started.
+   *
+   * @param array{entity_type: string, entity_id: string|int, original_hash?: ?string} $entry
+   *   An auto-save entry, or the subset of its keys this check reads.
+   *
+   * @return \Drupal\Core\Entity\EntityInterface|null
+   *   NULL when Live is unchanged, or there is nothing to compare.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::getBaseHash()
+   */
+  private function getChangedLiveBase(array $entry): ?EntityInterface {
     // A draft staged before the base hash was recorded has nothing to compare.
     $stored_hash = $entry[self::AUTO_SAVE_STORED_ENTITY_HASH_KEY] ?? NULL;
     if (!\is_string($stored_hash)) {
       return NULL;
     }
-    // A page created inside the workspace has no Live copy to conflict with.
+    // An entity created inside the workspace has no Live copy to conflict
+    // with.
     $live = $this->workspaceAutoSave->loadUnchangedBase($entry['entity_type'], $entry['entity_id']);
     if ($live === NULL) {
       return NULL;
     }
     // Compare the original_hash in auto-save entry vs the Live entity hash,
     // normalized as Live sees it.
-    if ($stored_hash === $this->workspaceAutoSave->hashBase($live)) {
-      // Hashes are matching - no conflict.
-      return NULL;
-    }
+    return $stored_hash === $this->workspaceAutoSave->hashBase($live) ? NULL : $live;
+  }
 
-    // Hashes are not matching - conflict detected.
-    return self::getConflictId($live);
+  /**
+   * Whether Live changed since the draft of a config entity was started.
+   *
+   * Publishing such a draft would replace the Live change. A Live save does
+   * not get here: ::onCanvasConfigEntitySave() reconciles it with the entity's
+   * draft in any workspace, by discarding the draft or advancing its recorded
+   * hash. What remains is a draft that save did not reach: a second draft of
+   * the entity (two first auto-saves that passed the lock at the same moment)
+   * when the first one's workspace publishes.
+   *
+   * Unlike ::getUnresolvedConflictForEntity(), this yields no conflict ID:
+   * a config draft has no resolution flow yet, only discard.
+   *
+   * @todo Give config drafts a conflict ID and resolution flow in https://www.drupal.org/project/canvas/issues/3591544
+   */
+  public function hasChangedLiveBase(ConfigEntityInterface $entity): bool {
+    if ($entity->id() === NULL || $this->getAutoSaveEntity($entity)->isEmpty()) {
+      return FALSE;
+    }
+    // Stored only in auto-save: loadUnchanged() returns the draft itself, so
+    // there is no Live copy to compare with.
+    // @see \Drupal\canvas\EntityHandlers\StagedConfigEntityStorageTrait::loadUnchanged()
+    if ($entity instanceof StagedConfigUpdate || $entity instanceof StagedLanguageConfigOverride) {
+      return FALSE;
+    }
+    return $this->getChangedLiveBase([
+      'entity_type' => $entity->getEntityTypeId(),
+      'entity_id' => (string) $entity->id(),
+      self::AUTO_SAVE_STORED_ENTITY_HASH_KEY => $this->workspaceAutoSave->getStoredBaseHash($entity),
+    ]) !== NULL;
   }
 
   /**
@@ -1006,6 +1051,10 @@ class AutoSaveManager implements EventSubscriberInterface {
    * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::purgeDeletedEntity()
    */
   public function purgeDeletedEntity(EntityInterface $entity): void {
+    // A draft marker is never a draft's target; skip the store scan.
+    if ($entity instanceof AutoSaveDraftMarker) {
+      return;
+    }
     // Every workspace's draft holds file usage, not just the staging one's.
     if ($entity instanceof BrandKit) {
       foreach ($this->workspaceAutoSave->findFallbackDraftsOfType($entity->getEntityTypeId()) as $found) {
@@ -1325,6 +1374,58 @@ class AutoSaveManager implements EventSubscriberInterface {
     });
   }
 
+  /**
+   * Advances the base hash of a draft whose entity got or lost a translation.
+   *
+   * A translation is not an edit of the entity: it does not change what the
+   * draft is based on, but the first and the last translation of an entity
+   * change the normalized form the hash is made from, so the recorded hash
+   * would read as a changed Live copy.
+   *
+   * Runs for every saved or deleted override of Canvas config, and reaches
+   * the entity's draft in whichever workspace holds it. Of the saves a
+   * workspace publish makes, only those for the publishing workspace's own
+   * draft are skipped.
+   *
+   * @param \Drupal\language\Config\LanguageConfigOverrideCrudEvent $event
+   *   The event of a saved or deleted language override. Typed `object`
+   *   because Canvas does not depend on `language`.
+   *
+   * @see ::hasChangedLiveBase()
+   * @see ::onCanvasConfigEntitySave()
+   * @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::setComponentTree()
+   */
+  public function onCanvasConfigOverrideChange(object $event): void {
+    $name = $event->getLanguageConfigOverride()->getName();
+    if (!\str_starts_with($name, 'canvas.')) {
+      return;
+    }
+    if (!$this->workspaceAutoSave->isWorkspacesInstalled()) {
+      return;
+    }
+    $entity = $this->configManager->loadConfigEntityByName($name);
+    if (!$entity instanceof CanvasHttpApiEligibleConfigEntityInterface) {
+      return;
+    }
+    $found = $this->workspaceAutoSave->findFallbackDraftOfEntity($entity);
+    if ($found === NULL) {
+      return;
+    }
+    // Publish-time staging is saving one workspace's drafts to Live: its own
+    // draft of the entity is being published too, and was checked before
+    // staging began. A draft of the entity in any other workspace still needs
+    // its hash advanced: a config entity and its staged translation lock
+    // separately, so another workspace can hold that draft.
+    // @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::getOwningWorkspaceId()
+    // @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::stageFallbackDrafts()
+    if ($this->workspaceAutoSave->isPublishTimeStaging() && $found['workspace'] === $this->workspaceAutoSave->getStagingWorkspaceId()) {
+      return;
+    }
+    $this->workspaceAutoSave->executeInWorkspaceUnchecked($found['workspace'], function () use ($entity): void {
+      $this->advanceStoredBaseHash($entity);
+    });
+  }
+
   public function onCanvasConfigDelete(ConfigCrudEvent $event): void {
     // Fires for every config deletion, with or without a user: fallback
     // stores of all workspaces are read without activating any.
@@ -1345,6 +1446,9 @@ class AutoSaveManager implements EventSubscriberInterface {
   public static function getSubscribedEvents(): array {
     $events[ConfigEvents::SAVE][] = ['onCanvasConfigEntitySave'];
     $events[ConfigEvents::DELETE][] = ['onCanvasConfigDelete'];
+    // String keys: Canvas does not depend on `language`.
+    $events['language.save_override'][] = ['onCanvasConfigOverrideChange'];
+    $events['language.delete_override'][] = ['onCanvasConfigOverrideChange'];
     return $events;
   }
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Traits;
 
+use Drupal\canvas\Entity\AutoSaveDraftMarker;
+
 /**
  * Provisions the Workspaces schemas in kernel tests.
  *
@@ -20,6 +22,8 @@ trait WorkspacesSchemaTestTrait {
   protected function installWorkspacesSchema(): void {
     $this->installEntitySchema('workspace');
     $this->installSchema('workspaces', ['workspace_association', 'workspace_association_revision']);
+    // Config drafts get a tracked marker; the first auto-save needs its table.
+    $this->installEntitySchema(AutoSaveDraftMarker::ENTITY_TYPE_ID);
   }
 
   /**

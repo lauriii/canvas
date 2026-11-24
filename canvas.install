@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\CanvasNotificationHandler;
+use Drupal\canvas\Entity\AutoSaveDraftMarker;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Health\HealthCheck;
 use Drupal\canvas\Health\HealthRecords;
@@ -256,4 +257,22 @@ function canvas_update_11202(array &$sandbox): void {
   $progress = $sandbox;
   $update_manager->updateFieldableEntityType($entity_type, $field_storage_definitions, $progress);
   $sandbox = $progress ?? [];
+}
+
+/**
+ * Workspaces: installs the Canvas draft marker entity type.
+ *
+ * Markers make config drafts visible to core's workspace screens and tracker.
+ * Existing drafts get a marker on their next auto-save.
+ *
+ * @see \Drupal\canvas\AutoSave\Workspace\AutoSaveDraftMarkerManager
+ */
+function canvas_update_11203(): void {
+  // @todo Workspaces MR 6: Create a marker for every existing fallback row, inside its workspace, when the update path that migrates 1.x auto-saves into workspaces lands; until then core's workspace screens list a pre-existing config draft only after its next auto-save. https://git.drupalcode.org/project/canvas/-/work_items/3592187#pr-6-update-path-from-1x
+  $repository = \Drupal::service(EntityLastInstalledSchemaRepositoryInterface::class);
+  \assert($repository instanceof EntityLastInstalledSchemaRepositoryInterface);
+  if ($repository->getLastInstalledDefinition(AutoSaveDraftMarker::ENTITY_TYPE_ID) !== NULL) {
+    return;
+  }
+  \Drupal::entityDefinitionUpdateManager()->installEntityType(\Drupal::entityTypeManager()->getDefinition(AutoSaveDraftMarker::ENTITY_TYPE_ID));
 }

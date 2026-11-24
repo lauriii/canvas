@@ -6,6 +6,7 @@ namespace Drupal\canvas\Workspace;
 
 use Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
+use Drupal\canvas\Entity\AutoSaveDraftMarker;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\workspaces\WorkspaceInterface;
@@ -86,7 +87,8 @@ final class WorkspaceNormalizer {
   private function countPendingChanges(WorkspaceInterface $workspace): int {
     $count = 0;
     foreach ($this->workspaceTracker()->getTrackedEntities((string) $workspace->id()) as $entity_type_id => $revision_map) {
-      if ($entity_type_id === 'path_alias') {
+      // A marker shadows a fallback row, which is counted below.
+      if ($entity_type_id === 'path_alias' || $entity_type_id === AutoSaveDraftMarker::ENTITY_TYPE_ID) {
         continue;
       }
       $count += \count(\array_unique($revision_map));

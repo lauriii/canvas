@@ -34,7 +34,7 @@ final class ApiConfigAutoSaveControllers extends ApiControllerBase {
       unset($auto_save_normalization['links']);
     }
 
-    return (new CacheableJsonResponse(
+    $response = (new CacheableJsonResponse(
       data: [
         'data' => $auto_save_normalization,
         'autoSaves' => $this->getAutoSaveHashes([$canvas_config_entity]),
@@ -44,7 +44,9 @@ final class ApiConfigAutoSaveControllers extends ApiControllerBase {
       // The `autoSaveStartingPoint` value in `autoSaves` is computed using the
       // config entity.
       ->addCacheableDependency($canvas_config_entity);
-
+    // Each workspace holds its own draft of a config entity.
+    $response->getCacheableMetadata()->addCacheContexts(['workspace']);
+    return $response;
   }
 
   public function getCss(CanvasAssetInterface $canvas_config_entity): Response {

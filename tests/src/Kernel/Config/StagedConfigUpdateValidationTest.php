@@ -20,6 +20,12 @@ class StagedConfigUpdateValidationTest extends BetterConfigEntityValidationTestB
   protected static $modules = [
     'canvas',
     'file',
+    // On Drupal <11.4, a workspace-aware entity query builds the field map of
+    // every entity type, and canvas_page's base fields load media types.
+    // @see \Drupal\workspaces\WorkspaceTracker::getIdField()
+    // @see \Drupal\canvas\Entity\Page::baseFieldDefinitions()
+    'image',
+    'media',
     'user',
     'workspaces',
   ];

@@ -7,12 +7,14 @@ namespace Drupal\Tests\canvas\Kernel\AutoSave;
 // cspell:ignore Duderino
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\AutoSaveDraftMarkerManager;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator;
 use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\Controller\ConflictResolutionOutcomeEnum;
 use Drupal\canvas\Controller\ErrorCodesEnum;
+use Drupal\canvas\Entity\AutoSaveDraftMarker;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\ContentTemplate;
@@ -20,8 +22,11 @@ use Drupal\canvas\Entity\EntityConstraintViolationList;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Entity\StagedConfigUpdate;
 use Drupal\canvas\EntityHandlers\ContentTemplateAwareViewBuilder;
 use Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber;
+use Drupal\canvas\Health\Doctor;
+use Drupal\canvas\Health\HealthCheck;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
 use Drupal\canvas\Workspace\CanvasWorkspacePublisher;
@@ -40,6 +45,7 @@ use Drupal\Core\Entity\RevisionableInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
 use Drupal\Core\Entity\TranslatableInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
+use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Session\AccountProxyInterface;
@@ -90,6 +96,13 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   use NodeCreationTrait;
   use UserCreationTrait;
 
+  /**
+   * Whether the next marker save is beaten by a concurrent one.
+   *
+   * @see ::saveRivalMarker()
+   */
+  private bool $rivalMarker = FALSE;
+
   protected static $modules = [
     'field',
     'entity_test',
@@ -135,6 +148,19 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
    */
   private function publishInTransaction(Workspace $workspace): void {
     $this->canvasPublisher()->publish((string) $workspace->id());
+  }
+
+  /**
+   * Saves a copy of the marker first, as a concurrent auto-save would.
+   *
+   * On create, not presave: the copy must not share the save's transaction.
+   */
+  #[Hook('canvas_auto_save_draft_marker_create')]
+  public function saveRivalMarker(AutoSaveDraftMarker $marker): void {
+    if ($this->rivalMarker) {
+      $this->rivalMarker = FALSE;
+      $marker->createDuplicate()->save();
+    }
   }
 
   private function autoSaveManager(): AutoSaveManager {
@@ -192,6 +218,40 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $key = AutoSaveFallbackStore::targetKey($component);
     self::assertNotNull($this->container->get(AutoSaveFallbackStore::class)->getDraft($workspace_id, $key));
     return $key;
+  }
+
+  /**
+   * Saves a page variant to Live on a site that can translate it to French.
+   *
+   * The merged base and translation data is validated by an entity-level
+   * constraint that exists only with config_translation installed.
+   *
+   * @see \Drupal\canvas\Hook\ConfigTranslationHooks::entityTypeAlter()
+   */
+  private function createLiveTranslatablePageVariant(): PageVariant {
+    $this->installConfig(['language']);
+    $this->container->get(ModuleInstallerInterface::class)->install(['config_translation']);
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    // Adding the first language only invalidates the container; rebuild so the
+    // config manager knows the `language.fr` collection the publish writes to.
+    $this->container->get('kernel')->rebuildContainer();
+    // The marker component ships in the module's default config.
+    $marker = Component::load(Marker::PAGE_CONTENT_COMPONENT_ID);
+    self::assertInstanceOf(Component::class, $marker);
+    $variant = PageVariant::create([
+      'id' => 'hero',
+      'label' => 'Hero',
+      'component_tree' => [
+        [
+          'uuid' => '0d4c6d2e-9a43-4a41-9c5b-1d2f3a4b5c6d',
+          'component_id' => Marker::PAGE_CONTENT_COMPONENT_ID,
+          'component_version' => $marker->getActiveVersion(),
+          'inputs' => [],
+        ],
+      ],
+    ]);
+    $variant->save();
+    return $variant;
   }
 
   /**
@@ -1168,13 +1228,15 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Detection is Page-only, as on 1.x: a code component edit is no conflict.
+   * The pending list flags Page conflicts only, as on 1.x.
    *
-   * A config save that changes a non-updatable property discards the draft
-   * outright; one that changes only `label` or `status` updates the draft and
-   * advances its recorded base hash. The fallback row records that hash, so
-   * widening detection is a matter of lifting the entity type check.
+   * A config save made in the draft's own workspace that changes a
+   * non-updatable property discards the draft outright; one that changes only
+   * `label` or `status` updates the draft and advances its recorded base
+   * hash. Neither is a conflict. A save the draft's workspace does not see is
+   * refused at publish instead.
    *
+   * @see ::testPublishIsBlockedByConfigDraftWithChangedLiveBase()
    * @see \Drupal\canvas\AutoSave\AutoSaveManager::getUnresolvedConflict()
    * @see https://drupal.org/i/3591544
    */
@@ -1214,6 +1276,139 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     // @see \Drupal\canvas\AutoSave\AutoSaveManager::onCanvasConfigEntitySave()
     self::assertNotSame($recorded, $workspace_auto_save->getStoredBaseHash($component));
     self::assertSame($workspace_auto_save->getBaseHash($component), $workspace_auto_save->getStoredBaseHash($component));
+  }
+
+  /**
+   * A config draft whose Live copy changed after it started blocks the publish.
+   *
+   * A Live config save reconciles with the entity's draft in whichever
+   * workspace holds it, so a single draft never goes stale that way. A second
+   * draft of the same entity does: two first auto-saves that passed the lock
+   * at the same moment, simulated by writing the second row directly. The
+   * first workspace's publish saves the entity to Live without reconciling
+   * the second draft, which keeps the base hash it started from.
+   *
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::onCanvasConfigEntitySave()
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::hasChangedLiveBase()
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPrePublish()
+   */
+  public function testPublishIsBlockedByConfigDraftWithChangedLiveBase(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    Workspace::create(['id' => 'other', 'label' => 'Other'])->save();
+    $key = $this->stageValidConfigDraft('campaign');
+    $manager = $this->autoSaveManager();
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $stage_draft = static function (string $workspace_id, string $js) use ($manager, $workspace_manager): void {
+      $workspace_manager->executeInWorkspace($workspace_id, static function () use ($manager, $js): void {
+        $draft = JavaScriptComponent::load('hero');
+        self::assertInstanceOf(JavaScriptComponent::class, $draft);
+        $manager->saveEntity($draft->set('js', ['original' => $js, 'compiled' => $js]));
+      });
+    };
+    $publish = function (string $workspace_id): void {
+      $workspace = Workspace::load($workspace_id);
+      self::assertNotNull($workspace);
+      $this->publishInTransaction($workspace);
+    };
+
+    // A Live save that changes the draft's base discards the draft, so it
+    // cannot leave a stale one behind.
+    $live = JavaScriptComponent::load('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $live);
+    $live->set('js', ['original' => 'console.log("external")', 'compiled' => 'console.log("external")'])->save();
+    self::assertNull($store->getDraft('campaign', $key), 'A Live save reconciles with the draft in another workspace.');
+
+    // Two drafts of one entity: the second slipped past the lock. The lock
+    // refuses a second staged write, so the second row is written directly.
+    $stage_draft('campaign', 'console.log("campaign")');
+    $row = $store->drafts('campaign')->get($key);
+    self::assertIsArray($row);
+    $row['data']['js'] = ['original' => 'console.log("other")', 'compiled' => 'console.log("other")'];
+    $store->drafts('other')->set($key, $row);
+
+    // The first publish reaches Live without reconciling the second draft.
+    $publish('campaign');
+    $workspace_manager->switchToLive();
+    $unchanged = $this->container->get(EntityTypeManagerInterface::class)->getStorage(JavaScriptComponent::ENTITY_TYPE_ID)->loadUnchanged('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $unchanged);
+    self::assertSame('console.log("campaign")', $unchanged->get('js')['original']);
+    self::assertNotNull($store->getDraft('other', $key), 'The second draft is not reconciled by a publish.');
+    $workspace_manager->executeInWorkspace('other', static function () use ($manager, $unchanged): void {
+      self::assertTrue($manager->hasChangedLiveBase($unchanged));
+    });
+
+    try {
+      $publish('other');
+      self::fail('Publishing a config draft whose Live copy changed must throw.');
+    }
+    catch (WorkspacePublishValidationException $e) {
+      $violation_sets = $e->getViolationSets();
+      self::assertCount(1, $violation_sets);
+      $violation = $violation_sets[0]->get(0);
+      self::assertSame('other:' . $key, $violation->getPropertyPath());
+      self::assertSame('Hero was changed after this draft was started, and publishing the draft would replace that change. Discard the draft, then edit again.', $violation->getMessage());
+    }
+    // Core's executeInWorkspace() doesn't restore the previous workspace when
+    // the callback throws; the request negotiator does that for HTTP callers.
+    $workspace_manager->switchToLive();
+    $unchanged = $this->container->get(EntityTypeManagerInterface::class)->getStorage(JavaScriptComponent::ENTITY_TYPE_ID)->loadUnchanged('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $unchanged);
+    self::assertSame('console.log("campaign")', $unchanged->get('js')['original'], 'Live keeps the first publish.');
+    self::assertNotNull($store->getDraft('other', $key), 'The draft is still pending.');
+
+    // Discarding, then drafting again from the current Live copy, unblocks
+    // the publish.
+    $workspace_manager->executeInWorkspace('other', static function () use ($manager, $unchanged): void {
+      $manager->delete($unchanged);
+    });
+    $stage_draft('other', 'console.log("other 2")');
+    $workspace_manager->executeInWorkspace('other', static function () use ($manager, $unchanged): void {
+      self::assertFalse($manager->hasChangedLiveBase($unchanged));
+    });
+
+    // The base hash does not depend on the request's config override
+    // language: a draft started in French publishes from English.
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    $language_manager = $this->container->get(LanguageManagerInterface::class);
+    \assert($language_manager instanceof ConfigurableLanguageManagerInterface);
+    $language_manager->getLanguageConfigOverride('fr', 'canvas.js_component.hero')->set('name', 'Héros')->save();
+    $workspace_manager->executeInWorkspace('other', static function () use ($manager, $unchanged): void {
+      $manager->delete($unchanged);
+    });
+    $language_manager->setConfigOverrideLanguage($language_manager->getLanguage('fr'));
+    $stage_draft('other', 'console.log("other 2")');
+    $language_manager->setConfigOverrideLanguage($language_manager->getDefaultLanguage());
+    $workspace_manager->executeInWorkspace('other', static function () use ($manager, $unchanged): void {
+      self::assertFalse($manager->hasChangedLiveBase($unchanged));
+    });
+    $publish('other');
+    $published = $this->container->get(EntityTypeManagerInterface::class)->getStorage(JavaScriptComponent::ENTITY_TYPE_ID)->loadUnchanged('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $published);
+    self::assertSame('console.log("other 2")', $published->get('js')['original']);
+
+    // A config entity stored only in auto-save has no Live copy, so a second
+    // auto-save does not read as a Live change.
+    $stage_slogan = static function (string $slogan) use ($workspace_manager): void {
+      $workspace_manager->executeInWorkspace('campaign', static function () use ($slogan): void {
+        StagedConfigUpdate::create([
+          'id' => 'canvas_set_slogan',
+          'label' => 'Update the slogan',
+          'target' => 'system.site',
+          'actions' => [
+            [
+              'name' => 'simpleConfigUpdate',
+              'input' => ['slogan' => $slogan],
+            ],
+          ],
+        ])->save();
+      });
+    };
+    $stage_slogan('First');
+    $stage_slogan('Second');
+    $publish('campaign');
+    self::assertSame('Second', $this->config('system.site')->get('slogan'));
   }
 
   /**
@@ -1527,35 +1722,11 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::validateStagedConfigTranslations()
    */
   public function testStagedConfigTranslationPublishIsGated(): void {
-    // The merged base and translation data is validated by an entity-level
-    // constraint that exists only with config_translation installed.
-    // @see \Drupal\canvas\Hook\ConfigTranslationHooks::entityTypeAlter()
-    $this->installConfig(['language']);
-    $this->container->get(ModuleInstallerInterface::class)->install(['config_translation']);
-    ConfigurableLanguage::createFromLangcode('fr')->save();
-    // Adding the first language only invalidates the container; rebuild so the
-    // config manager knows the `language.fr` collection the publish writes to.
-    $this->container->get('kernel')->rebuildContainer();
+    $variant = $this->createLiveTranslatablePageVariant();
     $manager = $this->autoSaveManager();
     $store = $this->container->get(AutoSaveFallbackStore::class);
     $language_manager = $this->container->get(LanguageManagerInterface::class);
     self::assertInstanceOf(ConfigurableLanguageManagerInterface::class, $language_manager);
-    // The marker component ships in the module's default config.
-    $marker = Component::load(Marker::PAGE_CONTENT_COMPONENT_ID);
-    self::assertInstanceOf(Component::class, $marker);
-    $variant = PageVariant::create([
-      'id' => 'hero',
-      'label' => 'Hero',
-      'component_tree' => [
-        [
-          'uuid' => '0d4c6d2e-9a43-4a41-9c5b-1d2f3a4b5c6d',
-          'component_id' => Marker::PAGE_CONTENT_COMPONENT_ID,
-          'component_version' => $marker->getActiveVersion(),
-          'inputs' => [],
-        ],
-      ],
-    ]);
-    $variant->save();
     $config_name = $variant->getConfigDependencyName();
     $workspace = Workspace::load(AutoSaveWorkspace::ID);
     self::assertNotNull($workspace);
@@ -1605,12 +1776,43 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     }
     self::assertTrue($language_manager->getLanguageConfigOverride('fr', $config_name)->isNew(), 'Live has no translation.');
 
+    // Another workspace drafts the base entity: it and its staged translation
+    // lock separately.
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $workspace_manager->executeInWorkspace('campaign', static function () use ($manager): void {
+      $draft = PageVariant::load('hero');
+      self::assertInstanceOf(PageVariant::class, $draft);
+      $manager->saveEntity($draft->set('label', 'Hero, campaign'));
+    });
+    $has_changed_live_base = static fn (): bool => $workspace_manager->executeInWorkspace('campaign', static function () use ($manager): bool {
+      $live = PageVariant::load('hero');
+      self::assertInstanceOf(PageVariant::class, $live);
+      return $manager->hasChangedLiveBase($live);
+    });
+    self::assertFalse($has_changed_live_base());
+
     // A valid translation goes live on its own.
     $override->setData('label', 'Héros');
     $manager->saveEntity($override);
     $this->publishInTransaction($workspace);
     self::assertSame('Héros', $language_manager->getLanguageConfigOverride('fr', $config_name)->get('label'));
     self::assertSame([], $store->getAllDrafts(AutoSaveWorkspace::ID));
+
+    // The entity's first translation changes the normalized form its base hash
+    // is made from. The publish advanced the hash of the other workspace's
+    // draft, so that draft does not read as based on a changed Live copy.
+    // @see \Drupal\canvas\AutoSave\AutoSaveManager::onCanvasConfigOverrideChange()
+    self::assertFalse($has_changed_live_base(), 'A translation published from another workspace does not block the draft.');
+    $campaign = Workspace::load('campaign');
+    self::assertNotNull($campaign);
+    $this->publishInTransaction($campaign);
+    $workspace_manager->switchToLive();
+    $published = PageVariant::load('hero');
+    self::assertInstanceOf(PageVariant::class, $published);
+    self::assertSame('Hero, campaign', $published->label());
+    self::assertSame('Héros', $language_manager->getLanguageConfigOverride('fr', $config_name)->get('label'), 'The translation survives the publish of the base entity.');
   }
 
   /**
@@ -1672,6 +1874,8 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas\AutoSave\AutoSaveManager::purgeDeletedEntity()
    */
   public function testLiveDeletePurgesEveryWorkspace(): void {
+    // Deleting a code component audits the content that uses it.
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
     Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
     $manager = $this->autoSaveManager();
     /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
@@ -1702,19 +1906,34 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
       $manager->saveEntity($draft);
     });
     self::assertNotSame([], $store->getMetadata('campaign', $tracked_key));
+    // A config draft in each workspace, each with a tracked marker. One
+    // workspace holds one draft per config entity, so they differ.
+    $campaign_component = self::createLiveCodeComponent('hero');
+    $main_component = self::createLiveCodeComponent('teaser');
+    foreach ([['campaign', $campaign_component], [AutoSaveWorkspace::ID, $main_component]] as [$workspace_id, $component]) {
+      $workspace_manager->executeInWorkspace($workspace_id, static function () use ($component, $manager): void {
+        $draft = clone $component;
+        $draft->set('js', ['original' => 'console.log("draft")', 'compiled' => 'console.log("draft")']);
+        $manager->saveEntity($draft);
+      });
+      self::assertCount(1, $this->markerIds($workspace_id));
+    }
     $pending = static fn (string $workspace_id): array => \array_keys($workspace_manager->executeInWorkspace($workspace_id, static fn (): array => $manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE)));
-    self::assertCount(2, $pending('campaign'));
-    self::assertCount(1, $pending(AutoSaveWorkspace::ID));
+    self::assertCount(3, $pending('campaign'));
+    self::assertCount(2, $pending(AutoSaveWorkspace::ID));
 
     // Delete from Live, as the content delete endpoint does.
     $rejected->delete();
     $tracked->delete();
+    $campaign_component->delete();
+    $main_component->delete();
 
     foreach ($workspace_ids as $workspace_id) {
       self::assertNull($store->getDraft($workspace_id, $rejected_key));
       self::assertSame([], $store->getMetadata($workspace_id, $rejected_key));
       self::assertSame([], $store->getMetadata($workspace_id, $tracked_key));
       self::assertSame([], $pending($workspace_id));
+      self::assertSame([], $this->markerIds($workspace_id), 'A Live delete deletes the markers of its drafts.');
     }
     // Nothing blocks the publish any more.
     $workspace = Workspace::load('campaign');
@@ -1951,6 +2170,76 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   }
 
   /**
+   * A Live translation save or delete advances the base hash of a draft.
+   *
+   * A translation is not an edit of the entity, but the first one changes the
+   * normalized form the base hash is made from, and deleting the last one
+   * changes it back. Without the advance, the publish check would read the
+   * draft as based on a changed Live copy.
+   *
+   * @param string $draft_workspace_id
+   *   The workspace holding the draft.
+   * @param string|null $active_workspace_id
+   *   The workspace active during the Live translation changes; NULL for none.
+   *
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::onCanvasConfigOverrideChange()
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::hasChangedLiveBase()
+   * @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::setComponentTree()
+   */
+  #[TestWith([AutoSaveWorkspace::ID, NULL], 'Main draft, no active workspace')]
+  #[TestWith([AutoSaveWorkspace::ID, 'campaign'], 'Main draft, a named workspace is active')]
+  #[TestWith(['campaign', NULL], 'named workspace draft, no active workspace')]
+  #[TestWith(['campaign', 'campaign'], 'named workspace draft, that workspace is active')]
+  public function testLiveConfigTranslationChangeAdvancesDraftBaseHash(string $draft_workspace_id, ?string $active_workspace_id): void {
+    $variant = $this->createLiveTranslatablePageVariant();
+    $config_name = $variant->getConfigDependencyName();
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $workspace_auto_save = $this->container->get(WorkspaceAutoSave::class);
+    \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+    /** @var \Drupal\workspaces\WorkspaceManagerInterface $workspace_manager */
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+    $language_manager = $this->container->get(LanguageManagerInterface::class);
+    self::assertInstanceOf(ConfigurableLanguageManagerInterface::class, $language_manager);
+    $manager = $this->autoSaveManager();
+    $workspace_manager->executeInWorkspace($draft_workspace_id, static function () use ($manager): void {
+      $draft = PageVariant::load('hero');
+      self::assertInstanceOf(PageVariant::class, $draft);
+      $manager->saveEntity($draft->set('label', 'Hero, draft'));
+    });
+    $recorded = $workspace_auto_save->getStoredBaseHash($variant, $draft_workspace_id);
+    self::assertNotNull($recorded);
+    self::assertSame($workspace_auto_save->getBaseHash($variant), $recorded);
+    $change_live = static function (callable $change) use ($workspace_manager, $active_workspace_id): void {
+      $active_workspace_id === NULL ? $change() : $workspace_manager->executeInWorkspace($active_workspace_id, $change);
+      self::assertFalse($workspace_manager->hasActiveWorkspace(), 'The change left no workspace active.');
+    };
+    $assert_draft_is_current = static function (string $message) use ($workspace_auto_save, $workspace_manager, $manager, $variant, $draft_workspace_id): void {
+      self::assertSame($workspace_auto_save->getBaseHash($variant), $workspace_auto_save->getStoredBaseHash($variant, $draft_workspace_id), $message);
+      $changed = $workspace_manager->executeInWorkspace($draft_workspace_id, static function () use ($manager): bool {
+        $live = PageVariant::load('hero');
+        self::assertInstanceOf(PageVariant::class, $live);
+        return $manager->hasChangedLiveBase($live);
+      });
+      self::assertFalse($changed, $message);
+    };
+
+    // A translation of another module's config is ignored.
+    $change_live(static fn () => $language_manager->getLanguageConfigOverride('fr', 'system.site')->set('name', 'Site')->save());
+    self::assertSame($recorded, $workspace_auto_save->getStoredBaseHash($variant, $draft_workspace_id));
+
+    // The entity's first translation.
+    $change_live(static fn () => $language_manager->getLanguageConfigOverride('fr', $config_name)->set('label', 'Héros')->save());
+    $translated = $workspace_auto_save->getBaseHash($variant);
+    self::assertNotSame($recorded, $translated, 'The first translation changes the base hash.');
+    $assert_draft_is_current('The draft is based on the translated Live copy.');
+
+    // Deleting its last translation.
+    $change_live(static fn () => $language_manager->getLanguageConfigOverride('fr', $config_name)->delete());
+    self::assertNotSame($translated, $workspace_auto_save->getBaseHash($variant), 'Deleting the last translation changes the base hash.');
+    $assert_draft_is_current('The draft is based on the untranslated Live copy.');
+  }
+
+  /**
    * Deleting a used code component in Live discards its Component's draft.
    *
    * The delete does not reach the Component: Component::onDependencyRemoval()
@@ -2167,6 +2456,8 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     }
     self::assertNull($draft_js('other'));
     self::assertNull($draft_js(AutoSaveWorkspace::ID));
+    self::assertSame([], $this->markerIds('other'), 'A refused write leaves no marker.');
+    self::assertSame([], $this->markerIds(AutoSaveWorkspace::ID));
     self::assertSame('console.log("campaign 2")', $draft_js('campaign'));
 
     // Discarding the owner's draft releases the entity.
@@ -2194,6 +2485,27 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     self::assertSame('console.log("other")', $live->get('js')['original']);
     $stage(AutoSaveWorkspace::ID, 'console.log("main")');
     self::assertSame('console.log("main")', $draft_js(AutoSaveWorkspace::ID));
+
+    // The fallback row is the lock, not its marker: a row without a marker,
+    // as the 1.x auto-save migration writes, still locks the entity.
+    $this->container->get(AutoSaveDraftMarkerManager::class)->delete(AutoSaveWorkspace::ID, $target_key);
+    try {
+      $stage('campaign', 'console.log("campaign 4")');
+      self::fail('A fallback row without a marker must lock the entity.');
+    }
+    catch (WorkspaceEntityLockedException $e) {
+      self::assertSame(AutoSaveWorkspace::ID, $e->workspaceId);
+    }
+    $workspace_manager->switchToLive();
+    self::assertNull($draft_js('campaign'));
+
+    // A marker without its fallback row, as a stopped publish leaves behind,
+    // locks nothing.
+    $stage(AutoSaveWorkspace::ID, 'console.log("main 2")');
+    $store->drafts(AutoSaveWorkspace::ID)->delete($target_key);
+    self::assertCount(1, $this->markerIds(AutoSaveWorkspace::ID));
+    $stage('campaign', 'console.log("campaign 5")');
+    self::assertSame('console.log("campaign 5")', $draft_js('campaign'));
   }
 
   /**
@@ -2917,6 +3229,216 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
       $manager->saveEntity($draft);
     });
     return $entity;
+  }
+
+  /**
+   * The IDs of the draft markers one workspace holds.
+   *
+   * @return list<string>
+   */
+  private function markerIds(string $workspace_id): array {
+    $ids = $this->container->get(EntityTypeManagerInterface::class)->getStorage(AutoSaveDraftMarker::ENTITY_TYPE_ID)
+      ->getQuery()
+      ->accessCheck(FALSE)
+      ->condition('draft_workspace', $workspace_id)
+      ->execute();
+    return \array_values(\array_map('strval', $ids));
+  }
+
+  /**
+   * A config draft gets one tracked marker, saved once and never again.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\AutoSaveDraftMarkerManager::ensure()
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::appendWorkspaceTrackedEntities()
+   */
+  public function testConfigDraftGetsOneTrackedMarker(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    // A concurrent first auto-save inserts the marker between this request's
+    // check and its insert; the unique key refuses the second marker.
+    $this->rivalMarker = TRUE;
+    $key = $this->stageValidConfigDraft('campaign');
+    $marker_ids = $this->markerIds('campaign');
+    self::assertCount(1, $marker_ids);
+    $marker = $this->container->get(EntityTypeManagerInterface::class)->getStorage(AutoSaveDraftMarker::ENTITY_TYPE_ID)->load($marker_ids[0]);
+    self::assertInstanceOf(AutoSaveDraftMarker::class, $marker);
+    // Validated inside its workspace: core's EntityWorkspaceConflict constraint
+    // refuses a tracked entity from anywhere else.
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace('campaign', static function () use ($marker): void {
+      self::assertEntityIsValid($marker);
+    });
+    self::assertSame('campaign', $marker->getWorkspaceId());
+    self::assertSame($key, $marker->getTargetKey());
+    self::assertSame('Hero', $marker->label(), 'The label is the draft\'s, read from the fallback row.');
+    self::assertFalse($marker->isPublished(), 'Unpublished, so core made one default revision instead of two.');
+    self::assertSame(1, $this->trackedRevisionCount(AutoSaveDraftMarker::ENTITY_TYPE_ID, $marker_ids[0], 'campaign'), 'Core tracks the marker in the workspace.');
+    self::assertSame(1, $this->revisionCount(AutoSaveDraftMarker::ENTITY_TYPE_ID, $marker_ids[0]));
+    // Viewing a marker is viewing its workspace; nothing else is allowed
+    // without `administer workspaces`.
+    $viewer = $this->createUser(['view any workspace']);
+    $outsider = $this->createUser([]);
+    $administrator = $this->createUser(['administer workspaces']);
+    self::assertInstanceOf(User::class, $viewer);
+    self::assertInstanceOf(User::class, $outsider);
+    self::assertInstanceOf(User::class, $administrator);
+    self::assertTrue($marker->access('view', $viewer));
+    self::assertFalse($marker->access('view', $outsider));
+    self::assertFalse($marker->access('update', $viewer));
+    self::assertFalse($marker->access('delete', $viewer));
+    self::assertTrue($marker->access('view', $administrator));
+    self::assertTrue($marker->access('delete', $administrator));
+    // Canvas lists the draft itself, never its marker.
+    $workspace_auto_save = $this->container->get(WorkspaceAutoSave::class);
+    \assert($workspace_auto_save instanceof WorkspaceAutoSave);
+    self::assertSame(['campaign:' . $key], \array_keys($workspace_auto_save->getAllList('campaign')));
+    $workspace = Workspace::load('campaign');
+    self::assertInstanceOf(Workspace::class, $workspace);
+    self::assertSame(1, $this->container->get(WorkspaceNormalizer::class)->normalize($workspace, NULL)['pendingChangesCount']);
+
+    // A second auto-save touches only the fallback row.
+    $manager = $this->autoSaveManager();
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace('campaign', static function () use ($manager): void {
+      $live = JavaScriptComponent::load('hero');
+      self::assertInstanceOf(JavaScriptComponent::class, $live);
+      $draft = clone $live;
+      $draft->set('js', ['original' => 'console.log("draft 2")', 'compiled' => 'console.log("draft 2")']);
+      $manager->saveEntity($draft);
+    });
+    self::assertSame($marker_ids, $this->markerIds('campaign'));
+    self::assertSame(1, $this->revisionCount(AutoSaveDraftMarker::ENTITY_TYPE_ID, $marker_ids[0]), 'No revision churn.');
+    self::assertSame(1, $this->trackedRevisionCount(AutoSaveDraftMarker::ENTITY_TYPE_ID, $marker_ids[0], 'campaign'));
+
+    // Doctor compares the fallback store with the markers: one each.
+    $doctor = $this->container->get(Doctor::class);
+    $check = static fn (): array => $doctor->runSystemCheck(HealthCheck::AutoSaveDraftMarkers);
+    $result = $check();
+    self::assertSame('healthy', $result['status']);
+    self::assertSame(1, $result['total']);
+    self::assertSame([], $result['problems']);
+    // A marker whose draft is gone.
+    $store = $this->container->get(AutoSaveFallbackStore::class);
+    $row = $store->getDraft('campaign', $key);
+    self::assertNotNull($row);
+    $store->deleteTarget('campaign', $key);
+    $result = $check();
+    self::assertSame('risk', $result['status']);
+    self::assertSame(['campaign:' . $key], $result['details']['orphaned']);
+    self::assertSame(0, $result['total']);
+    // A draft whose marker is gone.
+    $store->drafts('campaign')->set($key, $row);
+    $markers = $this->container->get(AutoSaveDraftMarkerManager::class);
+    $markers->delete('campaign', $key);
+    $result = $check();
+    self::assertSame('risk', $result['status']);
+    self::assertSame(['campaign:' . $key], $result['details']['missing']);
+    self::assertSame([], $result['details']['orphaned']);
+    // The marker table allows one marker per draft, so a second cannot exist.
+    $marker_storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage(AutoSaveDraftMarker::ENTITY_TYPE_ID);
+    $live = JavaScriptComponent::load('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $live);
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace('campaign', function () use ($live): void {
+      $this->container->get(AutoSaveDraftMarkerManager::class)->ensure('campaign', $live, 1);
+    });
+    self::assertCount(1, $this->markerIds('campaign'), 'ensure() does not create a second marker.');
+    try {
+      $marker_storage->create([
+        'draft_workspace' => 'campaign',
+        'target_key' => $key,
+        'target_entity_type_id' => 'js_component',
+        'target_entity_id' => 'hero',
+        'status' => FALSE,
+      ])->save();
+      self::fail('A second marker for one draft must be refused.');
+    }
+    catch (EntityStorageException) {
+    }
+    self::assertCount(1, $this->markerIds('campaign'));
+    self::assertSame([], $check()['details']['missing']);
+  }
+
+  /**
+   * A rejected content draft has a placeholder revision, so no marker.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::claimEntityForWorkspace()
+   */
+  public function testRejectedContentDraftGetsNoMarker(): void {
+    $entity = EntityTest::create(['name' => 'live']);
+    $entity->save();
+    $draft = clone $entity;
+    $draft->set('name', 'unstorable draft');
+    $this->autoSaveManager()->saveEntity($draft);
+    $row = $this->container->get(AutoSaveFallbackStore::class)->getDraft(AutoSaveWorkspace::ID, AutoSaveFallbackStore::targetKey($entity));
+    self::assertNotNull($row);
+    self::assertArrayHasKey(AutoSaveFallbackStore::STORAGE_ERROR_KEY, $row);
+    self::assertSame([], $this->markerIds(AutoSaveWorkspace::ID));
+  }
+
+  /**
+   * Discarding a config draft deletes its marker.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave::deleteEntity()
+   */
+  public function testDiscardingConfigDraftDeletesItsMarker(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $key = $this->stageValidConfigDraft('campaign');
+    $marker_ids = $this->markerIds('campaign');
+    self::assertCount(1, $marker_ids);
+    $manager = $this->autoSaveManager();
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace('campaign', static function () use ($manager): void {
+      $live = JavaScriptComponent::load('hero');
+      self::assertInstanceOf(JavaScriptComponent::class, $live);
+      $manager->delete($live);
+    });
+    self::assertNull($this->container->get(AutoSaveFallbackStore::class)->getDraft('campaign', $key));
+    self::assertSame([], $this->markerIds('campaign'));
+    self::assertSame(0, $this->trackedRevisionCount(AutoSaveDraftMarker::ENTITY_TYPE_ID, $marker_ids[0], 'campaign'));
+    self::assertSame(0, $this->revisionCount(AutoSaveDraftMarker::ENTITY_TYPE_ID, $marker_ids[0]));
+  }
+
+  /**
+   * A publish promotes the marker, then post-publish cleanup deletes it.
+   *
+   * A workspace with config drafts publishes only through
+   * CanvasWorkspacePublisher's transaction; a bare core publish is refused.
+   *
+   * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPostPublish()
+   */
+  public function testCorePublishDeletesMarkers(): void {
+    $this->stageValidConfigDraft();
+    $marker_ids = $this->markerIds(AutoSaveWorkspace::ID);
+    self::assertCount(1, $marker_ids);
+    $workspace = Workspace::load(AutoSaveWorkspace::ID);
+    self::assertNotNull($workspace);
+    $this->publishInTransaction($workspace);
+    $live = JavaScriptComponent::load('hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $live);
+    self::assertSame('console.log("draft")', $live->get('js')['original']);
+    self::assertSame([], $this->markerIds(AutoSaveWorkspace::ID));
+    self::assertSame(0, $this->revisionCount(AutoSaveDraftMarker::ENTITY_TYPE_ID, $marker_ids[0]));
+    self::assertSame(0, $this->trackedRevisionCount(AutoSaveDraftMarker::ENTITY_TYPE_ID, $marker_ids[0]));
+  }
+
+  /**
+   * Deleting a workspace deletes its markers with its fallback rows.
+   *
+   * @see \Drupal\canvas\Hook\WorkspaceAutoSaveRevisionHooks::workspaceDelete()
+   */
+  public function testDeletingWorkspaceDeletesMarkers(): void {
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $this->stageValidConfigDraft('campaign');
+    $marker_ids = $this->markerIds('campaign');
+    self::assertCount(1, $marker_ids);
+    // Core purges a deleted workspace's revisions in batches, the first one at
+    // once; an empty batch defers it all, as for a workspace with more
+    // revisions than a batch, so Canvas must delete the marker itself.
+    $this->setSetting('entity_update_batch_size', 0);
+    // Another workspace is active during the delete, as it can be in the UI.
+    Workspace::create(['id' => 'other', 'label' => 'Other'])->save();
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace('other', static function (): void {
+      Workspace::load('campaign')?->delete();
+    });
+    self::assertSame([], $this->markerIds('campaign'));
+    self::assertSame(0, $this->revisionCount(AutoSaveDraftMarker::ENTITY_TYPE_ID, $marker_ids[0]));
+    self::assertSame([], $this->container->get(AutoSaveFallbackStore::class)->getAllDrafts('campaign'));
   }
 
 }
