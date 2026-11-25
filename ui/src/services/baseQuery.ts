@@ -249,6 +249,19 @@ const withSerializedLayoutMutations: (
       return baseQuery(args, api, extraOptions);
     }
 
+    // Resolve entity placeholders
+    const { entityType, entityId, templateBundle, templateViewMode } =
+      extractEntityParams(window.location.href);
+    const resolvedUrl = replaceEntityParamsInUrl(
+      url,
+      entityType,
+      entityId,
+      templateBundle,
+      templateViewMode,
+    );
+    const resolvedArgs =
+      typeof args === 'string' ? resolvedUrl : { ...args, url: resolvedUrl };
+
     const previous = chain;
     let release!: () => void;
     chain = new Promise<void>((resolve) => {
@@ -256,7 +269,7 @@ const withSerializedLayoutMutations: (
     });
     await previous;
     try {
-      return await baseQuery(args, api, extraOptions);
+      return await baseQuery(resolvedArgs, api, extraOptions);
     } finally {
       // The new hash is stored by onQueryStarted handlers, which run after this
       // function returns. Defer the release so the next request reads it.
