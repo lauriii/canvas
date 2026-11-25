@@ -24,6 +24,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * Each row is staged into the Main workspace (or moved as is into its
  * fallback store), then deleted. Keys are the 1.x `{type}:{id}[:{langcode}]`.
+ * A row that is not staged is deleted too, and logged with the reason.
  *
  * @see canvas_post_update_0031_migrate_auto_save_to_workspace()
  */
@@ -42,47 +43,59 @@ final class LegacyAutoSaveMigrator {
   /**
    * Migrates one key-value row and removes it.
    *
-   * Malformed rows and rows whose entity or language is gone are removed too,
-   * with their form violation row. A draft that is not staged into Main takes
-   * its component instance form violation rows with it.
+   * Rows that cannot be staged are dropped, along with any violation row, and
+   * logged with the reason. A draft that is not staged into Main takes its
+   * component instance form violation rows with it.
+   *
+   * @see ::resolveTarget()
    */
   public function migrate(string $key): void {
     $store = $this->keyValueFactory->get(AutoSaveManager::AUTO_SAVE_STORE);
-    $entry = $store->get($key);
-    $entity = \is_array($entry) && isset($entry['entity_type'], $entry['entity_id']) && \is_array($entry['data'] ?? NULL)
-      ? $this->resolveTarget($entry)
-      : NULL;
-    if ($entity === NULL) {
-      $this->drop($key);
+    // get() cannot tell a stored NULL from a missing key; getMultiple() can.
+    $rows = $store->getMultiple([$key]);
+    if (!\array_key_exists($key, $rows)) {
+      // No row under this key, so no draft is dropped. Clear a violation row
+      // left under it.
+      $this->keyValueFactory->get(AutoSaveManager::FORM_VIOLATIONS_STORE)->delete($key);
+      return;
+    }
+    $entry = $rows[$key];
+    if (!\is_array($entry) || !isset($entry['entity_type'], $entry['entity_id']) || !\is_array($entry['data'] ?? NULL)) {
+      $this->drop($key, 'Canvas dropped the 1.x auto-save draft @key during the update: the row is malformed.');
+      return;
+    }
+    $target = $this->resolveTarget($entry);
+    if (\is_string($target)) {
+      $this->drop($key, $target);
       return;
     }
 
     // Not a user action, so ignore the updating account's workspace access.
-    $this->workspaceAutoSave->executeInWorkspaceUnchecked(AutoSaveWorkspace::ID, function () use ($store, $key, $entity, $entry): void {
+    $this->workspaceAutoSave->executeInWorkspaceUnchecked(AutoSaveWorkspace::ID, function () use ($store, $key, $target, $entry): void {
       // The staged draft wins over the 1.x row, violation row included.
-      if ($this->workspaceAutoSave->hasWorkspaceStaging($entity)) {
-        $this->drop($key);
+      if ($this->workspaceAutoSave->hasWorkspaceStaging($target)) {
+        $this->drop($key, 'Canvas dropped the 1.x auto-save draft @key during the update: its entity already has a draft in the Main workspace.');
         return;
       }
       // Config drafts keep their 1.x row; just move it.
-      if (!$entity instanceof ContentEntityInterface) {
+      if (!$target instanceof ContentEntityInterface) {
         $this->fallbackStore->drafts(AutoSaveWorkspace::ID)->set($key, $entry);
         $store->delete($key);
         return;
       }
       // A locked entity can be staged in the workspace that locks it only
       // when that workspace is editable, meaning it uses core's provider.
-      $owning_id = $this->workspaceAutoSave->getOwningWorkspaceId($entity);
+      $owning_id = $this->workspaceAutoSave->getOwningWorkspaceId($target);
       if ($owning_id !== NULL && !$this->isDefaultProviderWorkspace($owning_id)) {
-        $this->logger->warning('Dropped the 1.x auto-save draft @key: the entity is tracked in the @workspace workspace (provider @provider), which Canvas cannot stage into.', [
-          '@key' => $key,
-          '@workspace' => $owning_id,
-          '@provider' => $this->getWorkspaceProviderId($owning_id),
-        ]);
-        $this->drop($key, self::componentInstanceUuids($entity, $entry));
+        $this->drop(
+          $key,
+          'Canvas dropped the 1.x auto-save draft @key during the update: its entity is tracked in the @workspace workspace (provider @provider), which Canvas cannot stage into.',
+          ['@workspace' => $owning_id, '@provider' => $this->getWorkspaceProviderId($owning_id)],
+          self::componentInstanceUuids($target, $entry),
+        );
         return;
       }
-      $this->stageContentRow($key, $entity, $entry, $owning_id);
+      $this->stageContentRow($key, $target, $entry, $owning_id);
     });
   }
 
@@ -223,11 +236,12 @@ final class LegacyAutoSaveMigrator {
         // post-update runs once and nothing reads a row left in the 1.x store,
         // so drop the row with its violation rows instead of keeping it.
         $transaction->rollBack();
-        $this->logger->warning('Dropped the 1.x auto-save draft @key: the entity became tracked in the @workspace workspace while the draft was being staged.', [
-          '@key' => $key,
-          '@workspace' => $e->workspaceId,
-        ]);
-        $this->drop($key, self::componentInstanceUuids($entity, $entry));
+        $this->drop(
+          $key,
+          'Canvas dropped the 1.x auto-save draft @key during the update: its entity became tracked in the @workspace workspace while the draft was being staged.',
+          ['@workspace' => $e->workspaceId],
+          self::componentInstanceUuids($entity, $entry),
+        );
         return;
       }
       catch (\Throwable $e) {
@@ -261,21 +275,26 @@ final class LegacyAutoSaveMigrator {
   }
 
   /**
-   * Removes a 1.x row the migration does not stage, with its violation rows.
+   * Logs and removes a 1.x row that is not staged, with its violation rows.
    *
    * The violation rows still have their bare 1.x keys: the post-update re-keys
    * the rows under the Main workspace only after the last row is migrated.
    *
    * @param string $key
    *   The 1.x auto-save key.
+   * @param string $message
+   *   The log message that explains why the row is not staged. Its '@key'
+   *   placeholder is filled in.
+   * @param array<string, mixed> $context
+   *   The message's other placeholder values.
    * @param list<string> $component_instance_uuids
    *   The component instances in the draft, whose form violation rows are
    *   removed too. Empty when the draft cannot be read.
    *
    * @see canvas_post_update_0031_migrate_auto_save_to_workspace()
    */
-  private function drop(string $key, array $component_instance_uuids = []): void {
-    // @todo Workspaces MR 20: log the dropped row, so the site owner can tell which 1.x drafts the update did not keep. https://git.drupalcode.org/project/canvas/-/work_items/3592305
+  private function drop(string $key, string $message, array $context = [], array $component_instance_uuids = []): void {
+    $this->logger->warning($message, ['@key' => $key] + $context);
     $this->keyValueFactory->get(AutoSaveManager::AUTO_SAVE_STORE)->delete($key);
     $this->keyValueFactory->get(AutoSaveManager::FORM_VIOLATIONS_STORE)->delete($key);
     $this->keyValueFactory->get(AutoSaveManager::COMPONENT_INSTANCE_FORM_VIOLATIONS_STORE)->deleteMultiple($component_instance_uuids);
@@ -286,17 +305,20 @@ final class LegacyAutoSaveMigrator {
    *
    * @param array<string, mixed> $entry
    *   The key-value row.
+   *
+   * @return \Drupal\Core\Entity\EntityInterface|string
+   *   The entity, or the message ::drop() logs when the row has no target.
    */
-  private function resolveTarget(array $entry): ?EntityInterface {
+  private function resolveTarget(array $entry): EntityInterface|string {
     if (!$this->entityTypeManager->hasDefinition($entry['entity_type'])) {
-      return NULL;
+      return 'Canvas dropped the 1.x auto-save draft @key during the update: its entity type no longer exists.';
     }
     $storage = $this->entityTypeManager->getStorage($entry['entity_type']);
     $entity = $storage->load($entry['entity_id']);
     if ($entity === NULL) {
       // Draft-only config (staged config translations) has no stored copy.
       if (!$storage->getEntityType() instanceof ConfigEntityTypeInterface) {
-        return NULL;
+        return 'Canvas dropped the 1.x auto-save draft @key during the update: its entity no longer exists.';
       }
       $entity = $storage->create($entry['data']);
       $entity->enforceIsNew(FALSE);
@@ -319,7 +341,7 @@ final class LegacyAutoSaveMigrator {
     }
     catch (\InvalidArgumentException) {
       // The language is gone, or the entity is language neutral.
-      return NULL;
+      return 'Canvas dropped the 1.x auto-save draft @key during the update: its entity cannot have a translation in the language of the draft.';
     }
   }
 

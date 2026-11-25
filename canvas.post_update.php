@@ -883,9 +883,10 @@ function canvas_post_update_0032_install_empty_slot_marker(): void {
  * Moves key-value auto-save drafts into workspace staging.
  *
  * Each 1.x `canvas.auto_save` row is persisted through the staged write path
- * into the Main workspace, keeping payload, editor and last-edit time. Rows
- * whose target entity is gone are dropped. Once every row is migrated, the
- * 1.x form violation rows are re-keyed under the Main workspace.
+ * into the Main workspace, keeping payload, editor and last-edit time. A row
+ * the migration does not stage is dropped and logged with the reason. Once
+ * every row is migrated, the 1.x form violation rows are re-keyed under the
+ * Main workspace.
  *
  * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator
  */

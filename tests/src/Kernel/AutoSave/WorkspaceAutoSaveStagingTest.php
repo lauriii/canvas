@@ -48,6 +48,7 @@ use Drupal\Core\Entity\TranslatableInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
+use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\Logger\RfcLogLevel;
@@ -2729,6 +2730,55 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Records what is logged on the Canvas channel from now on.
+   */
+  private function recordCanvasLog(): TestLogger {
+    $logger = new TestLogger();
+    $this->container->get(LoggerChannelFactoryInterface::class)
+      ->get('canvas')
+      ->addLogger($logger);
+    return $logger;
+  }
+
+  /**
+   * The 1.x rows the migration logged as dropped, with the reason of each.
+   *
+   * @return list<array{string, array<string, mixed>}>
+   *   One message and its context per warning, in the order they were
+   *   logged. The message names the reason; `@key` in the context is the
+   *   1.x key.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::drop()
+   */
+  private static function loggedLegacyDrops(TestLogger $logger): array {
+    $drops = [];
+    foreach ($logger->recordsByLevel[RfcLogLevel::WARNING] ?? [] as $record) {
+      if (\str_starts_with($record['message'], 'Canvas dropped the 1.x auto-save draft ')) {
+        $drops[] = [$record['message'], $record['context']];
+      }
+    }
+    return $drops;
+  }
+
+  /**
+   * Asserts the migration logged one dropped 1.x row, with its reason.
+   *
+   * @param string $expected_reason
+   *   The message text after '…draft @key during the update: '.
+   * @param array<string, mixed> $expected_context
+   *   The expected placeholder values besides `@key`.
+   */
+  private static function assertLegacyDropLogged(TestLogger $logger, string $key, string $expected_reason, array $expected_context = []): void {
+    $drops = self::loggedLegacyDrops($logger);
+    self::assertCount(1, $drops, 'Exactly one drop is logged.');
+    [$message, $context] = $drops[0];
+    self::assertStringStartsWith('Canvas dropped the 1.x auto-save draft @key during the update: ', $message);
+    self::assertSame($expected_reason, \substr($message, \strlen('Canvas dropped the 1.x auto-save draft @key during the update: ')));
+    $expected = ['@key' => $key] + $expected_context;
+    self::assertSame($expected, \array_intersect_key($context, $expected));
+  }
+
+  /**
    * A migrated 1.x draft of one translation keeps the sibling translations.
    *
    * 1.x rows hold a single translation; publishing Main must not drop the
@@ -2795,6 +2845,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $draft = $this->freshCopy($page);
     $draft->set('title', 'Draft title');
     $key = $this->seedLegacyRow($draft, ['owner' => (int) $editor->id()]);
+    $logger = $this->recordCanvasLog();
 
     $this->legacyMigrator()->migrate($key);
 
@@ -2803,6 +2854,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     self::assertArrayHasKey($staged_key, $list);
     self::assertSame((int) $editor->id(), $list[$staged_key]['owner']);
     self::assertSame(1700000000, $list[$staged_key]['updated']);
+    self::assertSame([], self::loggedLegacyDrops($logger), 'A migrated row is not logged as dropped.');
   }
 
   /**
@@ -2904,11 +2956,48 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     // Bare 1.x key: the post-update re-keys the rows after the last migration.
     $violations = $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::FORM_VIOLATIONS_STORE);
     $violations->set($key, new ConstraintViolationList());
+    $logger = $this->recordCanvasLog();
 
     $this->legacyMigrator()->migrate($key);
 
     self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
     self::assertSame([], $violations->getAll(), 'No violation row outlives its draft.');
+    self::assertLegacyDropLogged($logger, $key, 'its entity no longer exists.');
+  }
+
+  /**
+   * A 1.x row the migration cannot read is dropped and logged.
+   *
+   * Covers a malformed row, a row whose entity type no longer exists, and a
+   * key that has no row at all, which is not logged.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::migrate()
+   */
+  public function testLegacyUnreadableRowIsDropped(): void {
+    $store = $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE);
+    // No `data`: nothing to rebuild a draft from.
+    $key = 'entity_test_mulrevpub:1:en';
+    $store->set($key, ['entity_type' => 'entity_test_mulrevpub', 'entity_id' => '1']);
+    $logger = $this->recordCanvasLog();
+
+    $this->legacyMigrator()->migrate($key);
+
+    self::assertSame([], $store->getAll());
+    self::assertLegacyDropLogged($logger, $key, 'the row is malformed.');
+
+    // The key has no row now, so there is no draft to drop.
+    $this->legacyMigrator()->migrate($key);
+    self::assertCount(1, self::loggedLegacyDrops($logger), 'A key without a row is not logged as dropped.');
+
+    // A row of an entity type the site no longer has.
+    $key = 'canvas_gone:1:en';
+    $store->set($key, ['entity_type' => 'canvas_gone', 'entity_id' => '1', 'data' => []]);
+    $logger = $this->recordCanvasLog();
+
+    $this->legacyMigrator()->migrate($key);
+
+    self::assertSame([], $store->getAll());
+    self::assertLegacyDropLogged($logger, $key, 'its entity type no longer exists.');
   }
 
   /**
@@ -2932,6 +3021,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $key = $this->seedLegacyRow($old);
     $violations = $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::FORM_VIOLATIONS_STORE);
     $violations->set($key, new ConstraintViolationList());
+    $logger = $this->recordCanvasLog();
     $this->legacyMigrator()->migrate($key);
 
     self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
@@ -2939,6 +3029,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     self::assertInstanceOf(EntityTestMulRevPub::class, $staged);
     self::assertSame('new draft', $staged->get('name')->value);
     self::assertSame([AutoSaveWorkspace::ID . ':' . $key], \array_keys($violations->getAll()), 'Only the staged draft keeps a violation row.');
+    self::assertLegacyDropLogged($logger, $key, 'its entity already has a draft in the Main workspace.');
   }
 
   /**
@@ -3072,10 +3163,7 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   public function testLegacyRowLockedByForeignProviderWorkspaceIsDropped(): void {
     \Drupal::moduleHandler()->loadInclude('canvas', 'php', 'canvas.post_update');
     $this->enableModules(['canvas_test_workspace_provider']);
-    $logger = new TestLogger();
-    $this->container->get(LoggerChannelFactoryInterface::class)
-      ->get('canvas')
-      ->addLogger($logger);
+    $logger = $this->recordCanvasLog();
     Workspace::create(['id' => 'foreign', 'label' => 'Foreign', 'provider' => 'canvas_test_foreign'])->save();
     $locked = $this->createLivePageWithComponent('locked live', self::LOCKED_COMPONENT_UUID);
     $free = $this->createLivePageWithComponent('free live', self::FREE_COMPONENT_UUID);
@@ -3117,14 +3205,11 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     );
     // The other workspace's revision is untouched.
     self::assertSame(1, $this->trackedRevisionCount(Page::ENTITY_TYPE_ID, (string) $locked->id(), 'foreign'));
-    self::assertTrue(
-      $logger->hasRecordThatPasses(
-        static fn (array $record): bool => $record['level'] === RfcLogLevel::WARNING
-          && ($record['context']['@key'] ?? NULL) === $keys[$locked->id()]
-          && ($record['context']['@workspace'] ?? NULL) === 'foreign'
-          && ($record['context']['@provider'] ?? NULL) === 'canvas_test_foreign',
-      ),
-      'The dropped row is logged with the workspace and provider.',
+    self::assertLegacyDropLogged(
+      $logger,
+      $keys[$locked->id()],
+      'its entity is tracked in the @workspace workspace (provider @provider), which Canvas cannot stage into.',
+      ['@workspace' => 'foreign', '@provider' => 'canvas_test_foreign'],
     );
   }
 
@@ -3243,11 +3328,15 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
   }
 
   /**
-   * A legacy row adding a translation in a deleted language is dropped.
+   * A legacy row adding a translation the entity cannot have is dropped.
+   *
+   * The language can be gone from the site, or the entity can be language
+   * neutral. Both are logged with the same reason.
    *
    * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::resolveTarget()
    */
-  public function testLegacyDraftAddingTranslationInDeletedLanguageIsDropped(): void {
+  public function testLegacyDraftAddingImpossibleTranslationIsDropped(): void {
+    $store = $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE);
     $french = ConfigurableLanguage::createFromLangcode('fr');
     $french->save();
     $entity = EntityTestMulRevPub::create(['name' => 'english live', 'status' => TRUE]);
@@ -3258,10 +3347,25 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $french->delete();
     // Clear the cached entity, which has the French translation.
     $this->container->get(EntityTypeManagerInterface::class)->getStorage('entity_test_mulrevpub')->resetCache();
+    $logger = $this->recordCanvasLog();
     $this->legacyMigrator()->migrate($key);
 
-    self::assertSame([], $this->container->get(KeyValueFactoryInterface::class)->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
+    self::assertSame([], $store->getAll());
     self::assertSame(0, $this->trackedRevisionCount('entity_test_mulrevpub', (string) $entity->id()));
+    self::assertLegacyDropLogged($logger, $key, 'its entity cannot have a translation in the language of the draft.');
+
+    // The stored entity is language neutral, so it cannot be translated.
+    $entity = EntityTestMulRevPub::create(['name' => 'neutral live', 'status' => TRUE, 'langcode' => LanguageInterface::LANGCODE_NOT_SPECIFIED]);
+    $entity->save();
+    // The row is a French draft.
+    $key = $this->seedLegacyRow($this->freshCopy($entity), ['langcode' => 'fr']);
+    $logger = $this->recordCanvasLog();
+
+    $this->legacyMigrator()->migrate($key);
+
+    self::assertSame([], $store->getAll());
+    self::assertSame(0, $this->trackedRevisionCount('entity_test_mulrevpub', (string) $entity->id()));
+    self::assertLegacyDropLogged($logger, $key, 'its entity cannot have a translation in the language of the draft.');
   }
 
   /**

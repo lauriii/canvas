@@ -251,7 +251,7 @@ the workspace is the unit of publish. Workspaces and Workspaces UI become hard d
    page owner field revisionable; move every key-value draft into Main through the staged
    write path (content → pending revision, config → fallback collection),
    keeping payload, editor and time,
-   dropping rows whose target is gone, then empty the store. No role
+   dropping and logging the rows it does not stage, then empty the store. No role
    changes: Canvas roles keep working in Main with the permissions they
    have, and a site grants core's workspace permissions to the roles that
    should use named workspaces. The migration uses the unchecked workspace
