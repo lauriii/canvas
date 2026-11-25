@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
-use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator;
 use Drupal\canvas\CanvasConfigUpdater;
 use Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSynchronizer;
@@ -915,19 +914,11 @@ function canvas_post_update_0031_migrate_auto_save_to_workspace(array &$sandbox)
   // rows are migrated so LegacyAutoSaveMigrator can tell a 1.x violation row
   // (bare key) from one a draft staged in Main already owns (prefixed key).
   // @see \Drupal\canvas\AutoSave\AutoSaveManager::getAutoSaveKey()
-  $prefix = AutoSaveWorkspace::ID . ':';
   foreach ([AutoSaveManager::FORM_VIOLATIONS_STORE, AutoSaveManager::COMPONENT_INSTANCE_FORM_VIOLATIONS_STORE] as $collection) {
     $store = \Drupal::keyValue($collection);
     // @todo Workspaces MR 17: re-key in batches instead of loading every row. https://git.drupalcode.org/project/canvas/-/work_items/3592302
-    foreach ($store->getAll() as $key => $value) {
-      // A 1.x key starts with an entity type ID or a component instance UUID,
-      // never with the workspace ID: a prefixed row was written after
-      // canvas_update_11201() or by an earlier run of this post-update.
-      if (\str_starts_with((string) $key, $prefix)) {
-        continue;
-      }
-      $store->set($prefix . $key, $value);
-      $store->delete($key);
+    foreach (\array_keys($store->getAll()) as $key) {
+      $migrator->rekeyViolation($collection, (string) $key);
     }
   }
   $sandbox['#finished'] = 1;

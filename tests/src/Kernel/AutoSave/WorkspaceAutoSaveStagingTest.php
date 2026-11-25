@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\AutoSave;
 
 // cspell:ignore Duderino
 
+use ColinODell\PsrTestLogger\TestLogger;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveDraftMarkerManager;
 use Drupal\canvas\AutoSave\Workspace\AutoSaveFallbackStore;
@@ -48,6 +49,8 @@ use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\KeyValueStore\KeyValueFactoryInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
+use Drupal\Core\Logger\LoggerChannelFactoryInterface;
+use Drupal\Core\Logger\RfcLogLevel;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\entity_test\Entity\EntityTest;
 use Drupal\entity_test\Entity\EntityTestMulRevPub;
@@ -2692,6 +2695,33 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     return $key;
   }
 
+  private const string LOCKED_COMPONENT_UUID = '0b6f2c1e-5a4d-4c3b-9e2f-1a7d8c6b5e4f';
+
+  private const string FREE_COMPONENT_UUID = '7c9e4a2b-1d3f-4e5a-8b6c-2f0a9d8e7c6b';
+
+  /**
+   * Creates a published page that holds one component instance.
+   */
+  private function createLivePageWithComponent(string $title, string $component_instance_uuid): Page {
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    $component = Component::load('js.hero') ?? Component::load('js.' . self::createLiveCodeComponent()->id());
+    self::assertInstanceOf(Component::class, $component);
+    $page = Page::create([
+      'title' => $title,
+      'status' => TRUE,
+      'components' => [
+        [
+          'uuid' => $component_instance_uuid,
+          'component_id' => $component->id(),
+          'component_version' => $component->getActiveVersion(),
+          'inputs' => [],
+        ],
+      ],
+    ]);
+    $page->save();
+    return $page;
+  }
+
   private function legacyMigrator(): LegacyAutoSaveMigrator {
     $migrator = $this->container->get(LegacyAutoSaveMigrator::class);
     self::assertInstanceOf(LegacyAutoSaveMigrator::class, $migrator);
@@ -2963,6 +2993,193 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     $actual = \array_keys($violations->getAll());
     \sort($actual);
     self::assertSame($expected, $actual, 'Re-running the post-update does not prefix the keys again.');
+  }
+
+  /**
+   * A 1.x row locked by a core workspace is staged into that workspace.
+   *
+   * The entity cannot also be staged in Main, so the 1.x draft joins the
+   * workspace that holds the lock, replacing its edits, and the update
+   * migrates the other rows.
+   *
+   * @see canvas_post_update_0031_migrate_auto_save_to_workspace()
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::migrate()
+   */
+  public function testLegacyRowLockedInAnotherWorkspaceDoesNotStopTheBatch(): void {
+    \Drupal::moduleHandler()->loadInclude('canvas', 'php', 'canvas.post_update');
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $locked = $this->createLivePageWithComponent('locked live', self::LOCKED_COMPONENT_UUID);
+    $free = $this->createLivePageWithComponent('free live', self::FREE_COMPONENT_UUID);
+    $manager = $this->autoSaveManager();
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace('campaign', static function () use ($locked, $manager): void {
+      $draft = clone $locked;
+      $draft->set('title', 'campaign draft');
+      $manager->saveEntity($draft);
+    });
+    $key_value = $this->container->get(KeyValueFactoryInterface::class);
+    $violations = $key_value->get(AutoSaveManager::FORM_VIOLATIONS_STORE);
+    $keys = [];
+    foreach ([$locked, $free] as $entity) {
+      $draft = $this->freshCopy($entity);
+      $draft->set('title', 'legacy draft');
+      $keys[$entity->id()] = $this->seedLegacyRow($draft);
+      $violations->set($keys[$entity->id()], new ConstraintViolationList());
+    }
+    // 1.x keyed component instance form violations by the bare UUID.
+    $component_violations = $key_value->get(AutoSaveManager::COMPONENT_INSTANCE_FORM_VIOLATIONS_STORE);
+    $component_violations->set(self::LOCKED_COMPONENT_UUID, new ConstraintViolationList());
+    $component_violations->set(self::FREE_COMPONENT_UUID, new ConstraintViolationList());
+
+    $sandbox = [];
+    \canvas_post_update_0031_migrate_auto_save_to_workspace($sandbox);
+    self::assertSame(1, $sandbox['#finished']);
+
+    self::assertSame([], $key_value->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll());
+    // The unlocked row is staged in Main, its violation row under Main.
+    $staged_free = $manager->getAutoSaveEntity($free)->entity;
+    self::assertInstanceOf(Page::class, $staged_free);
+    self::assertSame('legacy draft', $staged_free->get('title')->value, 'The unlocked row is staged.');
+    self::assertTrue($violations->has(AutoSaveWorkspace::ID . ':' . $keys[$free->id()]));
+    // The locked row is staged in the workspace that holds the lock, so the
+    // 1.x values replace that workspace's edits; its violation row is
+    // re-keyed there, not under Main.
+    self::assertNull($violations->get($keys[$locked->id()]), 'No violation row keeps its bare key.');
+    self::assertTrue($violations->has('campaign:' . $keys[$locked->id()]));
+    self::assertFalse($violations->has(AutoSaveWorkspace::ID . ':' . $keys[$locked->id()]));
+    // The component instance violation rows follow their drafts.
+    self::assertSame(
+      ['campaign:' . self::LOCKED_COMPONENT_UUID, AutoSaveWorkspace::ID . ':' . self::FREE_COMPONENT_UUID],
+      \array_keys($component_violations->getAll()),
+    );
+    $staged_locked = NULL;
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace('campaign', static function () use ($locked, $manager, &$staged_locked): void {
+      $staged_locked = $manager->getAutoSaveEntity($locked)->entity;
+    });
+    self::assertInstanceOf(Page::class, $staged_locked);
+    self::assertSame('legacy draft', $staged_locked->get('title')->value, 'The locked row is staged into its owning workspace.');
+    self::assertNull($manager->getAutoSaveEntity($locked)->entity, 'The locked row is not staged in Main.');
+  }
+
+  /**
+   * A 1.x row locked by another provider's workspace is dropped and logged.
+   *
+   * Canvas can only edit in core-workspace staging, so the row cannot be
+   * staged into a workspace of another provider, such as a sync tool's
+   * hidden workspace. The update migrates the other rows and logs the loss.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::migrate()
+   */
+  public function testLegacyRowLockedByForeignProviderWorkspaceIsDropped(): void {
+    \Drupal::moduleHandler()->loadInclude('canvas', 'php', 'canvas.post_update');
+    $this->enableModules(['canvas_test_workspace_provider']);
+    $logger = new TestLogger();
+    $this->container->get(LoggerChannelFactoryInterface::class)
+      ->get('canvas')
+      ->addLogger($logger);
+    Workspace::create(['id' => 'foreign', 'label' => 'Foreign', 'provider' => 'canvas_test_foreign'])->save();
+    $locked = $this->createLivePageWithComponent('locked live', self::LOCKED_COMPONENT_UUID);
+    $free = $this->createLivePageWithComponent('free live', self::FREE_COMPONENT_UUID);
+    $manager = $this->autoSaveManager();
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace('foreign', static function () use ($locked, $manager): void {
+      $draft = clone $locked;
+      $draft->set('title', 'foreign draft');
+      $manager->saveEntity($draft);
+    });
+    $key_value = $this->container->get(KeyValueFactoryInterface::class);
+    $violations = $key_value->get(AutoSaveManager::FORM_VIOLATIONS_STORE);
+    $keys = [];
+    foreach ([$locked, $free] as $entity) {
+      $draft = $this->freshCopy($entity);
+      $draft->set('title', 'legacy draft');
+      $keys[$entity->id()] = $this->seedLegacyRow($draft);
+      $violations->set($keys[$entity->id()], new ConstraintViolationList());
+    }
+    // 1.x keyed component instance form violations by the bare UUID.
+    $component_violations = $key_value->get(AutoSaveManager::COMPONENT_INSTANCE_FORM_VIOLATIONS_STORE);
+    $component_violations->set(self::LOCKED_COMPONENT_UUID, new ConstraintViolationList());
+    $component_violations->set(self::FREE_COMPONENT_UUID, new ConstraintViolationList());
+
+    $sandbox = [];
+    \canvas_post_update_0031_migrate_auto_save_to_workspace($sandbox);
+    self::assertSame(1, $sandbox['#finished']);
+
+    self::assertSame([], $key_value->get(AutoSaveManager::AUTO_SAVE_STORE)->getAll(), 'The dropped row does not stop the migration.');
+    $staged_free = $manager->getAutoSaveEntity($free)->entity;
+    self::assertInstanceOf(Page::class, $staged_free);
+    self::assertSame('legacy draft', $staged_free->get('title')->value, 'The unlocked row is staged.');
+    self::assertNull($violations->get($keys[$locked->id()]), 'The locked row is dropped with its violation row.');
+    self::assertFalse($violations->has(AutoSaveWorkspace::ID . ':' . $keys[$locked->id()]));
+    self::assertFalse($violations->has('foreign:' . $keys[$locked->id()]));
+    // The dropped draft's component instance violation row is dropped too.
+    self::assertSame(
+      [AutoSaveWorkspace::ID . ':' . self::FREE_COMPONENT_UUID],
+      \array_keys($component_violations->getAll()),
+    );
+    // The other workspace's revision is untouched.
+    self::assertSame(1, $this->trackedRevisionCount(Page::ENTITY_TYPE_ID, (string) $locked->id(), 'foreign'));
+    self::assertTrue(
+      $logger->hasRecordThatPasses(
+        static fn (array $record): bool => $record['level'] === RfcLogLevel::WARNING
+          && ($record['context']['@key'] ?? NULL) === $keys[$locked->id()]
+          && ($record['context']['@workspace'] ?? NULL) === 'foreign'
+          && ($record['context']['@provider'] ?? NULL) === 'canvas_test_foreign',
+      ),
+      'The dropped row is logged with the workspace and provider.',
+    );
+  }
+
+  /**
+   * A partial run re-keys each violation row once and keeps newer rows.
+   *
+   * A failed `updb` can leave keys already prefixed, keys written by editors
+   * in other workspaces, and keys that exist bare and prefixed.
+   *
+   * @see \Drupal\canvas\AutoSave\Workspace\LegacyAutoSaveMigrator::rekeyViolation()
+   */
+  public function testLegacyPartialRunRekeysEachViolationRowOnce(): void {
+    \Drupal::moduleHandler()->loadInclude('canvas', 'php', 'canvas.post_update');
+    Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();
+    $key_value = $this->container->get(KeyValueFactoryInterface::class);
+    $violations = $key_value->get(AutoSaveManager::FORM_VIOLATIONS_STORE);
+    $component_violations = $key_value->get(AutoSaveManager::COMPONENT_INSTANCE_FORM_VIOLATIONS_STORE);
+    $main = AutoSaveWorkspace::ID . ':';
+
+    $bare = new ConstraintViolationList();
+    $already = new ConstraintViolationList();
+    $already->add(new ConstraintViolation('already', NULL, [], NULL, 'name', 'already'));
+    $newer = new ConstraintViolationList();
+    $newer->add(new ConstraintViolation('newer', NULL, [], NULL, 'name', 'newer'));
+    $stale = new ConstraintViolationList();
+    $other = new ConstraintViolationList();
+    $violations->set('entity_test_mulrevpub:1:en', $bare);
+    $violations->set($main . 'entity_test_mulrevpub:2:en', $already);
+    $violations->set('entity_test_mulrevpub:3:en', $stale);
+    $violations->set($main . 'entity_test_mulrevpub:3:en', $newer);
+    $violations->set('campaign:entity_test_mulrevpub:4:en', $other);
+
+    $component_uuid = '22222222-2222-4222-8222-222222222222';
+    $component_violations->set($component_uuid, $bare);
+    $component_violations->set('campaign:' . $component_uuid, $other);
+
+    $sandbox = [];
+    \canvas_post_update_0031_migrate_auto_save_to_workspace($sandbox);
+    self::assertSame(1, $sandbox['#finished']);
+
+    self::assertFalse($violations->has('entity_test_mulrevpub:1:en'));
+    self::assertSame($bare, $violations->get($main . 'entity_test_mulrevpub:1:en'));
+    self::assertSame($already, $violations->get($main . 'entity_test_mulrevpub:2:en'));
+    // The newer prefixed row wins over the stale bare row.
+    self::assertFalse($violations->has('entity_test_mulrevpub:3:en'));
+    self::assertSame($newer, $violations->get($main . 'entity_test_mulrevpub:3:en'));
+    // A row of another workspace keeps its prefix.
+    self::assertSame($other, $violations->get('campaign:entity_test_mulrevpub:4:en'));
+    self::assertFalse($violations->has($main . 'campaign:entity_test_mulrevpub:4:en'));
+    self::assertFalse($violations->has($main . $main . 'entity_test_mulrevpub:2:en'));
+
+    self::assertFalse($component_violations->has($component_uuid));
+    self::assertSame($bare, $component_violations->get($main . $component_uuid));
+    self::assertSame($other, $component_violations->get('campaign:' . $component_uuid));
+    self::assertFalse($component_violations->has($main . 'campaign:' . $component_uuid));
   }
 
   /**
