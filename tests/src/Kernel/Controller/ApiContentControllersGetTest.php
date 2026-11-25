@@ -11,7 +11,7 @@ use Drupal\canvas\Controller\ApiContentControllers;
 use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber;
-use Drupal\canvas\Workspace\WorkspaceConflictException;
+use Drupal\canvas\Exception\Workspace\WorkspaceConflictException;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Entity\EntityTypeManagerInterface;

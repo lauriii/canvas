@@ -18,10 +18,12 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Url;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\workspaces\Event\WorkspaceSwitchEvent;
 use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -607,7 +609,8 @@ class ApiContentControllersListTest extends CanvasKernelTestBase {
    * The delete link is offered inside the workspace the editor runs in.
    *
    * Core forbids deleting an entity Live has while a workspace is active, but
-   * Canvas deletes outside the workspace.
+   * Canvas deletes outside the workspace. The list decides delete access for
+   * all its rows in one switch to Live and one back.
    *
    * @legacy-covers ::getEntityOperations
    *
@@ -621,7 +624,32 @@ class ApiContentControllersListTest extends CanvasKernelTestBase {
     $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace(AutoSaveWorkspace::ID, function () use ($page_id, $links): void {
       // Access results are cached per request; a request runs in one context.
       $this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler(Page::ENTITY_TYPE_ID)->resetCache();
-      self::assertSame($links, $this->executeListRequest()[$page_id]['links']);
+      // Core dispatches a WorkspaceSwitchEvent on every switch.
+      $switches = [];
+      $listener = static function (WorkspaceSwitchEvent $event) use (&$switches): void {
+        $switches[] = $event->getWorkspace()?->id();
+      };
+      $dispatcher = $this->container->get(EventDispatcherInterface::class);
+      \assert($dispatcher instanceof EventDispatcherInterface);
+      $dispatcher->addListener(WorkspaceSwitchEvent::class, $listener);
+      try {
+        $list = $this->executeListRequest();
+      }
+      finally {
+        $dispatcher->removeListener(WorkspaceSwitchEvent::class, $listener);
+      }
+      self::assertGreaterThan(1, \count($list));
+      self::assertSame($links, $list[$page_id]['links']);
+      // Delete access for all rows takes one switch to Live and one back, so
+      // the rest must spread evenly across rows: a per-row delete check would
+      // add two more switches per row. Today each row costs four switches —
+      // the two Live copy loads of AutoSaveManager::entityIsConsideredNew(),
+      // in ::normalize() and in ::getEntityOperations(). Reducing those is an
+      // improvement, so assert an upper bound only.
+      $extra = \count($switches) - 2;
+      self::assertSame(0, $extra % \count($list), 'Switches beyond the first two must spread evenly across rows.');
+      self::assertLessThanOrEqual(4, $extra / \count($list), 'Per-row switches regressed: each row should cost at most the two entityIsConsideredNew() Live copy loads.');
+      self::assertSame([NULL, AutoSaveWorkspace::ID], \array_values(\array_unique($switches)));
       self::assertTrue($this->container->get(AccessManagerInterface::class)->checkNamedRoute('canvas.api.content.delete', ['canvas_page' => $page_id]));
     });
   }

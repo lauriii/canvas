@@ -124,7 +124,7 @@ final class WorkspacesUiDraftListingTest extends FunctionalTestBase {
   /**
    * The publish form names the invalid item and its violation.
    *
-   * @see \Drupal\canvas\Workspace\WorkspacePublishValidationException
+   * @see \Drupal\canvas\Exception\Workspace\WorkspacePublishValidationException
    */
   public function testPublishFormShowsInvalidDraftViolation(): void {
     Workspace::create(['id' => 'campaign', 'label' => 'Campaign'])->save();

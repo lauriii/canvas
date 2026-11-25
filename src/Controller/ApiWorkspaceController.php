@@ -62,7 +62,7 @@ final class ApiWorkspaceController extends ApiControllerBase {
       if (!$workspace->access('view', $this->currentUser)) {
         continue;
       }
-      if (!self::isInCanvasFlow($workspace)) {
+      if (!self::isCanvasManaged($workspace)) {
         continue;
       }
       $data[] = $this->normalizer->normalize($workspace, $active_id);
@@ -117,7 +117,7 @@ final class ApiWorkspaceController extends ApiControllerBase {
    * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceProvider::checkAccess()
    */
   public function delete(WorkspaceInterface $workspace): JsonResponse {
-    self::assertInCanvasFlow($workspace);
+    self::assertCanvasManaged($workspace);
     if (!$workspace->access('delete', $this->currentUser)) {
       throw new AccessDeniedHttpException('You do not have permission to delete this workspace.');
     }
@@ -150,7 +150,7 @@ final class ApiWorkspaceController extends ApiControllerBase {
    * @see \Drupal\canvas\Workspace\CanvasMainWorkspaceNegotiator
    */
   public function activate(WorkspaceInterface $workspace): JsonResponse {
-    self::assertInCanvasFlow($workspace);
+    self::assertCanvasManaged($workspace);
     if (!$workspace->access('view', $this->currentUser)) {
       throw new AccessDeniedHttpException('You do not have permission to switch to this workspace.');
     }
@@ -165,17 +165,17 @@ final class ApiWorkspaceController extends ApiControllerBase {
   }
 
   /**
-   * Whether the workspace is part of the Canvas editing flow.
+   * Whether Canvas manages the workspace.
    *
-   * Two kinds of workspace are in the flow: Main, which Canvas owns, and
-   * top-level workspaces of core's default provider, which Canvas creates
-   * and publishes. Everything else is out. Sub-workspaces can't be
-   * published, and a workspace of another module's provider belongs to that
-   * module. Core keeps both out of its own UI for the same reasons.
+   * Canvas manages two kinds of workspace: Main, which it owns, and top-level
+   * workspaces of core's default provider, which it creates and publishes.
+   * Sub-workspaces can't be published, and a workspace of another module's
+   * provider belongs to that module. Core keeps both out of its own UI for
+   * the same reasons.
    *
    * @see \Drupal\workspaces\WorkspaceListBuilder::getEntityListQuery()
    */
-  private static function isInCanvasFlow(WorkspaceInterface $workspace): bool {
+  private static function isCanvasManaged(WorkspaceInterface $workspace): bool {
     if ($workspace->hasParent()) {
       return FALSE;
     }
@@ -187,10 +187,10 @@ final class ApiWorkspaceController extends ApiControllerBase {
   }
 
   /**
-   * Refuses a workspace outside the Canvas flow with a 404, as if unknown.
+   * Refuses a workspace Canvas does not manage with a 404, as if unknown.
    */
-  private static function assertInCanvasFlow(WorkspaceInterface $workspace): void {
-    if (!self::isInCanvasFlow($workspace)) {
+  private static function assertCanvasManaged(WorkspaceInterface $workspace): void {
+    if (!self::isCanvasManaged($workspace)) {
       // The same 404 as for an unknown workspace ID: an empty response body.
       // The API does not reveal a workspace it does not list.
       // @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber::onException()

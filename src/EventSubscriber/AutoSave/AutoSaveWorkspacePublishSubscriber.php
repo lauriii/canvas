@@ -13,10 +13,10 @@ use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\EntityConstraintViolationList;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\StagedLanguageConfigOverride;
+use Drupal\canvas\Exception\Workspace\WorkspacePublishValidationException;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
 use Drupal\canvas\Workspace\CanvasWorkspacePublisher;
-use Drupal\canvas\Workspace\WorkspacePublishValidationException;
 use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Config\ConfigManagerInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
@@ -108,7 +108,7 @@ final class AutoSaveWorkspacePublishSubscriber implements EventSubscriberInterfa
    * update access, such as Drush or cron, is refused while the workspace holds
    * any Canvas draft.
    *
-   * @throws \Drupal\canvas\Workspace\WorkspacePublishValidationException
+   * @throws \Drupal\canvas\Exception\Workspace\WorkspacePublishValidationException
    */
   public function onPrePublish(WorkspacePrePublishEvent $event): void {
     // An earlier listener refused: core throws its reason after dispatch, so

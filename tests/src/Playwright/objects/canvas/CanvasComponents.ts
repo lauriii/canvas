@@ -462,9 +462,6 @@ export function CanvasComponentsMixin<
       await expect(field).toBeVisible();
       await field.scrollIntoViewIfNeeded();
 
-      // The next ~53 lines brought in from
-      // https://git.drupalcode.org/project/canvas/-/work_items/3592335
-      // to stabilize tests.
       const rows = field.locator('tr.draggable');
       const labels = field.locator('[data-canvas-multivalue-label="true"]');
       const movedLabel = await labels.nth(from).innerText();

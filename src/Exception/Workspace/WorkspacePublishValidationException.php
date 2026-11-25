@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Drupal\canvas\Workspace;
+namespace Drupal\canvas\Exception\Workspace;
 
 use Drupal\canvas\Entity\EntityConstraintViolationList;
 use Drupal\Core\Entity\EntityInterface;
@@ -16,8 +16,6 @@ use Drupal\workspaces\WorkspacePublishException;
  * every item. A catch of this class must come before a catch of the parent:
  * the Canvas publish API answers this one with a 422 per item, and any other
  * refusal with a 409.
- *
- * @todo Workspaces MR 14: Move this class to Drupal\canvas\Exception\Workspace, the folder Canvas keeps its exceptions in. https://git.drupalcode.org/project/canvas/-/work_items/3592246
  *
  * @see \Drupal\canvas\EventSubscriber\AutoSave\AutoSaveWorkspacePublishSubscriber::onPrePublish()
  */

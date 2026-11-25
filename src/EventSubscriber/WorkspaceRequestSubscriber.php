@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\EventSubscriber;
 
 use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
-use Drupal\canvas\Workspace\WorkspaceConflictException;
+use Drupal\canvas\Exception\Workspace\WorkspaceConflictException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\workspaces\WorkspaceManagerInterface;

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Drupal\canvas\AutoSave\Workspace;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\Exception\Workspace\WorkspaceEntityLockedException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
-use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
 use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\ContentEntityInterface;

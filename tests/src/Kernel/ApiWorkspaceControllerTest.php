@@ -358,7 +358,7 @@ final class ApiWorkspaceControllerTest extends CanvasKernelTestBase {
     self::assertSame('parent', $workspace_manager->getActiveWorkspace()->id());
     $workspace_manager->switchToLive();
 
-    // A workspace outside the Canvas flow is a 404 on both routes that take
+    // A workspace Canvas does not manage is a 404 on both routes that take
     // a workspace: the API does not reveal it. The 404 has the same cause
     // as an unknown ID, failed param conversion. The kernel's exception
     // event, bypassed here, gives both the same empty response body.

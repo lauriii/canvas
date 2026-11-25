@@ -64,7 +64,7 @@ final class CanvasWorkspacePublisher {
    *
    * @throws \Drupal\workspaces\WorkspaceAccessException
    *   When the current user may not publish the workspace.
-   * @throws \Drupal\canvas\Workspace\WorkspacePublishValidationException
+   * @throws \Drupal\canvas\Exception\Workspace\WorkspacePublishValidationException
    *   When a tracked item fails validation or update access.
    * @throws \Drupal\workspaces\WorkspacePublishException
    *   When core or a pre-publish subscriber refuses the publish.

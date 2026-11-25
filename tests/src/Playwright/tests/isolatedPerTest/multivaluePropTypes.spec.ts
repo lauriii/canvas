@@ -7,8 +7,7 @@ test.use({
   enableTestExtensions: true,
 });
 
-// @todo Workspaces MR 14: Revert this skip once https://git.drupalcode.org/project/canvas/-/work_items/3592335 fixes the instability; the skip must be reverted before https://git.drupalcode.org/project/canvas/-/work_items/3592187 can be finished.
-test.describe.skip('Multivalue Prop Types', () => {
+test.describe('Multivalue Prop Types', () => {
   test.beforeEach(async ({ drupal, canvas }) => {
     await drupal.login({ username: 'editor', password: 'editor' });
     await canvas.createCanvas();
@@ -919,9 +918,6 @@ test.describe.skip('Multivalue Prop Types', () => {
       hasText: 'Forty',
     });
     await expect(optionForty).toHaveClass(/option--is-disabled/);
-    // 18 lines below brought in from
-    // https://git.drupalcode.org/project/canvas/-/work_items/3592335
-    // which is not yet merged but needed to stabilize tests.
 
     // Verify the state that should persist before reloading.
     await expect(intChips).toHaveCount(2);

@@ -77,6 +77,17 @@ final class ApiContentControllers extends ApiControllerBase {
    */
   private const int MAX_SEARCH_RESULTS = 50;
 
+  /**
+   * Delete access of the entities ::list() is normalizing, keyed by entity ID.
+   *
+   * Empty outside ::list().
+   *
+   * @var array<int|string, \Drupal\Core\Access\AccessResultInterface>
+   *
+   * @see ::getEntityOperations()
+   */
+  private array $listDeleteAccess = [];
+
   public function __construct(
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly RendererInterface $renderer,
@@ -441,9 +452,24 @@ final class ApiContentControllers extends ApiControllerBase {
 
     /** @var \Drupal\Core\Entity\EntityPublishedInterface[] $content_entities */
     $content_entities = $storage->loadMultiple($ids);
+    // Like ::deleteAccess(), decide delete access outside the workspace, since
+    // ::delete() runs there. Every switch clears core's entity memory caches,
+    // so decide it for all rows in one switch, not one per row.
+    // @see ::deleteAccess()
+    // @see \Drupal\workspaces\EventSubscriber\WorkspaceSwitchSubscriber::onWorkspaceSwitch()
+    $this->listDeleteAccess = $this->executeOutsideWorkspace(fn (): array => \array_map(
+      fn (EntityPublishedInterface $content_entity): AccessResultInterface => $content_entity->access('delete', $this->currentUser, TRUE),
+      $content_entities,
+    ));
     $data = [];
-    foreach ($content_entities as $content_entity) {
-      $data[] = $this->normalize($content_entity, $query_cacheability);
+    try {
+      foreach ($content_entities as $content_entity) {
+        $data[] = $this->normalize($content_entity, $query_cacheability);
+      }
+    }
+    finally {
+      // The results are valid for this list only.
+      $this->listDeleteAccess = [];
     }
 
     $response_body = ['data' => $data];
@@ -987,11 +1013,11 @@ final class ApiContentControllers extends ApiControllerBase {
           ? $createForbiddenAccess('Publish action not available for this page state.')
           : $content_entity->access(operation: 'update', account: $this->currentUser, return_as_object: TRUE);
       }
-      // Deleting happens outside the workspace.
+      // ::list() decides delete access for its rows in one switch outside the
+      // workspace; other callers fall back to ::deleteAccess().
       // @see ::deleteAccess()
-      // @todo Workspaces MR 14: decide delete access for every row of ::list() in one workspace switch; this call switches twice per row. https://git.drupalcode.org/project/canvas/-/work_items/3592246
       elseif ($link_rel === CanvasUriDefinitions::LINK_REL_DELETE) {
-        $access = $this->deleteAccess($content_entity, $this->currentUser);
+        $access = $this->listDeleteAccess[(string) $content_entity->id()] ?? $this->deleteAccess($content_entity, $this->currentUser);
       }
       else {
         $access = $content_entity->access(operation: $entity_operation, return_as_object: TRUE);

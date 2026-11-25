@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Drupal\canvas\Workspace;
+namespace Drupal\canvas\Exception\Workspace;
 
 use Drupal\canvas\Controller\ErrorCodesEnum;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -14,10 +14,8 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
  * client can tell a deleted workspace from a switched one without parsing
  * the message.
  *
- * @todo Workspaces MR 14: Move this class to Drupal\canvas\Exception\Workspace, the folder Canvas keeps its exceptions in. https://git.drupalcode.org/project/canvas/-/work_items/3592246
- *
  * @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber
- * @see \Drupal\canvas\Workspace\WorkspaceEntityLockedException
+ * @see \Drupal\canvas\Exception\Workspace\WorkspaceEntityLockedException
  */
 final class WorkspaceConflictException extends ConflictHttpException {
 

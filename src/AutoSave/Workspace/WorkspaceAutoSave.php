@@ -12,9 +12,9 @@ use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\StagedLanguageConfigOverride;
 use Drupal\canvas\EntityHandlers\StagedConfigUpdateStorage;
 use Drupal\canvas\EntityHandlers\StagedLanguageConfigOverrideStorage;
+use Drupal\canvas\Exception\Workspace\WorkspaceConflictException;
+use Drupal\canvas\Exception\Workspace\WorkspaceEntityLockedException;
 use Drupal\canvas\Workspace\OptionalWorkspaceManagerTrait;
-use Drupal\canvas\Workspace\WorkspaceConflictException;
-use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
@@ -447,7 +447,7 @@ final class WorkspaceAutoSave {
    * Staged writes and discards call this; so do the Live deletes, which
    * would otherwise throw away or resurrect the owner's staged work.
    *
-   * @throws \Drupal\canvas\Workspace\WorkspaceEntityLockedException
+   * @throws \Drupal\canvas\Exception\Workspace\WorkspaceEntityLockedException
    */
   public function assertNotLockedInAnotherWorkspace(EntityInterface $entity): void {
     $owning_id = $this->getOwningWorkspaceId($entity);

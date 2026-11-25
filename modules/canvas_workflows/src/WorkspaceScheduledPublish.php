@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Drupal\canvas_workflows;
 
 use Drupal\canvas\Entity\EntityConstraintViolationList;
+use Drupal\canvas\Exception\Workspace\WorkspacePublishValidationException;
 use Drupal\canvas\Workspace\CanvasWorkspacePublisher;
-use Drupal\canvas\Workspace\WorkspacePublishValidationException;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountSwitcherInterface;

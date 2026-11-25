@@ -10,7 +10,7 @@ use Drupal\canvas\Controller\ApiContentControllers;
 use Drupal\canvas\Controller\ApiTranslationControllers;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber;
-use Drupal\canvas\Workspace\WorkspaceEntityLockedException;
+use Drupal\canvas\Exception\Workspace\WorkspaceEntityLockedException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Routing\RouteBuilderInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
