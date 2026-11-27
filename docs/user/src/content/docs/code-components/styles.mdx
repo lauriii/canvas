@@ -18,6 +18,10 @@ gets a **Style** tab in the editor.
   `utilities.yml` files and produces the same markup, and does nothing once core
   provides the API. The styles endpoint, the headless keys, and the CLI file
   format can still change.
+
+  To turn styles on, run
+  `drush config:set canvas.settings experimental.styles true`. Until then,
+  `canvas pull` writes no style files.
 </Aside>
 
 ## Where styles come from
@@ -67,7 +71,7 @@ keys on the style. Themes and modules declare them in
 doesn't have them yet.
 
 ```yaml
-# mytheme.canvas.styles.yml
+# my_theme.canvas.styles.yml
 surface:
   # Every brand kit color, optionally from some folders only.
   tokens:
@@ -125,7 +129,10 @@ version, and their styles, until they are upgraded.
 ### Limit a style on one component
 
 Instead of a list, `styles` can be a map of style ID to a limit, or `~` for no
-limit. A limit narrows what the style offers on this component only.
+limit. A limit narrows what the style offers on this component only. A limit
+takes `folders`, `colors` (brand kit color names), `options`, and `custom`.
+Code components set limits on named parts only: at the root of a code
+component, `styles` is a list.
 
 ```yaml
 # components/card/card.component.yml
@@ -208,9 +215,11 @@ export default function Hero({ heading, className, style }) {
 - `className` joins the selected class values in style weight order, then style
   ID order. It is `undefined` when nothing is set.
 - `style` is an object, with custom properties such as `--gap` kept as is.
-- `useStyleOptions()` returns the selected option IDs, keyed by style ID. After
-  `canvas pull`, `useStyleOptions<'hero'>()` is typed from `component.yml`. The
-  selection is never passed as a prop, so spreading props (`{...rest}`) is safe.
+- `useStyleOptions()` returns the selected option IDs, keyed by style ID. A
+  named part's choices use the `part.style_id` key, such as
+  `useStyleOptions()['heading.tone']`. After `canvas pull`,
+  `useStyleOptions<'hero'>()` is typed from `component.yml`. The selection is
+  never passed as a prop, so spreading props (`{...rest}`) is safe.
 - `'*'` only covers styles whose options set `class` or `style`. A style that
   sets another attribute, such as DaisyUI's `data-theme`, must be listed, and
   applied by the component: `data-theme={useStyleOptions().daisy_theme}`.
@@ -231,8 +240,9 @@ component fails, and `canvas validate` reports the collision.
 
 Styles are for cross-cutting looks: spacing, surfaces, alignment. Component
 specific variants, such as a button's `primary | ghost | link` or a cva recipe,
-stay enum props: style IDs are global, and their options cannot be narrowed per
-component. To drive a recipe from a style, read it:
+stay enum props: style IDs are global, so a component can only narrow a style's
+options (see [Limit a style on one component](#limit-a-style-on-one-component)),
+never add its own. To drive a recipe from a style, read it:
 
 ```tsx
 const button = cva('btn', {
@@ -279,7 +289,9 @@ export const cn = extendCn({
 Commit `.canvas/` like a lockfile. A headless front end imports
 `.canvas/styles.css` into its Tailwind entry so option classes from YAML are
 built. `canvas push` validates libraries locally and pushes them before
-components. `canvas validate` reports rule errors with file and line, unknown
+components. Libraries follow the brand kit option: with
+`CANVAS_INCLUDE_BRAND_KIT=false`, they are not pushed. Push never deletes a
+library. `canvas validate` reports rule errors with file and line, unknown
 styles, reserved prop names, components that never reference `className`,
 options without a `value`, and enum props that look like styles.
 

@@ -162,8 +162,8 @@ export interface StyleOptionsProviderProps {
 
 /**
  * Provides the selection to `useStyleOptions()`. Rendering integrations (the
- * Drupal island renderer, the headless React adapter, Workbench) mount it
- * around each instance. Adds no DOM wrapper.
+ * Drupal island renderer and the headless React adapter) mount it around each
+ * instance. Adds no DOM wrapper.
  */
 export function StyleOptionsProvider({
   styles,

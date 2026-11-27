@@ -26,8 +26,9 @@ stores per-node selections in the same shape: a map of style ID to option ID.
 1. **Adopt the core Style API, and polyfill it until core ships it.**
    Canvas introduces no parallel format: themes write core's
    `{provider}.utilities.yml`. `ComponentStyles` reads definitions through
-   `StyleSourceInterface`. `CoreStyleSource`, the only class that uses core's
-   Style API types, is registered when core provides `plugin.manager.style`.
+   `StyleSourceInterface`. `CoreStyleSource` is registered when core provides
+   a `plugin.manager.style` of the shape Canvas expects. Only it and
+   `StyleHooks` (which adds style libraries) use core's Style API types.
    Otherwise the separate `canvas_style_polyfill` module registers a source
    that reads the same files with core's defaults. It never runs beside core:
    once core has the API, the polyfill registers nothing and the status
@@ -87,8 +88,8 @@ stores per-node selections in the same shape: a map of style ID to option ID.
   rework of `ComponentStyles` if core changes.
 - PHP and JavaScript resolve selections identically; shared fixtures in
   `packages/drupal-canvas/src/styles.fixtures.json` keep them from drifting.
-- Component-specific variants stay enum props: style IDs are global and
-  options cannot be narrowed per component.
+- Component-specific variants stay enum props: style IDs are global, so a
+  component can only narrow a style's options, never add its own.
 - A localized look needs asymmetric translation, which is out of scope.
 
 ## References

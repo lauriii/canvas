@@ -693,7 +693,7 @@ canvas.json_schema_props:
   label: 'Baseline component settings for ComponentSource plugins that extend JsonSchemaPropsComponentSourceBase'
   mapping:
     # Which core Style API styles this component accepts: a list of style IDs, or `['*']` for every available style.
-    # Omitted means the source's default: every style for SDCs and blocks, none for code components.
+    # Omitted means the source's default: none, so every component opts in.
     # @see \Drupal\canvas\Style\ComponentStyles::acceptedSetting()
     styles:
       type: sequence
@@ -913,7 +913,7 @@ canvas.component_source_settings.block:
     default_settings:
       type: block.settings.[%parent.%parent.%parent.%parent.source_local_id]
     # Which core Style API styles this component accepts: a list of style IDs, or `['*']` for every available style.
-    # Omitted means the source's default: every style for SDCs and blocks, none for code components.
+    # Omitted means the source's default: none, so every component opts in.
     # @see \Drupal\canvas\Style\ComponentStyles::acceptedSetting()
     styles:
       type: sequence
