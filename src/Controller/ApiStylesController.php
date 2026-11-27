@@ -51,9 +51,9 @@ final class ApiStylesController {
       'active' => $this->componentStyles->isActive(),
       ...$data,
       'permissions' => [
-        'use' => $this->currentUser->hasPermission('use component styles'),
+        'use' => $this->currentUser->hasPermission(ComponentStyles::USE_PERMISSION),
         'administer' => $this->currentUser->hasPermission(StyleLibrary::ADMIN_PERMISSION),
-        'custom' => $this->currentUser->hasPermission('use custom style values'),
+        'custom' => $this->currentUser->hasPermission(ComponentStyles::CUSTOM_PERMISSION),
       ],
     ]);
     $response->addCacheableDependency(

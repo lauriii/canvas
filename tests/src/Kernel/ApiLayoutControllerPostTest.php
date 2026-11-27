@@ -16,11 +16,13 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Cache\MemoryCache\MemoryCacheInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
@@ -350,23 +352,69 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
   public function testStyleSelectionShapes(): void {
     $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
     $entity = $this->getTestEntity('node');
-    $this->setUpCurrentUser([], [self::getAdminPermission($entity)]);
-    $url = $this->getLayoutUrl($entity)->toString();
-    $json = self::decodeResponse($this->parentRequest(Request::create($url)));
+    $this->setUpCurrentUser([], [
+      self::getAdminPermission($entity),
+      ComponentStyles::USE_PERMISSION,
+      ComponentStyles::CUSTOM_PERMISSION,
+    ]);
     $styles = [
       'spacing' => 'large',
       'heading.text_size' => 'l',
       'gap' => '=24px',
       'background' => 'canvas-color:5b7e2a4c-1d3f-4e8a-9b2c-0f1e2d3c4b5a',
     ];
+    self::assertEquals($styles, $this->postFirstComponentStyles($entity, $styles));
+  }
+
+  /**
+   * The server enforces the style permissions that make the Style tab read-only.
+   */
+  public function testStylePermissionsEnforced(): void {
+    $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
+    $entity = $this->getTestEntity('node');
+    $stored = ['spacing' => 'large', 'gap' => '=24px'];
+    $this->setUpCurrentUser([], [
+      self::getAdminPermission($entity),
+      ComponentStyles::USE_PERMISSION,
+      ComponentStyles::CUSTOM_PERMISSION,
+    ]);
+    self::assertEquals($stored, $this->postFirstComponentStyles($entity, $stored));
+
+    // Without "use component styles", nothing changes.
+    $this->setUpCurrentUser([], [self::getAdminPermission($entity)]);
+    self::assertEquals($stored, $this->postFirstComponentStyles($entity, ['spacing' => 'small']));
+
+    // Without "use custom style values", only option IDs change: an existing
+    // custom value stays, and a new one is dropped.
+    $this->setUpCurrentUser([], [
+      self::getAdminPermission($entity),
+      ComponentStyles::USE_PERMISSION,
+    ]);
+    self::assertEquals(
+      ['spacing' => 'small', 'gap' => '=24px'],
+      $this->postFirstComponentStyles($entity, ['spacing' => 'small', 'gap' => '=99px', 'padding' => '=8px']),
+    );
+  }
+
+  /**
+   * Posts styles for the first component of an entity's layout.
+   *
+   * @param array<string, string> $styles
+   *   The styles to post.
+   *
+   * @return array<string, string>
+   *   The styles stored afterwards.
+   */
+  private function postFirstComponentStyles(FieldableEntityInterface $entity, array $styles): array {
+    $url = $this->getLayoutUrl($entity)->toString();
+    $json = self::decodeResponse($this->parentRequest(Request::create($url)));
     $json['layout'][0]['components'][0]['styles'] = $styles;
     unset($json['isNew'], $json['isPublished'], $json['hasUnsavedStatusChange'], $json['html'], $json['exposedSlots'], $json['previewSlotOverrides']);
     $json += $this->getPostContentsDefaults($entity);
     $response = $this->request(Request::create($url, method: 'POST', content: \json_encode($json, JSON_THROW_ON_ERROR)));
     $this->assertResponseAutoSaves($response, [$entity]);
-
     $json = self::decodeResponse($this->parentRequest(Request::create($url)));
-    self::assertEquals($styles, $json['layout'][0]['components'][0]['styles']);
+    return $json['layout'][0]['components'][0]['styles'] ?? [];
   }
 
   /**
