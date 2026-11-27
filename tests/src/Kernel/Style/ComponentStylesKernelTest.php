@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\Style;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\Controller\ApiStyleUsageController;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\Component;
@@ -16,6 +17,7 @@ use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Style\ComponentStyles;
 use Drupal\canvas\Style\StyleSourceInterface;
+use Drupal\Component\Serialization\Json;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\PageTrait;
@@ -273,6 +275,11 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $html = (string) $this->container->get(RendererInterface::class)->renderInIsolation($build);
     self::assertStringContainsString('class="p-2 teaser"', $html);
     self::assertStringContainsString('<h2 class="bg-primary p-8 teaser__title">Hello</h2>', $html);
+
+    // The brand kit's usage counts include part choices, under their style.
+    $usage = Json::decode((string) $this->container->get(ApiStyleUsageController::class)()->getContent())['usage'];
+    self::assertSame(['small' => 2, 'large' => 1], $usage['spacing']);
+    self::assertSame(['primary' => 1], $usage['background_color']);
 
     // Part IDs follow the part ID rule.
     self::tree($page)->get(0)->setStyles(['Title.spacing' => 'large']);
