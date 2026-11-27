@@ -1074,9 +1074,8 @@ final class ComponentStyles {
       if ($tokens['folders'] !== [] && !self::inFolders($folder, $tokens['folders'])) {
         continue;
       }
-      // The variable name reaches markup, so it is checked like a declared
-      // custom property.
-      if (!preg_match(StyleValues::CUSTOM_PROPERTY_PATTERN, $color->getCssVariable())) {
+      // The variable name reaches markup, so it is checked again.
+      if (!preg_match(Color::CSS_VARIABLE_PATTERN, $color->getCssVariable())) {
         continue;
       }
       $reference = Color::REFERENCE_PREFIX . $color->id();
