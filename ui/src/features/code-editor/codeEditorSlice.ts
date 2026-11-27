@@ -67,7 +67,6 @@ export const initialState: CodeEditorState = {
     importedJsComponents: [],
     dataFetches: {},
     dataDependencies: {},
-    styles: [],
   },
   globalAssetLibrary: {
     id: 'global',
@@ -519,7 +518,9 @@ export const selectCodeComponentSerialized = createSelector(
       codeComponent.props,
       codeComponent.dataDependencies,
     ),
-    styles: codeComponent.styles ?? [],
+    // Unknown (a draft saved before styles existed) is left out, so the
+    // server keeps what the component accepts.
+    ...(codeComponent.styles !== undefined && { styles: codeComponent.styles }),
     ...getTranslatableStringsPayload(codeComponent.sourceCodeJs),
   }),
 );
