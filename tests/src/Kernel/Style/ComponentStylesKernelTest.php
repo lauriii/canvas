@@ -196,11 +196,12 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
 
   public function testNamedParts(): void {
     $teaser = self::component('sdc.canvas_test_styles.teaser');
-    self::assertSame(['title' => [
-      'label' => 'Title',
-      'styles' => ['spacing', 'background_color'],
-      'limits' => ['background_color' => ['colors' => ['Lagoon']], 'spacing' => ['custom' => FALSE]],
-    ],
+    self::assertSame([
+      'title' => [
+        'label' => 'Title',
+        'styles' => ['spacing', 'background_color'],
+        'limits' => ['background_color' => ['colors' => ['Lagoon']], 'spacing' => ['custom' => FALSE]],
+      ],
     ], $this->styles->partsFor($teaser));
     self::assertSame(['spacing' => 'spacing', 'title.spacing' => 'spacing', 'title.background_color' => 'background_color'], $this->styles->acceptedKeys($teaser));
 

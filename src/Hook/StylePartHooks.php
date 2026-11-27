@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Hook;
 
 use Drupal\Core\Hook\Attribute\Hook;
+use Drupal\Core\Theme\ComponentPluginManager;
 use Drupal\Core\Security\TrustedCallbackInterface;
 use Drupal\Core\Template\Attribute;
 
@@ -41,7 +42,7 @@ final class StylePartHooks implements TrustedCallbackInterface {
       return $element;
     }
     // Cached plugin definitions: no extra work for components without parts.
-    $definition = \Drupal::service('plugin.manager.sdc')->getDefinition($id, FALSE);
+    $definition = \Drupal::service(ComponentPluginManager::class)->getDefinition($id, FALSE);
     $parts = $definition['thirdPartySettings']['canvas']['style_parts'] ?? NULL;
     if (\is_array($parts)) {
       foreach (\array_keys($parts) as $part) {

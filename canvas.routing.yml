@@ -873,16 +873,6 @@ canvas.api.staged-update.auto-save.post:
     _canvas_entity_create_access: 'staged_config_update'
   methods: [POST]
 
-canvas.api.styles.usage:
-  path: '/canvas/api/v0/styles/usage'
-  defaults:
-    _controller: 'Drupal\canvas\Controller\ApiStyleUsageController'
-  requirements:
-    _permission: 'administer brand kit'
-  methods: [GET]
-  options:
-    _format: 'json'
-
 canvas.api.styles:
   path: '/canvas/api/v0/styles'
   defaults:
@@ -895,6 +885,17 @@ canvas.api.styles:
     _format: 'json'
     # Indicate that external applications may use this route. For authentication, see `modules/canvas_oauth/README.md`.
     canvas_external_api: true
+
+canvas.api.styles.usage:
+  path: '/canvas/api/v0/styles/usage'
+  defaults:
+    _controller: 'Drupal\canvas\Controller\ApiStyleUsageController'
+  requirements:
+    _permission: 'administer brand kit'
+    _canvas_ui_access: 'TRUE'
+  methods: [GET]
+  options:
+    _format: 'json'
 
 canvas.api.ui.content_entity_reference.content_entity_types:
   path: '/canvas/api/v0/ui/content-entity-reference'

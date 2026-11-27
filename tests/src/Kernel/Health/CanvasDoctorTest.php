@@ -21,6 +21,7 @@ use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
 use Drupal\Core\Site\Settings;
+use Drupal\Core\Theme\ComponentPluginManager;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\PageTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
@@ -318,7 +319,7 @@ final class CanvasDoctorTest extends CanvasKernelTestBase {
       $this->container->get(ComponentStyles::class),
       $this->container->get(EntityFieldManagerInterface::class),
       $this->container->get('database'),
-      $this->container->get('plugin.manager.sdc'),
+      $this->container->get(ComponentPluginManager::class),
     );
     return [$engine, $healthRecords];
   }
