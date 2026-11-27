@@ -714,6 +714,22 @@ components:
               type: object
               additionalProperties:
                 type: string
+        partAttributes:
+          type: object
+          description: >-
+            Experimental. The resolved `class` and `style` of each named part, keyed by part ID, exactly as
+            Drupal-rendered code components receive them in `styleParts`. Present only when `styles` is and a part
+            has styles.
+          additionalProperties:
+            type: object
+            additionalProperties: false
+            properties:
+              class:
+                type: string
+              style:
+                type: object
+                additionalProperties:
+                  type: string
 
     LegacyCanvasContent:
       type: object

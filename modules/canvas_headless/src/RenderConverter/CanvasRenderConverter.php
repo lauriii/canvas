@@ -149,7 +149,7 @@ final class CanvasRenderConverter implements RenderConverterInterface {
       // @see \Drupal\canvas_headless\Cache\HeadlessContentFormatCacheContext
       $request = $this->getContentApiRequest();
       if ($request !== NULL && $component['styles'] !== [] && CanvasClientCapabilities::has($request, 'styles')) {
-        $element->setStyles($component['styles'], $component['attributes']);
+        $element->setStyles($component['styles'], $component['attributes'], $component['part_attributes']);
       }
       return $element;
     }
@@ -266,7 +266,7 @@ final class CanvasRenderConverter implements RenderConverterInterface {
   /**
    * Gets component data from external metadata or a standard Astro island.
    *
-   * @return array{component_id: string, component_uuid: string, props: array<string, mixed>, styles: array<string, string>, attributes: array<string, mixed>}|null
+   * @return array{component_id: string, component_uuid: string, props: array<string, mixed>, styles: array<string, string>, attributes: array<string, mixed>, part_attributes: array<string, array<string, mixed>>}|null
    */
   private static function componentMetadata(array $build): ?array {
     $metadata = $build[JsComponent::EXTERNAL_RENDER_METADATA] ?? NULL;
@@ -280,6 +280,7 @@ final class CanvasRenderConverter implements RenderConverterInterface {
         'props' => $metadata['props'],
         'styles' => \is_array($metadata['styles'] ?? NULL) ? $metadata['styles'] : [],
         'attributes' => \is_array($metadata['attributes'] ?? NULL) ? $metadata['attributes'] : [],
+        'part_attributes' => \is_array($metadata['part_attributes'] ?? NULL) ? $metadata['part_attributes'] : [],
       ];
     }
     if (($build['#type'] ?? NULL) !== 'astro_island' || !\is_string($build['#machine_name'] ?? NULL) || !\is_string($build['#uuid'] ?? NULL) || !\is_array($build['#props'] ?? NULL)) {
@@ -288,6 +289,7 @@ final class CanvasRenderConverter implements RenderConverterInterface {
     $props = \array_diff_key($build['#props'], \array_flip(self::ASTRO_ISLAND_RUNTIME_PROPS));
     $styles = [];
     $attributes = [];
+    $part_attributes = [];
     // Styles reach Drupal-rendered islands as props; headless output carries
     // them as separate keys instead.
     // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent::applyStyles()
@@ -297,6 +299,12 @@ final class CanvasRenderConverter implements RenderConverterInterface {
         'class' => $props['className'] ?? NULL,
         'style' => $props['style'] ?? NULL,
       ]);
+      foreach (\is_array($props['styleParts'] ?? NULL) ? $props['styleParts'] : [] as $part => $part_props) {
+        $part_attributes[$part] = \array_filter([
+          'class' => $part_props['className'] ?? NULL,
+          'style' => $part_props['style'] ?? NULL,
+        ]);
+      }
       unset($props[JsComponent::STYLE_OPTIONS_PROP], $props['className'], $props['style'], $props['styleParts']);
     }
     return [
@@ -305,6 +313,7 @@ final class CanvasRenderConverter implements RenderConverterInterface {
       'props' => $props,
       'styles' => $styles,
       'attributes' => $attributes,
+      'part_attributes' => \array_filter($part_attributes),
     ];
   }
 

@@ -296,8 +296,9 @@ npx canvas push
 
 The content API adds `styles` (option IDs) and `attributes` (`class`, `style`)
 to code component elements when the client sends the `styles` capability in
-`Canvas-Client-Capabilities`, which current SDK releases do. The React adapter
-passes `className` and `style` and provides `useStyleOptions()`. React Server
+`Canvas-Client-Capabilities`, which current SDK releases do. A styled named part
+adds `partAttributes`, keyed by part ID. The React adapter passes `className`,
+`style`, and `styleParts`, and provides `useStyleOptions()`. React Server
 Components read `element.styles` from the `renderElement` callback of
-`CanvasComponentTree`. SDCs and blocks arrive as markup with their classes
-already applied.
+`CanvasComponentTree` in `@drupal-canvas/json-render-react`. SDCs and blocks
+arrive as markup with their classes already applied.

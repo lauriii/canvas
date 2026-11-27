@@ -783,6 +783,10 @@ final class JsComponent extends JsonSchemaPropsComponentSourceBase implements Ur
         'class' => $resolved['className'],
         'style' => $resolved['style'],
       ]);
+      $build[self::EXTERNAL_RENDER_METADATA]['part_attributes'] = \array_filter(\array_map(
+        static fn (array $part): array => \array_filter(['class' => $part['className'], 'style' => $part['style']]),
+        $resolved['parts'] ?? [],
+      ));
       return;
     }
     if (!isset($build['#props'])) {
