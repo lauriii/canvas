@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityFieldManagerInterface;
@@ -14,10 +15,11 @@ use Drupal\Core\Entity\Sql\SqlContentEntityStorage;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
 /**
- * Counts component instances per style option, for the brand kit.
+ * Counts uses of each style option, for the brand kit.
  *
- * Counts the current revision of content, once per instance: translations
- * share styles, so they are not counted again. Config trees (patterns,
+ * A part's choice counts toward its style. Counts the current revision of
+ * content, once per instance: translations share styles, so they are not
+ * counted again. Config trees (patterns,
  * content templates) are not counted.
  *
  * Ponytail: one pass over every component tree table, uncached; it runs only
@@ -60,8 +62,10 @@ final class ApiStyleUsageController {
             continue;
           }
           $seen[$key] = TRUE;
-          foreach ((array) (Json::decode((string) $row->{$column('styles')}) ?? []) as $style_id => $option_id) {
+          foreach ((array) (Json::decode((string) $row->{$column('styles')}) ?? []) as $key => $option_id) {
             if (\is_string($option_id)) {
+              // A part's choice (`heading.text_size`) uses the style's options.
+              $style_id = ComponentStyles::splitKey((string) $key)[1];
               $counts[$style_id][$option_id] = ($counts[$style_id][$option_id] ?? 0) + 1;
             }
           }
