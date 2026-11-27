@@ -307,6 +307,16 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
 
     $definitions = $this->styles->definitions();
     self::assertSame('token', $definitions['background_color']['options'][$lagoon_ref]['kind']);
+    // Any variable name a color accepts works, uppercase and underscores too.
+    $sea = Color::create([
+      'name' => 'Sea',
+      'cssVariable' => '--Brand_Sea',
+      'value' => ['colorSpace' => 'srgb', 'components' => [0.1, 0.3, 0.6], 'hex' => '#1a4d99'],
+      'weight' => 2,
+    ]);
+    $sea->save();
+    $this->styles->reset();
+    self::assertArrayHasKey(Color::REFERENCE_PREFIX . $sea->id(), $this->styles->definitions()['background_color']['options']);
     self::assertSame(['px'], $definitions['spacing']['custom']['units']);
 
     $teaser = self::component('sdc.canvas_test_styles.teaser');

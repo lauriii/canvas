@@ -93,6 +93,11 @@ final class Color extends ConfigEntityBase implements CanvasHttpApiEligibleConfi
    */
   public const string REFERENCE_PREFIX = 'canvas-color:';
 
+  /**
+   * A valid CSS variable name, as the `cssVariable` schema validates it.
+   */
+  public const string CSS_VARIABLE_PATTERN = '/^--[a-zA-Z_-][a-zA-Z0-9_-]*$/';
+
   protected string $name;
   protected string $cssVariable;
 
