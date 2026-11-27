@@ -1,27 +1,35 @@
-import { useEffect, useState } from 'react';
-import { ArrowDownIcon, ArrowUpIcon, Cross2Icon } from '@radix-ui/react-icons';
+import { useEffect, useId, useState } from 'react';
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  Cross2Icon,
+  ExclamationTriangleIcon,
+} from '@radix-ui/react-icons';
 import {
   Flex,
   IconButton,
-  RadioGroup,
+  SegmentedControl,
   Select,
   Text,
   TextField,
 } from '@radix-ui/themes';
 
+import ColorPicker from '@/components/ColorPicker';
+import ErrorBoundary from '@/components/error/ErrorBoundary';
 import {
   convertDimension,
   FONT_FAMILY_ERROR,
   FONT_WEIGHTS,
   hasUploadedWeight,
-  hexToColorValue,
   isValidFontFamily,
   isValidFontWeight,
   parseNumberInput,
+  PX_PER_REM,
   tokenValueToCss,
 } from '@/features/brandKit/themeTokens';
-import { getColorHex } from '@/utils/brandKitColor';
+import { getCssColorValue } from '@/utils/brandKitColor';
 
+import type { ReactNode } from 'react';
 import type {
   BrandKitColorValue,
   BrandKitFont,
@@ -30,16 +38,31 @@ import type {
   ThemeTokenTypography,
 } from '@/types/CodeComponent';
 
+import styles from './ThemeTokens.module.css';
+
 /**
- * Editors for each theme token type.
+ * Editors for each theme token type, shown in the value's popover.
  *
  * Every editor keeps invalid input in its field with an inline error, and
  * calls `onChange` only with a valid value in stored form, so the previews keep
  * the last valid value and nothing invalid is staged.
  */
 
-const GENERIC_FAMILY =
-  /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|math|emoji|fangsong)$/;
+export const GENERIC_FAMILIES = [
+  'serif',
+  'sans-serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+  'system-ui',
+  'ui-serif',
+  'ui-sans-serif',
+  'ui-monospace',
+  'ui-rounded',
+  'math',
+  'emoji',
+  'fangsong',
+];
 
 const FieldError = ({ children }: { children: string }) => (
   <Text size="1" color="red" role="alert">
@@ -47,50 +70,93 @@ const FieldError = ({ children }: { children: string }) => (
   </Text>
 );
 
-export const ColorEditor = ({
+/** A labeled field, in the style of the site color form. */
+export const Field = ({
   label,
-  value,
-  onChange,
+  htmlFor,
+  children,
 }: {
   label: string;
-  value: BrandKitColorValue | null;
+  htmlFor?: string;
+  children: ReactNode;
+}) => (
+  <Flex direction="column" gap="1" minWidth="0">
+    {htmlFor ? (
+      <label htmlFor={htmlFor} className={styles.fieldLabel}>
+        {label}
+      </label>
+    ) : (
+      <span className={styles.fieldLabel}>{label}</span>
+    )}
+    {children}
+  </Flex>
+);
+
+/** Sample text in a font stack or a `font` shorthand. */
+export const FontSpecimen = ({
+  fontFamily,
+  font,
+  size,
+}: {
+  fontFamily?: string;
+  font?: string;
+  /** The style's size in px: the specimen shows up to 28px of it. */
+  size?: number;
+}) => (
+  <div className={styles.specimen} aria-hidden>
+    <div
+      className={styles.specimenLarge}
+      style={
+        font
+          ? { font, fontSize: size ? Math.min(size, 28) : undefined }
+          : { fontFamily }
+      }
+    >
+      Aa Bb Cc 123
+    </div>
+    <div className={styles.specimenSmall} style={{ fontFamily }}>
+      The quick brown fox jumps over the lazy dog.
+    </div>
+  </div>
+);
+
+/** The site color picker, with the theme's default next to the new value. */
+export const ColorEditor = ({
+  value,
+  declared,
+  onChange,
+}: {
+  value: BrandKitColorValue;
+  declared: BrandKitColorValue | null;
   onChange: (value: BrandKitColorValue) => void;
-}) => {
-  const hex = value ? getColorHex(value) : '#000000';
-  const [input, setInput] = useState(hex);
-  useEffect(() => setInput(hex), [hex]);
-  const parsed = hexToColorValue(input);
-
-  const update = (next: string) => {
-    setInput(next);
-    const color = hexToColorValue(next);
-    if (color) {
-      onChange(color);
-    }
-  };
-
-  return (
-    <Flex direction="column" gap="1">
-      <Flex align="center" gap="2">
-        <input
-          type="color"
-          aria-label={`${label} color`}
-          value={parsed?.hex ?? hex}
-          onChange={(e) => update(e.target.value)}
-          style={{ width: 28, height: 28, padding: 0, border: 'none' }}
-        />
-        <TextField.Root
-          size="1"
-          aria-label={`${label} hex value`}
-          aria-invalid={!parsed}
-          value={input}
-          onChange={(e) => update(e.target.value)}
-        />
-      </Flex>
-      {!parsed && <FieldError>Enter a hex color, such as #0055aa.</FieldError>}
-    </Flex>
-  );
-};
+}) => (
+  <Flex direction="column" gap="3">
+    <div className={styles.compare}>
+      {[
+        { label: 'Default', color: declared },
+        { label: 'Value', color: value },
+      ].map(({ label, color }) => (
+        <div key={label} className={styles.compareColumn}>
+          <Text size="1" weight="medium">
+            {label}
+          </Text>
+          <div
+            className={styles.compareSwatch}
+            style={{
+              background: color ? getCssColorValue(color) : 'transparent',
+            }}
+          />
+          <Text size="1" color="gray">
+            {color ? getCssColorValue(color).toUpperCase() : 'None'}
+          </Text>
+        </div>
+      ))}
+    </div>
+    <ErrorBoundary title="Color picker unavailable" variant="card">
+      <ColorPicker value={value} onChange={(next) => onChange(next)} />
+    </ErrorBoundary>
+  </Flex>
+);
 
 /**
  * An ordered list of font families. Every declared entry is shown, and one
@@ -100,18 +166,19 @@ export const FontStackEditor = ({
   label,
   value,
   onChange,
-  presets = [],
+  suggestions = [],
 }: {
   label: string;
   value: string[];
   onChange: (value: string[]) => void;
-  /** Theme font stacks offered as starting points (typography). */
-  presets?: BrandKitThemeToken[];
+  /** Uploaded Brand Kit families, offered first when adding a family. */
+  suggestions?: string[];
 }) => {
   const [families, setFamilies] = useState(value);
   const serialized = value.join('\n');
   useEffect(() => setFamilies(serialized.split('\n')), [serialized]);
   const [newFamily, setNewFamily] = useState('');
+  const listId = useId();
 
   const update = (next: string[]) => {
     setFamilies(next);
@@ -124,103 +191,106 @@ export const FontStackEditor = ({
     [next[index], next[index + by]] = [next[index + by], next[index]];
     update(next);
   };
+  const add = () => {
+    const family = newFamily.trim();
+    if (family && !families.includes(family)) {
+      update([...families, family]);
+    }
+    setNewFamily('');
+  };
 
   return (
-    <Flex direction="column" gap="1" aria-label={`${label} font stack`}>
-      <ol style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>
-        {families.map((family, index) => (
-          <li key={`${family}-${index}`}>
-            <Flex align="center" gap="1">
-              <Text size="1" style={{ flexGrow: 1, fontFamily: family }}>
-                {family}
-              </Text>
-              <IconButton
-                size="1"
-                variant="ghost"
-                aria-label={`Move ${family} up`}
-                disabled={index === 0}
-                onClick={() => move(index, -1)}
-              >
-                <ArrowUpIcon />
-              </IconButton>
-              <IconButton
-                size="1"
-                variant="ghost"
-                aria-label={`Move ${family} down`}
-                disabled={index === families.length - 1}
-                onClick={() => move(index, 1)}
-              >
-                <ArrowDownIcon />
-              </IconButton>
-              <IconButton
-                size="1"
-                variant="ghost"
-                aria-label={`Remove ${family}`}
-                onClick={() => update(families.filter((_, i) => i !== index))}
-              >
-                <Cross2Icon />
-              </IconButton>
-            </Flex>
-            {!isValidFontFamily(family) && (
-              <FieldError>{FONT_FAMILY_ERROR}</FieldError>
-            )}
-          </li>
-        ))}
+    <Flex direction="column" gap="2">
+      <ol className={styles.familyList} aria-label={`${label} font stack`}>
+        {families.map((family, index) => {
+          const valid = isValidFontFamily(family);
+          return (
+            <li
+              key={`${family}-${index}`}
+              className={styles.family}
+              data-invalid={valid ? undefined : true}
+            >
+              <Flex align="center" gap="1">
+                {!valid && (
+                  <ExclamationTriangleIcon color="var(--red-9)" aria-hidden />
+                )}
+                <Text
+                  size="2"
+                  className={styles.familyName}
+                  style={{ fontFamily: valid ? family : undefined }}
+                >
+                  {family}
+                </Text>
+                <span className={styles.familyActions}>
+                  <IconButton
+                    size="1"
+                    variant="ghost"
+                    color="gray"
+                    aria-label={`Move ${family} up`}
+                    disabled={index === 0}
+                    onClick={() => move(index, -1)}
+                  >
+                    <ArrowUpIcon />
+                  </IconButton>
+                  <IconButton
+                    size="1"
+                    variant="ghost"
+                    color="gray"
+                    aria-label={`Move ${family} down`}
+                    disabled={index === families.length - 1}
+                    onClick={() => move(index, 1)}
+                  >
+                    <ArrowDownIcon />
+                  </IconButton>
+                  <IconButton
+                    size="1"
+                    variant="ghost"
+                    color="gray"
+                    aria-label={`Remove ${family}`}
+                    onClick={() =>
+                      update(families.filter((_, i) => i !== index))
+                    }
+                  >
+                    <Cross2Icon />
+                  </IconButton>
+                </span>
+              </Flex>
+              {!valid && <FieldError>{FONT_FAMILY_ERROR}</FieldError>}
+            </li>
+          );
+        })}
       </ol>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const family = newFamily.trim();
-          if (family) {
-            update([...families, family]);
-            setNewFamily('');
-          }
+          add();
         }}
       >
         <TextField.Root
           size="1"
-          placeholder="Add family"
+          placeholder="Add a family and press Enter"
           aria-label={`Add a family to ${label}`}
+          list={listId}
           value={newFamily}
           onChange={(e) => setNewFamily(e.target.value)}
         />
+        <datalist id={listId}>
+          {[...suggestions, ...GENERIC_FAMILIES]
+            .filter((family) => !families.includes(family))
+            .map((family) => (
+              <option key={family} value={family} />
+            ))}
+        </datalist>
       </form>
-      {presets.length > 0 && (
-        <Flex direction="column" gap="1">
-          <Select.Root
-            size="1"
-            value=""
-            onValueChange={(path) => {
-              const preset = presets.find((p) => p.path === path);
-              const stack = preset?.draft?.value ?? preset?.value;
-              if (Array.isArray(stack)) {
-                update(stack as string[]);
-              }
-            }}
-          >
-            <Select.Trigger
-              placeholder="Use a theme font stack"
-              aria-label={`Use a theme font stack for ${label}`}
-            />
-            <Select.Content>
-              {presets.map((preset) => (
-                <Select.Item key={preset.path} value={preset.path}>
-                  {preset.name}
-                </Select.Item>
-              ))}
-            </Select.Content>
-          </Select.Root>
+      {families.length === 0 && (
+        <FieldError>Add at least one family.</FieldError>
+      )}
+      {families.length > 0 &&
+        !families.some((f) => GENERIC_FAMILIES.includes(f)) && (
           <Text size="1" color="gray">
-            Copies this font stack. Changing the font later won&apos;t update
-            this style.
+            End with a generic family, such as sans-serif, as a fallback.
           </Text>
-        </Flex>
-      )}
-      {families.length > 0 && !families.some((f) => GENERIC_FAMILY.test(f)) && (
-        <Text size="1" color="gray">
-          Add a generic family, such as sans-serif, as a fallback.
-        </Text>
-      )}
+        )}
     </Flex>
   );
 };
@@ -270,15 +340,16 @@ export const FontWeightEditor = ({
         }}
       >
         <Select.Trigger aria-label={`${label} weight`} />
-        <Select.Content>
+        <Select.Content position="popper">
           {FONT_WEIGHTS.map((weight) => (
             <Select.Item key={weight.value} value={String(weight.value)}>
-              {weight.label} {weight.value}
-              {missing(weight.value)
-                ? ' (Not uploaded. Browsers will imitate it.)'
-                : ''}
+              <span style={{ fontWeight: weight.value, fontFamily: family }}>
+                {weight.value} {weight.label}
+              </span>
+              {missing(weight.value) ? ' (not uploaded)' : ''}
             </Select.Item>
           ))}
+          <Select.Separator />
           <Select.Item value={CUSTOM_WEIGHT}>Custom</Select.Item>
         </Select.Content>
       </Select.Root>
@@ -314,30 +385,40 @@ export const NumberEditor = ({
   label,
   value,
   onChange,
+  id,
+  children,
 }: {
   label: string;
   value: number;
   onChange: (value: number) => void;
+  id?: string;
+  /** Content after the number, inside the field, such as a unit. */
+  children?: ReactNode;
 }) => {
   const [input, setInput] = useState(String(value));
   useEffect(() => setInput(String(value)), [value]);
   const valid = parseNumberInput(input) !== null;
   return (
     <Flex direction="column" gap="1">
-      <TextField.Root
-        size="1"
-        inputMode="decimal"
-        aria-label={label}
-        aria-invalid={!valid}
-        value={input}
-        onChange={(e) => {
-          setInput(e.target.value);
-          const next = parseNumberInput(e.target.value);
-          if (next !== null) {
-            onChange(next);
-          }
-        }}
-      />
+      <Flex align="center" gap="2">
+        <TextField.Root
+          id={id}
+          size="1"
+          inputMode="decimal"
+          aria-label={label}
+          aria-invalid={!valid}
+          value={input}
+          style={{ flexGrow: 1, minWidth: 0 }}
+          onChange={(e) => {
+            setInput(e.target.value);
+            const next = parseNumberInput(e.target.value);
+            if (next !== null) {
+              onChange(next);
+            }
+          }}
+        />
+        {children}
+      </Flex>
       {!valid && <FieldError>Enter a number.</FieldError>}
     </Flex>
   );
@@ -348,21 +429,23 @@ export const DimensionEditor = ({
   label,
   value,
   onChange,
+  id,
 }: {
   label: string;
   value: ThemeTokenDimension;
   onChange: (value: ThemeTokenDimension) => void;
+  id?: string;
 }) => {
   const [converted, setConverted] = useState(false);
   return (
     <Flex direction="column" gap="1">
-      <Flex align="center" gap="2">
-        <NumberEditor
-          label={`${label} value`}
-          value={value.value}
-          onChange={(number) => onChange({ value: number, unit: value.unit })}
-        />
-        <RadioGroup.Root
+      <NumberEditor
+        id={id}
+        label={`${label} value`}
+        value={value.value}
+        onChange={(number) => onChange({ value: number, unit: value.unit })}
+      >
+        <SegmentedControl.Root
           size="1"
           value={value.unit}
           aria-label={`${label} unit`}
@@ -373,12 +456,10 @@ export const DimensionEditor = ({
             );
           }}
         >
-          <Flex gap="2">
-            <RadioGroup.Item value="px">px</RadioGroup.Item>
-            <RadioGroup.Item value="rem">rem</RadioGroup.Item>
-          </Flex>
-        </RadioGroup.Root>
-      </Flex>
+          <SegmentedControl.Item value="px">px</SegmentedControl.Item>
+          <SegmentedControl.Item value="rem">rem</SegmentedControl.Item>
+        </SegmentedControl.Root>
+      </NumberEditor>
       {converted && (
         <Text size="1" color="gray">
           Converted at 16px per rem.
@@ -409,61 +490,90 @@ export const TypographyEditor = ({
     key: K,
     next: ThemeTokenTypography[K],
   ) => onChange({ ...value, [key]: next });
-  const field = (title: string, editor: React.ReactNode) => (
-    <Flex direction="column" gap="1">
-      <Text size="1" weight="medium">
-        {title}
-      </Text>
-      {editor}
-    </Flex>
-  );
+  const id = useId();
 
   return (
-    <Flex direction="column" gap="2" aria-label={`${token.name} typography`}>
-      {field(
-        'Font family',
+    <Flex direction="column" gap="3" aria-label={`${token.name} typography`}>
+      <FontSpecimen
+        font={tokenValueToCss('typography', value) ?? undefined}
+        fontFamily={value.fontFamily.join(', ')}
+        size={
+          value.fontSize.unit === 'rem'
+            ? value.fontSize.value * PX_PER_REM
+            : value.fontSize.value
+        }
+      />
+      <Field label="Font stack">
+        {fontStacks.length > 0 && (
+          <Select.Root
+            size="1"
+            value=""
+            onValueChange={(path) => {
+              const preset = fontStacks.find((p) => p.path === path);
+              const stack = preset?.draft?.value ?? preset?.value;
+              if (Array.isArray(stack)) {
+                set('fontFamily', stack as string[]);
+              }
+            }}
+          >
+            <Select.Trigger
+              placeholder="Copy a theme font stack…"
+              aria-label={`Use a theme font stack for ${token.name}`}
+            />
+            <Select.Content position="popper">
+              {fontStacks.map((preset) => (
+                <Select.Item key={preset.path} value={preset.path}>
+                  {preset.name}
+                </Select.Item>
+              ))}
+            </Select.Content>
+          </Select.Root>
+        )}
         <FontStackEditor
           label={`${token.name} family`}
           value={value.fontFamily}
           onChange={(families) => set('fontFamily', families)}
-          presets={fontStacks}
-        />,
-      )}
-      {field(
-        'Size',
-        <DimensionEditor
-          label={`${token.name} size`}
-          value={value.fontSize}
-          onChange={(size) => set('fontSize', size)}
-        />,
-      )}
-      {field(
-        'Weight',
-        <FontWeightEditor
-          label={token.name}
-          value={value.fontWeight}
-          onChange={(weight) => set('fontWeight', weight)}
-          fonts={fonts}
-          family={value.fontFamily[0]}
-        />,
-      )}
-      {field(
-        'Line height',
-        <NumberEditor
-          label={`${token.name} line height`}
-          value={value.lineHeight}
-          onChange={(lineHeight) => set('lineHeight', lineHeight)}
-        />,
-      )}
-      {field(
-        'Letter spacing',
-        <Text size="1" color="gray">
-          {tokenValueToCss('dimension', value.letterSpacing)} (Not output yet)
-        </Text>,
-      )}
+          suggestions={[...new Set((fonts ?? []).map((f) => f.family))]}
+        />
+      </Field>
+      <div className={styles.fieldGrid}>
+        <div className={styles.fullWidth}>
+          <Field label="Size" htmlFor={`${id}-size`}>
+            <DimensionEditor
+              id={`${id}-size`}
+              label={`${token.name} size`}
+              value={value.fontSize}
+              onChange={(size) => set('fontSize', size)}
+            />
+          </Field>
+        </div>
+        <Field label="Weight">
+          <FontWeightEditor
+            label={token.name}
+            value={value.fontWeight}
+            onChange={(weight) => set('fontWeight', weight)}
+            fonts={fonts}
+            family={value.fontFamily[0]}
+          />
+        </Field>
+        <Field label="Line height" htmlFor={`${id}-line-height`}>
+          <NumberEditor
+            id={`${id}-line-height`}
+            label={`${token.name} line height`}
+            value={value.lineHeight}
+            onChange={(lineHeight) => set('lineHeight', lineHeight)}
+          />
+        </Field>
+        <Field label="Letter spacing">
+          <Text size="1" color="gray">
+            {tokenValueToCss('dimension', value.letterSpacing)} (Not output yet)
+          </Text>
+        </Field>
+      </div>
       <Text size="1" color="gray">
-        Use it as <code>font: var({token.cssVariable})</code>. The font
-        shorthand resets the other font properties.
+        Use it as <code>font: var({token.cssVariable})</code>. The shorthand
+        resets the other font properties. A copied stack does not follow later
+        changes to the original.
       </Text>
     </Flex>
   );

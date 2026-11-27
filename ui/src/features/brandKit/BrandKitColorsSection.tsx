@@ -23,14 +23,14 @@ import FolderList, {
 } from '@/components/list/FolderList';
 import UncategorizedDropZone from '@/components/list/UncategorizedDropZone';
 import UnifiedMenu from '@/components/UnifiedMenu';
-import {
-  ThemeTokens,
-  useThemeTokens,
-} from '@/features/brandKit/BrandKitStyleGuideSection';
 import ColorFormPopover from '@/features/brandKit/components/ColorFormPopover';
 import ColorRow from '@/features/brandKit/components/ColorRow';
 import FolderNameInput from '@/features/brandKit/components/FolderNameInput';
 import { useBrandKitColors } from '@/features/brandKit/hooks/useBrandKitColors';
+import {
+  ThemeTokensSection,
+  useThemeTokens,
+} from '@/features/brandKit/ThemeTokensSection';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
 
@@ -295,7 +295,7 @@ const BrandKitColorsSection = () => {
         ))}
       </UncategorizedDropZone>
 
-      <ThemeTokens tokens={themeColors} title="Theme colors" />
+      <ThemeTokensSection tokens={themeColors} title="Theme colors" />
 
       {/* Add color popover */}
       <ColorFormPopover

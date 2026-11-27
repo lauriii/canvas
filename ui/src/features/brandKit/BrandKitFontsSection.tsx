@@ -10,10 +10,6 @@ import {
 } from '@radix-ui/themes';
 
 import EmptyStateCallout from '@/components/EmptyStateCallout';
-import {
-  ThemeTokens,
-  useThemeTokens,
-} from '@/features/brandKit/BrandKitStyleGuideSection';
 import FontFamiliesList from '@/features/brandKit/components/FontFamiliesList';
 import {
   groupFontsByFamily,
@@ -22,6 +18,10 @@ import {
 import { useBrandKitFonts } from '@/features/brandKit/hooks/useBrandKitFonts';
 import { useBrandKitFontSelection } from '@/features/brandKit/hooks/useBrandKitFontSelection';
 import { useFontUpload } from '@/features/brandKit/hooks/useFontUpload';
+import {
+  ThemeTokensSection,
+  useThemeTokens,
+} from '@/features/brandKit/ThemeTokensSection';
 import {
   getAxisSettingValue,
   readStoredAxisSelections,
@@ -340,7 +340,7 @@ const BrandKitFontsSection = () => {
         />
       )}
 
-      <ThemeTokens tokens={themeFonts} title="Theme fonts" />
+      <ThemeTokensSection tokens={themeFonts} title="Theme fonts" />
     </Flex>
   );
 };

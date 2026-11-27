@@ -61,32 +61,38 @@ its base themes, and enabled modules.
 
 ## Turn on the style guide
 
-1. Open the Brand Kit.
-2. In the banner above the tabs, select **Turn on**, and confirm.
-
-The Brand Kit then lists the theme's values in the tab for their type:
+The Brand Kit lists the theme's values in the tab for their type, even while
+the style guide is off:
 
 - **Colors:** theme colors, after the site colors.
 - **Fonts:** font stacks, font weights, and typography, after the font files.
 - **Spacing:** dimensions and numbers. The tab is shown when the theme
   declares any.
 
-Within a tab, the theme's groups become sections.
+Within a tab, the theme's groups are listed like site color folders.
+
+To change the values, select **Turn on** in **Edit theme values**, in any of
+these tabs, and confirm.
 
 This changes the live site at once: the Brand Kit stylesheet then loads after
 the theme's CSS, so values set in Canvas, and site colors that use the same
 CSS variables as the theme, win over the theme's defaults.
 
-To turn it off, open the menu next to the tabs and select **Turn off the theme
-style guide**. Changed values return to the theme's defaults, and
+To turn it off, open the menu next to the theme's heading in a tab, such as
+**Theme colors**, and select **Turn off theme values**. Changed values return to the theme's defaults, and
 come back when it is turned on again.
 
 ## Change and publish values
 
-Each type has its own editor:
+Select a value to open its editor, next to the list. The editor also shows
+the value's CSS variable, with a button to copy it. Each type has its own
+editor:
 
-- **Colors:** a color field.
-- **Font stacks:** an ordered list of families.
+- **Colors:** the site color picker, with the theme's default next to the
+  new value.
+- **Font stacks:** an ordered list of families, with a sample of the stack.
+  Uploaded Brand Kit fonts and generic families are suggested when you add
+  a family.
 - **Font weights:** a named weight, or a custom whole number from 1 to 1000.
   When the first family of a typography value is an uploaded Brand Kit font,
   weights without a file are marked: browsers imitate them.
@@ -100,7 +106,8 @@ Each type has its own editor:
 
 Invalid input stays in its field with an error, and is not saved.
 
-- Every change is a draft. The editor preview shows it at once. The live site
+- Every change is a draft, marked with a dot in the list. The editor preview
+  shows it at once. The live site
   changes only when the draft is published from **Review changes**, where
   drafts are listed under **Style guide**.
 - **Reset to default** restores the theme's value, as a draft too.

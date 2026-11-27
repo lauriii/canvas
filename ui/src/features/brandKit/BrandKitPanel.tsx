@@ -3,11 +3,9 @@ import { Flex, Tabs } from '@radix-ui/themes';
 import BrandKitColorsSection from '@/features/brandKit/BrandKitColorsSection';
 import BrandKitFontsSection from '@/features/brandKit/BrandKitFontsSection';
 import {
-  StyleGuideBanner,
-  StyleGuideMenu,
-  ThemeTokens,
+  ThemeTokensSection,
   useThemeTokens,
-} from '@/features/brandKit/BrandKitStyleGuideSection';
+} from '@/features/brandKit/ThemeTokensSection';
 
 import styles from './BrandKitPanel.module.css';
 
@@ -16,32 +14,28 @@ const BrandKitPanel = () => {
   const spacing = useThemeTokens('spacing');
   return (
     <Tabs.Root defaultValue="colors">
-      <StyleGuideBanner />
-      <Flex align="center" gap="2">
-        <Tabs.List justify="start" mt="-2" size="1" style={{ flexGrow: 1 }}>
+      <Tabs.List justify="start" mt="-2" size="1">
+        <Tabs.Trigger
+          value="colors"
+          data-testid="canvas-brand-kit-colors-tab-select"
+        >
+          Colors
+        </Tabs.Trigger>
+        <Tabs.Trigger
+          value="fonts"
+          data-testid="canvas-brand-kit-fonts-tab-select"
+        >
+          Fonts
+        </Tabs.Trigger>
+        {spacing.length > 0 && (
           <Tabs.Trigger
-            value="colors"
-            data-testid="canvas-brand-kit-colors-tab-select"
+            value="spacing"
+            data-testid="canvas-brand-kit-spacing-tab-select"
           >
-            Colors
+            Spacing
           </Tabs.Trigger>
-          <Tabs.Trigger
-            value="fonts"
-            data-testid="canvas-brand-kit-fonts-tab-select"
-          >
-            Fonts
-          </Tabs.Trigger>
-          {spacing.length > 0 && (
-            <Tabs.Trigger
-              value="spacing"
-              data-testid="canvas-brand-kit-spacing-tab-select"
-            >
-              Spacing
-            </Tabs.Trigger>
-          )}
-        </Tabs.List>
-        <StyleGuideMenu />
-      </Flex>
+        )}
+      </Tabs.List>
       <Flex py="2" className={styles.tabWrapper}>
         <Tabs.Content
           value="colors"
@@ -63,7 +57,7 @@ const BrandKitPanel = () => {
             className={styles.tabContent}
             data-testid="canvas-brand-kit-spacing-tab-content"
           >
-            <ThemeTokens tokens={spacing} />
+            <ThemeTokensSection tokens={spacing} title="Theme spacing" />
           </Tabs.Content>
         )}
       </Flex>
