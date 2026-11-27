@@ -35,8 +35,10 @@ final class StyleValues {
   private const string CUSTOM_PATTERN = '/^=(-?\d+(?:\.\d+)?)([a-z%]*)$/';
 
   /**
-   * Pixels per unit at the default root font size. The editor uses these to
-   * keep a value's size when switching units; bounds never depend on them.
+   * Pixels per unit at the default root font size.
+   *
+   * The editor uses these to keep a value's size when switching units; bounds
+   * never depend on them.
    */
   public const array PIXELS_PER_UNIT = [
     'px' => 1.0,
@@ -53,8 +55,10 @@ final class StyleValues {
   }
 
   /**
-   * Whether a stored value has a valid shape: an option ID, a custom value, or
-   * a token reference. A style's own rules are checked later, leniently.
+   * Whether a stored value has a valid shape.
+   *
+   * That is an option ID, a custom value, or a token reference. A style's own
+   * rules are checked later, leniently.
    */
   public static function hasValidShape(string $value): bool {
     return preg_match(ComponentStyles::OPTION_ID_PATTERN, $value) === 1
@@ -79,7 +83,7 @@ final class StyleValues {
     if ($value === '' || !preg_match(self::CUSTOM_PROPERTY_PATTERN, $property)) {
       return NULL;
     }
-    $number = static fn (mixed $n): ?float => is_numeric($n) ? (float) $n : NULL;
+    $number = static fn (mixed $n): ?float => \is_numeric($n) ? (float) $n : NULL;
     $bounds = static fn (mixed $b): array => [
       'min' => $number(\is_array($b) ? ($b['min'] ?? NULL) : NULL),
       'max' => $number(\is_array($b) ? ($b['max'] ?? NULL) : NULL),

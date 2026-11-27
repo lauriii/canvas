@@ -8,7 +8,6 @@ use Drupal\canvas\Style\ComponentStyles;
 use Drupal\canvas\Style\StyleValues;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**

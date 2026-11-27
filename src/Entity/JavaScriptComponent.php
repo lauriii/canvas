@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Entity;
 
-use Drupal\canvas\Style\StyleDeclaration;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSaveEntity;
 use Drupal\canvas\CanvasUriDefinitions;
@@ -25,6 +24,7 @@ use Drupal\canvas\PropExpressions\StructuredData\StructuredDataPropExpressionInt
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\canvas\Resource\CanvasResourceLink;
 use Drupal\canvas\Resource\CanvasResourceLinkCollection;
+use Drupal\canvas\Style\StyleDeclaration;
 use Drupal\canvas\TypedData\BetterEntityDataDefinition;
 use Drupal\Component\Assertion\Inspector;
 use Drupal\Component\Gettext\PoItem;
@@ -156,8 +156,9 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
   protected ?array $styles = NULL;
 
   /**
-   * Named parts: elements inside the component that take styles of their
-   * own. Each part's choices arrive in the `styleParts` prop, keyed by part.
+   * Named parts: elements inside the component with styles of their own.
+   *
+   * Each part's choices arrive in the `styleParts` prop, keyed by part.
    *
    * @var array<string, array{label: string, styles: list<string>, limits?: array<string, array<string, mixed>>}>|null
    *

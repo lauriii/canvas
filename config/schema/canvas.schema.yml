@@ -211,6 +211,8 @@ canvas.js_component.*:
       type: sequence
       label: 'Accepted styles: style IDs, or * for every class and style style'
       requiredKey: false
+      # NULL: the component accepts no styles.
+      nullable: true
       constraints:
         Callback:
           callback: [\Drupal\canvas\Entity\JavaScriptComponent, validateStyles]

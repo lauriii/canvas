@@ -64,7 +64,8 @@ final class ComponentStyles {
   public const string ALL = '*';
 
   /**
-   * Separates a named part from the style ID in a selection key:
+   * Separates a named part from the style ID in a selection key.
+   *
    * `heading.text_size` is Text size on the component's Heading part.
    *
    * @see docs/adr/0033-style-parts.md
@@ -469,8 +470,9 @@ final class ComponentStyles {
   }
 
   /**
-   * The named parts a Component declares, each with the available styles it
-   * accepts, in declaration order.
+   * The named parts a Component declares, in declaration order.
+   *
+   * Each part lists the available styles it accepts.
    *
    * A part is an element inside the component, such as its heading, that
    * takes styles of its own. The same style can be accepted by the root and
@@ -505,8 +507,9 @@ final class ComponentStyles {
   }
 
   /**
-   * Every selection key a Component accepts: root style IDs, then each part's
-   * `part.style_id` keys.
+   * Every selection key a Component accepts.
+   *
+   * Root style IDs come first, then each part's `part.style_id` keys.
    *
    * @return array<string, string>
    *   Style IDs, keyed by selection key.
