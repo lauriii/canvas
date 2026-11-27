@@ -13,6 +13,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\HydratedTree;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Validation\Constraint\ComponentTreeStructureConstraint;
 use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Component\Graph\Graph;
@@ -407,7 +408,10 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
           }
           // In previews, mark each named part so the editor can find it: to
           // preview a choice on hover, and to select the part by clicking it.
-          if ($isPreview && $source instanceof ComponentSourceBase) {
+          // Only templates print `{part}_attributes`: a code component would
+          // receive them as an unused prop.
+          // @todo Mark code component parts too, once they can receive markers.
+          if ($isPreview && $source instanceof ComponentSourceBase && !$source instanceof JsComponent) {
             foreach (\array_keys($component->getSettings()['style_parts'] ?? []) as $part) {
               $element['#props'][$part . '_attributes'] ??= new Attribute();
               $element['#props'][$part . '_attributes']->setAttribute('data-canvas-style-part', (string) $part);
