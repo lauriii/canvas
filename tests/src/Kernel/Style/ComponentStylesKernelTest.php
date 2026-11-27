@@ -11,6 +11,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\StyleLibrary;
+use Drupal\canvas\Hook\StyleHooks;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Style\ComponentStyles;
@@ -414,6 +415,12 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $styles['surface']['options']['dark']['value'] = 'bg-slate-950';
     $library->set('styles', $styles)->save();
     self::assertSame('bg-slate-950', $this->styles->definitions()['surface']['options']['dark']['value']);
+
+    // While styles are off, other Style API consumers never see libraries.
+    $this->config('canvas.settings')->set('experimental.styles', FALSE)->save();
+    $definitions = [];
+    (new StyleHooks($this->container->get('config.factory')))->styleAlter($definitions);
+    self::assertSame([], $definitions);
   }
 
 }
