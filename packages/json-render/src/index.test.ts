@@ -558,8 +558,12 @@ describe('headless component rendering helpers', () => {
       parse({
         styles: { tone: 'dark', spacing: { base: 'large', md: 'small' } },
         attributes: { class: 'p-8', style: { '--gap': '1rem' } },
+        partAttributes: { heading: { class: 'text-white' } },
       }),
     ).toBe(true);
+    expect(parse({ partAttributes: { heading: { onclick: 'x' } } })).toBe(
+      false,
+    );
     expect(parse({ styles: { tone: 1 } })).toBe(false);
     expect(parse({ attributes: { class: 'p-8', onclick: 'x' } })).toBe(false);
   });

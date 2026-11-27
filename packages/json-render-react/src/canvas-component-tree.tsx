@@ -212,11 +212,23 @@ function CanvasElement({
       content,
     ]),
   );
-  // Styles: the same `className` and `style` Drupal-rendered code components
-  // receive. Present only when the SDK opted in and the selection is set.
+  // Styles: the same `className`, `style` and `styleParts` Drupal-rendered
+  // code components receive. Present only when the SDK opted in and the
+  // selection is set.
   const styleProps: Record<string, unknown> = {};
   if (node.attributes?.class) styleProps.className = node.attributes.class;
   if (node.attributes?.style) styleProps.style = node.attributes.style;
+  if (node.partAttributes) {
+    styleProps.styleParts = Object.fromEntries(
+      Object.entries(node.partAttributes).map(([part, attributes]) => [
+        part,
+        {
+          ...(attributes.class && { className: attributes.class }),
+          ...(attributes.style && { style: attributes.style }),
+        },
+      ]),
+    );
+  }
   const created = createElement(Component, {
     ...componentData.props,
     ...styleProps,

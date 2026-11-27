@@ -83,6 +83,9 @@ final class CanvasJsonRenderNormalizer implements CustomElementFormatNormalizerI
       if ($styles !== NULL) {
         $elements[$key]['styles'] = $styles['styles'];
         $elements[$key]['attributes'] = $styles['attributes'] === [] ? new \stdClass() : $styles['attributes'];
+        if ($styles['partAttributes'] !== []) {
+          $elements[$key]['partAttributes'] = $styles['partAttributes'];
+        }
       }
     }
 

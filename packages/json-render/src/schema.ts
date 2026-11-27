@@ -62,6 +62,8 @@ export const CanvasComponentTreeElementSchema = z.looseObject({
   styles: CanvasStylesSchema.optional(),
   /** Experimental: present when the client opted in to styles. */
   attributes: CanvasStyleAttributesSchema.optional(),
+  /** Experimental: resolved attributes of each styled named part. */
+  partAttributes: z.record(z.string(), CanvasStyleAttributesSchema).optional(),
 });
 
 const CanvasComponentTreeStructureSchema = z.strictObject({
