@@ -14,9 +14,15 @@ let sequence = 0;
  *
  * Returns the redux-undo group for the action, and whether it merges with the
  * previous one, so the undo stack in the ui slice skips it too.
+ *
+ * @param action - The action about to be dispatched.
+ * @param historyGroup - The layoutModel history's current `group`. redux-undo
+ *   only merges into it, and an undo or any other change resets it.
+ * @param now - The current time, in milliseconds.
  */
 export function styleUndoGroup(
   action: Action,
+  historyGroup: unknown,
   now: number = Date.now(),
 ): { group: string; merges: boolean } | null {
   if (action.type !== setComponentStyles.type) {
@@ -29,6 +35,7 @@ export function styleUndoGroup(
     mergeKey &&
     last &&
     last.key === mergeKey &&
+    last.group === historyGroup &&
     now - last.at < STYLE_UNDO_MERGE_MS
   ) {
     last.at = now;
