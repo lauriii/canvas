@@ -407,6 +407,10 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame('site', $definitions['surface']['providerType']);
     self::assertSame('Brand', $definitions['surface']['providerLabel']);
     self::assertContains('config:canvas.style_library.brand', $this->styles->cacheTags(['surface' => 'dark']));
+    // A new library can provide a stored style that did not render before.
+    $list_tags = $this->container->get('entity_type.manager')->getDefinition(StyleLibrary::ENTITY_TYPE_ID)?->getListCacheTags() ?? [];
+    self::assertNotEmpty($list_tags);
+    self::assertSame([], \array_diff($list_tags, $this->styles->cacheTags(['palette' => 'brand'])));
     // A library style used only on a part depends on the library too.
     self::assertContains('config:canvas.style_library.brand', $this->styles->cacheTags(['heading.surface' => 'dark']));
 

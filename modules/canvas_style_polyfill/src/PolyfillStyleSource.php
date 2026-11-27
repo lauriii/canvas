@@ -40,6 +40,11 @@ final class PolyfillStyleSource implements StyleSourceInterface {
 
   private const string CACHE_ID = 'canvas_style_polyfill';
 
+  /**
+   * Invalidated whenever the definitions change.
+   */
+  public const string CACHE_TAG = self::CACHE_ID;
+
   public function __construct(
     private readonly ModuleHandlerInterface $moduleHandler,
     private readonly ThemeHandlerInterface $themeHandler,
@@ -64,11 +69,12 @@ final class PolyfillStyleSource implements StyleSourceInterface {
   }
 
   public function clearCachedDefinitions(): void {
-    $this->cache->delete(self::CACHE_ID);
+    // Also invalidates pages that rendered with the old definitions.
+    Cache::invalidateTags([self::CACHE_TAG]);
   }
 
   public function cacheTag(): string {
-    return self::CACHE_ID;
+    return self::CACHE_TAG;
   }
 
   /**
@@ -92,7 +98,7 @@ final class PolyfillStyleSource implements StyleSourceInterface {
       }
     }
     // Installing or uninstalling an extension changes which files exist.
-    $this->cache->set(self::CACHE_ID, $definitions, Cache::PERMANENT, [self::CACHE_ID, 'config:core.extension']);
+    $this->cache->set(self::CACHE_ID, $definitions, Cache::PERMANENT, [self::CACHE_TAG, 'config:core.extension']);
     return $definitions;
   }
 

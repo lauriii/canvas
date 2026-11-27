@@ -970,7 +970,8 @@ final class ComponentStyles {
         'config:core.extension',
         'config:system.theme',
         'config:canvas.settings',
-        'config:' . StyleLibrary::CONFIG_PREFIX . 'list',
+        // A new library can provide a stored style that did not render.
+        'config:' . StyleLibrary::ENTITY_TYPE_ID . '_list',
         self::BRAND_KIT_CACHE_TAG,
         // Brand kit colors are options of token-backed styles.
         'config:color_list',
