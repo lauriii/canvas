@@ -3,8 +3,9 @@ title: Theme style guide
 ---
 
 The theme style guide lists the design values a theme declares, such as its
-colors and font stacks. Site builders change them in the Brand Kit, preview
-the changes, and publish them from Review changes. The theme's CSS, its
+colors and font stacks, next to the Brand Kit's own colors and fonts. Site
+builders change them in the Brand Kit, preview the changes, and publish them
+from Review changes. The theme's CSS, its
 components, and Code Components then use the new values.
 
 The style guide is experimental. It needs Drupal core 11.5 or later, which
@@ -60,20 +61,29 @@ its base themes, and enabled modules.
 
 ## Turn on the style guide
 
-1. Open the Brand Kit and select **Style guide**.
-2. Select **Turn on**, and confirm.
+1. Open the Brand Kit.
+2. In the banner above the tabs, select **Turn on**, and confirm.
+
+The Brand Kit then lists the theme's values in the tab for their type:
+
+- **Colors:** theme colors, after the site colors.
+- **Fonts:** font stacks, font weights, and typography, after the font files.
+- **Spacing:** dimensions and numbers. The tab is shown when the theme
+  declares any.
+
+Within a tab, the theme's groups become sections.
 
 This changes the live site at once: the Brand Kit stylesheet then loads after
 the theme's CSS, so values set in Canvas, and site colors that use the same
 CSS variables as the theme, win over the theme's defaults.
 
-To turn it off, open the menu in the **Style guide** tab and select **Turn off
-the theme style guide**. Changed values return to the theme's defaults, and
+To turn it off, open the menu next to the tabs and select **Turn off the theme
+style guide**. Changed values return to the theme's defaults, and
 come back when it is turned on again.
 
 ## Change and publish values
 
-Colors and font stacks can be changed in the style guide. Other types are
+Colors and font stacks can be changed in the Brand Kit. Other types are
 listed with their value and CSS variable.
 
 - Every change is a draft. The editor preview shows it at once. The live site

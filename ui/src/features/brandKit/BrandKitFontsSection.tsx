@@ -1,8 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MagnifyingGlassIcon, PlusIcon } from '@radix-ui/react-icons';
-import { Button, Callout, Flex, Spinner, TextField } from '@radix-ui/themes';
+import {
+  Button,
+  Callout,
+  Flex,
+  Spinner,
+  Text,
+  TextField,
+} from '@radix-ui/themes';
 
 import EmptyStateCallout from '@/components/EmptyStateCallout';
+import {
+  ThemeTokens,
+  useThemeTokens,
+} from '@/features/brandKit/BrandKitStyleGuideSection';
 import FontFamiliesList from '@/features/brandKit/components/FontFamiliesList';
 import {
   groupFontsByFamily,
@@ -26,6 +37,7 @@ import type {
 
 const BrandKitFontsSection = () => {
   const [searchTerm, setSearchTerm] = useState('');
+  const themeFonts = useThemeTokens('fonts', searchTerm);
   const {
     errorMessage: fontsErrorMessage,
     fonts,
@@ -274,6 +286,12 @@ const BrandKitFontsSection = () => {
         </Callout.Root>
       )}
 
+      {themeFonts.length > 0 && (
+        <Text size="1" weight="medium" color="gray">
+          Font files
+        </Text>
+      )}
+
       {groupedFonts.length === 0 && !errorMessage && (
         <EmptyStateCallout
           my="3"
@@ -313,6 +331,8 @@ const BrandKitFontsSection = () => {
           selectedFont={selectedFont}
         />
       )}
+
+      <ThemeTokens tokens={themeFonts} title="Theme fonts" />
     </Flex>
   );
 };

@@ -13,7 +13,6 @@ import {
   DropdownMenu,
   Flex,
   IconButton,
-  Spinner,
   Text,
   TextField,
 } from '@radix-ui/themes';
@@ -43,45 +42,101 @@ import type {
 
 const DEBOUNCE_MS = 400;
 
+/** The brand kit tab that lists theme design values of a type. */
+export type ThemeTokenTab = 'colors' | 'fonts' | 'spacing';
+
+const FONT_TYPES = ['fontFamily', 'fontWeight', 'typography'];
+
+const themeTokenTab = (type: string): ThemeTokenTab =>
+  type === 'color' ? 'colors' : FONT_TYPES.includes(type) ? 'fonts' : 'spacing';
+
 /**
- * The "Style guide" tab: the theme's own design values, from its tokens.yml.
+ * The theme's design values for one brand kit tab, from its tokens.yml.
+ *
+ * Empty on core versions without the design tokens API.
+ *
+ * @param tab - The tab that lists them.
+ * @param search - Filters by name and CSS variable.
+ */
+export const useThemeTokens = (
+  tab: ThemeTokenTab,
+  search = '',
+): BrandKitThemeToken[] => {
+  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
+  const available = !!brandKit?.designTokens?.available;
+  const themeTokens = brandKit?.themeTokens;
+  return useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return available
+      ? (themeTokens ?? []).filter(
+          (t) =>
+            themeTokenTab(t.type) === tab &&
+            `${t.name} ${t.cssVariable}`.toLowerCase().includes(term),
+        )
+      : [];
+  }, [available, themeTokens, tab, search]);
+};
+
+/**
+ * Theme design values, listed after the brand kit's own colors and fonts.
  *
  * Site builders change them as drafts, which go live when published from
  * Review changes. Structure comes from the theme: Canvas stores none.
  */
-const BrandKitStyleGuideSection = () => {
-  const { data: brandKit, isLoading } = useGetBrandKitQuery(BRAND_KIT_ID);
-  if (isLoading || !brandKit) {
-    return <Spinner />;
-  }
-  const designTokens = brandKit.designTokens;
-  if (!designTokens?.available) {
+export const ThemeTokens = ({
+  tokens,
+  title,
+}: {
+  tokens: BrandKitThemeToken[];
+  title?: string;
+}) => {
+  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
+  if (!brandKit?.designTokens?.available || tokens.length === 0) {
     return null;
   }
-  const tokens = brandKit.themeTokens ?? [];
-  const groups = brandKit.themeTokenGroups ?? [];
-  const enabled = designTokens.enabled;
-
   return (
-    <Flex direction="column" gap="3" data-testid="canvas-style-guide">
-      {enabled ? (
-        <Flex justify="between" align="center">
-          <Text size="1" color="gray">
-            Changes are drafts until you publish them.
-          </Text>
-          <TurnOffMenu />
-        </Flex>
-      ) : (
-        <EnableBanner tokens={tokens} impact={designTokens.enableImpact} />
-      )}
-      {tokens.length === 0 && (
-        <Text size="2" color="gray">
-          No design values that Canvas can use are defined yet.
+    <Flex
+      direction="column"
+      gap="3"
+      mt="3"
+      data-testid="canvas-theme-tokens"
+      aria-label={title}
+    >
+      {title && (
+        <Text size="1" weight="medium" color="gray">
+          {title}
         </Text>
       )}
-      <TokenSections tokens={tokens} groups={groups} enabled={enabled} />
+      <TokenSections
+        tokens={tokens}
+        groups={brandKit.themeTokenGroups ?? []}
+        enabled={brandKit.designTokens.enabled}
+      />
     </Flex>
   );
+};
+
+/** Offers to turn the theme style guide on, above the brand kit tabs. */
+export const StyleGuideBanner = () => {
+  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
+  const designTokens = brandKit?.designTokens;
+  if (!designTokens?.available || designTokens.enabled) {
+    return null;
+  }
+  return (
+    <EnableBanner
+      tokens={brandKit?.themeTokens ?? []}
+      impact={designTokens.enableImpact}
+    />
+  );
+};
+
+/** Turns the theme style guide off, next to the brand kit tabs. */
+export const StyleGuideMenu = () => {
+  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
+  return brandKit?.designTokens?.available && brandKit.designTokens.enabled ? (
+    <TurnOffMenu />
+  ) : null;
 };
 
 const EnableBanner = ({
@@ -101,7 +156,7 @@ const EnableBanner = ({
   const kept = tokens.filter((t) => t.overridden).length;
   const theme = listed[0].provider?.label ?? 'Your theme';
   return (
-    <Callout.Root size="1" data-testid="canvas-style-guide-banner">
+    <Callout.Root size="1" mb="3" data-testid="canvas-style-guide-banner">
       <Callout.Text>
         {theme} defines {listed.length} design values, including {colors} colors
         and {fonts} font stacks you can change. Use them in Canvas
@@ -116,10 +171,10 @@ const EnableBanner = ({
         <AlertDialog.Content maxWidth="450px">
           <AlertDialog.Title>Use the theme style guide?</AlertDialog.Title>
           <AlertDialog.Description size="2">
-            This changes your live site now. Your theme&apos;s style guide will
-            appear here, and its colors in color pickers. Changes you make in
-            the style guide are drafts until you publish them. You can turn this
-            off without losing changes.
+            This changes your live site now. Your theme&apos;s colors and fonts
+            will appear in these tabs, and its colors in color pickers. Changes
+            you make to them are drafts until you publish them. You can turn
+            this off without losing changes.
           </AlertDialog.Description>
           {!!impact?.otherModuleValues && (
             <Text as="p" size="2" mt="2">
@@ -627,5 +682,3 @@ const FontStackEditor = ({
     </Flex>
   );
 };
-
-export default BrandKitStyleGuideSection;

@@ -34,10 +34,18 @@ const frontEndVariable = async (page: Page, variable: string) => {
   return value;
 };
 
-const openStyleGuide = async (page: Page) => {
+/** Theme values are listed after the brand kit's own, in the type's tab. */
+const openBrandKitTab = async (
+  page: Page,
+  tab: 'colors' | 'fonts' | 'spacing',
+) => {
   await page.getByTestId('canvas-side-menu').getByLabel('Brand Kit').click();
-  await page.getByTestId('canvas-brand-kit-style-guide-tab-select').click();
-  await expect(page.getByTestId('canvas-style-guide')).toBeVisible();
+  await page.getByTestId(`canvas-brand-kit-${tab}-tab-select`).click();
+  await expect(
+    page
+      .getByTestId(`canvas-brand-kit-${tab}-tab-content`)
+      .getByTestId('canvas-theme-tokens'),
+  ).toBeVisible();
 };
 
 test.describe('brand kit style guide', () => {
@@ -73,10 +81,16 @@ test.describe('brand kit style guide', () => {
     canvas,
   }) => {
     await canvas.openCanvas(await canvas.createCanvas());
-    await openStyleGuide(page);
+    await openBrandKitTab(page, 'colors');
 
-    // Off: the theme's values are shown read-only, with an offer to turn the
-    // style guide on.
+    // Off: the theme's colors are shown read-only after the site colors, with
+    // an offer to turn the style guide on. Other values get their own tab.
+    await expect(
+      page.getByTestId('canvas-brand-kit-colors-tab-content'),
+    ).toContainText('Site colors');
+    await expect(
+      page.getByTestId('canvas-brand-kit-spacing-tab-select'),
+    ).toBeVisible();
     const banner = page.getByTestId('canvas-style-guide-banner');
     await expect(banner).toContainText(
       'defines 7 design values, including 2 colors and 2 font stacks',
@@ -136,7 +150,7 @@ test.describe('brand kit style guide', () => {
     canvas,
   }) => {
     await canvas.openCanvasRoot();
-    await openStyleGuide(page);
+    await openBrandKitTab(page, 'fonts');
     await page
       .getByTestId('canvas-style-guide-banner')
       .getByRole('button', { name: 'Turn on' })
