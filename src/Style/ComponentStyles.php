@@ -13,6 +13,8 @@ use Drupal\canvas\Entity\StyleLibrary;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Utility\ColorResolver;
 use Drupal\Component\Discovery\YamlDiscovery;
+use Drupal\Core\Cache\Cache;
+use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleExtensionList;
@@ -85,6 +87,11 @@ final class ComponentStyles {
   public const string USE_PERMISSION = 'use component styles';
 
   /**
+   * Cache ID of the `{provider}.canvas.styles.yml` declarations.
+   */
+  private const string EXTENSIONS_CACHE_ID = 'canvas_style_extensions';
+
+  /**
    * Allows custom values for styles that accept them.
    *
    * @see \Drupal\canvas\Style\StyleValues::isCustom()
@@ -128,6 +135,13 @@ final class ComponentStyles {
   private ?array $extensions = NULL;
 
   /**
+   * Source definitions, read once per request.
+   *
+   * @var array<string, \Drupal\canvas\Style\StyleSourceInterface::SourceDefinition>|null
+   */
+  private ?array $sourceDefinitions = NULL;
+
+  /**
    * Definitions after the brand kit, built once per request and mode.
    *
    * @var array<string, StyleDefinitionArray>|null
@@ -153,6 +167,7 @@ final class ComponentStyles {
     private readonly ModuleHandlerInterface $moduleHandler,
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly AutoSaveManager $autoSaveManager,
+    private readonly CacheBackendInterface $discoveryCache,
     // TRICKY: the core Style API is not committed yet. With it, Canvas uses
     // CoreStyleSource; without it, the canvas_style_polyfill module provides
     // a source; with neither, there is none and styles are inactive.
@@ -188,7 +203,7 @@ final class ComponentStyles {
    * @return array<string, \Drupal\canvas\Style\StyleSourceInterface::SourceDefinition>
    */
   public function sourceDefinitions(): array {
-    return $this->source?->definitions() ?? [];
+    return $this->sourceDefinitions ??= $this->source?->definitions() ?? [];
   }
 
   /**
@@ -213,7 +228,7 @@ final class ComponentStyles {
     }
     $themes = $this->defaultThemeWithBaseThemes();
     $available = [];
-    foreach ($this->source->definitions() as $id => $definition) {
+    foreach ($this->sourceDefinitions() as $id => $definition) {
       $provider = $definition['provider'];
       $provider_type = match (TRUE) {
         $provider === self::LIBRARY_PROVIDER && $definition['canvas_library'] !== NULL => 'site',
@@ -423,6 +438,7 @@ final class ComponentStyles {
    * Resets the static cache, for example after a style library is saved.
    */
   public function reset(): void {
+    $this->sourceDefinitions = NULL;
     $this->available = NULL;
     $this->effective = NULL;
     $this->extensions = NULL;
@@ -986,6 +1002,7 @@ final class ComponentStyles {
    */
   public function clearCachedDefinitions(): void {
     $this->source?->clearCachedDefinitions();
+    $this->discoveryCache->delete(self::EXTENSIONS_CACHE_ID);
     $this->reset();
   }
 
@@ -1002,6 +1019,9 @@ final class ComponentStyles {
     if ($this->extensions !== NULL) {
       return $this->extensions;
     }
+    if ($cached = $this->discoveryCache->get(self::EXTENSIONS_CACHE_ID)) {
+      return $this->extensions = $cached->data;
+    }
     $directories = $this->moduleHandler->getModuleDirectories() + $this->themeHandler->getThemeDirectories();
     $declarations = [];
     foreach ((new YamlDiscovery('canvas.styles', $directories))->findAll() as $styles) {
@@ -1011,6 +1031,8 @@ final class ComponentStyles {
         }
       }
     }
+    // Installing or uninstalling an extension changes which files exist.
+    $this->discoveryCache->set(self::EXTENSIONS_CACHE_ID, $declarations, Cache::PERMANENT, ['config:core.extension']);
     return $this->extensions = $declarations;
   }
 
