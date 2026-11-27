@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\Folder;
 use Drupal\canvas\Entity\StyleLibrary;
+use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Utility\ColorResolver;
 use Drupal\Component\Discovery\YamlDiscovery;
 use Drupal\Core\Config\ConfigFactoryInterface;
@@ -17,6 +18,7 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Extension\ThemeHandlerInterface;
+use Drupal\Core\Session\AccountInterface;
 
 /**
  * The only Canvas class that talks to the core Style API.
@@ -76,6 +78,18 @@ final class ComponentStyles {
    * A named part's ID. It becomes a Twig variable: `{part}_attributes`.
    */
   public const string PART_ID_PATTERN = '/^[a-z][a-z0-9_]*$/';
+
+  /**
+   * Allows changing the styles of component instances.
+   */
+  public const string USE_PERMISSION = 'use component styles';
+
+  /**
+   * Allows custom values for styles that accept them.
+   *
+   * @see \Drupal\canvas\Style\StyleValues::isCustom()
+   */
+  public const string CUSTOM_PERMISSION = 'use custom style values';
 
   /**
    * The provider of Canvas-managed style libraries.
@@ -547,6 +561,74 @@ final class ComponentStyles {
       }
     }
     return TRUE;
+  }
+
+  /**
+   * Collects the stored selection of each instance in a component tree.
+   *
+   * @return array<string, array<string, mixed>>
+   *   Selections keyed by component instance UUID.
+   *
+   * @see ::restoreUnchangeable()
+   */
+  public static function selectionsByUuid(ComponentTreeItemList $list): array {
+    $selections = [];
+    foreach ($list->componentTreeItemsIterator() as $item) {
+      $selections[$item->getUuid()] = $item->getStyles();
+    }
+    return $selections;
+  }
+
+  /**
+   * Restores the styles a user may not change after a client-side update.
+   *
+   * Without the "use component styles" permission, or in a non-default
+   * translation (styles are shared by all translations), every instance keeps
+   * its previous styles, and a new instance gets none. Without the "use custom
+   * style values" permission, a custom value can only stay as it was.
+   *
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList $list
+   *   The updated component tree.
+   * @param array<string, array<string, mixed>> $previous
+   *   The selections before the update, from ::selectionsByUuid().
+   * @param \Drupal\Core\Session\AccountInterface $account
+   *   The user who made the update.
+   * @param bool $is_translation
+   *   Whether the update is to a non-default translation.
+   *
+   * @return bool
+   *   Whether any styles were restored.
+   */
+  public static function restoreUnchangeable(ComponentTreeItemList $list, array $previous, AccountInterface $account, bool $is_translation): bool {
+    $may_style = !$is_translation && $account->hasPermission(self::USE_PERMISSION);
+    $may_use_custom = $account->hasPermission(self::CUSTOM_PERMISSION);
+    $restored = FALSE;
+    if ($may_style && $may_use_custom) {
+      return $restored;
+    }
+    foreach ($list->componentTreeItemsIterator() as $item) {
+      $submitted = $item->getStyles();
+      $old = $previous[$item->getUuid()] ?? [];
+      // ponytail: a duplicate made without the permission loses its styles.
+      $allowed = $may_style ? $submitted : $old;
+      if (!$may_use_custom) {
+        foreach ($allowed as $key => $value) {
+          if (\is_string($value) && StyleValues::isCustom($value) && ($old[$key] ?? NULL) !== $value) {
+            if (\array_key_exists($key, $old)) {
+              $allowed[$key] = $old[$key];
+            }
+            else {
+              unset($allowed[$key]);
+            }
+          }
+        }
+      }
+      if ($allowed !== $submitted) {
+        $item->setStyles($allowed);
+        $restored = TRUE;
+      }
+    }
+    return $restored;
   }
 
   /**
