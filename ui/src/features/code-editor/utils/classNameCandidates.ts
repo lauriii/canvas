@@ -137,3 +137,43 @@ export function deleteClassNameCandidatesInComment(
     source.slice(commentEnd)
   );
 }
+
+/**
+ * Every class a style option, a brand kit color, or a custom value adds,
+ * split on whitespace, deduplicated, sorted.
+ *
+ * These are Tailwind CSS class name candidates too: an editor can pick an
+ * option no component source mentions, so the global CSS must include them.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles
+ */
+export function styleOptionClassCandidates(
+  definitions: Array<{
+    options: Array<{ attribute: string; value: string }>;
+    tokens?: { value?: unknown } | null;
+    custom?: { value?: unknown } | null;
+  }>,
+): string[] {
+  const classes = new Set<string>();
+  const add = (value: string) => {
+    for (const name of value.split(/\s+/)) {
+      if (name) {
+        classes.add(name);
+      }
+    }
+  };
+  for (const definition of definitions) {
+    for (const option of definition.options) {
+      if (option.attribute === 'class') {
+        add(option.value);
+      }
+    }
+    if (typeof definition.tokens?.value === 'string') {
+      add(definition.tokens.value);
+    }
+    if (typeof definition.custom?.value === 'string') {
+      add(definition.custom.value);
+    }
+  }
+  return [...classes].sort();
+}
