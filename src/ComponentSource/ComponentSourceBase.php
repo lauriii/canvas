@@ -122,9 +122,9 @@ abstract class ComponentSourceBase extends PluginBase implements ComponentSource
   /**
    * Applies a filtered style selection to a rendered component instance.
    *
-   * By default, core applies `#styles` to the root element and attaches each
-   * style's library. Sources whose root is not the element they render (code
-   * components render `<canvas-island>`) override this.
+   * By default, merges each option into the root element's `#attributes` and
+   * attaches each style's library. Sources whose root is not the element they
+   * render (code components render `<canvas-island>`) override this.
    *
    * @param array $build
    *   The render array returned by ::renderComponent().

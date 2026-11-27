@@ -802,8 +802,8 @@ final class ComponentStyles {
         $parts[$part][$style_id] = $option_id;
       }
     }
-    // Code components receive the root's className and style; parts render
-    // through SDC templates only.
+    // Each part resolves on its own: SDC templates print `{part}_attributes`,
+    // and code components receive them in `styleParts`.
     $resolved = self::resolveWithDefinitions($root, $definitions);
     $resolved['parts'] = \array_map(
       static fn (array $selection): array => self::resolveWithDefinitions($selection, $definitions),

@@ -300,10 +300,8 @@ const CustomValueControl = ({
 
 /**
  * One style as a property row: label and control. Unset is no selection,
- * never a "Default" option. A set style has a tiny dot in the left margin,
- * which turns into a reset on hover; choosing the selected option again, or
- * "(Unset)" in a select, also clears it. The label opens the description
- * and Reset.
+ * never a "Default" option. Choosing the selected option again, or "(Unset)"
+ * in a select, clears it. The label opens the description and Reset.
  */
 const StyleControl = ({
   definition,
