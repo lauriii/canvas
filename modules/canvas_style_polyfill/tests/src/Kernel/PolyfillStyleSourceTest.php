@@ -71,6 +71,12 @@ final class PolyfillStyleSourceTest extends CanvasKernelTestBase {
     self::assertSame('dark', $surface['options']['dark']['value']);
     self::assertSame('class', $surface['options']['dark']['attribute']);
     self::assertSame('Other', $surface['category']);
+
+    // Clearing the definitions invalidates what was rendered with them.
+    $checksum = $this->container->get('cache_tags.invalidator.checksum');
+    $before = $checksum->getCurrentChecksum([PolyfillStyleSource::CACHE_TAG]);
+    $this->container->get(StyleSourceInterface::class)->clearCachedDefinitions();
+    self::assertNotSame($before, $checksum->getCurrentChecksum([PolyfillStyleSource::CACHE_TAG]));
   }
 
 }
