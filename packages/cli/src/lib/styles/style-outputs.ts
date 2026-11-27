@@ -12,6 +12,7 @@
 
 import fs from 'fs/promises';
 import path from 'path';
+import { styleOptionClassCandidates } from '@drupal-canvas/ui/features/code-editor/utils/classNameCandidates';
 
 import type {
   StyleCustom,
@@ -251,28 +252,7 @@ export function acceptedStyleDefinitions(
 export function collectOptionClasses(
   definitions: StyleDefinitionSummary[],
 ): string[] {
-  const classes = new Set<string>();
-  const add = (value: string) => {
-    for (const name of value.split(/\s+/)) {
-      if (name) {
-        classes.add(name);
-      }
-    }
-  };
-  for (const definition of definitions) {
-    for (const option of definition.options) {
-      if (option.attribute === 'class') {
-        add(option.value);
-      }
-    }
-    if (typeof definition.tokens?.value === 'string') {
-      add(definition.tokens.value);
-    }
-    if (typeof definition.custom?.value === 'string') {
-      add(definition.custom.value);
-    }
-  }
-  return [...classes].sort();
+  return styleOptionClassCandidates(definitions);
 }
 
 /**
