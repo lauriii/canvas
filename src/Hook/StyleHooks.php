@@ -28,13 +28,18 @@ final class StyleHooks {
    * Implements hook_style_alter().
    *
    * Extensions win on collisions: their definition is kept, and the library
-   * entry is reported as shadowed by data health.
+   * entry is reported as shadowed by data health. Libraries are added only
+   * while styles are on, so other Style API consumers never see them before.
    *
    * @param array<\Drupal\Core\Theme\Style\StyleDefinitionInterface> $definitions
    *   Core's style definitions, keyed by style ID.
    */
   #[Hook('style_alter')]
   public function styleAlter(array &$definitions): void {
+    // @see \Drupal\canvas\EventSubscriber\StyleSettingsSubscriber
+    if (!$this->configFactory->get('canvas.settings')->get('experimental.styles')) {
+      return;
+    }
     foreach (StyleLibrary::rawDefinitions($this->configFactory) as $style_id => $definition) {
       $definitions[$style_id] ??= new StyleDefinition($definition);
     }
