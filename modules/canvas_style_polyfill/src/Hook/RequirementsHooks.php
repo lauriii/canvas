@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas_style_polyfill\Hook;
 
+use Drupal\canvas\Style\StyleSourceInterface;
 use Drupal\Core\Extension\Requirement\RequirementSeverity;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
@@ -20,7 +21,17 @@ final class RequirementsHooks {
    */
   #[Hook('runtime_requirements')]
   public function runtimeRequirements(): array {
-    $core_has_style_api = \Drupal::hasService('plugin.manager.style');
+    $core_has_style_api = \Drupal::service(StyleSourceInterface::class)->isCore();
+    if (!$core_has_style_api && \Drupal::hasService('plugin.manager.style')) {
+      return [
+        'canvas_style_polyfill' => [
+          'title' => $this->t('Canvas Style API polyfill'),
+          'value' => $this->t('In use'),
+          'description' => $this->t('Drupal core provides a Style API that this version of Canvas does not support, so Canvas keeps using the polyfill. Update Canvas.'),
+          'severity' => RequirementSeverity::Warning,
+        ],
+      ];
+    }
     return [
       'canvas_style_polyfill' => [
         'title' => $this->t('Canvas Style API polyfill'),

@@ -73,7 +73,7 @@ class CanvasServiceProvider extends ServiceProviderBase {
     // Style definitions come from core's Style API when core has it. Without
     // it, the canvas_style_polyfill module registers its own source.
     // @see \Drupal\canvas\Style\ComponentStyles
-    if ($container->hasDefinition('plugin.manager.style')) {
+    if (CoreStyleSource::isAvailable($container)) {
       $container->register(StyleSourceInterface::class, CoreStyleSource::class)
         ->addArgument(new Reference('plugin.manager.style'));
     }

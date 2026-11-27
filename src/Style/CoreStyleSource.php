@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Style;
 
 use Drupal\Component\Plugin\Discovery\CachedDiscoveryInterface;
+use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Theme\Style\StyleDefinitionInterface;
 use Drupal\Core\Theme\Style\StylePluginManagerInterface;
 
@@ -24,6 +25,22 @@ final class CoreStyleSource implements StyleSourceInterface {
   public function __construct(
     private readonly StylePluginManagerInterface $styleManager,
   ) {}
+
+  /**
+   * Whether core provides the Style API this class is written against.
+   *
+   * Core's Style API is `@internal` until it is committed. If its shape
+   * changes, Canvas keeps using the polyfill instead of failing to render.
+   */
+  public static function isAvailable(ContainerBuilder $container): bool {
+    if (!$container->hasDefinition('plugin.manager.style')) {
+      return FALSE;
+    }
+    $class = $container->getDefinition('plugin.manager.style')->getClass() ?? 'plugin.manager.style';
+    return interface_exists(StylePluginManagerInterface::class)
+      && interface_exists(StyleDefinitionInterface::class)
+      && is_subclass_of($class, StylePluginManagerInterface::class);
+  }
 
   public function isCore(): bool {
     return TRUE;
