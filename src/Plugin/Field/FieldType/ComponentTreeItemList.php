@@ -679,13 +679,16 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
         $component->getSlotDefinitions(),
         $required_props_with_default_values_in_current_implementation,
       );
-      // Only available styles accepted by this instance's version render.
+      // Only available styles accepted by the active version render: like
+      // required props above, styles are applied by the live implementation.
       // @see \Drupal\canvas\Style\ComponentStyles::filter()
       // Present (possibly empty) whenever styles are stored, so the output
       // varies on what makes them render or not.
       $stored_styles = $item->getStyles();
       if ($stored_styles !== []) {
-        $hydrated[$uuid]['styles'] = $component_styles->filter($stored_styles, $component);
+        $hydrated[$uuid]['styles'] = $component_styles->filter($stored_styles, $component->loadVersion($component->getActiveVersion()));
+        // Avoid side effects.
+        $component->loadVersion($item->getComponentVersion());
       }
       \assert(!\array_key_exists('slots', $hydrated[$uuid]) || \is_array($hydrated[$uuid]['slots']));
     }

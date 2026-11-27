@@ -293,7 +293,6 @@ final class Doctor {
             'langcode',
             $column('uuid'),
             $column('component_id'),
-            $column('component_version'),
             $column('styles'),
           ])
           ->isNotNull($column('styles'))
@@ -306,10 +305,9 @@ final class Doctor {
           if ($component === NULL) {
             continue;
           }
-          $version = $row->{$column('component_version')};
-          if (\in_array($version, $component->getVersions(), TRUE)) {
-            $component->loadVersion($version);
-          }
+          // Styles render with the active version.
+          // @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList::getHydratedValue()
+          $component->loadVersion($component->getActiveVersion());
           // Entries shown through a brand kit fallback render as intended.
           $degraded = \array_filter(
             $styles->degraded(Json::decode($row->{$column('styles')}) ?? [], $component),

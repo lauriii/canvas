@@ -133,6 +133,38 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame([], $this->styles->forComponent(self::component('js.canvas_test_styles_hero')));
   }
 
+  public function testStylesFilteredByTheRenderedVersion(): void {
+    $hero = JavaScriptComponent::load('canvas_test_styles_hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $hero);
+    $hero->set('styles', ['spacing'])->save();
+    $component = self::component('js.canvas_test_styles_hero');
+    $page = Page::create([
+      'title' => 'Versions',
+      'components' => [[
+        'uuid' => 'aaaaaaaa-0000-4000-8000-000000000004',
+        'component_id' => $component->id(),
+        'component_version' => $component->getActiveVersion(),
+        'inputs' => ['heading' => 'Hello'],
+        'styles' => ['spacing' => 'large', 'gap' => 'loose'],
+      ],
+      ],
+    ]);
+    self::assertSaveWithoutViolations($page);
+    $hydrated_styles = static function (Page $page): mixed {
+      $tree = self::tree($page);
+      $hydrated = \Closure::bind(fn () => $this->getHydratedTree(), $tree, $tree)();
+      return $hydrated->getTree()[ComponentTreeItemList::ROOT_UUID]['aaaaaaaa-0000-4000-8000-000000000004']['styles'] ?? NULL;
+    };
+    self::assertSame(['spacing' => 'large'], $hydrated_styles($page));
+
+    // A new version accepts `gap` instead. The instance stays on the old
+    // version, but renders with the new one, so it gets what that accepts.
+    $hero->set('styles', ['gap'])->save();
+    self::assertNotSame($page->get('components')->get(0)?->get('component_version')->getValue(), self::component('js.canvas_test_styles_hero')->getActiveVersion());
+    $this->container->get('entity_type.manager')->getStorage($page->getEntityTypeId())->resetCache();
+    self::assertSame(['gap' => 'loose'], $hydrated_styles(self::loadPage((int) $page->id())));
+  }
+
   public function testEnablingStylesCreatesNoNewVersions(): void {
     $before = self::component('sdc.canvas_test_styles.section')->getVersions();
     $this->config('canvas.settings')->set('experimental.styles', FALSE)->save();
