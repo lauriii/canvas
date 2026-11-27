@@ -8,6 +8,7 @@ use Drupal\canvas\Entity\StyleLibrary;
 use Drupal\canvas\Style\CoreStyleSource;
 use Drupal\canvas\Style\StyleSourceInterface;
 use Drupal\canvas_style_polyfill\PolyfillStyleSource;
+use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
@@ -36,6 +37,12 @@ final class PolyfillStyleSourceTest extends CanvasKernelTestBase {
   ];
 
   public function testSourceSelection(): void {
+    // A Style API of another shape is not used: the polyfill stays in use.
+    $builder = new ContainerBuilder();
+    self::assertFalse(CoreStyleSource::isAvailable($builder));
+    $builder->register('plugin.manager.style', \stdClass::class);
+    self::assertFalse(CoreStyleSource::isAvailable($builder));
+
     $source = $this->container->get(StyleSourceInterface::class);
     self::assertInstanceOf(
       $this->container->has('plugin.manager.style') ? CoreStyleSource::class : PolyfillStyleSource::class,

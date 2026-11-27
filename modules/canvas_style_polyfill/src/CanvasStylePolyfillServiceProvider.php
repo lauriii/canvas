@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas_style_polyfill;
 
+use Drupal\canvas\Style\CoreStyleSource;
 use Drupal\canvas\Style\StyleSourceInterface;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\DependencyInjection\ServiceModifierInterface;
@@ -22,7 +23,7 @@ final class CanvasStylePolyfillServiceProvider implements ServiceModifierInterfa
 
   public function alter(ContainerBuilder $container): void {
     // Core's Style API wins: Canvas then registers CoreStyleSource itself.
-    if ($container->hasDefinition('plugin.manager.style')) {
+    if (CoreStyleSource::isAvailable($container)) {
       return;
     }
     $container->register(StyleSourceInterface::class, PolyfillStyleSource::class)
