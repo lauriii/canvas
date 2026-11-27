@@ -241,7 +241,10 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
       return next(action);
     }
     // Style changes carry their undo group; merged ones add no undo entry.
-    const styleGroup = styleUndoGroup(action as Action);
+    const styleGroup = styleUndoGroup(
+      action as Action,
+      store.getState().layoutModel.group,
+    );
     if (styleGroup) {
       action = {
         ...(action as Action),

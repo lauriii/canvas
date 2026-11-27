@@ -264,18 +264,30 @@ describe('styleUndoGroup', () => {
   const change = (mergeKey: string) =>
     setComponentStyles({ changes: [], mergeKey });
   it('merges changes to the same style within the merge window', () => {
-    const first = styleUndoGroup(change('a:spacing'), 1000);
-    const second = styleUndoGroup(change('a:spacing'), 1000 + 100);
+    const first = styleUndoGroup(change('a:spacing'), null, 1000);
+    const second = styleUndoGroup(change('a:spacing'), first?.group, 1100);
     const later = styleUndoGroup(
       change('a:spacing'),
+      first?.group,
       1100 + STYLE_UNDO_MERGE_MS + 1,
     );
-    const other = styleUndoGroup(change('a:tone'), 3000);
+    const other = styleUndoGroup(change('a:tone'), later?.group, 3000);
     expect(first?.merges).toBe(false);
     expect(second).toEqual({ group: first?.group, merges: true });
     expect(later?.merges).toBe(false);
     expect(other?.merges).toBe(false);
-    expect(styleUndoGroup({ type: 'other' })).toBeNull();
+    expect(styleUndoGroup({ type: 'other' }, null)).toBeNull();
+  });
+  it('does not merge after an undo or another change', () => {
+    const first = styleUndoGroup(change('b:spacing'), null, 5000);
+    // An undo, or any other change, resets redux-undo's group.
+    const afterUndo = styleUndoGroup(change('b:spacing'), null, 5100);
+    expect(afterUndo?.merges).toBe(false);
+    expect(afterUndo?.group).not.toBe(first?.group);
+    // The next change merges into the new step.
+    expect(
+      styleUndoGroup(change('b:spacing'), afterUndo?.group, 5200)?.merges,
+    ).toBe(true);
   });
 });
 
