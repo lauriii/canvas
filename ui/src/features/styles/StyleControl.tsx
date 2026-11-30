@@ -200,7 +200,10 @@ const CustomValueControl = ({
             key={candidate.id}
             onFocus={() => hover.preview(candidate.id)}
             checked={candidate.id === value}
-            onSelect={() => onChange(candidate.id)}
+            onSelect={() => {
+              hover.keep();
+              onChange(candidate.id);
+            }}
           >
             {optionLabel(candidate)}
           </DropdownMenu.CheckboxItem>
@@ -211,7 +214,10 @@ const CustomValueControl = ({
             <DropdownMenu.Item
               className={styles.unsetItem}
               onFocus={() => hover.preview(undefined)}
-              onSelect={() => onChange(undefined)}
+              onSelect={() => {
+                hover.keep();
+                onChange(undefined);
+              }}
             >
               (Unset)
             </DropdownMenu.Item>
@@ -355,7 +361,10 @@ const StyleControl = ({
         size="1"
         value={value ?? ''}
         disabled={readOnly}
-        onValueChange={pick}
+        onValueChange={(next) => {
+          hover.keep();
+          pick(next);
+        }}
         onOpenChange={(open) => !open && hover.end()}
       >
         <Select.Trigger
@@ -468,7 +477,10 @@ const StyleControl = ({
         size="1"
         value={value ?? ''}
         disabled={readOnly}
-        onValueChange={pick}
+        onValueChange={(next) => {
+          hover.keep();
+          pick(next);
+        }}
         onOpenChange={(open) => !open && hover.end()}
       >
         <Select.Trigger

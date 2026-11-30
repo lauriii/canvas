@@ -322,8 +322,16 @@ export function useStyleHoverPreview(
     [uuid, key, definition, current, elementsFor, restoreElements],
   );
 
+  // On a pick, the hovered look is the coming one: keep it until the preview
+  // renders again with the change, instead of showing the old look meanwhile.
+  // ponytail: if that render never comes (a failed save), the hover stays.
+  const keep = useCallback(() => {
+    saved.current.clear();
+    islands.current.clear();
+  }, []);
+
   // A real change re-renders the preview; never leave a hover behind.
   useEffect(() => end, [end, current]);
 
-  return { preview, end };
+  return { preview, end, keep };
 }
