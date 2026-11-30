@@ -398,6 +398,13 @@ export const NumberEditor = ({
   );
 };
 
+/** A size as a bar, up to the editor's width. */
+export const SizeRuler = ({ px }: { px: number }) => (
+  <div className={styles.ruler} aria-hidden>
+    <div style={{ width: `min(${px}px, 100%)` }} />
+  </div>
+);
+
 /** A number and a px or rem unit. Switching the unit converts the number. */
 export const DimensionEditor = ({
   label,
@@ -441,11 +448,7 @@ export const DimensionEditor = ({
           = {+px.toFixed(2)}px, at 16px per rem.
         </Text>
       )}
-      {ruler && (
-        <div className={styles.ruler} aria-hidden>
-          <div style={{ width: `min(${px}px, 100%)` }} />
-        </div>
-      )}
+      {ruler && <SizeRuler px={px} />}
     </Flex>
   );
 };

@@ -74,7 +74,7 @@ interface TokenGroup {
 /**
  * Groups follow the theme's tokens.yml: one per group path. A first level
  * that every group in the tab shares, such as `color`, is left out of the
- * titles, and a lone group needs no title at all.
+ * titles, and a lone group needs no folder: the section heading names it.
  */
 const groupTokens = (
   tokens: BrandKitThemeToken[],
@@ -128,7 +128,7 @@ const groupTokens = (
     result.get(key)!.tokens.push(token);
   }
   const list = [...result.values()];
-  if (list.length === 1 && !list[0].other && shared) {
+  if (list.length === 1 && !list[0].other) {
     list[0].title = null;
   }
   return list;
@@ -187,6 +187,11 @@ export const ThemeTokensSection = ({
           </TokenGroupFolder>
         ) : (
           <Flex key={group.key} direction="column">
+            {group.description && (
+              <Text as="div" size="1" className={styles.loneDescription}>
+                {group.description}
+              </Text>
+            )}
             {rows}
           </Flex>
         );

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  CheckIcon,
   CopyIcon,
   Cross2Icon,
   DotsHorizontalIcon,
@@ -25,6 +26,7 @@ import {
   FontStackEditor,
   FontWeightEditor,
   NumberEditor,
+  SizeRuler,
   TypographyEditor,
 } from '@/features/brandKit/components/ThemeTokenEditors';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
@@ -101,7 +103,19 @@ const ThemeTokenRow = ({
     setLocal(null);
     stageMutation({ token, value: null });
   };
-  const copy = () => navigator.clipboard?.writeText(cssVariableSnippet(token));
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const copy = () =>
+    navigator.clipboard
+      ?.writeText(cssVariableSnippet(token))
+      .then(() => setCopied(true));
+  // Closing the editor returns focus to its row, unless a click elsewhere
+  // closed it: that click moves focus itself.
+  const closedByPointer = useRef(false);
   const css = tokenValueToCss(token.type, effective);
 
   return (
@@ -183,6 +197,18 @@ const ThemeTokenRow = ({
             className={styles.popover}
             data-testid="canvas-theme-token-popover"
             aria-label={token.name}
+            onOpenAutoFocus={() => {
+              closedByPointer.current = false;
+            }}
+            onPointerDownOutside={() => {
+              closedByPointer.current = true;
+            }}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              if (!closedByPointer.current) {
+                rowRef.current?.focus();
+              }
+            }}
           >
             <Flex direction="column" gap="1" className={styles.popoverHeader}>
               <Flex justify="between" align="center" gap="2">
@@ -209,17 +235,20 @@ const ThemeTokenRow = ({
                 <Text size="1" className={styles.variable}>
                   {token.cssVariable}
                 </Text>
-                <Tooltip content="Copy CSS variable">
+                <Tooltip content={copied ? 'Copied' : 'Copy CSS variable'}>
                   <IconButton
                     variant="ghost"
                     size="1"
-                    color="gray"
+                    color={copied ? 'green' : 'gray'}
                     aria-label="Copy CSS variable"
                     onClick={copy}
                   >
-                    <CopyIcon />
+                    {copied ? <CheckIcon /> : <CopyIcon />}
                   </IconButton>
                 </Tooltip>
+                <span role="status" className={styles.visuallyHidden}>
+                  {copied ? 'Copied' : ''}
+                </span>
               </Flex>
               {token.description && (
                 <Text size="1" color="gray">
@@ -262,6 +291,9 @@ const ThemeTokenRow = ({
     </>
   );
 };
+
+const pxOf = (d: ThemeTokenDimension) =>
+  d.unit === 'rem' ? d.value * PX_PER_REM : d.value;
 
 /** The value at the end of the row: typography leaves out its family. */
 const summary = (type: string, value: unknown, css: string | null) => {
@@ -326,8 +358,7 @@ const Leading = ({
       );
     }
     case 'dimension': {
-      const d = value as ThemeTokenDimension;
-      const px = d.unit === 'rem' ? d.value * PX_PER_REM : d.value;
+      const px = pxOf(value as ThemeTokenDimension);
       // ponytail: linear up to 16px, then capped; a log scale if themes declare wide scales.
       const width = Math.max(2, Math.min(16, px / 2));
       return (
@@ -464,14 +495,26 @@ const ReadOnlyValue = ({
       (EDITABLE_TYPES.includes(token.type)
         ? null
         : "Can't be edited in this version of Canvas."));
+  const value = draftEffectiveValue(token);
   return (
     <Flex direction="column" gap="2">
+      {css && token.type === 'fontFamily' && <FontSpecimen fontFamily={css} />}
+      {css && token.type === 'typography' && (
+        <FontSpecimen
+          font={css}
+          fontFamily={(value as ThemeTokenTypography).fontFamily.join(', ')}
+          size={pxOf((value as ThemeTokenTypography).fontSize)}
+        />
+      )}
+      {css && token.type === 'dimension' && (
+        <SizeRuler px={pxOf(value as ThemeTokenDimension)} />
+      )}
       <div className={styles.readOnly}>
         {token.type === 'color' && css && (
           <span className={styles.swatch} style={{ background: css }} />
         )}
         <Text size="1" data-testid="canvas-style-guide-value">
-          {summary(token.type, draftEffectiveValue(token), css)}
+          {summary(token.type, value, css)}
         </Text>
       </div>
       {note && (

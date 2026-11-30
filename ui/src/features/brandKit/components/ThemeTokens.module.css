@@ -84,6 +84,11 @@
   color: var(--gray-11);
 }
 
+.loneDescription {
+  padding: 0 var(--space-2) var(--space-1);
+  color: var(--gray-11);
+}
+
 .groupRows {
   display: flex;
   flex-direction: column;
