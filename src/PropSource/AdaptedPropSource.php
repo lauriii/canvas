@@ -165,6 +165,8 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
     }
     $inputs_attachments = [];
     $adaptable = TRUE;
+    $has_non_literal_input = FALSE;
+    $has_non_literal_value = FALSE;
     $inputs_required_when_output_required = $this->adapter_instance->getRequiredInputsWhenOutputRequired();
     foreach ($this->adapter_inputs as $input_name => $input) {
       $value_object = $this->getInputPropSource($input_name);
@@ -183,6 +185,10 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       // evaluates to an empty array. For an input with a declared shape that
       // is the absence of a value, not a value of that shape.
       $input_value = $input->value === [] && $this->adapter_instance->getInputs()[$input_name] !== [] ? NULL : $input->value;
+      if (!$value_object instanceof StaticPropSource) {
+        $has_non_literal_input = TRUE;
+        $has_non_literal_value = $has_non_literal_value || !\in_array($input_value, [NULL, '', []], TRUE);
+      }
       try {
         $this->adapter_instance->addInput($input_name, $input_value);
       }
@@ -196,6 +202,12 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
         // @see \Drupal\canvas\PropSource\EntityFieldPropSource::evaluate()
         $adaptable = FALSE;
       }
+    }
+
+    // Literals that only decorate the other inputs have nothing to decorate.
+    // @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
+    if ($has_non_literal_input && !$has_non_literal_value && $this->adapter_instance->literalsOnlyDecorate()) {
+      $adaptable = FALSE;
     }
 
     return new EvaluationResult(

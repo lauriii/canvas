@@ -39,6 +39,9 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   // the editor UI lets authors start with one part and add more.
   requiredInputs: ['text_1'],
   output: ['type' => 'string'],
+  // Literal text decorates the fields it surrounds: `From $` followed by an
+  // empty price is nothing, not `From $`.
+  literalsOnlyDecorate: TRUE,
   // Empty inputs are skipped; as long as `text_1` is non-empty the output is
   // non-empty, so all other slots tolerate emptiness.
   emptyToleratingInputs: [

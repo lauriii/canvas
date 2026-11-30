@@ -658,14 +658,18 @@ export const serializeSlot = (
   return { ...slot.static, value };
 };
 
-// Whether a combine step has content: at least one part that is never empty,
-// so the composed value is never empty either (a later chain step always
-// holds the previous step's output). A non-empty text run counts, and so does
-// a pill, except one known to be an optional field: a field offered by a
-// later text slot but not by text_1, whose candidates the suggester restricts
-// to required fields when the targeted prop is required. For an optional prop
-// every text slot offers the same fields, so every pill counts.
+// Whether a combine step has content: its composed value is never empty.
+// Literal text only decorates the pills: when every pill is empty the value
+// is empty too, whatever text surrounds them. So with pills, at least one
+// must be never empty; without pills, a non-empty text run is the content.
+// Every pill counts as never empty (a later chain step always holds the
+// previous step's output), except one known to be an optional field: a field
+// offered by a later text slot but not by text_1, whose candidates the
+// suggester restricts to required fields when the targeted prop is required.
+// For an optional prop every text slot offers the same fields, so every pill
+// counts.
 // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+// @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
 export const combineHasContent = (
   parts: CombinePart[],
   slots: AdapterInputSlot[] = [],
@@ -680,16 +684,16 @@ export const combineHasContent = (
       .map((candidate) => candidate.id)
       .filter((id) => !neverEmptyIds.has(id)),
   );
-  return parts.some((part) => {
-    if (part.kind === 'text') {
-      return part.text !== '';
-    }
-    return (
+  const pills = parts.filter((part) => part.kind !== 'text');
+  if (pills.length === 0) {
+    return parts.some((part) => part.kind === 'text' && part.text !== '');
+  }
+  return pills.some(
+    (part) =>
       part.kind !== 'field' ||
       part.candidateId === undefined ||
-      !optionalIds.has(part.candidateId)
-    );
-  });
+      !optionalIds.has(part.candidateId),
+  );
 };
 
 // The number of parts that serialize to a slot (pills and non-empty text

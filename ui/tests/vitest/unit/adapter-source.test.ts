@@ -1166,10 +1166,17 @@ describe('combine pill editor helpers', () => {
       // Only optional fields: empty for an entity that has none of them.
       step.parts = [altPill, { kind: 'text', text: '' }, altPill];
       expect(isStepComplete(step, 0)).toBe(false);
-      // A required field or literal text, at any position, is never empty.
+      // A required field, at any position, is never empty.
       step.parts = [altPill, titlePill];
       expect(isStepComplete(step, 0)).toBe(true);
+      // Literal text only decorates the fields: without a value to decorate
+      // the composed value is empty.
       step.parts = [altPill, { kind: 'text', text: '!' }];
+      expect(isStepComplete(step, 0)).toBe(false);
+      step.parts = [{ kind: 'text', text: 'By ' }, titlePill];
+      expect(isStepComplete(step, 0)).toBe(true);
+      // Text without any field is static content.
+      step.parts = [{ kind: 'text', text: '!' }];
       expect(isStepComplete(step, 0)).toBe(true);
       // A step that follows (e.g. a Fallback) handles the empty value.
       step.parts = [altPill];

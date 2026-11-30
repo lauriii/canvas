@@ -458,7 +458,8 @@ const CombinePillEditor = ({
         )}
         {needsNeverEmptyPart && (
           <Text size="1" color="gray">
-            Add text or a required field: optional fields can be empty
+            Add a required field: the text is not shown when every field is
+            empty
           </Text>
         )}
       </Flex>

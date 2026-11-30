@@ -110,6 +110,14 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
   /**
    * {@inheritdoc}
    */
+  public function literalsOnlyDecorate(): bool {
+    \assert(\is_array($this->getPluginDefinition()));
+    return (bool) ($this->getPluginDefinition()['literalsOnlyDecorate'] ?? FALSE);
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function calculateInputDependencies(array $static_input_values): array {
     return [];
   }

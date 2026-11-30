@@ -48,9 +48,15 @@ class Adapter extends Plugin {
    *   branch. Inputs not listed here propagate their emptiness to the output,
    *   so when the targeted prop is required, only required fields are offered
    *   as their candidates.
+   * @param bool $literalsOnlyDecorate
+   *   Whether literal input values only decorate the other inputs: when every
+   *   input that is populated by something other than a literal (a field, a
+   *   nested adapter) is empty, the output is empty too. E.g. Compose text:
+   *   `From $` followed by an empty price is nothing, not `From $`.
    * @param class-string|null $deriver
    *
    * @see \Drupal\canvas\Plugin\Adapter\AdapterBase::matchesOutputSchema()
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
    */
   public function __construct(
@@ -62,6 +68,7 @@ class Adapter extends Plugin {
     protected array $outputMirrorsInputs = [],
     protected array $requiredInputsWhenOutputRequired = [],
     protected array $emptyToleratingInputs = [],
+    protected bool $literalsOnlyDecorate = FALSE,
     public readonly ?string $deriver = NULL,
   ) {
     if (($output === []) === ($outputMirrorsInputs === [])) {

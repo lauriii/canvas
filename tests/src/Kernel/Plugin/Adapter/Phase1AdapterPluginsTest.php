@@ -298,6 +298,21 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     ]);
     $this->assertSame('n', $source->evaluate($user, is_required: TRUE)->value);
 
+    // Literal text only decorates the fields it surrounds: without a value to
+    // decorate there is nothing to display. A following Fallback handles it.
+    $composed = [
+      'sourceType' => 'adapter:combine',
+      'adapterInputs' => ['text_1' => self::staticString('Write to '), 'text_2' => $mail_field, 'separator' => self::staticString('')],
+    ];
+    $this->assertNull(PropSource::parse($composed)->evaluate($user, is_required: FALSE)->value);
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:fallback',
+      'adapterInputs' => ['value' => $composed, 'default' => self::staticString('No e-mail')],
+    ]);
+    $this->assertSame('No e-mail', $source->evaluate($user, is_required: TRUE)->value);
+    $composed['adapterInputs']['text_2'] = ['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:user␝name␞␟value'];
+    $this->assertSame('Write to John Doe', PropSource::parse($composed)->evaluate($user, is_required: FALSE)->value);
+
     // So is the empty array that an empty multi-value or object-shaped field
     // (e.g. an image field without an image) evaluates to.
     $roles_field = [

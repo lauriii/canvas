@@ -82,6 +82,13 @@ interface AdapterInterface extends PluginInspectionInterface {
   public function inputToleratesEmpty(string $input): bool;
 
   /**
+   * Whether literal input values only decorate the other inputs.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
+   */
+  public function literalsOnlyDecorate(): bool;
+
+  /**
    * Calculates the dependencies implied by literal input values.
    *
    * A literal that names something else (e.g. a date format ID) is a
