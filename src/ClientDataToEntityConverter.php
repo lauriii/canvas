@@ -18,6 +18,7 @@ use Drupal\Component\Render\PlainTextOutput;
 use Drupal\Component\Utility\Crypt;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\content_translation\FieldTranslationSynchronizerInterface;
+use Drupal\content_translation\Plugin\Validation\Constraint\ContentTranslationSynchronizedFieldsConstraint;
 use Drupal\Core\Access\AccessException;
 use Drupal\Core\Access\CsrfTokenGenerator;
 use Drupal\Core\Entity\ContentEntityInterface;
@@ -25,10 +26,12 @@ use Drupal\Core\Entity\EntityChangedInterface;
 use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
+use Drupal\Core\Entity\Plugin\Validation\Constraint\EntityUntranslatableFieldsConstraint;
 use Drupal\Core\Field\FieldItemListInterface;
 use Drupal\Core\Form\FormBuilderInterface;
 use Drupal\Core\Form\FormCacheInterface;
 use Drupal\Core\Form\FormState;
+use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Render\Element;
 use Drupal\file\Plugin\Field\FieldType\FileItem;
 use GuzzleHttp\Psr7\Query;
@@ -40,6 +43,34 @@ class ClientDataToEntityConverter {
   use ClientServerConversionTrait;
   use EntityFormTrait;
   use SymmetricalTranslationSynchronizationTrait;
+
+  /**
+   * Entity constraints ignored when collecting errors for a staged draft.
+   *
+   * Staged drafts in a workspace are non-default revisions. Core validation
+   * still compares them against their loaded revision. This causes inaccurate
+   * form violations that block publishing:
+   * - ContentTranslationSynchronizedFieldsConstraint: flags structural changes
+   *   to synchronized component-tree properties on draft revisions.
+   * - EntityUntranslatableFieldsConstraint: flags changes to non-translatable
+   *   fields on translatable entities.
+   *
+   * Component-tree structural edits are allowed on drafts. Cross-translation
+   * input symmetry is handled by ComponentTreeSymmetricalTranslationConstraint,
+   * but changes such as ones to page templates trigger unwanted validation from
+   * EntityUntranslatableFieldsConstraint.
+   *
+   * @see ::applyEntityFormFields()
+   * @see \Drupal\content_translation\Plugin\Validation\Constraint\ContentTranslationSynchronizedFieldsConstraintValidator::validate()
+   * @see \Drupal\content_translation\Plugin\Validation\Constraint\ContentTranslationSynchronizedFieldsConstraintValidator::hasSynchronizedPropertyChanges()
+   * @see \Drupal\Core\Entity\Plugin\Validation\Constraint\EntityUntranslatableFieldsConstraintValidator::validate()
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\ComponentTreeSymmetricalTranslationConstraint
+   * @see \Drupal\canvas\Health\Doctor::WRITE_PATH_ONLY_CONSTRAINTS
+   */
+  private const array DRAFT_REVISION_CONSTRAINTS = [
+    ContentTranslationSynchronizedFieldsConstraint::class,
+    EntityUntranslatableFieldsConstraint::class,
+  ];
 
   public function __construct(
     private readonly EntityTypeManagerInterface $entityTypeManager,
@@ -458,6 +489,18 @@ class ClientDataToEntityConverter {
     $violations_list = new EntityConstraintViolationList($entity);
     $errors = $form_state->getErrors();
     $invalid_fields = [];
+    if (\array_key_exists('', $errors)) {
+      // The form state keeps one entity-level error: the first violation
+      // flagged, whichever constraint raised it.
+      // @see \Drupal\Core\Entity\ContentEntityForm::flagViolations()
+      $entity_level_error = self::getEntityLevelError($form_object, $form, $form_state);
+      if ($entity_level_error === NULL) {
+        unset($errors['']);
+      }
+      else {
+        $errors[''] = $entity_level_error;
+      }
+    }
     if (\count($errors) > 0) {
       foreach ($errors as $element_path => $error) {
         $parents = \explode('][', $element_path);
@@ -578,6 +621,32 @@ class ClientDataToEntityConverter {
       $values['form_id'] = $form['#form_id'];
     }
     return $values;
+  }
+
+  /**
+   * Gets the entity-level form error that applies to a staged draft.
+   *
+   * @param \Drupal\Core\Entity\EntityFormInterface $form_object
+   *   The entity form that was validated.
+   * @param array<int|string, mixed> $form
+   *   The built form.
+   * @param \Drupal\Core\Form\FormStateInterface $form_state
+   *   The form state holding the submitted values.
+   *
+   * @return string|\Stringable|null
+   *   The message of the first entity-level violation that is not raised by one
+   *   of ::DRAFT_REVISION_CONSTRAINTS, or NULL if there is none.
+   */
+  private static function getEntityLevelError(EntityFormInterface $form_object, array $form, FormStateInterface $form_state): string|\Stringable|null {
+    $built_entity = $form_object->buildEntity($form, $form_state);
+    \assert($built_entity instanceof FieldableEntityInterface);
+    foreach ($built_entity->validate()->getEntityViolations() as $violation) {
+      $constraint = $violation->getConstraint();
+      if ($constraint === NULL || !\in_array($constraint::class, self::DRAFT_REVISION_CONSTRAINTS, TRUE)) {
+        return $violation->getMessage();
+      }
+    }
+    return NULL;
   }
 
   private static function spotElementsByType(array $form, string $type, ?\Closure $filter = NULL): array {

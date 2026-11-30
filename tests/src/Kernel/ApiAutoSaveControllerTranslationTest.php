@@ -7,12 +7,14 @@ namespace Drupal\Tests\canvas\Kernel;
 // cspell:ignore editado
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
 use Drupal\canvas\Controller\ApiAutoSaveController;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\EventSubscriber\WorkspaceRequestSubscriber;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponentDiscovery;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
@@ -39,6 +41,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -943,6 +946,141 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     // untouched.
     self::assertNull($autoSave->getAutoSaveEntity($page)->entity);
     self::assertSame('h1', self::getItem($page, self::UUID_A)->getInputs()['element'] ?? NULL);
+  }
+
+  /**
+   * Tests publishing a component that the editor added to a page.
+   *
+   * The editor sends the layout with the entity form fields, so the draft is
+   * validated through the entity form. The draft is a pending revision of the
+   * staging workspace, and adding a component changes the synchronized `tree`
+   * columns. Choosing a page template changes `page_variant`, which is not
+   * translatable.
+   *
+   * @param bool $has_translation
+   *   Whether the page has a Spanish translation.
+   * @param bool $change_page_template
+   *   Whether the editor also chooses a page template.
+   *
+   * @legacy-covers ::post
+   * @see \Drupal\canvas\ClientDataToEntityConverter::DRAFT_REVISION_CONSTRAINTS
+   * @see \Drupal\content_translation\Plugin\Validation\Constraint\ContentTranslationSynchronizedFieldsConstraintValidator
+   * @see \Drupal\Core\Entity\Plugin\Validation\Constraint\EntityUntranslatableFieldsConstraintValidator
+   */
+  #[TestWith([FALSE, FALSE], 'single translation')]
+  #[TestWith([TRUE, FALSE], 'with a Spanish translation')]
+  #[TestWith([TRUE, TRUE], 'with a Spanish translation and a page template')]
+  public function testPublishingStructuralEditFromEditor(bool $has_translation, bool $change_page_template): void {
+    $this->setComponentsColumnSync(['inputs' => 'inputs', 'tree' => '0']);
+    $this->setUpCurrentUser(permissions: [
+      Page::CREATE_PERMISSION,
+      Page::EDIT_PERMISSION,
+      AutoSaveManager::PUBLISH_PERMISSION,
+    ]);
+    $autoSave = $this->container->get(AutoSaveManager::class);
+    $page_storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage(Page::ENTITY_TYPE_ID);
+    $version = $this->getHeadingComponentVersion();
+    $staging_workspace_id = $this->container->get(WorkspaceAutoSave::class)->getStagingWorkspaceId();
+    $send = function (string $method, string $uri, ?array $body = NULL) use ($staging_workspace_id): Response {
+      $request = Request::create($uri, $method, server: ['CONTENT_TYPE' => 'application/json'], content: $body === NULL ? NULL : \json_encode($body, JSON_THROW_ON_ERROR));
+      $request->headers->set(WorkspaceRequestSubscriber::HEADER, $staging_workspace_id);
+      return $this->request($request);
+    };
+
+    // 1. Create the page as the editor does: empty, in the staging workspace.
+    $response = $send('POST', Url::fromRoute('canvas.api.content.create', ['entity_type' => Page::ENTITY_TYPE_ID])->toString(), [
+      'title' => 'Untitled page',
+      'status' => FALSE,
+      'path' => '/untitled-page',
+      'components' => [],
+    ]);
+    self::assertSame(Response::HTTP_CREATED, $response->getStatusCode(), (string) $response->getContent());
+    $page_id = \json_decode((string) $response->getContent(), TRUE, flags: JSON_THROW_ON_ERROR)['id'];
+
+    if ($has_translation) {
+      $autoSave->executeInStagingWorkspace(function () use ($page_storage, $page_id): void {
+        $page = $page_storage->load($page_id);
+        \assert($page instanceof Page);
+        $es = $page->addTranslation('es', ['title' => 'Spanish title'] + $page->toArray());
+        $this->container->get(BundleTranslationSettingsInterface::class)
+          ->getTranslationMetadata($es)
+          ->setSource('en');
+        $es->save();
+      });
+    }
+
+    if ($change_page_template) {
+      $marker = Component::load(Marker::PAGE_CONTENT_COMPONENT_ID);
+      \assert($marker instanceof Component);
+      PageVariant::create([
+        'id' => 'promo',
+        'label' => 'Promo',
+        'status' => TRUE,
+        'component_tree' => [[
+          'uuid' => $this->container->get('uuid')->generate(),
+          'component_id' => Marker::PAGE_CONTENT_COMPONENT_ID,
+          'component_version' => $marker->getActiveVersion(),
+          'inputs' => [],
+        ],
+        ],
+      ])->save();
+    }
+
+    // 2. Add a component in the editor: the layout and the entity form fields
+    // are posted together.
+    $url = Url::fromRoute('canvas.api.layout.get', ['entity_type' => Page::ENTITY_TYPE_ID, 'entity' => $page_id])->toString();
+    $json = \json_decode((string) $send('GET', $url)->getContent(), TRUE, flags: JSON_THROW_ON_ERROR);
+    self::assertNotEmpty($json['entity_form_fields']);
+    unset($json['isNew'], $json['isPublished'], $json['html'], $json['hasUnsavedStatusChange'], $json['translations'], $json['exposedSlots'], $json['previewSlotOverrides'], $json['lockedInWorkspace'], $json['resolvedPageVariant']);
+    $json['layout'][0]['components'][] = [
+      'nodeType' => 'component',
+      'uuid' => self::UUID_A,
+      'type' => 'sdc.canvas_test_sdc.heading@' . $version,
+      'slots' => [],
+    ];
+    $json['model'][self::UUID_A] = [
+      'resolved' => ['text' => 'Hello A (en)', 'element' => 'h1'],
+      'source' => [
+        'text' => [
+          'sourceType' => 'static:field_item:string',
+          'expression' => 'ℹ︎string␟value',
+        ],
+        'element' => [
+          'sourceType' => 'static:field_item:list_string',
+          'expression' => 'ℹ︎list_string␟value',
+          'sourceTypeSettings' => [
+            'storage' => ['allowed_values_function' => 'canvas_load_allowed_values_for_component_prop'],
+          ],
+        ],
+      ],
+    ];
+    if ($change_page_template) {
+      $json['entity_form_fields']['page_variant'] = 'promo';
+    }
+    $json['clientInstanceId'] = $this->randomMachineName();
+    $response = $send('POST', $url, $json);
+    self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
+
+    // 3. No form violation is recorded for the draft.
+    $draft = $autoSave->executeInStagingWorkspace(fn () => $page_storage->loadUnchanged($page_id));
+    \assert($draft instanceof Page);
+    self::assertFalse($draft->isDefaultRevision());
+    self::assertSame('Hello A (en)', self::getItemInputText($draft, self::UUID_A));
+    self::assertSame($change_page_template ? 'promo' : NULL, $draft->get('page_variant')->value);
+    self::assertCount(0, $autoSave->getEntityFormViolations($draft));
+
+    // 4. The draft publishes.
+    $response = $this->makePublishAllRequest();
+    self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
+    $published = $page_storage->loadUnchanged($page_id);
+    \assert($published instanceof Page);
+    self::assertSame('Hello A (en)', self::getItemInputText($published, self::UUID_A));
+    self::assertSame($change_page_template ? 'promo' : NULL, $published->get('page_variant')->value);
+    self::assertSame($has_translation, $published->hasTranslation('es'));
+    if ($has_translation) {
+      // The component is synchronized to the translation.
+      self::assertSame('Hello A (en)', self::getItemInputText($published->getTranslation('es'), self::UUID_A));
+    }
   }
 
   /**
