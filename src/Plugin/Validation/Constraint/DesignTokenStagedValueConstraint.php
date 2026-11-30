@@ -30,5 +30,6 @@ final class DesignTokenStagedValueConstraint extends SymfonyConstraint {
   public string $typeMessage = 'The theme defines this design value as @type.';
   public string $changedElsewhereMessage = 'Changed elsewhere since you edited it.';
   public string $singleActionMessage = 'A style guide draft must have exactly one action.';
+  public string $siteDefinedResetMessage = 'A value added in the Brand Kit has no default to reset to. Delete it instead.';
 
 }

@@ -200,6 +200,69 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertFalse($other['resettable']);
   }
 
+  public function testSiteDefinedValues(): void {
+    $px = static fn (int $value): array => ['value' => $value, 'unit' => 'px'];
+    // Off: nothing can be added.
+    self::assertSame(['' => 'Turn on design values first.'], $this->tokens->addSiteToken('spacing.xl', 'dimension', $px(32)));
+    $this->tokens->setEnabled(TRUE);
+
+    // A step joins the theme's own scale; a new group is the site's.
+    self::assertSame([], $this->tokens->addSiteToken('spacing.xl', 'dimension', $px(32)));
+    self::assertSame([], $this->tokens->addSiteToken('layout.gutter', 'dimension', $px(24)));
+    $tokens = \array_column($this->tokens->themeTokens(), NULL, 'path');
+    $xl = $tokens['spacing.xl'];
+    self::assertSame(self::THEME, $xl['provider']['name']);
+    self::assertSame(['spacing'], $xl['groupPath']);
+    self::assertTrue($xl['siteDefined']);
+    self::assertSame(['value' => 32.0, 'unit' => 'px'], $xl['value']);
+    // Its value is the site's own: no default, nothing to reset.
+    self::assertNull($xl['declaredValue']);
+    self::assertFalse($xl['overridden']);
+    self::assertFalse($xl['resettable']);
+    self::assertFalse($tokens['spacing.md']['siteDefined']);
+    self::assertSame(['type' => 'site', 'name' => 'canvas', 'label' => 'Site'], $tokens['layout.gutter']['provider']);
+    self::assertContains(['provider' => 'canvas', 'path' => ['layout'], 'name' => 'Layout', 'description' => NULL], $this->tokens->themeTokenGroups());
+    // Live at once: a new variable changes nothing that is already built.
+    $css = (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss();
+    self::assertStringContainsString('--spacing-xl:32px;', $css);
+    self::assertStringContainsString('--layout-gutter:24px;', $css);
+
+    // Taken, invalid, or not a type the site can add.
+    foreach ([
+      ['spacing.md', 'dimension', $px(1), 'path', 'This name is taken.'],
+      ['spacing.md.x', 'dimension', $px(1), 'path', 'This name is taken.'],
+      ['spacing', 'dimension', $px(1), 'path', 'Use a group and a name, such as spacing.xl, in lowercase letters, digits, - and _.'],
+      ['spacing.Big', 'dimension', $px(1), 'path', 'Use a group and a name, such as spacing.xl, in lowercase letters, digits, - and _.'],
+      ['layout.provider', 'dimension', $px(1), 'path', 'Use a group and a name, such as spacing.xl, in lowercase letters, digits, - and _.'],
+      ['brand.accent', 'color', '#ff0000', 'type', 'This type of value cannot be added.'],
+    ] as [$path, $type, $value, $field, $message]) {
+      self::assertSame([$field => $message], $this->tokens->addSiteToken($path, $type, $value), $path);
+    }
+    self::assertArrayHasKey('value.unit', $this->tokens->addSiteToken('spacing.xxl', 'dimension', ['value' => 1, 'unit' => 'em']));
+    self::assertCount(2, $this->tokens->siteDeclarations());
+
+    // Changes are drafts, like any other value. There is no default to reset
+    // to: a published reset would delete its variable, but not the value.
+    try {
+      $this->stage('spacing.xl', 'dimension', NULL);
+      self::fail('A reset of a site-defined value must be refused.');
+    }
+    catch (ConstraintViolationException $e) {
+      self::assertSame('actions.0.input.value', $e->getConstraintViolationList()->get(0)->getPropertyPath());
+    }
+    $this->stage('spacing.xl', 'dimension', $px(40));
+    self::assertStringContainsString('--spacing-xl:40px;', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getDraftCss());
+
+    // Deleting removes the value, its draft and its variable, at once.
+    self::assertTrue($this->tokens->deleteSiteToken('spacing.xl'));
+    self::assertFalse($this->tokens->deleteSiteToken('spacing.md'));
+    self::assertArrayNotHasKey('spacing.xl', \array_column($this->tokens->themeTokens(), NULL, 'path'));
+    self::assertNull($this->tokens->findByPath('spacing.xl'));
+    self::assertSame([], $this->tokens->stagedValues());
+    self::assertStringNotContainsString('--spacing-xl', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
+    self::assertStringContainsString('--layout-gutter:24px;', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
+  }
+
   public function testReferences(): void {
     $resolver = $this->container->get(ColorResolver::class);
     $checksum = $this->container->get(CacheTagsChecksumInterface::class);

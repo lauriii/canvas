@@ -68,6 +68,28 @@ canvas.api.brand_kit.design_tokens.enable:
   options:
     _format: 'json'
 
+canvas.api.brand_kit.design_tokens.site.add:
+  path: '/canvas/api/v0/brand-kit/design-tokens/site'
+  defaults:
+    _controller: 'Drupal\canvas\Controller\ApiDesignTokensController::addSiteToken'
+  requirements:
+    _canvas_authentication_required: TRUE
+    _permission: 'administer brand kit'
+  methods: [POST]
+  options:
+    _format: 'json'
+
+canvas.api.brand_kit.design_tokens.site.delete:
+  path: '/canvas/api/v0/brand-kit/design-tokens/site/{path}'
+  defaults:
+    _controller: 'Drupal\canvas\Controller\ApiDesignTokensController::deleteSiteToken'
+  requirements:
+    _canvas_authentication_required: TRUE
+    _permission: 'administer brand kit'
+  methods: [DELETE]
+  options:
+    _format: 'json'
+
 canvas.api.code_component.validate:
   path: '/canvas/api/v0/code-components/validate'
   defaults:

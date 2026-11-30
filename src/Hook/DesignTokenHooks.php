@@ -48,6 +48,16 @@ final class DesignTokenHooks {
     ];
   }
 
+  /**
+   * Implements hook_design_token_info_alter().
+   *
+   * Declares the values site builders added in the brand kit.
+   */
+  #[Hook('design_token_info_alter')]
+  public function designTokenInfoAlter(array &$definitions): void {
+    $this->tokens->declareSiteTokens($definitions);
+  }
+
   #[Hook('design_token_insert')]
   #[Hook('design_token_update')]
   #[Hook('design_token_delete')]

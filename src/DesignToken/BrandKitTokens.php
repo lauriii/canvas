@@ -86,6 +86,21 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   private const string ROOT = ':root';
 
   /**
+   * Values site builders added in the brand kit, declared by Canvas.
+   */
+  public const string SITE_CONFIG = 'canvas.site_design_tokens';
+
+  /**
+   * The types site builders can add. Colors are site colors.
+   */
+  public const array SITE_TYPES = ['fontFamily', 'fontWeight', 'dimension', 'number', 'typography'];
+
+  /**
+   * A site-defined path: a group and a name, lowercase, dot-separated.
+   */
+  private const string SITE_PATH = '/^[a-z][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)+$/';
+
+  /**
    * @var array<string, \Drupal\Core\Theme\DesignToken\DesignToken>|null
    */
   private ?array $listed = NULL;
@@ -244,7 +259,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   /**
    * Listed providers: the default theme, its base themes, then modules.
    *
-   * @return array<string, array{type: 'theme'|'module', name: string, label: string}>
+   * @return array<string, array{type: 'theme'|'module'|'site', name: string, label: string}>
    */
   private function providerOrder(): array {
     $providers = [];
@@ -256,6 +271,8 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
     }
     $modules = \array_map('strval', \array_keys($this->moduleHandler->getModuleList()));
     \sort($modules);
+    // Values added in the brand kit are declared by Canvas.
+    $providers['canvas'] ??= ['type' => 'site', 'name' => 'canvas', 'label' => (string) $this->t('Site')];
     foreach ($modules as $module) {
       $providers[$module] ??= [
         'type' => 'module',
@@ -367,6 +384,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
     $providers = $this->providerOrder();
     $entities = $this->entitiesByPath();
     $drafts = $this->stagedValues();
+    $site = $this->siteDeclarations();
     $tokens = [];
 
     foreach ($this->listedDefinitions() as $path => $definition) {
@@ -376,13 +394,16 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       $published = $enabled ? $this->publishedValue($path) : NULL;
       $segments = \explode('.', $path);
       \array_pop($segments);
-      $tokens[] = self::token($path, $type, $published ?? $declared, $declared, $published !== NULL, $drafts[$path] ?? NULL) + [
+      // A site-defined value has no default: its value is the site's own.
+      $site_defined = isset($site[$path]);
+      $tokens[] = self::token($path, $type, $published ?? $declared, $site_defined ? NULL : $declared, !$site_defined && $published !== NULL, $drafts[$path] ?? NULL) + [
+        'siteDefined' => $site_defined,
         'name' => self::displayName($definition->name),
         'description' => $definition->description ? (string) $definition->description : NULL,
         'provider' => $providers[$definition->getProvider()],
         'groupPath' => $segments,
         'editable' => self::isStorablePath($path),
-        'resettable' => $published !== NULL && $entity !== NULL && (self::isManaged($entity) || \count(self::scopes($entity)) > 1),
+        'resettable' => !$site_defined && $published !== NULL && $entity !== NULL && (self::isManaged($entity) || \count(self::scopes($entity)) > 1),
         'reason' => self::isStorablePath($path) ? NULL : (string) $this->t("The theme's name for this value can't be saved yet."),
       ];
     }
@@ -403,6 +424,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       };
       // Overrides of "Other values" take effect only while the feature is on.
       $tokens[] = self::token($path, $type, $value, NULL, $enabled && $value !== NULL, $drafts[$path] ?? NULL) + [
+        'siteDefined' => FALSE,
         'name' => self::displayName(self::lastSegment($path)),
         'description' => NULL,
         'provider' => NULL,
@@ -510,6 +532,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       'config:core.extension',
       'config:system.theme',
       'config:canvas.settings',
+      'config:' . self::SITE_CONFIG,
     ]);
   }
 
@@ -784,6 +807,149 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   }
 
   /**
+   * Values added in the brand kit: type and value at creation, by path.
+   *
+   * @return array<string, array{type: string, value: mixed}>
+   */
+  public function siteDeclarations(): array {
+    $declarations = [];
+    foreach ($this->configFactory->get(self::SITE_CONFIG)->get('tokens') ?? [] as $item) {
+      $declarations[$item['path']] = ['type' => $item['type'], 'value' => $item['value']];
+    }
+    return $declarations;
+  }
+
+  /**
+   * Declares site-defined values, for hook_design_token_info_alter().
+   *
+   * Core discovers `tokens.yml` trees by their top-level key. A value goes
+   * into the tree with its first segment, so `spacing.xl` joins the theme's
+   * spacing scale; a new key is a Canvas tree. A path a theme or module
+   * declares itself is left alone: theirs wins, and the site's value becomes
+   * an override of it. A tree from a provider that is not listed, such as a
+   * theme that is not the default, is left alone too.
+   *
+   * @param array<string, array<string, mixed>> $definitions
+   *   Raw definitions, keyed by top-level key.
+   */
+  public function declareSiteTokens(array &$definitions): void {
+    $listed = $this->providerOrder();
+    foreach ($this->siteDeclarations() as $path => ['type' => $type, 'value' => $value]) {
+      $segments = \explode('.', $path);
+      $root = \array_shift($segments);
+      $tree = $definitions[$root] ?? ['id' => $root, 'provider' => 'canvas'];
+      if (!isset($listed[$tree['provider'] ?? ''])) {
+        continue;
+      }
+      $definitions[$root] = self::withToken($tree, $segments, ['$type' => $type, '$value' => $value]);
+    }
+  }
+
+  /**
+   * A DTCG tree with a token added at a path, unless something is there.
+   *
+   * @param array<string, mixed> $tree
+   * @param list<string> $segments
+   * @param array<string, mixed> $token
+   *
+   * @return array<string, mixed>
+   */
+  private static function withToken(array $tree, array $segments, array $token): array {
+    if (isset($tree['$value'])) {
+      // A token where a group is needed.
+      return $tree;
+    }
+    $segment = \array_shift($segments);
+    \assert(\is_string($segment));
+    if ($segments === []) {
+      $tree[$segment] ??= $token;
+      return $tree;
+    }
+    $child = $tree[$segment] ?? [];
+    if (\is_array($child)) {
+      $tree[$segment] = self::withToken($child, $segments, $token);
+    }
+    return $tree;
+  }
+
+  /**
+   * Adds a site-defined value, live. Callers must have checked access.
+   *
+   * A new CSS variable changes nothing that is already built, so it is not a
+   * draft. Later changes to it are.
+   *
+   * @return array<string, string>
+   *   Errors keyed by field (`path`, `type`, `value` or its sub-path), or
+   *   none when the value was added.
+   */
+  public function addSiteToken(string $path, string $type, mixed $value): array {
+    if (!$this->isEnabled()) {
+      return ['' => (string) $this->t('Turn on design values first.')];
+    }
+    if (!\in_array($type, self::SITE_TYPES, TRUE)) {
+      return ['type' => (string) $this->t('This type of value cannot be added.')];
+    }
+    $path_error = $this->sitePathError($path);
+    if ($path_error !== NULL) {
+      return ['path' => $path_error];
+    }
+    [$normalized, $errors] = $this->validateRootValue($path, $type, $value);
+    if ($errors !== []) {
+      return \array_combine(\array_map(static fn (string $at): string => $at === '' ? 'value' : "value.$at", \array_keys($errors)), $errors);
+    }
+    $config = $this->configFactory->getEditable(self::SITE_CONFIG);
+    $tokens = $config->get('tokens') ?? [];
+    $tokens[] = ['path' => $path, 'type' => $type, 'value' => $normalized];
+    $config->set('tokens', $tokens)->save();
+    if ($this->listedType($path) !== $type) {
+      // Declared under a tree Canvas cannot add to: undo.
+      $config->set('tokens', \array_slice($tokens, 0, -1))->save();
+      return ['path' => (string) $this->t('This name is taken.')];
+    }
+    $this->setRootValue($path, $normalized, $type);
+    return [];
+  }
+
+  /**
+   * Why a path cannot be added, or NULL.
+   */
+  private function sitePathError(string $path): ?string {
+    if (!\preg_match(self::SITE_PATH, $path) || \array_intersect(\explode('.', $path), ['id', 'provider']) !== []) {
+      return (string) $this->t('Use a group and a name, such as spacing.xl, in lowercase letters, digits, - and _.');
+    }
+    $taken = \array_merge(
+      \array_map(static fn (DesignTokenDefinition $d): string => $d->getPath(), $this->allDefinitions()),
+      \array_keys($this->entitiesByPath()),
+      \array_keys($this->siteDeclarations()),
+    );
+    foreach ($taken as $existing) {
+      if ($existing === $path || \str_starts_with($existing, "$path.") || \str_starts_with($path, "$existing.")) {
+        return (string) $this->t('This name is taken.');
+      }
+    }
+    return NULL;
+  }
+
+  /**
+   * Deletes a site-defined value, its draft and its CSS variable, live.
+   *
+   * @return bool
+   *   FALSE when the path is not a site-defined value.
+   */
+  public function deleteSiteToken(string $path): bool {
+    $config = $this->configFactory->getEditable(self::SITE_CONFIG);
+    $tokens = $config->get('tokens') ?? [];
+    $kept = \array_values(\array_filter($tokens, static fn (array $item): bool => $item['path'] !== $path));
+    if (\count($kept) === \count($tokens)) {
+      return FALSE;
+    }
+    $this->autoSaveManager->delete(StagedConfigUpdate::create(['id' => self::stagedUpdateId($path)]));
+    $this->resetRootValue($path);
+    $config->set('tokens', $kept)->save();
+    return TRUE;
+  }
+
+  /**
    * CSS for every `design_token` entity, while the feature is on.
    *
    * Each entity is serialized by core, on its own: one that cannot be (a
@@ -879,6 +1045,18 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
    * import.
    */
   public function onConfigSave(ConfigCrudEvent $event): void {
+    if ($event->getConfig()->getName() === self::SITE_CONFIG) {
+      // Site-defined declarations are design token definitions.
+      if ($this->container->has('plugin.manager.design_token')) {
+        $manager = $this->container->get('plugin.manager.design_token');
+        \assert($manager instanceof PluginManagerInterface);
+        if (\method_exists($manager, 'clearCachedDefinitions')) {
+          $manager->clearCachedDefinitions();
+        }
+      }
+      $this->resetIndex();
+      return;
+    }
     if ($event->getConfig()->getName() !== 'canvas.settings' || !$event->isChanged(self::SETTING)) {
       return;
     }

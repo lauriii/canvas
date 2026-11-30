@@ -466,6 +466,38 @@ canvas.settings:
       type: boolean
       label: 'Use the theme style guide (experimental)'
 
+canvas.site_design_tokens:
+  type: config_object
+  label: 'Design values added in the brand kit'
+  mapping:
+    tokens:
+      type: sequence
+      label: 'Design values'
+      sequence:
+        type: mapping
+        label: 'Design value'
+        mapping:
+          path:
+            type: string
+            label: 'DTCG path'
+            constraints:
+              Regex:
+                pattern: '/^[a-z][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)+$/'
+          type:
+            type: string
+            label: 'Value type'
+            constraints:
+              Choice:
+                choices:
+                  - fontFamily
+                  - fontWeight
+                  - dimension
+                  - number
+                  - typography
+          value:
+            type: design_token_value.[%parent.type]
+            label: 'Value when added; the current value is a design_token entity'
+
 # The config equivalent of a ComponentTreeItemList, validated by the same constraints.
 # This is a list of component items in a tree, one item per component instance.
 # @see `ComponentTreeItemKeyedSequence` in ComponentTreeConfigEntityBase

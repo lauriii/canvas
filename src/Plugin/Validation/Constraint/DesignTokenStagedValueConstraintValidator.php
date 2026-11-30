@@ -79,6 +79,11 @@ final class DesignTokenStagedValueConstraintValidator extends ConstraintValidato
         $this->context->buildViolation($constraint->typeMessage, ['@type' => $type])->atPath("$at.type")->addViolation();
         continue;
       }
+      // Publishing a reset would delete its CSS variable, but not the value.
+      if ($input['value'] === NULL && isset($this->tokens->siteDeclarations()[$path])) {
+        $this->context->buildViolation($constraint->siteDefinedResetMessage)->atPath("$at.value")->addViolation();
+        continue;
+      }
       if ($input['value'] !== NULL) {
         [, $errors] = $this->tokens->validateRootValue($path, $type, $input['value']);
         foreach ($errors as $sub => $message) {
