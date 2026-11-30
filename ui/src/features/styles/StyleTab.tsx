@@ -5,6 +5,7 @@ import {
 } from '@radix-ui/react-icons';
 import { Button, Callout, Flex, Select, Text } from '@radix-ui/themes';
 
+import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import StyleControl from '@/features/styles/StyleControl';
 import { useStyleDecorations } from '@/features/styles/styleDecorations';
 import { useStylePartFocus } from '@/features/styles/stylePartFocus';
@@ -21,6 +22,7 @@ import {
   useSetStyles,
   useStyleTranslationLock,
 } from '@/features/styles/useComponentStyles';
+import { useGetBrandKitQuery } from '@/services/brandKit';
 
 import type { StyleSelection } from '@/types/Styles';
 
@@ -145,6 +147,14 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
   };
 
   const degradedIds = Object.keys(degraded);
+  // A brand kit color no longer offered is named by the brand kit itself.
+  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
+  const colorName = (value: string) =>
+    value.startsWith('canvas-color:')
+      ? brandKit?.colors?.find(
+          ({ id }) => id === value.slice('canvas-color:'.length),
+        )?.name
+      : undefined;
 
   if (
     offered.length === 0 &&
@@ -196,6 +206,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
         const optionLabel =
           definition?.options.find((o) => o.id === optionId)?.label ??
           definition?.notOffered[optionId] ??
+          colorName(optionId) ??
           (isCustomValue(optionId) ? optionId.slice(1) : optionId);
         // When a component moves a style to one of its parts, the value can
         // follow: offer the part that now accepts it.
