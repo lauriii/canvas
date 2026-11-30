@@ -5277,7 +5277,7 @@ components:
           oneOf:
             - type: "null"
             - type: object
-              required: [type, folders, value, property]
+              required: [type, folders, value, onDark, property]
               additionalProperties: false
               properties:
                 type:
@@ -5289,6 +5289,9 @@ components:
                     type: string
                 value:
                   type: string
+                onDark:
+                  type: string
+                  description: Classes added with `value` when the chosen color is dark. Empty when not declared.
                 property:
                   type: string
         custom:
@@ -5362,6 +5365,9 @@ components:
               swatch:
                 type: [string, "null"]
                 description: For brand kit colors, the color's CSS value.
+              dark:
+                type: boolean
+                description: For brand kit colors, whether white text contrasts more than black text on it.
               cssVariable:
                 type: [string, "null"]
               folder:

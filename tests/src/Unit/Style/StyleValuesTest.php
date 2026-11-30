@@ -82,17 +82,25 @@ final class StyleValuesTest extends UnitTestCase {
           'value' => '',
           'attribute' => 'class',
           'swatch' => '#1b6f8a',
+          'dark' => TRUE,
           'cssVariable' => '--brand-lagoon',
         ],
-      ], tokens: ['type' => 'color', 'folders' => [], 'value' => 'bg-(--style-bg)', 'property' => '--style-bg']),
+      ], tokens: ['type' => 'color', 'folders' => [], 'value' => 'bg-(--style-bg)', 'onDark' => 'dark', 'property' => '--style-bg']),
       'gap' => self::definition('gap', [
         'tight' => ['id' => 'tight', 'kind' => 'option', 'value' => 'gap-2', 'attribute' => 'class', 'swatch' => NULL, 'cssVariable' => NULL],
       ], custom: self::GAP),
     ];
     $resolved = ComponentStyles::resolveWithDefinitions(['background' => $reference, 'gap' => '=24px'], $definitions);
-    self::assertSame('bg-(--style-bg) gap-(--gap)', $resolved['className']);
+    // A dark color brings the `on_dark` classes.
+    self::assertSame('bg-(--style-bg) dark gap-(--gap)', $resolved['className']);
     self::assertSame(['--style-bg' => 'var(--brand-lagoon, #1b6f8a)', '--gap' => '24px'], $resolved['style']);
     self::assertSame(['attribute' => 'style', 'value' => '--style-bg: var(--brand-lagoon, #1b6f8a); --gap: 24px'], \end($resolved['attributes']));
+
+    // White text wins on dark colors, in either color space.
+    self::assertTrue(ComponentStyles::isDark(['colorSpace' => 'srgb', 'components' => [0.1, 0.4, 0.5], 'alpha' => NULL, 'hex' => NULL]));
+    self::assertFalse(ComponentStyles::isDark(['colorSpace' => 'srgb', 'components' => [0.9, 0.9, 0.9], 'alpha' => NULL, 'hex' => NULL]));
+    self::assertTrue(ComponentStyles::isDark(['colorSpace' => 'hsl', 'components' => [240, 100, 25], 'alpha' => NULL, 'hex' => NULL]));
+    self::assertFalse(ComponentStyles::isDark(['colorSpace' => 'hsl', 'components' => [60, 100, 50], 'alpha' => NULL, 'hex' => NULL]));
 
     // An invalid custom value renders nothing.
     self::assertNull(ComponentStyles::resolveWithDefinitions(['gap' => '=999px'], $definitions)['className']);

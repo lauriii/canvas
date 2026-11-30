@@ -78,6 +78,8 @@ surface:
     type: color
     folders: [Brand]
     value: surface-token
+    # Added when the chosen color is dark, so text on it stays readable.
+    on_dark: dark
     property: --surface
 headline_size:
   # A number editors type, drag, or slide, within bounds for each unit.
@@ -92,6 +94,11 @@ headline_size:
 Canvas renders the `value` class, and sets `property` inline: a brand kit color
 as `var(--color-variable, fallback)`, a custom value as the number and unit. Your
 CSS reads the property: `.headline-custom { font-size: var(--headline); }`.
+
+A brand kit color is dark when white text contrasts more with it than black
+text does. For a dark color, Canvas also renders the `on_dark` classes. Use
+them to switch text and other colors on top of the surface, for example with a
+`dark` class your theme already styles.
 
 Each unit has its own bounds, because 1 to 10 rem is not 1 to 10 px. For a
 number without a unit, put `min`, `max`, and `step` next to `value`, and add

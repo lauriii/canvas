@@ -47,7 +47,10 @@ export function contributionOf(
   if (option.kind === 'token' && definition.tokens) {
     return {
       attribute: 'class',
-      value: definition.tokens.value,
+      value:
+        option.dark && definition.tokens.onDark
+          ? `${definition.tokens.value} ${definition.tokens.onDark}`
+          : definition.tokens.value,
       declarations: {
         [definition.tokens.property]:
           `var(${option.cssVariable}, ${option.swatch})`,

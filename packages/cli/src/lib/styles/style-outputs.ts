@@ -157,6 +157,7 @@ function normalizeStyleTokens(
       ? tokens.folders.filter((f): f is string => typeof f === 'string')
       : [],
     value: tokens.value.trim(),
+    onDark: typeof tokens.on_dark === 'string' ? tokens.on_dark.trim() : '',
     property: tokens.property,
   };
 }

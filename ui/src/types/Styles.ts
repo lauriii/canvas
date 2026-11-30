@@ -20,6 +20,8 @@ export interface StyleOption {
   kind: 'option' | 'token';
   /** For brand kit colors: the color's CSS value. */
   swatch: string | null;
+  /** For brand kit colors: whether white text contrasts more than black. */
+  dark?: boolean;
   cssVariable: string | null;
   /** For brand kit colors: the color's folder name. */
   folder: string | null;
@@ -88,6 +90,8 @@ export interface StyleDefinition {
     type: string;
     folders: string[];
     value: string;
+    /** Classes added with `value` when the chosen color is dark. */
+    onDark: string;
     property: string;
   } | null;
   /** When editors may enter their own value: its rules. */
