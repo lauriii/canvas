@@ -48,14 +48,18 @@ final class MappingAdapter extends AdapterBase {
       return new EvaluationResult($this->default);
     }
     // Case keys in JSON are always strings; compare against the string
-    // representation of the value (TRUE => "1", FALSE => "0").
-    $key = match (TRUE) {
-      \is_bool($this->value) => $this->value ? '1' : '0',
-      \is_scalar($this->value), $this->value instanceof \Stringable => (string) $this->value,
-      default => NULL,
+    // representation of the value. A boolean matches the same texts as in
+    // Equals: "1" or "true", "0" or "false".
+    // @see \Drupal\canvas\Plugin\Adapter\EqualsAdapter::valuesAreEqual()
+    $keys = match (TRUE) {
+      \is_bool($this->value) => $this->value ? ['1', 'true'] : ['0', 'false'],
+      \is_scalar($this->value), $this->value instanceof \Stringable => [(string) $this->value],
+      default => [],
     };
-    if ($key !== NULL && \array_key_exists($key, $map)) {
-      return new EvaluationResult($map[$key]);
+    foreach ($keys as $key) {
+      if (\array_key_exists($key, $map)) {
+        return new EvaluationResult($map[$key]);
+      }
     }
     return new EvaluationResult($this->default);
   }

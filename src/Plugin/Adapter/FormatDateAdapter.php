@@ -121,6 +121,10 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
       }
     }
 
+    $is_date_only = \is_string($this->date) && \preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->date) === 1;
+    if ($this->format === self::FORMAT_RELATIVE && $is_date_only) {
+      return $this->adaptDateOnlyToRelative($timestamp);
+    }
     if ($this->format === self::FORMAT_RELATIVE) {
       $now = $this->time->getRequestTime();
       $options = ['granularity' => 1, 'return_as_object' => TRUE];
@@ -149,7 +153,6 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
     // zone, which may differ per user.
     // @see \Drupal\datetime\Plugin\Field\FieldFormatter\DateTimeFormatterBase::setTimeZone()
     // @see \Drupal\Core\Field\Plugin\Field\FieldFormatter\TimestampFormatter::viewElements()
-    $is_date_only = \is_string($this->date) && \preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->date) === 1;
     if (!$is_date_only) {
       $cacheability->addCacheContexts(['timezone']);
     }
@@ -174,6 +177,36 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
     return $date_format === NULL
       ? []
       : [$date_format->getConfigDependencyKey() => [$date_format->getConfigDependencyName()]];
+  }
+
+  /**
+   * Adapts a date without a time of day to a relative phrase, counted in days.
+   *
+   * A day has no time: counting from the current time to its midnight would
+   * call today "17 hours ago" and tomorrow "in 6 hours".
+   *
+   * @param int $date_timestamp
+   *   Midnight UTC of the date.
+   */
+  private function adaptDateOnlyToRelative(int $date_timestamp): EvaluationResult {
+    // The current day, in the current time zone, as midnight UTC: both
+    // timestamps are then a whole number of days apart.
+    $now = $this->time->getRequestTime();
+    $today = (new \DateTimeImmutable($this->dateFormatter->format($now, 'custom', 'Y-m-d'), new \DateTimeZone('UTC')))->getTimestamp();
+    $days = \intdiv($date_timestamp - $today, 86400);
+    $value = match (TRUE) {
+      $days === 0 => $this->t('today'),
+      $days === 1 => $this->t('tomorrow'),
+      $days === -1 => $this->t('yesterday'),
+      $days > 0 => $this->t('in @time', ['@time' => $this->dateFormatter->formatDiff($today, $date_timestamp, ['granularity' => 1])]),
+      default => $this->t('@time ago', ['@time' => $this->dateFormatter->formatDiff($date_timestamp, $today, ['granularity' => 1])]),
+    };
+    // The phrase is accurate until the day ends in the current time zone.
+    $seconds_today = (int) $this->dateFormatter->format($now, 'custom', 'G') * 3600 + (int) $this->dateFormatter->format($now, 'custom', 'i') * 60;
+    return new EvaluationResult(
+      (string) $value,
+      (new CacheableMetadata())->setCacheMaxAge(\max(60, 86400 - $seconds_today))->addCacheContexts(['timezone']),
+    );
   }
 
 }

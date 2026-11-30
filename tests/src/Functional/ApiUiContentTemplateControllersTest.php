@@ -343,7 +343,11 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
    * @see \Drupal\canvas\Controller\ApiUiContentTemplateControllers::previewPropSource()
    */
   public function testPreviewPropSource(): void {
-    $two_days_ago = \time() - 2 * 86400 - 60;
+    // TRICKY: noon, two days before the current day. `unix_to_date` outputs
+    // the date in UTC, and the relative format counts a date in days from the
+    // current day in the current time zone. Noon falls on the same day in
+    // both, at any time this test runs.
+    $two_days_ago = (new \DateTimeImmutable('today noon'))->getTimestamp() - 2 * 86400;
     $node = $this->container->get(EntityTypeManagerInterface::class)->getStorage('node')->create([
       'type' => 'article',
       'title' => 'Hello world',

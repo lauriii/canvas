@@ -142,6 +142,10 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     yield 'mapping: unmatched value falls back to default' => ['mapping', ['value' => self::staticString('green'), 'cases' => $cases, 'default' => self::staticString('neutral')], 'neutral'];
     yield 'mapping: unmatched value without default' => ['mapping', ['value' => self::staticString('green'), 'cases' => $cases], NULL];
     yield 'mapping: invalid cases JSON falls back to default' => ['mapping', ['value' => self::staticString('blue'), 'cases' => self::staticString('not json'), 'default' => self::staticString('neutral')], 'neutral'];
+    // A boolean matches the same case texts as in Equals.
+    yield 'mapping: TRUE matches "true"' => ['mapping', ['value' => self::staticBoolean(TRUE), 'cases' => self::staticString('{"true":"yes","false":"no"}')], 'yes'];
+    yield 'mapping: FALSE matches "false"' => ['mapping', ['value' => self::staticBoolean(FALSE), 'cases' => self::staticString('{"true":"yes","false":"no"}')], 'no'];
+    yield 'mapping: TRUE matches "1"' => ['mapping', ['value' => self::staticBoolean(TRUE), 'cases' => self::staticString('{"1":"yes","0":"no"}')], 'yes'];
 
     // Combine: the "first name + last name" scenario; empty inputs are
     // skipped along with their separator.
@@ -253,6 +257,30 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       ],
     ]);
     $this->assertSame('in 2 days', $source->evaluate(NULL, is_required: FALSE)->value);
+
+    // A date without a time of day is counted in days, from the current day
+    // in the current time zone: today is not "17 hours ago".
+    $today = new \DateTimeImmutable($this->container->get(DateFormatterInterface::class)->format(\Drupal::time()->getRequestTime(), 'custom', 'Y-m-d'));
+    $expectations = [
+      '+0 days' => 'today',
+      '+1 day' => 'tomorrow',
+      '-1 day' => 'yesterday',
+      '+3 days' => 'in 3 days',
+      '-14 days' => '2 weeks ago',
+    ];
+    foreach ($expectations as $offset => $expected) {
+      $result = PropSource::parse([
+        'sourceType' => 'adapter:format_date',
+        'adapterInputs' => [
+          'date' => self::staticString($today->modify($offset)->format('Y-m-d')),
+          'format' => self::staticString(FormatDateAdapter::FORMAT_RELATIVE),
+        ],
+      ])->evaluate(NULL, is_required: FALSE);
+      $this->assertSame($expected, $result->value);
+      // Accurate until the day ends, in the current time zone.
+      $this->assertLessThanOrEqual(86400, $result->getCacheMaxAge());
+      $this->assertContains('timezone', $result->getCacheContexts());
+    }
   }
 
   /**

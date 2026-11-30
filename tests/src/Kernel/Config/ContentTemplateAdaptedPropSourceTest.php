@@ -159,7 +159,11 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $node = $this->createNode([
       'type' => 'article',
       'title' => 'A gratis article',
-      'created' => \Drupal::time()->getRequestTime() - 2 * 86400 - 60,
+      // TRICKY: noon, two days before the current day. `unix_to_date`
+      // outputs the date in UTC, and the relative format counts a date in
+      // days from the current day in the current time zone. Noon falls on
+      // the same day in both, at any time this test runs.
+      'created' => (new \DateTimeImmutable('today noon'))->getTimestamp() - 2 * 86400,
       'uid' => 1,
     ]);
     \assert($node instanceof NodeInterface);
