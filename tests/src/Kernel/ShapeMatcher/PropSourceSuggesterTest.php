@@ -265,7 +265,8 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
    * `unix_to_date`; slots that mirror a `format: date-time` prop do not get
    * them at all. Multi-value timestamp fields are never offered.
    *
-   * Also covers the candidates of "any"-shaped and plain text slots.
+   * Also covers the candidates of "any"-shaped and plain text slots, and of
+   * settings.
    *
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::getTimestampSlotCandidates()
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
@@ -371,6 +372,17 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       }
       return [];
     };
+    $slot = static function (string $prop_name, string $adapter_id, string $input_name) use ($suggestions): array {
+      foreach ($suggestions["⿲sdc_test_all_props:all-props␟$prop_name"][PropSource::Adapter->value] as $suggestion) {
+        foreach ($suggestion['adapter']['inputs'] as $input) {
+          if ($suggestion['adapter']['id'] === $adapter_id && $input['name'] === $input_name) {
+            return $input;
+          }
+        }
+      }
+      self::fail("The `$adapter_id` adapter with its `$input_name` input is not offered for `$prop_name`.");
+    };
+
     // An "any"-shaped slot offers the fields an author checks or compares:
     // text, numbers and booleans, but also URLs (a link field, an image field
     // by its URL) and dates.
@@ -385,6 +397,23 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     self::assertContains('Silly image 🤡 → Width', $text_labels);
     self::assertNotContains('Published', $text_labels);
     self::assertNotContains('Check it out!', $text_labels);
+
+    // A setting offers no field: only a literal populates it, whose editor
+    // follows the input's own schema.
+    $settings = [
+      ['format_date', 'format', 'static:field_item:string'],
+      ['format_date', 'granularity', 'static:field_item:integer'],
+      ['combine', 'separator', 'static:field_item:string'],
+      ['contains', 'position', 'static:field_item:list_string'],
+      ['mapping', 'cases', 'static:field_item:string'],
+      ['format_number', 'prefix', 'static:field_item:string'],
+      ['plural', 'singular', 'static:field_item:string'],
+    ];
+    foreach ($settings as [$adapter_id, $input_name, $expected_static_source_type]) {
+      $setting = $slot('test_string', $adapter_id, $input_name);
+      self::assertSame([], $setting['candidates'], "$adapter_id: $input_name");
+      self::assertSame($expected_static_source_type, $setting['static']['sourceType'], "$adapter_id: $input_name");
+    }
   }
 
   /**

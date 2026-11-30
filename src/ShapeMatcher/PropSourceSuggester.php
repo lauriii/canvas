@@ -338,10 +338,25 @@ final readonly class PropSourceSuggester {
    *   whose emptiness propagates to the output only offer required fields as
    *   candidates — mirroring how direct field matches behave.
    *
+   * Which fields a slot offers:
+   * - A slot that mirrors the output offers the fields matching the targeted
+   *   prop's shape.
+   * - An adapter can declare the shapes to match for an input
+   *   (`inputCandidateSchemas`). They replace the shapes of the next two
+   *   rules. An empty list makes the input a setting: it offers no field, and
+   *   its literal editor still follows the input's own schema.
+   * - An "any"-shaped input offers the fields matching
+   *   ::ANY_INPUT_CANDIDATE_SCHEMAS.
+   * - Any other input offers the fields matching its schema. A date-time
+   *   input also offers date-only fields and timestamps, a plain text input
+   *   also offers ::TEXT_INPUT_EXTRA_CANDIDATE_SCHEMAS.
+   *
    * @param list<\Drupal\canvas\Plugin\Adapter\AdapterInterface> $adapters
    * @param array<string, mixed> $slot_memo
    *
    * @return list<AdapterSuggestion>
+   *
+   * @see ::getSlotCandidates()
    */
   private function buildAdapterSuggestions(array $adapters, bool $is_required, PropShape $prop_shape, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
     $suggestions = [];
@@ -355,19 +370,35 @@ final readonly class PropSourceSuggester {
       $seen_primary = FALSE;
       foreach ($adapter->getInputs() as $input_name => $declared_schema) {
         $mirrors_output = \in_array($input_name, $mirroring_inputs, TRUE);
+        $is_any_input = !$mirrors_output && $declared_schema === [];
+        $is_plain_text_input = !$mirrors_output && $declared_schema !== [] && PropShape::normalizePropSchema($declared_schema) === ['type' => 'string'];
+        // The shape a literal value for this input slot has: the target prop
+        // shape for mirroring inputs, text for "any"-shaped inputs, the
+        // declared shape otherwise.
+        $literal_shape = match (TRUE) {
+          $mirrors_output => $prop_shape,
+          $is_any_input => PropShape::normalize(['type' => 'string']),
+          default => PropShape::normalize($declared_schema),
+        };
         // Determine the shape(s) whose matching fields are candidates for
-        // this input slot: the target prop shape for mirroring inputs, a set
-        // of primitive shapes for "any"-shaped inputs, the declared shape
-        // otherwise.
+        // this input slot: the target prop shape for mirroring inputs, the
+        // shapes the adapter lists if it does, a set of shapes for
+        // "any"-shaped inputs, the declared shape otherwise.
         $accepts_timestamps = FALSE;
+        $candidate_schemas = $mirrors_output ? NULL : $adapter->getInputCandidateSchemas($input_name);
         if ($mirrors_output) {
           $slot_shapes = [$prop_shape];
         }
-        elseif ($declared_schema === []) {
+        elseif ($candidate_schemas !== NULL) {
+          // The listed shapes replace the derived ones. An empty list: the
+          // input is a setting, no field is offered for it.
+          $slot_shapes = \array_map(PropShape::normalize(...), $candidate_schemas);
+        }
+        elseif ($is_any_input) {
           $slot_shapes = \array_map(PropShape::normalize(...), self::ANY_INPUT_CANDIDATE_SCHEMAS);
         }
         else {
-          $slot_shapes = [PropShape::normalize($declared_schema)];
+          $slot_shapes = [$literal_shape];
           // Datetime strings occur as both `format: date` and
           // `format: date-time`, depending on the field type and its
           // settings. A slot declared as `date-time` accepts both, as well as
@@ -380,7 +411,7 @@ final readonly class PropSourceSuggester {
           // A number can always be displayed as text: a plain text slot (a
           // Compose text part, the text Contains searches) also offers number
           // fields, e.g. a price or a count.
-          if (PropShape::normalizePropSchema($declared_schema) === ['type' => 'string']) {
+          if ($is_plain_text_input) {
             foreach (self::TEXT_INPUT_EXTRA_CANDIDATE_SCHEMAS as $extra_schema) {
               $slot_shapes[] = PropShape::normalize($extra_schema);
             }
@@ -394,7 +425,7 @@ final readonly class PropSourceSuggester {
         // fields — exactly like direct field matches.
         $candidates_must_be_required = $is_required && $slot_required && !$adapter->inputToleratesEmpty($input_name);
         $candidates = $this->getSlotCandidates($slot_shapes, $candidates_must_be_required, $host_entity_type_id, $host_entity_bundle, $slot_memo, $accepts_timestamps);
-        $static = $this->getStaticSourceTemplate($slot_shapes[0], $slot_memo);
+        $static = $this->getStaticSourceTemplate($literal_shape, $slot_memo);
 
         // The primary input — the first (unconditionally) required one — is
         // the input that carries the data being transformed: without a field
