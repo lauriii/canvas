@@ -46,6 +46,11 @@ export {
 export { createApiPrefixResolver } from './site-data';
 export { fetchPage } from './content-api';
 export {
+  createCacheInvalidationHandler,
+  type CacheInvalidationOptions,
+} from './cache-invalidation';
+export {
+  type Cacheability,
   isPageRedirect,
   serializeJsonForHtml,
   type CanvasComponentTreeElement,
@@ -60,6 +65,7 @@ export {
   type PageHeadLink,
   type PageHeadMeta,
   type PageHeadScript,
+  type PageNotFound,
   type PageRedirect,
   type PageResult,
 } from '../page';

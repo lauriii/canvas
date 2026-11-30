@@ -21,7 +21,7 @@ import {
   formatLegacyApiError,
   LEGACY_API_GUIDANCE,
 } from './migration.js';
-import Image from './next-image-standalone.js';
+import Image, { FocalPointImage } from './next-image-standalone.js';
 import { Region, RegionsProvider } from './Region.js';
 import {
   declareCanvasRuntime,
@@ -48,6 +48,7 @@ export type { CanvasDataV0 } from './drupal-settings.js';
 export type { CanvasRuntimeEnvironment } from './runtime.js';
 
 export {
+  FocalPointImage,
   FormattedText,
   Image,
   Region,

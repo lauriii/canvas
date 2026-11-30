@@ -2,29 +2,14 @@ import NextImage from 'next-image-standalone';
 
 import type { ImageLoaderParams, ImageProps } from 'next-image-standalone';
 
-export default function Image({
-  focalPoint,
-  ...imageProps
-}: Omit<ImageProps, 'loader'> & {
-  // `next-image-standalone` expects a loader function, but we make that
-  // optional as long as an `src` prop is provided with a `alternateWidths`
-  // query string parameter, in which case we'll provide a default loader.
-  loader?: (params: ImageLoaderParams) => string;
-  // An `image-with-focal-point` prop's focal point: crops the image around
-  // this point when it does not fit its box (for example with `fill`). The
-  // `style` prop wins.
-  focalPoint?: { x: number; y: number } | null;
-}) {
-  const props = focalPoint
-    ? {
-        ...imageProps,
-        style: {
-          objectFit: 'cover' as const,
-          objectPosition: `${focalPoint.x}% ${focalPoint.y}%`,
-          ...imageProps.style,
-        },
-      }
-    : imageProps;
+export default function Image(
+  props: Omit<ImageProps, 'loader'> & {
+    // `next-image-standalone` expects a loader function, but we make that
+    // optional as long as an `src` prop is provided with a `alternateWidths`
+    // query string parameter, in which case we'll provide a default loader.
+    loader?: (params: ImageLoaderParams) => string;
+  },
+) {
   const { src, loader } = props;
 
   // `src` is a URL string in this integration; a statically imported image
@@ -93,5 +78,30 @@ export default function Image({
   }
   return (
     <NextImage {...props} loader={loader} sizes={props.sizes || 'auto 100vw'} />
+  );
+}
+
+// Crops an `image-with-focal-point` prop around its focal point, so
+// `<FocalPointImage {...photo} />` works. `Image` keeps the `next/image` props
+// unchanged. The `style` prop wins.
+export function FocalPointImage({
+  focalPoint,
+  ...props
+}: Parameters<typeof Image>[0] & {
+  focalPoint?: { x: number; y: number } | null;
+}) {
+  return (
+    <Image
+      {...props}
+      style={
+        focalPoint
+          ? {
+              objectFit: 'cover',
+              objectPosition: `${focalPoint.x}% ${focalPoint.y}%`,
+              ...props.style,
+            }
+          : props.style
+      }
+    />
   );
 }

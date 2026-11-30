@@ -2,11 +2,11 @@
 
 /**
  * An `image-with-focal-point` prop, as the content API returns it, renders
- * through `Image` on the server and hydrates with the same crop.
+ * through `FocalPointImage` on the server and hydrates with the same crop.
  */
 
 import { act } from 'react';
-import { Image } from 'drupal-canvas';
+import { FocalPointImage } from 'drupal-canvas';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -43,9 +43,9 @@ const tree = {
 function FocalPointExternal({
   image,
 }: {
-  image: ComponentProps<typeof Image>;
+  image: ComponentProps<typeof FocalPointImage>;
 }) {
-  return <Image {...image} style={{ width: 300, height: 150 }} />;
+  return <FocalPointImage {...image} style={{ width: 300, height: 150 }} />;
 }
 
 const App = () => (

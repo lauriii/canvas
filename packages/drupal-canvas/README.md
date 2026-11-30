@@ -513,6 +513,21 @@ process, an SVG image for example. Such an image is rendered as-is, without a
 `srcset`. An SVG image that specifies neither its dimensions nor a `viewBox` is
 rendered without `width` and `height` too, and is then sized by the browser.
 
+### FocalPointImage
+
+Renders an `Image` cropped around the focal point of an `image-with-focal-point`
+prop. It accepts the props of `Image`, plus `focalPoint` (`{ x, y }`,
+percentages). It sets `object-fit: cover` and a matching `object-position`. A
+`style` prop overrides either. `Image` itself keeps the props of `next/image`.
+
+```jsx
+import { FocalPointImage } from 'drupal-canvas';
+
+export default function MyComponent({ photo }) {
+  return <FocalPointImage {...photo} style={{ width: 300, height: 200 }} />;
+}
+```
+
 ### Region / RegionsProvider (deprecated)
 
 Deprecated: theme-global regions were replaced by page variants, which compose a

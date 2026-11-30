@@ -27,14 +27,14 @@ props:
 slots: {}
 js:
   original: |
-    import { Image } from 'drupal-canvas';
+    import { FocalPointImage } from 'drupal-canvas';
 
-    // Each image carries its focal point, which Image applies.
+    // Each image carries its focal point, which FocalPointImage applies.
     const FocalPointImage = ({ image, gallery = [] }) => (
       <div>
-        <Image {...image} style={{ width: 300, height: 150 }} />
+        <FocalPointImage {...image} style={{ width: 300, height: 150 }} />
         {gallery.map((item, i) => (
-          <Image key={i} {...item} style={{ width: 100, height: 100 }} />
+          <FocalPointImage key={i} {...item} style={{ width: 100, height: 100 }} />
         ))}
       </div>
     );
@@ -42,18 +42,18 @@ js:
     export default FocalPointImage;
   compiled: |
     import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
-    import { Image } from 'drupal-canvas';
-    // Each image carries its focal point, which Image applies.
+    import { FocalPointImage } from 'drupal-canvas';
+    // Each image carries its focal point, which FocalPointImage applies.
     const FocalPointImage = ({ image, gallery = [] })=>/*#__PURE__*/ _jsxs("div", {
             children: [
-                /*#__PURE__*/ _jsx(Image, {
+                /*#__PURE__*/ _jsx(FocalPointImage, {
                     ...image,
                     style: {
                         width: 300,
                         height: 150
                     }
                 }),
-                gallery.map((item, i)=>/*#__PURE__*/ _jsx(Image, {
+                gallery.map((item, i)=>/*#__PURE__*/ _jsx(FocalPointImage, {
                         ...item,
                         style: {
                             width: 100,

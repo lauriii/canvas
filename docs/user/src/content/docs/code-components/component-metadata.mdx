@@ -85,12 +85,13 @@ type: object
 $ref: json-schema-definitions://canvas.module/image-with-focal-point
 ```
 
-The `Image` component crops around it, so spreading the image is enough:
+The `FocalPointImage` component crops around it, so spreading the image is
+enough:
 
 ```jsx
-import { Image } from 'drupal-canvas';
+import { FocalPointImage } from 'drupal-canvas';
 
-<Image {...image} style={{ width: 300, height: 200 }} />
+<FocalPointImage {...image} style={{ width: 300, height: 200 }} />
 ```
 
 In Twig, use it for CSS `object-position`:

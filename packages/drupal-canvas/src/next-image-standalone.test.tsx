@@ -1,8 +1,9 @@
 import { isValidElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import Image from './next-image-standalone';
+import Image, { FocalPointImage } from './next-image-standalone';
 
+import type { ReactElement } from 'react';
 import type { ImageLoaderParams, ImageProps } from 'next-image-standalone';
 
 const ALTERNATE_WIDTHS =
@@ -110,25 +111,31 @@ describe('Image', () => {
     expect(unoptimized).toBeUndefined();
     expect(loader).toBe(customLoader);
   });
+});
+
+describe('FocalPointImage', () => {
+  // The props `FocalPointImage` passes on to `Image`.
+  const imageProps = (props: Parameters<typeof FocalPointImage>[0]) =>
+    (FocalPointImage(props) as ReactElement<Parameters<typeof Image>[0]>).props;
+  const base = {
+    src: '/sites/default/files/maple-street.jpg',
+    width: 1200,
+    height: 800,
+    alt: 'A maple street',
+  };
 
   it('crops around a focal point, letting `style` override it', () => {
-    const base = {
-      src: '/sites/default/files/maple-street.jpg',
-      width: 1200,
-      height: 800,
-      alt: 'A maple street',
-    };
+    expect(imageProps({ ...base, focalPoint: { x: 25, y: 75 } }).style).toEqual(
+      { objectFit: 'cover', objectPosition: '25% 75%' },
+    );
     expect(
-      renderedProps({ ...base, focalPoint: { x: 25, y: 75 } }).style,
-    ).toEqual({ objectFit: 'cover', objectPosition: '25% 75%' });
-    expect(
-      renderedProps({
+      imageProps({
         ...base,
         focalPoint: { x: 25, y: 75 },
         style: { objectFit: 'contain' },
       }).style,
     ).toEqual({ objectFit: 'contain', objectPosition: '25% 75%' });
-    const plain = renderedProps({ ...base, focalPoint: null });
+    const plain = imageProps({ ...base, focalPoint: null });
     expect(plain.style).toBeUndefined();
     expect(plain).not.toHaveProperty('focalPoint');
   });

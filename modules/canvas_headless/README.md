@@ -257,6 +257,32 @@ Errors use RFC 9457 Problem Details and the `application/problem+json` media typ
 
 `detail` is included when an additional explanation is available.
 
+## Frontend cache invalidation
+
+Successful content, entity, and redirect responses, and content API client
+errors (4xx), include `cacheTags` and `cacheMaxAge`: the response's Drupal cache
+tags and max-age (-1: no limit), including the dependencies of its cache
+contexts. Frontends cache by path, so they would otherwise miss, for example,
+a change to the anonymous role's permissions. Frontends tag their cached copies
+with the tags and keep them for at most the max-age.
+
+This needs no configuration. Drupal collects the cache tags invalidated during
+a request. After the response, it stores them for five minutes under a random
+ID and sends `POST {frontend URL}/api/canvas/revalidate` with `{"id": "..."}`
+to every configured frontend. The frontend reads the tags from
+`GET /canvas-headless/cache-invalidation/{id}` and expires its cached copies.
+No secret is shared: the ID is unguessable and expires, and the tags come from
+Drupal. Failed announcements are logged to the `canvas_headless` channel and
+are not retried. See `createCacheInvalidationHandler()` in
+`@drupal-canvas/headless`.
+
+A cache rebuild (`drush cache:rebuild`), a router rebuild, or a request
+invalidating more than 1,000 tags announces `http_response` instead, which every
+response carries: frontends expire everything. Redirects are not followed and
+are logged as failures; requests time out after five seconds. The Next.js
+adapter answers at once and reads the tags afterwards, so an announcement holds
+a PHP worker only briefly.
+
 ## Known limitations
 
 - Canonical routes render the default revision. Use revision or latest-version

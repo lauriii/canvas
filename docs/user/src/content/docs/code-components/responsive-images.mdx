@@ -65,17 +65,6 @@ not result in responsive image variants being generated.
 
 ### Optional Props
 
-#### `focalPoint`
-
-A focal point (`{ x, y }`, percentages). The image is cropped around that point
-with `object-fit: cover` and a matching `object-position`. A `style` prop
-overrides either. `image-with-focal-point` props include it, so
-`<Image {...photo} />` applies it.
-
-```jsx
-<Image {...photo} style={{ width: 300, height: 200 }} />
-```
-
 #### `fill`
 
 A boolean that causes the image to fill the parent element, which is useful when
@@ -193,4 +182,18 @@ When `eager`, load the image immediately.
   height={photo.height}
   loading="eager"
 />
+```
+
+## Focal point
+
+`Image` accepts the same props as Next.js `next/image`. To crop an
+`image-with-focal-point` prop around its focal point, use `FocalPointImage`. It
+accepts the same props as `Image`, plus `focalPoint` (`{ x, y }`, percentages).
+It renders an `Image` with `object-fit: cover` and a matching `object-position`.
+A `style` prop overrides either.
+
+```jsx
+import { FocalPointImage } from 'drupal-canvas';
+
+<FocalPointImage {...photo} style={{ width: 300, height: 200 }} />
 ```

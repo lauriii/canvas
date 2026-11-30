@@ -185,6 +185,11 @@
   min-width: 0;
 }
 
+/* Drupal form items space themselves out; here the popover's padding does. */
+.inputs > :global(.form-item) {
+  margin-bottom: 0;
+}
+
 /* A number field with an inline axis label and unit. */
 .coordinate {
   position: relative;
@@ -226,11 +231,12 @@
   pointer-events: none;
 }
 
-/* Under the image, across the media library item. */
+/* Under the image, across the media library item, closer to its own image
+   than to the next item. */
 .root {
   flex-basis: 100%;
   min-width: 0;
-  margin-top: var(--space-1);
+  margin-top: calc(-1 * var(--space-1));
 }
 
 /* In a list, line up with the image rather than its drag handle. */
@@ -238,14 +244,15 @@
   margin-left: calc(24px + var(--space-2));
 }
 
-/* The summary under the image that opens the picker. */
+/* The summary under the image that opens the picker: no padding, so it lines
+   up with the image; hover and open tint it instead of filling it. */
 .trigger {
   display: flex;
   align-items: center;
   box-sizing: border-box;
   width: 100%;
   height: 28px;
-  padding: 0 var(--space-2);
+  padding: 0;
   cursor: pointer;
   text-align: left;
   color: var(--gray-12);
@@ -255,14 +262,9 @@
   gap: var(--space-2);
 }
 
-.trigger:hover,
-.trigger[data-state='open'] {
-  background-color: var(--gray-a3);
-}
-
 .trigger:focus-visible {
   outline: 2px solid var(--accent-8);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 .trigger svg {
@@ -272,6 +274,13 @@
 
 .triggerLabel {
   color: var(--gray-11);
+}
+
+.trigger:hover svg,
+.trigger:hover .triggerLabel,
+.trigger[data-state='open'] svg,
+.trigger[data-state='open'] .triggerLabel {
+  color: var(--accent-11);
 }
 
 .triggerValue {
