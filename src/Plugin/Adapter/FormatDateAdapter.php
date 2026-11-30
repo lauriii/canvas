@@ -48,6 +48,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 )]
 final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 
+  use DateInputTrait;
+
   public const string PLUGIN_ID = 'format_date';
 
   /**
@@ -84,18 +86,10 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
   }
 
   public function addInput(string $input, mixed $value): AdapterBase {
-    // Datetime strings occur as both JSON Schema `format: date` (e.g.
-    // `2024-05-06`) and `format: date-time` (e.g. `2024-05-06T10:00:00`),
-    // depending on the field type and its settings. Accept both instead of
-    // strictly validating the declared `date-time` format, so that e.g.
-    // date-only fields and chained `unix_to_date` output remain adaptable.
-    // Integer UNIX timestamps (created/changed/timestamp fields) are accepted
-    // too, which keeps their time of day.
+    // A date is accepted in more forms than the declared `date-time` format.
+    // @see \Drupal\canvas\Plugin\Adapter\DateInputTrait::validateDateInput()
     if ($input === 'date') {
-      if ($value !== NULL && !\is_string($value) && !\is_int($value)) {
-        throw new \LogicException('The `date` input must be a datetime string or a UNIX timestamp.');
-      }
-      $this->date = $value;
+      $this->date = static::validateDateInput($input, $value);
       return $this;
     }
     return parent::addInput($input, $value);
@@ -107,23 +101,12 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
     }
     \assert(\is_string($this->format) && $this->format !== '');
 
-    if (\is_int($this->date)) {
-      $timestamp = $this->date;
+    $parsed = static::parseDateInput($this->date);
+    if ($parsed === NULL) {
+      // Unparseable input: adapt to nothing rather than failing the render.
+      return new EvaluationResult(NULL);
     }
-    else {
-      try {
-        // TRICKY: date-only strings ("Y-m-d") get a midnight UTC time;
-        // datetime field values are stored in UTC, which \DateTimeImmutable
-        // defaults to only if no timezone is embedded in the string.
-        $timestamp = (new \DateTimeImmutable($this->date, new \DateTimeZone('UTC')))->getTimestamp();
-      }
-      catch (\Exception) {
-        // Unparseable input: adapt to nothing rather than failing the render.
-        return new EvaluationResult(NULL);
-      }
-    }
-
-    $is_date_only = \is_string($this->date) && \preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->date) === 1;
+    [$timestamp, $is_date_only] = $parsed;
     if ($this->format === self::FORMAT_RELATIVE && $is_date_only) {
       return $this->adaptDateOnlyToRelative($timestamp);
     }
@@ -191,23 +174,30 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
    *   Midnight UTC of the date.
    */
   private function adaptDateOnlyToRelative(int $date_timestamp): EvaluationResult {
-    // The current day, in the current time zone, as midnight UTC: both
-    // timestamps are then a whole number of days apart.
-    $now = $this->time->getRequestTime();
-    $today = (new \DateTimeImmutable($this->dateFormatter->format($now, 'custom', 'Y-m-d'), new \DateTimeZone('UTC')))->getTimestamp();
+    // Both timestamps are midnight UTC: a whole number of days apart.
+    $current_day = $this->getCurrentDay();
+    $today = $current_day->getTimestamp();
     $days = \intdiv($date_timestamp - $today, 86400);
-    $value = match (TRUE) {
-      $days === 0 => $this->t('today'),
-      $days === 1 => $this->t('tomorrow'),
-      $days === -1 => $this->t('yesterday'),
-      $days > 0 => $this->t('in @time', ['@time' => $this->dateFormatter->formatDiff($today, $date_timestamp, ['granularity' => 1])]),
-      default => $this->t('@time ago', ['@time' => $this->dateFormatter->formatDiff($date_timestamp, $today, ['granularity' => 1])]),
-    };
+    $count = \abs($days);
+    if ($count <= 1) {
+      $value = match ($days) {
+        1 => $this->t('tomorrow'),
+        -1 => $this->t('yesterday'),
+        default => $this->t('today'),
+      };
+    }
+    else {
+      $time = $this->dateFormatter->formatDiff(\min($today, $date_timestamp), \max($today, $date_timestamp), ['granularity' => 1]);
+      $value = $days > 0
+        ? $this->t('in @time', ['@time' => $time])
+        : $this->t('@time ago', ['@time' => $time]);
+    }
     // The phrase is accurate until the day ends in the current time zone.
-    $seconds_today = (int) $this->dateFormatter->format($now, 'custom', 'G') * 3600 + (int) $this->dateFormatter->format($now, 'custom', 'i') * 60;
     return new EvaluationResult(
       (string) $value,
-      (new CacheableMetadata())->setCacheMaxAge(\max(60, 86400 - $seconds_today))->addCacheContexts(['timezone']),
+      (new CacheableMetadata())
+        ->setCacheMaxAge($this->getSecondsUntilDayStarts($current_day->modify('+1 day')))
+        ->addCacheContexts(['timezone']),
     );
   }
 

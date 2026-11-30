@@ -9,6 +9,7 @@ use Drupal\canvas\Plugin\Adapter\AdapterInterface;
 use Drupal\canvas\Plugin\Adapter\CombineAdapter;
 use Drupal\canvas\Plugin\Adapter\CompareAdapter;
 use Drupal\canvas\Plugin\Adapter\ContainsAdapter;
+use Drupal\canvas\Plugin\Adapter\DateConditionAdapter;
 use Drupal\canvas\Plugin\Adapter\EqualsAdapter;
 use Drupal\canvas\Plugin\Adapter\FallbackAdapter;
 use Drupal\canvas\Plugin\Adapter\FormatDateAdapter;
@@ -16,6 +17,7 @@ use Drupal\canvas\Plugin\Adapter\IfSetAdapter;
 use Drupal\canvas\Plugin\Adapter\IsSetAdapter;
 use Drupal\canvas\Plugin\Adapter\MappingAdapter;
 use Drupal\canvas\Plugin\AdapterManager;
+use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\Core\Cache\Cache;
@@ -49,6 +51,7 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[CoversClass(MappingAdapter::class)]
 #[CoversClass(CombineAdapter::class)]
 #[CoversClass(CompareAdapter::class)]
+#[CoversClass(DateConditionAdapter::class)]
 #[CoversClass(IfSetAdapter::class)]
 #[Group('canvas')]
 #[Group('canvas_data_model')]
@@ -323,9 +326,119 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         ],
       ])->evaluate(NULL, is_required: FALSE);
       $this->assertSame($expected, $result->value);
-      // Accurate until the day ends, in the current time zone.
-      $this->assertLessThanOrEqual(86400, $result->getCacheMaxAge());
+      // Accurate until the day ends, in the current time zone. A day lasts
+      // 25 hours when daylight saving time ends.
+      $this->assertLessThanOrEqual(90000, $result->getCacheMaxAge());
       $this->assertContains('timezone', $result->getCacheContexts());
+    }
+  }
+
+  /**
+   * Compare date with now: every condition on both sides of each change.
+   *
+   * The result carries a max-age until it changes, and none when it never
+   * changes again.
+   */
+  public function testDateCondition(): void {
+    $now = \Drupal::time()->getRequestTime();
+    $evaluate = function (string|int $date, string $condition, ?int $days): EvaluationResult {
+      return PropSource::parse([
+        'sourceType' => 'adapter:date_condition',
+        'adapterInputs' => [
+          'date' => \is_int($date) ? self::staticInteger($date) : self::staticString($date),
+          'condition' => self::staticString($condition),
+          'then' => self::staticString('yes'),
+          'else' => self::staticString('no'),
+        ] + ($days === NULL ? [] : ['days' => self::staticInteger($days)]),
+      ])->evaluate(NULL, is_required: FALSE);
+    };
+
+    // A value with a time of day is a moment, compared with the current
+    // time. One day is 24 hours.
+    $hour = 3600;
+    $day = 86400;
+    // Seconds from now, condition, days, expected result, expected max-age.
+    $moments = [
+      [$hour, 'is_past', NULL, 'no', $hour],
+      [0, 'is_past', NULL, 'yes', Cache::PERMANENT],
+      [-$hour, 'is_past', NULL, 'yes', Cache::PERMANENT],
+      [$hour, 'is_future', NULL, 'yes', $hour],
+      [-$hour, 'is_future', NULL, 'no', Cache::PERMANENT],
+      // "Closing soon": the deadline is at most 7 days ahead.
+      [3 * $day, 'within_next', 7, 'yes', 3 * $day],
+      [7 * $day, 'within_next', 7, 'yes', 7 * $day],
+      [7 * $day + $hour, 'within_next', 7, 'no', $hour],
+      [-$hour, 'within_next', 7, 'no', Cache::PERMANENT],
+      // Without `days`, the window is 1 day.
+      [$hour, 'within_next', NULL, 'yes', $hour],
+      [2 * $day, 'within_next', NULL, 'no', $day],
+      // "New": published at most 24 hours ago.
+      [-$hour, 'within_last', NULL, 'yes', $day - $hour + 1],
+      [-$day, 'within_last', NULL, 'yes', 1],
+      [-$day - 1, 'within_last', NULL, 'no', Cache::PERMANENT],
+      [$hour, 'within_last', NULL, 'no', $hour],
+      [-$hour, 'within_last', 0, 'no', Cache::PERMANENT],
+    ];
+    foreach ($moments as [$offset, $condition, $days, $expected, $expected_max_age]) {
+      $message = \sprintf('%s, %d seconds from now, %s days', $condition, $offset, $days ?? 'default');
+      // As a datetime string (stored in UTC) and as a UNIX timestamp.
+      foreach ([\gmdate('Y-m-d\TH:i:s', $now + $offset), $now + $offset] as $date) {
+        $result = $evaluate($date, $condition, $days);
+        $this->assertSame($expected, $result->value, $message);
+        $this->assertSame($expected_max_age, $result->getCacheMaxAge(), $message);
+        // A moment is the same moment in every time zone.
+        $this->assertNotContains('timezone', $result->getCacheContexts(), $message);
+      }
+    }
+
+    // A date without a time of day is compared in whole days with the
+    // current day, in the current time zone. Today is neither past nor
+    // future, and is part of both windows.
+    $today = new \DateTimeImmutable($this->container->get(DateFormatterInterface::class)->format($now, 'custom', 'Y-m-d'));
+    // Days from today, condition, days, expected result, and after how many
+    // days the result changes (NULL: never).
+    $dates = [
+      [0, 'is_past', NULL, 'no', 1],
+      [-1, 'is_past', NULL, 'yes', NULL],
+      [2, 'is_past', NULL, 'no', 3],
+      [0, 'is_future', NULL, 'no', NULL],
+      [1, 'is_future', NULL, 'yes', 1],
+      [-1, 'is_future', NULL, 'no', NULL],
+      [0, 'within_next', 7, 'yes', 1],
+      [7, 'within_next', 7, 'yes', 8],
+      [8, 'within_next', 7, 'no', 1],
+      [-1, 'within_next', 7, 'no', NULL],
+      [1, 'within_next', NULL, 'yes', 2],
+      [0, 'within_last', 7, 'yes', 8],
+      [-7, 'within_last', 7, 'yes', 1],
+      [-8, 'within_last', 7, 'no', NULL],
+      [1, 'within_last', 7, 'no', 1],
+    ];
+    foreach ($dates as [$offset, $condition, $days, $expected, $changes_in_days]) {
+      $message = \sprintf('%s, %d days from today, %s days', $condition, $offset, $days ?? 'default');
+      $result = $evaluate($today->modify("$offset days")->format('Y-m-d'), $condition, $days);
+      $this->assertSame($expected, $result->value, $message);
+      // The result changes when a day starts in the current time zone, not
+      // every day: a deadline next month does not expire the page daily.
+      $expected_max_age = $changes_in_days === NULL ? Cache::PERMANENT : \strtotime("today +$changes_in_days days", $now) - $now;
+      $this->assertSame($expected_max_age, $result->getCacheMaxAge(), $message);
+      // The current day depends on the time zone, also for a final result.
+      $this->assertContains('timezone', $result->getCacheContexts(), $message);
+    }
+
+    // These two time zones (UTC+14 and UTC-12) are never on the same day:
+    // what is today in the first is tomorrow or later in the second.
+    \date_default_timezone_set('Etc/GMT-14');
+    $date = (new \DateTimeImmutable('@' . $now))->setTimezone(new \DateTimeZone('Etc/GMT-14'))->format('Y-m-d');
+    $this->assertSame('no', $evaluate($date, 'is_future', NULL)->value);
+    \date_default_timezone_set('Etc/GMT+12');
+    $this->assertSame('yes', $evaluate($date, 'is_future', NULL)->value);
+
+    // An empty or unparseable date selects the else branch, for good.
+    foreach (['', 'not a date'] as $date) {
+      $result = $evaluate($date, 'is_past', NULL);
+      $this->assertSame('no', $result->value);
+      $this->assertSame(Cache::PERMANENT, $result->getCacheMaxAge());
     }
   }
 
@@ -456,6 +569,10 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // A stored decimal number equals the same number typed as the threshold.
     $this->assertSame('y', $evaluate('compare', ['value' => $field('field_rating'), 'operator' => self::staticString('at_least'), 'comparison' => self::staticNumber(4.8)] + $branches, TRUE));
     $this->assertSame('n', $evaluate('compare', ['value' => $field('field_rating'), 'operator' => self::staticString('greater_than'), 'comparison' => self::staticNumber(4.8)] + $branches, TRUE));
+
+    // A timestamp field is a moment: the account was created in the past.
+    $this->assertSame('y', $evaluate('date_condition', ['date' => $field('created'), 'condition' => self::staticString('is_past')] + $branches, TRUE));
+    $this->assertSame('n', $evaluate('date_condition', ['date' => $field('created'), 'condition' => self::staticString('within_last'), 'days' => self::staticInteger(7)] + $branches, TRUE));
   }
 
   /**
@@ -467,7 +584,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   public function testParametricOutputMatching(): void {
     $adapter_manager = $this->container->get(AdapterManager::class);
     \assert($adapter_manager instanceof AdapterManager);
-    $parametric = ['compare', 'contains', 'equals', 'fallback', 'if_set', 'mapping'];
+    $parametric = ['compare', 'contains', 'date_condition', 'equals', 'fallback', 'if_set', 'mapping'];
 
     $cases = [
       // A shape no adapter declares as its static output.
@@ -614,6 +731,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       'combine' => ['separator'],
       'compare' => ['operator'],
       'contains' => ['position'],
+      'date_condition' => ['condition', 'days'],
       'format_date' => ['format'],
       'mapping' => ['cases'],
     ], $settings);

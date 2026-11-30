@@ -1,0 +1,201 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\canvas\Plugin\Adapter;
+
+use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
+use Drupal\Component\Datetime\TimeInterface;
+use Drupal\Core\Cache\CacheableMetadata;
+use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Symfony\Component\DependencyInjection\ContainerInterface;
+
+/**
+ * Adapts a date conditionally: compared with the current time, then/else.
+ *
+ * The `condition` input is one of:
+ * - `is_past`: the date has passed
+ * - `is_future`: the date is still ahead
+ * - `within_next`: the date is ahead, at most `days` days from now
+ * - `within_last`: the date has passed, at most `days` days ago
+ *
+ * The `date` input accepts the same values as Date conversion: a datetime
+ * string, a date-only string or a UNIX timestamp.
+ * - A value with a time of day is compared as a moment with the current
+ *   time. One day is 24 hours.
+ * - A date-only value (`2024-05-06`) is compared in whole days with the
+ *   current day in the current time zone. Today is neither past nor future,
+ *   and both `within_*` conditions include today.
+ *
+ * An empty or unparseable date selects the else branch.
+ *
+ * The result carries the cacheability that keeps it correct: a max-age until
+ * the moment the result changes (none when it never changes again), and for
+ * a date-only value the `timezone` cache context.
+ *
+ * Parametric: the output shape mirrors the `then` and `else` inputs, so this
+ * adapter can populate a prop of any shape.
+ *
+ * @see \Drupal\canvas\Plugin\Adapter\FormatDateAdapter
+ */
+#[Adapter(
+  id: self::PLUGIN_ID,
+  label: new TranslatableMarkup('Compare date with now'),
+  inputs: [
+    'date' => ['type' => 'string', 'format' => 'date-time'],
+    'condition' => ['type' => 'string', 'enum' => ['is_past', 'is_future', 'within_next', 'within_last']],
+    'days' => ['type' => 'integer', 'minimum' => 0],
+    'then' => [],
+    'else' => [],
+  ],
+  requiredInputs: ['date', 'condition', 'then'],
+  outputMirrorsInputs: ['then', 'else'],
+  // Without an else branch, a non-matching date yields an empty output.
+  requiredInputsWhenOutputRequired: ['else'],
+  // An empty date merely selects the else branch.
+  emptyToleratingInputs: ['date', 'condition', 'days'],
+  // The condition and its number of days are settings: no field is offered
+  // for them.
+  inputCandidateSchemas: ['condition' => [], 'days' => []],
+)]
+final class DateConditionAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
+
+  use DateInputTrait;
+
+  public const string PLUGIN_ID = 'date_condition';
+
+  /**
+   * The number of days of the `within_*` conditions when `days` is not set.
+   */
+  public const int DEFAULT_DAYS = 1;
+
+  protected string|int|null $date = NULL;
+
+  protected ?string $condition = NULL;
+
+  protected ?int $days = NULL;
+
+  protected mixed $then = NULL;
+
+  protected mixed $else = NULL;
+
+  public function __construct(
+    array $configuration,
+    string $plugin_id,
+    mixed $plugin_definition,
+    // TRICKY: not private readonly: PluginBase uses
+    // DependencySerializationTrait, which supports neither.
+    protected TimeInterface $time,
+  ) {
+    parent::__construct($configuration, $plugin_id, $plugin_definition);
+  }
+
+  public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition): static {
+    return new static(
+      $configuration,
+      $plugin_id,
+      $plugin_definition,
+      $container->get(TimeInterface::class),
+    );
+  }
+
+  public function addInput(string $input, mixed $value): AdapterBase {
+    if ($input === 'date') {
+      $this->date = static::validateDateInput($input, $value);
+      return $this;
+    }
+    return parent::addInput($input, $value);
+  }
+
+  public function adapt(): EvaluationResult {
+    $parsed = static::parseDateInput($this->date);
+    if ($parsed === NULL || $this->condition === NULL) {
+      return new EvaluationResult($this->else);
+    }
+    [$timestamp, $is_date_only] = $parsed;
+    $days = $this->days ?? self::DEFAULT_DAYS;
+    $cacheability = new CacheableMetadata();
+    $matches = $is_date_only
+      ? $this->dayMatches($timestamp, $days, $cacheability)
+      : $this->momentMatches($timestamp, $days, $cacheability);
+    return new EvaluationResult($matches ? $this->then : $this->else, $cacheability);
+  }
+
+  /**
+   * Tests the condition for a date with a time of day.
+   *
+   * @param int $timestamp
+   *   The moment to compare with the current time.
+   * @param int $days
+   *   The size of the `within_*` window, in periods of 24 hours.
+   * @param \Drupal\Core\Cache\CacheableMetadata $cacheability
+   *   Receives the max-age until the result changes.
+   */
+  private function momentMatches(int $timestamp, int $days, CacheableMetadata $cacheability): bool {
+    $now = $this->time->getRequestTime();
+    $window = $days * 86400;
+    // Per condition: whether it matches now, and the first moment at which
+    // that changes.
+    [$matches, $changes_at] = match ($this->condition) {
+      'is_past' => [$timestamp <= $now, $timestamp],
+      'is_future' => [$timestamp > $now, $timestamp],
+      // Matches from `$window` before the moment until the moment.
+      'within_next' => [
+        $timestamp > $now && $timestamp - $window <= $now,
+        $now < $timestamp - $window ? $timestamp - $window : $timestamp,
+      ],
+      // Matches from the moment until `$window` after it, inclusive.
+      'within_last' => [
+        $timestamp <= $now && $timestamp + $window >= $now,
+        $now < $timestamp ? $timestamp : $timestamp + $window + 1,
+      ],
+      default => [FALSE, $now],
+    };
+    // Without a change ahead the result is final: it stays cacheable
+    // permanently.
+    if ($changes_at > $now) {
+      $cacheability->setCacheMaxAge($changes_at - $now);
+    }
+    return $matches;
+  }
+
+  /**
+   * Tests the condition for a date without a time of day.
+   *
+   * @param int $date_timestamp
+   *   Midnight UTC of the date.
+   * @param int $days
+   *   The size of the `within_*` window, in calendar days.
+   * @param \Drupal\Core\Cache\CacheableMetadata $cacheability
+   *   Receives the `timezone` cache context, and the max-age until the result
+   *   changes.
+   */
+  private function dayMatches(int $date_timestamp, int $days, CacheableMetadata $cacheability): bool {
+    $today = $this->getCurrentDay();
+    // The number of days from the current day to the date: 0 is today, 1 is
+    // tomorrow, -1 is yesterday.
+    $distance = \intdiv($date_timestamp - $today->getTimestamp(), 86400);
+    // Per condition: whether it matches today, and the day on which that
+    // changes, counted from the date (0: on the date, 1: the day after it).
+    [$matches, $changes_on] = match ($this->condition) {
+      'is_past' => [$distance < 0, 1],
+      'is_future' => [$distance > 0, 0],
+      // Matches from `$days` days before the date until the date, inclusive.
+      'within_next' => [$distance >= 0 && $distance <= $days, $distance > $days ? -$days : 1],
+      // Matches from the date until `$days` days after it, inclusive.
+      'within_last' => [$distance <= 0 && $distance >= -$days, $distance > 0 ? 0 : $days + 1],
+      default => [FALSE, -$distance],
+    };
+    // The current day depends on the time zone: a result computed in one time
+    // zone must not be served in a time zone where the day differs, not even
+    // when the result is final here.
+    $cacheability->addCacheContexts(['timezone']);
+    $days_until_change = $distance + $changes_on;
+    if ($days_until_change > 0) {
+      $cacheability->setCacheMaxAge($this->getSecondsUntilDayStarts($today->modify("+$days_until_change days")));
+    }
+    return $matches;
+  }
+
+}
