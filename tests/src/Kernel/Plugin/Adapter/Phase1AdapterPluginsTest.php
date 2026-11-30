@@ -10,6 +10,7 @@ use Drupal\canvas\Plugin\Adapter\CombineAdapter;
 use Drupal\canvas\Plugin\Adapter\CompareAdapter;
 use Drupal\canvas\Plugin\Adapter\ContainsAdapter;
 use Drupal\canvas\Plugin\Adapter\DateConditionAdapter;
+use Drupal\canvas\Plugin\Adapter\DayCountAdapter;
 use Drupal\canvas\Plugin\Adapter\EqualsAdapter;
 use Drupal\canvas\Plugin\Adapter\FallbackAdapter;
 use Drupal\canvas\Plugin\Adapter\FormatDateAdapter;
@@ -53,6 +54,7 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[CoversClass(CompareAdapter::class)]
 #[CoversClass(DateConditionAdapter::class)]
 #[CoversClass(IfSetAdapter::class)]
+#[CoversClass(DayCountAdapter::class)]
 #[Group('canvas')]
 #[Group('canvas_data_model')]
 #[RunTestsInSeparateProcesses]
@@ -95,6 +97,18 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       'sourceType' => 'static:field_item:float',
       'value' => $value,
       'expression' => 'ℹ︎float␟value',
+    ];
+  }
+
+  /**
+   * Builds the array representation of a static date-only prop source.
+   */
+  private static function staticDate(string $value): array {
+    return [
+      'sourceType' => 'static:field_item:datetime',
+      'value' => $value,
+      'expression' => 'ℹ︎datetime␟value',
+      'sourceTypeSettings' => ['storage' => ['datetime_type' => 'date']],
     ];
   }
 
@@ -462,6 +476,40 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       $result = $evaluate($date, 'is_past', NULL);
       $this->assertSame('no', $result->value);
       $this->assertSame(Cache::PERMANENT, $result->getCacheMaxAge());
+    }
+  }
+
+  /**
+   * Count days: counts to the current day, with the matching cacheability.
+   */
+  public function testDayCount(): void {
+    $evaluate = function (string $oldest, ?string $newest): EvaluationResult {
+      return PropSource::parse([
+        'sourceType' => 'adapter:day_count',
+        'adapterInputs' => ['oldest' => self::staticDate($oldest)] + ($newest === NULL ? [] : ['newest' => self::staticDate($newest)]),
+      ])->evaluate(NULL, is_required: FALSE);
+    };
+
+    // Two given dates do not depend on the clock. The count has no sign.
+    foreach ([['2024-05-01', '2024-05-11'], ['2024-05-11', '2024-05-01']] as [$oldest, $newest]) {
+      $result = $evaluate($oldest, $newest);
+      $this->assertSame(10, $result->value);
+      $this->assertSame(Cache::PERMANENT, $result->getCacheMaxAge());
+      $this->assertNotContains('timezone', $result->getCacheContexts());
+    }
+
+    // Without a newest date, the days are counted to the current day in the
+    // current time zone: the count is accurate until that day ends.
+    $now = \Drupal::time()->getRequestTime();
+    foreach (['Etc/GMT-14', 'Etc/GMT+12'] as $timezone) {
+      \date_default_timezone_set($timezone);
+      $today = (new \DateTimeImmutable('@' . $now))->setTimezone(new \DateTimeZone($timezone));
+      foreach ([0, 10] as $days) {
+        $result = $evaluate($today->modify("-$days days")->format('Y-m-d'), NULL);
+        $this->assertSame($days, $result->value);
+        $this->assertSame(\strtotime('today +1 day', $now) - $now, $result->getCacheMaxAge());
+        $this->assertContains('timezone', $result->getCacheContexts());
+      }
     }
   }
 
