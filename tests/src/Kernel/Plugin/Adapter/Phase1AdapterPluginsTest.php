@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Plugin\Adapter;
 
 use Drupal\canvas\Plugin\Adapter\Adapter;
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
+use Drupal\canvas\Plugin\Adapter\CalculateAdapter;
 use Drupal\canvas\Plugin\Adapter\CombineAdapter;
 use Drupal\canvas\Plugin\Adapter\CompareAdapter;
 use Drupal\canvas\Plugin\Adapter\ContainsAdapter;
@@ -14,9 +15,11 @@ use Drupal\canvas\Plugin\Adapter\DayCountAdapter;
 use Drupal\canvas\Plugin\Adapter\EqualsAdapter;
 use Drupal\canvas\Plugin\Adapter\FallbackAdapter;
 use Drupal\canvas\Plugin\Adapter\FormatDateAdapter;
+use Drupal\canvas\Plugin\Adapter\FormatNumberAdapter;
 use Drupal\canvas\Plugin\Adapter\IfSetAdapter;
 use Drupal\canvas\Plugin\Adapter\IsSetAdapter;
 use Drupal\canvas\Plugin\Adapter\MappingAdapter;
+use Drupal\canvas\Plugin\Adapter\PluralAdapter;
 use Drupal\canvas\Plugin\AdapterManager;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\PropSource\AdaptedPropSource;
@@ -54,6 +57,9 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[CoversClass(CompareAdapter::class)]
 #[CoversClass(DateConditionAdapter::class)]
 #[CoversClass(IfSetAdapter::class)]
+#[CoversClass(FormatNumberAdapter::class)]
+#[CoversClass(PluralAdapter::class)]
+#[CoversClass(CalculateAdapter::class)]
 #[CoversClass(DayCountAdapter::class)]
 #[Group('canvas')]
 #[Group('canvas_data_model')]
@@ -220,6 +226,40 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // An unchecked checkbox and the number 0 are values: they are set.
     yield 'if_set: FALSE is set' => ['if_set', ['value' => self::staticBoolean(FALSE), 'then' => self::staticString('set'), 'else' => self::staticString('not set')], 'set'];
     yield 'if_set: 0 is set' => ['if_set', ['value' => self::staticInteger(0), 'then' => self::staticString('set'), 'else' => self::staticString('not set')], 'set'];
+
+    // Format number.
+    yield 'format_number: defaults, whole number' => ['format_number', ['number' => self::staticInteger(68000)], '68,000'];
+    yield 'format_number: defaults, own decimals' => ['format_number', ['number' => self::staticNumber(1234.5)], '1,234.5'];
+    yield 'format_number: fixed decimals' => ['format_number', ['number' => self::staticInteger(5), 'decimals' => self::staticInteger(1)], '5.0'];
+    yield 'format_number: rounds to the decimals' => ['format_number', ['number' => self::staticNumber(4.86), 'decimals' => self::staticInteger(0)], '5'];
+    // With a decimal comma the thousands separator defaults to a period.
+    yield 'format_number: decimal comma, prefix' => ['format_number', ['number' => self::staticNumber(1234.5), 'decimals' => self::staticInteger(2), 'decimal_separator' => self::staticString('comma'), 'prefix' => self::staticString('€')], '€1.234,50'];
+    // The space is a no-break space.
+    yield 'format_number: space, suffix' => ['format_number', ['number' => self::staticNumber(1234567.891), 'decimals' => self::staticInteger(2), 'thousands_separator' => self::staticString('space'), 'decimal_separator' => self::staticString('comma'), 'suffix' => self::staticString(' kr')], "1\u{00A0}234\u{00A0}567,89 kr"];
+    yield 'format_number: no thousands separator' => ['format_number', ['number' => self::staticInteger(-1234), 'decimals' => self::staticInteger(2), 'thousands_separator' => self::staticString('none')], '-1234.00'];
+    // Numeric text keeps the decimals it is written with.
+    yield 'format_number: numeric text' => ['format_number', ['number' => self::staticString('14.50'), 'prefix' => self::staticString('$')], '$14.50'];
+    yield 'format_number: empty number' => ['format_number', ['number' => self::staticString(''), 'prefix' => self::staticString('$')], NULL];
+
+    // Singular or plural.
+    $reviews = ['singular' => self::staticString('@count review'), 'plural' => self::staticString('@count reviews')];
+    yield 'plural: one' => ['plural', ['count' => self::staticInteger(1)] + $reviews, '1 review'];
+    yield 'plural: many' => ['plural', ['count' => self::staticInteger(128)] + $reviews, '128 reviews'];
+    yield 'plural: zero' => ['plural', ['count' => self::staticInteger(0)] + $reviews, '0 reviews'];
+    // Without the placeholder the output is only the word.
+    yield 'plural: without @count' => ['plural', ['count' => self::staticInteger(3), 'singular' => self::staticString('night'), 'plural' => self::staticString('nights')], 'nights'];
+
+    // Calculate.
+    yield 'calculate: add, without floating point noise' => ['calculate', ['a' => self::staticNumber(0.1), 'operation' => self::staticString('add'), 'b' => self::staticNumber(0.2)], 0.3];
+    yield 'calculate: subtract' => ['calculate', ['a' => self::staticInteger(120), 'operation' => self::staticString('subtract'), 'b' => self::staticInteger(50)], 70.0];
+    yield 'calculate: multiply' => ['calculate', ['a' => self::staticInteger(3), 'operation' => self::staticString('multiply'), 'b' => self::staticNumber(2.5)], 7.5];
+    yield 'calculate: divide, rounded' => ['calculate', ['a' => self::staticInteger(10), 'operation' => self::staticString('divide'), 'b' => self::staticInteger(3)], 3.333333];
+    yield 'calculate: divide by zero' => ['calculate', ['a' => self::staticInteger(10), 'operation' => self::staticString('divide'), 'b' => self::staticInteger(0)], NULL];
+    yield 'calculate: minimum, numeric text' => ['calculate', ['a' => self::staticInteger(7), 'operation' => self::staticString('minimum'), 'b' => self::staticString('3.50')], 3.5];
+    yield 'calculate: maximum' => ['calculate', ['a' => self::staticInteger(7), 'operation' => self::staticString('maximum'), 'b' => self::staticNumber(3.5)], 7.0];
+    yield 'calculate: percent_difference' => ['calculate', ['a' => self::staticInteger(200), 'operation' => self::staticString('percent_difference'), 'b' => self::staticInteger(150)], 25.0];
+    yield 'calculate: percent_difference of zero' => ['calculate', ['a' => self::staticInteger(0), 'operation' => self::staticString('percent_difference'), 'b' => self::staticInteger(150)], NULL];
+    yield 'calculate: empty operand' => ['calculate', ['a' => self::staticInteger(7), 'operation' => self::staticString('maximum'), 'b' => self::staticString('')], NULL];
 
     // Date conversion: empty and unparseable input adapt to nothing.
     yield 'format_date: empty date' => ['format_date', ['date' => self::staticString(''), 'format' => self::staticString('relative')], NULL];
@@ -644,6 +684,14 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // A timestamp field is a moment: the account was created in the past.
     $this->assertSame('y', $evaluate('date_condition', ['date' => $field('created'), 'condition' => self::staticString('is_past')] + $branches, TRUE));
     $this->assertSame('n', $evaluate('date_condition', ['date' => $field('created'), 'condition' => self::staticString('within_last'), 'days' => self::staticInteger(7)] + $branches, TRUE));
+
+    // The formatting adapters have nothing to format for an empty field: the
+    // literal settings around it do not make a value.
+    $this->assertNull($evaluate('format_number', ['number' => $field('field_stock'), 'prefix' => self::staticString('$')], FALSE));
+    $this->assertSame('4.80 / 5', $evaluate('format_number', ['number' => $field('field_rating'), 'decimals' => self::staticInteger(2), 'suffix' => self::staticString(' / 5')], TRUE));
+    $this->assertNull($evaluate('plural', ['count' => $field('field_stock'), 'singular' => self::staticString('@count unit'), 'plural' => self::staticString('@count units')], FALSE));
+    $this->assertNull($evaluate('calculate', ['a' => $field('field_rating'), 'operation' => self::staticString('maximum'), 'b' => $field('field_stock')], FALSE));
+    $this->assertSame(9.6, $evaluate('calculate', ['a' => $field('field_rating'), 'operation' => self::staticString('multiply'), 'b' => self::staticInteger(2)], TRUE));
   }
 
   /**
@@ -660,9 +708,10 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $cases = [
       // A shape no adapter declares as its static output.
       [['type' => 'string', 'format' => 'uri'], []],
-      [['type' => 'string'], ['combine', 'format_date']],
+      [['type' => 'string'], ['combine', 'format_date', 'format_number', 'plural']],
       [['type' => 'boolean'], ['is_set']],
       [['type' => 'integer'], ['day_count']],
+      [['type' => 'number'], ['calculate']],
     ];
     foreach ($cases as [$schema, $expected_shape_specific]) {
       $matched = $adapter_manager->getDefinitionsByOutputSchema($schema);
@@ -799,12 +848,15 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     }
     \ksort($settings);
     $this->assertSame([
+      'calculate' => ['operation'],
       'combine' => ['separator'],
       'compare' => ['operator'],
       'contains' => ['position'],
       'date_condition' => ['condition', 'days'],
       'format_date' => ['format', 'granularity'],
+      'format_number' => ['decimals', 'thousands_separator', 'decimal_separator', 'prefix', 'suffix'],
       'mapping' => ['cases'],
+      'plural' => ['singular', 'plural'],
     ], $settings);
   }
 
