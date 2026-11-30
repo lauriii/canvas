@@ -71,3 +71,38 @@ reads an optional marker on the first line of a spec:
   The retry guard reads the tagged specs via
   [`flaky-specs.js`](../../ui/tests/support/flaky-specs.js), so this marker is the
   single source of truth — there is no separate flaky list in `.gitlab-ci.yml`.
+
+## Stale merge requests
+
+The `stale merge requests` job runs
+[`close-stale-merge-requests.js`](../../scripts/close-stale-merge-requests.js).
+It processes open merge requests as follows:
+
+- A merge request without activity for 60 days gets the `stale` label and a
+  comment.
+- A labeled merge request with new activity loses the label.
+- A labeled merge request without activity for 30 more days is closed with a
+  comment. Its issue is not changed.
+
+Activity is the last update of the merge request or of its issue. The issue
+number is the leading number of the source branch name. Merge requests are
+skipped when their issue is `state::needsReview` or `state::rtbc`, and when
+their source branch starts with `changeset-release/` or `renovate/`.
+
+The job runs from a pipeline schedule on `1.x` with these variables:
+
+- `CI_SCHEDULE_TYPE`: `stale-merge-requests`.
+- `STALE_MRS_API_TOKEN`: a project access token with the `api` scope and at
+  least the Developer role. Store it as a masked variable.
+- Optional: `STALE_MRS_STALE_DAYS` (default `60`) and `STALE_MRS_CLOSE_DAYS`
+  (default `30`).
+
+A manual pipeline on `1.x` can run the job with `--dry-run`. It then prints
+the merge requests it would label, remove the label from, or close, and changes nothing.
+
+To preview locally:
+
+```shell
+CI_API_V4_URL=https://git.drupalcode.org/api/v4 CI_PROJECT_ID=19391 \
+  node scripts/close-stale-merge-requests.js --dry-run
+```

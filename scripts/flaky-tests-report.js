@@ -66,6 +66,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { createGitLabApi, request } from './gitlab-api.js';
+
 export const FLAKY_TESTS_COLUMNS = [
   'pipeline_created_at',
   'pipeline_id',
@@ -1341,50 +1343,9 @@ ${playwrightJobsSection(playwrightJobs, scope)}
 `;
 }
 
-async function request(url, headers = {}) {
-  for (let attempt = 1; ; attempt++) {
-    const response = await fetch(url, { headers });
-    if (response.status !== 429 || attempt === 5) {
-      return response;
-    }
-    // GitLab throttles unauthenticated API requests per minute.
-    const seconds = Number(response.headers.get('retry-after')) || 60;
-    console.log(`Rate limited; waiting ${seconds}s.`);
-    await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
-  }
-}
-
-async function api(path, { allowNotFound = false } = {}) {
-  const headers = process.env.FLAKY_TESTS_API_TOKEN
-    ? { 'PRIVATE-TOKEN': process.env.FLAKY_TESTS_API_TOKEN }
-    : {};
-  const response = await request(
-    `${process.env.CI_API_V4_URL}${path}`,
-    headers,
-  );
-  if (allowNotFound && response.status === 404) {
-    return null;
-  }
-  if (!response.ok) {
-    throw new Error(
-      `GitLab API error for ${path}: ${response.status} ${response.statusText}`,
-    );
-  }
-  return response;
-}
-
-async function paginate(path) {
-  const items = [];
-  for (let page = 1; ; page++) {
-    const separator = path.includes('?') ? '&' : '?';
-    const response = await api(`${path}${separator}per_page=100&page=${page}`);
-    const batch = await response.json();
-    items.push(...batch);
-    if (!response.headers.get('x-next-page')) {
-      return items;
-    }
-  }
-}
+const { api, paginate } = createGitLabApi(
+  process.env.FLAKY_TESTS_API_TOKEN,
+);
 
 /**
  * Fetches a job log, or its last `tailBytes` bytes.
@@ -1395,7 +1356,7 @@ async function fetchJobLog(job, tailBytes = 0) {
   // The web route serves public job logs without a token, unlike the API.
   const response = await request(
     `${job.web_url}/raw`,
-    tailBytes ? { Range: `bytes=-${tailBytes}` } : {},
+    tailBytes ? { headers: { Range: `bytes=-${tailBytes}` } } : {},
   );
   return response.ok ? response.text() : null;
 }
