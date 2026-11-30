@@ -295,6 +295,24 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     ]);
     $this->assertSame('n', $source->evaluate($user, is_required: TRUE)->value);
 
+    // So is the empty array that an empty multi-value or object-shaped field
+    // (e.g. an image field without an image) evaluates to.
+    $roles_field = [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:user␝roles␞␟target_id',
+    ];
+    $this->assertSame([], PropSource::parse($roles_field)->evaluate($user, is_required: FALSE)->value);
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:contains',
+      'adapterInputs' => [
+        'text' => $roles_field,
+        'needle' => self::staticString('editor'),
+        'then' => self::staticString('y'),
+        'else' => self::staticString('n'),
+      ],
+    ]);
+    $this->assertSame('n', $source->evaluate($user, is_required: FALSE)->value);
+
     // Date conversion accepts integer timestamp fields as-is, and keeps their
     // time of day.
     DateFormat::create([

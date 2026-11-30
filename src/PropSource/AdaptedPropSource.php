@@ -179,11 +179,15 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       $input = $value_object->evaluate($host_entity, $input_is_required);
       $inputs_cacheability->addCacheableDependency($input);
       $inputs_attachments = BubbleableMetadata::mergeAttachments($inputs_attachments, $input->attachments);
+      // An empty object-shaped field (e.g. an image field without an image)
+      // evaluates to an empty array. For an input with a declared shape that
+      // is the absence of a value, not a value of that shape.
+      $input_value = $input->value === [] && $this->adapter_instance->getInputs()[$input_name] !== [] ? NULL : $input->value;
       try {
-        $this->adapter_instance->addInput($input_name, $input->value);
+        $this->adapter_instance->addInput($input_name, $input_value);
       }
       catch (\TypeError $e) {
-        if ($input->value !== NULL) {
+        if ($input_value !== NULL) {
           throw $e;
         }
         // The adapter cannot represent the absence of this input (e.g. an
