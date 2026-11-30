@@ -677,20 +677,35 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
    * required. That describes the prop, not each adapter input: inputs whose
    * emptiness the adapter handles may be populated by empty optional fields.
    *
+   * Also covers a field that the suggester offers for adapter inputs although
+   * the shape matcher does not match it: the key of a list field.
+   *
    * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
+   * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+   * @see \Drupal\Tests\canvas\Kernel\ShapeMatcher\PropSourceSuggesterTest::testTimestampFieldCandidatesForDateSlots()
    */
   public function testFieldInputs(): void {
     $this->installEntitySchema('user');
     $this->installEntitySchema('path_alias');
     $this->setUpCurrentUser(permissions: ['access user profiles', 'administer users']);
-    foreach (['field_rating' => 'float', 'field_stock' => 'integer'] as $field_name => $field_type) {
-      FieldStorageConfig::create(['field_name' => $field_name, 'entity_type' => 'user', 'type' => $field_type])->save();
+    $fields = [
+      'field_rating' => ['float', []],
+      'field_stock' => ['integer', []],
+      'field_plan' => ['list_string', ['allowed_values' => ['pro' => 'Professional', 'free' => 'Free plan']]],
+    ];
+    foreach ($fields as $field_name => [$field_type, $storage_settings]) {
+      FieldStorageConfig::create(['field_name' => $field_name, 'entity_type' => 'user', 'type' => $field_type, 'settings' => $storage_settings])->save();
       FieldConfig::create(['field_name' => $field_name, 'entity_type' => 'user', 'bundle' => 'user'])->save();
     }
     // 2024-05-06 15:30:00 UTC: not midnight, in any timezone.
     $created = 1715009400;
     // The optional `mail` and `field_stock` fields are empty.
-    $user = User::create(['name' => 'John Doe', 'created' => $created, 'field_rating' => 4.8]);
+    $user = User::create([
+      'name' => 'John Doe',
+      'created' => $created,
+      'field_rating' => 4.8,
+      'field_plan' => 'pro',
+    ]);
     $user->save();
     // Evaluate what is stored, not what was just set.
     $user = User::load($user->id());
@@ -818,6 +833,15 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       'value' => ['sourceType' => 'adapter:build_url', 'adapterInputs' => ['value' => $field('mail'), 'prefix' => self::staticString('/users/')]],
       'default' => self::staticString('/users'),
     ], TRUE));
+
+    // A list field by its key: what a condition compares, whatever the label
+    // of the option is. By its label: what is displayed.
+    $plan_label = ['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:user␝field_plan␞␟label'];
+    $this->assertSame('y', $evaluate('equals', ['value' => $field('field_plan'), 'comparison' => self::staticString('pro')] + $branches, TRUE));
+    $this->assertSame('n', $evaluate('equals', ['value' => $field('field_plan'), 'comparison' => self::staticString('Professional')] + $branches, TRUE));
+    $this->assertSame('y', $evaluate('equals', ['value' => $plan_label, 'comparison' => self::staticString('Professional')] + $branches, TRUE));
+    $this->assertSame('primary', $evaluate('mapping', ['value' => $field('field_plan'), 'cases' => self::staticString('{"pro":"primary","free":"neutral"}')], FALSE));
+    $this->assertSame('y', $evaluate('if_set', ['value' => $field('field_plan')] + $branches, TRUE));
   }
 
   /**

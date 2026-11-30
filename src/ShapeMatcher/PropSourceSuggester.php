@@ -28,7 +28,9 @@ use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface;
 use Drupal\Core\Field\FieldDefinitionInterface;
+use Drupal\Core\Field\TypedData\FieldItemDataDefinitionInterface;
 use Drupal\Core\Session\AnonymousUserSession;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Theme\Component\ComponentMetadata;
 use Drupal\file\Plugin\Field\FieldType\FileItem;
 
@@ -399,6 +401,11 @@ final readonly class PropSourceSuggester {
    * fields matching these shapes: the primitive ones, plus the shapes of the
    * fields an author checks or compares most: is there a link, a date, an
    * image? (An image field matches by its URL.)
+   *
+   * A single-value list field is offered twice: by the label of the selected
+   * option, which is how the shape matcher exposes it, and by its stored key.
+   *
+   * @see ::addListKeyCandidates()
    */
   private const ANY_INPUT_CANDIDATE_SCHEMAS = [
     ['type' => 'string'],
@@ -453,6 +460,9 @@ final readonly class PropSourceSuggester {
    * - Any other input offers the fields matching its schema. A date-time
    *   input also offers date-only fields and timestamps, a plain text input
    *   also offers ::TEXT_INPUT_EXTRA_CANDIDATE_SCHEMAS.
+   * - One field is offered although the shape matcher does not match it:
+   *   the key of a list field, in an "any"-shaped input that offers its
+   *   label.
    * - Fields considered irrelevant for a slot are never offered.
    *
    * @param list<\Drupal\canvas\Plugin\Adapter\AdapterInterface> $adapters
@@ -529,7 +539,7 @@ final readonly class PropSourceSuggester {
         // whose emptiness propagates to the output only offer required
         // fields — exactly like direct field matches.
         $candidates_must_be_required = $is_required && $slot_required && !$adapter->inputToleratesEmpty($input_name);
-        $candidates = $this->getSlotCandidates($slot_shapes, $candidates_must_be_required, $host_entity_type_id, $host_entity_bundle, $slot_memo, $accepts_timestamps);
+        $candidates = $this->getSlotCandidates($slot_shapes, $candidates_must_be_required, $host_entity_type_id, $host_entity_bundle, $slot_memo, $accepts_timestamps, $is_any_input);
         $static = $this->getStaticSourceTemplate($literal_shape, $slot_memo);
 
         // The primary input — the first (unconditionally) required one — is
@@ -593,10 +603,14 @@ final readonly class PropSourceSuggester {
    * @param bool $accepts_timestamps
    *   Whether the slot accepts integer UNIX timestamps as-is, next to its
    *   declared shape(s).
+   * @param bool $is_any_input
+   *   Whether the slot is an "any"-shaped input, typically the value a
+   *   condition tests. It also offers the key of a list field whose label it
+   *   offers.
    *
    * @return list<array{id: string, label: string, source: array<string, mixed>}>
    */
-  private function getSlotCandidates(array $slot_shapes, bool $is_required, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo, bool $accepts_timestamps = FALSE): array {
+  private function getSlotCandidates(array $slot_shapes, bool $is_required, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo, bool $accepts_timestamps = FALSE, bool $is_any_input = FALSE): array {
     $host_entity_type = BetterEntityDataDefinition::create($host_entity_type_id, $host_entity_bundle);
     $candidates = [];
     foreach ($slot_shapes as $shape) {
@@ -631,7 +645,73 @@ final readonly class PropSourceSuggester {
     if ($accepts_timestamps) {
       $candidates += $this->getTimestampSlotCandidates($is_required, FALSE, $host_entity_type_id, $host_entity_bundle, $slot_memo);
     }
+    if ($is_any_input) {
+      $candidates = $this->addListKeyCandidates($candidates, $host_entity_type_id, $host_entity_bundle, $slot_memo);
+    }
     return \array_values($candidates);
+  }
+
+  /**
+   * Adds the stored key of a list field next to the label of its option.
+   *
+   * The shape matcher offers a list field by the label of the selected option
+   * (`Sold out`): that is the text to display. A condition is better off
+   * comparing the stored key (`sold_out`): it does not change when the label
+   * is edited or translated. So wherever the label of a list field of the
+   * host entity is a candidate, its key is offered right after it.
+   *
+   * The Labeler gives both properties the bare field label, so the key gets a
+   * suffix. It is not a nested label (`Availability → Key`): the picker shows
+   * the last segment of a nested label on its button, which would read `Key`.
+   *
+   * @param array<string, array{id: string, label: string, source: array<string, mixed>}> $candidates
+   *   Candidate entries keyed by expression.
+   * @param array<string, mixed> $slot_memo
+   *
+   * @return array<string, array{id: string, label: string, source: array<string, mixed>}>
+   *   The candidate entries, with the key candidates added.
+   *
+   * @see \Drupal\canvas\Plugin\Field\FieldTypeOverride\CoreFeatureListStringItemAddPropertiesTrait
+   */
+  private function addListKeyCandidates(array $candidates, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
+    $memo_key = 'candidates-list-key';
+    if (!\array_key_exists($memo_key, $slot_memo)) {
+      $host_entity_type = BetterEntityDataDefinition::create($host_entity_type_id, $host_entity_bundle);
+      $key_candidates = [];
+      foreach ($host_entity_type->getPropertyDefinitions() as $field_name => $field_definition) {
+        if (!$field_definition instanceof FieldDefinitionInterface) {
+          continue;
+        }
+        // A list field: the main property holds the key, and is the source
+        // of a computed `label` property.
+        $item_definition = $field_definition->getItemDefinition();
+        $key_property_name = $item_definition instanceof FieldItemDataDefinitionInterface ? $item_definition->getMainPropertyName() : NULL;
+        if ($key_property_name === NULL || $item_definition->getPropertyDefinition($key_property_name)?->getSetting('is source for') !== 'label') {
+          continue;
+        }
+        $key_source = new EntityFieldPropSource(new FieldPropExpression($host_entity_type, $field_name, NULL, $key_property_name));
+        $label_source = new EntityFieldPropSource(new FieldPropExpression($host_entity_type, $field_name, NULL, 'label'));
+        $key_candidates[$label_source->asChoice()] = [
+          $key_source->asChoice() => [
+            'id' => \hash('xxh64', $key_source->asChoice()),
+            'label' => (string) new TranslatableMarkup('@field-label (key)', [
+              '@field-label' => Labeler::flatten($this->labeler->label($key_source->expression, $host_entity_type)),
+            ]),
+            'source' => $key_source->toArray(),
+          ],
+        ];
+      }
+      $slot_memo[$memo_key] = $key_candidates;
+    }
+    if ($slot_memo[$memo_key] === []) {
+      return $candidates;
+    }
+    $candidates_with_keys = [];
+    foreach ($candidates as $choice => $candidate) {
+      $candidates_with_keys[$choice] = $candidate;
+      $candidates_with_keys += $slot_memo[$memo_key][$choice] ?? [];
+    }
+    return $candidates_with_keys;
   }
 
   /**

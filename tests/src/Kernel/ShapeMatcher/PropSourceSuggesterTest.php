@@ -269,15 +269,17 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
    * - "any"-shaped and plain text slots
    * - settings
    * - the fields considered irrelevant for a slot
+   * - the key of a list field
    *
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::getTimestampSlotCandidates()
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::isConsideredIrrelevantForSlot()
    */
   public function testTimestampFieldCandidatesForDateSlots(): void {
-    // An integer field. Optional and single-value.
+    // An integer and a list field. Both optional and single-value.
     $extra_fields = [
       'field_units' => ['integer', 'Units', []],
+      'field_availability' => ['list_string', 'Availability', ['allowed_values' => ['in_stock' => 'In stock', 'sold_out' => 'Sold out']]],
     ];
     foreach ($extra_fields as $field_name => [$field_type, $label, $storage_settings]) {
       FieldStorageConfig::create([
@@ -403,6 +405,7 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       }
       self::fail("The `$adapter_id` adapter with its `$input_name` input is not offered for `$prop_name`.");
     };
+    $slot_sources_by_label = static fn (string $prop_name, string $adapter_id, string $input_name): array => \array_column($slot($prop_name, $adapter_id, $input_name)['candidates'], 'source', 'label');
 
     // An "any"-shaped slot offers the fields an author checks or compares:
     // text, numbers and booleans, but also URLs (a link field, an image field
@@ -472,6 +475,28 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     self::assertContains('Authored by → User → Picture → Alternative text', $text_labels);
     self::assertContains('Authored by → User → Picture', $is_set_labels);
     self::assertContains('Published', $slot_candidate_labels('test_string', 'equals', 'negate'));
+
+    // A list field is offered by the label of its selected option. Where a
+    // condition tests a value, its stored key is offered right after it.
+    $key_source = [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:foo␝field_availability␞␟value',
+    ];
+    foreach ([['equals', 'value'], ['equals', 'comparison'], ['mapping', 'value'], ['if_set', 'value']] as [$adapter_id, $input_name]) {
+      $sources = $slot_sources_by_label('test_string', $adapter_id, $input_name);
+      $labels = \array_keys($sources);
+      $label_position = \array_search('Availability', $labels, TRUE);
+      self::assertIsInt($label_position, "$adapter_id: $input_name");
+      self::assertSame('Availability (key)', $labels[$label_position + 1], "$adapter_id: $input_name");
+      self::assertSame(['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:node:foo␝field_availability␞␟label'], $sources['Availability']);
+      self::assertSame($key_source, $sources['Availability (key)']);
+    }
+    self::assertContains('Availability (key)', $is_set_labels);
+    // Text to display is the label: no key in a text slot, nor in a slot that
+    // mirrors a text prop.
+    self::assertContains('Availability', $text_labels);
+    self::assertNotContains('Availability (key)', $text_labels);
+    self::assertNotContains('Availability (key)', $slot_candidate_labels('test_string', 'equals', 'then'));
   }
 
   /**
