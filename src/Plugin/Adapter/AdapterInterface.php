@@ -102,6 +102,27 @@ interface AdapterInterface extends PluginInspectionInterface {
   public function getInputCandidateSchemas(string $input): ?array;
 
   /**
+   * Validates how the inputs are configured, before any value is evaluated.
+   *
+   * For rules that must hold for every host entity, which evaluating one
+   * entity cannot prove: e.g. a literal that must be safe whatever the other
+   * inputs evaluate to, or an input that only a literal may populate.
+   *
+   * @param array<string, mixed> $static_input_values
+   *   The stored values of the inputs populated by static prop sources, keyed
+   *   by input name.
+   * @param list<string> $other_input_names
+   *   The names of the inputs populated by any other prop source: their
+   *   values are known only at evaluation time.
+   *
+   * @throws \LogicException
+   *   When the configuration can never be accepted.
+   *
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::parse()
+   */
+  public function validateConfiguredInputs(array $static_input_values, array $other_input_names): void;
+
+  /**
    * Calculates the dependencies implied by literal input values.
    *
    * A literal that names something else (e.g. a date format ID) is a

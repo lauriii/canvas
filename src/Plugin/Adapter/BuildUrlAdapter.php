@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\canvas\Plugin\Adapter;
+
+use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+
+/**
+ * Adapts a value to a URL: a fixed prefix, the encoded value, a fixed suffix.
+ *
+ * E.g. `https://example.com/cart/add?sku=` + a SKU, or `/search?q=` + a title.
+ * An empty value adapts to nothing.
+ *
+ * The URL is safe by construction, for every host entity:
+ * - The prefix and the suffix are literals: a field cannot populate them.
+ * - The prefix is either a path that starts with a single `/`, or an absolute
+ *   `http://` or `https://` URL whose host is complete (followed by `/`, `?`
+ *   or `#`). That excludes every other scheme (`javascript:`, `data:`),
+ *   another host by a protocol-relative URL (`//host`, `/\host`), and a host
+ *   that the value could extend (`https://example.com` + `.other.org`).
+ * - The value is percent-encoded (RFC 3986): it adds only unreserved
+ *   characters and `%XX`, so it can change neither the scheme, the host nor
+ *   the structure of the URL. A `/` in the value is encoded too.
+ *
+ * These rules are checked when the prop source is parsed (so when a template
+ * is saved or imported) and again when it is evaluated.
+ */
+#[Adapter(
+  id: self::PLUGIN_ID,
+  label: new TranslatableMarkup('Build URL'),
+  inputs: [
+    // The first required input is the primary input: the field value.
+    'value' => ['type' => 'string'],
+    'prefix' => ['type' => 'string'],
+    'suffix' => ['type' => 'string'],
+  ],
+  requiredInputs: ['value', 'prefix'],
+  output: ['type' => 'string', 'format' => 'uri-reference'],
+  // The prefix and the suffix are settings: no field is offered for them.
+  inputCandidateSchemas: ['prefix' => [], 'suffix' => []],
+)]
+final class BuildUrlAdapter extends AdapterBase {
+
+  public const string PLUGIN_ID = 'build_url';
+
+  /**
+   * The inputs that only a literal may populate.
+   */
+  private const array LITERAL_INPUTS = ['prefix', 'suffix'];
+
+  protected ?string $value = NULL;
+
+  protected ?string $prefix = NULL;
+
+  protected ?string $suffix = NULL;
+
+  public function addInput(string $input, mixed $value): AdapterBase {
+    parent::addInput($input, $value);
+    // Never trust that the prop source was validated when it was stored.
+    if ($input === 'prefix') {
+      self::assertSafePrefix($this->prefix);
+    }
+    if ($input === 'suffix') {
+      self::assertSafeSuffix($this->suffix);
+    }
+    return $this;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function validateConfiguredInputs(array $static_input_values, array $other_input_names): void {
+    $not_literal = \array_values(\array_intersect(self::LITERAL_INPUTS, $other_input_names));
+    if ($not_literal !== []) {
+      throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter must be a literal value.', $not_literal[0], self::PLUGIN_ID));
+    }
+    if (\array_key_exists('prefix', $static_input_values)) {
+      self::assertSafePrefix($static_input_values['prefix']);
+    }
+    if (\array_key_exists('suffix', $static_input_values)) {
+      self::assertSafeSuffix($static_input_values['suffix']);
+    }
+  }
+
+  public function adapt(): EvaluationResult {
+    if (static::isEmptyValue($this->value) || $this->prefix === NULL) {
+      return new EvaluationResult(NULL);
+    }
+    \assert(\is_string($this->value));
+    return new EvaluationResult($this->prefix . \rawurlencode($this->value) . ($this->suffix ?? ''));
+  }
+
+  /**
+   * Asserts that a prefix fixes the scheme and the host of the built URL.
+   *
+   * @throws \LogicException
+   */
+  private static function assertSafePrefix(mixed $prefix): void {
+    if (!\is_string($prefix) || $prefix === '') {
+      throw new \LogicException(\sprintf('The `prefix` input of the `%s` adapter must be text.', self::PLUGIN_ID));
+    }
+    self::assertNoUnsafeCharacters('prefix', $prefix);
+    // A root-relative path. Two slashes would be a protocol-relative URL,
+    // which names another host.
+    if (\preg_match('#^/(?!/)#', $prefix) === 1) {
+      return;
+    }
+    // An absolute URL, with only the `http` and `https` schemes allowed, and
+    // without user information. The host must be terminated: `https://a.com`
+    // followed by the value `.b.org` would be another host.
+    if (\preg_match('#^https?://[^/?\#@]+[/?\#]#i', $prefix) === 1) {
+      return;
+    }
+    throw new \LogicException(\sprintf('The `prefix` input of the `%s` adapter must be a path that starts with a single `/`, or an `http://` or `https://` URL whose host is followed by `/`, `?` or `#`.', self::PLUGIN_ID));
+  }
+
+  /**
+   * Asserts that a suffix is text a URL can end with.
+   *
+   * @throws \LogicException
+   */
+  private static function assertSafeSuffix(mixed $suffix): void {
+    if ($suffix === NULL || $suffix === '') {
+      return;
+    }
+    if (!\is_string($suffix)) {
+      throw new \LogicException(\sprintf('The `suffix` input of the `%s` adapter must be text.', self::PLUGIN_ID));
+    }
+    self::assertNoUnsafeCharacters('suffix', $suffix);
+  }
+
+  /**
+   * Asserts that literal URL text has no character that browsers reinterpret.
+   *
+   * Browsers remove tabs and line breaks from a URL (`java\tscript:`), trim
+   * spaces and control characters around it, and read a backslash as a slash
+   * (`/\host` is `//host`).
+   *
+   * @throws \LogicException
+   */
+  private static function assertNoUnsafeCharacters(string $input_name, string $text): void {
+    if (\preg_match('/[\x00-\x20\x7F\\\\]/', $text) === 1) {
+      throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter must not contain spaces, control characters or backslashes.', $input_name, self::PLUGIN_ID));
+    }
+  }
+
+}

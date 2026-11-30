@@ -159,6 +159,12 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
   /**
    * {@inheritdoc}
    */
+  public function validateConfiguredInputs(array $static_input_values, array $other_input_names): void {
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function calculateInputDependencies(array $static_input_values): array {
     return [];
   }

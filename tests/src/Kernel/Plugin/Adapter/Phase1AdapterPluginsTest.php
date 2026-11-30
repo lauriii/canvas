@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Plugin\Adapter;
 
+// cspell:ignore Aalert Cevil Fjavascript
+
 use Drupal\canvas\Plugin\Adapter\Adapter;
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
+use Drupal\canvas\Plugin\Adapter\BuildUrlAdapter;
 use Drupal\canvas\Plugin\Adapter\CalculateAdapter;
 use Drupal\canvas\Plugin\Adapter\CombineAdapter;
 use Drupal\canvas\Plugin\Adapter\CompareAdapter;
@@ -60,6 +63,7 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[CoversClass(FormatNumberAdapter::class)]
 #[CoversClass(PluralAdapter::class)]
 #[CoversClass(CalculateAdapter::class)]
+#[CoversClass(BuildUrlAdapter::class)]
 #[CoversClass(DayCountAdapter::class)]
 #[Group('canvas')]
 #[Group('canvas_data_model')]
@@ -260,6 +264,13 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     yield 'calculate: percent_difference' => ['calculate', ['a' => self::staticInteger(200), 'operation' => self::staticString('percent_difference'), 'b' => self::staticInteger(150)], 25.0];
     yield 'calculate: percent_difference of zero' => ['calculate', ['a' => self::staticInteger(0), 'operation' => self::staticString('percent_difference'), 'b' => self::staticInteger(150)], NULL];
     yield 'calculate: empty operand' => ['calculate', ['a' => self::staticInteger(7), 'operation' => self::staticString('maximum'), 'b' => self::staticString('')], NULL];
+
+    // Build URL: the value is percent-encoded, the literal parts are not.
+    yield 'build_url: absolute URL' => ['build_url', ['value' => self::staticString('AB 12/x?&=#'), 'prefix' => self::staticString('https://example.com/cart/add?sku='), 'suffix' => self::staticString('&qty=1')], 'https://example.com/cart/add?sku=AB%2012%2Fx%3F%26%3D%23&qty=1'];
+    yield 'build_url: path, number' => ['build_url', ['value' => self::staticInteger(42), 'prefix' => self::staticString('/reviews/')], '/reviews/42'];
+    // The value can neither leave the path, nor name another scheme or host.
+    yield 'build_url: hostile value' => ['build_url', ['value' => self::staticString('/\\evil.example/../javascript:alert(1)'), 'prefix' => self::staticString('/')], '/%2F%5Cevil.example%2F..%2Fjavascript%3Aalert%281%29'];
+    yield 'build_url: empty value' => ['build_url', ['value' => self::staticString(''), 'prefix' => self::staticString('/reviews/')], NULL];
 
     // Date conversion: empty and unparseable input adapt to nothing.
     yield 'format_date: empty date' => ['format_date', ['date' => self::staticString(''), 'format' => self::staticString('relative')], NULL];
@@ -554,6 +565,112 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Build URL: the literal parts must fix the scheme and the host.
+   *
+   * Checked when the prop source is parsed (a template is saved or imported)
+   * and again when the adapter receives its inputs (a template is rendered).
+   */
+  public function testBuildUrlLiterals(): void {
+    $adapter_manager = $this->container->get(AdapterManager::class);
+    \assert($adapter_manager instanceof AdapterManager);
+    $build_url = fn (array $inputs): array => [
+      'sourceType' => 'adapter:build_url',
+      'adapterInputs' => ['value' => self::staticString('a b')] + $inputs,
+    ];
+    $assert_rejected = function (array $source, string $expected_message): void {
+      try {
+        PropSource::parse($source);
+        $this->fail('Not rejected: ' . \json_encode($source));
+      }
+      catch (\LogicException $e) {
+        $this->assertStringContainsString($expected_message, $e->getMessage(), (string) \json_encode($source));
+      }
+    };
+
+    $accepted_prefixes = [
+      '/',
+      '/cart/add?sku=',
+      'https://example.com/',
+      'http://example.com?sku=',
+      'https://example.com#',
+      'HTTPS://example.com:8443/cart/add?sku=',
+    ];
+    foreach ($accepted_prefixes as $prefix) {
+      $source = PropSource::parse($build_url(['prefix' => self::staticString($prefix)]));
+      $this->assertSame($prefix . 'a%20b', $source->evaluate(NULL, is_required: FALSE)->value);
+    }
+
+    $rejected_prefixes = [
+      // Another scheme.
+      'javascript:alert(1)',
+      'JavaScript:alert(1)//',
+      'data:text/html,',
+      'mailto:',
+      'ftp://example.com/',
+      // Another host, by a protocol-relative URL. Browsers read a backslash
+      // as a slash.
+      '//evil.example/',
+      '/\\evil.example/',
+      '\\\\evil.example/',
+      'https:\\\\evil.example/',
+      // A host that the value would extend or replace.
+      'https://example.com',
+      'https://',
+      'https://user@example.com/',
+      'https://example.com@evil.example/',
+      'https:///path',
+      'https:example.com/',
+      'http:/example.com/',
+      // Characters that browsers remove before they read the scheme.
+      "java\tscript:alert(1)",
+      "\njavascript:alert(1)",
+      ' /path/',
+      "/path\0/",
+      '/pa th/',
+      "/path/\x7F",
+      // Not a root-relative path.
+      'cart/',
+      '?sku=',
+      '#',
+      '',
+    ];
+    foreach ($rejected_prefixes as $prefix) {
+      $assert_rejected($build_url(['prefix' => self::staticString($prefix)]), 'The `prefix` input of the `build_url` adapter must');
+      // The adapter does not rely on the prop source having been validated.
+      $adapter = $adapter_manager->createInstance('build_url');
+      \assert($adapter instanceof AdapterInterface);
+      try {
+        $adapter->addInput('prefix', $prefix);
+        $this->fail('Not rejected at evaluation: ' . \json_encode($prefix));
+      }
+      catch (\LogicException $e) {
+        $this->assertStringContainsString('The `prefix` input of the `build_url` adapter must', $e->getMessage());
+      }
+    }
+
+    foreach (["\n", ' ', '\\', "&a=\tb"] as $suffix) {
+      $assert_rejected(
+        $build_url(['prefix' => self::staticString('/cart/'), 'suffix' => self::staticString($suffix)]),
+        'The `suffix` input of the `build_url` adapter must not contain spaces, control characters or backslashes.',
+      );
+    }
+
+    // Only a literal populates the prefix and the suffix: a field value could
+    // name any scheme or host.
+    $field = ['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:user␝name␞␟value'];
+    $nested = ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $field, 'default' => self::staticString('/')]];
+    foreach ([$field, $nested] as $not_literal) {
+      $assert_rejected($build_url(['prefix' => $not_literal]), 'The `prefix` input of the `build_url` adapter must be a literal value.');
+      $assert_rejected($build_url(['prefix' => self::staticString('/'), 'suffix' => $not_literal]), 'The `suffix` input of the `build_url` adapter must be a literal value.');
+    }
+    // Also when the transform is nested in another one.
+    $assert_rejected(
+      ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $build_url(['prefix' => self::staticString('javascript:')]), 'default' => self::staticString('/')]],
+      'The `prefix` input of the `build_url` adapter must',
+    );
+  }
+
+  /**
    * Adapter inputs populated by entity fields, on a REQUIRED target prop.
    *
    * The editor evaluates with `is_required: TRUE` when the targeted prop is
@@ -692,6 +809,15 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertNull($evaluate('plural', ['count' => $field('field_stock'), 'singular' => self::staticString('@count unit'), 'plural' => self::staticString('@count units')], FALSE));
     $this->assertNull($evaluate('calculate', ['a' => $field('field_rating'), 'operation' => self::staticString('maximum'), 'b' => $field('field_stock')], FALSE));
     $this->assertSame(9.6, $evaluate('calculate', ['a' => $field('field_rating'), 'operation' => self::staticString('multiply'), 'b' => self::staticInteger(2)], TRUE));
+
+    // Build URL has nothing to link to for an empty field. That is what a
+    // following Fallback step is for.
+    $this->assertNull($evaluate('build_url', ['value' => $field('mail'), 'prefix' => self::staticString('/contact?to=')], FALSE));
+    $this->assertSame('/users/John%20Doe/reviews', $evaluate('build_url', ['value' => $field('name'), 'prefix' => self::staticString('/users/'), 'suffix' => self::staticString('/reviews')], TRUE));
+    $this->assertSame('/users', $evaluate('fallback', [
+      'value' => ['sourceType' => 'adapter:build_url', 'adapterInputs' => ['value' => $field('mail'), 'prefix' => self::staticString('/users/')]],
+      'default' => self::staticString('/users'),
+    ], TRUE));
   }
 
   /**
@@ -712,6 +838,8 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       [['type' => 'boolean'], ['is_set']],
       [['type' => 'integer'], ['day_count']],
       [['type' => 'number'], ['calculate']],
+      // A URL that may be relative: what Build URL outputs.
+      [['type' => 'string', 'format' => 'uri-reference'], ['build_url']],
     ];
     foreach ($cases as [$schema, $expected_shape_specific]) {
       $matched = $adapter_manager->getDefinitionsByOutputSchema($schema);
@@ -848,6 +976,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     }
     \ksort($settings);
     $this->assertSame([
+      'build_url' => ['prefix', 'suffix'],
       'calculate' => ['operation'],
       'combine' => ['separator'],
       'compare' => ['operator'],

@@ -88,13 +88,15 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    * every required input must be present, and every input must itself be a
    * parsable prop source. Inputs are parsed here, recursively, rather than on
    * first use: a malformed (nested) input is detected when the tree is
-   * validated, not when it is rendered.
+   * validated, not when it is rendered. The adapter then validates how its
+   * inputs are configured.
    *
    * @param AdaptedPropSourceArray $sdc_prop_source
    *
    * @throws \LogicException
    *   When the structure is invalid.
    *
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::validateConfiguredInputs()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::validateComponentInput()
    */
   // @phpstan-ignore-next-line method.childParameterType
@@ -144,6 +146,20 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
         throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter is not a valid prop source: %s', $input_name, $adapter_id, $e->getMessage()), previous: $e);
       }
     }
+    // Rules an adapter has for how its inputs are configured, e.g. a literal
+    // that must be safe for every host entity.
+    $static_input_values = [];
+    $other_input_names = [];
+    foreach (\array_keys($adapter_inputs) as $input_name) {
+      $input_source = $source->getInputPropSource($input_name);
+      if ($input_source instanceof StaticPropSource) {
+        $static_input_values[$input_name] = $input_source->getValue();
+      }
+      else {
+        $other_input_names[] = $input_name;
+      }
+    }
+    $adapter_instance->validateConfiguredInputs($static_input_values, $other_input_names);
     return $source;
   }
 
