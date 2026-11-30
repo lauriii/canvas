@@ -97,13 +97,42 @@ Build on the existing Adapter plugin system (adopt, not build):
    to forbid it, because they also forbid the `entity-field` sources that
    adapter inputs may nest.
 
+10. **Catalog extension from building five realistic templates**: the
+    conditions `compare` (numbers), `date_condition` (a date compared with
+    now) and `if_set` use the same `then`/`else` shape as `equals` and
+    `contains`; `format_number`, `plural` and `calculate` cover number
+    display with closed lists of options and no formula language;
+    `build_url` composes a link from a fixed prefix and an encoded field
+    value. Each is a separate small plugin: an operator on `equals` was
+    rejected, because its comparison rules (text, booleans) do not apply to
+    numbers.
+11. **Settings are declared, not inferred**: `inputCandidateSchemas` on the
+    `Adapter` attribute says which fields are offered for an input. An empty
+    list makes the input a setting that only a literal populates (an
+    operator, a date format, a separator). One parameter covers both "no
+    fields" and "other fields than the schema implies".
+12. **Rules for every entity are checked when parsing**:
+    `AdapterInterface::validateConfiguredInputs()` lets an adapter reject a
+    configuration that evaluating one entity cannot prove safe. `build_url`
+    uses it to require a literal prefix that fixes the scheme (`http`,
+    `https`, or none for a root-relative path) and the host. The field value
+    is percent-encoded, so no field content can change either.
+13. **Time-based results carry their own lifetime**: `date_condition` and
+    `day_count` take the current time from `TimeInterface` and return a
+    max-age until the result changes, with the `timezone` cache context when
+    the current day matters. A result that never changes again stays
+    permanently cacheable.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already
   config, localizable); relative display is the special `format` value
   `relative`, rendered via `DateFormatterInterface::formatTimeDiffSince()`/
-  `formatTimeDiffUntil()` with granularity 1 (e.g. "2 days ago", "in 3
-  hours") and carrying the `FormattedDateDiff` cacheability (finite max-age).
+  `formatTimeDiffUntil()` with granularity 1 by default (e.g. "2 days ago",
+  "in 3 hours") and carrying the `FormattedDateDiff` cacheability (finite
+  max-age). An optional `granularity` input (1 to 3) adds units. A date
+  without a time of day is counted in days up to 13 days ("in 13 days", not
+  "in 1 week").
 - `combine` skips empty inputs together with their separator.
 - The preview evaluates against the preview entity already selected in the
   content template editor (the same entity used for the canvas preview).

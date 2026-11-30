@@ -22,12 +22,27 @@ shapes in general.
 | Adapter | ID | Inputs | Output |
 |---|---|---|---|
 | Is set / not set | `is_set` | `value` (any), `negate` (boolean) | boolean: whether the value is non-empty |
-| Date conversion | `format_date` | `date` (datetime string or UNIX timestamp), `format` (string) | text: the formatted date |
+| If set | `if_set` | `value` (any), `negate` (boolean), `then`, `else` (mirror the prop shape) | `then` when the value is non-empty, `else` otherwise |
+| Date conversion | `format_date` | `date` (datetime string or UNIX timestamp), `format` (string), `granularity` (integer 1–3, for `relative`) | text: the formatted date |
+| Compare date with now | `date_condition` | `date` (datetime string, date-only string or UNIX timestamp), `condition` (`is_past`/`is_future`/`within_next`/`within_last`), `days` (integer, for the two `within_*` conditions, defaults to 1), `then`, `else` (mirror the prop shape) | `then` when the condition holds now, `else` otherwise |
 | Fallback | `fallback` | `value`, `default` (mirror the prop shape) | the value, or the default when the value is empty |
 | Equals | `equals` | `value`, `comparison` (any), `then`, `else` (mirror the prop shape), `negate` (boolean) | `then` when the value equals the comparison, `else` otherwise |
+| Compare numbers | `compare` | `value` (number), `operator` (`greater_than`/`at_least`/`less_than`/`at_most`), `comparison` (number), `then`, `else` (mirror the prop shape) | `then` when the comparison holds, `else` otherwise |
 | Contains | `contains` | `text`, `needle` (strings), `position` (`contains`/`starts_with`/`ends_with`), `negate` (boolean), `then`, `else` (mirror the prop shape) | `then` when the text matches, `else` otherwise |
 | Mapping | `mapping` | `value` (any), `cases` (JSON object as string), `default` (mirrors the prop shape) | the configured output for the matched case, or the default |
 | Compose text | `combine` | `text_1` … `text_10` (strings, only `text_1` is required), `separator` (string, defaults to a space) | text: the non-empty inputs joined by the separator |
+| Format number | `format_number` | `number` (number), `decimals` (integer 0–6), `thousands_separator` (`comma`/`period`/`space`/`apostrophe`/`none`), `decimal_separator` (`period`/`comma`), `prefix`, `suffix` (strings) | text: the formatted number |
+| Singular or plural | `plural` | `count` (integer), `singular`, `plural` (strings) | text: the singular text for 1, the plural text otherwise |
+| Calculate | `calculate` | `a` (number), `operation` (`add`/`subtract`/`multiply`/`divide`/`minimum`/`maximum`/`percent_difference`), `b` (number) | number: the result |
+| Build URL | `build_url` | `value` (string), `prefix` (string), `suffix` (string) | URL (`format: uri-reference`): the prefix, the percent-encoded value, the suffix |
+
+Some inputs are settings: only a literal value populates them, and no field
+is offered for them. These are `format_date`'s `format` and `granularity`,
+`date_condition`'s `condition` and `days`, `compare`'s `operator`,
+`contains`' `position`, `mapping`'s `cases`, `combine`'s `separator`,
+everything but the `number` of `format_number`, `plural`'s `singular` and
+`plural`, `calculate`'s `operation`, and `build_url`'s `prefix` and `suffix`.
+See [Adding an adapter](#adding-an-adapter).
 
 Notes:
 
@@ -45,6 +60,93 @@ Notes:
   A value with a time of day is counted from the current time. A timestamp
   converted by `unix_to_date` is a date in UTC, so near midnight its day can
   differ from the visitor's: bind the timestamp to `format_date` directly.
+- `granularity` is the number of units in a `relative` phrase: 1 (the
+  default) gives `in 1 week`, 2 gives `in 1 week 6 days`, 3 gives `in 1 week
+  6 days 2 hours`. More units make the phrase go stale sooner, so the max-age
+  of the result is shorter. A date-only value up to 13 days away is always
+  expressed in days, whatever the granularity: a deadline in 13 days reads
+  `in 13 days`, not `in 1 week`. From 14 days on it uses the same units as
+  every other phrase (`in 2 weeks`, or `in 2 weeks 6 days` with granularity
+  2).
+- `date_condition` compares a date with the current time. The `date` input
+  accepts the same values as `format_date`'s.
+  - A value with a time of day is a moment. `is_past` holds from that moment
+    on, `is_future` before it. `within_next` holds when the moment is ahead
+    by at most `days` × 24 hours, `within_last` when it passed at most
+    `days` × 24 hours ago.
+  - A date-only value is compared in whole days with the current day in the
+    current time zone. Today is neither past nor future: a deadline of today
+    has not passed. Both `within_*` conditions include today, and count
+    `days` calendar days.
+  - An empty or unparseable date selects `else`.
+  - The result is cacheable until the moment it changes: `is_past` for a
+    deadline next month has a max-age until that deadline, and none (it is
+    cacheable permanently) once the deadline has passed. A date-only value
+    changes when a day starts in the current time zone, so its result also
+    varies by the `timezone` cache context.
+  - `days` has two meanings, by the kind of value: periods of 24 hours for a
+    value with a time of day, calendar days for a date-only value. There is
+    no hours unit.
+- `compare` compares two numbers. `value` and `comparison` accept integers,
+  decimal numbers and numeric text (`"14.50"`); any other text is an error.
+  An empty value or comparison selects `else` — an unknown stock is not a
+  low stock — while `0` is a number. `comparison` can be a field too, for
+  "the sale price is less than the price". There is no "between" operator. A
+  range needs two conditions: a second `compare` as the `then` or `else` of
+  the first. The stored model allows that, the editor does not build it yet.
+- `if_set` is the conditional sibling of `is_set`: it outputs `then` or
+  `else` instead of a boolean, so it also fits props that are not boolean
+  (the label `Sale price` or `Price`, depending on whether a sale price
+  exists). Both use the same test: a value is set unless it is absent, an
+  empty text or an empty list. An unchecked checkbox and the number `0` are
+  set. To test a checkbox, use `equals` with the comparison `true`.
+- `format_number` formats with explicit separators, which are settings of
+  the template. They do not follow the language of the page.
+  - Without `decimals`, a whole number gets none and any other number keeps
+    its own, at most 6: `1234.5` gives `1,234.5`. With `decimals`, the number
+    is rounded to exactly that many: `5` with 1 decimal gives `5.0`.
+  - `thousands_separator` defaults to `comma`, or to `period` when
+    `decimal_separator` is `comma`. `space` is output as a no-break space, so
+    the number does not wrap.
+  - `number` also accepts numeric text, which keeps the decimals it is
+    written with: `"14.50"` stays `14.50`.
+  - `prefix` and `suffix` are literal text around the number (`€`, ` kr`).
+    An empty number adapts to nothing, whatever the prefix and suffix.
+- `plural` has two forms: `singular` for exactly 1, `plural` for every other
+  count, including 0. `@count` in either text is replaced by the number, as
+  it is written (`1204`, not `1,204`). Without `@count` the output is only
+  the word, for a following Compose text step. An empty count adapts to
+  nothing.
+- `calculate` has a closed list of operations; there is no formula language.
+  `percent_difference` is how many percent `b` is below `a`:
+  `(a - b) / a * 100`. `a` and `b` accept numeric text too. An empty operand
+  adapts to nothing for every operation, and so do a division by zero and a
+  `percent_difference` from 0. The result is rounded to 6 decimals, which
+  hides binary floating point noise (`0.1 + 0.2` is `0.3`).
+- `build_url` builds a URL that is safe for every entity:
+  - `prefix` and `suffix` must be literals. A source that populates one of
+    them with a field or another transform is rejected.
+  - `prefix` is either a path that starts with a single `/`
+    (`/search?q=`), or an absolute `http://` or `https://` URL whose host is
+    complete, that is, followed by `/`, `?` or `#`
+    (`https://example.com/cart/add?sku=`). Everything else is rejected:
+    other schemes (`javascript:`, `data:`, `mailto:`), protocol-relative
+    URLs (`//host`), a URL with user information, a host that the value
+    could extend (`https://example.com`), and a path without a leading
+    slash. Neither `prefix` nor `suffix` may contain spaces, control
+    characters or backslashes, which browsers remove or reinterpret.
+  - `value` is percent-encoded (RFC 3986), including `/`: the value `a/b`
+    becomes `a%2Fb`. It can change neither the scheme,
+    the host nor the structure of the URL.
+  - These rules are checked when the prop source is parsed — so when a
+    template is saved or imported — and again when it is evaluated.
+  - An empty value adapts to nothing; a following `fallback` step can supply
+    a URL.
+- The pre-existing `day_count` adapter ("Count days", for integer props)
+  outputs the number of days between two dates, without a sign. Without a
+  `newest` date it counts to the current day in the current time zone. That
+  result varies by the `timezone` cache context and is cacheable until the
+  day ends.
 - `format_date` displays absolute dates in the current time zone, so that
   output varies by the `timezone` cache context. Date-only values
   (`2024-05-06`, e.g. a date field without a time) are the exception: they
@@ -77,18 +179,20 @@ Notes:
   static string input; the editor UI presents it as case/output rows. A boolean
   value matches the case `1` or `true` when true, `0` or `false` when false.
 - A plain text input (`type: string` without a format: the `combine` parts,
-  `contains`' `text` and `needle`) also accepts numbers and displays them as
-  text. The suggester offers integer and number fields for these inputs, so a
-  price or a count can be composed into text (`From $` + price).
+  `contains`' `text` and `needle`, `build_url`'s `value`) also accepts
+  numbers and displays them as text. The suggester offers integer and number
+  fields for these inputs, so a price or a count can be composed into text
+  (`From $` + price).
 
 ## Parametric adapters
 
-`fallback`, `equals`, `contains`, and `mapping` output "whatever the target
-prop needs". Instead of a declared `output` schema, their `Adapter` attribute
-declares `outputMirrorsInputs` — the names of the inputs whose shape mirrors
-the output. Such adapters match any target prop shape
-(`AdapterBase::matchesOutputSchema()` returns TRUE), and the prop-source
-suggestion API binds the mirroring input slots to the targeted prop's shape.
+`fallback`, `equals`, `compare`, `contains`, `date_condition`, `if_set` and
+`mapping` output "whatever the target prop needs". Instead of a declared
+`output` schema, their `Adapter` attribute declares `outputMirrorsInputs` —
+the names of the inputs whose shape mirrors the output. Such adapters match
+any target prop shape (`AdapterBase::matchesOutputSchema()` returns TRUE),
+and the prop-source suggestion API binds the mirroring input slots to the
+targeted prop's shape.
 
 An input declared with an empty schema (`[]`) accepts any value; no JSON
 Schema validation is applied to it, and its suggested field candidates are the
@@ -113,14 +217,20 @@ Suggestions are type-aware in three ways:
   inputs not listed in `emptyToleratingInputs` offer only required fields as
   candidates — the same rule direct field matches follow. Inputs whose
   emptiness is the adapter's business (Fallback's `value`, a conditional's
-  compared `value`) keep offering optional fields.
+  compared `value`) keep offering optional fields. The formatting adapters
+  (`format_number`, `plural`, `calculate`, `build_url`) adapt an empty input
+  to nothing, so their data inputs offer only required fields for a required
+  prop.
 
 Independently of the editor, `AdaptedPropSource::parse()` validates the
 structure of an adapted prop source: the adapter must exist, `adapterInputs`
 must be a mapping, every input name must be one the adapter declares, every
 required input must be configured, and every input must itself be a parsable
-prop source (nested adapters are checked recursively). A malformed source is
-rejected at write time:
+prop source (nested adapters are checked recursively). The adapter then
+validates how its inputs are configured
+(`AdapterInterface::validateConfiguredInputs()`): `build_url` rejects an unsafe
+prefix or suffix, and a prefix or suffix that is not a literal. A malformed
+source is rejected at write time:
 
 - validating a component tree (e.g. saving or importing a content template)
   reports a validation error on the prop, wherever the prop is listed;
@@ -226,11 +336,54 @@ either `output` (a JSON schema) or `outputMirrorsInputs` (parametric). Extend
 `AdapterManager` and offered automatically wherever its output shape matches;
 no UI work is needed.
 
+An input that is a setting — an operator, a format, a separator, a fixed
+text — is declared in `inputCandidateSchemas` with an empty list:
+
+```php
+inputs: [
+  'value' => ['type' => 'number'],
+  'operator' => ['type' => 'string', 'enum' => ['greater_than', 'less_than']],
+],
+inputCandidateSchemas: ['operator' => []],
+```
+
+`inputCandidateSchemas` says which fields are offered for an input: the fields
+that match the listed shapes, instead of the shapes derived from the input's
+own schema. An empty list offers no field, so only a literal value populates
+the input. A non-empty list replaces the offered shapes, for example
+`['text' => [['type' => 'string'], ['type' => 'string', 'format' => 'uri']]]`
+to also offer URLs for a text input. An input that is not listed keeps its
+default candidates. The parameter only affects what is offered. It does not
+change which values the input accepts, and a stored source that populates a
+setting with a field still evaluates. It cannot be used for the inputs in
+`outputMirrorsInputs`, whose candidates are the fields that match the
+targeted prop, and the first required input cannot be a setting: an adapter
+is only offered when a field can populate that input.
+
+The enum values and the input names of a setting are what the panel shows
+(`at_least` reads "At least", `thousands_separator` reads "Thousands
+separator"), and they are stored: choose them to read well.
+
 When a literal input value names something the template then depends on (as
 `format_date`'s date format ID does), override
 `calculateInputDependencies()` to report it.
 `AdaptedPropSource::calculateDependencies()` merges the result into the
 dependencies of the config entity that owns the component tree.
+
+When a rule must hold for every entity, not only for the one that is
+evaluated — a literal that must be safe whatever the fields contain, an input
+that only a literal may populate — override `validateConfiguredInputs()` and
+throw a `\LogicException`. `AdaptedPropSource::parse()` calls it with the
+literal input values and the names of the other configured inputs, so the
+rule is checked when a component tree is validated. Parsing is also part of
+rendering: keep the check cheap, and check again in `addInput()` or `adapt()`
+what must never be trusted.
+
+A result that depends on the current time must say for how long it is
+accurate: return the `EvaluationResult` with a `CacheableMetadata` that has a
+max-age, and the `timezone` cache context when the current day matters. Take
+the current time from `TimeInterface`, never from the system clock.
+`DateInputTrait` holds the shared code of the date adapters.
 
 ## Known limitations
 
@@ -251,6 +404,26 @@ dependencies of the config entity that owns the component tree.
   that label without `: ` shows only the last path segment of a nested field,
   and a nested field whose own first label contains `: ` keeps the text
   before it. The tooltip always holds the full label.
+- `compare`, `date_condition`, `format_number`, `plural` and `calculate` have
+  a typed primary input (a number, a date). As a later step of a chain that
+  input receives the previous step's output, which has the type of the prop:
+  the preview reports an error unless that output is a number or a date. Use
+  them as the first step.
+- `format_number`, `plural` and `build_url` do not tolerate an empty primary
+  input, and a `fallback` step does not offer number fields for a text prop.
+  An optional number can therefore not be formatted for a required text
+  prop.
+- `calculate` is offered for props whose shape is exactly `type: number`. It
+  is not offered for integer props, for number props with a `minimum` or
+  `maximum`, or for text props: "Save $70" needs a calculated number inside
+  composed text, which a linear chain typed by the final prop cannot build.
+- `build_url` is offered for props whose shape is exactly `type: string,
+  format: uri-reference`. It is not offered for `format: uri` props, which
+  reject a path, or for props that restrict the allowed schemes.
+- `format_number` and `plural` use the same separators and the same two
+  forms in every language. `plural` does not apply the plural rules of a
+  language: a language without a separate singular needs the same text
+  twice.
 - A list field (`list_string`) is offered by the label of its selected
   option, not by its key: that is how the shape matcher exposes list fields.
   `equals` and `mapping` therefore compare against the label (`Sold out`, not
