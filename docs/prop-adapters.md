@@ -40,9 +40,23 @@ Notes:
   candidates, so the editor treats them like any other date field. (The
   pre-existing `unix_to_date` adapter outputs a date-only string. It is only
   used where a `format: date` string is needed.)
-- `equals` compares loosely on purpose: the compared value typically comes
-  from a typed field (integer `0`) while the comparison is entered as text
-  (`"0"`).
+- `format_date` displays absolute dates in the current time zone, so that
+  output varies by the `timezone` cache context. Date-only values
+  (`2024-05-06`, e.g. a date field without a time) are the exception: they
+  are never converted to another time zone, so they cannot shift by a day.
+- A date format named by a literal `format` input is a config dependency of
+  the content template (`core.date_format.<id>`): the template cannot be
+  deployed without it, and deleting the date format resets the props using it
+  to their default value. A date format that does not exist adapts to nothing
+  and creates no dependency.
+- `equals` compares the way an author expects, because the compared value
+  typically comes from a typed field while the comparison is entered as text:
+  - a number equals a numeric text with the same value (integer `0` equals
+    `"0"`)
+  - a boolean equals `"true"` or `"1"` when true and `"false"`, `"0"` or an
+    empty text when false, ignoring case; it equals no other text
+  - two texts are equal only when identical (`"00123"` does not equal
+    `"123"`)
 - `combine` skips empty inputs together with their separator, so combining a
   first name with an empty last name does not leave a dangling separator.
   Literal text runs mixed with the inputs cover prefix/suffix wrapping, so
@@ -82,9 +96,20 @@ Suggestions are type-aware in three ways:
   emptiness is the adapter's business (Fallback's `value`, a conditional's
   compared `value`) keep offering optional fields.
 
-Independently of the editor, `AdaptedPropSource::evaluate()` rejects
-required inputs that are not configured, with a clear error, so a malformed
-stored tree fails loudly instead of silently emptying a required prop.
+Independently of the editor, `AdaptedPropSource::parse()` validates the
+structure of an adapted prop source: the adapter must exist, `adapterInputs`
+must be a mapping, every input name must be one the adapter declares, every
+required input must be configured, and every input must itself be a parsable
+prop source (nested adapters are checked recursively). A malformed source is
+rejected at write time:
+
+- validating a component tree (e.g. saving or importing a content template)
+  reports a validation error on the prop, wherever the prop is listed;
+- a layout update whose model contains one gets a `422` response;
+- the preview endpoint returns it as a `422` error.
+
+A malformed stored tree that bypassed validation fails loudly when rendered,
+instead of silently emptying a required prop.
 
 ## Editor UI
 
@@ -100,16 +125,57 @@ configuration panel:
   step N-1's output). Composition is deliberately a linear list, not a
   free-form graph.
 - Each input slot binds to a field (shape-matched candidates), a literal
-  value, or the previous step.
+  value, or the previous step. A slot that accepts a literal opens on the
+  literal editor when it has no field candidates, when it is a boolean, and
+  for Mapping's `cases`; every other slot opens on the field picker. Date
+  conversion's `format` also opens on the literal editor (the list of date
+  formats), although any text field matches its shape.
+- A transform is only offered when it can be completed in the panel: every
+  required slot needs field candidates or a literal editor, and Mapping needs
+  a prop whose values can be typed as text (not an object or array shape). An
+  optional slot that nothing can populate is not shown.
 - In a Compose text step that follows another step, the previous step's
   output is a movable pill among the text runs and field pills — remove and
   re-insert it to decide where the value lands (e.g. `Authored by: [Name] on
   [previous]`). Stored trees keep the position: the chain link is whichever
   text input holds the nested adapter source.
+- A Compose text step for a required prop needs at least one part that is
+  never empty — literal text, a required field, or the previous step's output
+  — before it can be applied. Optional fields are offered as pills, but a
+  value made of optional fields only is empty for an entity that has none of
+  them.
+- After applying, the prop's linked-field badge names the transform(s) and
+  the linked field, e.g. `Fallback: Alternative text`; its tooltip holds the
+  full label (`Fallback: Image / Alternative text`).
 - A live preview shows the evaluated output for the currently selected
   preview entity while configuring, debounced, via
   `POST /canvas/api/v0/ui/content_template/prop-source-preview/{entity_type_id}/{entity}`
-  — the exact same evaluation code path used when rendering.
+  — the exact same evaluation code path used when rendering. The request also
+  names the targeted component prop (`target`: `component_id`,
+  `component_version`, `prop_name`), so the evaluated value is validated
+  against that prop with the same validation used when storing the component
+  tree. A value the prop rejects (a Mapping output that is not in the prop's
+  enum, text for an integer prop, no value for a required prop) is reported
+  as an error instead of a preview. The same validation runs on every literal
+  the transform can output unchanged (Fallback's `default`, a conditional's
+  `then` and `else`, Mapping's `default`), whatever the preview entity
+  evaluates to: a literal that is not a valid URL for a URL prop is reported
+  even when the preview entity uses the other branch.
+
+The preview endpoint responds with:
+
+- `200` and `{"value": …}`. An evaluated entity is represented by its label,
+  or by `null` when the current user may not view that label.
+- `422` and `{"errors": […]}` when the prop source cannot be parsed or
+  evaluated, or when the targeted prop does not accept the evaluated value.
+- `403` when evaluation reads an entity or field the current user may not
+  view.
+- `500` with a generic message for any other failure. The actual error is
+  logged, not sent to the client.
+
+The panel closes only after the layout update succeeds. When the server
+rejects the update, the panel stays open with the configuration and shows the
+server's message. Closing the panel returns focus to the prop's link icon.
 
 Applying writes an `AdaptedPropSource` into the component tree:
 
@@ -137,3 +203,68 @@ either `output` (a JSON schema) or `outputMirrorsInputs` (parametric). Extend
 `AdapterBase` and implement `adapt()`. The plugin is picked up by
 `AdapterManager` and offered automatically wherever its output shape matches;
 no UI work is needed.
+
+When a literal input value names something the template then depends on (as
+`format_date`'s date format ID does), override
+`calculateInputDependencies()` to report it.
+`AdaptedPropSource::calculateDependencies()` merges the result into the
+dependencies of the config entity that owns the component tree.
+
+## Known limitations
+
+- The Compose text pill editor neither shows nor edits the `separator` input.
+  A step created in the panel writes an empty separator, so the parts
+  concatenate directly. The separator of a stored source the panel did not
+  author (a config import, an API client) is written back unchanged on Apply —
+  a missing one keeps meaning the default single space — but the pill editor
+  still displays the parts as adjacent. The live preview shows the real
+  output.
+- For a required prop, a Compose text whose first part (`text_1`) is an
+  optional field cannot be applied while the previewed entity has that field
+  empty, even if another part makes the value non-empty: `text_1` is evaluated
+  as a required input when the layout is updated. Start the value with literal
+  text or a required field instead.
+- The linked-field badge finds the transform name(s) by the `: ` that
+  `AdaptedPropSource::label()` puts after each adapter label. A translation of
+  that label without `: ` shows only the last path segment of a nested field,
+  and a nested field whose own first label contains `: ` keeps the text
+  before it. The tooltip always holds the full label.
+- Literal text inside adapter inputs is not translatable. Config translation
+  (and TMGMT) only expose a prop populated directly by a static prop source:
+  `JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::refineForInstance()`
+  drops `translatable` for every prop whose top-level source is not static.
+  A prop populated by an adapter is therefore not translatable as a whole,
+  including the literals nested in its inputs: `equals`/`contains`
+  `then`/`else`, `fallback`'s `default`, `combine`'s literal text runs and
+  separator, and the outputs in `mapping`'s `cases`. Such text renders
+  identically in every language. Values that come from entity fields are
+  still translated at their source.
+- Write-time validation of an adapted prop source in a content template is
+  structural only. A content template has no host entity when it is validated,
+  so evaluating the props of a component instance stops at the first entity
+  field prop source. An input whose value the adapter rejects (for example a
+  field whose value does not match the input's schema) is detected when
+  rendering or previewing, not when saving.
+- Adapter suggestions repeat the full list of field candidates in every input
+  slot, for every adapter, for every prop. The suggestions are returned by the
+  suggestions endpoint and are also embedded in each component instance form
+  of a content template. Measured on an article bundle with 12 fields: the
+  suggestions of a 5-prop component are 213 KB of JSON (5 KB compressed),
+  those of the 61-prop all-props test component 1.7 MB (34 KB compressed).
+  Emitting each distinct candidate list once and referencing it per slot
+  requires a response format change (`openapi.yml` and the editor UI).
+- The live preview validates the value for the selected preview entity, and
+  the literals the transform can output unchanged. A value computed for
+  another entity is not covered: for example a Mapping case whose output is
+  not a valid value of the prop, for a field value the preview entity does not
+  have. Such a value is only detected when that entity is rendered.
+- The pre-existing single-purpose adapters are offered as transforms too, with
+  the inputs the shape matcher finds for them. `unix_to_date` lists every
+  integer field, not only timestamps (created and changed dates are offered
+  directly as fields for date props instead). `image_apply_style` has no way
+  to select the image style in the panel.
+- In the Compose text editor, the arrow keys move between the text runs
+  around a pill only when the text of the run follows the direction of the
+  UI. A run that contains text of the other direction (for example Hebrew or
+  Arabic text in a left-to-right UI) keeps the native caret movement; use Tab
+  to move across the pill.

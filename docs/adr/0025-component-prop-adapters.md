@@ -131,3 +131,9 @@ Resolved design questions:
 - `ComponentInputs::getPropSourcesUsingExpressionClass()` now recurses into
   adapter inputs (it previously threw once adapted sources were "actually
   used").
+- Literal text inside adapter inputs (`equals`/`contains` `then`/`else`,
+  `fallback`'s `default`, `combine`'s text runs and separator, the outputs
+  in `mapping`'s `cases`) is not translatable: config translation and TMGMT
+  only expose a prop populated directly by a static prop source. Such text
+  renders identically in every language. See "Known limitations" in
+  `docs/prop-adapters.md`.
