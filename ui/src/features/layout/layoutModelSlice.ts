@@ -24,7 +24,8 @@ import {
   replaceUUIDsAndUpdateModel,
 } from './layoutUtils';
 
-import type { PayloadAction } from '@reduxjs/toolkit';
+import type { PayloadAction, SerializedError } from '@reduxjs/toolkit';
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import type { StateWithHistory } from 'redux-undo';
 import type { AppThunk } from '@/app/store';
 import type { EditorFrameContext } from '@/features/ui/uiSlice';
@@ -1136,13 +1137,15 @@ export const updateExistingComponentValues =
     }
   };
 
+// Links a prop to a prop source. Resolves to the error of a rejected layout
+// update, so callers can keep their UI open; undefined otherwise.
 export const _linkPropToEntityValue =
   (payload: {
     propName: string;
     componentToUpdateId: string;
     newSource: PropSource;
     inputUIData: InputUIData;
-  }): AppThunk =>
+  }): AppThunk<Promise<FetchBaseQueryError | SerializedError | undefined>> =>
   async (dispatch, getState) => {
     const state = getState();
     const components: ComponentsList | undefined = state?.componentAndLayoutApi
@@ -1191,11 +1194,12 @@ export const _linkPropToEntityValue =
         },
       };
 
-      await dispatch(
+      const result = await dispatch(
         previewApi.endpoints.updateComponent.initiate(valuePayload, {
           fixedCacheKey: componentToUpdateId,
         }),
       );
+      return 'error' in result ? result.error : undefined;
     }
   };
 

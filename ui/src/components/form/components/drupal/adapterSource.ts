@@ -356,7 +356,12 @@ export const defaultBindingForSlot = (
     if (slot.schema?.type === 'boolean') {
       binding.mode = 'literal';
       binding.value = false;
-    } else if (slot.candidates.length === 0) {
+    } else if (
+      slot.candidates.length === 0 ||
+      // Any text field matches the string shape of format_date's `format`,
+      // but a date format is normally picked from the known formats.
+      (adapterId === 'format_date' && slot.name === 'format')
+    ) {
       binding.mode = 'literal';
     }
   }

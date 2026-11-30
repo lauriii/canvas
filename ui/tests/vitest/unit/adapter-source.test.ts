@@ -670,6 +670,40 @@ describe('createStepWithPrimaryField', () => {
     expect(step.bindings.default.candidateId).toBeUndefined();
   });
 
+  it('opens format_date with the format slot on the literal editor', () => {
+    // Both slots are strings with matching text field candidates.
+    const formatDateSuggestion: AdapterSuggestion = {
+      id: 'suggestion-format-date',
+      label: 'Date conversion',
+      adapter: {
+        id: 'format_date',
+        inputs: [
+          makeSlot('date', true, { schema: { type: 'string' } }),
+          makeSlot('format', true, { schema: { type: 'string' } }),
+        ],
+      },
+    };
+    const step = createStepWithPrimaryField(
+      formatDateSuggestion,
+      titleCandidate,
+    );
+    expect(step.bindings.date.mode).toBe('field');
+    // A date format is picked from the known formats, not read from a field.
+    expect(step.bindings.format).toEqual({ mode: 'literal', enabled: true });
+    expect(isStepComplete(step, 0)).toBe(false);
+
+    step.bindings.format.value = 'medium';
+    expect(stepsToSource([step])).toEqual({
+      sourceType: 'adapter:format_date',
+      adapterInputs: {
+        date: titleCandidate.source,
+        format: { ...stringStatic, value: 'medium' },
+      },
+    });
+    // Other string slots with field candidates still open field-bound.
+    expect(createStep(fallbackSuggestion).bindings.default.mode).toBe('field');
+  });
+
   it('is incomplete until the remaining required input is filled', () => {
     const step = createStepWithPrimaryField(fallbackSuggestion, titleCandidate);
     // Only the primary field is bound; `default` still needs a value.

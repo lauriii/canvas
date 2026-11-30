@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { CheckIcon, Link1Icon, LinkNone1Icon } from '@radix-ui/react-icons';
 import { DropdownMenu, Separator } from '@radix-ui/themes';
@@ -9,6 +9,7 @@ import {
   isEvaluatedComponentModel,
 } from '@/features/layout/layoutModelSlice';
 import useInputUIData from '@/hooks/useInputUIData';
+import { normalizeError } from '@/utils/rtkQuery-error';
 
 import AdapterConfigPanel from './AdapterConfigPanel';
 import {
@@ -73,6 +74,7 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
   const selectedModel: ComponentModel | EvaluatedComponentModel | boolean =
     model?.[selectedComponentId] || false;
   const [linkerOpen, setLinkerOpen] = useState(false);
+  const linkerRef = useRef<HTMLButtonElement>(null);
   const [adapterPanelOpen, setAdapterPanelOpen] = useState(false);
   const [adapterInitialSteps, setAdapterInitialSteps] = useState<AdapterStep[]>(
     [],
@@ -185,8 +187,10 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
       openAdapterPanel(currentAdapterSteps);
     }
   };
-  const handleAdapterApply = (newSource: PropSource) => {
-    dispatch(
+  // The panel closes only once the layout update succeeded: a rejected update
+  // keeps it open, so the configuration is not lost, and returns the message.
+  const handleAdapterApply = async (newSource: PropSource) => {
+    const error = await dispatch(
       _linkPropToEntityValue({
         componentToUpdateId: selectedComponentId,
         propName,
@@ -194,7 +198,11 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
         inputUIData,
       }),
     );
+    if (error) {
+      return normalizeError(error).message;
+    }
     setAdapterPanelOpen(false);
+    return null;
   };
 
   let selectedSourceAsString = '';
@@ -334,6 +342,7 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
       <DropdownMenu.Root onOpenChange={(open) => setLinkerOpen(open)}>
         <DropdownMenu.Trigger>
           <button
+            ref={linkerRef}
             className={clsx(styles.linker, {
               [styles.linkerOpen]: linkerOpen,
             })}
@@ -415,6 +424,7 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
         initialSteps={adapterInitialSteps}
         adapterSuggestions={adapterSuggestions}
         onApply={handleAdapterApply}
+        returnFocusRef={linkerRef}
       />
     </>
   );

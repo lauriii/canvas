@@ -64,12 +64,17 @@ test.describe('Prop adapters', () => {
     // Bind comparison → the literal "x".
     const comparisonRow = panel.getByTestId('adapter-input-comparison');
     await comparisonRow.getByRole('radio', { name: 'Value' }).click();
-    await comparisonRow.getByRole('textbox').fill('x');
+    // Each slot control is named after its slot.
+    await panel
+      .getByRole('textbox', { name: 'Comparison', exact: true })
+      .fill('x');
 
     // Bind then → the literal "Free".
     const thenRow = panel.getByTestId('adapter-input-then');
     await thenRow.getByRole('radio', { name: 'Value' }).click();
-    await thenRow.getByRole('textbox').fill('Free');
+    await panel
+      .getByRole('textbox', { name: 'Then', exact: true })
+      .fill('Free');
 
     // `heading` is a REQUIRED prop, so the conditional's else branch is
     // required too (a non-matching value must not empty a required prop) and
@@ -134,11 +139,24 @@ test.describe('Prop adapters', () => {
     const panel = page.getByTestId('adapter-config-panel');
     await expect(panel).toBeVisible();
 
+    // Closing the panel returns focus to the prop's linker button.
+    await panel.getByRole('button', { name: 'Cancel' }).click();
+    await expect(panel).toBeHidden();
+    await expect(
+      page.getByLabel('Link heading to an other field'),
+    ).toBeFocused();
+    await page.getByLabel('Link heading to an other field').click();
+    await page.locator('[data-transform-menu="heading"]').click();
+    await page.locator('[data-transform-option="combine"]').click();
+    await expect(panel).toBeVisible();
+
     // The Combine editor is a token/pill editor, not per-slot rows: type a
     // literal prefix, then insert the Title field as a pill.
     const editor = panel.getByTestId('combine-editor');
     await expect(editor).toBeVisible();
-    await editor.getByRole('textbox').first().fill('Re: ');
+    await editor
+      .getByRole('textbox', { name: 'Combined text 1', exact: true })
+      .fill('Re: ');
     await panel.getByTestId('combine-insert-field').click();
     await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
 
@@ -147,6 +165,27 @@ test.describe('Prop adapters', () => {
     await expect(panel.getByTestId('adapter-preview')).toContainText(
       'Re: Article One',
     );
+
+    // A rejected layout update keeps the panel open with its configuration
+    // and shows the server's message.
+    const layoutUpdate =
+      /\/canvas\/api\/v0\/layout-content-template\/[^/]+\/\d+/;
+    await page.route(layoutUpdate, async (route) => {
+      if (route.request().method() !== 'PATCH') {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 422,
+        json: { errors: [{ detail: 'Rejected for testing' }] },
+      });
+    });
+    await page.getByTestId('adapter-apply').click();
+    await expect(panel.getByTestId('adapter-apply-error')).toContainText(
+      'Rejected for testing',
+    );
+    await expect(editor.getByText('Title', { exact: true })).toBeVisible();
+    await page.unroute(layoutUpdate);
 
     await page.getByTestId('adapter-apply').click();
     await expect(panel).toBeHidden();

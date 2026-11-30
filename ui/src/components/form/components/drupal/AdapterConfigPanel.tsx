@@ -70,9 +70,12 @@ const formatPreviewValue = (value: unknown): string =>
 // format ids plus `relative`, with a free-text fallback for any other date
 // format config entity id.
 const DateFormatSelect = ({
+  label,
   value,
   onChange,
 }: {
+  // The slot label: the accessible name of the controls.
+  label: string;
   value: SlotBinding['value'];
   onChange: (value: string) => void;
 }) => {
@@ -96,7 +99,7 @@ const DateFormatSelect = ({
           }
         }}
       >
-        <Select.Trigger placeholder="Select a format" />
+        <Select.Trigger placeholder="Select a format" aria-label={label} />
         <Select.Content>
           {DATE_FORMAT_OPTIONS.map((option) => (
             <Select.Item key={option.value} value={option.value}>
@@ -110,6 +113,7 @@ const DateFormatSelect = ({
         <TextField.Root
           size="1"
           placeholder="Date format ID"
+          aria-label={`${label}: date format ID`}
           value={stringValue}
           onChange={(event) => onChange(event.target.value)}
         />
@@ -202,6 +206,11 @@ const MappingRowsEditor = ({
   );
 };
 
+// A letter of a right-to-left script (Hebrew, Arabic, their presentation
+// forms and the scripts between them), and a letter of any other script.
+const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+const LTR_LETTER = /(?![\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF])\p{L}/u;
+
 // Merges consecutive text parts so a removed pill does not leave two adjacent
 // editable runs.
 const mergeAdjacentText = (parts: CombinePart[]): CombinePart[] =>
@@ -255,7 +264,7 @@ const CombinePillEditor = ({
   // Arrow keys walk across pills: pressing ArrowLeft at the start (or
   // ArrowRight at the end) of a text run moves the caret to the text run on
   // the other side of the adjacent pill, so the row edits like one
-  // continuous field.
+  // continuous field. The two keys swap in a right-to-left layout.
   const focusTextPart = (index: number, caret: 'start' | 'end') => {
     const input = inputRefs.current.get(index);
     if (!input) {
@@ -270,10 +279,27 @@ const CombinePillEditor = ({
     event: React.KeyboardEvent<HTMLInputElement>,
   ) => {
     const input = event.currentTarget;
-    if (input.selectionStart !== input.selectionEnd) {
+    if (
+      input.selectionStart !== input.selectionEnd ||
+      event.shiftKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    ) {
       return;
     }
-    if (event.key === 'ArrowLeft' && input.selectionStart === 0) {
+    // The arrow keys move the caret visually, while the start and end of a
+    // run are logical offsets: they only match when the text runs in the
+    // input's own direction. Text of the other direction keeps the native
+    // caret movement.
+    const rtl = getComputedStyle(input).direction === 'rtl';
+    if ((rtl ? LTR_LETTER : RTL_LETTER).test(input.value)) {
+      return;
+    }
+    const [backwardKey, forwardKey] = rtl
+      ? ['ArrowRight', 'ArrowLeft']
+      : ['ArrowLeft', 'ArrowRight'];
+    if (event.key === backwardKey && input.selectionStart === 0) {
       for (let i = index - 1; i >= 0; i--) {
         if (parts[i].kind === 'text') {
           event.preventDefault();
@@ -283,7 +309,7 @@ const CombinePillEditor = ({
       }
     }
     if (
-      event.key === 'ArrowRight' &&
+      event.key === forwardKey &&
       input.selectionStart === input.value.length
     ) {
       for (let i = index + 1; i < parts.length; i++) {
@@ -329,6 +355,10 @@ const CombinePillEditor = ({
       <Flex wrap="wrap" align="center" className={styles.combineParts}>
         {parts.map((part, index) => {
           if (part.kind === 'text') {
+            // Numbered so each text run has a distinct accessible name.
+            const textNumber = parts
+              .slice(0, index + 1)
+              .filter((item) => item.kind === 'text').length;
             return (
               <input
                 key={index}
@@ -341,7 +371,7 @@ const CombinePillEditor = ({
                 placeholder={
                   onlyEmpty ? 'Type text or insert a field…' : undefined
                 }
-                aria-label="Combined text"
+                aria-label={`Combined text ${textNumber}`}
                 onChange={(event) => updateText(index, event.target.value)}
                 onKeyDown={(event) => onTextKeyDown(index, event)}
               />
@@ -425,7 +455,12 @@ export interface AdapterConfigPanelProps {
   // new transform, or the unwrapped chain when editing an existing one.
   initialSteps: AdapterStep[];
   adapterSuggestions: AdapterSuggestion[];
-  onApply: (source: PropSource) => void;
+  // Resolves to null when the source was applied (the caller then closes the
+  // panel), or to the error message when the layout update was rejected.
+  onApply: (source: PropSource) => Promise<string | null>;
+  // The element that opened the panel: it receives focus when the panel
+  // closes.
+  returnFocusRef: React.RefObject<HTMLElement>;
 }
 
 /**
@@ -449,8 +484,11 @@ const AdapterConfigPanel = ({
   initialSteps,
   adapterSuggestions,
   onApply,
+  returnFocusRef,
 }: AdapterConfigPanelProps) => {
   const [steps, setSteps] = useState<AdapterStep[]>(initialSteps);
+  const [applying, setApplying] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
   // Incremented each time the panel is (re)seeded. Used as a render key so
   // literal editor components with local state (e.g. DateFormatSelect's
   // custom mode) remount instead of leaking state between transforms.
@@ -466,6 +504,12 @@ const AdapterConfigPanel = ({
       setSeedKey((previous) => previous + 1);
     }
   }, [open, initialSteps]);
+
+  // The message of a rejected Apply is stale once the configuration changes
+  // or the panel reopens.
+  useEffect(() => {
+    setApplyError(null);
+  }, [open, steps]);
 
   const complete = isChainComplete(steps);
   // Serialize to JSON so the debounced preview effect below only re-fires on
@@ -628,6 +672,8 @@ const AdapterConfigPanel = ({
         ? 'Currently bound value'
         : 'Select a field';
 
+    const label = humanizeInputName(slot.name);
+
     const selectCandidate = (candidate: SlotCandidate) => {
       updateBinding(stepIndex, slot.name, {
         candidateId: candidate.id,
@@ -649,6 +695,7 @@ const AdapterConfigPanel = ({
             // The compact last segment is shown as the button text; the full
             // path is the tooltip (the LinkedFieldBox convention).
             title={selectedCandidate ? selectedCandidate.label : undefined}
+            aria-label={`${label}: ${triggerText}`}
             data-testid="adapter-field-trigger"
           >
             <span className={styles.fieldTriggerText}>{triggerText}</span>
@@ -674,6 +721,7 @@ const AdapterConfigPanel = ({
     slot: AdapterInputSlot,
     binding: SlotBinding,
   ) => {
+    const label = humanizeInputName(slot.name);
     if (isMappingRowsSlot(step.adapter.id, slot.name)) {
       return (
         <MappingRowsEditor
@@ -689,6 +737,7 @@ const AdapterConfigPanel = ({
     if (step.adapter.id === 'format_date' && slot.name === 'format') {
       return (
         <DateFormatSelect
+          label={label}
           value={binding.value}
           onChange={(value) => updateBinding(stepIndex, slot.name, { value })}
         />
@@ -702,7 +751,7 @@ const AdapterConfigPanel = ({
           onCheckedChange={(checked) =>
             updateBinding(stepIndex, slot.name, { value: checked })
           }
-          aria-label={humanizeInputName(slot.name)}
+          aria-label={label}
         />
       );
     }
@@ -724,7 +773,7 @@ const AdapterConfigPanel = ({
             updateBinding(stepIndex, slot.name, { value: typed ?? value });
           }}
         >
-          <Select.Trigger placeholder="Select a value" />
+          <Select.Trigger placeholder="Select a value" aria-label={label} />
           <Select.Content>
             {slot.schema.enum.map((option) => (
               <Select.Item key={String(option)} value={String(option)}>
@@ -740,6 +789,7 @@ const AdapterConfigPanel = ({
         <TextField.Root
           size="1"
           type="number"
+          aria-label={label}
           value={typeof binding.value === 'number' ? String(binding.value) : ''}
           onChange={(event) => {
             const raw = event.target.value;
@@ -758,6 +808,7 @@ const AdapterConfigPanel = ({
       <TextField.Root
         size="1"
         placeholder="Enter a value"
+        aria-label={label}
         value={typeof binding.value === 'string' ? binding.value : ''}
         onChange={(event) =>
           updateBinding(stepIndex, slot.name, { value: event.target.value })
@@ -801,6 +852,7 @@ const AdapterConfigPanel = ({
               supportsLiteralBinding(slot) && (
                 <SegmentedControl.Root
                   size="1"
+                  aria-label={`${label} source`}
                   value={binding.mode}
                   onValueChange={(mode) =>
                     changeMode(stepIndex, step, slot, mode as SlotMode)
@@ -869,6 +921,10 @@ const AdapterConfigPanel = ({
         // resetting any local state in the literal editors.
         key={`${seedKey}-${stepIndex}`}
         className={styles.step}
+        // Names the step for assistive technology: the same input names
+        // repeat across the steps of a chain.
+        role="group"
+        aria-label={`Step ${stepIndex + 1}: ${step.label}`}
         data-testid={`adapter-step-${stepIndex}`}
       >
         <Flex align="center" justify="between" className={styles.stepHeader}>
@@ -932,12 +988,19 @@ const AdapterConfigPanel = ({
     );
   };
 
-  const handleApply = () => {
+  const handleApply = async () => {
     const source = stepsToSource(steps);
     if (!source) {
       return;
     }
-    onApply(source);
+    // The panel stays open until the layout update succeeds, so a rejected
+    // update does not discard the configuration.
+    setApplying(true);
+    try {
+      setApplyError(await onApply(source));
+    } finally {
+      setApplying(false);
+    }
   };
 
   return (
@@ -957,6 +1020,12 @@ const AdapterConfigPanel = ({
         // as selects): the panel only closes via Apply, Cancel, the close
         // button, or Escape.
         onInteractOutside={(event) => event.preventDefault()}
+        // There is no Popover.Trigger to return focus to: without this, focus
+        // falls back to the document body when the panel closes.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.focus();
+        }}
         // The editor's global hotkeys listen on the document and only skip
         // form fields: without this, Backspace/Delete pressed on a button or
         // pill in this panel deletes the selected component, and undo/redo
@@ -1038,6 +1107,17 @@ const AdapterConfigPanel = ({
             ) : null}
           </Flex>
         )}
+        {applyError && (
+          <Text
+            size="1"
+            color="red"
+            role="alert"
+            className={styles.previewValue}
+            data-testid="adapter-apply-error"
+          >
+            The transform could not be applied: {applyError}
+          </Text>
+        )}
         <Flex gap="2" justify="end" mt="3">
           <Button
             variant="outline"
@@ -1050,7 +1130,7 @@ const AdapterConfigPanel = ({
             size="1"
             // A source the server cannot evaluate must not be applied: it
             // would fail the layout update or break the rendered component.
-            disabled={!complete || previewError !== null}
+            disabled={!complete || previewError !== null || applying}
             onClick={handleApply}
             data-testid="adapter-apply"
           >
