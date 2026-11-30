@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\ShapeMatcher;
 
 use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaObjectRef;
+use Drupal\canvas\PropShape\PropShapeRepositoryInterface;
 use Drupal\canvas\PropSource\EntityFieldPropSource;
 use Drupal\canvas\PropSource\HostEntityPropSource;
 use Drupal\canvas\PropSource\HostEntityUrlPropSource;
@@ -260,17 +261,42 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
    * `format_date` accepts timestamps as-is, which keeps their time of day.
    * (The `unix_to_date` adapter outputs a date-only string.)
    *
+   * Slots that mirror a `format: date` prop get them converted by
+   * `unix_to_date`; slots that mirror a `format: date-time` prop do not get
+   * them at all. Multi-value timestamp fields are never offered.
+   *
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::getTimestampSlotCandidates()
    */
   public function testTimestampFieldCandidatesForDateSlots(): void {
+    foreach (['field_single_timestamp' => 1, 'field_multiple_timestamps' => FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED] as $field_name => $cardinality) {
+      FieldStorageConfig::create([
+        'entity_type' => 'node',
+        'field_name' => $field_name,
+        'type' => 'timestamp',
+        'cardinality' => $cardinality,
+      ])->save();
+      FieldConfig::create([
+        'entity_type' => 'node',
+        'field_name' => $field_name,
+        'bundle' => 'foo',
+        'required' => TRUE,
+      ])->save();
+    }
+
     $component = \Drupal::service(ComponentPluginManager::class)->find('canvas_test_sdc:date');
     \assert($component instanceof Component);
+    $prop_shape_repository = $this->container->get(PropShapeRepositoryInterface::class);
+    $known_prop_shapes = \array_keys($prop_shape_repository->getUniquePropShapes());
     $suggestions = $this->container->get(PropSourceSuggester::class)
       ->suggest(
         'canvas_test_sdc:date',
         $component->metadata,
         EntityDataDefinition::createFromDataType('entity:node:foo'),
       );
+    // Suggesting must not register the adapters' input shapes as component
+    // prop shapes: that would persist them and regenerate all components.
+    // @see \Drupal\canvas\PropShape\PersistentPropShapeRepository::updateCache()
+    self::assertSame($known_prop_shapes, \array_keys($prop_shape_repository->getUniquePropShapes()));
     $format_date = \array_values(\array_filter(
       $suggestions['⿲canvas_test_sdc:date␟caption'][PropSource::Adapter->value],
       fn (array $suggestion): bool => $suggestion['adapter']['id'] === 'format_date',
@@ -297,6 +323,40 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     ], $sources_by_label['Changed']);
     // Plain strings are never date candidates.
     self::assertArrayNotHasKey('Title', $sources_by_label);
+    // A timestamp is a single integer: only single-value fields qualify.
+    self::assertArrayHasKey('field_single_timestamp', $sources_by_label);
+    self::assertArrayNotHasKey('field_multiple_timestamps', $sources_by_label);
+
+    // Slots mirroring the targeted prop's shape, e.g. Fallback's.
+    $all_props = \Drupal::service(ComponentPluginManager::class)->find('sdc_test_all_props:all-props');
+    \assert($all_props instanceof Component);
+    $suggestions = $this->container->get(PropSourceSuggester::class)
+      ->suggest(
+        'sdc_test_all_props:all-props',
+        $all_props->metadata,
+        EntityDataDefinition::createFromDataType('entity:node:foo'),
+      );
+    $mirroring_slot_candidate_labels = static function (string $prop_name) use ($suggestions): array {
+      $labels = [];
+      foreach ($suggestions["⿲sdc_test_all_props:all-props␟$prop_name"][PropSource::Adapter->value] as $suggestion) {
+        foreach ($suggestion['adapter']['inputs'] as $input) {
+          if ($input['mirrorsOutput']) {
+            $labels = [...$labels, ...\array_column($input['candidates'], 'label')];
+          }
+        }
+      }
+      return \array_unique($labels);
+    };
+    // `format: date`: timestamps are offered, converted to a date-only string.
+    $date_labels = $mirroring_slot_candidate_labels('test_string_format_date');
+    self::assertContains('Authored on', $date_labels);
+    self::assertContains('field_single_timestamp', $date_labels);
+    self::assertNotContains('field_multiple_timestamps', $date_labels);
+    // `format: date-time`: a date-only string is not valid, so no timestamps.
+    $date_time_labels = $mirroring_slot_candidate_labels('test_string_format_date_time');
+    self::assertContains('field_event_duration', $date_time_labels);
+    self::assertNotContains('Authored on', $date_time_labels);
+    self::assertNotContains('field_single_timestamp', $date_time_labels);
   }
 
   /**

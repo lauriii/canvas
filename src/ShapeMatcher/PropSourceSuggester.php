@@ -11,8 +11,8 @@ use Drupal\canvas\PropExpressions\StructuredData\FieldPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\Labeler;
 use Drupal\canvas\PropExpressions\StructuredData\ObjectPropExpressionInterface;
 use Drupal\canvas\PropExpressions\StructuredData\ReferencePropExpressionInterface;
+use Drupal\canvas\PropShape\EphemeralPropShapeRepository;
 use Drupal\canvas\PropShape\PropShape;
-use Drupal\canvas\PropShape\PropShapeRepositoryInterface;
 use Drupal\canvas\PropSource\EntityFieldPropSource;
 use Drupal\canvas\PropSource\HostEntityUrlPropSource;
 use Drupal\canvas\PropSource\LinkablePropSourceInterface;
@@ -63,7 +63,7 @@ final readonly class PropSourceSuggester {
     private EntityDisplayRepositoryInterface $entityDisplayRepository,
     private Labeler $labeler,
     private EntityTypeManagerInterface $entityTypeManager,
-    private PropShapeRepositoryInterface $propShapeRepository,
+    private EphemeralPropShapeRepository $propShapeRepository,
   ) {}
 
   /**
@@ -514,6 +514,11 @@ final readonly class PropSourceSuggester {
         if (!$field_definition instanceof FieldDefinitionInterface || !\in_array($field_definition->getType(), self::TIMESTAMP_FIELD_TYPES, TRUE)) {
           continue;
         }
+        // A multi-value field evaluates to a list of timestamps, which neither
+        // `unix_to_date` nor a date-shaped adapter input accepts.
+        if ($field_definition->getFieldStorageDefinition()->getCardinality() !== 1) {
+          continue;
+        }
         if ($is_required && $field_definition->getType() === 'timestamp' && !$field_definition->isRequired()) {
           continue;
         }
@@ -540,17 +545,31 @@ final readonly class PropSourceSuggester {
   /**
    * Computes the static prop source template for an adapter input slot.
    *
+   * TRICKY: this resolves the shape using the ephemeral prop shape repository,
+   * not the persistent one. Adapter input shapes are not component prop shapes:
+   * registering them in the persistent repository would persist them and
+   * trigger a regeneration of all components.
+   *
    * @param array<string, mixed> $slot_memo
    *
    * @return array<string, mixed>|null
    *   The array representation of an empty StaticPropSource for the given
    *   shape (the client fills in its `value`), or NULL if the shape is not
    *   storable.
+   *
+   * @see \Drupal\canvas\PropShape\PersistentPropShapeRepository::updateCache()
    */
   private function getStaticSourceTemplate(PropShape $shape, array &$slot_memo): ?array {
     $memo_key = 'static:' . $shape->uniquePropSchemaKey();
     if (!\array_key_exists($memo_key, $slot_memo)) {
-      $storable = $this->propShapeRepository->getStorablePropShape($shape);
+      try {
+        $storable = $this->propShapeRepository->getStorablePropShape($shape);
+      }
+      catch (\InvalidArgumentException) {
+        // Not storable, same as in the persistent repository.
+        // @see \Drupal\canvas\PropShape\PersistentPropShapeRepository::resolveCacheMiss()
+        $storable = NULL;
+      }
       $slot_memo[$memo_key] = $storable?->toStaticPropSource()->toArray();
     }
     return $slot_memo[$memo_key];
