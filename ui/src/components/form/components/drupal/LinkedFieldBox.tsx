@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { Cross2Icon, TextIcon } from '@radix-ui/react-icons';
 import { Box, Flex, Text } from '@radix-ui/themes';
 
+import { linkedSourceShortLabel } from '@/components/form/components/drupal/adapterSource';
 import InputDescription from '@/components/form/components/drupal/InputDescription';
 import useInputUIData from '@/hooks/useInputUIData';
 import { usePatchProp } from '@/services/preview';
@@ -31,9 +32,9 @@ const LinkedFieldBox = ({
 }) => {
   // Convert arrows to slashes for the full label display
   const fullLabel = title.replaceAll(ARROW_SEPARATOR, SLASH_SEPARATOR);
-  // Extract just the last segment for the short title
-  const parts = fullLabel.split(SLASH_SEPARATOR);
-  const shortTitle = parts[parts.length - 1];
+  // Extract just the last segment for the short title, keeping the transform
+  // name(s) an adapted source's label starts with
+  const shortTitle = linkedSourceShortLabel(title);
 
   const inputUIData = useInputUIData();
   const { components, selectedComponentType } = inputUIData;

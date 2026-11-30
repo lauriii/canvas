@@ -122,6 +122,12 @@ export interface AdapterStep {
   // the pill editor. When present it is the source of truth for the step's
   // serialization (its `bindings` are unused).
   parts?: CombinePart[];
+  // Only the combine adapter uses this: the `separator` input of a step read
+  // from a stored source, written back verbatim because the pill editor
+  // neither shows nor edits it. `null` when the stored source has none (the
+  // server default, a single space, applies). Left unset on a step created
+  // in the panel, which writes an empty separator.
+  separator?: PropSource | null;
 }
 
 const ADAPTER_SOURCE_TYPE_PREFIX = 'adapter:';
@@ -205,6 +211,22 @@ export const buildCandidateTree = (
 export const candidateShortLabel = (label: string): string => {
   const segments = label.split(CANDIDATE_LABEL_SEPARATOR);
   return segments[segments.length - 1];
+};
+
+// The compact text of the linked-field badge, whose tooltip is the full
+// label: the last path segment of the linked field. The label of an adapted
+// source starts with its adapter labels, outermost first (e.g.
+// "Fallback: Image → Alternative text"); that prefix is kept, so the badge
+// still names the transform ("Fallback: Alternative text").
+// @see \Drupal\canvas\PropSource\AdaptedPropSource::label()
+export const linkedSourceShortLabel = (label: string): string => {
+  const segments = label.split(CANDIDATE_LABEL_SEPARATOR);
+  if (segments.length === 1) {
+    return label;
+  }
+  const prefixEnd = segments[0].lastIndexOf(': ');
+  const prefix = prefixEnd === -1 ? '' : segments[0].slice(0, prefixEnd + 2);
+  return prefix + segments[segments.length - 1];
 };
 
 // The primary input carries the previous step's output when steps are
@@ -400,11 +422,15 @@ const combineTextStatic = (
 // `previousSource` is provided (combine used as a later step in a chain), it
 // is written at the position of the `previous` part — the author decides
 // where the previous step's output lands. A missing `previous` part falls
-// back to the leading position so the chain link is never dropped.
+// back to the leading position so the chain link is never dropped. When
+// `separator` is given (a step read from a stored source, see
+// AdapterStep.separator), it replaces the empty separator: a source is
+// written back verbatim, `null` writes none.
 export const combinePartsToInputs = (
   parts: CombinePart[],
   slots: AdapterInputSlot[],
   previousSource?: PropSource,
+  separator?: PropSource | null,
 ): Record<string, PropSource> => {
   const textStatic = combineTextStatic(slots);
   const ordered: PropSource[] = [];
@@ -431,6 +457,12 @@ export const combinePartsToInputs = (
   ordered.slice(0, COMBINE_MAX_PARTS).forEach((source, index) => {
     inputs[`text_${index + 1}`] = source;
   });
+  if (separator !== undefined) {
+    if (separator !== null) {
+      inputs.separator = separator;
+    }
+    return inputs;
+  }
   // An explicit empty separator so the parts concatenate directly (the server
   // default would otherwise insert a single space).
   const separatorStatic = slots.find(
@@ -584,11 +616,39 @@ export const serializeSlot = (
   return { ...slot.static, value };
 };
 
-// Whether a combine step has content: at least one non-empty part so text_1
-// resolves to something non-empty (a later chain step already has text_1 fed
-// by the previous step).
-export const combineHasContent = (parts: CombinePart[]): boolean =>
-  parts.some((part) => (part.kind === 'text' ? part.text !== '' : true));
+// Whether a combine step has content: at least one part that is never empty,
+// so the composed value is never empty either (a later chain step always
+// holds the previous step's output). A non-empty text run counts, and so does
+// a pill, except one known to be an optional field: a field offered by a
+// later text slot but not by text_1, whose candidates the suggester restricts
+// to required fields when the targeted prop is required. For an optional prop
+// every text slot offers the same fields, so every pill counts.
+// @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+export const combineHasContent = (
+  parts: CombinePart[],
+  slots: AdapterInputSlot[] = [],
+): boolean => {
+  const neverEmptyIds = new Set(
+    slots
+      .find((slot) => slot.name === 'text_1')
+      ?.candidates.map((candidate) => candidate.id),
+  );
+  const optionalIds = new Set(
+    combineTextCandidates(slots)
+      .map((candidate) => candidate.id)
+      .filter((id) => !neverEmptyIds.has(id)),
+  );
+  return parts.some((part) => {
+    if (part.kind === 'text') {
+      return part.text !== '';
+    }
+    return (
+      part.kind !== 'field' ||
+      part.candidateId === undefined ||
+      !optionalIds.has(part.candidateId)
+    );
+  });
+};
 
 // The number of parts that serialize to a slot (pills and non-empty text
 // runs). Empty text runs are skipped and do not count toward the cap.
@@ -602,16 +662,16 @@ export const isStepComplete = (
   if (step.adapter.id === 'combine') {
     // A later chain step must place the previous step's output somewhere
     // (the pill can be moved, but removing it breaks the chain); the first
-    // step needs at least one non-empty part. Parts beyond the available
-    // slots would be dropped on serialization — possibly the chain link
-    // itself — so exceeding the cap is incomplete too.
+    // step needs at least one part that is never empty. Parts beyond the
+    // available slots would be dropped on serialization — possibly the chain
+    // link itself — so exceeding the cap is incomplete too.
     const parts = step.parts ?? [];
     if (combineEmittedPartCount(parts) > COMBINE_MAX_PARTS) {
       return false;
     }
     return stepIndex > 0
       ? parts.some((part) => part.kind === 'previous')
-      : combineHasContent(parts);
+      : combineHasContent(parts, step.adapter.inputs);
   }
   const primary = getPrimaryInputName(step.adapter);
   return step.adapter.inputs.every((slot) => {
@@ -651,6 +711,7 @@ export const stepsToSource = (
         step.parts ?? [],
         step.adapter.inputs,
         previousSource,
+        step.separator,
       );
     } else {
       adapterInputs = {};
@@ -777,6 +838,7 @@ export const sourceToSteps = (
         suggestion.adapter.inputs,
         index > 0 ? combineChainInputName(layerSource) : null,
       );
+      step.separator = layerSource.adapterInputs?.separator ?? null;
       return step;
     }
     const primary = getPrimaryInputName(suggestion.adapter);

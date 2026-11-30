@@ -881,7 +881,9 @@ export const componentAndLayoutApi = createApi({
     // configured in the adapter panel) against a host entity, for live
     // preview. Responds 422 with `{ errors: string[] }` when the source
     // cannot be evaluated, or when the component prop named by `target` does
-    // not accept the evaluated value.
+    // not accept the evaluated value. The panel renders that inline, so the
+    // endpoint is exempt from the global error handler.
+    // @see LOCALLY_HANDLED_ENDPOINTS in ui/src/utils/rtkQuery-error.ts
     previewPropSource: builder.mutation<
       PropSourcePreviewResponse,
       {

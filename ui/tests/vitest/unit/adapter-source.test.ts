@@ -16,6 +16,7 @@ import {
   humanizeInputName,
   isChainComplete,
   isStepComplete,
+  linkedSourceShortLabel,
   normalizeChainSteps,
   parseMappingRows,
   serializeMappingRows,
@@ -472,6 +473,45 @@ describe('sourceToSteps', () => {
     expect(stepsToSource(steps!)).toEqual(source);
   });
 
+  it('writes the separator of a stored combine source back unchanged', () => {
+    // The panel only authors an empty separator, but a stored source (config
+    // import, API client) can hold any separator, or none: the server then
+    // joins the parts with a single space.
+    const withSeparator = {
+      sourceType: 'adapter:combine',
+      adapterInputs: {
+        text_1: titleCandidate.source,
+        text_2: altCandidate.source,
+        separator: { ...stringStatic, value: ' | ' },
+      },
+    };
+    const withoutSeparator = {
+      sourceType: 'adapter:combine',
+      adapterInputs: {
+        text_1: titleCandidate.source,
+        text_2: altCandidate.source,
+      },
+    };
+    [withSeparator, withoutSeparator].forEach((source) => {
+      const steps = sourceToSteps(source, allSuggestions);
+      expect(stepsToSource(steps!)).toEqual(source);
+      // Editing the parts keeps the stored separator.
+      steps![0].parts = [...steps![0].parts!, { kind: 'text', text: '!' }];
+      expect(stepsToSource(steps!)?.adapterInputs).toEqual({
+        ...source.adapterInputs,
+        text_3: { ...stringStatic, value: '!' },
+      });
+    });
+    // As a later chain step too.
+    const chained = {
+      sourceType: 'adapter:combine',
+      adapterInputs: { text_1: serializedEquals, text_2: altCandidate.source },
+    };
+    expect(stepsToSource(sourceToSteps(chained, allSuggestions)!)).toEqual(
+      chained,
+    );
+  });
+
   it('returns null for non-adapter sources', () => {
     expect(sourceToSteps(titleCandidate.source, allSuggestions)).toBeNull();
     expect(sourceToSteps(undefined, allSuggestions)).toBeNull();
@@ -661,6 +701,33 @@ describe('candidateShortLabel', () => {
     expect(candidateShortLabel('Authored by → User → Picture → Title')).toBe(
       'Title',
     );
+  });
+});
+
+describe('linkedSourceShortLabel', () => {
+  it('returns the last path segment of a field label', () => {
+    expect(linkedSourceShortLabel('Title')).toBe('Title');
+    expect(linkedSourceShortLabel('Image → Alternative text')).toBe(
+      'Alternative text',
+    );
+  });
+
+  it('keeps the adapter labels an adapted source label starts with', () => {
+    expect(linkedSourceShortLabel('Fallback: Title')).toBe('Fallback: Title');
+    expect(linkedSourceShortLabel('Fallback: Image → Alternative text')).toBe(
+      'Fallback: Alternative text',
+    );
+    // A chain names its adapters outermost first.
+    expect(
+      linkedSourceShortLabel(
+        'Compose text: Fallback: Authored by → User → Name',
+      ),
+    ).toBe('Compose text: Fallback: Name');
+    // An adapter label is not a path, whatever it contains.
+    expect(linkedSourceShortLabel('Is set / not set: Title')).toBe(
+      'Is set / not set: Title',
+    );
+    expect(linkedSourceShortLabel('Mapping')).toBe('Mapping');
   });
 });
 
@@ -986,6 +1053,41 @@ describe('combine pill editor helpers', () => {
       expect(combineHasContent(step.parts)).toBe(true);
       expect(isStepComplete(step, 0)).toBe(true);
       expect(isChainComplete([step])).toBe(true);
+    });
+
+    it('needs a part that is never empty when the prop is required', () => {
+      // For a required prop the suggester restricts text_1 to required
+      // fields, while the later slots (and so the pill editor) also offer
+      // optional ones.
+      const step = createStep({
+        ...combineSuggestion,
+        adapter: {
+          id: 'combine',
+          inputs: [
+            makeSlot('text_1', true, { candidates: [titleCandidate] }),
+            makeSlot('text_2', false),
+            makeSlot('separator', false, { candidates: [] }),
+          ],
+        },
+      });
+      // Only optional fields: empty for an entity that has none of them.
+      step.parts = [altPill, { kind: 'text', text: '' }, altPill];
+      expect(isStepComplete(step, 0)).toBe(false);
+      // A required field or literal text, at any position, is never empty.
+      step.parts = [altPill, titlePill];
+      expect(isStepComplete(step, 0)).toBe(true);
+      step.parts = [altPill, { kind: 'text', text: '!' }];
+      expect(isStepComplete(step, 0)).toBe(true);
+      // A stored source matching no candidate is not known to be optional.
+      step.parts = [{ kind: 'field', label: 'Field', source: altPill.source }];
+      expect(isStepComplete(step, 0)).toBe(true);
+      // A later chain step holds the previous step's output.
+      step.parts = [altPill, { kind: 'previous' }];
+      expect(isStepComplete(step, 1)).toBe(true);
+      // For an optional prop every slot offers the same fields.
+      const optionalPropStep = createStep(combineSuggestion);
+      optionalPropStep.parts = [altPill];
+      expect(isStepComplete(optionalPropStep, 0)).toBe(true);
     });
 
     it('requires the previous pill in a later chain step', () => {
