@@ -298,23 +298,21 @@
   line-height: 1.4;
 }
 
-.compare {
-  display: flex;
-  gap: var(--space-3);
+/* A dimension at its size, up to the editor's width. */
+.ruler {
+  height: 8px;
+  border-radius: 2px;
+  background: var(--gray-3);
 }
 
-.compareColumn {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  gap: var(--space-1);
+.ruler > div {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--blue-9);
 }
 
-.compareSwatch {
-  height: 32px;
-  border: 1px solid var(--gray-6);
-  border-radius: var(--radius-2);
+.noShrink {
+  flex-shrink: 0;
 }
 
 .familyList {

@@ -244,7 +244,7 @@ test.describe('brand kit style guide', () => {
     await expect(md).toHaveValue('16');
     await editor.getByRole('radio', { name: 'rem' }).click();
     await expect(md).toHaveValue('1');
-    await expect(editor).toContainText('Converted at 16px per rem.');
+    await expect(editor).toContainText('= 16px, at 16px per rem.');
 
     // Invalid input stays in the field, and stages nothing.
     await md.fill('1..5');
@@ -252,6 +252,7 @@ test.describe('brand kit style guide', () => {
     await md.fill('1.5');
     await expect(spacing).toContainText('Draft');
     await expect(spacing).toContainText('1.5rem');
+    await expect(editor).toContainText(/Theme default\s*16px/);
     await closeEditor(page);
     await previewVariable('--spacing-md', '1.5rem');
     expect(await frontEndVariable(page, '--spacing-md')).toBe('');
@@ -260,7 +261,7 @@ test.describe('brand kit style guide', () => {
     await page.getByTestId('canvas-brand-kit-fonts-tab-select').click();
     const heading = page.locator(TYPE_HEADING);
     editor = await edit(page, TYPE_HEADING);
-    await expect(editor).toContainText('-0.5px (Not output yet)');
+    await expect(editor.getByLabel('Letter spacing')).toHaveValue('-0.5px');
     await editor.getByLabel('Heading size value').fill('40');
     await editor.getByLabel('Heading line height').fill('1.3');
     await expect(heading).toContainText('Draft');

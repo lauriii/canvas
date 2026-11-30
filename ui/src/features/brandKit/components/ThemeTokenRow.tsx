@@ -40,6 +40,7 @@ import {
   useStageThemeTokenMutation,
 } from '@/services/brandKit';
 
+import type { ReactNode } from 'react';
 import type { Measurable } from '@radix-ui/rect';
 import type {
   BrandKitColorValue,
@@ -239,13 +240,21 @@ const ThemeTokenRow = ({
               )}
             </div>
 
-            {canReset && (
-              <Flex justify="end" className={styles.popoverFooter}>
-                <Button size="1" variant="ghost" color="gray" onClick={reset}>
-                  <ResetIcon />
-                  Reset to default
-                </Button>
-              </Flex>
+            {canEdit && status && (
+              <ThemeDefault token={token}>
+                {canReset && (
+                  <Button
+                    size="1"
+                    variant="ghost"
+                    color="gray"
+                    aria-label="Reset to default"
+                    onClick={reset}
+                  >
+                    <ResetIcon />
+                    Reset
+                  </Button>
+                )}
+              </ThemeDefault>
             )}
           </Popover.Content>
         </Popover.Portal>
@@ -336,6 +345,36 @@ const Leading = ({
   }
 };
 
+/** What a changed value returns to, next to the action that does it. */
+const ThemeDefault = ({
+  token,
+  children,
+}: {
+  token: BrandKitThemeToken;
+  children: ReactNode;
+}) => {
+  const css = tokenValueToCss(token.type, token.declaredValue);
+  return (
+    <Flex
+      align="center"
+      justify="between"
+      gap="2"
+      className={styles.popoverFooter}
+    >
+      <Flex align="center" gap="2" minWidth="0">
+        <Text size="1" color="gray" className={styles.noShrink}>
+          Theme default
+        </Text>
+        <Leading token={token} value={token.declaredValue} css={css} />
+        <Text size="1" truncate>
+          {summary(token.type, token.declaredValue, css)}
+        </Text>
+      </Flex>
+      {children}
+    </Flex>
+  );
+};
+
 const TokenEditor = ({
   token,
   value,
@@ -351,11 +390,7 @@ const TokenEditor = ({
   switch (token.type) {
     case 'color':
       return (
-        <ColorEditor
-          value={value as BrandKitColorValue}
-          declared={token.declaredValue as BrandKitColorValue | null}
-          onChange={onChange}
-        />
+        <ColorEditor value={value as BrandKitColorValue} onChange={onChange} />
       );
     case 'fontFamily':
       return (
@@ -383,6 +418,7 @@ const TokenEditor = ({
           label={token.name}
           value={value as ThemeTokenDimension}
           onChange={onChange}
+          ruler
         />
       );
     case 'number':

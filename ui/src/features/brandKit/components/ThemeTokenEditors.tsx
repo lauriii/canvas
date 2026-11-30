@@ -27,7 +27,6 @@ import {
   PX_PER_REM,
   tokenValueToCss,
 } from '@/features/brandKit/themeTokens';
-import { getCssColorValue } from '@/utils/brandKitColor';
 
 import type { ReactNode } from 'react';
 import type {
@@ -120,42 +119,17 @@ export const FontSpecimen = ({
   </div>
 );
 
-/** The site color picker, with the theme's default next to the new value. */
+/** The site color picker. */
 export const ColorEditor = ({
   value,
-  declared,
   onChange,
 }: {
   value: BrandKitColorValue;
-  declared: BrandKitColorValue | null;
   onChange: (value: BrandKitColorValue) => void;
 }) => (
-  <Flex direction="column" gap="3">
-    <div className={styles.compare}>
-      {[
-        { label: 'Default', color: declared },
-        { label: 'Value', color: value },
-      ].map(({ label, color }) => (
-        <div key={label} className={styles.compareColumn}>
-          <Text size="1" weight="medium">
-            {label}
-          </Text>
-          <div
-            className={styles.compareSwatch}
-            style={{
-              background: color ? getCssColorValue(color) : 'transparent',
-            }}
-          />
-          <Text size="1" color="gray">
-            {color ? getCssColorValue(color).toUpperCase() : 'None'}
-          </Text>
-        </div>
-      ))}
-    </div>
-    <ErrorBoundary title="Color picker unavailable" variant="card">
-      <ColorPicker value={value} onChange={(next) => onChange(next)} />
-    </ErrorBoundary>
-  </Flex>
+  <ErrorBoundary title="Color picker unavailable" variant="card">
+    <ColorPicker value={value} onChange={(next) => onChange(next)} />
+  </ErrorBoundary>
 );
 
 /**
@@ -430,13 +404,16 @@ export const DimensionEditor = ({
   value,
   onChange,
   id,
+  ruler = false,
 }: {
   label: string;
   value: ThemeTokenDimension;
   onChange: (value: ThemeTokenDimension) => void;
   id?: string;
+  /** Shows the size as a bar, up to the editor's width. */
+  ruler?: boolean;
 }) => {
-  const [converted, setConverted] = useState(false);
+  const px = value.unit === 'rem' ? value.value * PX_PER_REM : value.value;
   return (
     <Flex direction="column" gap="1">
       <NumberEditor
@@ -449,21 +426,25 @@ export const DimensionEditor = ({
           size="1"
           value={value.unit}
           aria-label={`${label} unit`}
-          onValueChange={(unit) => {
-            setConverted(true);
+          onValueChange={(unit) =>
             onChange(
               convertDimension(value, unit as ThemeTokenDimension['unit']),
-            );
-          }}
+            )
+          }
         >
           <SegmentedControl.Item value="px">px</SegmentedControl.Item>
           <SegmentedControl.Item value="rem">rem</SegmentedControl.Item>
         </SegmentedControl.Root>
       </NumberEditor>
-      {converted && (
+      {value.unit === 'rem' && (
         <Text size="1" color="gray">
-          Converted at 16px per rem.
+          = {+px.toFixed(2)}px, at 16px per rem.
         </Text>
+      )}
+      {ruler && (
+        <div className={styles.ruler} aria-hidden>
+          <div style={{ width: `min(${px}px, 100%)` }} />
+        </div>
       )}
     </Flex>
   );
@@ -564,16 +545,21 @@ export const TypographyEditor = ({
             onChange={(lineHeight) => set('lineHeight', lineHeight)}
           />
         </Field>
-        <Field label="Letter spacing">
+        <Field label="Letter spacing" htmlFor={`${id}-letter-spacing`}>
+          <TextField.Root
+            id={`${id}-letter-spacing`}
+            size="1"
+            disabled
+            value={tokenValueToCss('dimension', value.letterSpacing) ?? ''}
+          />
           <Text size="1" color="gray">
-            {tokenValueToCss('dimension', value.letterSpacing)} (Not output yet)
+            Not output yet.
           </Text>
         </Field>
       </div>
       <Text size="1" color="gray">
-        Use it as <code>font: var({token.cssVariable})</code>. The shorthand
-        resets the other font properties. A copied stack does not follow later
-        changes to the original.
+        Use it as <code>font: var({token.cssVariable})</code>, which also resets
+        the other font properties.
       </Text>
     </Flex>
   );

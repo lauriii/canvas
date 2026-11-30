@@ -289,11 +289,14 @@ const BrandKitColorsSection = () => {
         ))}
 
       {/* Render top-level colors not in folders */}
-      <UncategorizedDropZone itemType="color" hasItems={hasTopLevel}>
-        {filteredTopLevel.map((color) => (
-          <ColorRow key={color.id} color={color} />
-        ))}
-      </UncategorizedDropZone>
+      {/* With no site colors at all, there is nothing to drop. */}
+      {!noSiteColors && (
+        <UncategorizedDropZone itemType="color" hasItems={hasTopLevel}>
+          {filteredTopLevel.map((color) => (
+            <ColorRow key={color.id} color={color} />
+          ))}
+        </UncategorizedDropZone>
+      )}
 
       <ThemeTokensSection tokens={themeColors} title="Theme colors" />
 

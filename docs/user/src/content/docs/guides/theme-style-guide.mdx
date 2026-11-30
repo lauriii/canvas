@@ -86,18 +86,19 @@ come back when it is turned on again.
 
 Select a value to open its editor, next to the list. The editor also shows
 the value's CSS variable, with a button to copy it. Each type has its own
-editor:
+editor. A changed value also shows the theme's default at the bottom, next
+to **Reset**.
 
-- **Colors:** the site color picker, with the theme's default next to the
-  new value.
+- **Colors:** the site color picker.
 - **Font stacks:** an ordered list of families, with a sample of the stack.
   Uploaded Brand Kit fonts and generic families are suggested when you add
   a family.
 - **Font weights:** a named weight, or a custom whole number from 1 to 1000.
   When the first family of a typography value is an uploaded Brand Kit font,
   weights without a file are marked: browsers imitate them.
-- **Dimensions:** a number in px or rem. Switching the unit converts the
-  number at 16px per rem.
+- **Dimensions:** a number in px or rem, with a bar at its size. Switching
+  the unit converts the number at 16px per rem, and a rem value shows its px
+  size.
 - **Numbers:** a number field.
 - **Typography:** the family, size, weight, and line height. Letter spacing is
   shown but cannot be changed yet, because core does not output it. The family
@@ -110,7 +111,7 @@ Invalid input stays in its field with an error, and is not saved.
   shows it at once. The live site
   changes only when the draft is published from **Review changes**, where
   drafts are listed under **Style guide**.
-- **Reset to default** restores the theme's value, as a draft too.
+- **Reset** restores the theme's value, as a draft too.
 - Discarding a draft in Review changes removes it.
 - When a value was changed elsewhere after a draft was created, for example by
   a configuration import, publishing the draft fails with "Changed elsewhere
