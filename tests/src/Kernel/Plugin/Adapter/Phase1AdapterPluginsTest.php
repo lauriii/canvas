@@ -310,26 +310,49 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // A date without a time of day is counted in days, from the current day
     // in the current time zone: today is not "17 hours ago".
     $today = new \DateTimeImmutable($this->container->get(DateFormatterInterface::class)->format(\Drupal::time()->getRequestTime(), 'custom', 'Y-m-d'));
+    // Up to 13 days the difference is expressed in days, whatever the
+    // granularity: a deadline in 13 days is not "in 1 week".
     $expectations = [
-      '+0 days' => 'today',
-      '+1 day' => 'tomorrow',
-      '-1 day' => 'yesterday',
-      '+3 days' => 'in 3 days',
-      '-14 days' => '2 weeks ago',
+      ['+0 days', NULL, 'today'],
+      ['+1 day', NULL, 'tomorrow'],
+      ['-1 day', NULL, 'yesterday'],
+      ['+3 days', NULL, 'in 3 days'],
+      ['+13 days', NULL, 'in 13 days'],
+      ['-13 days', NULL, '13 days ago'],
+      ['+13 days', 2, 'in 13 days'],
+      ['-14 days', NULL, '2 weeks ago'],
+      ['+20 days', NULL, 'in 2 weeks'],
+      ['+20 days', 2, 'in 2 weeks 6 days'],
     ];
-    foreach ($expectations as $offset => $expected) {
+    foreach ($expectations as [$offset, $granularity, $expected]) {
       $result = PropSource::parse([
         'sourceType' => 'adapter:format_date',
         'adapterInputs' => [
           'date' => self::staticString($today->modify($offset)->format('Y-m-d')),
           'format' => self::staticString(FormatDateAdapter::FORMAT_RELATIVE),
-        ],
+        ] + ($granularity === NULL ? [] : ['granularity' => self::staticInteger($granularity)]),
       ])->evaluate(NULL, is_required: FALSE);
       $this->assertSame($expected, $result->value);
       // Accurate until the day ends, in the current time zone. A day lasts
       // 25 hours when daylight saving time ends.
       $this->assertLessThanOrEqual(90000, $result->getCacheMaxAge());
       $this->assertContains('timezone', $result->getCacheContexts());
+    }
+
+    // The granularity is the number of units of the phrase. For a value with
+    // a time of day it applies to any difference.
+    $in_thirteen_days = \gmdate('Y-m-d\TH:i:s', \Drupal::time()->getRequestTime() + 13 * 86400 + 2 * 3600 + 60);
+    $expectations = [1 => 'in 1 week', 2 => 'in 1 week 6 days', 3 => 'in 1 week 6 days 2 hours'];
+    foreach ($expectations as $granularity => $expected) {
+      $result = PropSource::parse([
+        'sourceType' => 'adapter:format_date',
+        'adapterInputs' => [
+          'date' => self::staticString($in_thirteen_days),
+          'format' => self::staticString(FormatDateAdapter::FORMAT_RELATIVE),
+          'granularity' => self::staticInteger($granularity),
+        ],
+      ])->evaluate(NULL, is_required: FALSE);
+      $this->assertSame($expected, $result->value);
     }
   }
 
@@ -732,7 +755,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       'compare' => ['operator'],
       'contains' => ['position'],
       'date_condition' => ['condition', 'days'],
-      'format_date' => ['format'],
+      'format_date' => ['format', 'granularity'],
       'mapping' => ['cases'],
     ], $settings);
   }

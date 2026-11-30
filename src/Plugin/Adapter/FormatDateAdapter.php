@@ -22,6 +22,11 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *   the site's (localizable) date format configuration
  * - the special value `relative`: relative display, e.g. "2 days ago"
  *
+ * Relative display takes an optional `granularity` (1 to 3, default 1): the
+ * number of units in the phrase, e.g. "1 week 6 days" for 2. A date without a
+ * time of day is counted in days: "today", "tomorrow", and a number of days up
+ * to 13 days ("in 13 days", not "in 1 week"), whatever the granularity.
+ *
  * Integer UNIX timestamps (e.g. an entity's created/changed fields) are
  * accepted as-is. They must not be routed through the `unix_to_date` adapter
  * first: that one outputs a date-only string, which loses the time of day.
@@ -40,11 +45,13 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   inputs: [
     'date' => ['type' => 'string', 'format' => 'date-time'],
     'format' => ['type' => 'string'],
+    'granularity' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 3],
   ],
   requiredInputs: ['date', 'format'],
   output: ['type' => 'string'],
-  // The format is a setting (a date format ID): no field is offered for it.
-  inputCandidateSchemas: ['format' => []],
+  // The format (a date format ID) and the granularity are settings: no field
+  // is offered for them.
+  inputCandidateSchemas: ['format' => [], 'granularity' => []],
 )]
 final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 
@@ -57,9 +64,19 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
    */
   public const string FORMAT_RELATIVE = 'relative';
 
+  /**
+   * The largest difference that a date-only value expresses in days.
+   *
+   * A deadline in 13 days reads "in 13 days", not "in 1 week": the phrase
+   * stands next to an absolute date and must not contradict it.
+   */
+  private const int DATE_ONLY_MAX_DAYS = 13;
+
   protected string|int|null $date = NULL;
 
   protected ?string $format = NULL;
+
+  protected ?int $granularity = NULL;
 
   public function __construct(
     array $configuration,
@@ -112,7 +129,7 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
     }
     if ($this->format === self::FORMAT_RELATIVE) {
       $now = $this->time->getRequestTime();
-      $options = ['granularity' => 1, 'return_as_object' => TRUE];
+      $options = ['granularity' => $this->granularity ?? 1, 'return_as_object' => TRUE];
       $diff = $timestamp > $now
         ? $this->dateFormatter->formatTimeDiffUntil($timestamp, $options)
         : $this->dateFormatter->formatTimeDiffSince($timestamp, $options);
@@ -187,7 +204,11 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
       };
     }
     else {
-      $time = $this->dateFormatter->formatDiff(\min($today, $date_timestamp), \max($today, $date_timestamp), ['granularity' => 1]);
+      // A short difference is counted in days. A longer one uses the units
+      // of every other relative phrase (weeks, months, years).
+      $time = $count <= self::DATE_ONLY_MAX_DAYS
+        ? $this->formatPlural($count, '1 day', '@count days')
+        : $this->dateFormatter->formatDiff(\min($today, $date_timestamp), \max($today, $date_timestamp), ['granularity' => $this->granularity ?? 1]);
       $value = $days > 0
         ? $this->t('in @time', ['@time' => $time])
         : $this->t('@time ago', ['@time' => $time]);
