@@ -837,6 +837,27 @@ flaky tests report:
     path_prefix: flaky-tests
     expire_in: never
 
+# Labels merge requests without activity as stale, and closes them if they stay
+# inactive. A manual run from the UI only prints what it would do. See
+# docs/testing/gitlab-ci.md#stale-merge-requests.
+stale merge requests:
+  stage: report
+  image: *image-node
+  interruptible: false
+  needs: []
+  cache: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_SCHEDULE_TYPE == "stale-merge-requests" && $CI_PROJECT_ROOT_NAMESPACE == "project"
+      variables:
+        STALE_MRS_ARGS: ""
+    - if: $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+      allow_failure: true
+      variables:
+        STALE_MRS_ARGS: "--dry-run"
+  script:
+    - node scripts/close-stale-merge-requests.js $STALE_MRS_ARGS
+
 # Builds and tests every npm workspace package. Runs against an installed
 # Drupal site because the CLI's integration tests exercise the Internal HTTP
 # API; tests that need the site skip themselves when it is unavailable.
