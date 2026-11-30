@@ -40,6 +40,11 @@ Notes:
   candidates, so the editor treats them like any other date field. (The
   pre-existing `unix_to_date` adapter outputs a date-only string. It is only
   used where a `format: date` string is needed.)
+- `relative` counts a date-only value (`2024-05-06`) in days from the
+  current day: `today`, `tomorrow`, `yesterday`, `in 3 days`, `2 weeks ago`.
+  A value with a time of day is counted from the current time. A timestamp
+  converted by `unix_to_date` is a date in UTC, so near midnight its day can
+  differ from the visitor's: bind the timestamp to `format_date` directly.
 - `format_date` displays absolute dates in the current time zone, so that
   output varies by the `timezone` cache context. Date-only values
   (`2024-05-06`, e.g. a date field without a time) are the exception: they
@@ -61,8 +66,20 @@ Notes:
   first name with an empty last name does not leave a dangling separator.
   Literal text runs mixed with the inputs cover prefix/suffix wrapping, so
   there is no separate prefix/suffix adapter.
+- Literal text in `combine` only decorates the fields it surrounds: when
+  every part that is a field or the previous step is empty, the composed
+  value is empty too. `From $` + an empty price is nothing, not `From $`, and
+  a following `fallback` step can supply a replacement (`Free`). Adapters opt
+  into this with `literalsOnlyDecorate` on the `Adapter` attribute.
+  `AdaptedPropSource::evaluate()` applies it. Text without any field part is
+  static content.
 - `mapping`'s case/output table is stored as a JSON object inside a single
-  static string input; the editor UI presents it as case/output rows.
+  static string input; the editor UI presents it as case/output rows. A boolean
+  value matches the case `1` or `true` when true, `0` or `false` when false.
+- A plain text input (`type: string` without a format: the `combine` parts,
+  `contains`' `text` and `needle`) also accepts numbers and displays them as
+  text. The suggester offers integer and number fields for these inputs, so a
+  price or a count can be composed into text (`From $` + price).
 
 ## Parametric adapters
 
@@ -76,7 +93,9 @@ suggestion API binds the mirroring input slots to the targeted prop's shape.
 An input declared with an empty schema (`[]`) accepts any value; no JSON
 Schema validation is applied to it, and its suggested field candidates are the
 union of fields matching the primitive shapes (string, integer, number,
-boolean).
+boolean) and the shapes of the fields an author checks or compares most: URLs
+(link fields, and image fields by their URL) and dates. This is what makes
+"show this notice when the livestream link is set" possible.
 
 ## Type awareness
 
@@ -139,12 +158,13 @@ configuration panel:
   re-insert it to decide where the value lands (e.g. `Authored by: [Name] on
   [previous]`). Stored trees keep the position: the chain link is whichever
   text input holds the nested adapter source.
-- A Compose text step for a required prop needs at least one part that is
-  never empty — literal text, a required field, or the previous step's output
-  — before it can be applied. Optional fields are offered as pills, but a
-  value made of optional fields only is empty for an entity that has none of
-  them. This does not apply when another step follows (e.g. a Fallback),
-  which handles the empty value.
+- A Compose text step for a required prop needs at least one field part
+  that is never empty — a required field, or the previous step's output —
+  before it can be applied. Optional fields are offered as pills, but a value
+  made of optional fields only is empty for an entity that has none of them,
+  whatever literal text surrounds them. Text without any field part is fine.
+  This does not apply when another step follows (e.g. a Fallback), which
+  handles the empty value.
 - After applying, the prop's linked-field badge names the transform(s) and
   the linked field, e.g. `Fallback: Alternative text`; its tooltip holds the
   full label (`Fallback: Image / Alternative text`).
@@ -231,6 +251,10 @@ dependencies of the config entity that owns the component tree.
   that label without `: ` shows only the last path segment of a nested field,
   and a nested field whose own first label contains `: ` keeps the text
   before it. The tooltip always holds the full label.
+- A list field (`list_string`) is offered by the label of its selected
+  option, not by its key: that is how the shape matcher exposes list fields.
+  `equals` and `mapping` therefore compare against the label (`Sold out`, not
+  `sold_out`). Editing or translating an option label breaks the comparison.
 - Literal text inside adapter inputs is not translatable. Config translation
   (and TMGMT) only expose a prop populated directly by a static prop source:
   `JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::refineForInstance()`
