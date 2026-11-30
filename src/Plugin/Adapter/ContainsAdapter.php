@@ -15,6 +15,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * "does not contain / start with / end with" conditions. Parametric: the
  * output shape mirrors the `then` and `else` inputs, so this adapter can
  * populate a prop of any shape.
+ *
+ * The searched text can be a URL too. A link field evaluates to the URI it
+ * stores (`mailto:jobs@example.com`, `internal:/about`, `entity:node/1`); its
+ * "Resolved URL" is the address a visitor gets.
  */
 #[Adapter(
   id: self::PLUGIN_ID,
@@ -33,8 +37,21 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   requiredInputsWhenOutputRequired: ['else'],
   // Empty matched text merely selects the else branch.
   emptyToleratingInputs: ['text', 'needle', 'position', 'negate'],
-  // The match position is a setting: no field is offered for it.
-  inputCandidateSchemas: ['position' => []],
+  inputCandidateSchemas: [
+    // The searched text can also be a URL: does the link start with
+    // `mailto:`, does it end with `.pdf`? Next to that, list what a plain
+    // text input offers by default.
+    // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+    'text' => [
+      ['type' => 'string'],
+      ['type' => 'integer'],
+      ['type' => 'number'],
+      ['type' => 'string', 'format' => 'email'],
+      ['type' => 'string', 'format' => 'uri-reference'],
+    ],
+    // The match position is a setting: no field is offered for it.
+    'position' => [],
+  ],
 )]
 final class ContainsAdapter extends AdapterBase {
 

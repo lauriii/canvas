@@ -28,6 +28,8 @@ use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface;
 use Drupal\Core\Field\FieldDefinitionInterface;
+use Drupal\Core\Field\Plugin\Field\FieldType\DecimalItem;
+use Drupal\Core\Field\Plugin\Field\FieldType\EntityReferenceItem;
 use Drupal\Core\Field\TypedData\FieldItemDataDefinitionInterface;
 use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
@@ -400,7 +402,7 @@ final readonly class PropSourceSuggester {
    * no single shape to match fields against, so candidates are the union of
    * fields matching these shapes: the primitive ones, plus the shapes of the
    * fields an author checks or compares most: is there a link, a date, an
-   * image? (An image field matches by its URL.)
+   * image, an email address? (An image field matches by its URL.)
    *
    * A single-value list field is offered twice: by the label of the selected
    * option, which is how the shape matcher exposes it, and by its stored key.
@@ -409,6 +411,7 @@ final readonly class PropSourceSuggester {
    */
   private const ANY_INPUT_CANDIDATE_SCHEMAS = [
     ['type' => 'string'],
+    ['type' => 'string', 'format' => 'email'],
     ['type' => 'integer'],
     ['type' => 'number'],
     ['type' => 'boolean'],
@@ -420,11 +423,17 @@ final readonly class PropSourceSuggester {
   /**
    * The shapes whose fields a plain text adapter input accepts besides text.
    *
+   * These values are text, or can always be displayed as text: numbers (which
+   * the input converts) and email addresses. Decimal fields are offered
+   * with the number fields: they store their number as text.
+   *
    * @see \Drupal\canvas\Plugin\Adapter\AdapterBase::numberAsText()
+   * @see ::getDecimalSlotCandidates()
    */
   private const TEXT_INPUT_EXTRA_CANDIDATE_SCHEMAS = [
     ['type' => 'integer'],
     ['type' => 'number'],
+    ['type' => 'string', 'format' => 'email'],
   ];
 
   /**
@@ -460,9 +469,11 @@ final readonly class PropSourceSuggester {
    * - Any other input offers the fields matching its schema. A date-time
    *   input also offers date-only fields and timestamps, a plain text input
    *   also offers ::TEXT_INPUT_EXTRA_CANDIDATE_SCHEMAS.
-   * - One field is offered although the shape matcher does not match it:
-   *   the key of a list field, in an "any"-shaped input that offers its
-   *   label.
+   * - Some fields are offered although the shape matcher does not match
+   *   them: the key of a list field (in an "any"-shaped input that offers
+   *   its label), decimal fields (in a plain text input that offers number
+   *   fields), and the creation date of a referenced entity (wherever
+   *   timestamps are offered, except in an "any"-shaped input).
    * - Fields considered irrelevant for a slot are never offered.
    *
    * @param list<\Drupal\canvas\Plugin\Adapter\AdapterInterface> $adapters
@@ -523,9 +534,10 @@ final readonly class PropSourceSuggester {
             $slot_shapes[] = PropShape::normalize(['type' => 'string', 'format' => 'date']);
             $accepts_timestamps = TRUE;
           }
-          // A number can always be displayed as text: a plain text slot (a
-          // Compose text part, the text Contains searches) also offers number
-          // fields, e.g. a price or a count.
+          // A number can always be displayed as text, and an email address
+          // is text: a plain text slot (a Compose text part, the text
+          // Contains searches) also offers those fields, e.g. a price or a
+          // count.
           if ($is_plain_text_input) {
             foreach (self::TEXT_INPUT_EXTRA_CANDIDATE_SCHEMAS as $extra_schema) {
               $slot_shapes[] = PropShape::normalize($extra_schema);
@@ -539,7 +551,7 @@ final readonly class PropSourceSuggester {
         // whose emptiness propagates to the output only offer required
         // fields — exactly like direct field matches.
         $candidates_must_be_required = $is_required && $slot_required && !$adapter->inputToleratesEmpty($input_name);
-        $candidates = $this->getSlotCandidates($slot_shapes, $candidates_must_be_required, $host_entity_type_id, $host_entity_bundle, $slot_memo, $accepts_timestamps, $is_any_input);
+        $candidates = $this->getSlotCandidates($slot_shapes, $candidates_must_be_required, $host_entity_type_id, $host_entity_bundle, $slot_memo, $accepts_timestamps, $is_any_input, $is_plain_text_input);
         $static = $this->getStaticSourceTemplate($literal_shape, $slot_memo);
 
         // The primary input — the first (unconditionally) required one — is
@@ -606,11 +618,15 @@ final readonly class PropSourceSuggester {
    * @param bool $is_any_input
    *   Whether the slot is an "any"-shaped input, typically the value a
    *   condition tests. It also offers the key of a list field whose label it
-   *   offers.
+   *   offers. It does not offer the creation date of a referenced entity:
+   *   that date is there to be displayed, not tested.
+   * @param bool $is_plain_text_input
+   *   Whether the slot is a plain text input. Next to the number fields, it
+   *   also offers decimal fields.
    *
    * @return list<array{id: string, label: string, source: array<string, mixed>}>
    */
-  private function getSlotCandidates(array $slot_shapes, bool $is_required, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo, bool $accepts_timestamps = FALSE, bool $is_any_input = FALSE): array {
+  private function getSlotCandidates(array $slot_shapes, bool $is_required, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo, bool $accepts_timestamps = FALSE, bool $is_any_input = FALSE, bool $is_plain_text_input = FALSE): array {
     $host_entity_type = BetterEntityDataDefinition::create($host_entity_type_id, $host_entity_bundle);
     $candidates = [];
     foreach ($slot_shapes as $shape) {
@@ -637,13 +653,18 @@ final readonly class PropSourceSuggester {
       // `format: date`, not `format: date-time`.
       $schema = PropShape::normalizePropSchema($shape->resolvedSchema);
       if (!$accepts_timestamps && $schema === ['type' => 'string', 'format' => 'date']) {
-        $candidates += $this->getTimestampSlotCandidates($is_required, TRUE, $host_entity_type_id, $host_entity_bundle, $slot_memo);
+        $candidates += $this->getTimestampSlotCandidates($is_required, TRUE, !$is_any_input, $host_entity_type_id, $host_entity_bundle, $slot_memo);
+      }
+      // A decimal field stores its number as text, so it can be displayed
+      // where number fields are displayed as text.
+      if ($is_plain_text_input && $schema === ['type' => 'number']) {
+        $candidates += $this->getDecimalSlotCandidates($is_required, $host_entity_type_id, $host_entity_bundle, $slot_memo);
       }
     }
     // A slot accepting timestamps as-is gets them unconverted: that keeps the
     // time of day.
     if ($accepts_timestamps) {
-      $candidates += $this->getTimestampSlotCandidates($is_required, FALSE, $host_entity_type_id, $host_entity_bundle, $slot_memo);
+      $candidates += $this->getTimestampSlotCandidates($is_required, FALSE, !$is_any_input, $host_entity_type_id, $host_entity_bundle, $slot_memo);
     }
     if ($is_any_input) {
       $candidates = $this->addListKeyCandidates($candidates, $host_entity_type_id, $host_entity_bundle, $slot_memo);
@@ -715,6 +736,61 @@ final readonly class PropSourceSuggester {
   }
 
   /**
+   * Computes decimal-field candidates for plain text adapter input slots.
+   *
+   * The shape matcher never matches a decimal field: JSON has no exact
+   * decimal number. An adapter input that reads text has no such problem: a
+   * decimal field stores its number as text, and evaluates to that text
+   * (`14.50`). So `$` followed by a decimal price composes without any
+   * conversion.
+   *
+   * Only single-value fields of the host entity are offered. They are not
+   * offered for "any"-shaped inputs: a condition would compare the stored
+   * text, and `0.00` is not the text `0`.
+   *
+   * @param bool $is_required
+   *   Whether only required fields may populate this slot.
+   * @param array<string, mixed> $slot_memo
+   *
+   * @return array<string, array{id: string, label: string, source: array<string, mixed>}>
+   *   Candidate entries keyed by expression, ready to merge into a slot's
+   *   candidate list.
+   *
+   * @see \Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher::IGNORE_FIELD_TYPES
+   */
+  private function getDecimalSlotCandidates(bool $is_required, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
+    $memo_key = 'candidates-decimal:' . (int) $is_required;
+    if (!\array_key_exists($memo_key, $slot_memo)) {
+      $host_entity_type = BetterEntityDataDefinition::create($host_entity_type_id, $host_entity_bundle);
+      $entries = [];
+      foreach ($host_entity_type->getPropertyDefinitions() as $field_name => $field_definition) {
+        if (!$field_definition instanceof FieldDefinitionInterface || !\is_a($field_definition->getItemDefinition()->getClass(), DecimalItem::class, TRUE)) {
+          continue;
+        }
+        if ($field_definition->getFieldStorageDefinition()->getCardinality() !== 1) {
+          continue;
+        }
+        if ($is_required && !$field_definition->isRequired()) {
+          continue;
+        }
+        $source = new EntityFieldPropSource(
+          new FieldPropExpression($host_entity_type, $field_name, NULL, 'value'),
+        );
+        if ($this->isConsideredIrrelevantForSlot($source->expression, $slot_memo)) {
+          continue;
+        }
+        $entries[$source->asChoice()] = [
+          'id' => \hash('xxh64', $source->asChoice()),
+          'label' => (string) Labeler::flatten($this->labeler->label($source->expression, $host_entity_type)),
+          'source' => $source->toArray(),
+        ];
+      }
+      $slot_memo[$memo_key] = $entries;
+    }
+    return $slot_memo[$memo_key];
+  }
+
+  /**
    * Field types whose (integer) main property is a UNIX timestamp.
    */
   private const TIMESTAMP_FIELD_TYPES = ['changed', 'created', 'timestamp'];
@@ -738,19 +814,26 @@ final readonly class PropSourceSuggester {
    * @param bool $convert_to_date_string
    *   Whether to convert the timestamp to a date-only string, via the
    *   `unix_to_date` adapter.
+   * @param bool $include_referenced
+   *   Whether to also offer the creation date of the entities that the host
+   *   entity references with a single-value reference field, one level deep:
+   *   e.g. when the author of a node registered. Reading it needs view access
+   *   to the referenced entity. A reference field can be empty, so it only
+   *   qualifies for a never-empty slot when it is required.
    * @param array<string, mixed> $slot_memo
    *
    * @return array<string, array{id: string, label: string, source: array<string, mixed>}>
    *   Candidate entries keyed by expression, ready to merge into a slot's
    *   candidate list.
    */
-  private function getTimestampSlotCandidates(bool $is_required, bool $convert_to_date_string, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
-    $memo_key = 'candidates-timestamp:' . (int) $is_required . ':' . (int) $convert_to_date_string;
+  private function getTimestampSlotCandidates(bool $is_required, bool $convert_to_date_string, bool $include_referenced, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
+    $memo_key = 'candidates-timestamp:' . (int) $is_required . ':' . (int) $convert_to_date_string . ':' . (int) $include_referenced;
     if (!\array_key_exists($memo_key, $slot_memo)) {
       $host_entity_type = BetterEntityDataDefinition::create($host_entity_type_id, $host_entity_bundle);
-      $entries = [];
+      $expressions = [];
+      $referenced_expressions = [];
       foreach ($host_entity_type->getPropertyDefinitions() as $field_name => $field_definition) {
-        if (!$field_definition instanceof FieldDefinitionInterface || !\in_array($field_definition->getType(), self::TIMESTAMP_FIELD_TYPES, TRUE)) {
+        if (!$field_definition instanceof FieldDefinitionInterface) {
           continue;
         }
         // A multi-value field evaluates to a list of timestamps, which neither
@@ -758,12 +841,42 @@ final readonly class PropSourceSuggester {
         if ($field_definition->getFieldStorageDefinition()->getCardinality() !== 1) {
           continue;
         }
-        if ($is_required && $field_definition->getType() === 'timestamp' && !$field_definition->isRequired()) {
+        if (\in_array($field_definition->getType(), self::TIMESTAMP_FIELD_TYPES, TRUE)) {
+          if ($is_required && $field_definition->getType() === 'timestamp' && !$field_definition->isRequired()) {
+            continue;
+          }
+          $expressions[] = new FieldPropExpression($host_entity_type, $field_name, NULL, 'value');
           continue;
         }
-        $source = new EntityFieldPropSource(
-          new FieldPropExpression($host_entity_type, $field_name, NULL, 'value'),
-        );
+        if (!$include_referenced || !\is_a($field_definition->getItemDefinition()->getClass(), EntityReferenceItem::class, TRUE)) {
+          continue;
+        }
+        if ($is_required && !$field_definition->isRequired()) {
+          continue;
+        }
+        // A file is not content with a creation date an author displays.
+        $target_entity_type_id = $field_definition->getFieldStorageDefinition()->getSetting('target_type');
+        if (!\is_string($target_entity_type_id) || $target_entity_type_id === 'file' || !$this->entityTypeManager->getDefinition($target_entity_type_id, FALSE) instanceof ContentEntityTypeInterface) {
+          continue;
+        }
+        // The same expression form as the shape matcher builds for a
+        // reference. Without a bundle: the creation date is a base field.
+        // @see \Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher::matchEntityPropsForScalar()
+        $target_entity_type = BetterEntityDataDefinition::create($target_entity_type_id);
+        foreach ($target_entity_type->getPropertyDefinitions() as $target_field_name => $target_field_definition) {
+          if (!$target_field_definition instanceof FieldDefinitionInterface || $target_field_definition->getType() !== 'created' || $target_field_definition->getFieldStorageDefinition()->getCardinality() !== 1) {
+            continue;
+          }
+          $referenced_expressions[] = new ReferenceFieldPropExpression(
+            new FieldPropExpression($host_entity_type, $field_name, NULL, 'entity'),
+            new FieldPropExpression($target_entity_type, $target_field_name, NULL, 'value'),
+          );
+        }
+      }
+      $entries = [];
+      // The dates of the host entity come first.
+      foreach ([...$expressions, ...$referenced_expressions] as $expression) {
+        $source = new EntityFieldPropSource($expression);
         if ($convert_to_date_string) {
           $source = $source->withAdapter('unix_to_date');
         }

@@ -267,19 +267,23 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
    *
    * Also covers every other rule for the candidates of an adapter input slot:
    * - "any"-shaped and plain text slots
-   * - settings
+   * - settings, and the shapes an adapter lists for an input
    * - the fields considered irrelevant for a slot
-   * - the key of a list field
+   * - the key of a list field, decimal fields, email fields
+   * - the creation date of a referenced entity
    *
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::getTimestampSlotCandidates()
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::isConsideredIrrelevantForSlot()
    */
   public function testTimestampFieldCandidatesForDateSlots(): void {
-    // An integer and a list field. Both optional and single-value.
+    // An integer, a list, a decimal and an email field. All optional and
+    // single-value.
     $extra_fields = [
       'field_units' => ['integer', 'Units', []],
       'field_availability' => ['list_string', 'Availability', ['allowed_values' => ['in_stock' => 'In stock', 'sold_out' => 'Sold out']]],
+      'field_exact_price' => ['decimal', 'Exact price', []],
+      'field_contact' => ['email', 'Contact', []],
     ];
     foreach ($extra_fields as $field_name => [$field_type, $label, $storage_settings]) {
       FieldStorageConfig::create([
@@ -415,7 +419,7 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       self::assertContains($label, $is_set_labels);
     }
     // A plain text slot also offers number fields: a number can be displayed
-    // as text. It offers nothing else.
+    // as text. It offers no boolean, URL or date.
     $text_labels = $slot_candidate_labels('test_string', 'combine', 'text_1');
     self::assertContains('Title', $text_labels);
     self::assertContains('Units', $text_labels);
@@ -497,6 +501,74 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     self::assertContains('Availability', $text_labels);
     self::assertNotContains('Availability (key)', $text_labels);
     self::assertNotContains('Availability (key)', $slot_candidate_labels('test_string', 'equals', 'then'));
+
+    // A decimal field is never shape-matched. It stores its number as text,
+    // so the plain text slots offer it: with the number fields, by its
+    // stored value.
+    self::assertSame([
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:foo␝field_exact_price␞␟value',
+    ], $slot_sources_by_label('test_string', 'combine', 'text_1')['Exact price']);
+    self::assertContains('Exact price', $slot_candidate_labels('test_string', 'contains', 'text'));
+    self::assertContains('Exact price', $slot_candidate_labels('test_string', 'contains', 'needle'));
+    // Not a condition's value, which would compare that text (`0.00` is not
+    // `0`), not a number input, and not a slot that mirrors a text prop.
+    self::assertNotContains('Exact price', $slot_candidate_labels('test_string', 'equals', 'value'));
+    self::assertNotContains('Exact price', $slot_candidate_labels('test_string', 'format_number', 'number'));
+    self::assertNotContains('Exact price', $slot_candidate_labels('test_string', 'fallback', 'value'));
+
+    // An email address is text: plain text slots and "any"-shaped slots
+    // offer email fields. The email addresses of a user account are not
+    // offered: an anonymous visitor may not view them.
+    $contains_text_labels = $slot_candidate_labels('test_string', 'contains', 'text');
+    foreach (['combine: text_1' => $text_labels, 'is_set: value' => $is_set_labels, 'contains: text' => $contains_text_labels] as $slot_name => $labels) {
+      self::assertContains('Contact', $labels, $slot_name);
+      self::assertNotContains('Authored by → User → Email', $labels, $slot_name);
+      self::assertNotContains('Authored by → User → Initial email', $labels, $slot_name);
+    }
+    self::assertContains('Authored by → User → Email', $direct_labels('test_string_format_email'));
+    // A slot that mirrors a text prop offers what the prop itself is offered:
+    // no numbers, no email addresses.
+    self::assertContains('Title', $slot_candidate_labels('test_string', 'fallback', 'value'));
+    self::assertNotContains('Units', $slot_candidate_labels('test_string', 'fallback', 'value'));
+    self::assertNotContains('Contact', $slot_candidate_labels('test_string', 'fallback', 'value'));
+
+    // The shapes an adapter lists for an input replace the derived ones:
+    // Contains also searches URLs. A link field is offered by the URI it
+    // stores and by its resolved URL.
+    foreach (['Title', 'Units', 'Check it out!', 'Check it out! → Resolved URL', 'Silly image 🤡'] as $label) {
+      self::assertContains($label, $contains_text_labels);
+    }
+    self::assertNotContains('Published', $contains_text_labels);
+    self::assertNotContains('field_event_duration', $contains_text_labels);
+    // The needle keeps the candidates of a plain text slot.
+    self::assertNotContains('Check it out!', $slot_candidate_labels('test_string', 'contains', 'needle'));
+
+    // A date slot also offers the creation date of an entity that a
+    // single-value field references: when did the author register? The date
+    // input of Date conversion gets the timestamp as-is.
+    $date_sources = $slot_sources_by_label('test_string', 'format_date', 'date');
+    self::assertSame([
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:foo␝uid␞␟entity␜␜entity:user␝created␞␟value',
+    ], $date_sources['Authored by → User → Created']);
+    self::assertArrayHasKey('Authored by → User → Created', $slot_sources_by_label('test_string', 'date_condition', 'date'));
+    // The revision user is not offered, so neither is its creation date.
+    self::assertArrayNotHasKey('Revision user → User → Created', $date_sources);
+    // A slot that needs a date string gets it converted.
+    self::assertSame([
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:foo␝uid␞␟entity␜␜entity:user␝created␞␟value',
+      'adapter' => 'unix_to_date',
+    ], $slot_sources_by_label('test_string_format_date', 'fallback', 'value')['Authored by → User → Created']);
+    // The value a condition tests does not offer it.
+    self::assertContains('Authored on', $is_set_labels);
+    self::assertNotContains('Authored by → User → Created', $is_set_labels);
+    // The author is optional. A required prop needs a date that is never
+    // empty, unless the adapter handles an empty date.
+    self::assertArrayHasKey('Authored on', $slot_sources_by_label('test_REQUIRED_string', 'format_date', 'date'));
+    self::assertArrayNotHasKey('Authored by → User → Created', $slot_sources_by_label('test_REQUIRED_string', 'format_date', 'date'));
+    self::assertArrayHasKey('Authored by → User → Created', $slot_sources_by_label('test_REQUIRED_string', 'date_condition', 'date'));
   }
 
   /**

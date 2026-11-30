@@ -677,8 +677,10 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
    * required. That describes the prop, not each adapter input: inputs whose
    * emptiness the adapter handles may be populated by empty optional fields.
    *
-   * Also covers a field that the suggester offers for adapter inputs although
-   * the shape matcher does not match it: the key of a list field.
+   * Also covers the fields that the suggester offers for adapter inputs
+   * although the shape matcher does not match them: the key of a list field,
+   * a decimal field as text, a URL as the text Contains searches, the
+   * creation date of a referenced entity.
    *
    * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
@@ -692,6 +694,9 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       'field_rating' => ['float', []],
       'field_stock' => ['integer', []],
       'field_plan' => ['list_string', ['allowed_values' => ['pro' => 'Professional', 'free' => 'Free plan']]],
+      'field_exact_price' => ['decimal', ['precision' => 10, 'scale' => 2]],
+      'field_website' => ['link', []],
+      'field_manager' => ['entity_reference', ['target_type' => 'user']],
     ];
     foreach ($fields as $field_name => [$field_type, $storage_settings]) {
       FieldStorageConfig::create(['field_name' => $field_name, 'entity_type' => 'user', 'type' => $field_type, 'settings' => $storage_settings])->save();
@@ -699,12 +704,17 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     }
     // 2024-05-06 15:30:00 UTC: not midnight, in any timezone.
     $created = 1715009400;
+    $manager = User::create(['name' => 'Jane Doe', 'status' => 1, 'created' => $created]);
+    $manager->save();
     // The optional `mail` and `field_stock` fields are empty.
     $user = User::create([
       'name' => 'John Doe',
       'created' => $created,
       'field_rating' => 4.8,
       'field_plan' => 'pro',
+      'field_exact_price' => '14.25',
+      'field_website' => ['uri' => 'mailto:jobs@example.com'],
+      'field_manager' => $manager->id(),
     ]);
     $user->save();
     // Evaluate what is stored, not what was just set.
@@ -842,6 +852,35 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertSame('y', $evaluate('equals', ['value' => $plan_label, 'comparison' => self::staticString('Professional')] + $branches, TRUE));
     $this->assertSame('primary', $evaluate('mapping', ['value' => $field('field_plan'), 'cases' => self::staticString('{"pro":"primary","free":"neutral"}')], FALSE));
     $this->assertSame('y', $evaluate('if_set', ['value' => $field('field_plan')] + $branches, TRUE));
+
+    // A decimal field is text: the number as it is stored.
+    $this->assertSame('$14.25', $evaluate('combine', ['text_1' => self::staticString('$'), 'text_2' => $field('field_exact_price'), 'separator' => self::staticString('')], FALSE));
+    $this->assertSame('y', $evaluate('contains', ['text' => $field('field_exact_price'), 'needle' => self::staticString('.25'), 'position' => self::staticString('ends_with')] + $branches, TRUE));
+
+    // A link field is the URI it stores: an email link starts with
+    // `mailto:`.
+    $website = ['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:user␝field_website␞␟uri'];
+    $this->assertSame('y', $evaluate('contains', ['text' => $website, 'needle' => self::staticString('mailto:'), 'position' => self::staticString('starts_with')] + $branches, TRUE));
+    $this->assertSame('n', $evaluate('contains', ['text' => $website, 'needle' => self::staticString('.pdf'), 'position' => self::staticString('ends_with')] + $branches, TRUE));
+
+    // The creation date of a referenced entity. Date conversion gets the
+    // timestamp as-is and keeps its time of day.
+    $manager_created = [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:user␝field_manager␞␟entity␜␜entity:user␝created␞␟value',
+    ];
+    $this->assertSame(
+      $this->container->get(DateFormatterInterface::class)->format($created, 'canvas_test_time'),
+      $evaluate('format_date', ['date' => $manager_created, 'format' => self::staticString('canvas_test_time')], FALSE),
+    );
+    $this->assertSame('y', $evaluate('date_condition', ['date' => $manager_created, 'condition' => self::staticString('is_past')] + $branches, TRUE));
+    // A slot that needs a date string gets it converted, to the date in UTC.
+    $manager_created_date = $manager_created + ['adapter' => 'unix_to_date'];
+    $this->assertSame('2024-05-06', $evaluate('fallback', ['value' => $manager_created_date, 'default' => self::staticDate('2000-01-01')], TRUE));
+    // Without a referenced entity there is no date.
+    $user->set('field_manager', NULL)->save();
+    $this->assertSame('2000-01-01', $evaluate('fallback', ['value' => $manager_created_date, 'default' => self::staticDate('2000-01-01')], TRUE));
+    $this->assertSame('n', $evaluate('date_condition', ['date' => $manager_created, 'condition' => self::staticString('is_past')] + $branches, TRUE));
   }
 
   /**
@@ -976,7 +1015,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Adapters declare which of their inputs are settings.
+   * Adapters declare which inputs are settings, and the fields to offer.
    *
    * @see \Drupal\canvas\Plugin\Adapter\Adapter::$inputCandidateSchemas
    */
@@ -984,6 +1023,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $adapter_manager = $this->container->get(AdapterManager::class);
     \assert($adapter_manager instanceof AdapterManager);
     $settings = [];
+    $listed_shapes = [];
     foreach (\array_keys($adapter_manager->getDefinitions()) as $adapter_id) {
       $adapter = $adapter_manager->createInstance($adapter_id);
       \assert($adapter instanceof AdapterInterface);
@@ -992,13 +1032,25 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         if ($candidate_schemas === []) {
           $settings[$adapter_id][] = $input_name;
         }
-        else {
-          // No adapter overrides the shapes of the fields it is offered yet.
-          $this->assertNull($candidate_schemas, "$adapter_id: $input_name");
+        elseif ($candidate_schemas !== NULL) {
+          $listed_shapes[$adapter_id][$input_name] = $candidate_schemas;
         }
       }
     }
     \ksort($settings);
+    // One adapter lists the shapes of the fields to offer for an input: the
+    // text Contains searches can be a URL too.
+    $this->assertSame([
+      'contains' => [
+        'text' => [
+          ['type' => 'string'],
+          ['type' => 'integer'],
+          ['type' => 'number'],
+          ['type' => 'string', 'format' => 'email'],
+          ['type' => 'string', 'format' => 'uri-reference'],
+        ],
+      ],
+    ], $listed_shapes);
     $this->assertSame([
       'build_url' => ['prefix', 'suffix'],
       'calculate' => ['operation'],
