@@ -165,9 +165,9 @@ export function useStyleElements(): (
 }
 
 /**
- * Previews a choice on hover, as in Webflow and Wix: the preview's classes
- * change at once, without touching the layout, undo, or auto-save. Ending
- * the preview restores the element exactly.
+ * Previews a choice on hover: the preview's classes change at once, without
+ * touching the layout, undo, or auto-save. Ending the preview restores the
+ * element exactly.
  */
 export function useStyleHoverPreview(
   uuid: string | undefined,
