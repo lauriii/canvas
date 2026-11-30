@@ -64,6 +64,7 @@ use Drupal\Core\Render\BubbleableMetadata;
 use Drupal\Core\Render\Component\Exception\ComponentNotFoundException;
 use Drupal\Core\Render\Component\Exception\InvalidComponentException;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\Core\Theme\Component\ComponentMetadata;
 use Drupal\Core\Url;
 use Drupal\datetime\Plugin\Field\FieldType\DateTimeItem;
@@ -220,6 +221,10 @@ final class Layers {
         Selector::inNamespace('Drupal\Core\TypedData'),
         // Plus one specific class for SDC metadata.
         Selector::classname(ComponentMetadata::class),
+        // Plus one class for the candidates of adapter inputs: fields an
+        // anonymous visitor may not view are not offered.
+        // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::isConsideredIrrelevantForSlot()
+        Selector::classname(AnonymousUserSession::class),
         // Plus specific classes for core field types needing special care.
         Selector::classname(FileItem::class),
         Selector::classname(FileUriItem::class),

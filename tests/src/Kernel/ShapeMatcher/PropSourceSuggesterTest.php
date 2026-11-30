@@ -265,13 +265,34 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
    * `unix_to_date`; slots that mirror a `format: date-time` prop do not get
    * them at all. Multi-value timestamp fields are never offered.
    *
-   * Also covers the candidates of "any"-shaped and plain text slots, and of
-   * settings.
+   * Also covers every other rule for the candidates of an adapter input slot:
+   * - "any"-shaped and plain text slots
+   * - settings
+   * - the fields considered irrelevant for a slot
    *
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::getTimestampSlotCandidates()
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+   * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::isConsideredIrrelevantForSlot()
    */
   public function testTimestampFieldCandidatesForDateSlots(): void {
+    // An integer field. Optional and single-value.
+    $extra_fields = [
+      'field_units' => ['integer', 'Units', []],
+    ];
+    foreach ($extra_fields as $field_name => [$field_type, $label, $storage_settings]) {
+      FieldStorageConfig::create([
+        'entity_type' => 'node',
+        'field_name' => $field_name,
+        'type' => $field_type,
+        'settings' => $storage_settings,
+      ])->save();
+      FieldConfig::create([
+        'entity_type' => 'node',
+        'field_name' => $field_name,
+        'label' => $label,
+        'bundle' => 'foo',
+      ])->save();
+    }
     foreach (['field_single_timestamp' => 1, 'field_multiple_timestamps' => FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED] as $field_name => $cardinality) {
       FieldStorageConfig::create([
         'entity_type' => 'node',
@@ -387,14 +408,14 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     // text, numbers and booleans, but also URLs (a link field, an image field
     // by its URL) and dates.
     $is_set_labels = $slot_candidate_labels('test_bool_default_false', 'is_set', 'value');
-    foreach (['Title', 'Silly image 🤡 → Width', 'Published', 'Check it out!', 'Silly image 🤡', 'field_event_duration'] as $label) {
+    foreach (['Title', 'Units', 'Published', 'Check it out!', 'Silly image 🤡', 'field_event_duration'] as $label) {
       self::assertContains($label, $is_set_labels);
     }
     // A plain text slot also offers number fields: a number can be displayed
     // as text. It offers nothing else.
     $text_labels = $slot_candidate_labels('test_string', 'combine', 'text_1');
     self::assertContains('Title', $text_labels);
-    self::assertContains('Silly image 🤡 → Width', $text_labels);
+    self::assertContains('Units', $text_labels);
     self::assertNotContains('Published', $text_labels);
     self::assertNotContains('Check it out!', $text_labels);
 
@@ -414,6 +435,43 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       self::assertSame([], $setting['candidates'], "$adapter_id: $input_name");
       self::assertSame($expected_static_source_type, $setting['static']['sourceType'], "$adapter_id: $input_name");
     }
+
+    // A slot does not offer what an author will not transform, although the
+    // prop itself can be linked to it: the revision user and the revision
+    // creation time, the dimensions of an image, the size and status of a
+    // file. Nor what an anonymous visitor may not view, such as the status of
+    // a user account: the template would fail for every visitor.
+    $direct_labels = static fn (string $prop_name): array => \array_keys($suggestions["⿲sdc_test_all_props:all-props␟$prop_name"][PropSource::EntityField->value]);
+    self::assertContains('Revision user → User → Name', $direct_labels('test_string'));
+    self::assertContains('Silly image 🤡 → Width', $direct_labels('test_integer'));
+    self::assertContains('Silly image 🤡 → File size', $direct_labels('test_integer'));
+    self::assertContains('Silly image 🤡 → Status', $direct_labels('test_bool_default_false'));
+    self::assertContains('Authored by → User → User status', $direct_labels('test_bool_default_false'));
+    $slots = [
+      'is_set: value' => $is_set_labels,
+      'combine: text_1' => $text_labels,
+      'contains: text' => $slot_candidate_labels('test_string', 'contains', 'text'),
+      'format_date: date' => $slot_candidate_labels('test_string', 'format_date', 'date'),
+      'fallback: value (text prop)' => $slot_candidate_labels('test_string', 'fallback', 'value'),
+      'fallback: value (integer prop)' => $slot_candidate_labels('test_integer', 'fallback', 'value'),
+      'equals: negate' => $slot_candidate_labels('test_string', 'equals', 'negate'),
+    ];
+    foreach ($slots as $slot_name => $labels) {
+      self::assertNotSame([], $labels, $slot_name);
+      foreach ($labels as $label) {
+        self::assertStringNotContainsString('Revision', $label, $slot_name);
+        self::assertStringNotContainsString('Width', $label, $slot_name);
+        self::assertStringNotContainsString('Height', $label, $slot_name);
+        self::assertStringNotContainsString('File size', $label, $slot_name);
+        self::assertStringNotContainsString('Status', $label, $slot_name);
+        self::assertStringNotContainsString('User status', $label, $slot_name);
+      }
+    }
+    // The author's name and picture stay.
+    self::assertContains('Authored by → User → Name', $text_labels);
+    self::assertContains('Authored by → User → Picture → Alternative text', $text_labels);
+    self::assertContains('Authored by → User → Picture', $is_set_labels);
+    self::assertContains('Published', $slot_candidate_labels('test_string', 'equals', 'negate'));
   }
 
   /**

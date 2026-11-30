@@ -10,7 +10,10 @@ use Drupal\canvas\PropExpressions\StructuredData\EntityFieldBasedPropExpressionI
 use Drupal\canvas\PropExpressions\StructuredData\FieldPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\Labeler;
 use Drupal\canvas\PropExpressions\StructuredData\ObjectPropExpressionInterface;
+use Drupal\canvas\PropExpressions\StructuredData\ReferencedBundleSpecificBranches;
+use Drupal\canvas\PropExpressions\StructuredData\ReferenceFieldPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\ReferencePropExpressionInterface;
+use Drupal\canvas\PropExpressions\StructuredData\ScalarPropExpressionInterface;
 use Drupal\canvas\PropShape\EphemeralPropShapeRepository;
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\canvas\PropSource\EntityFieldPropSource;
@@ -25,7 +28,9 @@ use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface;
 use Drupal\Core\Field\FieldDefinitionInterface;
+use Drupal\Core\Session\AnonymousUserSession;
 use Drupal\Core\Theme\Component\ComponentMetadata;
+use Drupal\file\Plugin\Field\FieldType\FileItem;
 
 /**
  * Suggests prop sources for a component's props in a host entity type + bundle.
@@ -136,6 +141,104 @@ final readonly class PropSourceSuggester {
       ),
       default => FALSE,
     };
+  }
+
+  /**
+   * Whether the expression is considered irrelevant for an adapter input slot.
+   *
+   * An adapter input slot lists its candidates in a small picker, repeated
+   * for every slot: what an author will not transform is noise there. On top
+   * of ::isConsideredIrrelevant(), a slot does not offer:
+   * - the revision user and the revision creation time of an entity: the
+   *   author and the created and changed dates cover those needs
+   * - the pixel dimensions of an image, and the size and status of a file
+   * - a field that an anonymous visitor may not view, such as the status or
+   *   the email addresses of a user account: the template would fail for
+   *   every visitor, while the live preview (which evaluates as the editor)
+   *   works
+   *
+   * These are subjective decisions too. They only affect what a slot offers:
+   * a stored prop source that uses such a field keeps evaluating.
+   *
+   * @param \Drupal\canvas\PropExpressions\StructuredData\EntityFieldBasedPropExpressionInterface $expression
+   *   The expression of a candidate.
+   * @param array<string, mixed> $slot_memo
+   *   Memoizes the field access results.
+   */
+  private function isConsideredIrrelevantForSlot(EntityFieldBasedPropExpressionInterface $expression, array &$slot_memo): bool {
+    if ($this->isConsideredIrrelevant($expression)) {
+      return TRUE;
+    }
+    foreach (self::getFieldsReadBy($expression) as [$entity_data_definition, $field_name, $scalar_property_name]) {
+      $entity_type_id = $entity_data_definition->getEntityTypeId();
+      \assert(\is_string($entity_type_id));
+      $entity_type = $this->entityTypeManager->getDefinition($entity_type_id);
+      if ($entity_type instanceof ContentEntityTypeInterface && \in_array($field_name, [
+        $entity_type->getRevisionMetadataKey('revision_user'),
+        $entity_type->getRevisionMetadataKey('revision_created'),
+      ], TRUE)) {
+        return TRUE;
+      }
+      if ($entity_type_id === 'file' && $scalar_property_name !== NULL && \in_array($field_name, ['filesize', 'status'], TRUE)) {
+        return TRUE;
+      }
+      $field_definition = $entity_data_definition->getPropertyDefinition($field_name);
+      if (!$field_definition instanceof FieldDefinitionInterface) {
+        continue;
+      }
+      if (\in_array($scalar_property_name, ['width', 'height'], TRUE) && \is_a($field_definition->getItemDefinition()->getClass(), FileItem::class, TRUE)) {
+        return TRUE;
+      }
+      $memo_key = "anonymous-view-access:$entity_type_id:$field_name";
+      $slot_memo[$memo_key] ??= $this->entityTypeManager
+        ->getAccessControlHandler($entity_type_id)
+        ->fieldAccess('view', $field_definition, new AnonymousUserSession());
+      if (!$slot_memo[$memo_key]) {
+        return TRUE;
+      }
+    }
+    return FALSE;
+  }
+
+  /**
+   * Lists the entity fields an expression reads, following references.
+   *
+   * @return list<array{0: \Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface, 1: string, 2: string|null}>
+   *   For every field: the entity type (and bundle) it is a field of, the
+   *   field name, and the name of the field property when that property is
+   *   the value the expression evaluates to. That name is NULL for a field
+   *   that is only followed as a reference, and for the fields of an
+   *   object-shaped value (an image with its dimensions).
+   */
+  private static function getFieldsReadBy(EntityFieldBasedPropExpressionInterface $expression, bool $is_object_part = FALSE): array {
+    $fields = [
+      [
+        $expression->getHostEntityDataDefinition(),
+        $expression->getFieldName(),
+        !$is_object_part && $expression instanceof ScalarPropExpressionInterface ? $expression->getFieldPropertyName() : NULL,
+      ],
+    ];
+    $references = [];
+    if ($expression instanceof ReferenceFieldPropExpression) {
+      $references[] = $expression;
+    }
+    elseif ($expression instanceof ObjectPropExpressionInterface) {
+      $is_object_part = TRUE;
+      $references = \array_filter(
+        $expression->getObjectExpressions(),
+        fn (object $object_expression): bool => $object_expression instanceof ReferenceFieldPropExpression,
+      );
+    }
+    foreach ($references as $reference) {
+      \assert($reference instanceof ReferenceFieldPropExpression);
+      $referenced_expressions = $reference->referenced instanceof ReferencedBundleSpecificBranches
+        ? $reference->referenced->bundleSpecificReferencedExpressions
+        : [$reference->referenced];
+      foreach ($referenced_expressions as $referenced_expression) {
+        $fields = [...$fields, ...self::getFieldsReadBy($referenced_expression, $is_object_part)];
+      }
+    }
+    return $fields;
   }
 
   /**
@@ -350,6 +453,7 @@ final readonly class PropSourceSuggester {
    * - Any other input offers the fields matching its schema. A date-time
    *   input also offers date-only fields and timestamps, a plain text input
    *   also offers ::TEXT_INPUT_EXTRA_CANDIDATE_SCHEMAS.
+   * - Fields considered irrelevant for a slot are never offered.
    *
    * @param list<\Drupal\canvas\Plugin\Adapter\AdapterInterface> $adapters
    * @param array<string, mixed> $slot_memo
@@ -357,6 +461,7 @@ final readonly class PropSourceSuggester {
    * @return list<AdapterSuggestion>
    *
    * @see ::getSlotCandidates()
+   * @see ::isConsideredIrrelevantForSlot()
    */
   private function buildAdapterSuggestions(array $adapters, bool $is_required, PropShape $prop_shape, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
     $suggestions = [];
@@ -499,7 +604,7 @@ final readonly class PropSourceSuggester {
       if (!\array_key_exists($memo_key, $slot_memo)) {
         $entries = [];
         foreach ($this->entityFieldPropSourceMatcher->match($is_required, $shape, $host_entity_type_id, $host_entity_bundle) as $source) {
-          if ($this->isConsideredIrrelevant($source->expression)) {
+          if ($this->isConsideredIrrelevantForSlot($source->expression, $slot_memo)) {
             continue;
           }
           // Keyed by expression to dedupe across the union of shapes.
@@ -582,7 +687,7 @@ final readonly class PropSourceSuggester {
         if ($convert_to_date_string) {
           $source = $source->withAdapter('unix_to_date');
         }
-        if ($this->isConsideredIrrelevant($source->expression)) {
+        if ($this->isConsideredIrrelevantForSlot($source->expression, $slot_memo)) {
           continue;
         }
         $entries[$source->asChoice()] = [
