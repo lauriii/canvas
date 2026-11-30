@@ -43,6 +43,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   ],
   requiredInputs: ['date', 'format'],
   output: ['type' => 'string'],
+  // The format is a setting (a date format ID): no field is offered for it.
+  inputCandidateSchemas: ['format' => []],
 )]
 final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 

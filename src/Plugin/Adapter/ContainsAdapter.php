@@ -33,6 +33,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   requiredInputsWhenOutputRequired: ['else'],
   // Empty matched text merely selects the else branch.
   emptyToleratingInputs: ['text', 'needle', 'position', 'negate'],
+  // The match position is a setting: no field is offered for it.
+  inputCandidateSchemas: ['position' => []],
 )]
 final class ContainsAdapter extends AdapterBase {
 

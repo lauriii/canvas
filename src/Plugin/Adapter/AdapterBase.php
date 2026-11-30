@@ -118,6 +118,14 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
   /**
    * {@inheritdoc}
    */
+  public function getInputCandidateSchemas(string $input): ?array {
+    \assert(\is_array($this->getPluginDefinition()));
+    return $this->getPluginDefinition()['inputCandidateSchemas'][$input] ?? NULL;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function calculateInputDependencies(array $static_input_values): array {
     return [];
   }

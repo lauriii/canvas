@@ -89,6 +89,19 @@ interface AdapterInterface extends PluginInspectionInterface {
   public function literalsOnlyDecorate(): bool;
 
   /**
+   * Gets the shapes of the fields to offer for the given input, if overridden.
+   *
+   * @return list<JsonSchema>|null
+   *   NULL when the fields to offer follow from the input's own schema. A list
+   *   of shapes otherwise: the fields matching any of them are offered. An
+   *   empty list means the input is a setting: no field is offered, only a
+   *   literal value populates it.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
+   */
+  public function getInputCandidateSchemas(string $input): ?array;
+
+  /**
    * Calculates the dependencies implied by literal input values.
    *
    * A literal that names something else (e.g. a date format ID) is a

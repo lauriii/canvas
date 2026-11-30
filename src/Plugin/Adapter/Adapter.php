@@ -53,6 +53,17 @@ class Adapter extends Plugin {
    *   input that is populated by something other than a literal (a field, a
    *   nested adapter) is empty, the output is empty too. E.g. Compose text:
    *   `From $` followed by an empty price is nothing, not `From $`.
+   * @param array<string, list<JsonSchema>> $inputCandidateSchemas
+   *   Which fields are offered for an input, keyed by input name: the fields
+   *   matching the listed shapes, instead of the shapes derived from the
+   *   input's own schema. An empty list declares the input a setting: no field
+   *   is offered, only a literal value populates it (e.g. a date format, an
+   *   operator, a separator). Inputs not listed here keep the default
+   *   candidates. This only affects what is offered: it does not change which
+   *   values the input accepts. Not allowed for the inputs that mirror the
+   *   output, whose candidates are the fields matching the targeted prop. The
+   *   first required input carries the data being transformed, so it cannot
+   *   be a setting.
    * @param class-string|null $deriver
    *
    * @see \Drupal\canvas\Plugin\Adapter\AdapterBase::matchesOutputSchema()
@@ -69,6 +80,7 @@ class Adapter extends Plugin {
     protected array $requiredInputsWhenOutputRequired = [],
     protected array $emptyToleratingInputs = [],
     protected bool $literalsOnlyDecorate = FALSE,
+    protected array $inputCandidateSchemas = [],
     public readonly ?string $deriver = NULL,
   ) {
     if (($output === []) === ($outputMirrorsInputs === [])) {
@@ -78,11 +90,22 @@ class Adapter extends Plugin {
       'outputMirrorsInputs' => $outputMirrorsInputs,
       'requiredInputsWhenOutputRequired' => $requiredInputsWhenOutputRequired,
       'emptyToleratingInputs' => $emptyToleratingInputs,
+      'inputCandidateSchemas' => \array_keys($inputCandidateSchemas),
     ];
     foreach ($input_name_lists as $list_name => $list) {
       if (\array_diff($list, \array_keys($inputs)) !== []) {
         throw new \LogicException(\sprintf('The `%s` adapter declares unknown input names in `%s`.', $id, $list_name));
       }
+    }
+    if (\array_intersect(\array_keys($inputCandidateSchemas), $outputMirrorsInputs) !== []) {
+      throw new \LogicException(\sprintf('The `%s` adapter declares `inputCandidateSchemas` for an input that mirrors the output.', $id));
+    }
+    // The primary input must be populated by a field: an adapter whose
+    // primary input is a setting would never be offered.
+    // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+    $primary_input = \array_values(\array_intersect(\array_keys($inputs), $requiredInputs))[0] ?? NULL;
+    if ($primary_input !== NULL && ($inputCandidateSchemas[$primary_input] ?? NULL) === []) {
+      throw new \LogicException(\sprintf('The `%s` adapter declares its primary input `%s` as a setting.', $id, $primary_input));
     }
   }
 

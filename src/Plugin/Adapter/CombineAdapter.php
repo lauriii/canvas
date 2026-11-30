@@ -48,6 +48,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
     'text_2', 'text_3', 'text_4', 'text_5', 'text_6',
     'text_7', 'text_8', 'text_9', 'text_10', 'separator',
   ],
+  // The separator is a setting, not content: no field is offered for it.
+  inputCandidateSchemas: ['separator' => []],
 )]
 final class CombineAdapter extends AdapterBase {
 

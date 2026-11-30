@@ -447,17 +447,102 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   }
 
   /**
-   * The Adapter attribute enforces exactly one way of declaring the output.
+   * The Adapter attribute rejects contradictory declarations.
    */
-  public function testAdapterAttributeOutputValidation(): void {
-    $this->expectException(\LogicException::class);
-    $this->expectExceptionMessage('The `broken` adapter must declare exactly one of `output` or `outputMirrorsInputs`.');
-    new Adapter(
-      id: 'broken',
-      label: new TranslatableMarkup('Broken'),
-      inputs: ['value' => []],
+  public function testAdapterAttributeValidation(): void {
+    $label = new TranslatableMarkup('Broken');
+    $cases = [
+      'The `broken` adapter must declare exactly one of `output` or `outputMirrorsInputs`.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => []],
+        requiredInputs: ['value'],
+      ),
+      'The `broken` adapter declares unknown input names in `inputCandidateSchemas`.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => []],
+        requiredInputs: ['value'],
+        output: ['type' => 'string'],
+        inputCandidateSchemas: ['nope' => []],
+      ),
+      // The candidates of a mirroring input are the fields that match the
+      // targeted prop: there is nothing to override.
+      'The `broken` adapter declares `inputCandidateSchemas` for an input that mirrors the output.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => [], 'then' => []],
+        requiredInputs: ['value', 'then'],
+        outputMirrorsInputs: ['then'],
+        inputCandidateSchemas: ['then' => [['type' => 'string']]],
+      ),
+      // An adapter is only offered when a field can populate its primary
+      // input, so that input cannot be a setting.
+      'The `broken` adapter declares its primary input `value` as a setting.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['label' => ['type' => 'string'], 'value' => []],
+        requiredInputs: ['value'],
+        output: ['type' => 'string'],
+        inputCandidateSchemas: ['value' => []],
+      ),
+    ];
+    foreach ($cases as $expected_message => $create) {
+      try {
+        $create();
+        $this->fail("Expected: $expected_message");
+      }
+      catch (\LogicException $e) {
+        $this->assertSame($expected_message, $e->getMessage());
+      }
+    }
+
+    // A setting on an optional input, and other shapes for the primary input,
+    // are fine.
+    $adapter = new Adapter(
+      id: 'fine',
+      label: $label,
+      inputs: ['value' => ['type' => 'string'], 'label' => ['type' => 'string']],
       requiredInputs: ['value'],
+      output: ['type' => 'string'],
+      inputCandidateSchemas: ['value' => [['type' => 'string', 'format' => 'uri']], 'label' => []],
     );
+    $adapter->setClass(self::class);
+    $definition = $adapter->get();
+    \assert(\is_array($definition));
+    $this->assertSame(['value' => [['type' => 'string', 'format' => 'uri']], 'label' => []], $definition['inputCandidateSchemas']);
+  }
+
+  /**
+   * Adapters declare which of their inputs are settings.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\Adapter::$inputCandidateSchemas
+   */
+  public function testInputCandidateSchemas(): void {
+    $adapter_manager = $this->container->get(AdapterManager::class);
+    \assert($adapter_manager instanceof AdapterManager);
+    $settings = [];
+    foreach (\array_keys($adapter_manager->getDefinitions()) as $adapter_id) {
+      $adapter = $adapter_manager->createInstance($adapter_id);
+      \assert($adapter instanceof AdapterInterface);
+      foreach (\array_keys($adapter->getInputs()) as $input_name) {
+        $candidate_schemas = $adapter->getInputCandidateSchemas($input_name);
+        if ($candidate_schemas === []) {
+          $settings[$adapter_id][] = $input_name;
+        }
+        else {
+          // No adapter overrides the shapes of the fields it is offered yet.
+          $this->assertNull($candidate_schemas, "$adapter_id: $input_name");
+        }
+      }
+    }
+    \ksort($settings);
+    $this->assertSame([
+      'combine' => ['separator'],
+      'contains' => ['position'],
+      'format_date' => ['format'],
+      'mapping' => ['cases'],
+    ], $settings);
   }
 
 }

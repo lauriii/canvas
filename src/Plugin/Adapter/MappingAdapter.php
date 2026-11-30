@@ -31,6 +31,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   requiredInputsWhenOutputRequired: ['default'],
   // An empty looked-up value merely falls back to the default.
   emptyToleratingInputs: ['value', 'cases'],
+  // The case/output table is a setting: no field is offered for it.
+  inputCandidateSchemas: ['cases' => []],
 )]
 final class MappingAdapter extends AdapterBase {
 
