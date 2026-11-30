@@ -41,7 +41,11 @@ only give it to trusted users.
 4. Click **Enable editing**.
 5. Select **Add new slot…**, then enter a label and a machine name. The machine
    name cannot be changed later. To reuse an existing slot field instead,
-   select it. Articles that already have content in that field show it again.
+   select it. If the Article content type already has that field, articles
+   that have content in it show that exposed slot content again. If the field
+   is from another content type, it is added to the Article content type, and
+   no article has content in it yet. Click **Enable editing**: this adds the
+   field to the content type right away, even before you publish.
 6. Optionally, add default content to the slot.
 7. Publish the changes to the content template.
 
@@ -89,4 +93,5 @@ the field is exposed again. Deleting a component that contains exposed slots
 also disables editing on those slots.
 
 To delete the content, delete the slot field at
-`/admin/structure/types/manage/article/fields`.
+`/admin/structure/types/manage/article/fields`. If the slot field is still
+exposed, deleting it also removes the exposed slot from the content template.

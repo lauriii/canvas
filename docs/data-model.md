@@ -49,7 +49,7 @@ to one of us! 😊 🙏
 - `component slot`: see [`Canvas Components` doc](components.md)
 - `Component Source Plugin`: see [`Canvas Components` doc](components.md)
 - `component tree`: a tree of `component instance`s, by placing >=1 `component instance`s in a particular order in another `component instance`'s slot
-- `component tree field type`: Canvas's field type that allows storing a `component tree` ⚠️ This is currently limited to the "default" `view mode`, and hence one component tree per `content entity`. ⚠️
+- `component tree field type`: Canvas's field type that allows storing a `component tree`. A `content entity` can have multiple fields of this type, and hence multiple `component tree`s: one per exposed slot of its `content type template` (see 3.2). ⚠️ Exposed slots are limited to the `node` entity type and the "full" `view mode`. ⚠️
 - `component tree root`: the root of the `component tree` is the special case: it does not exist in another `component`, but it behaves the same as any other `component slot`
 - `component type`: see [`Canvas Components` doc](components.md)
 - `component version`: a version (a deterministic hash) identifying the _version_ of a `Component config entity` either because the underlying `component` itself changed, or because the default `static prop source`s changed due to modified shape matching
@@ -465,9 +465,37 @@ server should express this default via a flag somewhere?).
 }
 ```
 
+When the edited `content entity` has a `content type template` with exposed slots, the `layout` contains one
+`region node` per exposed slot instead, and only for the exposed slots whose field the user may edit:
+- `id` is the machine name of the exposed slot's `component_tree` field
+- `name` is the exposed slot's label
+- `components` contains that `content entity`'s own `component instance`s for the exposed slot: none if it does not
+  override the exposed slot
+
+The `layout` then has no `component instance` of the `content type template`, so it also does not have the default
+content of an exposed slot. That is in `slotDefaults` (see 3.4.4).
+
+An example exposed slot with the label "Sidebar", that this `content entity` overrides with one `component instance`:
+```json
+{
+  "nodeType": "region",
+  "id": "canvas_slot_sidebar",
+  "name": "Sidebar",
+  "components": [
+    {
+      "nodeType": "component",
+      "uuid": "c2a1b6de-0c3f-4d7e-9a57-3f6f0d2b8e11",
+      "type": "sdc.canvas_test_sdc.props-no-slots@d34b93534777207a",
+      "name": "Author bio",
+      "slots": []
+    }
+  ]
+}
+```
+
 #### 3.4.4 The complete API response
 
-The API response contains two top level keys:
+The API response contains at least these two top level keys:
 
 - `layout`: the `component tree` described above, using the 3 layout tree node types
 - `model`: an array of model data for each `component node` in the tree, keyed by the
@@ -577,6 +605,143 @@ A complete example, with three `region node`s:
       "subheading": "My subheading"
     }
   }
+}
+```
+
+When the edited `content entity` has a `content type template` with exposed slots, the API response has these
+additional top level keys. The first three are keyed by the machine name of each exposed slot's `component_tree` field:
+- `exposedSlots`: for each exposed slot, its `label`, plus where it is in the `content type template`: `componentUuid`
+  is the UUID of the `component instance` in the `content type template` that has the `component slot`, and `slotName`
+  is the machine name of that `component slot`
+- `slotOverrides`: for each exposed slot, whether the `content entity` overrides it (`overridden`) and whether that
+  override is the empty slot marker (`empty`). A slot whose field the user may not edit is always
+  `{"overridden": false, "empty": false}`. `exposedSlots` and `slotDefaults` list every exposed slot, but the
+  `layout` only has a `region node` for each exposed slot whose field the user may edit
+- `slotDefaults`: for each exposed slot, the `layout` and `model` of the default content in the
+  `content type template`, or `null` when it has none
+- `contentTemplate`: the `entityType`, `bundle` and `viewMode` of the `content type template`
+- `editFormUrl`: the URL of the `content entity`'s edit form, or `null`
+- `emptySlotMarkerType`: the `type` of a `component node` for the empty slot marker
+
+When a `content type template` is edited, the API response has `exposedSlots` too, plus `previewSlotOverrides`: the
+`slotOverrides` of the `content entity` that is used for the preview.
+
+A complete example for an article whose `content type template` exposes three slots. Two of them are the two
+`component slot`s of one two-column `component instance` in the `content type template`, so they have the same
+`componentUuid`. Top level keys that are not described in this document are omitted.
+* `canvas_slot_promo`: the article overrides it with nothing, so it contains only the empty slot marker.
+* `canvas_slot_related`: the article does not override it, so it has no `component node`s. Its default content is in
+  `slotDefaults`.
+* `canvas_slot_sidebar`: the article overrides it with one `component instance`.
+
+```json
+{
+  "layout": [
+    {
+      "nodeType": "region",
+      "id": "canvas_slot_promo",
+      "name": "Promotion",
+      "components": [
+        {
+          "nodeType": "component",
+          "uuid": "5b0e4a7c-93d2-4f18-a6c1-7e2d9b4f3a60",
+          "type": "marker.empty_slot@3b12c0b99a6caecc",
+          "name": null,
+          "slots": []
+        }
+      ]
+    },
+    {
+      "nodeType": "region",
+      "id": "canvas_slot_related",
+      "name": "Related content",
+      "components": []
+    },
+    {
+      "nodeType": "region",
+      "id": "canvas_slot_sidebar",
+      "name": "Sidebar",
+      "components": [
+        {
+          "nodeType": "component",
+          "uuid": "c2a1b6de-0c3f-4d7e-9a57-3f6f0d2b8e11",
+          "type": "sdc.canvas_test_sdc.props-no-slots@d34b93534777207a",
+          "name": "Author bio",
+          "slots": []
+        }
+      ]
+    }
+  ],
+  "model": {
+    "c2a1b6de-0c3f-4d7e-9a57-3f6f0d2b8e11": {
+      "resolved": {
+        "heading": "About the author"
+      },
+      "source": {
+        "heading": {
+          "sourceType": "static:field_item:string",
+          "expression": "ℹ︎string␟value"
+        }
+      }
+    }
+  },
+  "exposedSlots": {
+    "canvas_slot_promo": {
+      "label": "Promotion",
+      "slotName": "content",
+      "componentUuid": "8d3f1c52-6a4e-4b0d-9c7a-2e5f8b1d4a39"
+    },
+    "canvas_slot_related": {
+      "label": "Related content",
+      "slotName": "column_one",
+      "componentUuid": "f4b7a2c9-1e6d-4c83-b5a0-9d2e7c3f6b18"
+    },
+    "canvas_slot_sidebar": {
+      "label": "Sidebar",
+      "slotName": "column_two",
+      "componentUuid": "f4b7a2c9-1e6d-4c83-b5a0-9d2e7c3f6b18"
+    }
+  },
+  "slotOverrides": {
+    "canvas_slot_promo": { "overridden": true, "empty": true },
+    "canvas_slot_related": { "overridden": false, "empty": false },
+    "canvas_slot_sidebar": { "overridden": true, "empty": false }
+  },
+  "slotDefaults": {
+    "canvas_slot_promo": null,
+    "canvas_slot_related": {
+      "layout": [
+        {
+          "nodeType": "component",
+          "uuid": "0d4c6b1e-5f3a-4b2c-9e8d-1a2b3c4d5e6f",
+          "type": "sdc.canvas_test_sdc.props-no-slots@d34b93534777207a",
+          "name": null,
+          "slots": []
+        }
+      ],
+      "model": {
+        "0d4c6b1e-5f3a-4b2c-9e8d-1a2b3c4d5e6f": {
+          "resolved": {
+            "heading": "More articles"
+          },
+          "source": {
+            "heading": {
+              "sourceType": "static:field_item:string",
+              "expression": "ℹ︎string␟value"
+            }
+          }
+        }
+      }
+    },
+    "canvas_slot_sidebar": null
+  },
+  "contentTemplate": {
+    "entityType": "node",
+    "bundle": "article",
+    "viewMode": "full"
+  },
+  "editFormUrl": "/node/1/edit",
+  "emptySlotMarkerType": "marker.empty_slot@3b12c0b99a6caecc"
 }
 ```
 
