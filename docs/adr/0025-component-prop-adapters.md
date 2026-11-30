@@ -82,8 +82,10 @@ Build on the existing Adapter plugin system (adopt, not build):
    `requiredInputsWhenOutputRequired` (a conditional's `else`, a mapping's
    `default`) become required, and required inputs not declared
    `emptyToleratingInputs` offer only required fields as candidates — the
-   same rule direct field matches follow. Evaluation independently rejects
-   required inputs that are not configured, with a clear error, so a
+   same rule direct field matches follow. Parsing independently validates
+   the structure of an adapted prop source (existing adapter, declared input
+   names, configured required inputs, parsable nested sources), so a
+   malformed one is a validation error when a component tree is saved, and a
    misconfigured stored tree fails loudly instead of silently emptying a
    required prop.
 9. **No storage or config-schema structure changes**: adapted prop sources

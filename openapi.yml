@@ -2752,6 +2752,9 @@ paths:
         '403':
           description: Access denied response.
           $ref: '#/components/responses/AuthenticationErrorResponse'
+        '422':
+          description: The model contains a malformed adapted prop source.
+          $ref: '#/components/responses/ClientErrorResponse'
         '409':
           description: >
             The layout could not be updated because the entity

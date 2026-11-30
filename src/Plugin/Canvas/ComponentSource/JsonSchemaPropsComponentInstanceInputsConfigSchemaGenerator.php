@@ -121,7 +121,15 @@ final readonly class JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator
     if (!\is_array($value) || !\array_key_exists('sourceType', $value)) {
       return TRUE;
     }
-    return PropSource::parse($value)->getSourceType() === PropSource::Static->value;
+    try {
+      return PropSource::parse($value)->getSourceType() === PropSource::Static->value;
+    }
+    catch (\LogicException) {
+      // A prop source that cannot be parsed is not a static prop source. It
+      // is validation's responsibility, not this method's.
+      // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::validateComponentInput()
+      return FALSE;
+    }
   }
 
 }

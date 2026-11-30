@@ -364,12 +364,15 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   /**
    * A required input that is not configured fails with a clear error.
    *
-   * The preview endpoint turns this into a structured 422 error; rendering a
-   * malformed stored tree fails loudly instead of reading uninitialized
-   * adapter state.
+   * It is rejected when the prop source is parsed: the preview endpoint turns
+   * this into a structured 422 error, validation into a violation, and
+   * rendering a malformed stored tree fails loudly instead of reading
+   * uninitialized adapter state.
    */
   public function testMissingRequiredInput(): void {
-    $source = PropSource::parse([
+    $this->expectException(\LogicException::class);
+    $this->expectExceptionMessage('The `equals` adapter requires the `then` input to be configured.');
+    PropSource::parse([
       'sourceType' => 'adapter:equals',
       'adapterInputs' => [
         'value' => self::staticString('a'),
@@ -377,9 +380,6 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         // The required `then` input is not configured.
       ],
     ]);
-    $this->expectException(\LogicException::class);
-    $this->expectExceptionMessage('The `equals` adapter requires the `then` input to be configured.');
-    $source->evaluate(NULL, is_required: FALSE);
   }
 
   /**

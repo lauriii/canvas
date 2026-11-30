@@ -11,6 +11,7 @@ use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\datetime\Plugin\Field\FieldType\DateTimeItem;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -241,6 +242,54 @@ class AdaptedPropSourceTest extends PropSourceTestBase {
     // value of the main property.
     // This proves that editing a StaticPropSource automatically updates it.
     self::assertSame('2020-04-16', $complex_example_bc->toArray()['adapterInputs']['oldest']['value']);
+  }
+
+  /**
+   * A structurally invalid adapted prop source is rejected when parsed.
+   *
+   * @param array{sourceType: string, adapterInputs: mixed} $source
+   */
+  #[DataProvider('providerMalformed')]
+  public function testParseRejectsMalformedStructure(array $source, string $expected_message): void {
+    $this->expectException(\LogicException::class);
+    $this->expectExceptionMessage($expected_message);
+    PropSource::parse($source);
+  }
+
+  public static function providerMalformed(): \Generator {
+    $date = [
+      'sourceType' => 'static:field_item:daterange',
+      'value' => ['value' => '2020-04-16', 'end_value' => '2024-11-04'],
+      'expression' => 'ℹ︎daterange␟value',
+    ];
+    yield 'unknown adapter' => [
+      ['sourceType' => 'adapter:nonexistent', 'adapterInputs' => []],
+      'The `nonexistent` adapter does not exist.',
+    ];
+    yield 'adapter inputs are not a mapping' => [
+      ['sourceType' => 'adapter:day_count', 'adapterInputs' => 'oldest'],
+      'The adapter inputs must be a mapping of input names to prop sources.',
+    ];
+    yield 'unknown input name' => [
+      ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => $date, 'middle' => $date]],
+      'The `day_count` adapter does not have the input(s) `middle`.',
+    ];
+    yield 'missing required input' => [
+      ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['newest' => $date]],
+      'The `day_count` adapter requires the `oldest` input to be configured.',
+    ];
+    yield 'input is not a prop source' => [
+      ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => '2020-04-16']],
+      'The `oldest` input of the `day_count` adapter must be a prop source.',
+    ];
+    yield 'input of an unknown prop source type' => [
+      ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => ['sourceType' => 'bogus']]],
+      'The `oldest` input of the `day_count` adapter is not a valid prop source: Unknown source type.',
+    ];
+    yield 'malformed nested adapted prop source' => [
+      ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => ['sourceType' => 'adapter:unix_to_date', 'adapterInputs' => []]]],
+      'The `oldest` input of the `day_count` adapter is not a valid prop source: The `unix_to_date` adapter requires the `unix` input to be configured.',
+    ];
   }
 
 }

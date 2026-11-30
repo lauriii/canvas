@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Config;
 
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Datetime\DateFormatterInterface;
@@ -20,12 +21,14 @@ use Drupal\Tests\node\Traits\NodeCreationTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\Validator\ConstraintViolationInterface;
 
 /**
  * Tests content templates whose component trees contain adapted prop sources.
  *
  * Covers, end to end: write-time validation of nested AdaptedPropSources in
- * config-owned component trees, rendering through the regular view builder,
+ * config-owned component trees (valid ones are accepted, malformed ones are
+ * reported as validation errors), rendering through the regular view builder,
  * config export/import fidelity (identical rendering after a round trip
  * through raw config data), and the config dependencies of literal adapter
  * inputs.
@@ -213,6 +216,105 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $updated_inputs = $updated_config['component_tree']['e1f6fbca-e331-4506-9dba-5734194c1e59']['inputs'];
     self::assertSame('adapter:equals', $updated_inputs['heading']['sourceType']);
     self::assertStringNotContainsString('adapter:format_date', (string) \json_encode($updated_inputs['cta2'] ?? NULL));
+  }
+
+  /**
+   * A malformed adapted prop source is a validation error at write time.
+   *
+   * Both when validating the config entity and when the client sends it in a
+   * component instance's model (the layout PATCH/POST path).
+   *
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::parse()
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::validateComponentInput()
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::clientModelToInput()
+   */
+  public function testMalformedAdaptedPropSourcesAreInvalid(): void {
+    $static_string = fn (string $value): array => [
+      'sourceType' => 'static:field_item:string',
+      'value' => $value,
+      'expression' => 'ℹ︎string␟value',
+    ];
+    $title_field = [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+    ];
+    // Deliberately malformed: these do not match the prop source array shapes.
+    /** @var array<string, array{mixed, string}> $cases */
+    $cases = [
+      'unknown adapter' => [
+        ['sourceType' => 'adapter:nonexistent', 'adapterInputs' => ['value' => $title_field]],
+        'The `nonexistent` adapter does not exist.',
+      ],
+      'adapter inputs are not a mapping' => [
+        ['sourceType' => 'adapter:fallback', 'adapterInputs' => 'value'],
+        'The adapter inputs must be a mapping of input names to prop sources.',
+      ],
+      'unknown input name' => [
+        ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $title_field, 'default' => $static_string('Untitled'), 'otherwise' => $title_field]],
+        'The `fallback` adapter does not have the input(s) `otherwise`.',
+      ],
+      'missing required input' => [
+        ['sourceType' => 'adapter:equals', 'adapterInputs' => ['value' => $title_field, 'comparison' => $static_string('A gratis article')]],
+        'The `equals` adapter requires the `then` input to be configured.',
+      ],
+      'nested input is not a valid prop source' => [
+        ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => ['sourceType' => 'bogus'], 'default' => $static_string('Untitled')]],
+        'The `value` input of the `fallback` adapter is not a valid prop source: Unknown source type.',
+      ],
+    ];
+
+    $uuid = 'e1f6fbca-e331-4506-9dba-5734194c1e59';
+    $my_hero = Component::load('sdc.canvas_test_sdc.my-hero');
+    \assert($my_hero instanceof Component);
+    $other_inputs = [
+      'cta1' => $title_field,
+      'cta1href' => [
+        'sourceType' => PropSource::HostEntityUrl->value,
+        'absolute' => FALSE,
+      ],
+    ];
+    foreach ($cases as $case => [$malformed_source, $expected_message]) {
+      // The outcome must not depend on whether an entity field prop source is
+      // listed before or after the malformed adapted prop source.
+      foreach ([['heading' => $malformed_source] + $other_inputs, $other_inputs + ['heading' => $malformed_source]] as $inputs) {
+        $template = ContentTemplate::create([
+          'id' => 'node.article.full',
+          'content_entity_type_id' => 'node',
+          'content_entity_type_bundle' => 'article',
+          'content_entity_type_view_mode' => 'full',
+          'component_tree' => [
+            [
+              'uuid' => $uuid,
+              'component_id' => 'sdc.canvas_test_sdc.my-hero',
+              'component_version' => $my_hero->getActiveVersion(),
+              'inputs' => $inputs,
+            ],
+          ],
+          'status' => TRUE,
+        ]);
+        $violations = $template->getTypedData()->validate();
+        self::assertSame(
+          ["For component `$uuid`, prop `heading`, an invalid adapted prop source was detected: $expected_message"],
+          \array_map(static fn (ConstraintViolationInterface $violation): string => (string) $violation->getMessage(), \iterator_to_array($violations)),
+          $case,
+        );
+        self::assertStringEndsWith(".inputs.$uuid.heading", $violations->get(0)->getPropertyPath(), $case);
+      }
+
+      // The client model: a client error (422 on Canvas API routes), not an
+      // uncaught exception.
+      // @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber
+      try {
+        $my_hero->getComponentSource()->clientModelToInput($uuid, $my_hero, ['source' => ['heading' => $malformed_source], 'resolved' => []], NULL);
+        self::fail("Expected a ConstraintViolationException for: $case.");
+      }
+      catch (ConstraintViolationException $e) {
+        $violations = $e->getConstraintViolationList();
+        self::assertCount(1, $violations, $case);
+        self::assertSame($expected_message, (string) $violations->get(0)->getMessage(), $case);
+        self::assertSame("model.$uuid.heading", $violations->get(0)->getPropertyPath(), $case);
+      }
+    }
   }
 
 }

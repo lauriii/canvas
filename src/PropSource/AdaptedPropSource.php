@@ -8,6 +8,7 @@ use Drupal\canvas\Plugin\Adapter\AdapterInterface;
 use Drupal\canvas\Plugin\AdapterManager;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Component\Plugin\Definition\PluginDefinitionInterface;
+use Drupal\Component\Plugin\Exception\PluginException;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\FieldableEntityInterface;
@@ -33,6 +34,15 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * @internal
  */
 final class AdaptedPropSource extends PropSourceBase implements LinkablePropSourceInterface {
+
+  /**
+   * The parsed inputs, keyed by input name.
+   *
+   * @var array<string, \Drupal\canvas\PropSource\PropSourceBase>
+   *
+   * @see ::getInputPropSource()
+   */
+  private array $inputPropSources = [];
 
   /**
    * @param \Drupal\canvas\Plugin\Adapter\AdapterInterface $adapter_instance
@@ -72,23 +82,69 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
   }
 
   /**
+   * Parses and validates the structure of an adapted prop source.
+   *
+   * The adapter must exist, every input name must be one the adapter declares,
+   * every required input must be present, and every input must itself be a
+   * parsable prop source. Inputs are parsed here, recursively, rather than on
+   * first use: a malformed (nested) input is detected when the tree is
+   * validated, not when it is rendered.
+   *
    * @param AdaptedPropSourceArray $sdc_prop_source
+   *
+   * @throws \LogicException
+   *   When the structure is invalid.
+   *
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::validateComponentInput()
    */
   // @phpstan-ignore-next-line method.childParameterType
   public static function parse(array $sdc_prop_source): static {
-    $adapter_manager = \Drupal::service(AdapterManager::class);
-    \assert($adapter_manager instanceof AdapterManager);
-    $adapter_instance = $adapter_manager->createInstance(explode(self::SOURCE_TYPE_PREFIX_SEPARATOR, $sdc_prop_source['sourceType'])[1]);
-    \assert($adapter_instance instanceof AdapterInterface);
-
     // `sourceType = adapter:*` requires adapterInputs to be specified.
     $missing = array_diff(['adapterInputs'], \array_keys($sdc_prop_source));
     if (!empty($missing)) {
       throw new \LogicException(\sprintf('Missing the keys %s.', implode(',', $missing)));
     }
     \assert(\array_key_exists('adapterInputs', $sdc_prop_source));
+    $adapter_inputs = $sdc_prop_source['adapterInputs'];
+    if (!\is_array($adapter_inputs)) {
+      throw new \LogicException('The adapter inputs must be a mapping of input names to prop sources.');
+    }
 
-    return new AdaptedPropSource($adapter_instance, $sdc_prop_source['adapterInputs']);
+    $adapter_id = explode(self::SOURCE_TYPE_PREFIX_SEPARATOR, $sdc_prop_source['sourceType'], 2)[1] ?? '';
+    $adapter_manager = \Drupal::service(AdapterManager::class);
+    \assert($adapter_manager instanceof AdapterManager);
+    try {
+      $adapter_instance = $adapter_manager->createInstance($adapter_id);
+    }
+    catch (PluginException $e) {
+      throw new \LogicException(\sprintf('The `%s` adapter does not exist.', $adapter_id), previous: $e);
+    }
+    \assert($adapter_instance instanceof AdapterInterface);
+
+    $declared_input_names = \array_keys($adapter_instance->getInputs());
+    $unknown_input_names = array_diff(\array_keys($adapter_inputs), $declared_input_names);
+    if (!empty($unknown_input_names)) {
+      throw new \LogicException(\sprintf('The `%s` adapter does not have the input(s) `%s`.', $adapter_id, implode('`, `', $unknown_input_names)));
+    }
+    foreach ($declared_input_names as $input_name) {
+      if ($adapter_instance->inputIsRequired($input_name) && !\array_key_exists($input_name, $adapter_inputs)) {
+        throw new \LogicException(\sprintf('The `%s` adapter requires the `%s` input to be configured.', $adapter_id, $input_name));
+      }
+    }
+
+    $source = new AdaptedPropSource($adapter_instance, $adapter_inputs);
+    foreach ($adapter_inputs as $input_name => $input) {
+      if (!\is_array($input) || !\is_string($input['sourceType'] ?? NULL)) {
+        throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter must be a prop source.', $input_name, $adapter_id));
+      }
+      try {
+        $source->getInputPropSource($input_name);
+      }
+      catch (\LogicException $e) {
+        throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter is not a valid prop source: %s', $input_name, $adapter_id, $e->getMessage()), previous: $e);
+      }
+    }
+    return $source;
   }
 
   /**
@@ -172,7 +228,7 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
   }
 
   public function getInputPropSource(string $input_name) : PropSourceBase {
-    return PropSource::parse($this->adapter_inputs[$input_name]);
+    return $this->inputPropSources[$input_name] ??= PropSource::parse($this->adapter_inputs[$input_name]);
   }
 
   /**

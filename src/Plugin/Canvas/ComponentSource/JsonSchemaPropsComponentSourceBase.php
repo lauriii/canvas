@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\EmptyTargetEntityProviderInterface;
 use Drupal\canvas\Entity\Pattern;
+use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\InvalidComponentInputsPropSourceException;
 use Drupal\canvas\MissingHostEntityException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
@@ -760,7 +761,31 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     // @see ::getExplicitInputDefinitions()
     $required_props = \array_keys(\array_filter($prop_field_definitions, static fn (array $definition) => $definition['required'] ?? FALSE));
     foreach ($inputValues as $component_prop_name => $raw_prop_source) {
-      $source = $this->uncollapse($raw_prop_source, $component_prop_name);
+      try {
+        $source = $this->uncollapse($raw_prop_source, $component_prop_name);
+      }
+      catch (\LogicException $e) {
+        // An adapted prop source validates its structure when it is parsed.
+        // @see \Drupal\canvas\PropSource\AdaptedPropSource::parse()
+        if (!\is_array($raw_prop_source) || !str_starts_with($raw_prop_source['sourceType'] ?? '', PropSource::Adapter->value)) {
+          throw $e;
+        }
+        $violations->add(new ConstraintViolation(
+          \sprintf('For component `%s`, prop `%s`, an invalid adapted prop source was detected: %s',
+            $component_instance_uuid,
+            $component_prop_name,
+            $e->getMessage()),
+          NULL,
+          [],
+          $entity,
+          "inputs.$component_instance_uuid.$component_prop_name",
+          $raw_prop_source,
+          // It cannot be parsed, so it cannot be evaluated nor optimized.
+          code: ComponentTreeItem::VIOLATION_CODE_GARBAGE_INPUT,
+        ));
+        unset($inputValues[$component_prop_name]);
+        continue;
+      }
       $raw_prop_source = $source->toArray();
       // Store the expanded prop source with all the values populated from the
       // composite field type.
@@ -1463,7 +1488,21 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
             $prop_source['value'] = 0;
           }
         }
-        $source = PropSource::parse($prop_source);
+        try {
+          $source = PropSource::parse($prop_source);
+        }
+        catch (\LogicException $e) {
+          // An adapted prop source validates its structure when it is parsed:
+          // a malformed one is a client error (422), not a server error.
+          // @see \Drupal\canvas\PropSource\AdaptedPropSource::parse()
+          // @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber
+          if (!str_starts_with($prop_source['sourceType'] ?? '', PropSource::Adapter->value)) {
+            throw $e;
+          }
+          throw new ConstraintViolationException(new ConstraintViolationList([
+            new ConstraintViolation($e->getMessage(), NULL, [], $host_entity, "model.$component_instance_uuid.$prop", $prop_source),
+          ]));
+        }
         if ($source instanceof EntityFieldPropSource) {
           if ($host_entity === NULL) {
             throw new \InvalidArgumentException('A host entity is required to set entity field prop sources.');
