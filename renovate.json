@@ -5,6 +5,11 @@
   "schedule": ["before 6am on Monday"],
   "prConcurrentLimit": 5,
   "prHourlyLimit": 2,
+  "postUpgradeTasks": {
+    "commands": ["node scripts/renovate-changeset.js {{{branchName}}}"],
+    "fileFilters": [".changeset/*.md"],
+    "executionMode": "branch"
+  },
   "vulnerabilityAlerts": {
     "minimumReleaseAge": "0 days"
   },
