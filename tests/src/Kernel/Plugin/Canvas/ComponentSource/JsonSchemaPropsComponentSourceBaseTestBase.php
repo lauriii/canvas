@@ -86,6 +86,16 @@ abstract class JsonSchemaPropsComponentSourceBaseTestBase extends ComponentSourc
         FALSE,
         '<h1>Yo</h1>',
       ],
+      // This occurs when an EntityFieldPropSource links an optional image prop
+      // to an empty image field, on a site with an image media type: the
+      // prop's own static prop source is then a media reference, which does
+      // not reveal that the prop is `type: object`-shaped.
+      'empty optional object prop stored as a media reference' => [
+        [],
+        FALSE,
+        '<h1>Yo</h1>',
+        TRUE,
+      ],
     ];
   }
 
@@ -96,11 +106,15 @@ abstract class JsonSchemaPropsComponentSourceBaseTestBase extends ComponentSourc
    * @legacy-covers ::renderComponent
    */
   #[DataProvider('providerHydrationAndRenderingEdgeCases')]
-  public function testHydrationAndRenderingEdgeCases(?array $resolved_explicit_input_values_for_object_prop, bool $is_object_prop_present_in_hydration, string $expected_html): void {
+  public function testHydrationAndRenderingEdgeCases(?array $resolved_explicit_input_values_for_object_prop, bool $is_object_prop_present_in_hydration, string $expected_html, bool $image_prop_is_media_reference = FALSE): void {
+    if ($image_prop_is_media_reference) {
+      $this->createMediaType('image', ['id' => 'image']);
+    }
     $this->generateComponentConfig();
     // @phpstan-ignore-next-line property.notFound
     $component_with_optional_image_object_shape = Component::load($this->componentWithOptionalImageProp);
     self::assertNotNull($component_with_optional_image_object_shape);
+    self::assertSame($image_prop_is_media_reference, \str_starts_with($component_with_optional_image_object_shape->getSettings()['prop_field_definitions']['image']['expression'], 'ℹ︎entity_reference␟'));
     $source = $component_with_optional_image_object_shape->getComponentSource();
     $resolved = [
       'heading' => new EvaluationResult('Yo'),

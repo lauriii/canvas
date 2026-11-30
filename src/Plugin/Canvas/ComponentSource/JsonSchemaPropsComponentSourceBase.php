@@ -540,8 +540,13 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
       // Special case: optional `type: object`-shaped props if all key-value
       // pairs evaluated to NULL (which is only possible/allowed because the
       // entire object is optional).
+      // TRICKY: the prop's own static prop source does not tell whether the
+      // prop is object-shaped: an image prop defaults to a media reference.
+      // An empty field linked to such a prop evaluates to an empty array too.
       $prop_expression = StructuredDataPropExpression::fromString($prop_field_definitions[$prop]['expression']);
-      if (!$is_required && $prop_expression instanceof ObjectPropExpressionInterface && empty(array_filter($resolved_value->value))) {
+      $is_object_shaped = $prop_expression instanceof ObjectPropExpressionInterface
+        || \in_array('object', (array) ($this->getMetadata()->schema['properties'][$prop]['type'] ?? []), TRUE);
+      if (!$is_required && $is_object_shaped && \is_array($resolved_value->value) && empty(array_filter($resolved_value->value))) {
         unset($hydrated[self::EXPLICIT_INPUT_NAME][$prop]);
       }
     }

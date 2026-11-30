@@ -3129,6 +3129,7 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
     $test_cases['populated optional object prop'][2] = 'props="{&quot;image&quot;:&quot;{\\&quot;src\\&quot;:\\&quot;\\\\\/cat.jpg\\&quot;,\\&quot;alt\\&quot;:\\&quot;\\\\ud83e\\\\udd99\\&quot;,\\&quot;width\\&quot;:1,\\&quot;height\\&quot;:1}&quot;}"';
     $test_cases['NULLish optional object prop'][2] = 'props="{}"';
     $test_cases['NULL optional object prop'][2] = 'props="{}"';
+    $test_cases['empty optional object prop stored as a media reference'][2] = 'props="{}"';
     return $test_cases;
   }
 
