@@ -521,7 +521,7 @@ const StyleControl = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const canReset = isSet && !readOnly;
 
-  // As in Figma and Webflow, dragging a number's label sideways changes it.
+  // Dragging a number's label sideways changes it.
   // A click without movement still opens the label's menu.
   const scrubbable = offersCustom && Boolean(definition.custom);
   const scrubbed = useRef(false);
@@ -564,7 +564,7 @@ const StyleControl = ({
       data-style-set={isSet ? 'true' : 'false'}
     >
       <Flex align="center" gap="1" minWidth="0">
-        {/* As in Webflow: a set style's label is a chip, and the label opens
+        {/* A set style's label is a chip, and the label opens
             its details and Reset. Option-click resets directly. */}
         {!hasMenu ? (
           <span className={isSet ? styles.labelSet : styles.labelStatic}>
