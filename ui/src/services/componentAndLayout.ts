@@ -880,15 +880,25 @@ export const componentAndLayoutApi = createApi({
     // Evaluates a candidate prop source (typically an adapted one being
     // configured in the adapter panel) against a host entity, for live
     // preview. Responds 422 with `{ errors: string[] }` when the source
-    // cannot be evaluated.
+    // cannot be evaluated, or when the component prop named by `target` does
+    // not accept the evaluated value.
     previewPropSource: builder.mutation<
       PropSourcePreviewResponse,
-      { entityTypeId: string; entityId: string; source: PropSource }
+      {
+        entityTypeId: string;
+        entityId: string;
+        source: PropSource;
+        target?: {
+          component_id: string;
+          component_version?: string;
+          prop_name: string;
+        };
+      }
     >({
-      query: ({ entityTypeId, entityId, source }) => ({
+      query: ({ entityTypeId, entityId, source, target }) => ({
         url: `canvas/api/v0/ui/content_template/prop-source-preview/${entityTypeId}/${entityId}`,
         method: 'POST',
-        body: { source },
+        body: { source, target },
       }),
     }),
   }),

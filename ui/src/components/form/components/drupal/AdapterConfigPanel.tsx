@@ -22,6 +22,7 @@ import {
   TextField,
 } from '@radix-ui/themes';
 
+import useInputUIData from '@/hooks/useInputUIData';
 import { usePreviewPropSourceMutation } from '@/services/componentAndLayout';
 
 import {
@@ -456,6 +457,7 @@ const AdapterConfigPanel = ({
   const [seedKey, setSeedKey] = useState(0);
   const { entityType, previewEntityId } = useParams();
   const [previewPropSource, previewState] = usePreviewPropSourceMutation();
+  const { selectedComponentType, version } = useInputUIData();
 
   // Re-seed the editing state each time the panel opens.
   useEffect(() => {
@@ -487,10 +489,25 @@ const AdapterConfigPanel = ({
         entityTypeId: entityType,
         entityId: previewEntityId,
         source: JSON.parse(serializedJson),
+        // Lets the server validate the evaluated value against the prop.
+        target: {
+          component_id: selectedComponentType,
+          component_version: version,
+          prop_name: propName,
+        },
       });
     }, 400);
     return () => clearTimeout(timer);
-  }, [open, entityType, previewEntityId, serializedJson, previewPropSource]);
+  }, [
+    open,
+    entityType,
+    previewEntityId,
+    serializedJson,
+    previewPropSource,
+    selectedComponentType,
+    version,
+    propName,
+  ]);
 
   const previewError = useMemo(() => {
     const { error } = previewState;

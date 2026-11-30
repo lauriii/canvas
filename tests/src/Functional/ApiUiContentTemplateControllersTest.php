@@ -11,6 +11,7 @@ use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Url;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
@@ -424,6 +425,190 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       RequestOptions::HEADERS => ['X-NO-OPENAPI-VALIDATION' => '1'],
     ], 400, NULL, NULL, NULL, NULL);
     $this->assertSame(['errors' => ['The request body must contain a `source` key with a prop source array representation.']], $json);
+
+    // When the request names the targeted component prop, the evaluated value
+    // is validated against it, like when storing the component tree. Only the
+    // targeted prop is validated: the component's other required props are
+    // not reported as missing.
+    $title_with_fallback = [
+      'sourceType' => 'adapter:fallback',
+      'adapterInputs' => [
+        'value' => [
+          'sourceType' => PropSource::EntityField->value,
+          'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+        ],
+        'default' => [
+          'sourceType' => 'static:field_item:string',
+          'expression' => 'ℹ︎string␟value',
+          'value' => 'primary',
+        ],
+      ],
+    ];
+    $json = $this->assertExpectedResponse('POST', $url, [
+      RequestOptions::JSON => [
+        'source' => $title_with_fallback,
+        'target' => ['component_id' => 'sdc.canvas_test_sdc.heading', 'prop_name' => 'text'],
+      ],
+    ], 200, NULL, NULL, NULL, NULL);
+    $this->assertSame(['value' => 'Hello world'], $json);
+    // The `style` prop is an enum that does not contain the evaluated value:
+    // an error rather than a preview of a value that cannot be stored.
+    $json = $this->assertExpectedResponse('POST', $url, [
+      RequestOptions::JSON => [
+        'source' => $title_with_fallback,
+        'target' => ['component_id' => 'sdc.canvas_test_sdc.heading', 'prop_name' => 'style'],
+      ],
+    ], 422, NULL, NULL, NULL, NULL);
+    self::assertIsArray($json);
+    self::assertCount(1, $json['errors']);
+    self::assertStringContainsString('enumeration', $json['errors'][0]);
+    // A literal the source can output unchanged is validated too, even when
+    // this entity evaluates to another input: `else` is not in the enum.
+    $literal = static fn (string $value): array => [
+      'sourceType' => 'static:field_item:string',
+      'expression' => 'ℹ︎string␟value',
+      'value' => $value,
+    ];
+    $style_by_title = [
+      'sourceType' => 'adapter:equals',
+      'adapterInputs' => [
+        'value' => $title_with_fallback['adapterInputs']['value'],
+        'comparison' => $literal('Hello world'),
+        'then' => $literal('primary'),
+        'else' => $literal('tertiary'),
+      ],
+    ];
+    $json = $this->assertExpectedResponse('POST', $url, [
+      RequestOptions::JSON => [
+        'source' => $style_by_title,
+        'target' => ['component_id' => 'sdc.canvas_test_sdc.heading', 'prop_name' => 'style'],
+      ],
+    ], 422, NULL, NULL, NULL, NULL);
+    self::assertIsArray($json);
+    self::assertCount(1, $json['errors']);
+    self::assertStringContainsString('enumeration', $json['errors'][0]);
+    $style_by_title['adapterInputs']['else'] = $literal('secondary');
+    $json = $this->assertExpectedResponse('POST', $url, [
+      RequestOptions::JSON => [
+        'source' => $style_by_title,
+        'target' => ['component_id' => 'sdc.canvas_test_sdc.heading', 'prop_name' => 'style'],
+      ],
+    ], 200, NULL, NULL, NULL, NULL);
+    $this->assertSame(['value' => 'primary'], $json);
+    // A target that does not exist.
+    $json = $this->assertExpectedResponse('POST', $url, [
+      RequestOptions::JSON => [
+        'source' => $title_with_fallback,
+        'target' => ['component_id' => 'sdc.canvas_test_sdc.nope', 'prop_name' => 'text'],
+      ],
+    ], 400, NULL, NULL, NULL, NULL);
+    $this->assertSame(['errors' => ['The `target` key must refer to an existing version of a component that defines its inputs using JSON Schema.']], $json);
+
+    // An entity is previewed as its label, but only if the current user may
+    // view it. This holds for an entity referenced by the host entity as well
+    // as for one referenced by a static prop source, whose target the client
+    // controls.
+    $node_storage = $this->container->get(EntityTypeManagerInterface::class)->getStorage('node');
+    $inaccessible = $node_storage->create([
+      'type' => 'article',
+      'title' => 'Secret',
+      'status' => 0,
+      'uid' => $this->limitedPermissionsUser->id(),
+    ]);
+    $inaccessible->save();
+    $referencing = $node_storage->create([
+      'type' => 'article',
+      'title' => 'Referencing',
+      'uid' => $this->limitedPermissionsUser->id(),
+      'field_tags' => [$node->id(), $inaccessible->id()],
+    ]);
+    $referencing->save();
+    $referencing_url = Url::fromUri("base:/canvas/api/v0/ui/content_template/prop-source-preview/node/" . $referencing->id());
+    $json = $this->assertExpectedResponse('POST', $referencing_url, [
+      RequestOptions::JSON => [
+        'source' => [
+          'sourceType' => PropSource::EntityField->value,
+          'expression' => 'ℹ︎␜entity:node:article␝field_tags␞␟entity',
+        ],
+      ],
+    ], 200, NULL, NULL, NULL, NULL);
+    $this->assertSame(['value' => ['Hello world', NULL]], $json);
+    foreach ([[$node, 'Hello world'], [$inaccessible, NULL]] as [$referenced, $expected_value]) {
+      $json = $this->assertExpectedResponse('POST', $url, [
+        RequestOptions::JSON => [
+          'source' => [
+            'sourceType' => 'static:field_item:entity_reference',
+            'expression' => 'ℹ︎entity_reference␟entity',
+            'value' => ['target_id' => $referenced->id()],
+            'sourceTypeSettings' => ['storage' => ['target_type' => 'node']],
+          ],
+        ],
+      ], 200, NULL, NULL, NULL, NULL);
+      $this->assertSame(['value' => $expected_value], $json);
+    }
+
+    // Access denial is a 403, not an invalid configuration (422). (Assert only
+    // status and body: cacheability debug headers on POST error responses
+    // vary by core version.)
+    // 1. Evaluating traverses into an entity the current user may not view:
+    // the author of this node is another user, and the current user lacks the
+    // permission to view user profiles.
+    $response = $this->makeApiRequest('POST', $referencing_url, [
+      RequestOptions::JSON => [
+        'source' => [
+          'sourceType' => PropSource::EntityField->value,
+          'expression' => 'ℹ︎␜entity:node:article␝uid␞␟entity␜␜entity:user␝name␞␟value',
+        ],
+      ],
+      RequestOptions::HEADERS => ['X-CSRF-Token' => $this->drupalGet('session/token')],
+    ]);
+    $this->assertSame(403, $response->getStatusCode(), (string) $response->getBody());
+    $json = \json_decode((string) $response->getBody(), TRUE);
+    self::assertIsArray($json);
+    self::assertStringContainsString('Access denied to entity while evaluating expression', $json['errors'][0]);
+    // 2. The current user may not view the host entity.
+    $response = $this->makeApiRequest('POST', Url::fromUri("base:/canvas/api/v0/ui/content_template/prop-source-preview/node/" . $inaccessible->id()), [
+      RequestOptions::JSON => ['source' => $title_with_fallback],
+      RequestOptions::HEADERS => ['X-CSRF-Token' => $this->drupalGet('session/token')],
+    ]);
+    $this->assertSame(403, $response->getStatusCode(), (string) $response->getBody());
+    // 3. Evaluating reads a field the current user may not view: users may
+    // view their own account, but not its `init` field.
+    \assert($this->loggedInUser instanceof AccountInterface);
+    $own = $node_storage->create([
+      'type' => 'article',
+      'title' => 'Own',
+      'uid' => $this->loggedInUser->id(),
+    ]);
+    $own->save();
+    $response = $this->makeApiRequest('POST', Url::fromUri("base:/canvas/api/v0/ui/content_template/prop-source-preview/node/" . $own->id()), [
+      RequestOptions::JSON => [
+        'source' => [
+          'sourceType' => PropSource::EntityField->value,
+          'expression' => 'ℹ︎␜entity:node:article␝uid␞␟entity␜␜entity:user␝init␞␟value',
+        ],
+      ],
+      RequestOptions::HEADERS => ['X-CSRF-Token' => $this->drupalGet('session/token')],
+    ]);
+    $this->assertSame(403, $response->getStatusCode(), (string) $response->getBody());
+
+    // A structurally malformed adapted prop source is a configuration error.
+    $response = $this->makeApiRequest('POST', $url, [
+      RequestOptions::JSON => ['source' => ['sourceType' => 'adapter:combine', 'adapterInputs' => 'malformed']],
+      RequestOptions::HEADERS => ['X-CSRF-Token' => $this->drupalGet('session/token')],
+    ]);
+    $this->assertSame(422, $response->getStatusCode(), (string) $response->getBody());
+    $this->assertSame(['errors' => ['The adapter inputs must be a mapping of input names to prop sources.']], \json_decode((string) $response->getBody(), TRUE));
+
+    // An unexpected failure (here: an expression that cannot be parsed) is a
+    // 500 with a generic message: the internal error message, which can
+    // contain server paths, is logged instead.
+    $response = $this->makeApiRequest('POST', $url, [
+      RequestOptions::JSON => ['source' => ['sourceType' => PropSource::EntityField->value, 'expression' => 'garbage']],
+      RequestOptions::HEADERS => ['X-CSRF-Token' => $this->drupalGet('session/token')],
+    ]);
+    $this->assertSame(500, $response->getStatusCode(), (string) $response->getBody());
+    $this->assertSame(['message' => 'The prop source could not be evaluated due to an unexpected error.'], \json_decode((string) $response->getBody(), TRUE));
 
     // Without the necessary permission: 403. (Assert only status and body:
     // cacheability debug headers on POST error responses vary by core

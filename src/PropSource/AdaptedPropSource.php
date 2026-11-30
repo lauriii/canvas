@@ -205,6 +205,30 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
     );
   }
 
+  /**
+   * Gets the literal inputs that this prop source can output unchanged.
+   *
+   * An adapter whose output mirrors some of its inputs (e.g. Fallback's
+   * `default`, Equals' `then` and `else`) outputs the value of such an input
+   * as-is. A literal there is a possible value of the targeted prop for some
+   * host entity, even when the entity at hand evaluates to another input.
+   *
+   * @return \Drupal\canvas\PropSource\StaticPropSource[]
+   */
+  public function getLiteralOutputs(): array {
+    $literal_outputs = [];
+    foreach (\array_intersect($this->adapter_instance->getOutputMirroringInputs(), \array_keys($this->adapter_inputs)) as $input_name) {
+      $input = $this->getInputPropSource($input_name);
+      if ($input instanceof StaticPropSource) {
+        $literal_outputs[] = $input;
+      }
+      elseif ($input instanceof self) {
+        $literal_outputs = [...$literal_outputs, ...$input->getLiteralOutputs()];
+      }
+    }
+    return $literal_outputs;
+  }
+
   public function asChoice(): string {
     return $this->adapter_instance->getPluginId();
   }

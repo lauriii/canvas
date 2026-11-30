@@ -4146,10 +4146,31 @@ paths:
                 source:
                   type: object
                   description: The array representation of the prop source to evaluate.
+                target:
+                  type: object
+                  description: The component prop the prop source is meant to populate. When present, the evaluated value is validated against that prop.
+                  required:
+                    - component_id
+                    - prop_name
+                  properties:
+                    component_id:
+                      type: string
+                      description: The component type ID (e.g., sdc.module.button).
+                    component_version:
+                      type: string
+                      description: The component version. Defaults to the active version.
+                    prop_name:
+                      type: string
+                      description: The name of the targeted prop.
+                  additionalProperties: false
               additionalProperties: false
             examples:
               An adapted prop source:
                 value:
+                  target:
+                    component_id: sdc.my_theme.hero
+                    component_version: abc123def456
+                    prop_name: subheading
                   source:
                     sourceType: "adapter:format_date"
                     adapterInputs:
@@ -4190,7 +4211,7 @@ paths:
           description: Non-existent content entity type or entity.
           $ref: '#/components/responses/ClientErrorResponse'
         '422':
-          description: The prop source could not be parsed or evaluated.
+          description: The prop source could not be parsed or evaluated, or the targeted prop does not accept the evaluated value.
           content:
             application/json:
               schema:
