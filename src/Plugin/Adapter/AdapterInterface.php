@@ -81,4 +81,23 @@ interface AdapterInterface extends PluginInspectionInterface {
    */
   public function inputToleratesEmpty(string $input): bool;
 
+  /**
+   * Calculates the dependencies implied by literal input values.
+   *
+   * A literal that names something else (e.g. a date format ID) is a
+   * dependency its static prop source cannot report: only the adapter knows
+   * what the value refers to.
+   *
+   * @param array<string, mixed> $static_input_values
+   *   The stored values of the inputs populated by static prop sources, keyed
+   *   by input name. Inputs populated by any other prop source are absent:
+   *   their values are known only at evaluation time.
+   *
+   * @return array<string, string[]>
+   *   Dependencies, in the structure config entities use.
+   *
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::calculateDependencies()
+   */
+  public function calculateInputDependencies(array $static_input_values): array;
+
 }

@@ -26,6 +26,11 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * accepted as-is. They must not be routed through the `unix_to_date` adapter
  * first: that one outputs a date-only string, which loses the time of day.
  *
+ * Absolute display uses the current time zone, so its output varies by the
+ * `timezone` cache context. Date-only strings (`2024-05-06`) are the
+ * exception: a date without a time of day is never converted to another time
+ * zone.
+ *
  * @see \Drupal\canvas\Plugin\Adapter\UnixTimestampToDateAdapter
  * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::getTimestampSlotCandidates()
  */
@@ -137,10 +142,38 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
       // failing the render.
       return new EvaluationResult(NULL);
     }
+    $cacheability = (new CacheableMetadata())->addCacheableDependency($date_format);
+    // A date without a time of day has no time zone conversion: format it in
+    // the time zone it was parsed in, or a negative UTC offset would shift it
+    // to the previous day. Everything else is displayed in the current time
+    // zone, which may differ per user.
+    // @see \Drupal\datetime\Plugin\Field\FieldFormatter\DateTimeFormatterBase::setTimeZone()
+    // @see \Drupal\Core\Field\Plugin\Field\FieldFormatter\TimestampFormatter::viewElements()
+    $is_date_only = \is_string($this->date) && \preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->date) === 1;
+    if (!$is_date_only) {
+      $cacheability->addCacheContexts(['timezone']);
+    }
     return new EvaluationResult(
-      $this->dateFormatter->format($timestamp, $this->format),
-      (new CacheableMetadata())->addCacheableDependency($date_format),
+      $this->dateFormatter->format($timestamp, $this->format, '', $is_date_only ? 'UTC' : NULL),
+      $cacheability,
     );
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function calculateInputDependencies(array $static_input_values): array {
+    $format = $static_input_values['format'] ?? NULL;
+    if (!\is_string($format) || $format === '' || $format === self::FORMAT_RELATIVE) {
+      return [];
+    }
+    // Only an existing date format can be depended upon; an unknown one
+    // adapts to nothing.
+    // @see ::adapt()
+    $date_format = $this->entityTypeManager->getStorage('date_format')->load($format);
+    return $date_format === NULL
+      ? []
+      : [$date_format->getConfigDependencyKey() => [$date_format->getConfigDependencyName()]];
   }
 
 }

@@ -180,6 +180,25 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // rendered output.
     // @see \Drupal\Core\Datetime\Entity\DateFormat::getCacheTagsToInvalidate()
     $this->assertContains('rendered', $result->getCacheTags());
+    // A date with a time of day is displayed in the current time zone.
+    $this->assertContains('timezone', $result->getCacheContexts());
+    // The date format named by the literal `format` input is a dependency.
+    $this->assertContains('core.date_format.canvas_test_format', $source->calculateDependencies()['config'] ?? []);
+
+    // A date-only value has no time of day, so it is not converted to the
+    // current time zone: a negative UTC offset must not shift it to the
+    // previous day. Its output hence does not vary by time zone either.
+    \date_default_timezone_set('America/Los_Angeles');
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:format_date',
+      'adapterInputs' => [
+        'date' => self::staticString('2024-05-06'),
+        'format' => self::staticString('canvas_test_format'),
+      ],
+    ]);
+    $result = $source->evaluate(NULL, is_required: FALSE);
+    $this->assertSame('May 6, 2024', $result->value);
+    $this->assertNotContains('timezone', $result->getCacheContexts());
 
     // An unknown date format adapts to nothing rather than failing the render.
     $source = PropSource::parse([
@@ -190,6 +209,16 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       ],
     ]);
     $this->assertNull($source->evaluate(NULL, is_required: FALSE)->value);
+    // Neither an unknown date format nor relative display is a dependency.
+    $this->assertSame([], $source->calculateDependencies()['config'] ?? []);
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:format_date',
+      'adapterInputs' => [
+        'date' => self::staticString('2024-05-06T12:00:00'),
+        'format' => self::staticString(FormatDateAdapter::FORMAT_RELATIVE),
+      ],
+    ]);
+    $this->assertSame([], $source->calculateDependencies()['config'] ?? []);
   }
 
   /**
@@ -283,10 +312,13 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         'format' => self::staticString('canvas_test_time'),
       ],
     ]);
+    $result = $source->evaluate($user, is_required: TRUE);
     $this->assertSame(
       $this->container->get(DateFormatterInterface::class)->format($created, 'canvas_test_time'),
-      $source->evaluate($user, is_required: TRUE)->value,
+      $result->value,
     );
+    // A timestamp is displayed in the current time zone.
+    $this->assertContains('timezone', $result->getCacheContexts());
   }
 
   /**

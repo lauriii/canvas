@@ -8,6 +8,8 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\Core\Config\StorageCacheInterface;
+use Drupal\Core\Datetime\DateFormatterInterface;
+use Drupal\Core\Datetime\Entity\DateFormat;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\node\NodeInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
@@ -24,8 +26,9 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
  *
  * Covers, end to end: write-time validation of nested AdaptedPropSources in
  * config-owned component trees, rendering through the regular view builder,
- * and config export/import fidelity (identical rendering after a round trip
- * through raw config data).
+ * config export/import fidelity (identical rendering after a round trip
+ * through raw config data), and the config dependencies of literal adapter
+ * inputs.
  *
  * @see \Drupal\canvas\PropSource\AdaptedPropSource
  */
@@ -72,6 +75,11 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
       'sourceType' => PropSource::EntityField->value,
       'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
     ];
+    DateFormat::create([
+      'id' => 'canvas_test_format',
+      'label' => 'Canvas test format',
+      'pattern' => 'M j, Y',
+    ])->save();
     $my_hero = Component::load('sdc.canvas_test_sdc.my-hero');
     \assert($my_hero instanceof Component);
     $template = ContentTemplate::create([
@@ -113,6 +121,18 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
                 'format' => $static_string('relative'),
               ],
             ],
+            // An adapted prop source whose literal `format` input names a
+            // date format config entity.
+            'cta2' => [
+              'sourceType' => 'adapter:format_date',
+              'adapterInputs' => [
+                'date' => [
+                  'sourceType' => PropSource::EntityField->value,
+                  'expression' => 'ℹ︎␜entity:node:article␝created␞␟value',
+                ],
+                'format' => $static_string('canvas_test_format'),
+              ],
+            ],
             // A plain entity field prop source: every content template
             // requires at least one.
             'cta1' => $title_field,
@@ -130,6 +150,8 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     // Write-time validation accepts nested adapted prop sources.
     $this->assertEntityIsValid($template);
     $template->save();
+    // The date format named by a literal adapter input is a dependency.
+    self::assertContains('core.date_format.canvas_test_format', $template->getDependencies()['config']);
 
     $node = $this->createNode([
       'type' => 'article',
@@ -150,6 +172,8 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     self::assertStringContainsString('FREE!', $html);
     // The chained Date conversion adapter produced a relative phrase.
     self::assertStringContainsString('2 days ago', $html);
+    // The Date conversion adapter used the custom date format.
+    self::assertStringContainsString($this->container->get(DateFormatterInterface::class)->format($node->getCreatedTime(), 'canvas_test_format'), $html);
 
     // Config export/import round trip: re-creating the template from its raw
     // (exportable) config data produces identical rendering.
@@ -175,6 +199,20 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $reimported_html = $render_template($node);
     self::assertStringContainsString('FREE!', $reimported_html);
     self::assertStringContainsString('2 days ago', $reimported_html);
+
+    // Deleting the date format updates the template instead of deleting it:
+    // only the prop populated using that date format is reset.
+    // @see \Drupal\canvas\Entity\ContentTemplate::onDependencyRemoval()
+    self::assertContains('core.date_format.canvas_test_format', $reimported->getDependencies()['config']);
+    DateFormat::load('canvas_test_format')?->delete();
+    $updated = ContentTemplate::load('node.article.full');
+    self::assertInstanceOf(ContentTemplate::class, $updated);
+    self::assertNotContains('core.date_format.canvas_test_format', $updated->getDependencies()['config'] ?? []);
+    $updated_config = $this->container->get(StorageCacheInterface::class)->read('canvas.content_template.node.article.full');
+    self::assertIsArray($updated_config);
+    $updated_inputs = $updated_config['component_tree']['e1f6fbca-e331-4506-9dba-5734194c1e59']['inputs'];
+    self::assertSame('adapter:equals', $updated_inputs['heading']['sourceType']);
+    self::assertStringNotContainsString('adapter:format_date', (string) \json_encode($updated_inputs['cta2'] ?? NULL));
   }
 
 }

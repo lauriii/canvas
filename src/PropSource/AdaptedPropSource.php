@@ -193,10 +193,18 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       \is_array($plugin_definition) => $plugin_definition['provider'],
       default => NULL,
     };
+    $static_input_values = [];
     foreach ($this->adapter_inputs as $input_name => $input) {
-      $dependencies = NestedArray::mergeDeep($dependencies, $this->getInputPropSource($input_name)->calculateDependencies($host_entity));
+      $input_source = $this->getInputPropSource($input_name);
+      $dependencies = NestedArray::mergeDeep($dependencies, $input_source->calculateDependencies($host_entity));
+      if ($input_source instanceof StaticPropSource) {
+        $static_input_values[$input_name] = $input_source->getValue();
+      }
     }
-    return $dependencies;
+    // Some adapters reference config from a literal input value (e.g. a date
+    // format ID) rather than from a prop source, so the input prop sources
+    // alone cannot report it.
+    return NestedArray::mergeDeep($dependencies, $this->adapter_instance->calculateInputDependencies($static_input_values));
   }
 
 }

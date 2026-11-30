@@ -86,6 +86,13 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
   }
 
   /**
+   * {@inheritdoc}
+   */
+  public function calculateInputDependencies(array $static_input_values): array {
+    return [];
+  }
+
+  /**
    * @param JsonSchema $schema
    * @param mixed $value
    *
