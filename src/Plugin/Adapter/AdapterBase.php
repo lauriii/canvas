@@ -158,8 +158,38 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
 
   /**
    * {@inheritdoc}
+   *
+   * Validates the literal value of every setting against the schema of its
+   * input: an operator that is not in the list, or a number outside its
+   * range, is rejected when the prop source is parsed. Without this, such a
+   * value is only detected by ::addInput(), when an entity is rendered.
+   *
+   * An adapter that overrides this must call the parent.
    */
   public function validateConfiguredInputs(array $static_input_values, array $other_input_names): void {
+    foreach ($static_input_values as $input => $value) {
+      $json_schema_type = $this->getInputs()[$input] ?? [];
+      // Only a setting is validated. Any other input accepts more than its
+      // schema (a date in several forms, a number as text), and the stored
+      // value of its literal is not always the value it evaluates to.
+      // NULL means "no value", as in ::addInput().
+      if ($value === NULL || $json_schema_type === [] || $this->getInputCandidateSchemas($input) !== []) {
+        continue;
+      }
+      // A literal can store a number as text. It evaluates to the number.
+      $is_number_input = \in_array($json_schema_type['type'] ?? NULL, ['integer', 'number'], TRUE);
+      if ($is_number_input && \is_string($value) && \is_numeric($value)) {
+        $value = $value + 0;
+      }
+      try {
+        static::validateConformanceToJsonSchemaType($json_schema_type, static::numberAsText($json_schema_type, $value));
+      }
+      catch (\Exception $e) {
+        // The validated value is not an object: drop the empty property path.
+        $reason = \str_starts_with($e->getMessage(), '[] ') ? \substr($e->getMessage(), 3) : $e->getMessage();
+        throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter does not accept its configured value: %s.', $input, $this->getPluginId(), $reason), previous: $e);
+      }
+    }
   }
 
   /**

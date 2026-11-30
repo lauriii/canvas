@@ -106,7 +106,8 @@ interface AdapterInterface extends PluginInspectionInterface {
    *
    * For rules that must hold for every host entity, which evaluating one
    * entity cannot prove: e.g. a literal that must be safe whatever the other
-   * inputs evaluate to, or an input that only a literal may populate.
+   * inputs evaluate to, or an input that only a literal may populate. The
+   * literal value of a setting must match the schema of its input.
    *
    * @param array<string, mixed> $static_input_values
    *   The stored values of the inputs populated by static prop sources, keyed

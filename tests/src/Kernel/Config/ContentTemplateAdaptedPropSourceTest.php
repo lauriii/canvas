@@ -265,6 +265,21 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
         ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => ['sourceType' => 'bogus'], 'default' => $static_string('Untitled')]],
         'The `value` input of the `fallback` adapter is not a valid prop source: Unknown source type.',
       ],
+      // The field input comes first: evaluating it without a host entity ends
+      // the validation of the values, so only parsing can detect the setting.
+      'literal setting outside its range' => [
+        [
+          'sourceType' => 'adapter:date_condition',
+          'adapterInputs' => [
+            'date' => ['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:node:article␝created␞␟value'],
+            'condition' => $static_string('within_next'),
+            'days' => ['sourceType' => 'static:field_item:integer', 'value' => -5, 'expression' => 'ℹ︎integer␟value'],
+            'then' => $static_string('Closing soon'),
+            'else' => $static_string('Open'),
+          ],
+        ],
+        'The `days` input of the `date_condition` adapter does not accept its configured value: Must have a minimum value greater than or equal to 0.',
+      ],
     ];
 
     $uuid = 'e1f6fbca-e331-4506-9dba-5734194c1e59';

@@ -304,9 +304,16 @@ must be a mapping, every input name must be one the adapter declares, every
 required input must be configured, and every input must itself be a parsable
 prop source (nested adapters are checked recursively). The adapter then
 validates how its inputs are configured
-(`AdapterInterface::validateConfiguredInputs()`): `build_url` rejects an unsafe
-prefix or suffix, and a prefix or suffix that is not a literal. A malformed
-source is rejected at write time:
+(`AdapterInterface::validateConfiguredInputs()`):
+
+- The literal value of a setting must match the schema of its input. An
+  operator, a condition, an operation, a position or a separator that is not
+  in the list is rejected, and so is a number outside its range (`days: -5`,
+  `granularity: 7`, `decimals: 9`).
+- `build_url` rejects an unsafe prefix or suffix, and a prefix or suffix
+  that is not a literal.
+
+A malformed source is rejected at write time:
 
 - validating a component tree (e.g. saving or importing a content template)
   reports a validation error on the prop, wherever the prop is listed;
@@ -450,14 +457,18 @@ When a literal input value names something the template then depends on (as
 `AdaptedPropSource::calculateDependencies()` merges the result into the
 dependencies of the config entity that owns the component tree.
 
-When a rule must hold for every entity, not only for the one that is
-evaluated — a literal that must be safe whatever the fields contain, an input
-that only a literal may populate — override `validateConfiguredInputs()` and
-throw a `\LogicException`. `AdaptedPropSource::parse()` calls it with the
-literal input values and the names of the other configured inputs, so the
-rule is checked when a component tree is validated. Parsing is also part of
-rendering: keep the check cheap, and check again in `addInput()` or `adapt()`
-what must never be trusted.
+`AdaptedPropSource::parse()` calls `validateConfiguredInputs()` with the
+literal input values and the names of the other configured inputs, so a
+configuration is checked when a component tree is validated.
+`AdapterBase` validates the literal value of every setting against the schema
+of its input there: declare the allowed values (`enum`) and the range
+(`minimum`, `maximum`) in `inputs`, and a literal outside them is rejected
+without more code. When another rule must hold for every entity, not only for
+the one that is evaluated — a literal that must be safe whatever the fields
+contain, an input that only a literal may populate — override
+`validateConfiguredInputs()`, call the parent and throw a `\LogicException`.
+Parsing is also part of rendering: keep the check cheap, and check again in
+`addInput()` or `adapt()` what must never be trusted.
 
 A result that depends on the current time must say for how long it is
 accurate: return the `EvaluationResult` with a `CacheableMetadata` that has a
@@ -543,12 +554,13 @@ the current time from `TimeInterface`, never from the system clock.
   separator, and the outputs in `mapping`'s `cases`. Such text renders
   identically in every language. Values that come from entity fields are
   still translated at their source.
-- Write-time validation of an adapted prop source in a content template is
-  structural only. A content template has no host entity when it is validated,
-  so evaluating the props of a component instance stops at the first entity
-  field prop source. An input whose value the adapter rejects (for example a
-  field whose value does not match the input's schema) is detected when
-  rendering or previewing, not when saving.
+- Write-time validation of an adapted prop source in a content template
+  covers its structure and the literal values of its settings only. A content
+  template has no host entity when it is validated, so evaluating the props
+  of a component instance stops at the first entity field prop source. Any
+  other input whose value the adapter rejects (for example a field whose
+  value does not match the input's schema, or a literal text where a number
+  is read) is detected when rendering or previewing, not when saving.
 - Adapter suggestions repeat the full list of field candidates in every input
   slot, for every adapter, for every prop. The suggestions are returned by the
   suggestions endpoint and are also embedded in each component instance form

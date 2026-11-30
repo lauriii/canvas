@@ -671,6 +671,74 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   }
 
   /**
+   * A literal setting outside its values is rejected when parsing.
+   *
+   * Otherwise a template with such a setting can be saved or imported, and
+   * fails each time an entity is rendered.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterBase::validateConfiguredInputs()
+   */
+  public function testSettingLiterals(): void {
+    $then = ['then' => self::staticString('y')];
+    $compare = ['value' => self::staticInteger(3), 'comparison' => self::staticInteger(5)] + $then;
+    $date_condition = ['date' => self::staticString('2024-05-06')] + $then;
+    $format_date = ['date' => self::staticString('2024-05-06'), 'format' => self::staticString(FormatDateAdapter::FORMAT_RELATIVE)];
+    $number = ['number' => self::staticInteger(1234)];
+    $operands = ['a' => self::staticInteger(1), 'b' => self::staticInteger(2)];
+    $not_in_list = 'Does not have a value in the enumeration';
+    // Adapter, inputs, the rejected setting, the reason.
+    $rejected = [
+      ['compare', $compare + ['operator' => self::staticString('equals')], 'operator', $not_in_list],
+      // A required setting cannot be an empty text either.
+      ['compare', $compare + ['operator' => self::staticString('')], 'operator', $not_in_list],
+      ['date_condition', $date_condition + ['condition' => self::staticString('is_today')], 'condition', $not_in_list],
+      ['date_condition', $date_condition + ['condition' => self::staticString('within_next'), 'days' => self::staticInteger(-5)], 'days', 'Must have a minimum value greater than or equal to 0'],
+      ['date_condition', $date_condition + ['condition' => self::staticString('within_next'), 'days' => self::staticString('a week')], 'days', 'String value found, but an integer is required'],
+      ['format_date', $format_date + ['granularity' => self::staticInteger(7)], 'granularity', 'Must have a maximum value less than or equal to 3'],
+      ['format_date', $format_date + ['granularity' => self::staticInteger(0)], 'granularity', 'Must have a minimum value greater than or equal to 1'],
+      ['format_number', $number + ['decimals' => self::staticInteger(9)], 'decimals', 'Must have a maximum value less than or equal to 6'],
+      ['format_number', $number + ['thousands_separator' => self::staticString('tab')], 'thousands_separator', $not_in_list],
+      ['format_number', $number + ['decimal_separator' => self::staticString('space')], 'decimal_separator', $not_in_list],
+      ['calculate', $operands + ['operation' => self::staticString('power')], 'operation', $not_in_list],
+      ['contains', ['text' => self::staticString('abc'), 'needle' => self::staticString('a'), 'position' => self::staticString('middle')] + $then, 'position', $not_in_list],
+    ];
+    foreach ($rejected as [$adapter_id, $adapter_inputs, $setting, $reason]) {
+      $source = ['sourceType' => "adapter:$adapter_id", 'adapterInputs' => $adapter_inputs];
+      // Also when the transform is nested in another one.
+      $nested = ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $source, 'default' => self::staticString('z')]];
+      foreach ([$source, $nested] as $rejected_source) {
+        try {
+          PropSource::parse($rejected_source);
+          $this->fail('Not rejected: ' . \json_encode($rejected_source));
+        }
+        catch (\LogicException $e) {
+          $this->assertStringContainsString("The `$setting` input of the `$adapter_id` adapter does not accept its configured value: $reason", $e->getMessage());
+        }
+      }
+    }
+
+    // A literal can store a number as text: it evaluates to the number.
+    $days_as_text = ['sourceType' => 'static:field_item:integer', 'value' => '7', 'expression' => 'ℹ︎integer␟value'];
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:date_condition',
+      'adapterInputs' => ['date' => self::staticInteger(\Drupal::time()->getRequestTime() + 3 * 86400), 'condition' => self::staticString('within_next'), 'days' => $days_as_text] + $then,
+    ]);
+    $this->assertSame('y', $source->evaluate(NULL, is_required: FALSE)->value);
+    // An empty separator is a separator that is not set.
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:format_number',
+      'adapterInputs' => $number + ['thousands_separator' => self::staticString(''), 'decimal_separator' => self::staticString('')],
+    ]);
+    $this->assertSame('1,234', $source->evaluate(NULL, is_required: FALSE)->value);
+    // A setting accepts any text unless it lists its values.
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:format_number',
+      'adapterInputs' => $number + ['prefix' => self::staticString(''), 'suffix' => self::staticString(' kr')],
+    ]);
+    $this->assertSame('1,234 kr', $source->evaluate(NULL, is_required: FALSE)->value);
+  }
+
+  /**
    * Adapter inputs populated by entity fields, on a REQUIRED target prop.
    *
    * The editor evaluates with `is_required: TRUE` when the targeted prop is

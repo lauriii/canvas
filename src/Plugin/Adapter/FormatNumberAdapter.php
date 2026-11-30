@@ -97,6 +97,20 @@ final class FormatNumberAdapter extends AdapterBase {
     return parent::addInput($input, $value);
   }
 
+  /**
+   * {@inheritdoc}
+   */
+  public function validateConfiguredInputs(array $static_input_values, array $other_input_names): void {
+    // An empty separator means "not set".
+    // @see ::addInput()
+    foreach (['thousands_separator', 'decimal_separator'] as $input) {
+      if (static::isEmptyValue($static_input_values[$input] ?? NULL)) {
+        unset($static_input_values[$input]);
+      }
+    }
+    parent::validateConfiguredInputs($static_input_values, $other_input_names);
+  }
+
   public function adapt(): EvaluationResult {
     if ($this->number === NULL || (\is_float($this->number) && !\is_finite($this->number))) {
       return new EvaluationResult(NULL);

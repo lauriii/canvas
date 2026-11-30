@@ -113,10 +113,14 @@ Build on the existing Adapter plugin system (adopt, not build):
     fields" and "other fields than the schema implies".
 12. **Rules for every entity are checked when parsing**:
     `AdapterInterface::validateConfiguredInputs()` lets an adapter reject a
-    configuration that evaluating one entity cannot prove safe. `build_url`
-    uses it to require a literal prefix that fixes the scheme (`http`,
-    `https`, or none for a root-relative path) and the host. The field value
-    is percent-encoded, so no field content can change either.
+    configuration that evaluating one entity cannot prove safe. Every adapter
+    validates the literal value of a setting against the schema of its input
+    there: a content template is validated without a host entity, so an
+    operator outside its list would otherwise be detected only when an entity
+    is rendered. `build_url` also uses it to require a literal prefix that
+    fixes the scheme (`http`, `https`, or none for a root-relative path) and
+    the host. The field value is percent-encoded, so no field content can
+    change either.
 13. **Time-based results carry their own lifetime**: `date_condition` and
     `day_count` take the current time from `TimeInterface` and return a
     max-age until the result changes, with the `timezone` cache context when

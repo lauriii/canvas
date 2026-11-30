@@ -72,6 +72,7 @@ final class BuildUrlAdapter extends AdapterBase {
    * {@inheritdoc}
    */
   public function validateConfiguredInputs(array $static_input_values, array $other_input_names): void {
+    parent::validateConfiguredInputs($static_input_values, $other_input_names);
     $not_literal = \array_values(\array_intersect(self::LITERAL_INPUTS, $other_input_names));
     if ($not_literal !== []) {
       throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter must be a literal value.', $not_literal[0], self::PLUGIN_ID));
