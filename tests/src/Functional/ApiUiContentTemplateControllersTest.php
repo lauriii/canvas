@@ -230,10 +230,12 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     // whose primary input has field candidates match (Date conversion both
     // via the bundle's required datetime field and via the always-populated
     // created/changed timestamps), plus the parametric ones (whose output
-    // mirrors designated inputs), in alphabetical label order.
+    // mirrors designated inputs), in alphabetical label order. The adapters
+    // that transform a number are absent: the bundle has no number field,
+    // and the dimensions of its image are not offered to an adapter.
     $text_adapters = $adapters_for_prop('text');
     self::assertSame(
-      ['Compose text', 'Contains', 'Date conversion', 'Equals', 'Fallback', 'Mapping'],
+      ['Compare date with now', 'Compose text', 'Contains', 'Date conversion', 'Equals', 'Fallback', 'If set', 'Mapping'],
       \array_column($text_adapters, 'label'),
     );
 
@@ -245,7 +247,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     // matches, so there is nothing to fall back from.
     $style_adapters = $adapters_for_prop('style');
     self::assertSame(
-      ['Contains', 'Equals', 'Mapping'],
+      ['Compare date with now', 'Contains', 'Equals', 'If set', 'Mapping'],
       \array_column($style_adapters, 'label'),
     );
 
@@ -291,6 +293,11 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     foreach ($inputs['value']['candidates'] as $candidate) {
       self::assertSame(['id', 'label', 'source'], \array_keys($candidate));
     }
+    // The author's name is offered. The fields of the author that an
+    // anonymous visitor may not view are not, nor is the revision user.
+    self::assertContains('Authored by → User → Name', $value_candidate_labels);
+    self::assertNotContains('Authored by → User → User status', $value_candidate_labels);
+    self::assertNotContains('Revision user → User → Name', $value_candidate_labels);
 
     // The Date conversion adapter's `date` input offers both `format: date`
     // and `format: date-time` fields — but never plain strings. Integer
@@ -305,11 +312,27 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       'sourceType' => PropSource::EntityField->value,
       'expression' => 'ℹ︎␜entity:node:article␝created␞␟value',
     ], $authored_on['source']);
+    // The format is a setting: it offers no field, only a literal.
+    $format_input = \array_values(\array_filter($format_date['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'format'))[0];
+    self::assertSame([], $format_input['candidates']);
+    self::assertSame('static:field_item:string', $format_input['static']['sourceType']);
+    // The creation date of the author is a date too. The author is optional,
+    // so it is offered where an empty date is handled (a condition), not for
+    // the date this REQUIRED prop displays.
+    $date_condition = \array_values(\array_filter($text_adapters, fn (array $s): bool => $s['adapter']['id'] === 'date_condition'))[0];
+    $condition_date_input = \array_values(\array_filter($date_condition['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'date'))[0];
+    $author_created = \array_values(\array_filter($condition_date_input['candidates'], fn (array $c): bool => $c['label'] === 'Authored by → User → Created'))[0];
+    self::assertSame([
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:article␝uid␞␟entity␜␜entity:user␝created␞␟value',
+    ], $author_created['source']);
+    self::assertNotContains('Authored by → User → Created', \array_column($date_input['candidates'], 'label'));
 
     // Even where no datetime fields exist — the `user` bundle — Date
     // conversion is offered: the always-populated created/changed timestamps
-    // are datetime data too. The optional `access`/`login` timestamps are
-    // not offered for this REQUIRED prop.
+    // are datetime data too. The `access`/`login` timestamps are not
+    // offered: they are optional while this prop is REQUIRED, and an
+    // anonymous visitor may not view them.
     $user_json = $this->assertExpectedResponse(
       method: 'GET',
       url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/prop-sources/user/user/sdc.canvas_test_sdc.heading"),
@@ -335,6 +358,14 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     foreach ($user_date_input['candidates'] as $candidate) {
       self::assertArrayNotHasKey('adapter', $candidate['source']);
     }
+    // Nor does any other input offer a field of the account that an anonymous
+    // visitor may not view: its email addresses, its status, its last access.
+    $user_equals = \array_values(\array_filter($user_text_adapters, fn (array $s): bool => $s['adapter']['id'] === 'equals'))[0];
+    $user_value_input = \array_values(\array_filter($user_equals['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'value'))[0];
+    self::assertSame(
+      ['Name', 'Picture → Alternative text', 'Picture → Title', 'Picture → URI → Root-relative file URL', 'Picture → URI', 'Picture', 'Created', 'Changed'],
+      \array_column($user_value_input['candidates'], 'label'),
+    );
   }
 
   /**

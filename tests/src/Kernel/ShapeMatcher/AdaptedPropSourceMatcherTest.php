@@ -33,7 +33,7 @@ class AdaptedPropSourceMatcherTest extends PropSourceMatcherTestBase {
    *
    * @see \Drupal\canvas\Plugin\Adapter\Adapter::$outputMirrorsInputs
    */
-  private const PARAMETRIC_ADAPTERS = ['contains', 'equals', 'fallback', 'mapping'];
+  private const PARAMETRIC_ADAPTERS = ['compare', 'contains', 'date_condition', 'equals', 'fallback', 'if_set', 'mapping'];
 
   /**
    * {@inheritdoc}
@@ -92,11 +92,11 @@ class AdaptedPropSourceMatcherTest extends PropSourceMatcherTestBase {
       'type=integer&maximum=2147483648&minimum=-2147483648' => self::PARAMETRIC_ADAPTERS,
       'type=integer&minimum=0' => self::PARAMETRIC_ADAPTERS,
       'type=integer&minimum=1' => self::PARAMETRIC_ADAPTERS,
-      'type=number' => self::PARAMETRIC_ADAPTERS,
+      'type=number' => self::withParametric('calculate'),
       'type=object&$ref=json-schema-definitions://canvas.module/document' => self::PARAMETRIC_ADAPTERS,
       'type=object&$ref=json-schema-definitions://canvas.module/image' => self::withParametric('image_apply_style', 'image_url_rel_to_abs'),
       'type=object&$ref=json-schema-definitions://canvas.module/video' => self::PARAMETRIC_ADAPTERS,
-      'type=string' => self::withParametric('combine', 'format_date'),
+      'type=string' => self::withParametric('combine', 'format_date', 'format_number', 'plural'),
       'type=string&$ref=json-schema-definitions://canvas.module/color' => self::PARAMETRIC_ADAPTERS,
       'type=string&$ref=json-schema-definitions://canvas.module/heading-element' => self::PARAMETRIC_ADAPTERS,
       'type=string&$ref=json-schema-definitions://canvas.module/image-uri' => self::withParametric('image_extract_url'),
@@ -126,7 +126,7 @@ class AdaptedPropSourceMatcherTest extends PropSourceMatcherTestBase {
       'type=string&format=iri' => self::PARAMETRIC_ADAPTERS,
       'type=string&format=iri-reference' => self::PARAMETRIC_ADAPTERS,
       'type=string&format=uri' => self::PARAMETRIC_ADAPTERS,
-      'type=string&format=uri-reference' => self::PARAMETRIC_ADAPTERS,
+      'type=string&format=uri-reference' => self::withParametric('build_url'),
       'type=string&format=uri-reference&x-allowed-schemes[0]=http&x-allowed-schemes[1]=https' => self::PARAMETRIC_ADAPTERS,
       'type=string&pattern=(.|\\r?\\n)*' => self::PARAMETRIC_ADAPTERS,
     ];
