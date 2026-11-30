@@ -140,7 +140,9 @@ const BrandKitColorsSection = () => {
   const isLoading = isLoadingColors || isLoadingFolders;
   const hasFolders = filteredFolderEntries.length > 0;
   const hasTopLevel = filteredTopLevel.length > 0;
-  const showCallout = !isLoading && !hasFolders && !hasTopLevel;
+  const noSiteColors = !isLoading && !hasFolders && !hasTopLevel;
+  // With theme colors listed below, an empty site list needs no callout.
+  const showCallout = noSiteColors && themeColors.length === 0;
 
   if (isLoading) {
     return (
@@ -212,9 +214,14 @@ const BrandKitColorsSection = () => {
         </DropdownMenu.Root>
       </Flex>
 
-      {themeColors.length > 0 && (
+      {themeColors.length > 0 && !(noSiteColors && searchTerm) && (
         <Text size="1" weight="medium" color="gray">
           Site colors
+        </Text>
+      )}
+      {themeColors.length > 0 && noSiteColors && !searchTerm && (
+        <Text size="1" color="gray">
+          None yet. Add your own with New.
         </Text>
       )}
 

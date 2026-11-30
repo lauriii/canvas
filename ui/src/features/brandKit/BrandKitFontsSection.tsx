@@ -286,27 +286,35 @@ const BrandKitFontsSection = () => {
         </Callout.Root>
       )}
 
-      {themeFonts.length > 0 && (
+      {themeFonts.length > 0 && !(groupedFonts.length === 0 && searchTerm) && (
         <Text size="1" weight="medium" color="gray">
           Font files
         </Text>
       )}
-
-      {groupedFonts.length === 0 && !errorMessage && (
-        <EmptyStateCallout
-          my="3"
-          title={
-            searchTerm
-              ? 'No results match your search.'
-              : 'No fonts uploaded yet.'
-          }
-          description={
-            searchTerm
-              ? ''
-              : 'Upload one or more font files to generate reusable CSS snippets for the global asset library.'
-          }
-        />
+      {themeFonts.length > 0 && groupedFonts.length === 0 && !searchTerm && (
+        <Text size="1" color="gray">
+          None yet. Add your own with Upload.
+        </Text>
       )}
+
+      {/* With theme fonts listed below, no font files needs no callout. */}
+      {groupedFonts.length === 0 &&
+        !errorMessage &&
+        themeFonts.length === 0 && (
+          <EmptyStateCallout
+            my="3"
+            title={
+              searchTerm
+                ? 'No results match your search.'
+                : 'No fonts uploaded yet.'
+            }
+            description={
+              searchTerm
+                ? ''
+                : 'Upload one or more font files to generate reusable CSS snippets for the global asset library.'
+            }
+          />
+        )}
 
       {groupedFonts.length > 0 && (
         <FontFamiliesList
