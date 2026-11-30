@@ -5,6 +5,7 @@
   "schedule": ["before 6am on Monday"],
   "prConcurrentLimit": 5,
   "prHourlyLimit": 2,
+  "postUpdateOptions": ["npmDedupe"],
   "postUpgradeTasks": {
     "commands": ["node scripts/renovate-changeset.js {{{branchName}}}"],
     "fileFilters": [".changeset/*.md"],
@@ -23,6 +24,25 @@
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "npm minor and patch"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["major"],
+      "matchPackageNames": ["@angular/**", "ng-packagr"],
+      "groupName": "angular major"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["major"],
+      "matchPackageNames": ["vitest", "@vitest/**", "@testing-library/jest-dom"],
+      "groupName": "vitest major"
+    },
+    {
+      "description": "These majors require ESLint 10. Remove this rule when upgrading to ESLint 10.",
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["major"],
+      "matchPackageNames": ["eslint-plugin-cypress", "eslint-plugin-mocha"],
+      "enabled": false
     },
     {
       "matchManagers": ["npm"],
