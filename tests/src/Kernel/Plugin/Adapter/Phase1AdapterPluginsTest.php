@@ -7,10 +7,12 @@ namespace Drupal\Tests\canvas\Kernel\Plugin\Adapter;
 use Drupal\canvas\Plugin\Adapter\Adapter;
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
 use Drupal\canvas\Plugin\Adapter\CombineAdapter;
+use Drupal\canvas\Plugin\Adapter\CompareAdapter;
 use Drupal\canvas\Plugin\Adapter\ContainsAdapter;
 use Drupal\canvas\Plugin\Adapter\EqualsAdapter;
 use Drupal\canvas\Plugin\Adapter\FallbackAdapter;
 use Drupal\canvas\Plugin\Adapter\FormatDateAdapter;
+use Drupal\canvas\Plugin\Adapter\IfSetAdapter;
 use Drupal\canvas\Plugin\Adapter\IsSetAdapter;
 use Drupal\canvas\Plugin\Adapter\MappingAdapter;
 use Drupal\canvas\Plugin\AdapterManager;
@@ -20,6 +22,8 @@ use Drupal\Core\Cache\Cache;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Datetime\Entity\DateFormat;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
@@ -44,12 +48,19 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[CoversClass(ContainsAdapter::class)]
 #[CoversClass(MappingAdapter::class)]
 #[CoversClass(CombineAdapter::class)]
+#[CoversClass(CompareAdapter::class)]
+#[CoversClass(IfSetAdapter::class)]
 #[Group('canvas')]
 #[Group('canvas_data_model')]
 #[RunTestsInSeparateProcesses]
 final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
 
   use UserCreationTrait;
+
+  /**
+   * {@inheritdoc}
+   */
+  protected static $modules = ['field'];
 
   /**
    * Builds the array representation of a static string prop source.
@@ -70,6 +81,17 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       'sourceType' => 'static:field_item:integer',
       'value' => $value,
       'expression' => 'ℹ︎integer␟value',
+    ];
+  }
+
+  /**
+   * Builds the array representation of a static number prop source.
+   */
+  private static function staticNumber(float $value): array {
+    return [
+      'sourceType' => 'static:field_item:float',
+      'value' => $value,
+      'expression' => 'ℹ︎float␟value',
     ];
   }
 
@@ -157,6 +179,30 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     yield 'combine: a number is text' => ['combine', ['text_1' => self::staticString('From $'), 'text_2' => self::staticInteger(390), 'separator' => self::staticString('')], 'From $390'];
     yield 'contains: a number is text' => ['contains', ['text' => self::staticInteger(2027), 'needle' => self::staticString('20'), 'position' => self::staticString('starts_with'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'y'];
     yield 'combine: all inputs empty' => ['combine', ['text_1' => self::staticString(''), 'text_2' => self::staticString('')], NULL];
+
+    // Compare numbers: the "low stock when fewer than 5 units" scenario.
+    $low_stock = fn (array $inputs): array => $inputs + ['then' => self::staticString('Low stock'), 'else' => self::staticString('In stock')];
+    yield 'compare: less_than' => ['compare', $low_stock(['value' => self::staticInteger(3), 'operator' => self::staticString('less_than'), 'comparison' => self::staticInteger(5)]), 'Low stock'];
+    yield 'compare: less_than, equal numbers' => ['compare', $low_stock(['value' => self::staticInteger(5), 'operator' => self::staticString('less_than'), 'comparison' => self::staticInteger(5)]), 'In stock'];
+    yield 'compare: at_most, equal numbers' => ['compare', $low_stock(['value' => self::staticInteger(5), 'operator' => self::staticString('at_most'), 'comparison' => self::staticInteger(5)]), 'Low stock'];
+    // The boundary of a decimal threshold: "guest favorite" from 4.8.
+    yield 'compare: at_least, equal decimal numbers' => ['compare', $low_stock(['value' => self::staticNumber(4.8), 'operator' => self::staticString('at_least'), 'comparison' => self::staticNumber(4.8)]), 'Low stock'];
+    yield 'compare: greater_than, no match, no else' => ['compare', ['value' => self::staticInteger(3), 'operator' => self::staticString('greater_than'), 'comparison' => self::staticNumber(3.5), 'then' => self::staticString('y')], NULL];
+    // Numeric text is compared as a number: `14.50` is not greater than `9.99`
+    // as text.
+    yield 'compare: numeric text' => ['compare', $low_stock(['value' => self::staticString('9.99'), 'operator' => self::staticString('less_than'), 'comparison' => self::staticString('14.50')]), 'Low stock'];
+    // An unknown number is not "low stock"; zero is a number.
+    yield 'compare: empty value' => ['compare', $low_stock(['value' => self::staticString(''), 'operator' => self::staticString('less_than'), 'comparison' => self::staticInteger(5)]), 'In stock'];
+    yield 'compare: zero' => ['compare', $low_stock(['value' => self::staticInteger(0), 'operator' => self::staticString('less_than'), 'comparison' => self::staticInteger(5)]), 'Low stock'];
+
+    // If set: the "Sale price or Price label" scenario.
+    yield 'if_set: set' => ['if_set', ['value' => self::staticString('19.99'), 'then' => self::staticString('Sale price'), 'else' => self::staticString('Price')], 'Sale price'];
+    yield 'if_set: empty string' => ['if_set', ['value' => self::staticString(''), 'then' => self::staticString('Sale price'), 'else' => self::staticString('Price')], 'Price'];
+    yield 'if_set: empty string, no else' => ['if_set', ['value' => self::staticString(''), 'then' => self::staticString('Sale price')], NULL];
+    yield 'if_set: negated' => ['if_set', ['value' => self::staticString(''), 'negate' => self::staticBoolean(TRUE), 'then' => self::staticString('No sale'), 'else' => self::staticString('Sale')], 'No sale'];
+    // An unchecked checkbox and the number 0 are values: they are set.
+    yield 'if_set: FALSE is set' => ['if_set', ['value' => self::staticBoolean(FALSE), 'then' => self::staticString('set'), 'else' => self::staticString('not set')], 'set'];
+    yield 'if_set: 0 is set' => ['if_set', ['value' => self::staticInteger(0), 'then' => self::staticString('set'), 'else' => self::staticString('not set')], 'set'];
 
     // Date conversion: empty and unparseable input adapt to nothing.
     yield 'format_date: empty date' => ['format_date', ['date' => self::staticString(''), 'format' => self::staticString('relative')], NULL];
@@ -296,11 +342,18 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->installEntitySchema('user');
     $this->installEntitySchema('path_alias');
     $this->setUpCurrentUser(permissions: ['access user profiles', 'administer users']);
+    foreach (['field_rating' => 'float', 'field_stock' => 'integer'] as $field_name => $field_type) {
+      FieldStorageConfig::create(['field_name' => $field_name, 'entity_type' => 'user', 'type' => $field_type])->save();
+      FieldConfig::create(['field_name' => $field_name, 'entity_type' => 'user', 'bundle' => 'user'])->save();
+    }
     // 2024-05-06 15:30:00 UTC: not midnight, in any timezone.
     $created = 1715009400;
-    // The optional `mail` field is empty.
-    $user = User::create(['name' => 'John Doe', 'created' => $created]);
+    // The optional `mail` and `field_stock` fields are empty.
+    $user = User::create(['name' => 'John Doe', 'created' => $created, 'field_rating' => 4.8]);
     $user->save();
+    // Evaluate what is stored, not what was just set.
+    $user = User::load($user->id());
+    \assert($user instanceof User);
     $mail_field = [
       'sourceType' => PropSource::EntityField->value,
       'expression' => 'ℹ︎␜entity:user␝mail␞␟value',
@@ -383,6 +436,26 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     );
     // A timestamp is displayed in the current time zone.
     $this->assertContains('timezone', $result->getCacheContexts());
+
+    $field = fn (string $field_name): array => [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => "ℹ︎␜entity:user␝{$field_name}␞␟value",
+    ];
+    $evaluate = fn (string $adapter_id, array $adapter_inputs, bool $is_required): mixed => PropSource::parse([
+      'sourceType' => "adapter:$adapter_id",
+      'adapterInputs' => $adapter_inputs,
+    ])->evaluate($user, $is_required)->value;
+
+    // The conditions select `else` for an empty field, also for a required
+    // prop: an unknown stock is not a low stock.
+    $branches = ['then' => self::staticString('y'), 'else' => self::staticString('n')];
+    $this->assertSame('n', $evaluate('compare', ['value' => $field('field_stock'), 'operator' => self::staticString('less_than'), 'comparison' => self::staticInteger(5)] + $branches, TRUE));
+    $this->assertSame('n', $evaluate('compare', ['value' => $field('field_rating'), 'operator' => self::staticString('greater_than'), 'comparison' => $field('field_stock')] + $branches, TRUE));
+    $this->assertSame('n', $evaluate('if_set', ['value' => $field('mail')] + $branches, TRUE));
+    $this->assertSame('y', $evaluate('if_set', ['value' => $field('name')] + $branches, TRUE));
+    // A stored decimal number equals the same number typed as the threshold.
+    $this->assertSame('y', $evaluate('compare', ['value' => $field('field_rating'), 'operator' => self::staticString('at_least'), 'comparison' => self::staticNumber(4.8)] + $branches, TRUE));
+    $this->assertSame('n', $evaluate('compare', ['value' => $field('field_rating'), 'operator' => self::staticString('greater_than'), 'comparison' => self::staticNumber(4.8)] + $branches, TRUE));
   }
 
   /**
@@ -394,7 +467,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   public function testParametricOutputMatching(): void {
     $adapter_manager = $this->container->get(AdapterManager::class);
     \assert($adapter_manager instanceof AdapterManager);
-    $parametric = ['contains', 'equals', 'fallback', 'mapping'];
+    $parametric = ['compare', 'contains', 'equals', 'fallback', 'if_set', 'mapping'];
 
     $cases = [
       // A shape no adapter declares as its static output.
@@ -539,6 +612,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     \ksort($settings);
     $this->assertSame([
       'combine' => ['separator'],
+      'compare' => ['operator'],
       'contains' => ['position'],
       'format_date' => ['format'],
       'mapping' => ['cases'],

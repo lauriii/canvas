@@ -54,6 +54,39 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
     return $json_schema_type === ['type' => 'string'] && (\is_int($value) || \is_float($value)) ? (string) $value : $value;
   }
 
+  /**
+   * Converts the value of a numeric input to a number.
+   *
+   * A number input also accepts a numeric text: that is how fields that
+   * store an exact decimal number (a price) expose their value.
+   *
+   * @param string $input
+   *   The input name, for the error message.
+   * @param mixed $value
+   *   The input value.
+   *
+   * @return int|float|null
+   *   The number, or NULL when there is no value.
+   *
+   * @throws \LogicException
+   *   When the value is neither empty nor numeric.
+   */
+  protected static function numericInputValue(string $input, mixed $value): int|float|null {
+    if (\is_string($value)) {
+      $value = \trim($value);
+    }
+    if ($value === NULL || $value === '' || $value === []) {
+      return NULL;
+    }
+    if (\is_int($value) || \is_float($value)) {
+      return $value;
+    }
+    if (\is_string($value) && \is_numeric($value)) {
+      return $value + 0;
+    }
+    throw new \LogicException(\sprintf('The `%s` input must be a number.', $input));
+  }
+
   public function getInputSchema(string $input): array {
     // An empty schema means "any shape"; it cannot be standardized.
     if ($this->getInputs()[$input] === []) {
