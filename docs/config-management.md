@@ -288,13 +288,16 @@ Which content entity types can be _edited_ in Canvas is a separate question, tra
 
 If a `ContentTemplate` is used for rendering a content entity, then `hook_entity_display_build_alter()` will NOT be invoked for that entity, because that hook (and all its implementations) assume field formatters are used to render (all or some) fields in sequence, which is not the case when using Canvas.
 
-A `ContentTemplate` for the `node` entity type and the `full` view mode may _expose_ slots (`exposed_slots`): a Site Builder marks slots in the template's component tree as
-editable per entity. Each exposed slot is a `component_tree` field on the template's bundle, one value per entity, and
-the field's machine name is the slot's key in `exposed_slots` and its stable identity. The expose dialog either:
-- creates a new `canvas_slot_`-prefixed field, or
-- reuses an existing `component_tree` field that no other exposed slot of the template references: one already on the
-  bundle, or a `canvas_slot_` field of another bundle of the same entity type, whose storage is then shared by adding the
-  field to this bundle. Reusing a field restores the content that entities already stored in it.
+A `ContentTemplate` for the `node` entity type and the `full` view mode may _expose_ slots (`exposed_slots`): a Site
+Builder marks slots in the template's component tree as editable per entity. Each exposed slot is a `component_tree`
+field on the template's bundle, one component tree per entity, and the field's machine name is the slot's key in
+`exposed_slots` and its stable identity. The expose dialog does one of these:
+1. It creates a new `canvas_slot_`-prefixed field storage, and a field for the template's bundle.
+2. It reuses a `component_tree` field that the template's bundle already has, and that no other exposed slot of the
+   template references. This restores the content that entities already stored in that field.
+3. It creates a field for the template's bundle on a `canvas_slot_`-prefixed field storage that another bundle of the
+   same entity type already uses. Both bundles then share one machine name and one set of tables. The entities of the
+   template's bundle have no content in this field yet, so they show the slot's default content.
 
 Removing an exposed slot from the template _detaches_ it: only the `exposed_slots` entry is dropped. The field and every
 entity's content in it are kept, are not rendered, and reappear when the field is exposed again (on any slot). Deleting
