@@ -14,6 +14,7 @@ import {
   createStepWithPrimaryField,
   getPrimaryInputName,
   humanizeInputName,
+  isAdapterConfigurable,
   isChainComplete,
   isStepComplete,
   linkedSourceShortLabel,
@@ -198,6 +199,7 @@ describe('humanizeInputName', () => {
     expect(humanizeInputName('needle')).toBe('Needle');
     expect(humanizeInputName('value')).toBe('Value');
     expect(humanizeInputName('starts_with')).toBe('Starts with');
+    expect(humanizeInputName('imageStyle')).toBe('Image style');
   });
 });
 
@@ -640,6 +642,58 @@ describe('supportsLiteralBinding', () => {
       supportsLiteralBinding(
         makeSlot('x', true, { schema: { type: 'boolean' } }),
       ),
+    ).toBe(true);
+  });
+});
+
+describe('isAdapterConfigurable', () => {
+  const videoSlot = {
+    mirrorsOutput: true,
+    schema: { type: 'object' },
+    candidates: [],
+  };
+
+  it('accepts an adapter whose required slots can all be populated', () => {
+    expect(isAdapterConfigurable(equalsSuggestion.adapter)).toBe(true);
+  });
+
+  it('rejects a required slot without fields or a literal editor', () => {
+    expect(
+      isAdapterConfigurable({
+        id: 'equals',
+        inputs: [makeSlot('value', true), makeSlot('then', true, videoSlot)],
+      }),
+    ).toBe(false);
+    // The same slot is no obstacle when it is optional.
+    expect(
+      isAdapterConfigurable({
+        id: 'equals',
+        inputs: [makeSlot('value', true), makeSlot('else', false, videoSlot)],
+      }),
+    ).toBe(true);
+  });
+
+  it('rejects a mapping whose outputs cannot be typed as text', () => {
+    const cases = makeSlot('cases', true, { candidates: [] });
+    expect(
+      isAdapterConfigurable({
+        id: 'mapping',
+        inputs: [
+          makeSlot('value', true),
+          cases,
+          makeSlot('default', false, videoSlot),
+        ],
+      }),
+    ).toBe(false);
+    expect(
+      isAdapterConfigurable({
+        id: 'mapping',
+        inputs: [
+          makeSlot('value', true),
+          cases,
+          makeSlot('default', false, { mirrorsOutput: true }),
+        ],
+      }),
     ).toBe(true);
   });
 });

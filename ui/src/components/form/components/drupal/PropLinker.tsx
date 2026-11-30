@@ -17,6 +17,7 @@ import {
   createStep,
   createStepWithPrimaryField,
   getPrimaryInputName,
+  isAdapterConfigurable,
   sourceToSteps,
 } from './adapterSource';
 import CandidateTreeMenuItems from './CandidateTreeMenu';
@@ -91,6 +92,13 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
         (item): item is LinkSuggestion & AdapterSuggestion => !!item.adapter,
       ),
     [suggestions],
+  );
+  // The transforms offered in the menus. `adapterSuggestions` stays complete:
+  // it also resolves the adapters of an already stored source.
+  const configurableAdapterSuggestions = useMemo(
+    () =>
+      adapterSuggestions.filter((item) => isAdapterConfigurable(item.adapter)),
+    [adapterSuggestions],
   );
   // Inline "transform-enabled" field groups: for each curated bridging adapter
   // that is present, offer its primary input's shape-matched fields directly.
@@ -386,7 +394,8 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
               }
             />
           ))}
-          {adapterSuggestions.length > 0 && (
+          {(configurableAdapterSuggestions.length > 0 ||
+            currentAdapterSteps) && (
             <>
               <DropdownMenu.Separator />
               {currentAdapterSteps && (
@@ -397,22 +406,24 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
                   Edit transform
                 </DropdownMenu.Item>
               )}
-              <DropdownMenu.Sub>
-                <DropdownMenu.SubTrigger data-transform-menu={propName}>
-                  Transform
-                </DropdownMenu.SubTrigger>
-                <DropdownMenu.SubContent>
-                  {adapterSuggestions.map((suggestion, index) => (
-                    <DropdownMenu.Item
-                      key={suggestion.id || index}
-                      data-transform-option={suggestion.adapter.id}
-                      onClick={() => handleTransformClick(suggestion)}
-                    >
-                      {suggestion.label}
-                    </DropdownMenu.Item>
-                  ))}
-                </DropdownMenu.SubContent>
-              </DropdownMenu.Sub>
+              {configurableAdapterSuggestions.length > 0 && (
+                <DropdownMenu.Sub>
+                  <DropdownMenu.SubTrigger data-transform-menu={propName}>
+                    Transform
+                  </DropdownMenu.SubTrigger>
+                  <DropdownMenu.SubContent>
+                    {configurableAdapterSuggestions.map((suggestion, index) => (
+                      <DropdownMenu.Item
+                        key={suggestion.id || index}
+                        data-transform-option={suggestion.adapter.id}
+                        onClick={() => handleTransformClick(suggestion)}
+                      >
+                        {suggestion.label}
+                      </DropdownMenu.Item>
+                    ))}
+                  </DropdownMenu.SubContent>
+                </DropdownMenu.Sub>
+              )}
             </>
           )}
         </DropdownMenu.Content>

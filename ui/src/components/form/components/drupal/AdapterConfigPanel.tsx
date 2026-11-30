@@ -29,12 +29,16 @@ import {
   candidateShortLabel,
   COMBINE_MAX_PARTS,
   combineEmittedPartCount,
+  combineHasContent,
   combineTextCandidates,
   createStep,
+  getMirroredOutputType,
   getPrimaryInputName,
   humanizeInputName,
+  isAdapterConfigurable,
   isChainComplete,
   isMappingRowsSlot,
+  isSlotBindable,
   normalizeChainSteps,
   stepsToSource,
   supportsLiteralBinding,
@@ -127,9 +131,13 @@ const DateFormatSelect = ({
 const MappingRowsEditor = ({
   rows,
   outputOptions,
+  numericOutputs,
   onChange,
 }: {
   rows: MappingRow[];
+  // Whether the targeted prop is an integer or a number: text outputs would
+  // make the component invalid.
+  numericOutputs?: boolean;
   // The allowed outputs, when the targeted prop is an enum: any other output
   // would make the component invalid.
   outputOptions?: Array<string | number>;
@@ -174,6 +182,7 @@ const MappingRowsEditor = ({
             <TextField.Root
               size="1"
               placeholder="Output"
+              type={numericOutputs ? 'number' : 'text'}
               aria-label={`Output ${index + 1}`}
               value={row.value}
               onChange={(event) =>
@@ -242,10 +251,14 @@ const CombinePillEditor = ({
   parts,
   candidates,
   previousLabel,
+  needsNeverEmptyPart,
   onChange,
 }: {
   parts: CombinePart[];
   candidates: SlotCandidate[];
+  // Set when the value holds optional fields only: for a required prop it
+  // needs a part that is never empty (see combineHasContent).
+  needsNeverEmptyPart?: boolean;
   // Set when this step follows another: the label of the previous step,
   // shown on its pill (which can be removed and inserted again to move it).
   previousLabel?: string;
@@ -440,6 +453,11 @@ const CombinePillEditor = ({
         {previousLabel !== undefined && !hasPrevious && (
           <Text size="1" color="gray">
             Insert the previous step&#8217;s value to complete this step
+          </Text>
+        )}
+        {needsNeverEmptyPart && (
+          <Text size="1" color="gray">
+            Add text or a required field: optional fields can be empty
           </Text>
         )}
       </Flex>
@@ -650,6 +668,7 @@ const AdapterConfigPanel = ({
           variant="surface"
           color="gray"
           disabled
+          aria-label={`${humanizeInputName(slot.name)}: No matching fields available`}
           className={styles.fieldTrigger}
         >
           <span className={styles.fieldTriggerText}>
@@ -730,6 +749,9 @@ const AdapterConfigPanel = ({
             step.adapter.inputs.find((input) => input.mirrorsOutput)?.schema
               ?.enum
           }
+          numericOutputs={['integer', 'number'].includes(
+            getMirroredOutputType(step.adapter),
+          )}
           onChange={(rows) => updateBinding(stepIndex, slot.name, { rows })}
         />
       );
@@ -906,6 +928,11 @@ const AdapterConfigPanel = ({
         parts={parts}
         candidates={combineTextCandidates(step.adapter.inputs)}
         previousLabel={stepIndex > 0 ? steps[stepIndex - 1].label : undefined}
+        needsNeverEmptyPart={
+          stepIndex === 0 &&
+          combineEmittedPartCount(parts) > 0 &&
+          !combineHasContent(parts, step.adapter.inputs)
+        }
         onChange={(next) => updateCombineParts(stepIndex, next)}
       />
     );
@@ -967,6 +994,12 @@ const AdapterConfigPanel = ({
               const isLockedPrimary = stepIndex > 0 && slot.name === primary;
               const binding = step.bindings[slot.name];
               if (!slot.required && !binding.enabled && !isLockedPrimary) {
+                // An optional input that neither a field nor a literal can
+                // populate (e.g. Apply image style's `imageStyle`) has
+                // nothing to reveal.
+                if (!isSlotBindable(step.adapter.id, slot)) {
+                  return null;
+                }
                 return (
                   <Box key={slot.name} className={styles.slotRow}>
                     <Button
@@ -1004,7 +1037,12 @@ const AdapterConfigPanel = ({
   };
 
   return (
-    <Popover.Root open={open} onOpenChange={onOpenChange}>
+    <Popover.Root
+      open={open}
+      // The outcome of an Apply in flight belongs to this opening of the
+      // panel: it stays open until the layout update settles.
+      onOpenChange={(next) => !applying && onOpenChange(next)}
+    >
       {/* Invisible anchor next to the prop's linker icon: the panel floats
           to the side of the prop being edited, like the multivalue prop
           popovers. */}
@@ -1065,15 +1103,17 @@ const AdapterConfigPanel = ({
                 </Button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Content>
-                {adapterSuggestions.map((suggestion, index) => (
-                  <DropdownMenu.Item
-                    key={suggestion.id ?? index}
-                    data-transform-option={suggestion.adapter.id}
-                    onClick={() => addStep(suggestion)}
-                  >
-                    {suggestion.label}
-                  </DropdownMenu.Item>
-                ))}
+                {adapterSuggestions
+                  .filter((item) => isAdapterConfigurable(item.adapter))
+                  .map((suggestion, index) => (
+                    <DropdownMenu.Item
+                      key={suggestion.id ?? index}
+                      data-transform-option={suggestion.adapter.id}
+                      onClick={() => addStep(suggestion)}
+                    >
+                      {suggestion.label}
+                    </DropdownMenu.Item>
+                  ))}
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           </Box>
@@ -1122,6 +1162,7 @@ const AdapterConfigPanel = ({
           <Button
             variant="outline"
             size="1"
+            disabled={applying}
             onClick={() => onOpenChange(false)}
           >
             Cancel

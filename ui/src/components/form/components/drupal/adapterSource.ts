@@ -153,9 +153,13 @@ export const isAdaptedSource = (
   );
 };
 
-// Turns an input machine name into a display label, e.g. "text_1" → "Text 1".
+// Turns an input machine name into a display label, e.g. "text_1" → "Text 1"
+// and "imageStyle" → "Image style".
 export const humanizeInputName = (name: string): string => {
-  const spaced = name.replace(/_+/g, ' ').trim();
+  const spaced = name
+    .replace(/_+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`)
+    .trim();
   if (spaced === '') {
     return name;
   }
@@ -264,6 +268,31 @@ export const supportsLiteralBinding = (slot: AdapterInputSlot): boolean => {
   }
   return true;
 };
+
+// Whether a slot can be populated in the panel at all: by a field, a literal
+// or (mapping's `cases`) the rows editor.
+export const isSlotBindable = (
+  adapterId: string,
+  slot: AdapterInputSlot,
+): boolean =>
+  slot.candidates.length > 0 ||
+  supportsLiteralBinding(slot) ||
+  isMappingRowsSlot(adapterId, slot.name);
+
+// Whether a transform can be completed in the panel. The suggester offers
+// every adapter whose output shape matches the prop, but some cannot be
+// configured here: a required slot without fields or a literal editor (e.g.
+// Equals' `then` for a video prop), or a Mapping whose outputs — typed as
+// text in the rows editor — cannot be values of the prop (object and array
+// shapes).
+export const isAdapterConfigurable = (adapter: AdapterDefinition): boolean =>
+  adapter.inputs.every(
+    (slot) => !slot.required || isSlotBindable(adapter.id, slot),
+  ) &&
+  (adapter.id !== 'mapping' ||
+    adapter.inputs.every(
+      (slot) => !slot.mirrorsOutput || supportsLiteralBinding(slot),
+    ));
 
 // The output value type of an adapter, derived from any input that mirrors
 // the target prop shape (e.g. mapping's `default`). Falls back to string.
