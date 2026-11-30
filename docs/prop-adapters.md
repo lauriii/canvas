@@ -143,7 +143,8 @@ configuration panel:
   never empty — literal text, a required field, or the previous step's output
   — before it can be applied. Optional fields are offered as pills, but a
   value made of optional fields only is empty for an entity that has none of
-  them.
+  them. This does not apply when another step follows (e.g. a Fallback),
+  which handles the empty value.
 - After applying, the prop's linked-field badge names the transform(s) and
   the linked field, e.g. `Fallback: Alternative text`; its tooltip holds the
   full label (`Fallback: Image / Alternative text`).
@@ -160,7 +161,8 @@ configuration panel:
   the transform can output unchanged (Fallback's `default`, a conditional's
   `then` and `else`, Mapping's `default`), whatever the preview entity
   evaluates to: a literal that is not a valid URL for a URL prop is reported
-  even when the preview entity uses the other branch.
+  even when the preview entity uses the other branch. Apply is enabled only
+  once the preview of the current configuration succeeded.
 
 The preview endpoint responds with:
 

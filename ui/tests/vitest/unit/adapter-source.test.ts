@@ -13,6 +13,7 @@ import {
   createStep,
   createStepWithPrimaryField,
   getPrimaryInputName,
+  humanizeEnumValue,
   humanizeInputName,
   isAdapterConfigurable,
   isChainComplete,
@@ -200,6 +201,10 @@ describe('humanizeInputName', () => {
     expect(humanizeInputName('value')).toBe('Value');
     expect(humanizeInputName('starts_with')).toBe('Starts with');
     expect(humanizeInputName('imageStyle')).toBe('Image style');
+    // Acronyms stay intact, and enum values keep their capitals.
+    expect(humanizeInputName('ctaURL')).toBe('CtaURL');
+    expect(humanizeEnumValue('YouTube')).toBe('YouTube');
+    expect(humanizeEnumValue('starts_with')).toBe('Starts with');
   });
 });
 
@@ -1166,6 +1171,9 @@ describe('combine pill editor helpers', () => {
       expect(isStepComplete(step, 0)).toBe(true);
       step.parts = [altPill, { kind: 'text', text: '!' }];
       expect(isStepComplete(step, 0)).toBe(true);
+      // A step that follows (e.g. a Fallback) handles the empty value.
+      step.parts = [altPill];
+      expect(isStepComplete(step, 0, false)).toBe(true);
       // A stored source matching no candidate is not known to be optional.
       step.parts = [{ kind: 'field', label: 'Field', source: altPill.source }];
       expect(isStepComplete(step, 0)).toBe(true);

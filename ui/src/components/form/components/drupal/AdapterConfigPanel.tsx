@@ -34,6 +34,7 @@ import {
   createStep,
   getMirroredOutputType,
   getPrimaryInputName,
+  humanizeEnumValue,
   humanizeInputName,
   isAdapterConfigurable,
   isChainComplete,
@@ -173,7 +174,7 @@ const MappingRowsEditor = ({
               <Select.Content>
                 {outputOptions.map((option) => (
                   <Select.Item key={String(option)} value={String(option)}>
-                    {humanizeInputName(String(option))}
+                    {humanizeEnumValue(String(option))}
                   </Select.Item>
                 ))}
               </Select.Content>
@@ -585,6 +586,14 @@ const AdapterConfigPanel = ({
     }
     return 'The preview could not be evaluated.';
   }, [previewState]);
+  // The preview is what checks that the targeted prop accepts the value, so
+  // Apply needs the preview of the current configuration: not an earlier one
+  // (while an edit is debounced) and not one that is still in flight.
+  const previewSettled =
+    !entityType ||
+    !previewEntityId ||
+    (previewState.isSuccess &&
+      JSON.stringify(previewState.originalArgs?.source) === serializedJson);
 
   const updateBinding = (
     stepIndex: number,
@@ -799,7 +808,7 @@ const AdapterConfigPanel = ({
           <Select.Content>
             {slot.schema.enum.map((option) => (
               <Select.Item key={String(option)} value={String(option)}>
-                {humanizeInputName(String(option))}
+                {humanizeEnumValue(String(option))}
               </Select.Item>
             ))}
           </Select.Content>
@@ -930,6 +939,7 @@ const AdapterConfigPanel = ({
         previousLabel={stepIndex > 0 ? steps[stepIndex - 1].label : undefined}
         needsNeverEmptyPart={
           stepIndex === 0 &&
+          steps.length === 1 &&
           combineEmittedPartCount(parts) > 0 &&
           !combineHasContent(parts, step.adapter.inputs)
         }
@@ -1171,7 +1181,7 @@ const AdapterConfigPanel = ({
             size="1"
             // A source the server cannot evaluate must not be applied: it
             // would fail the layout update or break the rendered component.
-            disabled={!complete || previewError !== null || applying}
+            disabled={!complete || !previewSettled || applying}
             onClick={handleApply}
             data-testid="adapter-apply"
           >

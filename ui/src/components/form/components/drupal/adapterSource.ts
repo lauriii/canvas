@@ -153,18 +153,26 @@ export const isAdaptedSource = (
   );
 };
 
-// Turns an input machine name into a display label, e.g. "text_1" → "Text 1"
-// and "imageStyle" → "Image style".
-export const humanizeInputName = (name: string): string => {
-  const spaced = name
-    .replace(/_+/g, ' ')
-    .replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`)
-    .trim();
+// Turns an enum value into a display label, e.g. "starts_with" → "Starts
+// with". Capitals are kept as they are: a value can be a name ("YouTube").
+export const humanizeEnumValue = (value: string): string => {
+  const spaced = value.replace(/_+/g, ' ').trim();
   if (spaced === '') {
-    return name;
+    return value;
   }
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 };
+
+// Turns an input machine name into a display label, e.g. "text_1" → "Text 1"
+// and "imageStyle" → "Image style". Only a capital that starts a lowercase
+// word is split off, so acronyms stay intact.
+export const humanizeInputName = (name: string): string =>
+  humanizeEnumValue(
+    name.replace(
+      /([a-z])([A-Z])(?=[a-z])/g,
+      (_, a, b) => `${a} ${b.toLowerCase()}`,
+    ),
+  );
 
 // The backend suggester joins the segments of a candidate's hierarchical
 // label with this exact separator (space, arrow, space), e.g.
@@ -692,20 +700,24 @@ export const combineEmittedPartCount = (parts: CombinePart[]): number =>
 export const isStepComplete = (
   step: AdapterStep,
   stepIndex: number,
+  // Whether the step's output is the value of the prop. A step that follows
+  // (e.g. a Fallback) can handle an empty value.
+  isLastStep: boolean = true,
 ): boolean => {
   if (step.adapter.id === 'combine') {
     // A later chain step must place the previous step's output somewhere
     // (the pill can be moved, but removing it breaks the chain); the first
-    // step needs at least one part that is never empty. Parts beyond the
-    // available slots would be dropped on serialization — possibly the chain
-    // link itself — so exceeding the cap is incomplete too.
+    // step needs at least one part, which must be one that is never empty
+    // when no step follows. Parts beyond the available slots would be dropped
+    // on serialization — possibly the chain link itself — so exceeding the
+    // cap is incomplete too.
     const parts = step.parts ?? [];
     if (combineEmittedPartCount(parts) > COMBINE_MAX_PARTS) {
       return false;
     }
     return stepIndex > 0
       ? parts.some((part) => part.kind === 'previous')
-      : combineHasContent(parts, step.adapter.inputs);
+      : combineHasContent(parts, isLastStep ? step.adapter.inputs : []);
   }
   const primary = getPrimaryInputName(step.adapter);
   return step.adapter.inputs.every((slot) => {
@@ -721,7 +733,10 @@ export const isStepComplete = (
 };
 
 export const isChainComplete = (steps: AdapterStep[]): boolean =>
-  steps.length > 0 && steps.every((step, index) => isStepComplete(step, index));
+  steps.length > 0 &&
+  steps.every((step, index) =>
+    isStepComplete(step, index, index === steps.length - 1),
+  );
 
 // Serializes the step chain into a nested AdaptedPropSource. Step N's primary
 // input holds step N-1's serialized source; the last step is the outermost

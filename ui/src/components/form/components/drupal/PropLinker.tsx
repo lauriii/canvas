@@ -109,7 +109,7 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
       BRIDGING_ADAPTER_IDS.reduce<
         Array<{ suggestion: AdapterSuggestion; candidates: SlotCandidate[] }>
       >((acc, adapterId) => {
-        const suggestion = adapterSuggestions.find(
+        const suggestion = configurableAdapterSuggestions.find(
           (item) => item.adapter.id === adapterId,
         );
         if (!suggestion) {
@@ -126,7 +126,7 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
         acc.push({ suggestion, candidates });
         return acc;
       }, []),
-    [adapterSuggestions],
+    [configurableAdapterSuggestions],
   );
   // Bridging candidates are listed inline with the direct field matches:
   // they are ordinary fields the user recognizes, and picking one opens the
