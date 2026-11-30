@@ -1828,6 +1828,13 @@ canvas.style_tokens:
         NotBlank: ~
         Length:
           max: 255
+    on_dark:
+      type: string
+      label: 'Classes added when the token is a dark color, so text on it stays readable'
+      requiredKey: false
+      constraints:
+        Length:
+          max: 255
     property:
       type: string
       label: 'Custom property that receives the token'

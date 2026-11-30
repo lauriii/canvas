@@ -150,7 +150,7 @@ export function deleteClassNameCandidatesInComment(
 export function styleOptionClassCandidates(
   definitions: Array<{
     options: Array<{ attribute: string; value: string }>;
-    tokens?: { value?: unknown } | null;
+    tokens?: { value?: unknown; onDark?: unknown } | null;
     custom?: { value?: unknown } | null;
   }>,
 ): string[] {
@@ -170,6 +170,9 @@ export function styleOptionClassCandidates(
     }
     if (typeof definition.tokens?.value === 'string') {
       add(definition.tokens.value);
+    }
+    if (typeof definition.tokens?.onDark === 'string') {
+      add(definition.tokens.onDark);
     }
     if (typeof definition.custom?.value === 'string') {
       add(definition.custom.value);

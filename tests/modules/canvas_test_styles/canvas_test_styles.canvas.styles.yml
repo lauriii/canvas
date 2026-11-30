@@ -4,6 +4,7 @@ background_color:
   tokens:
     type: color
     value: bg-token
+    on_dark: on-dark
     property: --bg
 spacing:
   custom:

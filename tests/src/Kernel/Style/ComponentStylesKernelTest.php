@@ -307,6 +307,8 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
 
     $definitions = $this->styles->definitions();
     self::assertSame('token', $definitions['background_color']['options'][$lagoon_ref]['kind']);
+    self::assertTrue($definitions['background_color']['options'][$lagoon_ref]['dark']);
+    self::assertFalse($definitions['background_color']['options'][$fog_ref]['dark']);
     // Any variable name a color accepts works, uppercase and underscores too.
     $sea = Color::create([
       'name' => 'Sea',
@@ -348,7 +350,7 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $build = self::tree($page)->toRenderable($page);
     $html = (string) $this->container->get(RendererInterface::class)->renderInIsolation($build);
     self::assertStringContainsString('class="p-custom teaser" style="--p: 24px"', $html);
-    self::assertStringContainsString('<h2 class="bg-token teaser__title" style="--bg: var(--color-lagoon, rgb(26, 102, 128))">', $html);
+    self::assertStringContainsString('<h2 class="bg-token on-dark teaser__title" style="--bg: var(--color-lagoon, rgb(26, 102, 128))">', $html);
     // Editing any color reaches the render through the color list tag.
     self::assertContains('config:color_list', $build['#cache']['tags']);
   }
