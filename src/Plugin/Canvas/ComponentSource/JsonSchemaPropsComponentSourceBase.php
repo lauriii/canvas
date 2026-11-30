@@ -11,6 +11,7 @@ use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\EmptyTargetEntityProviderInterface;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\InvalidComponentInputsPropSourceException;
+use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType;
 use Drupal\canvas\MissingHostEntityException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\PropExpressions\Component\ComponentPropExpression;
@@ -591,6 +592,11 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
         && ($prop_schemas[$prop_name]['$ref'] ?? NULL) === 'json-schema-definitions://canvas.module/color') {
         [$value, $evaluation_result] = $this->colorResolver->resolve($value);
       }
+      // Design value props are stored as `{path}`, and used as `var(--path)`.
+      elseif (\is_string($value)
+        && isset(JsonSchemaType::DESIGN_VALUE_REFS[$prop_schemas[$prop_name]['$ref'] ?? ''])) {
+        $value = JsonSchemaType::designValueCss($value) ?? $value;
+      }
 
       // BubbleableMetadata::createFromObject() reads both cacheability and, via
       // AttachmentsInterface, the assets the value needs. merge() returns a new
@@ -1001,6 +1007,9 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
       // Read x-canvas-color-picker directly from the raw component schema,
       // since PropShape::standardize() strips it before it's stored.
       $field_widget_settings = [];
+      if ($field_widget_plugin_id === 'canvas_design_value_select') {
+        $field_widget_settings = ['type' => JsonSchemaType::DESIGN_VALUE_REFS[$component_schema['properties'][$sdc_prop_name]['$ref'] ?? ''] ?? 'dimension'];
+      }
       if ($field_widget_plugin_id === 'canvas_color_picker') {
         $mode = $component_schema['properties'][$sdc_prop_name]['x-canvas-color-picker'] ?? NULL;
         if ($mode !== NULL) {

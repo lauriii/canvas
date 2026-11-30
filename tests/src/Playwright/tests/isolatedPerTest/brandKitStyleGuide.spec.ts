@@ -306,4 +306,42 @@ test.describe('brand kit style guide', () => {
     await expect(xl).toHaveCount(0);
     expect(await frontEndVariable(page, '--spacing-xl')).toBe('');
   });
+
+  test('a component prop picks a design value', async ({
+    page,
+    canvas,
+    drupal,
+  }) => {
+    // Components of a new default theme are generated on a cache rebuild.
+    await drupal.clearCache();
+    await canvas.openCanvas(await canvas.createCanvas());
+    await openBrandKitTab(page, 'spacing');
+    await turnOn(page);
+    // A value the site adds is offered too, and is live at once.
+    await page.getByRole('button', { name: 'Add a value' }).click();
+    const form = page.getByTestId('canvas-theme-token-add');
+    await form.getByLabel('Name').fill('xl');
+    await form.getByLabel('xl value').fill('48');
+    await form.getByRole('button', { name: 'Add' }).click();
+    await expect(page.locator('[data-token-path="spacing.xl"]')).toBeVisible();
+
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({
+      id: 'sdc.canvas_test_design_tokens_theme.spaced-box',
+    });
+    const box = async (style: string) =>
+      canvas.testInPreviewFrame('[data-spaced-box]', async (element) => {
+        await expect(element).toHaveAttribute('style', style);
+      });
+
+    // The prop stores a reference, and the template gets the CSS variable.
+    await box('padding: var(--spacing-md);');
+    await canvas.editComponentProp('padding', '{spacing.xl}', 'select');
+    await box('padding: var(--spacing-xl);');
+    await canvas.testInPreviewFrame('[data-spaced-box]', async (element) => {
+      expect(
+        await element.evaluate((el) => getComputedStyle(el).paddingTop),
+      ).toBe('48px');
+    });
+  });
 });

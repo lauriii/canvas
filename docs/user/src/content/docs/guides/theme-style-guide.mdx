@@ -153,7 +153,45 @@ deploy with configuration.
 
 - Color props in the component form offer the theme colors under **Theme
   colors**. A picked theme color follows the value set in the style guide.
+- Size, font stack, font weight, and type style props offer the values of
+  their type, from the theme and the ones you added. The component gets the
+  CSS variable, such as `var(--spacing-md)`, so it follows the value set in
+  the style guide, drafts included in the editor preview.
 - In CSS, use the variable: `color: var(--color-semantic-primary)`. The menu
   of each value has **Copy CSS variable**.
 - Typography values are `font` shorthands: `font: var(--type-heading)`. The
   shorthand has no letter spacing.
+
+## Design value props in components
+
+A single-directory component declares a prop that picks a design value with
+one of these `$ref`s, on a `string` prop:
+
+| `$ref` | Picks |
+| --- | --- |
+| `json-schema-definitions://canvas.module/dimension` | Sizes, such as a spacing step |
+| `json-schema-definitions://canvas.module/font-family` | Font stacks |
+| `json-schema-definitions://canvas.module/font-weight` | Font weights |
+| `json-schema-definitions://canvas.module/typography` | Type styles |
+
+```yaml
+props:
+  type: object
+  properties:
+    padding:
+      type: string
+      title: Padding
+      $ref: 'json-schema-definitions://canvas.module/dimension'
+      examples:
+        - '{spacing.md}'
+```
+
+The prop stores the value's reference, such as `{spacing.md}`, and the
+template receives `var(--spacing-md)`. Use it in CSS directly:
+`style="padding: {{ padding }}"`. A type style is a `font` shorthand:
+`style="font: {{ type_style }}"`.
+
+The values are offered while the style guide is on. A stored reference keeps
+rendering while it is off: the variable then has the theme's own value, if
+the theme sets one.
+

@@ -1025,6 +1025,27 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   }
 
   /**
+   * Design values of a type that props can pick, while the feature is on.
+   *
+   * @return array<string, string>
+   *   Labels, such as "Spacing / md (--spacing-md)", keyed by `{path}`.
+   */
+  public function designValueOptions(string $type): array {
+    if (!$this->isEnabled()) {
+      return [];
+    }
+    $options = [];
+    foreach ($this->listedDefinitions() as $path => $definition) {
+      if ($definition->getType() !== $type || !self::isStorablePath($path)) {
+        continue;
+      }
+      $label = \implode(' / ', \array_map(self::displayName(...), \explode('.', $path)));
+      $options['{' . $path . '}'] = \sprintf('%s (%s)', $label, self::cssVariable($path));
+    }
+    return $options;
+  }
+
+  /**
    * The display name of a listed or stored token, for resolved color props.
    */
   public static function tokenName(string $path): string {

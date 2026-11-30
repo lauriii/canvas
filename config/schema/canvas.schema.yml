@@ -1584,6 +1584,14 @@ canvas.color.*:
       type: weight
       label: 'Weight'
 
+field.widget_settings.canvas_design_value_select:
+  type: mapping
+  label: 'Canvas design value widget settings'
+  mapping:
+    type:
+      type: string
+      label: 'Design token type'
+
 field.widget_settings.canvas_color_picker:
   type: mapping
   label: 'Canvas Color Picker widget settings'

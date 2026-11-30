@@ -5,21 +5,26 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\DesignToken;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiStagedConfigUpdateAutoSaveController;
 use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\DesignToken\BrandKitTokens;
 use Drupal\canvas\DesignToken\ColorValue;
 use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\Entity\BrandKit;
+use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\StagedConfigUpdate;
 use Drupal\canvas\Exception\ConstraintViolationException;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
 use Drupal\canvas\Plugin\ConfigAction\DesignTokenValue;
+use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\Utility\ColorResolver;
 use Drupal\Core\Cache\CacheTagsChecksumInterface;
 use Drupal\Core\Config\Action\ConfigActionException;
 use Drupal\Core\DependencyInjection\ClassResolverInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\File\FileSystemInterface;
+use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\Theme\Entity\DesignToken;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
@@ -261,6 +266,37 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertSame([], $this->tokens->stagedValues());
     self::assertStringNotContainsString('--spacing-xl', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
     self::assertStringContainsString('--layout-gutter:24px;', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
+  }
+
+  public function testDesignValueProps(): void {
+    $this->tokens->setEnabled(TRUE);
+    $this->container->get(ComponentSourceManager::class)->generateComponents();
+    $component = Component::load('sdc.' . self::THEME . '.spaced-box');
+    self::assertInstanceOf(Component::class, $component);
+    $definitions = $component->getSettings()['prop_field_definitions'];
+    self::assertSame('canvas_design_value_select', $definitions['padding']['field_widget']);
+    self::assertSame('{spacing.md}', $definitions['padding']['default_value'][0]['value']);
+    self::assertSame('canvas_design_value_select', $definitions['type_style']['field_widget']);
+
+    // Each prop picks values of its type.
+    self::assertSame([
+      '{spacing.sm}' => 'Spacing / sm (--spacing-sm)',
+      '{spacing.md}' => 'Spacing / md (--spacing-md)',
+    ], $this->tokens->designValueOptions('dimension'));
+    self::assertSame(['{type.heading}' => 'Type / Heading (--type-heading)'], $this->tokens->designValueOptions('typography'));
+
+    // Templates get the CSS that uses the value, so drafts and published
+    // values apply through the brand kit stylesheet.
+    $source = $component->getComponentSource();
+    \assert($source instanceof JsonSchemaPropsComponentSourceBase);
+    $build = $source->renderComponent([
+      JsonSchemaPropsComponentSourceBase::EXPLICIT_INPUT_NAME => [
+        'padding' => new EvaluationResult('{spacing.md}'),
+        'type_style' => new EvaluationResult('{type.heading}'),
+      ],
+    ], [], 'test-uuid', FALSE);
+    $html = (string) $this->container->get(RendererInterface::class)->renderInIsolation($build);
+    self::assertStringContainsString('style="padding: var(--spacing-md);font: var(--type-heading);"', $html);
   }
 
   public function testReferences(): void {

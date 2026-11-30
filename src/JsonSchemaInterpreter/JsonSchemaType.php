@@ -68,6 +68,36 @@ enum JsonSchemaType: string {
    */
   public const string COLOR_SCHEMA_REF = 'json-schema-definitions://canvas.module/color';
 
+  /**
+   * Design value props: the design token type each `$ref` picks from.
+   *
+   * Stored as a `{path}` reference, and given to templates as `var(--path)`.
+   *
+   * @see \Drupal\canvas\DesignToken\BrandKitTokens
+   */
+  public const array DESIGN_VALUE_REFS = [
+    'json-schema-definitions://canvas.module/dimension' => 'dimension',
+    'json-schema-definitions://canvas.module/font-family' => 'fontFamily',
+    'json-schema-definitions://canvas.module/font-weight' => 'fontWeight',
+    'json-schema-definitions://canvas.module/typography' => 'typography',
+  ];
+
+  /**
+   * A design value prop's stored `{path}` as the CSS that uses it, or NULL.
+   *
+   * Templates get `var(--path)`, so published and draft values apply through
+   * the brand kit stylesheet, and a removed value falls back to whatever the
+   * theme sets. The variable name follows core's rule.
+   *
+   * @see \Drupal\canvas\DesignToken\BrandKitTokens::cssVariable()
+   */
+  public static function designValueCss(string $value): ?string {
+    if (!\preg_match('/^\{([^{}]+)\}$/', $value, $matches)) {
+      return NULL;
+    }
+    return 'var(--' . \strtr($matches[1], ['_' => '-', ' ' => '-', '.' => '-']) . ')';
+  }
+
   case String = 'string';
   case Number = 'number';
   case Integer = 'integer';
@@ -330,6 +360,12 @@ enum JsonSchemaType: string {
           fieldTypeProp: new FieldTypePropExpression('string', 'value'),
           fieldWidget: 'canvas_color_picker',
         ),
+        // Design value: a `{path}` reference to a design token of one type.
+        \array_key_exists('$ref', $schema) && isset(self::DESIGN_VALUE_REFS[$schema['$ref']]) => new StorablePropShape(
+          shape: $shape,
+          fieldTypeProp: new FieldTypePropExpression('string', 'value'),
+          fieldWidget: 'canvas_design_value_select',
+        ),
         // Require $ref to be resolved, because that might add some of the other
         // keywords.
         \array_key_exists('$ref', $schema) => NULL,
@@ -374,6 +410,12 @@ enum JsonSchemaType: string {
       // - `minimum`, `exclusiveMinimum`, `maximum` and `exclusiveMaximum`: https://json-schema.org/understanding-json-schema/reference/numeric#range
       // phpcs:enable
       JsonSchemaType::Integer => match (TRUE) {
+        // Design value: a `{path}` reference to a design token of one type.
+        \array_key_exists('$ref', $schema) && isset(self::DESIGN_VALUE_REFS[$schema['$ref']]) => new StorablePropShape(
+          shape: $shape,
+          fieldTypeProp: new FieldTypePropExpression('string', 'value'),
+          fieldWidget: 'canvas_design_value_select',
+        ),
         // Require $ref to be resolved, because that might add some of the other
         // keywords.
         \array_key_exists('$ref', $schema) => NULL,
@@ -399,6 +441,12 @@ enum JsonSchemaType: string {
       // - `minimum`, `exclusiveMinimum`, `maximum` and `exclusiveMaximum`: https://json-schema.org/understanding-json-schema/reference/numeric#range
       // phpcs:enable
       JsonSchemaType::Number => match (TRUE) {
+        // Design value: a `{path}` reference to a design token of one type.
+        \array_key_exists('$ref', $schema) && isset(self::DESIGN_VALUE_REFS[$schema['$ref']]) => new StorablePropShape(
+          shape: $shape,
+          fieldTypeProp: new FieldTypePropExpression('string', 'value'),
+          fieldWidget: 'canvas_design_value_select',
+        ),
         // Require $ref to be resolved, because that might add some of the other
         // keywords.
         \array_key_exists('$ref', $schema) => NULL,

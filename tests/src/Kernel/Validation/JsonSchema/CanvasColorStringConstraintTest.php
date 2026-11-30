@@ -79,6 +79,26 @@ final class CanvasColorStringConstraintTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Tests design value props: a `{path}` reference, or the CSS it renders as.
+   */
+  public function testDesignValueStrings(): void {
+    $schema = (object) ['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/dimension'];
+    foreach ([
+      '{spacing.md}' => TRUE,
+      'var(--spacing-md)' => TRUE,
+      '' => TRUE,
+      '24px' => FALSE,
+      'canvas-color:0a8b2a3c' => FALSE,
+      '{}' => FALSE,
+    ] as $value => $expect_valid) {
+      $constraint = self::buildConstraint();
+      $element = (string) $value;
+      $constraint->check($element, $schema);
+      self::assertSame($expect_valid, $constraint->isValid(), "'$value'");
+    }
+  }
+
+  /**
    * Tests valid and invalid color strings.
    *
    * @param string $color_value

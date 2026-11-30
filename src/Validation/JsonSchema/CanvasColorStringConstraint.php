@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Validation\JsonSchema;
 
 use Drupal\canvas\Entity\Color;
+use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType;
 use Drupal\canvas\Utility\ColorResolver;
 use JsonSchema\ConstraintError;
 use JsonSchema\Constraints\StringConstraint;
@@ -16,6 +17,8 @@ use JsonSchema\Entity\JsonPointer;
  * - Validates hex colors (#rrggbb or #rrggbbaa) for free-pick values
  * - Validates Brand Kit references (canvas-color:<uuid>) exist
  * - Accepts theme design token references ({path}) by syntax
+ * - Accepts design value references ({path}) for dimension, font family,
+ *   font weight and typography props, by syntax
  * - Short-circuits for already-resolved objects (render pipeline)
  *
  * @internal
@@ -36,6 +39,15 @@ final class CanvasColorStringConstraint extends StringConstraint {
 
     // Run base string validation (maxLength, minLength, pattern, format).
     parent::check($element, $schema, $path, $i);
+
+    // Design value props: a `{path}` reference, by syntax only, like theme
+    // colors; or the `var(--path)` it renders as.
+    if (isset(JsonSchemaType::DESIGN_VALUE_REFS[$schema->{'$ref'} ?? ''])) {
+      if ($this->isValid() && \is_string($element) && $element !== '' && ColorResolver::parseTokenPath($element) === NULL && !\preg_match('/^var\(--[^()]+\)$/', $element)) {
+        $this->addError(ConstraintError::get(ConstraintError::PATTERN), $path, ['pattern' => '{group.name}']);
+      }
+      return;
+    }
 
     // Skip color-specific validation if this is not a color prop.
     if (($schema->{'$ref'} ?? NULL) !== 'json-schema-definitions://canvas.module/color') {

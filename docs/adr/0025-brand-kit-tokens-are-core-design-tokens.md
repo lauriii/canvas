@@ -93,6 +93,10 @@ A module library's stylesheet always loads before theme stylesheets, whatever it
     - A value joins the `tokens.yml` tree of its first path segment, so `spacing.xl` extends the theme's spacing scale. A path any provider declares is refused, and if a theme later declares it, the theme's definition wins.
     - The current value is a Canvas-managed `design_token` entity, so drafts, publishing and CSS work as for any override. A site-defined value has no default: it cannot be reset, only deleted.
     - Adding and deleting a value are live, not drafts: a new CSS variable changes nothing that is already built, and deleting asks for confirmation.
+18. **Component props can pick design values of other types,** through one `$ref` per type: `json-schema-definitions://canvas.module/dimension`, `font-family`, `font-weight` and `typography`.
+    - Like color, each is a self-referential definition on a `string` prop, stored as the `{path}` reference.
+    - Templates receive `var(--path)`, not the value, so drafts and published values apply through the brand kit stylesheet and no render cache depends on them.
+    - References are validated by syntax only, like theme colors, so a value that stops being listed never fails a save.
 
 ## Consequences
 
