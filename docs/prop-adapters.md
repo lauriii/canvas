@@ -182,7 +182,15 @@ Notes:
   `contains`' `text` and `needle`, `build_url`'s `value`) also accepts
   numbers and displays them as text. The suggester offers integer and number
   fields for these inputs, so a price or a count can be composed into text
-  (`From $` + price).
+  (`From $` + price). It also offers email fields and decimal fields: a
+  decimal field evaluates to the text it stores (`14.50`), so no number
+  conversion is involved.
+- `contains`' `text` input also offers URLs: a link field, an image by its
+  URL. A link field evaluates to the URI it stores (`mailto:jobs@example.com`,
+  `internal:/about`, `entity:node/1`), so "starts with `mailto:`" finds an
+  email link. Its "Resolved URL" is the address a visitor gets: use that one
+  for "ends with `.pdf`". Dates are not offered: `date_condition` compares
+  dates.
 
 ## Parametric adapters
 
@@ -198,8 +206,10 @@ An input declared with an empty schema (`[]`) accepts any value; no JSON
 Schema validation is applied to it, and its suggested field candidates are the
 union of fields matching the primitive shapes (string, integer, number,
 boolean) and the shapes of the fields an author checks or compares most: URLs
-(link fields, and image fields by their URL) and dates. This is what makes
-"show this notice when the livestream link is set" possible.
+(link fields, and image fields by their URL), dates and email addresses. This
+is what makes "show this notice when the livestream link is set" possible. A
+list field is offered there by its label and by its key, see
+[Which fields an input offers](#which-fields-an-input-offers).
 
 ## Type awareness
 
@@ -221,6 +231,72 @@ Suggestions are type-aware in three ways:
   (`format_number`, `plural`, `calculate`, `build_url`) adapt an empty input
   to nothing, so their data inputs offer only required fields for a required
   prop.
+
+### Which fields an input offers
+
+The field candidates of an input follow from its shape: an input that mirrors
+the output offers the fields that match the targeted prop, any other input
+the fields that match its own schema. The suggester
+(`PropSourceSuggester::buildAdapterSuggestions()`) adds these rules:
+
+- **Settings and listed shapes.** An adapter can list the shapes to match for
+  an input (`inputCandidateSchemas`, see
+  [Adding an adapter](#adding-an-adapter)). An empty list makes the input a
+  setting: it offers no field, and its literal editor still follows the
+  input's own schema. A non-empty list replaces the shapes that follow from
+  the schema: `contains` lists URLs for its `text` input, next to text,
+  numbers and email addresses.
+- **List fields by key.** A list field (`list_string`) is offered by the
+  label of its selected option (`Sold out`): the text to display. An input
+  that accepts any value — the `value` of `is_set`, `if_set`, `equals` and
+  `mapping`, and the `comparison` of `equals` — also offers the stored key
+  (`sold_out`), labelled `Availability (key)`, right after the label. A
+  condition on the key does not change when the label is edited or
+  translated. Only a single-value list field of the host entity gets a key
+  candidate.
+- **Decimal fields as text.** The shape matcher never matches a decimal
+  field, because JSON has no exact decimal number. A plain text input offers
+  the single-value decimal fields of the host entity with the number fields.
+  The value is the text the database returns (`14.50`); some databases drop
+  trailing zeros (`14.5`). Number inputs and inputs that accept any value do
+  not offer decimal fields: a condition would compare the stored text, and
+  `0.00` is not the text `0`.
+- **Email fields.** Plain text inputs and inputs that accept any value offer
+  email fields (`format: email`).
+- **The creation date of a referenced entity.** A date input — the `date` of
+  `format_date` and `date_condition`, the inputs of `day_count`, an input
+  that mirrors a `format: date` prop — also offers the creation date of the
+  entity that a single-value reference field of the host entity points to,
+  one level deep: `Authored by → User → Created`, for "Member since 2019". A
+  reference can be empty. For a required prop the date is therefore only
+  offered where the adapter handles an empty date (`date_condition`), or
+  when the reference field is required. An input that accepts any value does
+  not offer it.
+- **Fields a transform does not need.** An input never offers:
+  - the revision user and the revision creation time, of the host entity and
+    of a referenced entity (the author and the created and changed dates
+    cover those needs)
+  - the width and height of an image, and the size and status of a file
+  - a field that an anonymous visitor may not view. Core denies the status,
+    the roles, the last access and login time and the initial email address
+    of a user account to everyone without the "Administer users" permission,
+    and the email address to everyone without "View user email addresses".
+    The suggester asks the field access of the anonymous user when the
+    suggestions are requested.
+
+  The author's name and picture stay offered. These rules only apply to the
+  inputs of a transform. A prop can still be linked to such a field
+  directly, and a stored transform that uses one keeps evaluating: the panel
+  lists it as "Currently bound value".
+
+A field of a referenced user (a byline: the author's name or picture) needs
+more than field access: the visitor must be allowed to view the user entity,
+which is the "View user information" permission for anonymous visitors.
+Without it, evaluating the prop is denied. The prop then gets no value, a
+warning is logged, and a component whose required prop is left without a
+value is not rendered. A `fallback` step does not help: a denied value is not
+an empty value. The live preview does not show this, because it evaluates as
+the editor. Check a page with such a transform as an anonymous visitor.
 
 Independently of the editor, `AdaptedPropSource::parse()` validates the
 structure of an adapted prop source: the adapter must exist, `adapterInputs`
@@ -256,9 +332,9 @@ configuration panel:
 - Each input slot binds to a field (shape-matched candidates), a literal
   value, or the previous step. A slot that accepts a literal opens on the
   literal editor when it has no field candidates, when it is a boolean, and
-  for Mapping's `cases`; every other slot opens on the field picker. Date
-  conversion's `format` also opens on the literal editor (the list of date
-  formats), although any text field matches its shape.
+  for Mapping's `cases`; every other slot opens on the field picker. A
+  setting, such as Date conversion's `format` (the list of date formats), has
+  no field candidates.
 - A transform is only offered when it can be completed in the panel: every
   required slot needs field candidates or a literal editor, and Mapping needs
   a prop whose values can be typed as text (not an object or array shape). An
@@ -351,9 +427,13 @@ inputCandidateSchemas: ['operator' => []],
 that match the listed shapes, instead of the shapes derived from the input's
 own schema. An empty list offers no field, so only a literal value populates
 the input. A non-empty list replaces the offered shapes, for example
-`['text' => [['type' => 'string'], ['type' => 'string', 'format' => 'uri']]]`
-to also offer URLs for a text input. An input that is not listed keeps its
-default candidates. The parameter only affects what is offered. It does not
+`['text' => [['type' => 'string'], ['type' => 'string', 'format' => 'uri-reference']]]`
+to also offer URLs for a text input. List every shape to offer: a plain text
+input that lists shapes no longer gets number and email fields on its own
+(`contains` lists them). An input that is not listed keeps its default
+candidates, see
+[Which fields an input offers](#which-fields-an-input-offers). The parameter
+only affects what is offered. It does not
 change which values the input accepts, and a stored source that populates a
 setting with a field still evaluates. It cannot be used for the inputs in
 `outputMirrorsInputs`, whose candidates are the fields that match the
@@ -424,10 +504,35 @@ the current time from `TimeInterface`, never from the system clock.
   forms in every language. `plural` does not apply the plural rules of a
   language: a language without a separate singular needs the same text
   twice.
-- A list field (`list_string`) is offered by the label of its selected
-  option, not by its key: that is how the shape matcher exposes list fields.
-  `equals` and `mapping` therefore compare against the label (`Sold out`, not
-  `sold_out`). Editing or translating an option label breaks the comparison.
+- A condition on the key of a list field (`Availability (key)`) needs the
+  key typed by hand: the panel does not list the allowed values, and the
+  content form shows only their labels. A mistyped key selects `else`
+  without an error. After Apply, the linked-field badge reads the same for
+  the key and for the label (`Equals: Availability`). A list field of a
+  referenced entity, and a multi-value list field, are offered by label
+  only. A condition on the label (`Sold out`) breaks when the label is
+  edited or translated.
+- Decimal fields are only offered where a transform reads text. They are
+  not offered for number props (the shape matcher does not match them, see
+  [shape-matching](shape-matching.md)), nor for the number inputs of
+  `compare`, `format_number` and `calculate`, although those inputs accept
+  numeric text. A price stored as a decimal can be composed into text, but
+  not compared or formatted. A decimal field of a referenced entity is not
+  offered.
+- The creation date of a referenced entity is offered one level deep, for
+  every content entity type but files. `format_date` does not offer it for a
+  required prop unless the reference field is required. Displaying only the
+  year needs a date format with the pattern `Y`, which becomes a config
+  dependency of the template.
+- The inputs of a transform offer fewer fields than the prop itself: a
+  number prop can be linked directly to the width of an image, but
+  `fallback` does not offer that width for the same prop. Text inputs still
+  list the alternative text and the title of the author's picture.
+- Which fields count as viewable by an anonymous visitor is decided when
+  the suggestions are requested. A permission granted to the anonymous role
+  later does not change a template. A site whose anonymous visitors may view
+  email addresses of accounts gets those addresses offered.
+- `contains` offers URLs but not dates.
 - Literal text inside adapter inputs is not translatable. Config translation
   (and TMGMT) only expose a prop populated directly by a static prop source:
   `JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::refineForInstance()`

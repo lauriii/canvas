@@ -122,6 +122,17 @@ Build on the existing Adapter plugin system (adopt, not build):
     max-age until the result changes, with the `timezone` cache context when
     the current day matters. A result that never changes again stays
     permanently cacheable.
+14. **Input candidates are curated in the suggester, direct matches are
+    not**: the shape matcher keeps deciding which fields match a prop. For
+    the inputs of an adapter the suggester adds what a transform needs and
+    the matcher cannot express — the stored key of a list field next to its
+    label, decimal fields as text, the creation date of a referenced entity
+    — and leaves out what a transform does not need: revision metadata,
+    image dimensions, file size and status, and fields that an anonymous
+    visitor may not view. The last rule asks core's field access for the
+    anonymous user instead of listing field names. Direct field matches are
+    unchanged, so a prop can be linked to a field that no adapter input
+    offers.
 
 Resolved design questions:
 
