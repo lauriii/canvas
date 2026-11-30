@@ -1,0 +1,59 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Fact'
+description: 'A labelled value with an icon. Hidden when it has no value.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  required:
+    - label
+  properties:
+    label:
+      title: 'Label'
+      type: string
+      examples:
+        - 'When'
+    value:
+      title: 'Value'
+      type: string
+      examples:
+        - 'Saturday, March 14'
+    detail:
+      title: 'Detail'
+      type: string
+      examples:
+        - 'Doors open at 5:30 PM'
+    icon:
+      title: 'Icon'
+      type: string
+      enum:
+        - calendar
+        - clock
+        - pin
+        - ticket
+        - user
+        - tag
+        - briefcase
+        - globe
+        - box
+        - star
+        - wallet
+        - truck
+      meta:enum:
+        calendar: 'Calendar'
+        clock: 'Clock'
+        pin: 'Pin'
+        ticket: 'Ticket'
+        user: 'User'
+        tag: 'Tag'
+        briefcase: 'Briefcase'
+        globe: 'Globe'
+        box: 'Box'
+        star: 'Star'
+        wallet: 'Wallet'
+        truck: 'Truck'
+      examples:
+        - calendar

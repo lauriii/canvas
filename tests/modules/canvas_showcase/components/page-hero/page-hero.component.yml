@@ -1,0 +1,72 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Page hero'
+description: 'Large page header with an optional status badge, meta line and image.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  required:
+    - heading
+  properties:
+    eyebrow:
+      title: 'Eyebrow'
+      type: string
+      examples:
+        - 'Conference · Lisbon'
+    heading:
+      title: 'Heading'
+      type: string
+      examples:
+        - 'Design Systems Summit'
+    meta:
+      title: 'Meta line'
+      type: string
+      examples:
+        - 'Saturday, March 14 · 6:00 PM'
+    lede:
+      title: 'Lede'
+      type: string
+      examples:
+        - 'Two days of talks and workshops for people who build interfaces at scale.'
+    badge:
+      title: 'Badge text'
+      type: string
+      examples:
+        - 'Few tickets left'
+    badge_tone:
+      title: 'Badge tone'
+      type: string
+      enum:
+        - neutral
+        - positive
+        - caution
+        - critical
+        - accent
+      meta:enum:
+        neutral: 'Neutral'
+        positive: 'Positive'
+        caution: 'Caution'
+        critical: 'Critical'
+        accent: 'Accent'
+      examples:
+        - caution
+    image:
+      title: 'Image'
+      type: object
+      $ref: json-schema-definitions://canvas.module/image
+    theme:
+      title: 'Theme'
+      type: string
+      enum:
+        - ink
+        - paper
+        - tint
+      meta:enum:
+        ink: 'Ink'
+        paper: 'Paper'
+        tint: 'Tint'
+      examples:
+        - ink

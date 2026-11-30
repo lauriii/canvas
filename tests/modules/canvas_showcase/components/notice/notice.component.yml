@@ -1,0 +1,45 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Notice'
+description: 'Inline message. Renders nothing unless it is visible.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  required:
+    - heading
+  properties:
+    visible:
+      title: 'Visible'
+      type: boolean
+      examples:
+        - true
+    tone:
+      title: 'Tone'
+      type: string
+      enum:
+        - neutral
+        - positive
+        - caution
+        - critical
+        - accent
+      meta:enum:
+        neutral: 'Neutral'
+        positive: 'Positive'
+        caution: 'Caution'
+        critical: 'Critical'
+        accent: 'Accent'
+      examples:
+        - caution
+    heading:
+      title: 'Heading'
+      type: string
+      examples:
+        - 'This event is sold out'
+    text:
+      title: 'Text'
+      type: string
+      examples:
+        - 'Join the waitlist and we will let you know when a seat frees up.'

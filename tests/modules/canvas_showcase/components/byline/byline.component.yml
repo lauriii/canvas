@@ -1,0 +1,32 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Byline'
+description: 'A person or organization with an avatar and a supporting line.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  required:
+    - name
+  properties:
+    image:
+      title: 'Avatar'
+      type: object
+      $ref: json-schema-definitions://canvas.module/image
+    name:
+      title: 'Name'
+      type: string
+      examples:
+        - 'Maya Okafor'
+    detail:
+      title: 'Detail'
+      type: string
+      examples:
+        - 'Staff designer · Joined 4 years ago'
+    prefix:
+      title: 'Prefix'
+      type: string
+      examples:
+        - 'Hosted by'

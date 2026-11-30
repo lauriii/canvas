@@ -1,0 +1,14 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Cluster'
+description: 'Lays out small items, such as pills, in a wrapping row. Takes no space when every item is hidden.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  properties: {}
+slots:
+  items:
+    title: 'Items'

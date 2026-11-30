@@ -1,0 +1,10 @@
+<div class="sc-price">
+  {% if label %}<span class="sc-price__label">{{ label }}</span>{% endif %}
+  {% if amount %}
+    <span class="sc-price__amount">{{ currency|default('$') }}{{ amount|number_format(amount == amount|round ? 0 : 2) }}</span>
+    {% if show_compare and compare_at %}<s class="sc-price__compare">{{ currency|default('$') }}{{ compare_at|number_format(compare_at == compare_at|round ? 0 : 2) }}</s>{% endif %}
+    {% if suffix %}<span class="sc-price__suffix">{{ suffix }}</span>{% endif %}
+  {% else %}
+    <span class="sc-price__amount">{{ free_text|default('Free') }}</span>
+  {% endif %}
+</div>

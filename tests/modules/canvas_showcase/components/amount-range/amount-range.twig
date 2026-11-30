@@ -1,0 +1,10 @@
+{% if min %}
+<div class="sc-range">
+  {% if label %}<span class="sc-range__label">{{ label }}</span>{% endif %}
+  <span class="sc-range__amounts">
+    <span class="sc-range__amount">{{ unit|default('$') }}{{ min|number_format(min == min|round ? 0 : 2) }}</span>
+    {% if max and max != min %}<span class="sc-range__to">–</span> <span class="sc-range__amount">{{ unit|default('$') }}{{ max|number_format(max == max|round ? 0 : 2) }}</span>{% endif %}
+  </span>
+  {% if suffix %}<span class="sc-range__suffix">{{ suffix }}</span>{% endif %}
+</div>
+{% endif %}

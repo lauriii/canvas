@@ -1,0 +1,38 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Pill'
+description: 'Small label. Renders nothing when it is not visible or has no text.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  properties:
+    text:
+      title: 'Text'
+      type: string
+      examples:
+        - 'Livestream available'
+    tone:
+      title: 'Tone'
+      type: string
+      enum:
+        - neutral
+        - positive
+        - caution
+        - critical
+        - accent
+      meta:enum:
+        neutral: 'Neutral'
+        positive: 'Positive'
+        caution: 'Caution'
+        critical: 'Critical'
+        accent: 'Accent'
+      examples:
+        - accent
+    visible:
+      title: 'Visible'
+      type: boolean
+      examples:
+        - true

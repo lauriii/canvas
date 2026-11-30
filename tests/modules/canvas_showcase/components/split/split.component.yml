@@ -1,0 +1,16 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Split layout'
+description: 'Main column with a narrower aside.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  properties: {}
+slots:
+  main:
+    title: 'Main'
+  aside:
+    title: 'Aside'

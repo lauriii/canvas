@@ -1,0 +1,14 @@
+<header class="sc-hero sc-hero--{{ theme|default('ink') }}{{ image.src ? ' sc-hero--media' }}">
+  <div class="sc-hero__inner">
+    <div class="sc-hero__text">
+      {% if badge %}<span class="sc-badge sc-badge--{{ badge_tone|default('neutral') }}">{{ badge }}</span>{% endif %}
+      {% if eyebrow %}<p class="sc-hero__eyebrow">{{ eyebrow }}</p>{% endif %}
+      <h1 class="sc-hero__heading">{{ heading }}</h1>
+      {% if meta %}<p class="sc-hero__meta">{{ meta }}</p>{% endif %}
+      {% if lede %}<p class="sc-hero__lede">{{ lede }}</p>{% endif %}
+    </div>
+    {% if image.src %}
+      <div class="sc-hero__media"><img src="{{ image.src }}" alt="{{ image.alt }}"{% if image.width %} width="{{ image.width }}"{% endif %}{% if image.height %} height="{{ image.height }}"{% endif %}></div>
+    {% endif %}
+  </div>
+</header>

@@ -1,0 +1,46 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Price tag'
+description: 'Formats an amount, with an optional struck-through comparison amount.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  properties:
+    amount:
+      title: 'Amount'
+      type: number
+      examples:
+        - 129
+    compare_at:
+      title: 'Compare-at amount'
+      type: number
+      examples:
+        - 159
+    show_compare:
+      title: 'Show the compare-at amount'
+      type: boolean
+      examples:
+        - false
+    currency:
+      title: 'Currency symbol'
+      type: string
+      examples:
+        - '$'
+    suffix:
+      title: 'Suffix'
+      type: string
+      examples:
+        - 'per person'
+    label:
+      title: 'Label'
+      type: string
+      examples:
+        - 'Early bird'
+    free_text:
+      title: 'Text when there is no amount'
+      type: string
+      examples:
+        - 'Free'

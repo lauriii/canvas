@@ -1,0 +1,8 @@
+<div class="sc-byline">
+  {% if image.src %}<img class="sc-byline__avatar" src="{{ image.src }}" alt="{{ image.alt }}" width="48" height="48">{% else %}<span class="sc-byline__avatar sc-byline__avatar--initial" aria-hidden="true">{{ name|first|upper }}</span>{% endif %}
+  <div>
+    {% if prefix %}<div class="sc-byline__prefix">{{ prefix }}</div>{% endif %}
+    <div class="sc-byline__name">{{ name }}</div>
+    {% if detail %}<div class="sc-byline__detail">{{ detail }}</div>{% endif %}
+  </div>
+</div>

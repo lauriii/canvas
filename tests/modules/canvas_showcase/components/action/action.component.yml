@@ -1,0 +1,48 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Action'
+description: 'Call-to-action button with an optional note. Can be disabled.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  required:
+    - label
+    - href
+  properties:
+    label:
+      title: 'Label'
+      type: string
+      examples:
+        - 'Get tickets'
+    href:
+      title: 'Link'
+      type: string
+      format: uri-reference
+      examples:
+        - https://example.com/tickets
+    variant:
+      title: 'Variant'
+      type: string
+      enum:
+        - primary
+        - secondary
+        - quiet
+      meta:enum:
+        primary: 'Primary'
+        secondary: 'Secondary'
+        quiet: 'Quiet'
+      examples:
+        - primary
+    disabled:
+      title: 'Disabled'
+      type: boolean
+      examples:
+        - false
+    note:
+      title: 'Note'
+      type: string
+      examples:
+        - 'Free cancellation up to 7 days before.'

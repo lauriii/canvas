@@ -1,0 +1,6 @@
+{% if visible %}
+<div class="sc-notice sc-notice--{{ tone|default('neutral') }}" role="note">
+  <strong class="sc-notice__heading">{{ heading }}</strong>
+  {% if text %}<span class="sc-notice__text">{{ text }}</span>{% endif %}
+</div>
+{% endif %}

@@ -1,0 +1,7 @@
+canvas_showcase.index:
+  path: '/showcase'
+  defaults:
+    _controller: '\Drupal\canvas_showcase\Controller\ShowcaseController::index'
+    _title: 'Transform showcase'
+  requirements:
+    _permission: 'access content'

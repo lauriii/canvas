@@ -1,0 +1,7 @@
+name: 'Canvas showcase'
+type: module
+description: 'Design-system style components and sample content that showcase Canvas prop adapters (transforms).'
+package: Canvas
+core_version_requirement: ^11
+dependencies:
+  - canvas:canvas

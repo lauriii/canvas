@@ -1,0 +1,36 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Amount range'
+description: 'Formats a range between two amounts, such as a salary band or a budget. Shows a single amount when there is no maximum, and renders nothing without a minimum.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  properties:
+    label:
+      title: 'Label'
+      type: string
+      examples:
+        - 'Salary'
+    min:
+      title: 'Minimum amount'
+      type: number
+      examples:
+        - 68000
+    max:
+      title: 'Maximum amount'
+      type: number
+      examples:
+        - 85000
+    unit:
+      title: 'Unit or currency symbol'
+      type: string
+      examples:
+        - '€'
+    suffix:
+      title: 'Suffix'
+      type: string
+      examples:
+        - 'per year'

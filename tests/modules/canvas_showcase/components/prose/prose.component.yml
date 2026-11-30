@@ -1,0 +1,25 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Prose'
+description: 'Long-form formatted text.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  required:
+    - text
+  properties:
+    heading:
+      title: 'Heading'
+      type: string
+      examples:
+        - 'About this event'
+    text:
+      title: 'Text'
+      type: string
+      contentMediaType: text/html
+      x-formatting-context: block
+      examples:
+        - '<p>Formatted text with <strong>emphasis</strong>.</p>'

@@ -1,0 +1,4 @@
+<section class="sc-panel sc-panel--{{ tone|default('neutral') }}">
+  {% if heading %}<h2 class="sc-panel__heading">{{ heading }}</h2>{% endif %}
+  <div class="sc-panel__content">{% block content %}{% endblock %}</div>
+</section>

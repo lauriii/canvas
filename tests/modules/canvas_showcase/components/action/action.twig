@@ -1,0 +1,8 @@
+<div class="sc-action">
+  {% if disabled %}
+    <span class="sc-button sc-button--{{ variant|default('primary') }} is-disabled" aria-disabled="true">{{ label }}</span>
+  {% else %}
+    <a class="sc-button sc-button--{{ variant|default('primary') }}" href="{{ href }}">{{ label }}</a>
+  {% endif %}
+  {% if note %}<p class="sc-action__note">{{ note }}</p>{% endif %}
+</div>

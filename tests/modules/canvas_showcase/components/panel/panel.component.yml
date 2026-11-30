@@ -1,0 +1,36 @@
+'$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
+name: 'Panel'
+description: 'Bordered card that groups related content, typically in the aside.'
+status: stable
+group: Showcase
+libraryOverrides:
+  dependencies:
+    - canvas_showcase/base
+props:
+  type: object
+  properties:
+    heading:
+      title: 'Heading'
+      type: string
+      examples:
+        - 'Details'
+    tone:
+      title: 'Tone'
+      type: string
+      enum:
+        - neutral
+        - positive
+        - caution
+        - critical
+        - accent
+      meta:enum:
+        neutral: 'Neutral'
+        positive: 'Positive'
+        caution: 'Caution'
+        critical: 'Critical'
+        accent: 'Accent'
+      examples:
+        - neutral
+slots:
+  content:
+    title: 'Content'
