@@ -6138,6 +6138,8 @@ components:
               - string
               - 'null'
             description: Optional label for the component instance.
+          styles:
+            $ref: '#/components/schemas/StyleSelection'
     PageVariant:
       title: Page Variant
       description: A named, theme-independent, full-page component tree. Its tree must contain exactly one "Page content" marker (component ID `marker.page_content`), where the route's main content is injected.
