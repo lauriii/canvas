@@ -20,6 +20,7 @@ import { useBrandKitFontSelection } from '@/features/brandKit/hooks/useBrandKitF
 import { useFontUpload } from '@/features/brandKit/hooks/useFontUpload';
 import {
   ThemeTokensSection,
+  useListsDesignValues,
   useThemeTokens,
 } from '@/features/brandKit/ThemeTokensSection';
 import {
@@ -38,6 +39,10 @@ import type {
 const BrandKitFontsSection = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const themeFonts = useThemeTokens('fonts', searchTerm);
+  // Font values are listed below, unless a search matches none of them.
+  const listsValues =
+    useListsDesignValues(themeFonts) &&
+    !(searchTerm && themeFonts.length === 0);
   const {
     errorMessage: fontsErrorMessage,
     fonts,
@@ -286,35 +291,33 @@ const BrandKitFontsSection = () => {
         </Callout.Root>
       )}
 
-      {themeFonts.length > 0 && !(groupedFonts.length === 0 && searchTerm) && (
+      {listsValues && !(groupedFonts.length === 0 && searchTerm) && (
         <Text size="1" weight="medium" color="gray">
           Font files
         </Text>
       )}
-      {themeFonts.length > 0 && groupedFonts.length === 0 && !searchTerm && (
+      {listsValues && groupedFonts.length === 0 && !searchTerm && (
         <Text size="1" color="gray">
           None yet. Add your own with Upload.
         </Text>
       )}
 
-      {/* With theme fonts listed below, no font files needs no callout. */}
-      {groupedFonts.length === 0 &&
-        !errorMessage &&
-        themeFonts.length === 0 && (
-          <EmptyStateCallout
-            my="3"
-            title={
-              searchTerm
-                ? 'No results match your search.'
-                : 'No fonts uploaded yet.'
-            }
-            description={
-              searchTerm
-                ? ''
-                : 'Upload one or more font files to generate reusable CSS snippets for the global asset library.'
-            }
-          />
-        )}
+      {/* With font values listed below, no font files needs no callout. */}
+      {groupedFonts.length === 0 && !errorMessage && !listsValues && (
+        <EmptyStateCallout
+          my="3"
+          title={
+            searchTerm
+              ? 'No results match your search.'
+              : 'No fonts uploaded yet.'
+          }
+          description={
+            searchTerm
+              ? ''
+              : 'Upload one or more font files to generate reusable CSS snippets for the global asset library.'
+          }
+        />
+      )}
 
       {groupedFonts.length > 0 && (
         <FontFamiliesList
@@ -340,7 +343,12 @@ const BrandKitFontsSection = () => {
         />
       )}
 
-      <ThemeTokensSection tokens={themeFonts} title="Theme fonts" />
+      <ThemeTokensSection
+        tokens={themeFonts}
+        title="Font values"
+        addTypes={['fontFamily', 'typography', 'fontWeight']}
+        searching={!!searchTerm}
+      />
     </Flex>
   );
 };

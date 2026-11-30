@@ -12,6 +12,7 @@ import {
   Text,
 } from '@radix-ui/themes';
 
+import AddThemeValue from '@/features/brandKit/components/AddThemeValue';
 import ThemeTokenRow from '@/features/brandKit/components/ThemeTokenRow';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import {
@@ -23,6 +24,7 @@ import type { ReactNode } from 'react';
 import type {
   BrandKitThemeToken,
   BrandKitThemeTokenGroup,
+  ThemeTokenType,
 } from '@/types/CodeComponent';
 
 import styles from './components/ThemeTokens.module.css';
@@ -60,6 +62,15 @@ export const useThemeTokens = (
         )
       : [];
   }, [available, themeTokens, tab, search]);
+};
+
+/**
+ * Whether design values are listed in a tab: the theme has some, or the site
+ * can add its own.
+ */
+export const useListsDesignValues = (tokens: BrandKitThemeToken[]) => {
+  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
+  return tokens.length > 0 || !!brandKit?.designTokens?.available;
 };
 
 interface TokenGroup {
@@ -135,18 +146,26 @@ const groupTokens = (
 };
 
 /**
- * The theme's design values in a brand kit tab, after the site's own colors
- * or fonts, in the same rows and groups.
+ * The design values in a brand kit tab, after the site's own colors or
+ * fonts, in the same rows and groups: the theme's, and those site builders
+ * added.
  *
  * Site builders change them as drafts, which go live when published from
- * Review changes. Structure comes from the theme: Canvas stores none.
+ * Review changes. Structure comes from the theme; added values join its
+ * groups.
  */
 export const ThemeTokensSection = ({
   tokens,
   title,
+  addTypes = [],
+  searching = false,
 }: {
   tokens: BrandKitThemeToken[];
   title: string;
+  /** Types site builders can add here. */
+  addTypes?: ThemeTokenType[];
+  /** A search hides an empty section. */
+  searching?: boolean;
 }) => {
   const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
   const groups = useMemo(
@@ -154,7 +173,10 @@ export const ThemeTokensSection = ({
     [tokens, brandKit?.themeTokenGroups],
   );
   const designTokens = brandKit?.designTokens;
-  if (!designTokens?.available || tokens.length === 0) {
+  if (
+    !designTokens?.available ||
+    (tokens.length === 0 && (addTypes.length === 0 || searching))
+  ) {
     return null;
   }
   const enabled = designTokens.enabled;
@@ -169,8 +191,20 @@ export const ThemeTokensSection = ({
         <Text size="1" weight="medium" color="gray">
           {title}
         </Text>
-        {enabled && <TurnOffMenu />}
+        {enabled && (
+          <Flex align="center" gap="3">
+            {addTypes.length > 0 && (
+              <AddThemeValue types={addTypes} tokens={tokens} />
+            )}
+            <TurnOffMenu />
+          </Flex>
+        )}
       </Flex>
+      {enabled && tokens.length === 0 && (
+        <Text size="1" color="gray" className={styles.loneDescription}>
+          None yet. Add your own with +.
+        </Text>
+      )}
       {!enabled && (
         <TurnOnCard
           tokens={brandKit?.themeTokens ?? []}
@@ -239,25 +273,23 @@ const TurnOnCard = ({
   impact: { otherModuleValues: number; collidingSiteColors: number } | null;
 }) => {
   const [setEnabled, { isLoading }] = useSetDesignTokensEnabledMutation();
-  const listed = tokens.filter((t) => t.provider !== null);
-  if (listed.length === 0) {
-    return null;
-  }
+  const listed = tokens.filter((t) => t.provider?.type === 'theme');
   const kept = tokens.filter((t) => t.overridden).length;
-  const theme = listed[0].provider?.label ?? 'Your theme';
+  const theme = listed[0]?.provider?.label;
   return (
     <div className={styles.turnOnCard} data-testid="canvas-style-guide-banner">
       <Flex align="center" gap="2">
         <Text size="1" weight="bold">
-          Edit theme values
+          {theme ? 'Edit theme values' : 'Add design values'}
         </Text>
         <Badge size="1" color="gray">
           Experimental
         </Badge>
       </Flex>
       <Text size="1" color="gray">
-        {theme} defines {listed.length} design values. Turn them on to change
-        them here and use theme colors in components.
+        {theme
+          ? `${theme} defines ${listed.length} design values. Turn them on to change them here, add your own, and use theme colors in components.`
+          : 'Turn them on to add your own font stacks, type styles, and spacing as CSS variables.'}
       </Text>
       <AlertDialog.Root>
         <AlertDialog.Trigger>
@@ -267,13 +299,14 @@ const TurnOnCard = ({
         </AlertDialog.Trigger>
         <AlertDialog.Content maxWidth="450px">
           <AlertDialog.Title>
-            Use {theme}&apos;s design values?
+            {theme ? `Use ${theme}'s design values?` : 'Turn on design values?'}
           </AlertDialog.Title>
           <AlertDialog.Description size="2">
-            This changes your live site now. Your theme&apos;s colors, fonts,
-            and spacing become editable in the Brand Kit, and its colors appear
-            in color pickers. Changes are drafts until you publish them. You can
-            turn this off without losing changes.
+            This changes your live site now.{' '}
+            {theme &&
+              "Your theme's colors, fonts, and spacing become editable in the Brand Kit, and its colors appear in color pickers. "}
+            You can add values of your own. Changes are drafts until you publish
+            them. You can turn this off without losing changes.
           </AlertDialog.Description>
           {!!impact?.otherModuleValues && (
             <Text as="p" size="2" mt="2">
@@ -340,8 +373,9 @@ const TurnOffMenu = () => {
           <AlertDialog.Description size="2">
             This changes your live site right away. Customized design values
             return to their defaults until you turn this back on. Drafts are
-            kept, but can&apos;t be published while this is off. Site colors
-            return to their previous priority.
+            kept, but can&apos;t be published while this is off. Values you
+            added are kept, but not output. Site colors return to their previous
+            priority.
           </AlertDialog.Description>
           <Flex gap="3" mt="4" justify="end">
             <AlertDialog.Cancel>

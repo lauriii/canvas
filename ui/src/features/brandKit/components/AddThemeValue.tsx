@@ -1,0 +1,292 @@
+import { useState } from 'react';
+import { Cross2Icon, PlusIcon } from '@radix-ui/react-icons';
+import * as Popover from '@radix-ui/react-popover';
+import {
+  Button,
+  Flex,
+  IconButton,
+  Select,
+  Text,
+  TextField,
+  Tooltip,
+} from '@radix-ui/themes';
+
+import { Field } from '@/features/brandKit/components/ThemeTokenEditors';
+import { TokenEditor } from '@/features/brandKit/components/ThemeTokenRow';
+import { useAddSiteTokenMutation } from '@/services/brandKit';
+
+import type { BrandKitThemeToken, ThemeTokenType } from '@/types/CodeComponent';
+
+import styles from './ThemeTokens.module.css';
+
+/** The types a site can add, as the form names them. */
+export const ADDABLE_TYPES: Partial<Record<ThemeTokenType, string>> = {
+  fontFamily: 'Font stack',
+  typography: 'Type style',
+  fontWeight: 'Font weight',
+  dimension: 'Size',
+  number: 'Number',
+};
+
+/** The group a type goes in when the theme has none for it. */
+const DEFAULT_GROUP: Partial<Record<ThemeTokenType, string>> = {
+  fontFamily: 'font',
+  typography: 'type',
+  fontWeight: 'font-weight',
+  dimension: 'spacing',
+  number: 'number',
+};
+
+const PX = (value: number) => ({ value, unit: 'px' as const });
+
+const INITIAL_VALUE: Partial<Record<ThemeTokenType, unknown>> = {
+  fontFamily: ['sans-serif'],
+  typography: {
+    fontFamily: ['sans-serif'],
+    fontSize: PX(16),
+    fontWeight: 400,
+    letterSpacing: PX(0),
+    lineHeight: 1.5,
+  },
+  fontWeight: 400,
+  dimension: PX(16),
+  number: 1,
+};
+
+/** A name as a path segment: lowercase, with hyphens for spaces. */
+const segment = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9_-]/g, '');
+
+interface ApiError {
+  data?: { errors?: { detail: string; source?: { pointer?: string } }[] };
+}
+
+/**
+ * Adds a value of the site's own, in a theme group or a new one.
+ *
+ * It is live at once, at the value set here: a new CSS variable changes
+ * nothing that is already built. Later changes to it are drafts.
+ */
+const AddThemeValue = ({
+  types,
+  tokens,
+}: {
+  types: ThemeTokenType[];
+  /** The values listed in the tab, for their groups. */
+  tokens: BrandKitThemeToken[];
+}) => {
+  const [open, setOpen] = useState(false);
+  const [type, setType] = useState(types[0]);
+  const [group, setGroup] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [value, setValue] = useState<unknown>(INITIAL_VALUE[types[0]]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [addSiteToken, { isLoading }] = useAddSiteTokenMutation();
+
+  // Groups that hold this type first, then the type's default group.
+  const groups = [
+    ...new Set([
+      ...tokens
+        .filter((t) => t.provider && t.type === type && t.groupPath.length)
+        .map((t) => t.groupPath.join('.')),
+      DEFAULT_GROUP[type] as string,
+    ]),
+  ];
+  const groupPath = group && groups.includes(group) ? group : groups[0];
+  const path = `${groupPath}.${segment(name)}`;
+  const cssVariable = `--${path.replace(/[._ ]/g, '-')}` as const;
+
+  const reset = (next: ThemeTokenType = types[0]) => {
+    setType(next);
+    setGroup(null);
+    setValue(INITIAL_VALUE[next]);
+    setErrors({});
+  };
+
+  const submit = async () => {
+    const result = await addSiteToken({ path, type, value });
+    if (!('error' in result)) {
+      setOpen(false);
+      setName('');
+      reset();
+      return;
+    }
+    const next: Record<string, string> = {};
+    for (const error of (result.error as ApiError).data?.errors ?? [
+      { detail: 'The value could not be added.' },
+    ]) {
+      const field = error.source?.pointer?.split('.')[0] || 'form';
+      next[field] = next[field]
+        ? `${next[field]} ${error.detail}`
+        : error.detail;
+    }
+    setErrors(next);
+  };
+
+  // The editor needs a token: this is the one being added.
+  const draft: BrandKitThemeToken = {
+    path,
+    reference: `{${path}}`,
+    cssVariable,
+    name: name.trim() || 'New value',
+    description: null,
+    provider: null,
+    groupPath: groupPath.split('.'),
+    editable: true,
+    overridden: false,
+    resettable: false,
+    reason: null,
+    type,
+    value,
+    declaredValue: null,
+    draft: null,
+    siteDefined: true,
+  };
+
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Tooltip content="Add a value">
+        <Popover.Trigger asChild>
+          <IconButton
+            size="1"
+            variant="ghost"
+            color="gray"
+            aria-label="Add a value"
+          >
+            <PlusIcon />
+          </IconButton>
+        </Popover.Trigger>
+      </Tooltip>
+      <Popover.Portal
+        container={
+          document.querySelector<HTMLElement>('.radix-themes') ?? document.body
+        }
+      >
+        <Popover.Content
+          side="right"
+          align="start"
+          sideOffset={16}
+          collisionPadding={8}
+          className={styles.popover}
+          aria-label="Add a value"
+          data-testid="canvas-theme-token-add"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            <Flex
+              justify="between"
+              align="center"
+              className={styles.popoverHeader}
+            >
+              <Text size="2" weight="bold">
+                Add a value
+              </Text>
+              <Popover.Close asChild>
+                <IconButton variant="ghost" size="1" aria-label="Close">
+                  <Cross2Icon />
+                </IconButton>
+              </Popover.Close>
+            </Flex>
+            <div className={styles.popoverBody}>
+              {types.length > 1 && (
+                <Field label="Type">
+                  <Select.Root
+                    size="1"
+                    value={type}
+                    onValueChange={(next) => reset(next as ThemeTokenType)}
+                  >
+                    <Select.Trigger aria-label="Type" />
+                    <Select.Content position="popper">
+                      {types.map((t) => (
+                        <Select.Item key={t} value={t}>
+                          {ADDABLE_TYPES[t]}
+                        </Select.Item>
+                      ))}
+                    </Select.Content>
+                  </Select.Root>
+                </Field>
+              )}
+              <div className={styles.fieldGrid}>
+                <Field label="Group">
+                  <Select.Root
+                    size="1"
+                    value={groupPath}
+                    onValueChange={setGroup}
+                  >
+                    <Select.Trigger aria-label="Group" />
+                    <Select.Content position="popper">
+                      {groups.map((g) => (
+                        <Select.Item key={g} value={g}>
+                          {g}
+                        </Select.Item>
+                      ))}
+                    </Select.Content>
+                  </Select.Root>
+                </Field>
+                <Field label="Name" htmlFor="canvas-theme-token-add-name">
+                  <TextField.Root
+                    id="canvas-theme-token-add-name"
+                    size="1"
+                    placeholder="xl"
+                    value={name}
+                    aria-invalid={!!errors.path}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setErrors({});
+                    }}
+                  />
+                </Field>
+              </div>
+              {errors.path ? (
+                <Text size="1" color="red" role="alert">
+                  {errors.path}
+                </Text>
+              ) : (
+                segment(name) && (
+                  <Text size="1" className={styles.variable}>
+                    {cssVariable}
+                  </Text>
+                )
+              )}
+              <Field label="Value">
+                <TokenEditor
+                  token={draft}
+                  value={value}
+                  onChange={(next) => {
+                    setValue(next);
+                    setErrors({});
+                  }}
+                />
+              </Field>
+              {(errors.value || errors.type || errors.form) && (
+                <Text size="1" color="red" role="alert">
+                  {errors.value ?? errors.type ?? errors.form}
+                </Text>
+              )}
+            </div>
+            <Flex justify="end" gap="2" className={styles.popoverFooter}>
+              <Button
+                size="1"
+                type="submit"
+                loading={isLoading}
+                disabled={!segment(name)}
+              >
+                Add
+              </Button>
+            </Flex>
+          </form>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+};
+
+export default AddThemeValue;

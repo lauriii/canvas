@@ -368,6 +368,48 @@ export const brandKitApi = createApi({
         { type: 'BrandKits', id: BRAND_KIT_ID },
       ],
     }),
+    // Site-defined values are live at once: a new variable changes nothing
+    // that is already built, and deleting one is confirmed in the UI.
+    addSiteToken: builder.mutation<
+      { path: string },
+      { path: string; type: string; value: unknown }
+    >({
+      query: (body) => ({
+        url: 'canvas/api/v0/brand-kit/design-tokens/site',
+        method: 'POST',
+        body,
+      }),
+      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(setUpdatePreview(true));
+        } catch {
+          // The form shows the error.
+        }
+      },
+      invalidatesTags: [{ type: 'BrandKits', id: BRAND_KIT_ID }],
+    }),
+    deleteSiteToken: builder.mutation<void, string>({
+      query: (path) => ({
+        url: `canvas/api/v0/brand-kit/design-tokens/site/${encodeURIComponent(path)}`,
+        method: 'DELETE',
+      }),
+      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(setUpdatePreview(true));
+          // Its draft is deleted too.
+          dispatch(
+            pendingChangesApi.util.invalidateTags([
+              { type: 'PendingChanges', id: 'LIST' },
+            ]),
+          );
+        } catch (err) {
+          console.error(err);
+        }
+      },
+      invalidatesTags: [{ type: 'BrandKits', id: BRAND_KIT_ID }],
+    }),
     getColorUsageDetails: builder.query<ColorUsageDetailsResponse, string>({
       query: (colorId) => `canvas/api/v0/usage/color/${colorId}/details`,
       providesTags: (result, error, id) => [{ type: 'ColorUsageDetails', id }],
@@ -387,4 +429,6 @@ export const {
   useGetColorUsageDetailsQuery,
   useStageThemeTokenMutation,
   useSetDesignTokensEnabledMutation,
+  useAddSiteTokenMutation,
+  useDeleteSiteTokenMutation,
 } = brandKitApi;

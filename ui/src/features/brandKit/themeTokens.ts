@@ -85,10 +85,12 @@ const serialize = (type: ThemeTokenType, value: unknown): string | null => {
  * declared value.
  */
 export const draftEffectiveValue = (token: BrandKitThemeToken): unknown => {
+  // A site-defined value has no default: its published value is its own.
+  const fallback = token.siteDefined ? token.value : token.declaredValue;
   if (token.draft !== null) {
-    return token.draft.value ?? token.declaredValue;
+    return token.draft.value ?? fallback;
   }
-  return token.overridden ? token.value : token.declaredValue;
+  return token.overridden ? token.value : fallback;
 };
 
 /**

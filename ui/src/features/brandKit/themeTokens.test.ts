@@ -33,6 +33,7 @@ const token = (
   type: 'color',
   value: hexToColorValue('#0055aa'),
   declaredValue: hexToColorValue('#0055aa'),
+  siteDefined: false,
   draft: null,
   ...overrides,
 });
@@ -79,6 +80,15 @@ describe('draftEffectiveValue', () => {
         token({ overridden: true, value: red, draft: { value: null } }),
       ),
     ).toEqual(hexToColorValue('#0055aa'));
+  });
+
+  it('shows the own value of a site-defined value, which has no default', () => {
+    const red = hexToColorValue('#ff0000');
+    const own = token({ siteDefined: true, declaredValue: null, value: red });
+    expect(draftEffectiveValue(own)).toEqual(red);
+    expect(draftEffectiveValue({ ...own, draft: { value: null } })).toEqual(
+      red,
+    );
   });
 });
 

@@ -67,7 +67,7 @@ the style guide is off:
 - **Colors:** theme colors, after the site colors.
 - **Fonts:** font stacks, font weights, and typography, after the font files.
 - **Spacing:** dimensions and numbers. The tab is shown when the theme
-  declares any.
+  declares any, or once the style guide is on.
 
 Within a tab, the theme's groups are listed like site color folders. A tab
 with a single group lists its values without a folder.
@@ -79,9 +79,13 @@ This changes the live site at once: the Brand Kit stylesheet then loads after
 the theme's CSS, so values set in Canvas, and site colors that use the same
 CSS variables as the theme, win over the theme's defaults.
 
+A theme without a `tokens.yml` can use the style guide too: select **Turn on**
+in **Add design values**, in the **Fonts** tab, and add values of your own.
+
 To turn it off, open the menu next to the theme's heading in a tab, such as
-**Theme colors**, and select **Turn off theme values**. Changed values return to the theme's defaults, and
-come back when it is turned on again.
+**Theme colors**, and select **Turn off theme values**. Changed values return
+to the theme's defaults, and values you added are not output. Both come back
+when it is turned on again.
 
 ## Change and publish values
 
@@ -121,6 +125,29 @@ Invalid input stays in its field with an error, and is not saved.
 Published values are configuration (`core.design_token.*`). When a site's
 configuration is deployed from code, a deploy replaces them, unless that
 configuration is ignored.
+
+## Add your own values
+
+In the **Fonts** and **Spacing** tabs, select **+** next to the heading to add
+a value: a font stack, a type style, a font weight, a size, or a number.
+
+- Choose a group and a name. The form shows the CSS variable you get, such as
+  `--spacing-xl`. A group the theme declares adds the value to the theme's
+  own scale; otherwise the value gets a group of the site's.
+- Set its value with the same editor as the theme's values.
+- A name the theme or a module already uses is refused.
+- The value is live as soon as you add it: a new CSS variable changes nothing
+  that is already built. Later changes to it are drafts, like any other.
+- Colors are added as site colors, in the **Colors** tab.
+
+Values you added say **Added in the Brand Kit** in their editor. They have no
+default to reset to: select **Delete** instead. Deleting one is live at once,
+and also deletes its draft. Anything that uses its CSS variable loses the
+value.
+
+Canvas stores the values you added in the `canvas.site_design_tokens`
+configuration, and each current value as a core `design_token` entity, so both
+deploy with configuration.
 
 ## Use design values
 

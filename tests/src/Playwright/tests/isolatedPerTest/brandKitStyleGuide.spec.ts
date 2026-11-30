@@ -276,5 +276,34 @@ test.describe('brand kit style guide', () => {
     await expect(spacing).toContainText('16px');
     await previewVariable('--spacing-md', '16px');
     expect(await frontEndVariable(page, '--type-heading')).toBe('');
+
+    // A value of the site's own joins the theme's scale, live at once: a new
+    // variable changes nothing that is already built.
+    await page.getByRole('button', { name: 'Add a value' }).click();
+    const form = page.getByTestId('canvas-theme-token-add');
+    await form.getByLabel('Name').fill('xl');
+    await expect(form).toContainText('--spacing-xl');
+    await form.getByLabel('xl value').fill('48');
+    await form.getByRole('button', { name: 'Add' }).click();
+    const xl = page.locator('[data-token-path="spacing.xl"]');
+    await expect(xl).toContainText('48px');
+    expect(await frontEndVariable(page, '--spacing-xl')).toBe('48px');
+    // A taken name is refused.
+    await page.getByRole('button', { name: 'Add a value' }).click();
+    await form.getByLabel('Name').fill('md');
+    await form.getByRole('button', { name: 'Add' }).click();
+    await expect(form.getByRole('alert')).toHaveText('This name is taken.');
+    await page.keyboard.press('Escape');
+
+    // Deleting it is live too, after a confirmation.
+    editor = await edit(page, '[data-token-path="spacing.xl"]');
+    await expect(editor).toContainText('Added in the Brand Kit');
+    await editor.getByRole('button', { name: 'Delete' }).click();
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Delete' })
+      .click();
+    await expect(xl).toHaveCount(0);
+    expect(await frontEndVariable(page, '--spacing-xl')).toBe('');
   });
 });

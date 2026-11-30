@@ -9,6 +9,7 @@ import {
 } from '@radix-ui/react-icons';
 import * as Popover from '@radix-ui/react-popover';
 import {
+  AlertDialog,
   Badge,
   Button,
   DropdownMenu,
@@ -38,6 +39,7 @@ import {
   tokenValueToCss,
 } from '@/features/brandKit/themeTokens';
 import {
+  useDeleteSiteTokenMutation,
   useGetBrandKitQuery,
   useStageThemeTokenMutation,
 } from '@/services/brandKit';
@@ -74,14 +76,19 @@ const ThemeTokenRow = ({
   enabled: boolean;
 }) => {
   const [stageMutation] = useStageThemeTokenMutation();
+  const [deleteSiteToken] = useDeleteSiteTokenMutation();
   const [open, setOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const canDelete = enabled && token.siteDefined;
   const rowRef = useRef<HTMLDivElement>(null);
   const canEdit =
     enabled && token.editable && EDITABLE_TYPES.includes(token.type);
   const status =
     token.draft !== null ? 'Draft' : token.overridden ? 'Customized' : null;
+  // A site-defined value has no default; it is deleted instead.
   const canReset =
     enabled &&
+    !token.siteDefined &&
     (token.draft?.value != null || (token.resettable && token.draft === null));
 
   // The latest local edit, until the draft it stages comes back: edits to
@@ -177,9 +184,47 @@ const ThemeTokenRow = ({
             <UnifiedMenu.Item onClick={copy}>
               Copy CSS variable
             </UnifiedMenu.Item>
+            {canDelete && (
+              <UnifiedMenu.Item
+                color="red"
+                onClick={() => setConfirmDelete(true)}
+              >
+                Delete
+              </UnifiedMenu.Item>
+            )}
           </UnifiedMenu.Content>
         </DropdownMenu.Root>
       </div>
+
+      <AlertDialog.Root open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialog.Content maxWidth="450px">
+          <AlertDialog.Title>Delete {token.name}?</AlertDialog.Title>
+          <AlertDialog.Description size="2">
+            This changes your live site now. Anything that uses{' '}
+            <code>var({token.cssVariable})</code> loses its value, and its draft
+            is deleted too.
+          </AlertDialog.Description>
+          <Flex gap="3" mt="4" justify="end">
+            <AlertDialog.Cancel>
+              <Button variant="soft" color="gray">
+                Cancel
+              </Button>
+            </AlertDialog.Cancel>
+            <AlertDialog.Action>
+              <Button
+                color="red"
+                onClick={() => {
+                  cancel();
+                  setOpen(false);
+                  deleteSiteToken(token.path);
+                }}
+              >
+                Delete
+              </Button>
+            </AlertDialog.Action>
+          </Flex>
+        </AlertDialog.Content>
+      </AlertDialog.Root>
 
       <Popover.Root open={open} onOpenChange={setOpen}>
         <Popover.Anchor virtualRef={rowRef as React.RefObject<Measurable>} />
@@ -269,7 +314,26 @@ const ThemeTokenRow = ({
               )}
             </div>
 
-            {canEdit && status && (
+            {canDelete && (
+              <Flex
+                justify="between"
+                align="center"
+                className={styles.popoverFooter}
+              >
+                <Text size="1" color="gray">
+                  Added in the Brand Kit
+                </Text>
+                <Button
+                  size="1"
+                  variant="ghost"
+                  color="red"
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  Delete
+                </Button>
+              </Flex>
+            )}
+            {canEdit && status && !token.siteDefined && (
               <ThemeDefault token={token}>
                 {canReset && (
                   <Button
@@ -406,7 +470,7 @@ const ThemeDefault = ({
   );
 };
 
-const TokenEditor = ({
+export const TokenEditor = ({
   token,
   value,
   onChange,

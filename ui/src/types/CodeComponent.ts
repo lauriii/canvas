@@ -323,7 +323,7 @@ export interface BrandKitThemeToken {
   description: string | null;
   /** `null` for "Other values". */
   provider: {
-    type: 'theme' | 'module' | 'project';
+    type: 'theme' | 'module' | 'project' | 'site';
     name: string;
     label: string;
   } | null;
@@ -338,7 +338,10 @@ export interface BrandKitThemeToken {
   type: ThemeTokenType | (string & {});
   /** Effective (published) value. */
   value: unknown;
+  /** `null` for site-defined values and "Other values". */
   declaredValue: unknown;
+  /** Added in the brand kit: it can be deleted, and has no default. */
+  siteDefined: boolean;
   /** A pending draft; `value: null` is a staged reset. */
   draft: { value: unknown } | null;
   displayFormat?: 'rgb' | 'hex' | 'hsl' | null;
