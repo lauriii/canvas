@@ -117,6 +117,18 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     yield 'equals: no match' => ['equals', ['value' => self::staticInteger(99), 'comparison' => self::staticString('0'), 'then' => self::staticString('Free'), 'else' => self::staticString('Paid')], 'Paid'];
     yield 'equals: no match, no else' => ['equals', ['value' => self::staticInteger(99), 'comparison' => self::staticString('0'), 'then' => self::staticString('Free')], NULL];
     yield 'equals: negated' => ['equals', ['value' => self::staticInteger(0), 'comparison' => self::staticString('0'), 'negate' => self::staticBoolean(TRUE), 'then' => self::staticString('Free'), 'else' => self::staticString('Paid')], 'Paid'];
+    // Equals: two texts match only when identical, even if both look numeric.
+    yield 'equals: identical text' => ['equals', ['value' => self::staticString('00123'), 'comparison' => self::staticString('00123'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'y'];
+    yield 'equals: numeric-looking text, leading zeros' => ['equals', ['value' => self::staticString('00123'), 'comparison' => self::staticString('123'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'n'];
+    yield 'equals: numeric-looking text, exponent' => ['equals', ['value' => self::staticString('1e3'), 'comparison' => self::staticString('1000'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'n'];
+    // Equals: a boolean matches the text an author would enter for it.
+    yield 'equals: TRUE vs "true"' => ['equals', ['value' => self::staticBoolean(TRUE), 'comparison' => self::staticString('true'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'y'];
+    yield 'equals: TRUE vs "1"' => ['equals', ['value' => self::staticBoolean(TRUE), 'comparison' => self::staticString('1'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'y'];
+    yield 'equals: TRUE vs "false"' => ['equals', ['value' => self::staticBoolean(TRUE), 'comparison' => self::staticString('false'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'n'];
+    yield 'equals: FALSE vs "false"' => ['equals', ['value' => self::staticBoolean(FALSE), 'comparison' => self::staticString('false'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'y'];
+    yield 'equals: FALSE vs "0"' => ['equals', ['value' => self::staticBoolean(FALSE), 'comparison' => self::staticString('0'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'y'];
+    yield 'equals: FALSE vs "true"' => ['equals', ['value' => self::staticBoolean(FALSE), 'comparison' => self::staticString('true'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'n'];
+    yield 'equals: TRUE vs unrelated text' => ['equals', ['value' => self::staticBoolean(TRUE), 'comparison' => self::staticString('yes'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'n'];
 
     // Contains, with all three match positions and negation.
     yield 'contains: default position' => ['contains', ['text' => self::staticString('hello world'), 'needle' => self::staticString('lo wo'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'y'];

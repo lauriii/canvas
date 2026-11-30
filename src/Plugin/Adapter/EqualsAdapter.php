@@ -46,16 +46,43 @@ final class EqualsAdapter extends AdapterBase {
   protected ?bool $negate = NULL;
 
   public function adapt(): EvaluationResult {
-    // Loose comparison, on purpose: the compared value typically comes from a
-    // typed field (e.g. integer 0) while the comparison value is entered as
-    // text in the UI (e.g. "0"). PHP 8 no longer considers unrelated
-    // string/number pairs equal, so this stays predictable.
-    // phpcs:ignore SlevomatCodingStandard.Operators.DisallowEqualOperators.DisallowedEqualOperator
-    $matches = $this->value == $this->comparison;
+    $matches = self::valuesAreEqual($this->value, $this->comparison);
     if ($this->negate) {
       $matches = !$matches;
     }
     return new EvaluationResult($matches ? $this->then : $this->else);
+  }
+
+  /**
+   * Compares two input values the way an author expects.
+   *
+   * The compared value typically comes from a typed field (e.g. integer 0 or
+   * boolean TRUE) while the comparison value is entered as text in the UI
+   * (e.g. "0" or "true"). Hence:
+   * - two texts are equal only when identical: "00123" does not equal "123"
+   * - a boolean equals the texts "true" and "1" (TRUE) or "false", "0" and
+   *   the empty text (FALSE), ignoring case; it equals no other text
+   * - anything else is compared loosely: integer 0 equals "0"
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\MappingAdapter::adapt()
+   */
+  private static function valuesAreEqual(mixed $a, mixed $b): bool {
+    if (\is_string($a) && \is_string($b)) {
+      return $a === $b;
+    }
+    foreach ([[$a, $b], [$b, $a]] as [$boolean, $text]) {
+      if (\is_bool($boolean) && \is_string($text)) {
+        return $boolean === match (\strtolower(\trim($text))) {
+          'true', '1' => TRUE,
+          'false', '0', '' => FALSE,
+          default => NULL,
+        };
+      }
+    }
+    // PHP 8 no longer considers unrelated string/number pairs equal: a number
+    // equals a text only when that text is numeric and has the same value.
+    // phpcs:ignore SlevomatCodingStandard.Operators.DisallowEqualOperators.DisallowedEqualOperator
+    return $a == $b;
   }
 
 }
