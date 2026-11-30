@@ -225,6 +225,8 @@ final class PageVariantTest extends CanvasKernelTestBase {
       'link' => base_path() . 'about',
     ], Json::decode(Json::encode($normalized->values['component_tree'][0]['inputs_resolved'])));
     self::assertSame([], $normalized->values['component_tree'][1]['inputs_resolved']);
+    // Like other trees, an instance without styles has no `styles` key.
+    self::assertArrayNotHasKey('styles', $normalized->values['component_tree'][0]);
     self::assertSame($tree, $variant->getComponentTree()->getValue());
     $expected_cacheability = CacheableMetadata::createFromObject($variant);
     foreach ($variant->getComponentTree() as $item) {
