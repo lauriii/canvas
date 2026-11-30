@@ -220,6 +220,9 @@ renovate:
     RENOVATE_ENDPOINT: $CI_SERVER_URL/api/v4
     RENOVATE_TOKEN: $GITLAB_CI_RENOVATE_TOKEN
     RENOVATE_GIT_AUTHOR: "Renovate Bot <renovate@example.com>"
+    # Lets the `postUpgradeTasks` in renovate.json write changesets. `$$` is
+    # GitLab's escape for a literal `$`.
+    RENOVATE_ALLOWED_COMMANDS: '["^node scripts/renovate-changeset\\.js [a-z0-9./_-]+$$"]'
   script:
     - renovate $CI_PROJECT_PATH
 

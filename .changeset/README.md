@@ -38,6 +38,21 @@ changes private packages, add an empty changeset. `npm run lint:changesets`
 (part of `npm run lint`) fails on changesets that name a private or unknown
 package.
 
+## Renovate merge requests
+
+Renovate writes changesets itself. After each upgrade it runs
+`scripts/renovate-changeset.js` (configured in `renovate.json`):
+
+- A public package with changed `dependencies`, `peerDependencies`, or
+  `optionalDependencies` gets a patch changeset.
+- A public package with only other changes (for example `devDependencies`)
+  gets an empty changeset.
+- Changes to private packages get no changeset.
+
+Review the generated changeset like any other. Edit the bump level or summary
+on the Renovate branch if needed. Renovate stops updating a branch after a
+human commits to it.
+
 ## Summary format
 
 Each changeset becomes one bullet point in the `CHANGELOG.md` of every
