@@ -293,13 +293,28 @@ final readonly class PropSourceSuggester {
    *
    * An input declared with an empty (`[]`) schema accepts any value; there is
    * no single shape to match fields against, so candidates are the union of
-   * fields matching these primitive shapes.
+   * fields matching these shapes: the primitive ones, plus the shapes of the
+   * fields an author checks or compares most: is there a link, a date, an
+   * image? (An image field matches by its URL.)
    */
   private const ANY_INPUT_CANDIDATE_SCHEMAS = [
     ['type' => 'string'],
     ['type' => 'integer'],
     ['type' => 'number'],
     ['type' => 'boolean'],
+    ['type' => 'string', 'format' => 'uri-reference'],
+    ['type' => 'string', 'format' => 'date-time'],
+    ['type' => 'string', 'format' => 'date'],
+  ];
+
+  /**
+   * The shapes whose fields a plain text adapter input accepts besides text.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterBase::numberAsText()
+   */
+  private const TEXT_INPUT_EXTRA_CANDIDATE_SCHEMAS = [
+    ['type' => 'integer'],
+    ['type' => 'number'],
   ];
 
   /**
@@ -361,6 +376,14 @@ final readonly class PropSourceSuggester {
           if (PropShape::normalizePropSchema($declared_schema) === ['type' => 'string', 'format' => 'date-time']) {
             $slot_shapes[] = PropShape::normalize(['type' => 'string', 'format' => 'date']);
             $accepts_timestamps = TRUE;
+          }
+          // A number can always be displayed as text: a plain text slot (a
+          // Compose text part, the text Contains searches) also offers number
+          // fields, e.g. a price or a count.
+          if (PropShape::normalizePropSchema($declared_schema) === ['type' => 'string']) {
+            foreach (self::TEXT_INPUT_EXTRA_CANDIDATE_SCHEMAS as $extra_schema) {
+              $slot_shapes[] = PropShape::normalize($extra_schema);
+            }
           }
         }
 

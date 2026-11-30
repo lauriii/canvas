@@ -265,7 +265,10 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
    * `unix_to_date`; slots that mirror a `format: date-time` prop do not get
    * them at all. Multi-value timestamp fields are never offered.
    *
+   * Also covers the candidates of "any"-shaped and plain text slots.
+   *
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::getTimestampSlotCandidates()
+   * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
    */
   public function testTimestampFieldCandidatesForDateSlots(): void {
     foreach (['field_single_timestamp' => 1, 'field_multiple_timestamps' => FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED] as $field_name => $cardinality) {
@@ -357,6 +360,31 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     self::assertContains('field_event_duration', $date_time_labels);
     self::assertNotContains('Authored on', $date_time_labels);
     self::assertNotContains('field_single_timestamp', $date_time_labels);
+
+    $slot_candidate_labels = static function (string $prop_name, string $adapter_id, string $input_name) use ($suggestions): array {
+      foreach ($suggestions["⿲sdc_test_all_props:all-props␟$prop_name"][PropSource::Adapter->value] as $suggestion) {
+        foreach ($suggestion['adapter']['inputs'] as $input) {
+          if ($suggestion['adapter']['id'] === $adapter_id && $input['name'] === $input_name) {
+            return \array_column($input['candidates'], 'label');
+          }
+        }
+      }
+      return [];
+    };
+    // An "any"-shaped slot offers the fields an author checks or compares:
+    // text, numbers and booleans, but also URLs (a link field, an image field
+    // by its URL) and dates.
+    $is_set_labels = $slot_candidate_labels('test_bool_default_false', 'is_set', 'value');
+    foreach (['Title', 'Silly image 🤡 → Width', 'Published', 'Check it out!', 'Silly image 🤡', 'field_event_duration'] as $label) {
+      self::assertContains($label, $is_set_labels);
+    }
+    // A plain text slot also offers number fields: a number can be displayed
+    // as text. It offers nothing else.
+    $text_labels = $slot_candidate_labels('test_string', 'combine', 'text_1');
+    self::assertContains('Title', $text_labels);
+    self::assertContains('Silly image 🤡 → Width', $text_labels);
+    self::assertNotContains('Published', $text_labels);
+    self::assertNotContains('Check it out!', $text_labels);
   }
 
   /**

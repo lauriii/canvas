@@ -24,12 +24,34 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
       // shape to validate, the adapter decides what an absent input means.
       // @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
       // @see \Drupal\Core\Theme\Component\ComponentValidator
+      $value = static::numberAsText($json_schema_type, $value);
       if ($value !== NULL && $json_schema_type !== [] && !$this->validateConformanceToJsonSchemaType($json_schema_type, $value)) {
         throw new \LogicException('…');
       }
       $this->$input = $value;
     }
     return $this;
+  }
+
+  /**
+   * Converts a number to text, for an input that accepts plain text.
+   *
+   * A number can always be displayed as text, so a plain text input also
+   * accepts number fields (a price, a count).
+   *
+   * @param array<string, mixed> $json_schema_type
+   *   The input's declared schema.
+   * @param mixed $value
+   *   The input value.
+   *
+   * @return mixed
+   *   The value as text if it is a number for a plain text input, the value
+   *   as-is otherwise.
+   *
+   * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+   */
+  protected static function numberAsText(array $json_schema_type, mixed $value): mixed {
+    return $json_schema_type === ['type' => 'string'] && (\is_int($value) || \is_float($value)) ? (string) $value : $value;
   }
 
   public function getInputSchema(string $input): array {

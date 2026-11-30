@@ -68,6 +68,7 @@ final class CombineAdapter extends AdapterBase {
     // The text slots are collected into one array: their input names are not
     // valid property names per the coding standards.
     if (\str_starts_with($input, 'text_') && \array_key_exists($input, $this->getInputs())) {
+      $value = static::numberAsText($this->getInputs()[$input], $value);
       if ($value !== NULL && !$this->validateConformanceToJsonSchemaType($this->getInputs()[$input], $value)) {
         throw new \LogicException('…');
       }

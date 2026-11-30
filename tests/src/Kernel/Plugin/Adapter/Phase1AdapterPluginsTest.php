@@ -149,6 +149,9 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     yield 'combine: two inputs, default separator' => ['combine', ['text_1' => self::staticString('John'), 'text_2' => self::staticString('Doe')], 'John Doe'];
     yield 'combine: empty input skipped' => ['combine', ['text_1' => self::staticString('John'), 'text_2' => self::staticString(''), 'text_3' => self::staticString('Doe')], 'John Doe'];
     yield 'combine: custom separator' => ['combine', ['text_1' => self::staticString('a'), 'text_2' => self::staticString('b'), 'separator' => self::staticString(' | ')], 'a | b'];
+    // A plain text input displays a number as text.
+    yield 'combine: a number is text' => ['combine', ['text_1' => self::staticString('From $'), 'text_2' => self::staticInteger(390), 'separator' => self::staticString('')], 'From $390'];
+    yield 'contains: a number is text' => ['contains', ['text' => self::staticInteger(2027), 'needle' => self::staticString('20'), 'position' => self::staticString('starts_with'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'y'];
     yield 'combine: all inputs empty' => ['combine', ['text_1' => self::staticString(''), 'text_2' => self::staticString('')], NULL];
 
     // Date conversion: empty and unparseable input adapt to nothing.
