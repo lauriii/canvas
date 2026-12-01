@@ -1,4 +1,4 @@
-/* A property row, as in Figma or Framer: label, then control. */
+/* A property row: label, then control. */
 .row {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
@@ -40,7 +40,7 @@
   background: var(--gray-a3);
 }
 
-/* A set style's label is a soft chip, as in Webflow. */
+/* A set style's label is a soft chip. */
 .labelSet {
   color: var(--accent-11);
   background: var(--accent-a3);
@@ -211,8 +211,8 @@
   color: var(--gray-12);
 }
 
-/* A part is an element inside the component, like a layer in Figma: a small
-   nested square marks its group. */
+/* A part is an element inside the component: a small nested square marks
+   its group. */
 .partIcon {
   flex: none;
   width: 9px;
@@ -254,7 +254,7 @@
   gap: var(--space-2);
 }
 
-/* Custom values, as in Framer: a slider and a compact field on one row. */
+/* Custom values: a slider and a compact field on one row. */
 .customControl {
   flex: 1;
   min-width: 0;

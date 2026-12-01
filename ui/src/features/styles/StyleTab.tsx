@@ -348,8 +348,8 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
       })}
 
       <div>
-        {/* As in Framer and Figma, every section is open: a component
-            accepts only the styles it opted into, so the list stays short. */}
+        {/* Every section is open: a component accepts only the styles it
+            opted into, so the list stays short. */}
         {groups.map(({ category, styles: categoryStyles }) => (
           <section
             key={category}
