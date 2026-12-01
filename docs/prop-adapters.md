@@ -1190,7 +1190,9 @@ its own.
   (what the field is compared with is aligned with a checkbox or a list
   field, as before). Otherwise the step becomes the first operator for the
   kind of the field: "is on" for a checkbox, else "is set"
-  (`pickConditionField()`).
+  (`pickConditionField()`). A checkbox that replaces the field of "is set"
+  or "is not set", also in a new condition, becomes "is on" or "is off":
+  an unchecked box holds `false`, which Is set and If set count as a value.
 - **A stored condition opens with its operator**
   (`conditionOperatorOf()`), read from its transform and its settings, and
   for "is on" and "is off" from a checkbox field compared with `true` or
@@ -1647,7 +1649,8 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   - The number of days of "is within the next … days" is a row of its own
     under the field, not part of the first line.
   - "is set" on a checkbox tests whether it has a value, which an unchecked
-    checkbox has.
+    checkbox has. It is only what a checkbox is tested for when the author
+    picks it from the operator list.
   - Changing the operator to one of another transform starts the value to
     compare with anew when the other transform cannot take it: a text that
     is no number for Compare numbers, a field that the other transform does

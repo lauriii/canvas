@@ -3188,6 +3188,10 @@ export const conditionFieldCandidates = (
 // see bindSlotToCandidate). Otherwise it becomes the first operator for the
 // kind of the field that a transform which is offered stores for it: Is on
 // for a checkbox, else Is set.
+// A checkbox that replaces another field (or none, in a new condition) of
+// "is set" or "is not set" becomes "is on" or "is off": an unchecked box
+// holds `false`, which is a value, so "is set" would be true for it too.
+// "is set" stays available in the operator list for a checkbox.
 export const pickConditionField = (
   step: AdapterStep,
   stepIndex: number,
@@ -3195,6 +3199,28 @@ export const pickConditionField = (
   context: ConditionContext,
 ): AdapterStep => {
   const primary = getPrimaryInputName(step.adapter);
+  const subject = conditionSubject(step, stepIndex);
+  const sameField =
+    subject.kind === 'field' &&
+    (subject.candidate.id === candidate.id ||
+      subject.candidate.label === candidate.label);
+  const operator = conditionOperatorOf(step, stepIndex, context.propSchema);
+  if (
+    !sameField &&
+    (operator === 'is_set' || operator === 'is_not_set') &&
+    conditionFieldKind(candidate, context) === 'boolean'
+  ) {
+    const next = convertConditionStep(
+      step,
+      stepIndex,
+      operator === 'is_set' ? 'is_on' : 'is_off',
+      context,
+      candidate,
+    );
+    if (next) {
+      return next;
+    }
+  }
   const offered = conditionFieldIn(inputSlot(step.adapter, primary), candidate);
   if (offered) {
     return bindSlotToCandidate(

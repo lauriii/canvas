@@ -6795,9 +6795,51 @@ describe('one condition row', () => {
     step = pickConditionField(step, 0, checkbox, textProp);
     expect(step.adapter.id).toBe('equals');
     expect(conditionOperatorOf(step, 0, textProp.propSchema)).toBe('is_on');
-    // A checkbox that Is set tests is still tested by Is set.
+    // A checkbox that replaces the field of "is set" is "is on", and of
+    // "is not set" "is off": an unchecked box holds false, which is set.
     step = pickConditionField(conditionOn(text), 0, checkbox, textProp);
+    expect(conditionOperatorOf(step, 0, textProp.propSchema)).toBe('is_on');
+    expect(step.bindings.then).toMatchObject({ enabled: true });
+    step = pickConditionField(
+      convertConditionStep(conditionOn(text), 0, 'is_not_set', textProp)!,
+      0,
+      checkbox,
+      textProp,
+    );
+    expect(conditionOperatorOf(step, 0, textProp.propSchema)).toBe('is_off');
+    // A new condition, for a boolean prop too.
+    expect(
+      conditionOperatorOf(
+        conditionOn(checkbox, booleanProp),
+        0,
+        booleanProp.propSchema,
+      ),
+    ).toBe('is_on');
+    expect(
+      stepsToSource([
+        pickConditionField(
+          createConditionStep(booleanProp)!,
+          0,
+          checkbox,
+          booleanProp,
+        ),
+      ]),
+    ).toMatchObject({
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: checkbox.source,
+        comparison: { value: 'true' },
+        then: { value: true },
+        else: { value: false },
+      },
+    });
+    // "is set" stays what a stored checkbox condition tests, also when its
+    // own field is picked again, and it stays among the operators.
+    step = convertConditionStep(conditionOn(checkbox), 0, 'is_set', textProp)!;
     expect(conditionOperatorOf(step, 0, textProp.propSchema)).toBe('is_set');
+    step = pickConditionField(step, 0, checkbox, textProp);
+    expect(conditionOperatorOf(step, 0, textProp.propSchema)).toBe('is_set');
+    expect(conditionOperatorChoices(step, 0, textProp)).toContain('is_set');
   });
 
   it('lists every field that a condition can test once', () => {
