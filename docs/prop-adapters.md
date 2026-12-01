@@ -702,10 +702,15 @@ picked by choosing a transform first.
   menu opens, filters by every word typed, in any case, and lists the
   matching fields with their full paths, the fields of the bundle first.
   The down arrow moves into the list.
-- **What the prop is linked to is checked**: the field it is linked to, or
-  the field of a conversion whose transform it holds with that field in
-  its primary input. Picking it again changes nothing. For a conversion it
-  opens the transform in the panel.
+- **The field that the prop reads is checked**: the field it is linked to,
+  or the field that its transform reads, whichever transform that is (the
+  field that the badge names, `linkedFieldSource()`). A list field stored
+  by its labels is checked as the field that the menu lists by its keys,
+  and a timestamp as the date of the same label: the suggestions describe
+  one field in two shapes. Picking it again changes nothing for a field
+  linked as it is. For a transform it opens the stored transform in the
+  panel, and does not replace it (`fieldMenuEntryIsLinked()`). Picking
+  another field applies the conversion of that field.
 - **Every transform stays available.** "Use a transform" lists the
   transforms that are offered for the prop, and opens the panel with the
   one that is picked. The transforms that test a value are one entry there,

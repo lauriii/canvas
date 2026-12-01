@@ -311,6 +311,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       transform, and "Edit transform" is the first item while the prop
       holds one. A stored value that no field of the menu stands for is
       edited there, unchanged.
+    - The field that the prop reads is checked, whichever transform reads
+      it, and picking it opens that transform. A pick replaces a stored
+      transform only when it is another field: one click on the field that
+      the badge names must not overwrite a chain or a condition.
     - The badge of a linked prop names the field and gives the transform as
       a hint. It is read from the label of the stored source, which names
       the transforms on the way to the first field. A label of its own in

@@ -351,12 +351,12 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   };
   // Picking a field links it, or applies its conversion. A conversion that
   // needs more from the author opens the panel with the field bound, and so
-  // does one that the server rejects: the panel shows why. Picking what the
-  // prop is linked to again changes nothing, except that a transform opens
-  // for editing.
+  // does one that the server rejects: the panel shows why. Picking the field
+  // that the prop reads again changes nothing, except that the transform
+  // that reads it, whichever it is, opens for editing: it is not replaced.
   const handleEntrySelect = async (entry: FieldMenuEntry) => {
-    if (fieldMenuEntryIsLinked(entry, storedSource)) {
-      if (entry.conversion) {
+    if (fieldMenuEntryIsLinked(entry, storedSource, adapterSuggestions)) {
+      if (currentAdapterSteps) {
         handleEditTransformClick();
       }
       return;
@@ -505,7 +505,11 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     childOf: string,
     key: string,
   ) => {
-    const isLinked = fieldMenuEntryIsLinked(entry, storedSource);
+    const isLinked = fieldMenuEntryIsLinked(
+      entry,
+      storedSource,
+      adapterSuggestions,
+    );
     const hint = fieldMenuEntryHint(entry);
     const name = [label, hint, isLinked ? 'current' : null]
       .filter(Boolean)

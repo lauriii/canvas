@@ -1974,26 +1974,49 @@ export const fieldMenuEntryHint = (entry: FieldMenuEntry): string | null => {
   return conversion.opensPanel ? `${hint}…` : hint;
 };
 
-// Whether an entry is what the prop is linked to: the field itself, or the
-// transform of its conversion with the field in its primary input.
+// The field that a stored source reads: the source itself when it reads the
+// entity, else the field that its transform reads, as the badge names it
+// (see linkedSourceBadge): its first input that reads the entity, that
+// one's first such input, and so on. `undefined` for a literal, and for a
+// transform that reads no field.
+export const linkedFieldSource = (source: unknown): PropSource | undefined => {
+  let current: unknown = source;
+  while (isAdaptedSource(current)) {
+    current = Object.values(current.adapterInputs).find(isLinkableSource);
+  }
+  return isLinkableSource(current) ? current : undefined;
+};
+
+// Whether an entry is the field that the prop reads (see linkedFieldSource):
+// the field it is linked to as it is, or the field that its transform reads,
+// whichever transform that is. The field is the same when the suggestions
+// describe it in two shapes: a list field by its labels and by its keys (see
+// FieldConversion.prefersKeys), a timestamp as a date and as a number (the
+// two have the same label). Picking that entry opens the stored transform:
+// it does not replace it.
 export const fieldMenuEntryIsLinked = (
   entry: FieldMenuEntry,
   source: unknown,
+  adapterSuggestions: AdapterSuggestion[] = [],
 ): boolean => {
-  if (!source) {
+  const field = linkedFieldSource(source);
+  const entrySource = entry.conversion?.candidate.source ?? entry.source;
+  if (!field || !entrySource) {
     return false;
   }
-  if (!entry.conversion) {
-    return JSON.stringify(entry.source) === JSON.stringify(source);
+  if (sameSource(entrySource, field)) {
+    return true;
   }
-  const { suggestion, candidate } = entry.conversion;
-  return (
-    isAdaptedSource(source) &&
-    source.sourceType ===
-      `${ADAPTER_SOURCE_TYPE_PREFIX}${suggestion.adapter.id}` &&
-    JSON.stringify(
-      source.adapterInputs[getPrimaryInputName(suggestion.adapter)],
-    ) === JSON.stringify(candidate.source)
+  return adapterSuggestions.some((suggestion) =>
+    suggestion.adapter.inputs.some((slot) =>
+      slot.candidates.some(
+        (candidate) =>
+          sameSource(candidate.source, field) &&
+          (candidate.label === entry.label ||
+            (entry.candidate !== undefined &&
+              areListFieldTwins(candidate, entry.candidate))),
+      ),
+    ),
   );
 };
 

@@ -4744,17 +4744,21 @@ describe('the field-first menu', () => {
     expect(fieldMenuEntries([], [mappingSuggestion])).toEqual([]);
   });
 
-  it('marks what the prop is linked to', () => {
-    const [promoted, availability, alt] = fieldMenuEntries(
+  it('marks the field that the prop reads, whichever transform reads it', () => {
+    const entries = fieldMenuEntries(
       [direct(promotedCandidate)],
       booleanSuggestions,
     );
+    const [promoted, availability, alt] = entries;
+    const sponsor = entries.find((entry) => entry.label === 'Sponsor')!;
+    const updated = entries.find((entry) => entry.label === 'Updated')!;
     expect(fieldMenuEntryIsLinked(promoted, promotedCandidate.source)).toBe(
       true,
     );
     expect(fieldMenuEntryIsLinked(promoted, undefined)).toBe(false);
-    // A conversion by its transform and the field in its primary input,
-    // whatever else the transform holds.
+    expect(fieldMenuEntryIsLinked(promoted, booleanStatic)).toBe(false);
+    // A conversion by the field in its primary input, whatever else the
+    // transform holds.
     const equals = {
       sourceType: 'adapter:equals',
       adapterInputs: {
@@ -4764,14 +4768,101 @@ describe('the field-first menu', () => {
     };
     expect(fieldMenuEntryIsLinked(availability, equals)).toBe(true);
     expect(fieldMenuEntryIsLinked(alt, equals)).toBe(false);
-    expect(
-      fieldMenuEntryIsLinked(availability, {
-        ...equals,
-        sourceType: 'adapter:contains',
-      }),
-    ).toBe(false);
+    // Linked as it is, the field is the same field.
     expect(
       fieldMenuEntryIsLinked(availability, availabilityKeyCandidate.source),
+    ).toBe(true);
+    // Another transform that reads the field: Contains on a field that the
+    // menu lists with Is set.
+    const contains = {
+      sourceType: 'adapter:contains',
+      adapterInputs: {
+        text: sponsorCandidate.source,
+        needle: { ...stringStatic, value: 'DL-' },
+        then: { ...stringStatic, value: 'Instant download' },
+      },
+    };
+    expect(fieldMenuEntryIsLinked(sponsor, contains)).toBe(true);
+    expect(fieldMenuEntryIsLinked(alt, contains)).toBe(false);
+    // A field that fits the prop as it is, read by a transform.
+    expect(
+      fieldMenuEntryIsLinked(promoted, {
+        sourceType: 'adapter:equals',
+        adapterInputs: {
+          value: promotedCandidate.source,
+          comparison: { ...stringStatic, value: 'true' },
+        },
+      }),
+    ).toBe(true);
+    // A chain: the field is in the first step, a date conversion, and a
+    // Fallback holds that step. Key order does not matter.
+    const chain = {
+      sourceType: 'adapter:fallback',
+      adapterInputs: {
+        value: {
+          sourceType: 'adapter:format_date',
+          adapterInputs: {
+            format: { ...stringStatic, value: 'job_day' },
+            date: {
+              expression: 'ℹ︎␜entity:node:article␝field_updated␞␟value',
+              sourceType: 'entity-field',
+            },
+          },
+        },
+        default: { ...stringStatic, value: 'Open until filled' },
+      },
+    };
+    expect(fieldMenuEntryIsLinked(updated, chain)).toBe(true);
+    expect(fieldMenuEntryIsLinked(sponsor, chain)).toBe(false);
+    // A list field that is stored by its labels is the field that the menu
+    // lists by its keys: the suggestions say that the two are the same.
+    const byLabel = {
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: availabilityLabelCandidate.source,
+        comparison: { ...stringStatic, value: 'Sold out' },
+      },
+    };
+    expect(fieldMenuEntryIsLinked(availability, byLabel)).toBe(false);
+    expect(
+      fieldMenuEntryIsLinked(availability, byLabel, booleanSuggestions),
+    ).toBe(true);
+    expect(fieldMenuEntryIsLinked(alt, byLabel, booleanSuggestions)).toBe(
+      false,
+    );
+    // So is a field that the suggestions describe in two shapes with the
+    // same label (a timestamp as a date and as a number).
+    const updatedAsNumber: SlotCandidate = {
+      ...updatedCandidate,
+      id: 'candidate-updated-number',
+      source: {
+        sourceType: 'entity-field',
+        expression: 'ℹ︎␜entity:node:article␝field_updated␞␟timestamp',
+      },
+      schema: { type: 'integer' },
+    };
+    const withNumber = [
+      ...booleanSuggestions,
+      suggestion('date_condition', 'Compare date with now', [
+        makeSlot('date', true, { candidates: [updatedAsNumber] }),
+      ]),
+    ];
+    const dateCondition = {
+      sourceType: 'adapter:date_condition',
+      adapterInputs: { date: updatedAsNumber.source },
+    };
+    expect(fieldMenuEntryIsLinked(updated, dateCondition, withNumber)).toBe(
+      true,
+    );
+    expect(fieldMenuEntryIsLinked(sponsor, dateCondition, withNumber)).toBe(
+      false,
+    );
+    // A transform that reads no field.
+    expect(
+      fieldMenuEntryIsLinked(sponsor, {
+        sourceType: 'adapter:combine',
+        adapterInputs: { pattern: { ...stringStatic, value: 'Hello' } },
+      }),
     ).toBe(false);
   });
 
