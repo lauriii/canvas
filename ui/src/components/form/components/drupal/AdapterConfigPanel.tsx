@@ -758,115 +758,34 @@ const CombinePillEditor = ({
   );
 };
 
-export interface AdapterConfigPanelProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  propName: string;
-  // The step chain the panel opens with: a single fresh step when starting a
-  // new transform, or the unwrapped chain when editing an existing one.
-  initialSteps: AdapterStep[];
-  adapterSuggestions: AdapterSuggestion[];
-  // Resolves to null when the source was applied (the caller then closes the
-  // panel), or to the error message when the layout update was rejected.
-  onApply: (source: PropSource) => Promise<string | null>;
-  // The element that opened the panel: it receives focus when the panel
-  // closes.
-  returnFocusRef: React.RefObject<HTMLElement>;
+// The live preview of the value of a step list: the value that the server
+// evaluates for the preview entity of the editor, or why it cannot.
+export interface AdapterPreview {
+  // Whether the editor has a preview entity to evaluate the value for.
+  available: boolean;
+  // Whether every step is complete (see isChainComplete).
+  complete: boolean;
+  // Whether the preview of the current configuration succeeded: not an
+  // earlier one (while an edit is debounced) and not one that is still in
+  // flight. It is what checks that the targeted prop accepts the value, so a
+  // value is only applied once it holds.
+  settled: boolean;
+  loading: boolean;
+  error: string | null;
+  value: unknown;
+  hasValue: boolean;
 }
 
-/**
- * Floating panel for configuring component prop adapters (no-code value
- * transforms).
- *
- * Uses the same anchored popover pattern as the multivalue prop forms
- * (see DrupalInputMultivalueForm): the panel floats next to the prop being
- * edited so the canvas preview stays visible while configuring, instead of a
- * centered blocking modal.
- *
- * Presents the transform chain as an ordered list of steps. Each step renders
- * one row per adapter input slot; slots are bound to a field candidate or a
- * literal value. In every step after the first, one input holds the previous
- * step's output: the primary input by default, or an input that mirrors the
- * output (`then`, `else`, `default`) when the author picks "Previous step"
- * there. The primary input is then bound like any other input. Which nested
- * transform of a stored source is the previous step is decided by the chain
- * link rule (see adapterSource.ts).
- *
- * A branch (`then`, `else`, `default`) that comes after the input with the
- * previous step can hold a transform of its own. It is edited in place, in a
- * box inside the row of its input, with the same controls as a step: see
- * renderNestedTransform(). It is one transform, one level deep. A Compose
- * text step that has a previous step can hold transform pills, each with a
- * transform of the same kind in a box under the pill editor: see
- * renderTransformPill().
- */
-const AdapterConfigPanel = ({
-  open,
-  onOpenChange,
-  propName,
-  initialSteps,
-  adapterSuggestions,
-  onApply,
-  returnFocusRef,
-}: AdapterConfigPanelProps) => {
-  const [steps, setSteps] = useState<AdapterStep[]>(initialSteps);
-  const [applying, setApplying] = useState(false);
-  const [applyError, setApplyError] = useState<string | null>(null);
-  // Incremented each time the panel is (re)seeded. Used as a render key so
-  // literal editor components with local state (e.g. DateFormatSelect's
-  // custom mode) remount instead of leaking state between transforms.
-  const [seedKey, setSeedKey] = useState(0);
-  // Incremented each time a transform pill is removed: the boxes of the
-  // pills after it take its place, and must not inherit the local state of
-  // its literal editors.
-  const [pillKey, setPillKey] = useState(0);
-  // The elements that receive the focus, by focusKey(): the box of a
-  // transform pill (a pill moves the focus there), the box of the transform
-  // in a branch, the row of an input, the button that reveals an optional
-  // input, and the panel itself.
-  const focusTargets = useRef(new Map<string, HTMLElement | null>());
-  // The key of the element that receives the focus once the panel has
-  // rendered a change. A control that removes itself (a remove button, a
-  // menu whose trigger goes) would leave the focus on the document body,
-  // where Backspace and Delete delete the selected component (see the
-  // onKeyDown handler of the panel).
-  const pendingFocus = useRef<string | null>(null);
-  const moveFocusAfterRender = (key: string) => {
-    pendingFocus.current = key;
-  };
-  useEffect(() => {
-    const key = pendingFocus.current;
-    if (key === null) {
-      return;
-    }
-    pendingFocus.current = null;
-    // A menu that closed gives the focus back to its trigger in a timeout
-    // of its own, which runs before this one.
-    setTimeout(() => {
-      const target =
-        focusTargets.current.get(key) ?? focusTargets.current.get('panel');
-      if (target?.isConnected) {
-        focusInto(target);
-      }
-    });
-  });
+// Evaluates the configured steps against the preview entity of the editor,
+// debounced while the author edits, as long as `active` holds.
+export const useAdapterPreview = (
+  active: boolean,
+  steps: AdapterStep[],
+  propName: string,
+): AdapterPreview => {
   const { entityType, previewEntityId } = useParams();
   const [previewPropSource, previewState] = usePreviewPropSourceMutation();
   const { selectedComponentType, version } = useInputUIData();
-
-  // Re-seed the editing state each time the panel opens.
-  useEffect(() => {
-    if (open) {
-      setSteps(normalizeChainSteps(initialSteps));
-      setSeedKey((previous) => previous + 1);
-    }
-  }, [open, initialSteps]);
-
-  // The message of a rejected Apply is stale once the configuration changes
-  // or the panel reopens.
-  useEffect(() => {
-    setApplyError(null);
-  }, [open, steps]);
 
   const complete = isChainComplete(steps);
   // Serialize to JSON so the debounced preview effect below only re-fires on
@@ -882,7 +801,7 @@ const AdapterConfigPanel = ({
   // Live preview: evaluate the configured chain against the host preview
   // entity, debounced while the user edits.
   useEffect(() => {
-    if (!open || !entityType || !previewEntityId || !serializedJson) {
+    if (!active || !entityType || !previewEntityId || !serializedJson) {
       return;
     }
     const timer = setTimeout(() => {
@@ -900,7 +819,7 @@ const AdapterConfigPanel = ({
     }, 400);
     return () => clearTimeout(timer);
   }, [
-    open,
+    active,
     entityType,
     previewEntityId,
     serializedJson,
@@ -933,6 +852,124 @@ const AdapterConfigPanel = ({
     (previewState.isSuccess &&
       JSON.stringify(previewState.originalArgs?.source) === serializedJson);
 
+  return {
+    available: !!entityType && !!previewEntityId,
+    complete,
+    settled: previewSettled,
+    loading: previewState.isLoading,
+    error: previewError,
+    value: previewState.data?.value,
+    hasValue: !!previewState.data,
+  };
+};
+
+// The row that shows the live preview of a value.
+export const AdapterPreviewRow = ({
+  preview,
+  testId = 'adapter-preview',
+}: {
+  preview: AdapterPreview;
+  testId?: string;
+}) => (
+  <Flex
+    direction="column"
+    gap="1"
+    className={styles.previewRow}
+    data-testid={testId}
+  >
+    <Text size="1" weight="bold">
+      Preview
+    </Text>
+    {!preview.complete ? (
+      <Text size="1" color="gray">
+        Configure all required inputs to see a preview.
+      </Text>
+    ) : preview.loading ? (
+      <Text size="1" color="gray">
+        Evaluating…
+      </Text>
+    ) : preview.error ? (
+      <Text size="1" color="red" className={styles.previewValue}>
+        {preview.error}
+      </Text>
+    ) : preview.hasValue ? (
+      <Text size="1" className={styles.previewValue}>
+        {formatPreviewValue(preview.value)}
+      </Text>
+    ) : null}
+  </Flex>
+);
+
+export interface AdapterStepsEditorProps {
+  steps: AdapterStep[];
+  setSteps: React.Dispatch<React.SetStateAction<AdapterStep[]>>;
+  adapterSuggestions: AdapterSuggestion[];
+  // The element that takes the focus when the control that should take it
+  // is gone.
+  fallbackFocus: () => HTMLElement | null;
+}
+
+/**
+ * The steps of a transform, as the transform panel edits them.
+ *
+ * Each step renders one row per adapter input slot; slots are bound to a
+ * field candidate or a literal value. In every step after the first, one
+ * input holds the previous step's output: the primary input by default, or
+ * an input that mirrors the output (`then`, `else`, `default`) when the
+ * author picks "Previous step" there. The primary input is then bound like
+ * any other input. Which nested transform of a stored source is the previous
+ * step is decided by the chain link rule (see adapterSource.ts).
+ *
+ * A branch (`then`, `else`, `default`) that comes after the input with the
+ * previous step can hold a transform of its own. It is edited in place, in a
+ * box inside the row of its input, with the same controls as a step: see
+ * renderNestedTransform(). It is one transform, one level deep. A Compose
+ * text step that has a previous step can hold transform pills, each with a
+ * transform of the same kind in a box under the pill editor: see
+ * renderTransformPill().
+ *
+ * The caller holds the steps, and remounts the editor (with a `key`) when it
+ * seeds them anew: the literal editors keep local state.
+ */
+export const AdapterStepsEditor = ({
+  steps,
+  setSteps,
+  adapterSuggestions,
+  fallbackFocus,
+}: AdapterStepsEditorProps) => {
+  // Incremented each time a transform pill is removed: the boxes of the
+  // pills after it take its place, and must not inherit the local state of
+  // its literal editors.
+  const [pillKey, setPillKey] = useState(0);
+  // The elements that receive the focus, by focusKey(): the box of a
+  // transform pill (a pill moves the focus there), the box of the transform
+  // in a branch, the row of an input, the button that reveals an optional
+  // input, and the panel itself.
+  const focusTargets = useRef(new Map<string, HTMLElement | null>());
+  // The key of the element that receives the focus once the panel has
+  // rendered a change. A control that removes itself (a remove button, a
+  // menu whose trigger goes) would leave the focus on the document body,
+  // where Backspace and Delete delete the selected component (see the
+  // onKeyDown handler of the panel).
+  const pendingFocus = useRef<string | null>(null);
+  const moveFocusAfterRender = (key: string) => {
+    pendingFocus.current = key;
+  };
+  useEffect(() => {
+    const key = pendingFocus.current;
+    if (key === null) {
+      return;
+    }
+    pendingFocus.current = null;
+    // A menu that closed gives the focus back to its trigger in a timeout
+    // of its own, which runs before this one.
+    setTimeout(() => {
+      const target = focusTargets.current.get(key) ?? fallbackFocus();
+      if (target?.isConnected) {
+        focusInto(target);
+      }
+    });
+  });
   // Changes a step that the panel shows: a step of the list, the transform in
   // a branch of one, or the transform of a pill of one.
   const updateStep = (
@@ -1944,9 +1981,7 @@ const AdapterConfigPanel = ({
     const label = stepDisplayLabel(step, stepIndex, propSchema);
     return (
       <Box
-        // The seed key remounts the step subtree when the panel is reseeded,
-        // resetting any local state in the literal editors.
-        key={`${seedKey}-${stepIndex}`}
+        key={stepIndex}
         className={styles.step}
         // Names the step for assistive technology: the same input names
         // repeat across the steps of a chain.
@@ -2003,6 +2038,107 @@ const AdapterConfigPanel = ({
     );
   };
 
+  return (
+    <>
+      {steps.map((step, index) => renderStep(step, index))}
+      <Box mt="2">
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>
+            <Button
+              ref={(element: HTMLButtonElement | null) => {
+                focusTargets.current.set(
+                  focusKey('add-step', { stepIndex: 0 }),
+                  element,
+                );
+              }}
+              size="1"
+              variant="soft"
+              data-testid="adapter-add-step"
+            >
+              <PlusIcon />
+              Add step
+            </Button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content>
+            {menuItems.map((item) => (
+              <DropdownMenu.Item
+                key={item.id}
+                data-transform-option={item.id}
+                onClick={() => addStep(item)}
+              >
+                {item.label}
+              </DropdownMenu.Item>
+            ))}
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      </Box>
+    </>
+  );
+};
+
+export interface AdapterConfigPanelProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  propName: string;
+  // The step chain the panel opens with: a single fresh step when starting a
+  // new transform, or the unwrapped chain when editing an existing one.
+  initialSteps: AdapterStep[];
+  adapterSuggestions: AdapterSuggestion[];
+  // Resolves to null when the source was applied (the caller then closes the
+  // panel), or to the error message when the layout update was rejected.
+  onApply: (source: PropSource) => Promise<string | null>;
+  // The element that opened the panel: it receives focus when the panel
+  // closes.
+  returnFocusRef: React.RefObject<HTMLElement>;
+}
+
+/**
+ * Floating panel for configuring component prop adapters (no-code value
+ * transforms).
+ *
+ * Uses the same anchored popover pattern as the multivalue prop forms
+ * (see DrupalInputMultivalueForm): the panel floats next to the prop being
+ * edited so the canvas preview stays visible while configuring, instead of a
+ * centered blocking modal.
+ *
+ * Presents the transform chain as an ordered list of steps (see
+ * AdapterStepsEditor).
+ */
+const AdapterConfigPanel = ({
+  open,
+  onOpenChange,
+  propName,
+  initialSteps,
+  adapterSuggestions,
+  onApply,
+  returnFocusRef,
+}: AdapterConfigPanelProps) => {
+  const [steps, setSteps] = useState<AdapterStep[]>(initialSteps);
+  const [applying, setApplying] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
+  // Incremented each time the panel is (re)seeded. Used as the key of the
+  // editor so literal editor components with local state (e.g.
+  // DateFormatSelect's custom mode) remount instead of leaking state between
+  // transforms.
+  const [seedKey, setSeedKey] = useState(0);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  // Re-seed the editing state each time the panel opens.
+  useEffect(() => {
+    if (open) {
+      setSteps(normalizeChainSteps(initialSteps));
+      setSeedKey((previous) => previous + 1);
+    }
+  }, [open, initialSteps]);
+
+  // The message of a rejected Apply is stale once the configuration changes
+  // or the panel reopens.
+  useEffect(() => {
+    setApplyError(null);
+  }, [open, steps]);
+
+  const preview = useAdapterPreview(open, steps, propName);
+
   const handleApply = async () => {
     const source = stepsToSource(steps);
     if (!source) {
@@ -2030,9 +2166,7 @@ const AdapterConfigPanel = ({
           popovers. */}
       <Popover.Anchor className={styles.anchor} />
       <Popover.Content
-        ref={(element: HTMLDivElement | null) => {
-          focusTargets.current.set('panel', element);
-        }}
+        ref={panelRef}
         side="left"
         align="start"
         sideOffset={36}
@@ -2078,68 +2212,15 @@ const AdapterConfigPanel = ({
         {/* Long chains scroll inside the panel; the preview row and the
             Apply/Cancel footer below stay visible. */}
         <Box className={styles.scrollArea}>
-          {steps.map((step, index) => renderStep(step, index))}
-          <Box mt="2">
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger>
-                <Button
-                  ref={(element: HTMLButtonElement | null) => {
-                    focusTargets.current.set(
-                      focusKey('add-step', { stepIndex: 0 }),
-                      element,
-                    );
-                  }}
-                  size="1"
-                  variant="soft"
-                  data-testid="adapter-add-step"
-                >
-                  <PlusIcon />
-                  Add step
-                </Button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Content>
-                {menuItems.map((item) => (
-                  <DropdownMenu.Item
-                    key={item.id}
-                    data-transform-option={item.id}
-                    onClick={() => addStep(item)}
-                  >
-                    {item.label}
-                  </DropdownMenu.Item>
-                ))}
-              </DropdownMenu.Content>
-            </DropdownMenu.Root>
-          </Box>
+          <AdapterStepsEditor
+            key={seedKey}
+            steps={steps}
+            setSteps={setSteps}
+            adapterSuggestions={adapterSuggestions}
+            fallbackFocus={() => panelRef.current}
+          />
         </Box>
-        {entityType && previewEntityId && (
-          <Flex
-            direction="column"
-            gap="1"
-            className={styles.previewRow}
-            data-testid="adapter-preview"
-          >
-            <Text size="1" weight="bold">
-              Preview
-            </Text>
-            {!complete ? (
-              <Text size="1" color="gray">
-                Configure all required inputs to see a preview.
-              </Text>
-            ) : previewState.isLoading ? (
-              <Text size="1" color="gray">
-                Evaluating…
-              </Text>
-            ) : previewError ? (
-              <Text size="1" color="red" className={styles.previewValue}>
-                {previewError}
-              </Text>
-            ) : previewState.data ? (
-              <Text size="1" className={styles.previewValue}>
-                {formatPreviewValue(previewState.data.value)}
-              </Text>
-            ) : null}
-          </Flex>
-        )}
+        {preview.available && <AdapterPreviewRow preview={preview} />}
         {applyError && (
           <Text
             size="1"
@@ -2164,7 +2245,7 @@ const AdapterConfigPanel = ({
             size="1"
             // A source the server cannot evaluate must not be applied: it
             // would fail the layout update or break the rendered component.
-            disabled={!complete || !previewSettled || applying}
+            disabled={!preview.complete || !preview.settled || applying}
             onClick={handleApply}
             data-testid="adapter-apply"
           >
