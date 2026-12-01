@@ -246,7 +246,9 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     self::assertSame(\array_unique($json['staticTemplates'], SORT_REGULAR), $json['staticTemplates']);
     foreach ($json['staticTemplates'] as $template_id => $template) {
       self::assertSame(['source', 'textProperty'], \array_keys($template), $template_id);
-      self::assertNull($template['source']['value'], $template_id);
+      // A template has no value yet: none, or an empty list for a prop with
+      // several values.
+      self::assertContains($template['source']['value'], [NULL, []], $template_id);
     }
     // Every candidate set is used, and no two list the same candidates.
     self::assertEqualsCanonicalizing(\array_keys($used_sets), \array_keys($json['candidateSets']));
