@@ -1069,6 +1069,23 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertNull($evaluate('calculate', ['a' => $field('field_rating'), 'operation' => self::staticString('maximum'), 'b' => $field('field_stock')], FALSE));
     $this->assertSame(9.6, $evaluate('calculate', ['a' => $field('field_rating'), 'operation' => self::staticString('multiply'), 'b' => self::staticInteger(2)], TRUE));
 
+    // A composed text can hold several transforms: in the editor the pill of
+    // the previous step and the transform pills. Each is evaluated by itself.
+    // One that has nothing to format leaves nothing behind, with the text it
+    // brings itself (the prefix of a number, the words of a plural): an empty
+    // count is no text, not "0 units". For a required prop only `text_1` must
+    // have a value: the other transforms may read a field that is empty.
+    $rated = ['sourceType' => 'adapter:format_number', 'adapterInputs' => ['number' => $field('field_rating'), 'decimals' => self::staticInteger(1), 'prefix' => self::staticString('Rated ')]];
+    $units = ['sourceType' => 'adapter:plural', 'adapterInputs' => ['count' => $field('field_stock'), 'singular' => self::staticString(' · @count unit'), 'plural' => self::staticString(' · @count units')]];
+    $priced = ['sourceType' => 'adapter:format_number', 'adapterInputs' => ['number' => $field('field_exact_price'), 'prefix' => self::staticString(' · $')]];
+    $this->assertSame('Rated 4.8 · $14.25', $evaluate('combine', ['pattern' => self::staticString('{1}{2}{3}'), 'text_1' => $rated, 'text_2' => $units, 'text_3' => $priced], TRUE));
+    // The text of the pattern stays next to an empty transform, like next to
+    // an empty field.
+    $this->assertSame('Rated 4.8 (), $14.25', $evaluate('combine', ['pattern' => self::staticString('{1} ({2}),{3}'), 'text_1' => $rated, 'text_2' => $units, 'text_3' => ['sourceType' => 'adapter:format_number', 'adapterInputs' => ['number' => $field('field_exact_price'), 'prefix' => self::staticString(' $')]]], TRUE));
+    // When every transform is empty, the text has nothing to decorate.
+    $in_stock = ['sourceType' => 'adapter:format_number', 'adapterInputs' => ['number' => $field('field_stock'), 'suffix' => self::staticString(' in stock')]];
+    $this->assertNull($evaluate('combine', ['pattern' => self::staticString('Stock: {1}{2}'), 'text_1' => $in_stock, 'text_2' => $units], FALSE));
+
     // Build URL has nothing to link to for an empty field. That is what a
     // following Fallback step is for.
     $this->assertNull($evaluate('build_url', ['value' => $field('mail'), 'prefix' => self::staticString('/contact?to=')], FALSE));
