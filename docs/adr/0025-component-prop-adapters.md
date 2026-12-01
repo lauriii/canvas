@@ -362,6 +362,31 @@ Build on the existing Adapter plugin system (adopt, not build):
       operator there needs the kind of the field, which the badge has, and
       is left for later.
 
+22. **The settings of a single transform are under the prop, and the panel
+    is "Advanced".** A floating panel for every transform hid the one
+    setting that most props have (the operator, the cases, the date format)
+    behind a menu and a popover. The Settings panel now shows the settings of
+    a prop that holds one transform under its badge, collapsed to one line
+    that says what they are, and expanded on click.
+    - The settings and the panel are one editor (`AdapterStepsEditor`) in
+      two places: the controls, the rules and the live preview are the same.
+      The input with the field that the badge names is left out under the
+      prop.
+    - Only what the editor writes back exactly as it is stored is shown
+      under the prop: one step, no transform inside it, not a Compose text.
+      Everything else is edited in the panel, which the settings offer as
+      "Advanced…" with what is being edited. A stored value that the editor
+      cannot show stays as it is.
+    - An edit is applied with Apply, which waits for the preview of the
+      edited settings, as in the panel. Applying every change as it is made
+      was rejected: a text typed letter by letter would store incomplete
+      values, each one a step of undo, and the form is rendered anew after
+      every stored change. Reset goes back to the stored value.
+    - Collapsed by default: a component with many linked props stays
+      readable, and only expanded settings ask the server for a preview.
+    - No stored format and no server change: the settings store the same
+      transforms that the panel stores.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already
@@ -417,7 +442,8 @@ Resolved design questions:
   adapters match every plain-text prop. Mitigated by a field-first prop
   picker (decision 20): it lists fields, the ones that fit the prop as they
   are first, and puts the transforms behind one "Use a transform" item,
-  where the six conditions are one entry (decision 21).
+  where the six conditions are one entry (decision 21). The settings of a
+  single transform are shown under the prop (decision 22).
 - Suggestion responses grow with every adapter and every prop: each adapter
   suggestion describes its input slots. The slots refer to their field
   candidates and their literal templates, which are sent once (decision
