@@ -45,13 +45,13 @@ final class ContentTemplateAwareViewBuilder extends EntityViewBuilder {
    *
    * @var \Drupal\Core\Entity\EntityViewBuilderInterface
    */
-  private EntityViewBuilderInterface $decorated;
+  protected EntityViewBuilderInterface $decorated;
 
-  private EntityTypeManagerInterface $entityTypeManager;
+  protected EntityTypeManagerInterface $entityTypeManager;
 
-  private RouteMatchInterface $routeMatch;
+  protected RouteMatchInterface $routeMatch;
 
-  private AutoSaveManager $autoSaveManager;
+  protected AutoSaveManager $autoSaveManager;
 
   /**
    * {@inheritdoc}

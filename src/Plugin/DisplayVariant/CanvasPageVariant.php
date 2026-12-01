@@ -122,16 +122,16 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
    *
    * @var array
    */
-  private $mainContent = [];
+  protected $mainContent = [];
 
   /**
    * The page title: a string (plain title) or a render array (formatted title).
    *
    * @var string|array
    */
-  private $title = '';
+  protected $title = '';
 
-  public function __construct(array $configuration, $plugin_id, $plugin_definition, private readonly AutoSaveManager $autoSaveManager, private readonly PageVariantResolver $pageVariantResolver, private readonly ConfigFactoryInterface $configFactory, private readonly LanguageManagerInterface $languageManager) {
+  public function __construct(array $configuration, $plugin_id, $plugin_definition, protected AutoSaveManager $autoSaveManager, protected PageVariantResolver $pageVariantResolver, protected ConfigFactoryInterface $configFactory, protected LanguageManagerInterface $languageManager) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
 

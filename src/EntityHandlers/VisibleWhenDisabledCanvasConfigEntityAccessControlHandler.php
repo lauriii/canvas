@@ -26,8 +26,8 @@ final class VisibleWhenDisabledCanvasConfigEntityAccessControlHandler extends Ca
     EntityTypeInterface $entity_type,
     ConfigManagerInterface $configManager,
     EntityTypeManagerInterface $entityTypeManager,
-    private readonly CanvasUiAccessCheck $canvasUiAccessCheck,
-    private readonly ComponentAudit $componentAudit,
+    protected CanvasUiAccessCheck $canvasUiAccessCheck,
+    protected ComponentAudit $componentAudit,
   ) {
     parent::__construct($entity_type, $configManager, $entityTypeManager);
   }

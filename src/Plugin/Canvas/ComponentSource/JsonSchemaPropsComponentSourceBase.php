@@ -98,12 +98,12 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
   /**
    * @var array<string, \Drupal\canvas\PropSource\StaticPropSource>
    */
-  private array $defaultStaticPropSources = [];
+  protected array $defaultStaticPropSources = [];
 
   /**
    * @var array<string, \Drupal\canvas\PropSource\DefaultRelativeUrlPropSource>
    */
-  private array $defaultRelativeUrlPropSources = [];
+  protected array $defaultRelativeUrlPropSources = [];
   protected ?ComponentPlugin $componentPlugin = NULL;
   protected ?ComponentMetadata $metadata;
 
@@ -111,12 +111,12 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     array $configuration,
     string $plugin_id,
     array $plugin_definition,
-    protected readonly ComponentValidator $componentValidator,
-    private readonly WidgetPluginManager $fieldWidgetPluginManager,
-    private readonly PropSourceSuggester $propSourceSuggester,
-    private readonly LoggerChannelInterface $logger,
-    protected readonly PropShapeRepositoryInterface $propShapeRepository,
-    private readonly ColorResolver $colorResolver,
+    protected ComponentValidator $componentValidator,
+    protected WidgetPluginManager $fieldWidgetPluginManager,
+    protected PropSourceSuggester $propSourceSuggester,
+    protected LoggerChannelInterface $logger,
+    protected PropShapeRepositoryInterface $propShapeRepository,
+    protected ColorResolver $colorResolver,
   ) {
     \assert(\array_key_exists('local_source_id', $configuration));
     parent::__construct($configuration, $plugin_id, $plugin_definition);
@@ -138,6 +138,14 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
       $container->get(PropShapeRepositoryInterface::class),
       $container->get(ColorResolver::class),
     );
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function __sleep(): array {
+    // The caches are built again after unserialization.
+    return \array_diff(parent::__sleep(), ['defaultStaticPropSources', 'defaultRelativeUrlPropSources']);
   }
 
   /**

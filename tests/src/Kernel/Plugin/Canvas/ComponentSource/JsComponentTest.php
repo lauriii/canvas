@@ -216,7 +216,7 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
     // sufficient, everything beyond that is covered by PropShapeRepositoryTest.
     // @see \Drupal\Tests\canvas\Kernel\PropShapeRepositoryTest::testPropShapesYieldWorkingStaticPropSources()
     // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase
-    $components = $this->componentStorage->loadMultiple($component_ids);
+    $components = Component::loadMultiple($component_ids);
     foreach ($components as $component_id => $component) {
       // Use reflection to test the private ::getDefaultStaticPropSource() method.
       \assert($component instanceof Component);
@@ -965,7 +965,7 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
     $this->setCacheBustingQueryString($this->container, '2.1.0-alpha3');
 
     $this->generateComponentConfig();
-    foreach ($this->componentStorage->loadMultiple($component_ids) as $component) {
+    foreach (Component::loadMultiple($component_ids) as $component) {
       \assert($component instanceof Component);
       $source = $component->getComponentSource();
       \assert($source instanceof JsComponent);

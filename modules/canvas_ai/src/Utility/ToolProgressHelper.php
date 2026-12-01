@@ -36,6 +36,9 @@ final class ToolProgressHelper {
         return NULL;
       }
       try {
+        // Not core's Yaml::decode(): its flags also parse PHP constants and
+        // custom tags, which YAML from the model must not use.
+        // @phpstan-ignore drupal.symfonyYamlParse
         self::collectComponentIds(Yaml::parse($operation['components']), $component_ids);
       }
       catch (ParseException) {

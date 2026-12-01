@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Tests for the GetEntityInformation function call plugin.
@@ -61,7 +61,7 @@ final class GetEntityInformationTest extends CanvasKernelTestBase {
     $result = $tool->getReadableOutput();
 
     $this->assertIsString($result);
-    $parsed_result = Yaml::parse($result);
+    $parsed_result = Yaml::decode($result);
 
     $this->assertEquals($entity_type, $parsed_result['entity_type']);
     $this->assertEquals($entity_id, $parsed_result['entity_id']);

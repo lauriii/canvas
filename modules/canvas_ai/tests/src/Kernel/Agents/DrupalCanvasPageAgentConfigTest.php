@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_ai\Kernel\Agents;
 
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Tests the drupal_canvas_page_agent config entity and its tools.
@@ -82,7 +82,7 @@ final class DrupalCanvasPageAgentConfigTest extends CanvasKernelTestBase {
     // Both `get_component_context` and `get_current_layout` tools are marked as
     // default information tools, and neither has `available_on_loop`
     // configured.
-    $information_tools = Yaml::parse($agent->get('default_information_tools'));
+    $information_tools = Yaml::decode($agent->get('default_information_tools'));
     $catalog = $information_tools['available_components'];
     $this->assertSame('canvas_ai:get_component_context', $catalog['tool']);
     $this->assertSame(['catalog_only' => TRUE], $catalog['parameters']);

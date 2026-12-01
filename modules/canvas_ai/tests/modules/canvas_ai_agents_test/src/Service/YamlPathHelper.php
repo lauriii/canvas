@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\canvas_ai_agents_test\Service;
 
-use Symfony\Component\Yaml\Exception\ParseException;
-use Symfony\Component\Yaml\Yaml;
+use Drupal\Component\Serialization\Exception\InvalidDataTypeException;
+use Drupal\Component\Serialization\Yaml;
 
 /**
  * Service to help with YAML parsing and path traversal.
@@ -31,9 +31,9 @@ final class YamlPathHelper {
    */
   public function getValueAtPath(string $yaml_string, string $path): array {
     try {
-      $data = Yaml::parse($yaml_string);
+      $data = Yaml::decode($yaml_string);
     }
-    catch (ParseException $e) {
+    catch (InvalidDataTypeException $e) {
       return [
         'exists' => FALSE,
         'value' => NULL,

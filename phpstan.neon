@@ -93,6 +93,11 @@ parameters:
       identifier: missingType.parameter
       count: 1
       path: src/Tmgmt/ComponentInputsConfigProcessor.php
+    # Entity list builders get their storage handler from core's constructor.
+    -
+      identifier: drupal.entityStorageDirectInjection
+      path: src/Form/ComponentListBuilder.php
+      reportUnmatched: false
     # canvas_ai and canvas_personalization have their own dead code cleanup tasks.
     - { message: '#^(Unused |Property .+ is never (read|written))#', path: modules/canvas_ai/** }
     - { message: '#^(Unused |Property .+ is never (read|written))#', path: modules/canvas_personalization/** }

@@ -141,6 +141,9 @@ final class PlaceComponents extends FunctionCallBase implements ExecutableFuncti
         }
         else {
           try {
+            // Not core's Yaml::decode(): its flags also parse PHP constants and
+            // custom tags, which YAML from the model must not use.
+            // @phpstan-ignore drupal.symfonyYamlParse
             $operation['components'] = Yaml::parse($components_yaml);
             // A block that did not parse is reported below; its shape is only
             // checked once it has, and the components in it only once it is a

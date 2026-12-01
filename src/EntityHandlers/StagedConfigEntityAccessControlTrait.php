@@ -32,12 +32,12 @@ trait StagedConfigEntityAccessControlTrait {
    *
    * @var array<string, string>
    */
-  private array $typesByPrefix = [];
+  protected array $typesByPrefix = [];
 
   public function __construct(
     EntityTypeInterface $entity_type,
-    private readonly EntityTypeManagerInterface $entityTypeManager,
-    private readonly CanvasUiAccessCheck $canvasUiAccessCheck,
+    protected EntityTypeManagerInterface $entityTypeManager,
+    protected CanvasUiAccessCheck $canvasUiAccessCheck,
   ) {
     parent::__construct($entity_type);
     foreach ($this->entityTypeManager->getDefinitions() as $definition) {

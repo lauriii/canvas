@@ -333,7 +333,7 @@ final class SingleDirectoryComponentTest extends JsonSchemaPropsComponentSourceB
     // sufficient, everything beyond that is covered by PropShapeRepositoryTest.
     // @see \Drupal\Tests\canvas\Kernel\PropShapeRepositoryTest::testPropShapesYieldWorkingStaticPropSources()
     // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase
-    $components = $this->componentStorage->loadMultiple($component_ids);
+    $components = Component::loadMultiple($component_ids);
     foreach ($components as $component_id => $component) {
       // Use reflection to test the private ::getDefaultStaticPropSource() method.
       \assert($component instanceof Component);
@@ -1700,7 +1700,7 @@ HTML
   protected function generateCrashTestDummyComponentTree(string $component_id, array $inputs, bool $assertCount = TRUE): ComponentTreeItemList {
     if (str_starts_with($component_id, 'sdc.canvas_broken_sdcs.')) {
       // This component needs an extra module.
-      $this->assertCount($this->expectedDefaultComponentInstallCount, $this->componentStorage->loadMultiple());
+      $this->assertCount($this->expectedDefaultComponentInstallCount, Component::loadMultiple());
       \Drupal::service(ModuleInstallerInterface::class)->install(['canvas_broken_sdcs']);
 
       // Now call the parent, but don't assert the count of components, as we've

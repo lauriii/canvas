@@ -22,7 +22,7 @@ final class EmbeddedHeadlessPreviewPageVariant extends VariantBase implements Pa
 
   public const string PLUGIN_ID = 'canvas_headless_preview';
 
-  private bool $hasNodePreviewControls = FALSE;
+  protected bool $hasNodePreviewControls = FALSE;
 
   /**
    * {@inheritdoc}

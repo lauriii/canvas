@@ -15,7 +15,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 final class CreateNotificationForm extends FormBase {
 
   public function __construct(
-    private readonly CanvasNotificationHandler $notificationHandler,
+    protected CanvasNotificationHandler $notificationHandler,
   ) {}
 
   /**

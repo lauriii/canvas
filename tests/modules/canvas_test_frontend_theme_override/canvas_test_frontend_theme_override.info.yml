@@ -8,7 +8,7 @@ type: theme
 # that core relies on to hide functional markup, so a theme that drops it must
 # never be the theme the Canvas editor is built with.
 base theme: false
-core_version_requirement: ^11.3
+core_version_requirement: ^11.3 || ^12
 # Component previews must load this; the editor itself must not.
 libraries:
   - canvas_test_frontend_theme_override/global

@@ -58,7 +58,7 @@ final class PreviewSafePermissions extends ScopeGranularityBase implements Conta
    *
    * @var string[]|null
    */
-  private ?array $permissions = NULL;
+  protected ?array $permissions = NULL;
 
   public function __construct(
     array $configuration,
@@ -81,6 +81,14 @@ final class PreviewSafePermissions extends ScopeGranularityBase implements Conta
       $container->get(ModuleHandlerInterface::class),
       $container->get(PermissionHandlerInterface::class),
     );
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function __sleep(): array {
+    // The permissions are computed again after unserialization.
+    return \array_diff(parent::__sleep(), ['permissions']);
   }
 
   /**

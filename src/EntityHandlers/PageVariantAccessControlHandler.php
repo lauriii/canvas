@@ -33,7 +33,7 @@ final class PageVariantAccessControlHandler extends CanvasConfigEntityAccessCont
     EntityTypeInterface $entity_type,
     ConfigManagerInterface $config_manager,
     EntityTypeManagerInterface $entity_type_manager,
-    private readonly ConfigFactoryInterface $configFactory,
+    protected ConfigFactoryInterface $configFactory,
   ) {
     parent::__construct($entity_type, $config_manager, $entity_type_manager);
   }

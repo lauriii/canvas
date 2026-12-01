@@ -27,10 +27,10 @@ use Drupal\Component\Utility\Html;
 use Drupal\Component\Uuid\UuidInterface;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\DependencyInjection\ServiceModifierInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
-use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\Logger\LoggerChannelFactoryInterface;
@@ -130,7 +130,6 @@ abstract class ComponentSourceTestBase extends CanvasKernelTestBase implements L
   use ConstraintViolationsTestTrait;
   use GenerateComponentConfigTrait;
 
-  protected readonly EntityStorageInterface $componentStorage;
   protected readonly ComponentIncompatibilityReasonRepository $componentReasonRepository;
   protected readonly RendererInterface $renderer;
 
@@ -140,7 +139,6 @@ abstract class ComponentSourceTestBase extends CanvasKernelTestBase implements L
   public function setUp(): void {
     parent::setUp();
     $this->componentReasonRepository = $this->container->get(ComponentIncompatibilityReasonRepository::class);
-    $this->componentStorage = $this->container->get(EntityTypeManagerInterface::class)->getStorage(Component::ENTITY_TYPE_ID);
     $this->renderer = $this->container->get(RendererInterface::class);
     $this->installEntitySchema('user');
     $this->installEntitySchema('path_alias');
@@ -182,9 +180,9 @@ abstract class ComponentSourceTestBase extends CanvasKernelTestBase implements L
    */
   protected function getAllSettings(array $component_ids): array {
     $this->assertNotEmpty($component_ids);
-    $this->assertCount($this->expectedDefaultComponentInstallCount, $this->componentStorage->loadMultiple());
+    $this->assertCount($this->expectedDefaultComponentInstallCount, Component::loadMultiple());
     $this->generateComponentConfig();
-    $components = $this->componentStorage->loadMultiple($component_ids);
+    $components = Component::loadMultiple($component_ids);
 
     $settings = [];
     foreach ($components as $component_id => $component) {
@@ -201,9 +199,9 @@ abstract class ComponentSourceTestBase extends CanvasKernelTestBase implements L
    */
   protected function callSourceMethodForEach(string $method_name, array $component_ids): array {
     $this->assertNotEmpty($component_ids);
-    $this->assertCount($this->expectedDefaultComponentInstallCount, $this->componentStorage->loadMultiple());
+    $this->assertCount($this->expectedDefaultComponentInstallCount, Component::loadMultiple());
     $this->generateComponentConfig();
-    $components = $this->componentStorage->loadMultiple($component_ids);
+    $components = Component::loadMultiple($component_ids);
 
     $return_values = [];
     foreach ($components as $component_id => $component) {
@@ -217,8 +215,9 @@ abstract class ComponentSourceTestBase extends CanvasKernelTestBase implements L
   }
 
   public function findCreatedComponentConfigEntities(string $component_source_plugin_id, string $extension): array {
-    // @phpstan-ignore-next-line
-    $component_config_entity_type_prefix = $this->componentStorage->getEntityType()->getConfigPrefix();
+    $component_entity_type = \Drupal::entityTypeManager()->getDefinition(Component::ENTITY_TYPE_ID);
+    \assert($component_entity_type instanceof ConfigEntityTypeInterface);
+    $component_config_entity_type_prefix = $component_entity_type->getConfigPrefix();
 
     // Construct a config prefix to discover all Component config entities
     // created for the tested ComponentSource's test module.
@@ -255,11 +254,11 @@ abstract class ComponentSourceTestBase extends CanvasKernelTestBase implements L
    * @return array<ComponentConfigEntityId, class-string|null>
    */
   protected function getReferencedPluginClasses(array $component_ids): array {
-    $this->assertCount($this->expectedDefaultComponentInstallCount, $this->componentStorage->loadMultiple());
+    $this->assertCount($this->expectedDefaultComponentInstallCount, Component::loadMultiple());
     $this->generateComponentConfig();
 
     $actual_classes = [];
-    foreach ($this->componentStorage->loadMultiple($component_ids) as $component_id => $component) {
+    foreach (Component::loadMultiple($component_ids) as $component_id => $component) {
       \assert($component instanceof Component);
       $actual_classes[$component_id] = $component->getComponentSource()->getReferencedPluginClass();
     }
@@ -270,11 +269,11 @@ abstract class ComponentSourceTestBase extends CanvasKernelTestBase implements L
    * @param array<ComponentConfigEntityId> $component_ids
    */
   protected function renderComponentsLive(array $component_ids, callable $get_default_input): array {
-    $this->assertCount($this->expectedDefaultComponentInstallCount, $this->componentStorage->loadMultiple());
+    $this->assertCount($this->expectedDefaultComponentInstallCount, Component::loadMultiple());
     $this->generateComponentConfig();
 
     $rendered = [];
-    foreach ($this->componentStorage->loadMultiple($component_ids) as $component_id => $component) {
+    foreach (Component::loadMultiple($component_ids) as $component_id => $component) {
       \assert($component instanceof ComponentInterface);
       $source = $component->getComponentSource();
       $build = $source->renderComponent(
@@ -376,7 +375,7 @@ abstract class ComponentSourceTestBase extends CanvasKernelTestBase implements L
    */
   protected function generateCrashTestDummyComponentTree(string $component_id, array $inputs, bool $assertCount = TRUE): ComponentTreeItemList {
     if ($assertCount) {
-      $this->assertCount($this->expectedDefaultComponentInstallCount, $this->componentStorage->loadMultiple());
+      $this->assertCount($this->expectedDefaultComponentInstallCount, Component::loadMultiple());
       $this->generateComponentConfig();
     }
     $this->alterEnvironmentForCrashTestDummyComponentTree($component_id, $inputs);

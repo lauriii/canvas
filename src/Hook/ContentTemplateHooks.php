@@ -14,6 +14,7 @@ use Drupal\canvas\EntityHandlers\ContentTemplateAwareViewBuilder;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Validation\Constraint\ExposedSlotContentIsMergeableConstraint;
 use Drupal\canvas\Storage\ComponentTreeLoader;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\ContentEntityFormInterface;
@@ -232,7 +233,7 @@ final class ContentTemplateHooks {
    * @see \Drupal\canvas\Plugin\Menu\ContentTemplateLayoutTask
    */
   #[Hook('entity_operation')]
-  public static function entityOperation(EntityInterface $entity): array {
+  public static function entityOperation(EntityInterface $entity, CacheableMetadata $cacheability): array {
     if (!$entity instanceof FieldableEntityInterface || $entity instanceof ComponentTreeEntityInterface || $entity->isNew()) {
       return [];
     }

@@ -12,6 +12,7 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\SingleDirectoryComponent;
 use Drupal\canvas_ai\CanvasAiPageBuilderHelper;
 use Drupal\canvas_personalization\Plugin\Canvas\ComponentSource\Personalization;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Block\BlockManagerInterface;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Cache\VariationCacheFactory;
@@ -24,7 +25,6 @@ use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Tests for the CanvasAiPageBuilderHelper.
@@ -229,7 +229,7 @@ operations:
             element: "h1"
 YAML;
 
-    $operations = Yaml::parse($yaml);
+    $operations = Yaml::decode($yaml);
 
     $result = $this->canvasAiPageBuilderHelper->createExpectedPageLayout($current_layout, $operations);
 
@@ -569,7 +569,9 @@ XML;
     $file = dirname($class_file) . '/DynamicPrompts/canvas_component_agent/dynamic_prompt_parts.yml';
     $this->assertFileExists($file);
 
-    $prompt_parts = Yaml::parseFile($file);
+    $prompt_parts = \file_get_contents($file);
+    $this->assertIsString($prompt_parts);
+    $prompt_parts = Yaml::decode($prompt_parts);
 
     // Single-string section.
     $this->assertArrayHasKey('selected_component_required_props', $prompt_parts);

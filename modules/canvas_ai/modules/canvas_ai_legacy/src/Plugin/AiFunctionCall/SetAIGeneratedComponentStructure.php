@@ -107,6 +107,9 @@ final class SetAIGeneratedComponentStructure extends FunctionCallBase implements
     }
     try {
       $component_structure = $this->getContextValue('component_structure');
+      // Not core's Yaml::decode(): its flags also parse PHP constants and
+      // custom tags, which YAML from the model must not use.
+      // @phpstan-ignore drupal.symfonyYamlParse
       $component_structure_array = Yaml::parse($component_structure);
       if (empty($component_structure_array['operations'])) {
         throw new \Exception('The operations key is missing in the component structure.');

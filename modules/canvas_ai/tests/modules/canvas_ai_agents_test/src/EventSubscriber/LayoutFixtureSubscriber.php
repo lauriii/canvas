@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Drupal\canvas_ai_agents_test\EventSubscriber;
 
 use Drupal\canvas_ai\CanvasAiTempStore;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Supplies the current page layout to page builder and template builder tests.
@@ -111,7 +111,7 @@ class LayoutFixtureSubscriber implements EventSubscriberInterface {
       return;
     }
 
-    $tokens = Yaml::parse($test->tokens->value ?? '');
+    $tokens = Yaml::decode($test->tokens->value ?? '');
     $fixtureName = \is_array($tokens) ? (string) ($tokens[self::FIXTURE_TOKEN] ?? '') : '';
 
     $this->tempStore->setData(

@@ -41,8 +41,8 @@ final class ColorAccessControlHandler extends CanvasConfigEntityAccessControlHan
     EntityTypeInterface $entity_type,
     ConfigManagerInterface $configManager,
     EntityTypeManagerInterface $entityTypeManager,
-    private readonly CanvasUiAccessCheck $canvasUiAccessCheck,
-    private readonly ColorAudit $colorAudit,
+    protected CanvasUiAccessCheck $canvasUiAccessCheck,
+    protected ColorAudit $colorAudit,
   ) {
     parent::__construct($entity_type, $configManager, $entityTypeManager);
   }

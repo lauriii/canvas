@@ -25,7 +25,7 @@ final class CanvasTestBlockForm extends BlockBase implements ContainerFactoryPlu
     array $configuration,
     string $plugin_id,
     array $plugin_definition,
-    private EntityTypeManagerInterface $entityTypeManager,
+    protected EntityTypeManagerInterface $entityTypeManager,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }

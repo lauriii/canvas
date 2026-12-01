@@ -60,7 +60,7 @@ final class AstroIslandSsr extends AstroIsland {
   /**
    * How many islands deep the current pre-render is nested.
    */
-  private static int $depth = 0;
+  protected static int $depth = 0;
 
   /**
    * Pre-render callback.

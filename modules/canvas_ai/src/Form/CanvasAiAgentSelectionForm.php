@@ -35,7 +35,7 @@ final class CanvasAiAgentSelectionForm extends ConfigFormBase {
    *   The entity type manager.
    */
   public function __construct(
-    protected readonly EntityTypeManagerInterface $entityTypeManager,
+    protected EntityTypeManagerInterface $entityTypeManager,
   ) {
   }
 

@@ -12,6 +12,7 @@ use Drupal\canvas\Plugin\ComponentPluginManager;
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\Component\Render\MarkupInterface;
 use Drupal\Component\Serialization\Json;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Component\Utility\DiffArray;
 use Drupal\Component\Uuid\UuidInterface;
 use Drupal\Core\Cache\CacheableMetadata;
@@ -23,7 +24,7 @@ use Drupal\Core\Logger\LoggerChannelFactoryInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\Template\Attribute as TemplateAttribute;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Yaml\Yaml;
+use Symfony\Component\Yaml\Yaml as SymfonyYaml;
 
 /**
  * Provides helper methods for AI page builder.
@@ -150,7 +151,7 @@ class CanvasAiPageBuilderHelper {
       }
 
     }
-    return Yaml::dump($component_context, 4, 2);
+    return SymfonyYaml::dump($component_context, 4, 2);
   }
 
   /**
@@ -163,7 +164,10 @@ class CanvasAiPageBuilderHelper {
    *   Structured array with calculated nodePaths for components.
    */
   public function customYamlToArrayMapper(string $yaml_string): array {
-    $parsed_yaml = Yaml::parse($yaml_string);
+    // Not core's Yaml::decode(): its flags also parse PHP constants and custom
+    // tags, which YAML from the model must not use.
+    // @phpstan-ignore drupal.symfonyYamlParse
+    $parsed_yaml = SymfonyYaml::parse($yaml_string);
     $parsed_yaml = \is_array($parsed_yaml) ? $parsed_yaml : [];
     return $this->computePlacement($parsed_yaml, FALSE)->operations;
   }
@@ -489,7 +493,7 @@ class CanvasAiPageBuilderHelper {
     // Provide only the components from enabled sources.
     foreach ($component_context as $source => $components) {
       if ($components['enabled']) {
-        $enabled_sources[$source] = Yaml::parse($components['data']);
+        $enabled_sources[$source] = Yaml::decode($components['data']);
       }
     }
 
@@ -510,7 +514,7 @@ class CanvasAiPageBuilderHelper {
 
     foreach ($component_context as $source => &$source_info) {
       $source_components_in_config = $source_info['data'] ?? [];
-      $source_components_in_config = Yaml::parse($source_components_in_config);
+      $source_components_in_config = Yaml::decode($source_components_in_config);
       $latest_components_under_source = $latest_components[$source]['components'] ?? [];
       // Remove components that are not in the latest components.
       $new_config = array_intersect_key($source_components_in_config, $latest_components_under_source);
@@ -523,7 +527,7 @@ class CanvasAiPageBuilderHelper {
         $resave_config = TRUE;
         $source_components_in_config = $new_config;
         // Update the source info with the latest components.
-        $source_info['data'] = Yaml::dump($source_components_in_config);
+        $source_info['data'] = SymfonyYaml::dump($source_components_in_config);
       }
     }
 
@@ -1675,7 +1679,8 @@ class CanvasAiPageBuilderHelper {
    * @see canvas_component_agent/dynamic_prompt_parts.yml
    */
   public function generateComponentAgentDynamicPromptSection(array $context): string {
-    $prompt_parts = Yaml::parseFile(__DIR__ . '/DynamicPrompts/canvas_component_agent/dynamic_prompt_parts.yml');
+    $prompt_parts = \file_get_contents(__DIR__ . '/DynamicPrompts/canvas_component_agent/dynamic_prompt_parts.yml');
+    $prompt_parts = Yaml::decode((string) $prompt_parts);
 
     $selected_component = $context['selected_component'] ?? '';
     $required_props = $context['selected_component_required_props'] ?? '';

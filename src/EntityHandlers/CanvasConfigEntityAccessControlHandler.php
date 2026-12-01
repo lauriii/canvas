@@ -23,8 +23,8 @@ class CanvasConfigEntityAccessControlHandler extends EntityAccessControlHandler 
 
   public function __construct(
     EntityTypeInterface $entity_type,
-    private readonly ConfigManagerInterface $configManager,
-    private readonly EntityTypeManagerInterface $entityTypeManager,
+    protected ConfigManagerInterface $configManager,
+    protected EntityTypeManagerInterface $entityTypeManager,
   ) {
     parent::__construct($entity_type);
   }

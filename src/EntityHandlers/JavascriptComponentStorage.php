@@ -16,7 +16,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  */
 final class JavascriptComponentStorage extends CanvasAssetStorage {
 
-  private ComponentSourceManager $componentSourceManager;
+  protected ComponentSourceManager $componentSourceManager;
 
   /**
    * {@inheritdoc}

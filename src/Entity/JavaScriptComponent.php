@@ -143,14 +143,14 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
    *
    * @see ::buildPreview()
    */
-  private static ComponentSourceManager $componentSourceManagerForPreviews;
+  protected static ComponentSourceManager $componentSourceManagerForPreviews;
 
   /**
    * Shared instance of the AutoSaveManager, for previews.
    *
    * @see ::buildPreview()
    */
-  private static AutoSaveManager $autoSaveManagerForPreviews;
+  protected static AutoSaveManager $autoSaveManagerForPreviews;
 
   /**
    * {@inheritdoc}

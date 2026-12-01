@@ -203,8 +203,13 @@ HTML;
     $site_url = rtrim(Url::fromRoute('<front>')->setAbsolute()->toString(), '/');
     $site_url_cacheability = (new CacheableMetadata())->setCacheContexts(['url.site']);
 
+    // The list of extensions is a plain array, which has no cacheability info.
+    // Adding it as a dependency used to make the response uncacheable, so keep
+    // that behavior explicit.
+    $extensions_cacheability = (new CacheableMetadata())->setCacheMaxAge(0);
+
     return (new HtmlResponse($this->buildHtml()))
-      ->addCacheableDependency($extensions)
+      ->addCacheableDependency($extensions_cacheability)
       ->addCacheableDependency($system_site_config)
       ->addCacheableDependency($all_content_entity_create_links)
       ->addCacheableDependency($languages_cacheability)

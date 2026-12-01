@@ -11,7 +11,7 @@
     }
   ],
   "require": {
-        "drupal/core": "^11.3",
+        "drupal/core": "^11.3 || ^12",
         "justinrainbow/json-schema": "^6.8.0"
     },
     "require-dev": {
@@ -30,7 +30,8 @@
         "drush/drush": "^13",
         "jangregor/phpstan-prophecy": "2.3.0",
         "league/openapi-psr7-validator": "^0.22.0",
-        "mglaman/phpstan-drupal": "2.0.15",
+        "mglaman/composer-drupal-lenient": "^2.0",
+        "mglaman/phpstan-drupal": "2.0.15||2.2.1",
         "phpat/phpat": "0.12.4",
         "phpstan/phpstan": "2.2.16",
         "phpstan/phpstan-phpunit": "2.0.21",

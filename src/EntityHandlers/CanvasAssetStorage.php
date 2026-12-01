@@ -20,7 +20,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  */
 class CanvasAssetStorage extends ConfigEntityStorage implements EntityHandlerInterface {
 
-  private FileSystemInterface $fileSystem;
+  protected FileSystemInterface $fileSystem;
 
   /**
    * {@inheritdoc}

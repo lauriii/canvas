@@ -11,7 +11,7 @@ use Drupal\Core\Cache\CacheableMetadata;
  * Simplifies implementing DataType plugins that are cacheable dependencies.
  *
  * A TypedDataInterface implementation that uses this, must:
- * - declare a private NULL-by-default `$computedValue` property
+ * - declare a protected NULL-by-default `$computedValue` property
  * - implement a private `computeValue()` method that populates both
  *   `$computedValue` and `$cacheability`
  *
@@ -29,9 +29,9 @@ trait ComputedDataTypeWithCacheabilityTrait {
    *
    * @var \Drupal\Core\Cache\CacheableMetadata
    */
-  private CacheableMetadata $cacheability;
+  protected CacheableMetadata $cacheability;
 
-  private bool $isComputed = FALSE;
+  protected bool $isComputed = FALSE;
 
   /**
    * Computes the value to be returned by TypedDataInterface::getValue().
@@ -67,6 +67,14 @@ trait ComputedDataTypeWithCacheabilityTrait {
    */
   public function getValue(): mixed {
     return $this->computeIfNeeded()->computedValue;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function __sleep(): array {
+    // The value is computed again after unserialization.
+    return \array_diff(parent::__sleep(), ['computedValue', 'cacheability', 'isComputed']);
   }
 
   /**

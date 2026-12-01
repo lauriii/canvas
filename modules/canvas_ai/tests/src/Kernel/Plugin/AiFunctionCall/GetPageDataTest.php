@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Tests for the GetPageData function call plugin.
@@ -54,7 +54,7 @@ final class GetPageDataTest extends CanvasKernelTestBase {
     $tool->execute();
 
     $result = $tool->getReadableOutput();
-    $parsed_result = Yaml::parse($result);
+    $parsed_result = Yaml::decode($result);
 
     $this->assertArrayHasKey('page_title', $parsed_result);
     $this->assertEquals('Title of the page', $parsed_result['page_title']);

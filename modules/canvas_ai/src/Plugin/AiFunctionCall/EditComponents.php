@@ -145,6 +145,9 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
         }
         else {
           try {
+            // Not core's Yaml::decode(): its flags also parse PHP constants and
+            // custom tags, which YAML from the model must not use.
+            // @phpstan-ignore drupal.symfonyYamlParse
             $props = Yaml::parse($props_yaml);
             // A block that did not parse is reported below; its shape is only
             // checked once it has.
