@@ -394,7 +394,7 @@ export const scrubPixelsPerStep = (
 const PIXELS_PER_UNIT: Record<string, number> = { px: 1, rem: 16, em: 16 };
 
 /**
- * Converts a number to another unit, as Webflow does: 4rem becomes 64px.
+ * Converts a number to another unit: 4rem becomes 64px.
  * Units that don't convert keep the number's place within the bounds.
  *
  * @see \Drupal\canvas\Style\StyleValues::PIXELS_PER_UNIT

@@ -90,7 +90,7 @@ const Swatch = ({ color }: { color: string | null }) => (
 const TYPING_DELAY_MS = 250;
 
 /**
- * One row for styles that accept custom values, as in Framer: a slider when
+ * One row for styles that accept custom values: a slider when
  * the style has bounds, and a compact field. The field's menu holds the unit
  * and the style's options. Valid values apply as you type, drag, or press the
  * arrow keys (Shift for ten steps); rapid changes undo in one step.

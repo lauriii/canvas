@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 
 /**
- * Selecting a named part from the preview, as drilling into a layer in Figma:
- * clicking a part of the selected component opens its group in the Style tab.
+ * Selecting a named part from the preview: clicking a part of the selected
+ * component opens its group in the Style tab.
  */
 
 type Listener = (uuid: string, part: string) => void;
