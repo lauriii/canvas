@@ -50,6 +50,7 @@ import {
   isSlotRequired,
   isStepComplete,
   isValueAmongChoices,
+  linkedFieldKind,
   linkedSourceBadge,
   MAPPING_MAX_ROWS,
   mappingDuplicateRowSlots,
@@ -4895,6 +4896,7 @@ describe('linkedSourceBadge', () => {
       fieldSource: sponsor,
       hint: 'Is set',
       adapted: true,
+      fieldTransform: 'is_set',
     });
     expect(
       linkedSourceBadge('Is set / not set: Sponsor', {
@@ -4943,7 +4945,61 @@ describe('linkedSourceBadge', () => {
     ).toMatchObject({
       field: 'Reading time',
       hint: 'Format number, Fallback',
+      fieldTransform: 'format_number',
     });
+  });
+
+  it('tells the kind of value of the field for its icon', () => {
+    const created = {
+      sourceType: 'entity-field',
+      expression: 'ℹ︎␜entity:node:story␝created␞␟value',
+    };
+    const timestamp = { schema: { type: 'integer' }, required: true };
+    // What the server says about the field.
+    expect(
+      linkedFieldKind(
+        linkedSourceBadge('Is set / not set: Authored on', {
+          sourceType: 'adapter:is_set',
+          adapterInputs: { value: created },
+        }),
+        timestamp,
+        { type: 'boolean' },
+      ),
+    ).toBe('number');
+    // A timestamp that a date conversion reads is a date to the author.
+    const formatted = linkedSourceBadge(
+      'Compose text: Date conversion: Authored on',
+      {
+        sourceType: 'adapter:combine',
+        adapterInputs: {
+          text_1: {
+            sourceType: 'adapter:format_date',
+            adapterInputs: {
+              date: created,
+              format: { ...stringStatic, value: 'medium' },
+            },
+          },
+        },
+      },
+    );
+    expect(formatted.field).toBe('Authored on');
+    expect(linkedFieldKind(formatted, timestamp, { type: 'string' })).toBe(
+      'date',
+    );
+    // A field that is linked as it is has the shape of the prop.
+    const title = linkedSourceBadge('Title', titleCandidate.source);
+    expect(linkedFieldKind(title, undefined, { type: 'string' })).toBe('text');
+    // Nothing is known about the field of a transform: the default icon.
+    expect(
+      linkedFieldKind(
+        linkedSourceBadge('Is set / not set: Title', {
+          sourceType: 'adapter:is_set',
+          adapterInputs: { value: titleCandidate.source },
+        }),
+        undefined,
+        { type: 'boolean' },
+      ),
+    ).toBe('other');
   });
 
   it('names a transform that reads no field by its label', () => {

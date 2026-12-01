@@ -2136,6 +2136,8 @@ export interface LinkedSourceBadge {
   hint: string | null;
   // Whether the prop holds a transform.
   adapted: boolean;
+  // The transform that reads the field, when there is one: its adapter ID.
+  fieldTransform?: string;
 }
 
 // What the badge of a linked prop says, from the label of the stored source
@@ -2188,10 +2190,31 @@ export const linkedSourceBadge = (
     field: candidateShortLabel(fieldLabel),
     fieldPath: fieldLabel.replaceAll(CANDIDATE_LABEL_SEPARATOR, ' / '),
     fieldSource: current as PropSource,
-    // The first transform that is applied first.
+    // The transform that is applied first comes first.
     hint: hints.reverse().join(', '),
     adapted: true,
+    fieldTransform: transforms[transforms.length - 1].sourceType.slice(
+      ADAPTER_SOURCE_TYPE_PREFIX.length,
+    ),
   };
+};
+
+// The kind of value of the field of a badge, for its icon: what the server
+// says about the field (its candidate with the same source), else, for a
+// field that is linked as it is, the shape of the prop. Like in the menu (see
+// fieldMenuEntryKind), a field that a date conversion reads is a date.
+export const linkedFieldKind = (
+  badge: LinkedSourceBadge,
+  candidate: Pick<SlotCandidate, 'schema' | 'options'> | undefined,
+  propSchema: SlotSchema | undefined,
+): FieldValueKind => {
+  if (badge.fieldTransform === 'format_date') {
+    return 'date';
+  }
+  if (candidate) {
+    return fieldValueKind(candidate.schema, candidate.options);
+  }
+  return badge.adapted ? 'other' : fieldValueKind(propSchema);
 };
 
 // Builds a single-step chain for an adapter with its primary input (the first

@@ -5,7 +5,7 @@ import { Box, Flex } from '@radix-ui/themes';
 
 import {
   expandPropSuggestions,
-  fieldValueKind,
+  linkedFieldKind,
   linkedSourceBadge,
   propOutputSchema,
 } from '@/components/form/components/drupal/adapterSource';
@@ -70,27 +70,22 @@ const LinkedFieldBox = ({
     () => linkedSourceBadge(title, storedSource),
     [title, storedSource],
   );
-  // The kind of value of the field: what the server says about the field,
-  // else, for a field that is linked as it is, the shape of the prop.
   const kind = useMemo(() => {
-    if (!badge.fieldSource) {
-      return fieldValueKind(undefined);
-    }
     const key = JSON.stringify(badge.fieldSource);
-    const candidate = Object.values(
-      propSourceSuggestions?.candidates ?? {},
-    ).find((item) => JSON.stringify(item.source) === key);
-    if (candidate) {
-      return fieldValueKind(candidate.schema, candidate.options);
-    }
-    if (badge.adapted) {
-      return fieldValueKind(undefined);
-    }
+    const candidate = badge.fieldSource
+      ? Object.values(propSourceSuggestions?.candidates ?? {}).find(
+          (item) => JSON.stringify(item.source) === key,
+        )
+      : undefined;
     const adapterSuggestions = expandPropSuggestions(
       propSourceSuggestions,
       propName,
     ).filter((item): item is AdapterSuggestion => !!item.adapter);
-    return fieldValueKind(propOutputSchema(adapterSuggestions));
+    return linkedFieldKind(
+      badge,
+      candidate,
+      propOutputSchema(adapterSuggestions),
+    );
   }, [badge, propSourceSuggestions, propName]);
   const name = badge.field ?? title;
 
