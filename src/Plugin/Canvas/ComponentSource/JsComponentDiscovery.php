@@ -108,6 +108,7 @@ final class JsComponentDiscovery extends JsonSchemaPropsComponentDiscoveryBase i
       // that do not opt in keep their version.
       // @see \Drupal\canvas\Style\ComponentStyles::defaultSetting()
       ...($js_component->getStyles() !== [] ? ['styles' => $js_component->getStyles()] : []),
+      ...($js_component->getStyleLimits() !== [] ? ['style_limits' => $js_component->getStyleLimits()] : []),
       ...($js_component->getStyleParts() !== [] ? ['style_parts' => $js_component->getStyleParts()] : []),
     ];
   }

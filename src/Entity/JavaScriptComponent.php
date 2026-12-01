@@ -76,6 +76,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
     'translatableStrings',
     'dataDependencies',
     'styles',
+    'style_limits',
     'style_parts',
   ],
   constraints: [
@@ -156,6 +157,15 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
   protected ?array $styles = NULL;
 
   /**
+   * Narrows which choices accepted styles offer, keyed by style ID.
+   *
+   * @var array<string, array<string, mixed>>|null
+   *
+   * @see \Drupal\canvas\Style\StyleDeclaration
+   */
+  protected ?array $style_limits = NULL;
+
+  /**
    * Named parts: elements inside the component with styles of their own.
    *
    * Each part's choices arrive in the `styleParts` prop, keyed by part.
@@ -218,6 +228,9 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
     if (empty($this->styles)) {
       unset($data['styles']);
     }
+    if (empty($this->style_limits)) {
+      unset($data['style_limits']);
+    }
     if (empty($this->style_parts)) {
       unset($data['style_parts']);
     }
@@ -274,6 +287,7 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
       'required' => $this->required,
       'slots' => $this->slots,
       'styles' => $this->getStylesForClientSide(),
+      ...(empty($this->style_limits) ? [] : ['styleLimits' => $this->style_limits]),
       ...(empty($this->style_parts) ? [] : ['styleParts' => $this->style_parts]),
     ];
     if (!$this->isExternal()) {
@@ -321,6 +335,15 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
    */
   public function getStyles(): array {
     return $this->styles ?? [];
+  }
+
+  /**
+   * The per-style limits as stored in Component settings.
+   *
+   * @return array<string, array<string, mixed>>
+   */
+  public function getStyleLimits(): array {
+    return $this->style_limits ?? [];
   }
 
   /**
@@ -504,13 +527,11 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
       $parts = StyleDeclaration::fromAuthored(['style_parts' => $data['styleParts']])['style_parts'] ?? [];
       $this->set('style_parts', $parts === [] ? NULL : $parts);
     }
+    // Root styles too: `*`, a list, or a map of style ID to limit.
     if (\array_key_exists('styles', $data)) {
-      $styles = $data['styles'];
-      $this->set('styles', match (TRUE) {
-        $styles === '*' => ['*'],
-        \is_array($styles) && $styles !== [] => \array_values($styles),
-        default => NULL,
-      });
+      $stored = StyleDeclaration::fromAuthored(['styles' => $data['styles']]);
+      $this->set('styles', $stored['styles'] ?? NULL);
+      $this->set('style_limits', $stored['style_limits'] ?? NULL);
     }
     // Enforce minItems
     if (\is_array($this->props)) {

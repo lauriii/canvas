@@ -47,7 +47,7 @@
       }
     },
     "styles": {
-      "description": "The core Style API styles the component accepts: '*' for every style it can receive as className and style, or a list of style IDs. Omitted or empty accepts none.",
+      "description": "The core Style API styles the component accepts: '*' for every style it can receive as className and style, a list of style IDs, or a map of style ID to a limit on its choices (or null). Omitted or empty accepts none.",
       "oneOf": [
         {
           "const": "*"
@@ -58,6 +58,40 @@
           "items": {
             "type": "string",
             "pattern": "^[a-z0-9_]+$"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z0-9_]+$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "folders": {
+                    "type": "array",
+                    "items": { "$ref": "#/definitions/nonEmptyString" }
+                  },
+                  "colors": {
+                    "type": "array",
+                    "items": { "$ref": "#/definitions/nonEmptyString" }
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": { "$ref": "#/definitions/nonEmptyString" }
+                  },
+                  "custom": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            ]
           }
         }
       ]

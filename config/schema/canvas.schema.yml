@@ -223,6 +223,11 @@ canvas.js_component.*:
           Regex:
             pattern: '/^(\*|[a-z0-9_]+)$/'
             message: 'The %value style ID is not valid.'
+    # Narrows which choices an accepted style offers, keyed by style ID.
+    # @see \Drupal\canvas\Style\StyleDeclaration
+    style_limits:
+      type: canvas.style_limits
+      requiredKey: false
     # Named parts that take styles of their own, passed as `styleParts`.
     # @see \Drupal\canvas\Style\StyleDeclaration
     style_parts:
