@@ -98,10 +98,10 @@ export function loginCommand(program: Command): void {
       try {
         discovered = await discoverAuth(siteUrl, options.clientId);
       } catch (error) {
-        spinner.stop('Discovery failed', 2);
+        spinner.error('Discovery failed');
         reportLoginFailure('Discovery failed', error);
       }
-      spinner.stop('OAuth configuration discovered', 0);
+      spinner.stop('OAuth configuration discovered');
 
       // Generate PKCE and state.
       const codeVerifier = generateCodeVerifier();
@@ -144,12 +144,12 @@ export function loginCommand(program: Command): void {
       try {
         callbackResult = await callbackPromise;
       } catch (error) {
-        spinner.stop('Authorization failed', 2);
+        spinner.error('Authorization failed');
         reportLoginFailure('Authorization failed', error);
       }
 
       if (callbackResult.state !== state) {
-        spinner.stop('State mismatch', 2);
+        spinner.error('State mismatch');
         reportLoginFailure(
           'State mismatch',
           'OAuth state mismatch — possible CSRF. Please try again.',
@@ -168,7 +168,7 @@ export function loginCommand(program: Command): void {
           codeVerifier,
         });
       } catch (error) {
-        spinner.stop('Token exchange failed', 2);
+        spinner.error('Token exchange failed');
         reportLoginFailure('Token exchange failed', error);
       }
 
@@ -183,7 +183,7 @@ export function loginCommand(program: Command): void {
         tokenEndpoint: discovered.tokenEndpoint,
       });
 
-      spinner.stop('Logged in successfully', 0);
+      spinner.stop('Logged in successfully');
       p.log.success(`Credentials stored for ${chalk.cyan(siteUrl)}`);
       p.outro('Run `canvas push` or `canvas pull` to get started.');
     });

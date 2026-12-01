@@ -531,7 +531,8 @@ export async function uploadManifestArtifacts(
     apiService: Pick<ApiService, 'uploadArtifact'>;
     createSpinner?: () => {
       start: (msg?: string) => void;
-      stop: (msg?: string, code?: number) => void;
+      stop: (msg?: string) => void;
+      error: (msg?: string) => void;
       message: (msg?: string) => void;
     };
     logInfo?: (msg: string) => void;
@@ -584,7 +585,7 @@ export async function uploadManifestArtifacts(
     options.apiService,
     dependencySpinner,
   ).catch((error) => {
-    dependencySpinner.stop('Pushed dependencies', 2);
+    dependencySpinner.error('Pushed dependencies');
     throw error;
   });
   groupedManifest.bundledSources = bundledSources;
@@ -592,7 +593,7 @@ export async function uploadManifestArtifacts(
     groupedManifest.vendor.length +
     groupedManifest.local.length +
     groupedManifest.shared.length;
-  dependencySpinner.stop('Pushed dependencies', 0);
+  dependencySpinner.stop('Pushed dependencies');
 
   return { artifactCount, groupedManifest };
 }
@@ -606,7 +607,8 @@ export async function syncManifestArtifacts(
     apiService: Pick<ApiService, 'uploadArtifact' | 'syncManifest'>;
     createSpinner?: () => {
       start: (msg?: string) => void;
-      stop: (msg?: string, code?: number) => void;
+      stop: (msg?: string) => void;
+      error: (msg?: string) => void;
       message: (msg?: string) => void;
     };
     logInfo?: (msg: string) => void;
@@ -1205,7 +1207,7 @@ export function pushCommand(program: Command): void {
           }).catch((error) => {
             const message = formatErrorMessage(error);
             if (message.startsWith('Missing local Tailwind CSS file')) {
-              componentSpinner.stop('Pushed assets', 2);
+              componentSpinner.error('Pushed assets');
               reportResults(
                 [
                   {
@@ -1225,13 +1227,13 @@ export function pushCommand(program: Command): void {
                 'Tailwind build failed, global assets upload aborted. Nothing was pushed.',
               );
             }
-            componentSpinner.stop('Build failed', 2);
+            componentSpinner.error('Build failed');
             reportDiscoveryWarnings(componentDiscoveryWarnings);
             throw new PushPhaseError('Build failed', message);
           });
 
           if (canvasBuild.componentResults.some((r) => !r.success)) {
-            componentSpinner.stop('Build failed', 2);
+            componentSpinner.error('Build failed');
             reportResults(
               splitFailedResultsByFile(
                 canvasBuild.componentResults.filter(
@@ -1250,7 +1252,7 @@ export function pushCommand(program: Command): void {
           }
 
           if (!canvasBuild.tailwindResult.success) {
-            componentSpinner.stop('Pushed assets', 2);
+            componentSpinner.error('Pushed assets');
             reportResults(
               [canvasBuild.tailwindResult],
               'Pushed assets',
@@ -1272,7 +1274,7 @@ export function pushCommand(program: Command): void {
             p.log.warn(warning);
           }
           if (preflight.results.some((result) => !result.success)) {
-            componentSpinner.stop('Validation failed', 2);
+            componentSpinner.error('Validation failed');
             reportResults(
               preflight.results.filter((result) => !result.success),
               'Component validation failed',
@@ -1341,12 +1343,11 @@ export function pushCommand(program: Command): void {
             );
           globalCssResult = preparedGlobalAssetLibrary.result;
           globalAssetLibraryUpdate = preparedGlobalAssetLibrary.assetLibrary;
-          assetSpinner.stop(
-            globalCssResult.success
-              ? 'Prepared assets'
-              : 'Global CSS push failed',
-            globalCssResult.success ? 0 : 2,
-          );
+          if (globalCssResult.success) {
+            assetSpinner.stop('Prepared assets');
+          } else {
+            assetSpinner.error('Global CSS push failed');
+          }
           if (!globalCssResult.success) {
             reportResults([globalCssResult], 'Pushed assets', 'Asset', {
               ...PUSH_REPORT_OPTIONS,
@@ -1388,7 +1389,6 @@ export function pushCommand(program: Command): void {
               parts.length > 0
                 ? 'Pushed brand kit'
                 : 'No brand kit font variants to update',
-              0,
             );
             if (result.outcomes.length > 0) {
               reportResults(
@@ -1411,7 +1411,7 @@ export function pushCommand(program: Command): void {
               });
             }
           } catch (err) {
-            fontSpinner.stop('Brand kit push failed', 2);
+            fontSpinner.error('Brand kit push failed');
             throw new PushPhaseError(
               'Brand kit push failed',
               formatErrorMessage(err),
@@ -1442,7 +1442,6 @@ export function pushCommand(program: Command): void {
                 changedCount > 0
                   ? 'Pushed brand kit colors'
                   : 'No brand kit colors to update',
-                0,
               );
               if (result.outcomes.length > 0) {
                 reportResults(
@@ -1499,7 +1498,7 @@ export function pushCommand(program: Command): void {
               }
             }
           } catch (err) {
-            colorSpinner.stop('Brand kit colors push failed', 2);
+            colorSpinner.error('Brand kit colors push failed');
             throw new PushPhaseError(
               'Brand kit colors push failed',
               formatErrorMessage(err),
@@ -1546,13 +1545,13 @@ export function pushCommand(program: Command): void {
               manifestSyncResult,
             );
           } catch (error) {
-            assetSpinner.stop('Assets push failed', 2);
+            assetSpinner.error('Assets push failed');
             throw new PushPhaseError(
               'Assets push failed',
               formatErrorMessage(error),
             );
           }
-          assetSpinner.stop('Pushed assets', 0);
+          assetSpinner.stop('Pushed assets');
           if (globalCssResult) {
             reportResults([globalCssResult], 'Pushed assets', 'Asset', {
               ...PUSH_REPORT_OPTIONS,

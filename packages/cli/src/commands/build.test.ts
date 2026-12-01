@@ -15,8 +15,9 @@ import type { CanvasProjectBuildResult } from '../utils/build-project';
 
 const clackMockState = vi.hoisted(() => ({
   spinners: [] as Array<{
-    start: (message?: string, code?: number) => void;
-    stop: (message?: string, code?: number) => void;
+    start: (message?: string) => void;
+    stop: (message?: string) => void;
+    error: (message?: string) => void;
     message: (message?: string) => void;
   }>,
 }));
@@ -28,6 +29,7 @@ vi.mock('@clack/prompts', () => ({
     const spinner = {
       start: vi.fn(),
       stop: vi.fn(),
+      error: vi.fn(),
       message: vi.fn(),
     };
     clackMockState.spinners.push(spinner);
@@ -190,9 +192,8 @@ describe('buildCommand', () => {
     expect(p.log.message).toHaveBeenCalledWith(
       expect.stringContaining('Imports must be relative.'),
     );
-    expect(clackMockState.spinners[1]?.stop).toHaveBeenCalledWith(
+    expect(clackMockState.spinners[1]?.error).toHaveBeenCalledWith(
       'Build failed',
-      2,
     );
     expect(p.outro).toHaveBeenCalledWith('Build failed');
   });

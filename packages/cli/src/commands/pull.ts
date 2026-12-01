@@ -1613,12 +1613,12 @@ export function pullCommand(program: Command): void {
           0,
         );
         if (summaryLines.length === 0) {
-          s.stop('Nothing to pull', 0);
+          s.stop('Nothing to pull');
           p.outro('Nothing to pull');
           return;
         }
 
-        s.stop('Fetched remote data', 0);
+        s.stop('Fetched remote data');
         spinnerActive = false;
         p.log.message(formatPullPlan(summaryLines));
 
@@ -1669,7 +1669,11 @@ export function pullCommand(program: Command): void {
           const taskHasFailures = outcome.results.some(
             (result) => !result.success,
           );
-          s.stop(task.stopLabel, taskHasFailures ? 2 : 0);
+          if (taskHasFailures) {
+            s.error(task.stopLabel);
+          } else {
+            s.stop(task.stopLabel);
+          }
           spinnerActive = false;
 
           if (outcome.results.length === 0) {
@@ -1706,7 +1710,7 @@ export function pullCommand(program: Command): void {
         }
       } catch (error) {
         if (spinnerActive) {
-          s.stop(spinnerFailureLabel, 2);
+          s.error(spinnerFailureLabel);
         }
         const message = formatErrorMessage(error);
         reportResults(

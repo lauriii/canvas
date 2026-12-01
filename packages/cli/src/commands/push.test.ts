@@ -24,6 +24,7 @@ vi.mock('@clack/prompts', () => ({
   spinner: vi.fn(() => ({
     start: vi.fn(),
     stop: vi.fn(),
+    error: vi.fn(),
     message: vi.fn(),
   })),
   note: vi.fn(),
@@ -178,6 +179,7 @@ describe('Push component dependencies', () => {
       createSpinner: () => ({
         start: vi.fn(),
         stop: vi.fn(),
+        error: vi.fn(),
         message: vi.fn(),
       }),
       logInfo: vi.fn(),
@@ -253,6 +255,7 @@ describe('Push component dependencies', () => {
       createSpinner: () => ({
         start: vi.fn(),
         stop: vi.fn(),
+        error: vi.fn(),
         message: vi.fn(),
       }),
       logInfo: vi.fn(),
@@ -329,6 +332,7 @@ describe('Push component dependencies', () => {
       createSpinner: () => ({
         start: vi.fn(),
         stop: vi.fn(),
+        error: vi.fn(),
         message: vi.fn(),
       }),
       logInfo: vi.fn(),
@@ -395,6 +399,7 @@ describe('Push component dependencies', () => {
       createSpinner: () => ({
         start: vi.fn(),
         stop: vi.fn(),
+        error: vi.fn(),
         message: vi.fn(),
       }),
     });
@@ -623,6 +628,7 @@ describe('Push component dependencies', () => {
     const spinner = {
       start: vi.fn(),
       stop: vi.fn(),
+      error: vi.fn(),
       message: vi.fn(),
     };
 
@@ -637,7 +643,7 @@ describe('Push component dependencies', () => {
     );
 
     expect(syncManifest).not.toHaveBeenCalled();
-    expect(spinner.stop).toHaveBeenCalledWith('Pushed dependencies', 2);
+    expect(spinner.error).toHaveBeenCalledWith('Pushed dependencies');
   });
 
   it('preserves structured artifact failures for dependency names with separators', async () => {
@@ -664,6 +670,7 @@ describe('Push component dependencies', () => {
     const spinner = {
       start: vi.fn(),
       stop: vi.fn(),
+      error: vi.fn(),
       message: vi.fn(),
     };
 
@@ -683,7 +690,7 @@ describe('Push component dependencies', () => {
       },
     ]);
     expect(syncManifest).not.toHaveBeenCalled();
-    expect(spinner.stop).toHaveBeenCalledWith('Pushed dependencies', 2);
+    expect(spinner.error).toHaveBeenCalledWith('Pushed dependencies');
   });
 
   it('skips dependency map sync when there are no component dependencies to upload', async () => {
@@ -706,6 +713,7 @@ describe('Push component dependencies', () => {
       createSpinner: () => ({
         start: vi.fn(),
         stop: vi.fn(),
+        error: vi.fn(),
         message: vi.fn(),
       }),
       logInfo,
@@ -972,6 +980,7 @@ describe('Push components', () => {
     const spinner = {
       start: vi.fn(),
       stop: vi.fn(),
+      error: vi.fn(),
       message: vi.fn(),
     };
 
@@ -997,7 +1006,7 @@ describe('Push components', () => {
       spinner,
     );
 
-    expect(spinner.stop).toHaveBeenCalledWith('Pushed components', 2);
+    expect(spinner.error).toHaveBeenCalledWith('Pushed components');
     expect(results).toEqual([
       {
         itemName: 'button',

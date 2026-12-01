@@ -54,6 +54,7 @@ interface BuiltComponentForPush {
 interface PushProgressSpinner {
   start: (message?: string) => void;
   stop: (message?: string) => void;
+  error: (message?: string) => void;
   message: (message?: string) => void;
 }
 
@@ -401,7 +402,7 @@ export async function pushBuiltComponents(
       colorsByCssVariable,
     );
   } catch (error) {
-    spinner.stop('Component operation check failed', 2);
+    spinner.error('Component operation check failed');
     throw error;
   }
 
@@ -441,7 +442,11 @@ export async function pushBuiltComponents(
   }
 
   const hasFailures = results.some((result) => !result.success);
-  spinner.stop('Pushed components', hasFailures ? 2 : 0);
+  if (hasFailures) {
+    spinner.error('Pushed components');
+  } else {
+    spinner.stop('Pushed components');
+  }
   return results;
 }
 

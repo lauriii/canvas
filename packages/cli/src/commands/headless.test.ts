@@ -426,7 +426,7 @@ describe('frontend commands', () => {
     );
 
     it('does not mutate if the picker is canceled', async () => {
-      vi.mocked(p.multiselect).mockResolvedValue(Symbol('cancel'));
+      vi.mocked(p.multiselect).mockResolvedValue(Symbol('cancel') as never);
       await run('headless:remove');
       expect(p.confirm).not.toHaveBeenCalled();
       expect(api.removeFrontend).not.toHaveBeenCalled();
@@ -436,7 +436,7 @@ describe('frontend commands', () => {
     it.each([false, Symbol('cancel')])(
       'does not mutate if confirmation is declined or canceled (%s)',
       async (answer) => {
-        vi.mocked(p.confirm).mockResolvedValue(answer);
+        vi.mocked(p.confirm).mockResolvedValue(answer as never);
         await run('headless:remove');
         expect(api.removeFrontend).not.toHaveBeenCalled();
       },

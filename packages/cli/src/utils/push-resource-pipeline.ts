@@ -134,12 +134,12 @@ export async function runPushResourcePipeline<
     try {
       validationResults = await validate();
     } catch (error) {
-      spinner.stop(labels.done, 2);
+      spinner.error(labels.done);
       throw new PushPhaseError(phases.validation, formatErrorMessage(error));
     }
 
     if (validationResults.some((result) => !result.success)) {
-      spinner.stop(labels.done, 2);
+      spinner.error(labels.done);
       reportResults(
         validationResults,
         phases.validation,
@@ -161,7 +161,7 @@ export async function runPushResourcePipeline<
     try {
       preparation = await prepare();
     } catch (error) {
-      spinner.stop(labels.done, 2);
+      spinner.error(labels.done);
       throw new PushPhaseError(phases.preparation, formatErrorMessage(error));
     }
 
@@ -170,7 +170,7 @@ export async function runPushResourcePipeline<
   }
 
   if (failedPreparations.length > 0 && failOnPreparationFailures) {
-    spinner.stop(labels.done, 2);
+    spinner.error(labels.done);
     const preparationResults = collectResults([], failedPreparations);
     reportResults(preparationResults, labels.done, itemLabel, reportOptions);
     throw new ReportedPushError(
@@ -180,12 +180,11 @@ export async function runPushResourcePipeline<
   }
 
   if (!hasPushWork(validResources)) {
-    spinner.stop(
-      failedPreparations.length > 0
-        ? labels.done
-        : (labels.empty ?? labels.done),
-      failedPreparations.length > 0 ? 2 : 0,
-    );
+    if (failedPreparations.length > 0) {
+      spinner.error(labels.done);
+    } else {
+      spinner.stop(labels.empty ?? labels.done);
+    }
     if (failedPreparations.length > 0) {
       const preparationResults = collectResults([], failedPreparations);
       reportResults(preparationResults, labels.done, itemLabel, reportOptions);
@@ -205,7 +204,7 @@ export async function runPushResourcePipeline<
   try {
     pushResults = await push(validResources);
   } catch (error) {
-    spinner.stop(labels.done, 2);
+    spinner.error(labels.done);
     throw new PushPhaseError(phases.push, formatErrorMessage(error));
   }
 
@@ -217,7 +216,11 @@ export async function runPushResourcePipeline<
 
   const results = collectResults(pushResults, failedPreparations);
   const hasFailures = results.some((result) => !result.success);
-  spinner.stop(labels.done, hasFailures ? 2 : 0);
+  if (hasFailures) {
+    spinner.error(labels.done);
+  } else {
+    spinner.stop(labels.done);
+  }
 
   reportResults(results, labels.done, itemLabel, reportOptions);
   if (hasFailures) {

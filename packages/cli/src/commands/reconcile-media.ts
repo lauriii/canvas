@@ -639,7 +639,7 @@ export function reconcileMediaCommand(program: Command): void {
 
         const mediaResults = [...resultsByUrl.values()];
 
-        spinner.stop('Reconciled media', 0);
+        spinner.stop('Reconciled media');
 
         reportResults(
           mediaResults,

@@ -60,7 +60,7 @@ export function buildCommand(program: Command): void {
           requireJsEntry: !headlessSdkDetected,
         });
         const { components, warnings } = discoveryResult;
-        s1.stop('Discovered components', 0);
+        s1.stop('Discovered components');
 
         if (components.length === 0) {
           p.log.warn('No components found. Nothing to build.');
@@ -90,16 +90,17 @@ export function buildCommand(program: Command): void {
             headlessSdkDetected,
           });
         } catch (error) {
-          s2.stop('Build failed', 2);
+          s2.error('Build failed');
           throw error;
         }
         const hasComponentBuildFailures = buildResult.componentResults.some(
           (result) => !result.success,
         );
-        s2.stop(
-          hasComponentBuildFailures ? 'Build failed' : 'Built components',
-          hasComponentBuildFailures ? 2 : 0,
-        );
+        if (hasComponentBuildFailures) {
+          s2.error('Build failed');
+        } else {
+          s2.stop('Built components');
+        }
 
         // Associate discovery warnings with component results
         const resultsWithWarnings = buildResult.componentResults.map(
