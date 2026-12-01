@@ -30,16 +30,20 @@ final class StagedConfigUpdateTest extends CanvasKernelTestBase {
 
   use UserCreationTrait;
 
-  /**
-   * {@inheritdoc}
-   *
-   * @see ::testSavingWhichLeadsToInvalidSchema()
-   */
-  protected $strictConfigSchema = FALSE;
-
   protected bool $usesSuperUserAccessPolicy = FALSE;
 
   private bool $markSystemSiteFullyValidated = FALSE;
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    // Set here, not as a property, so this works on Drupal 11 and 12. Drupal 12
+    // gives the parent property a type, and Drupal 11 doesn't.
+    // @see ::testSavingWhichLeadsToInvalidSchema()
+    $this->strictConfigSchema = FALSE;
+    parent::setUp();
+  }
 
   /**
    * Used to mark `system.site` as FullyValidatable.

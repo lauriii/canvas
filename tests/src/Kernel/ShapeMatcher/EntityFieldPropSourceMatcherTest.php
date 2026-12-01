@@ -725,6 +725,8 @@ class EntityFieldPropSourceMatcherTest extends PropSourceMatcherTestBase {
       'bundle' => 'foo',
       'required' => TRUE,
     ])->save();
+    // Drupal 12 needs the entity schema before field storages are created.
+    $this->installEntitySchema('media');
     $this->createMediaType('video_file', ['id' => 'baby_videos']);
     $this->createMediaType('video_file', ['id' => 'vacation_videos']);
     FieldStorageConfig::create([

@@ -41,6 +41,8 @@ class CliSetupRecipeTest extends CanvasKernelTestBase {
     $this->installEntitySchema('user');
     $this->createUser(admin: TRUE);
 
+    // Drupal 12 needs the entity schema before field storages are created.
+    $this->installEntitySchema('media');
     $this->createMediaType('image', ['id' => 'image']);
     $this->createMediaType('file', ['id' => 'document']);
     $this->createMediaType('test', ['id' => 'test']);

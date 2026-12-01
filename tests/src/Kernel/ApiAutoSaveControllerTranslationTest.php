@@ -102,22 +102,18 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
 
   /**
    * {@inheritdoc}
-   *
-   * The `asymmetric` test case marks the `tree` column group translatable,
-   * which the config schema forbids: only symmetrical translations are
-   * supported for now. This test intentionally exercises the (data model
-   * level) asymmetric behavior anyway, to guarantee it keeps working.
-   *
-   * @todo Remove in https://git.drupalcode.org/project/canvas/-/work_items/3571130
-   */
-  protected static $configSchemaCheckerExclusions = [
-    'core.base_field_override.canvas_page.canvas_page.components',
-  ];
-
-  /**
-   * {@inheritdoc}
    */
   protected function setUp(): void {
+    // Set here, not as a property, so this works on Drupal 11 and 12. Drupal 12
+    // gives the parent property a type, and Drupal 11 doesn't.
+    // The `asymmetric` test case marks the `tree` column group translatable,
+    // which the config schema forbids: only symmetrical translations are
+    // supported for now. This test intentionally exercises the (data model
+    // level) asymmetric behavior anyway, to guarantee it keeps working.
+    // @todo Remove in https://git.drupalcode.org/project/canvas/-/work_items/3571130
+    static::$configSchemaCheckerExclusions = [
+      'core.base_field_override.canvas_page.canvas_page.components',
+    ];
     parent::setUp();
     $this->installEntitySchema('user');
     $this->installEntitySchema('path_alias');

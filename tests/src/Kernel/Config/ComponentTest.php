@@ -45,6 +45,8 @@ class ComponentTest extends CanvasKernelTestBase {
     // the media_library module gets installed.
     // @see core/profiles/standard/config/optional/media.type.image.yml
     $this->enableModules(['field', 'file', 'image', 'media']);
+    // Drupal 12 needs the entity schema before field storages are created.
+    $this->installEntitySchema('media');
     $this->generateComponentConfig();
     $this->setInstallProfile('standard');
     $this->container->get(ConfigInstallerInterface::class)->installOptionalConfig();

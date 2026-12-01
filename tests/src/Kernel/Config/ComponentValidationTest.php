@@ -83,19 +83,17 @@ class ComponentValidationTest extends BetterConfigEntityValidationTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $configSchemaCheckerExclusions = [
-    // We need to create a JavaScriptComponent with invalid source-defined slot
-    // name in order to test that even Component config entity's fallback slot
-    // definitions are validated.
-    // @see ::testSlotNameValidation()
-    'canvas.' . JavaScriptComponent::ENTITY_TYPE_ID . '.invalid_slot',
-    'canvas.' . Component::ENTITY_TYPE_ID . '.' . JsComponent::SOURCE_PLUGIN_ID . '.invalid_slot',
-  ];
-
-  /**
-   * {@inheritdoc}
-   */
   protected function setUp(): void {
+    // Set here, not as a property, so this works on Drupal 11 and 12. Drupal 12
+    // gives the parent property a type, and Drupal 11 doesn't.
+    static::$configSchemaCheckerExclusions = [
+      // We need to create a JavaScriptComponent with invalid source-defined
+      // slot name in order to test that even Component config entity's
+      // fallback slot definitions are validated.
+      // @see ::testSlotNameValidation()
+      'canvas.' . JavaScriptComponent::ENTITY_TYPE_ID . '.invalid_slot',
+      'canvas.' . Component::ENTITY_TYPE_ID . '.' . JsComponent::SOURCE_PLUGIN_ID . '.invalid_slot',
+    ];
     parent::setUp();
     $this->installConfig('canvas');
 

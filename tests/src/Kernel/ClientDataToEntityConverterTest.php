@@ -710,7 +710,7 @@ class TestWidgetManager extends WidgetPluginManager {
 
 class TestStringTextfieldWidget extends StringTextfieldWidget {
 
-  public function massageFormValues(array $values, array $form, FormStateInterface $form_state) {
+  public function massageFormValues(array $values, array $form, FormStateInterface $form_state): array {
     $values = parent::massageFormValues($values, $form, $form_state);
     if ($values[0]['value'] === 'Hey widget, modify me!') {
       $values[0]['value'] = 'Modified!';

@@ -75,15 +75,13 @@ class PropExpressionKernelTest extends CanvasKernelTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $configSchemaCheckerExclusions = [
-    // @todo Core bug: this is missing config schema: `type: field.storage_settings.file_uri` does not exist! This is being fixed in https://www.drupal.org/project/drupal/issues/3324140.
-    'field.storage.node.bar',
-  ];
-
-  /**
-   * {@inheritdoc}
-   */
   protected function setUp(): void {
+    // Set here, not as a property, so this works on Drupal 11 and 12. Drupal 12
+    // gives the parent property a type, and Drupal 11 doesn't.
+    static::$configSchemaCheckerExclusions = [
+      // @todo Core bug: this is missing config schema: `type: field.storage_settings.file_uri` does not exist! This is being fixed in https://www.drupal.org/project/drupal/issues/3324140.
+      'field.storage.node.bar',
+    ];
     parent::setUp();
     $this->installEntitySchema('file');
     $this->installEntitySchema('node');

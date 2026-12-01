@@ -45,6 +45,16 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 final class ComponentVersionRecipeBoundaryTest extends CanvasKernelTestBase {
 
   /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+    // Drupal 12 needs the entity schema before field storages are created,
+    // and the recipes below add media fields.
+    $this->installEntitySchema('media');
+  }
+
+  /**
    * Components with an image prop, mapped to the name of that prop.
    *
    * Both a single-value image prop and an array of them, because a `type:
