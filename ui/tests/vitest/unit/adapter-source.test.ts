@@ -8,6 +8,7 @@ import {
   candidateCanBeEmpty,
   candidateShortLabel,
   candidateValueChoices,
+  canHoldNestedTransform,
   canHoldPreviousStep,
   chainInputBlockedBy,
   chainInputNames,
@@ -44,6 +45,7 @@ import {
   mappingDuplicateRowSlots,
   mappingRowSlotsWithoutCase,
   mappingSourceToRows,
+  nestedTransformMustHaveValue,
   nextMappingRowSlot,
   normalizeChainSteps,
   offeredCandidates,
@@ -1168,6 +1170,70 @@ describe('fields that can be empty', () => {
     expect(
       stepMustHaveValue([formatStep(), inDefault, condition('then')], 0),
     ).toBe(true);
+  });
+
+  it('requires a value of the transform in a branch that must not be empty', () => {
+    // A branch of a required prop only offers the fields that are never
+    // empty. The transform in it must have a value too.
+    const mustNotBeEmpty = {
+      mirrorsOutput: true,
+      schema: { type: 'string' },
+      candidates: texts,
+      requiredCandidatesOnly: true,
+    };
+    const valueSlot = makeSlot('value', true, { candidates: texts });
+    const thenSlot = makeSlot('then', true, mustNotBeEmpty);
+    expect(nestedTransformMustHaveValue(thenSlot, true)).toBe(true);
+    // Not when the output of the step may be empty, and not for an input
+    // that tolerates an empty value.
+    expect(nestedTransformMustHaveValue(thenSlot, false)).toBe(false);
+    expect(nestedTransformMustHaveValue(valueSlot, true)).toBe(false);
+
+    const requiredEqualsSuggestion: AdapterSuggestion = {
+      id: 'suggestion-equals',
+      label: 'Equals',
+      adapter: {
+        id: 'equals',
+        inputs: [
+          valueSlot,
+          makeSlot('comparison', true, { candidates: texts }),
+          thenSlot,
+          makeSlot('else', true, mustNotBeEmpty),
+        ],
+      },
+    };
+    // "If the formatted price equals x then Yes, else …" with a transform
+    // in `else`.
+    const condition = (nested: AdapterStep) => {
+      const step = createStep(requiredEqualsSuggestion);
+      step.chainInput = 'value';
+      step.bindings.comparison = { mode: 'literal', enabled: true, value: 'x' };
+      step.bindings.then = { mode: 'literal', enabled: true, value: 'Yes' };
+      step.bindings.else = { mode: 'transform', enabled: true, nested };
+      return step;
+    };
+    // Format number of a field that can be empty is empty with it.
+    expect(isChainComplete([formatStep(), condition(formatStep())])).toBe(
+      false,
+    );
+    expect(
+      isChainComplete([formatStep(), condition(formatStep(priceCandidate))]),
+    ).toBe(true);
+    // A Compose text of optional fields is as empty as they are.
+    const composed = createStep(requiredCombineSuggestion);
+    composed.parts = [{ kind: 'text', text: 'Photo: ' }, altPill];
+    expect(isChainComplete([formatStep(), condition(composed)])).toBe(false);
+    composed.parts = [{ kind: 'text', text: 'Photo' }];
+    expect(isChainComplete([formatStep(), condition(composed)])).toBe(true);
+    // A Fallback in the branch handles its own empty value.
+    const fallback = fallbackStep();
+    fallback.bindings.value = bind(altCandidate);
+    expect(isChainComplete([formatStep(), condition(fallback)])).toBe(true);
+    // When a later step handles an empty value of the condition, its
+    // branches may be empty, and so may the transform in one.
+    const handled = [formatStep(), condition(formatStep()), fallbackStep()];
+    expect(stepMustHaveValue(handled, 1)).toBe(false);
+    expect(isChainComplete(handled)).toBe(true);
   });
 
   it('bridges with Fallback only the fields that can be empty', () => {
@@ -2365,8 +2431,8 @@ describe('the chain link', () => {
   });
 
   it('keeps the previous step out of an input after another nested transform', () => {
-    // Stored outside the editor: a transform in the tested value and one in
-    // `then`. The first is the previous step, the second is kept as it is.
+    // A transform in the tested value and one in `then`. The first is the
+    // previous step, the second is the transform of its branch.
     const stored = {
       sourceType: 'adapter:equals',
       adapterInputs: {
@@ -2378,7 +2444,8 @@ describe('the chain link', () => {
     const steps = sourceToSteps(stored, allSuggestions)!;
     const [, step] = steps;
     expect(step.chainInput).toBe('value');
-    expect(step.bindings.then.source).toEqual(nested('a'));
+    expect(step.bindings.then.mode).toBe('transform');
+    expect(step.bindings.then.nested?.adapter.id).toBe('wrap');
     // Moving the previous step to `else` would store a transform in `then`
     // before it, which is read as the previous step.
     expect(chainInputBlockedBy(step, 'else')).toBe('then');
@@ -2410,6 +2477,426 @@ describe('the chain link', () => {
         'else',
       ),
     ).toBeUndefined();
+    // A transform that the panel cannot show, and keeps as it is stored,
+    // blocks the inputs after it in the same way.
+    const opaque = sourceToSteps(
+      {
+        sourceType: 'adapter:equals',
+        adapterInputs: {
+          ...stored.adapterInputs,
+          then: { sourceType: 'adapter:unknown', adapterInputs: {} },
+        },
+      },
+      allSuggestions,
+    )![1];
+    expect(opaque.bindings.then.mode).toBe('field');
+    expect(chainInputBlockedBy(opaque, 'else')).toBe('then');
+  });
+});
+
+describe('a transform in a branch', () => {
+  const comparison = { ...stringStatic, value: 'x' };
+  const wrapped = (prefix: string) => ({
+    sourceType: 'adapter:wrap',
+    adapterInputs: {
+      value: titleCandidate.source,
+      prefix: { ...stringStatic, value: prefix },
+    },
+  });
+  // The step "Wrap" as the panel creates and fills it.
+  const wrapStep = (prefix: string): AdapterStep => {
+    const step = createStep(wrapSuggestion);
+    step.bindings.value = {
+      mode: 'field',
+      enabled: true,
+      candidateId: titleCandidate.id,
+      source: titleCandidate.source,
+    };
+    step.bindings.prefix = { mode: 'literal', enabled: true, value: prefix };
+    return step;
+  };
+  const nestedBinding = (nested: AdapterStep) => ({
+    mode: 'transform' as const,
+    enabled: true,
+    nested,
+  });
+  // Equals as a later step: the previous step in `chainInput`.
+  const laterEquals = (chainInput: string | null): AdapterStep => ({
+    ...buildEqualsStep(),
+    chainInput,
+  });
+  const suggestions = [...allSuggestions, fallbackSuggestion];
+
+  it('is offered for a branch after an input that holds a transform', () => {
+    // The first step holds no transform: the first one that the chain link
+    // rule finds is the previous step.
+    const first = buildEqualsStep();
+    ['value', 'comparison', 'then', 'else', 'negate'].forEach((name) => {
+      expect(canHoldNestedTransform(first, 0, name)).toBe(false);
+    });
+    // The previous step in the tested value: both branches come after it.
+    const inValue = laterEquals('value');
+    expect(canHoldNestedTransform(inValue, 1, 'then')).toBe(true);
+    expect(canHoldNestedTransform(inValue, 1, 'else')).toBe(true);
+    // Not the input that holds the previous step, and not an input that
+    // does not mirror the prop.
+    expect(canHoldNestedTransform(inValue, 1, 'value')).toBe(false);
+    expect(canHoldNestedTransform(inValue, 1, 'comparison')).toBe(false);
+    expect(canHoldNestedTransform(inValue, 1, 'negate')).toBe(false);
+    // The previous step in `then`: `else` comes after it.
+    const inThen = laterEquals('then');
+    expect(canHoldNestedTransform(inThen, 1, 'else')).toBe(true);
+    expect(canHoldNestedTransform(inThen, 1, 'then')).toBe(false);
+    // The previous step in `else`: a transform in `then` would be read as
+    // the previous step.
+    expect(canHoldNestedTransform(laterEquals('else'), 1, 'then')).toBe(false);
+    // The previous step in no input.
+    expect(canHoldNestedTransform(laterEquals(null), 1, 'else')).toBe(false);
+    // The same step as the first step: the input that held the previous
+    // step is bound to a field again.
+    expect(canHoldNestedTransform(inValue, 0, 'else')).toBe(false);
+    // A transform of the step itself counts like the previous step: one
+    // that is kept as it is stored …
+    const unknown = { sourceType: 'adapter:unknown', adapterInputs: {} };
+    const afterOpaque: AdapterStep = {
+      ...first,
+      bindings: {
+        ...first.bindings,
+        then: { mode: 'field', enabled: true, source: unknown },
+      },
+    };
+    expect(canHoldNestedTransform(afterOpaque, 0, 'else')).toBe(true);
+    // … but not one that is not written.
+    afterOpaque.bindings.then = {
+      ...afterOpaque.bindings.then,
+      enabled: false,
+    };
+    expect(canHoldNestedTransform(afterOpaque, 0, 'else')).toBe(false);
+    // The default of a Mapping and of a Fallback are branches. The outputs
+    // of a Mapping are not: its rows hold literals.
+    const mapping: AdapterStep = {
+      ...buildMappingStep([{ slot: 1, key: 'a', value: 'b' }]),
+      chainInput: 'value',
+    };
+    expect(canHoldNestedTransform(mapping, 1, 'default')).toBe(true);
+    expect(canHoldNestedTransform(mapping, 1, 'output_1')).toBe(false);
+    const fallback: AdapterStep = {
+      ...createStep(fallbackSuggestion),
+      chainInput: 'value',
+    };
+    expect(canHoldNestedTransform(fallback, 1, 'default')).toBe(true);
+    expect(canHoldNestedTransform(fallback, 1, 'value')).toBe(false);
+    // The previous step in the default of a Fallback: its value is the
+    // primary input, which the rule reads first.
+    expect(
+      canHoldNestedTransform(
+        { ...fallback, chainInput: 'default' },
+        1,
+        'value',
+      ),
+    ).toBe(false);
+    // Compose text has no branch.
+    const combine = createStep(combineSuggestion);
+    combine.parts = [{ kind: 'previous' }];
+    expect(canHoldNestedTransform(combine, 1, 'text_2')).toBe(false);
+  });
+
+  it('is written into its branch and read back as it was built', () => {
+    // "If the wrapped title equals x then Free, else the title wrapped
+    // another way": a condition on the output of a transform, with another
+    // transform in a branch.
+    const condition = laterEquals('value');
+    condition.bindings.else = nestedBinding(wrapStep('b'));
+    const steps = [wrapStep('a'), condition];
+    expect(isChainComplete(steps)).toBe(true);
+    const stored = {
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: wrapped('a'),
+        comparison: { ...stringStatic, value: '0' },
+        then: { ...stringStatic, value: 'Free' },
+        else: wrapped('b'),
+      },
+    };
+    expect(stepsToSource(steps)).toEqual(stored);
+    expect(JSON.stringify(stepsToSource(steps))).toBe(JSON.stringify(stored));
+    const read = sourceToSteps(stored, suggestions)!;
+    expect(read).toHaveLength(2);
+    expect(read[1].chainInput).toBe('value');
+    expect(read[1].bindings.then.value).toBe('Free');
+    expect(read[1].bindings.else).toEqual(nestedBinding(wrapStep('b')));
+    expect(JSON.stringify(stepsToSource(read))).toBe(JSON.stringify(stored));
+
+    // Two transforms next to the previous step: `then` and `else`.
+    condition.bindings.then = nestedBinding(wrapStep('c'));
+    const both = { ...stored.adapterInputs, then: wrapped('c') };
+    expect(stepsToSource(steps)?.adapterInputs).toEqual(both);
+    const readBoth = sourceToSteps(stepsToSource(steps), suggestions)!;
+    expect(readBoth[1].bindings.then).toEqual(nestedBinding(wrapStep('c')));
+    expect(readBoth[1].bindings.else).toEqual(nestedBinding(wrapStep('b')));
+
+    // The previous step in `then`, a transform in `else`.
+    const and = laterEquals('then');
+    and.bindings.else = nestedBinding(wrapStep('b'));
+    const andStored = stepsToSource([wrapStep('a'), and])!;
+    expect(andStored.adapterInputs).toEqual({
+      value: titleCandidate.source,
+      comparison: { ...stringStatic, value: '0' },
+      then: wrapped('a'),
+      else: wrapped('b'),
+    });
+    const readAnd = sourceToSteps(andStored, suggestions)!;
+    expect(readAnd[0].bindings.prefix.value).toBe('a');
+    expect(readAnd[1].chainInput).toBe('then');
+    expect(readAnd[1].bindings.else).toEqual(nestedBinding(wrapStep('b')));
+
+    // The default of a Mapping and of a Fallback.
+    const mapping: AdapterStep = {
+      ...buildMappingStep([{ slot: 1, key: 'blue', value: 'sky' }]),
+      chainInput: 'value',
+    };
+    mapping.bindings.default = nestedBinding(wrapStep('b'));
+    const mappingStored = stepsToSource([wrapStep('a'), mapping])!;
+    expect(mappingStored.adapterInputs).toEqual({
+      value: wrapped('a'),
+      case_1: { ...stringStatic, value: 'blue' },
+      output_1: { ...stringStatic, value: 'sky' },
+      default: wrapped('b'),
+    });
+    const readMapping = sourceToSteps(mappingStored, suggestions)!;
+    expect(readMapping[1].chainInput).toBe('value');
+    expect(readMapping[1].bindings.default).toEqual(
+      nestedBinding(wrapStep('b')),
+    );
+    const fallback: AdapterStep = {
+      ...createStep(fallbackSuggestion),
+      chainInput: 'value',
+    };
+    fallback.bindings.default = nestedBinding(wrapStep('b'));
+    const fallbackStored = stepsToSource([wrapStep('a'), fallback])!;
+    expect(fallbackStored.adapterInputs).toEqual({
+      value: wrapped('a'),
+      default: wrapped('b'),
+    });
+    expect(
+      sourceToSteps(fallbackStored, suggestions)![1].bindings.default,
+    ).toEqual(nestedBinding(wrapStep('b')));
+  });
+
+  it('shows a Mapping and a Compose text in a branch with their own editors', () => {
+    const mapping = {
+      sourceType: 'adapter:mapping',
+      adapterInputs: {
+        value: altCandidate.source,
+        case_1: { ...stringStatic, value: 'blue' },
+        output_1: { ...stringStatic, value: 'sky' },
+        default: { ...stringStatic, value: 'none' },
+      },
+    };
+    const combine = {
+      sourceType: 'adapter:combine',
+      adapterInputs: {
+        pattern: { ...stringStatic, value: 'By {1}' },
+        text_1: titleCandidate.source,
+      },
+    };
+    const stored = {
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: wrapped('a'),
+        comparison,
+        then: mapping,
+        else: combine,
+      },
+    };
+    const steps = sourceToSteps(stored, suggestions)!;
+    expect(steps.map((step) => step.adapter.id)).toEqual(['wrap', 'equals']);
+    const { then, else: otherwise } = steps[1].bindings;
+    expect(then.nested?.rows).toEqual([
+      { slot: 1, key: 'blue', value: 'sky', originalValue: 'sky' },
+    ]);
+    expect(then.nested?.bindings.value.candidateId).toBe(altCandidate.id);
+    expect(then.nested?.bindings.default.value).toBe('none');
+    // The transform of a branch has no previous step: no pill for it.
+    expect(otherwise.nested?.parts).toEqual([
+      { kind: 'text', text: 'By ' },
+      {
+        kind: 'field',
+        label: 'Title',
+        source: titleCandidate.source,
+        candidateId: titleCandidate.id,
+        slot: 1,
+      },
+    ]);
+    expect(isChainComplete(steps)).toBe(true);
+    expect(JSON.stringify(stepsToSource(steps))).toBe(JSON.stringify(stored));
+  });
+
+  it('is one level deep: a transform nested deeper is kept as it is stored', () => {
+    const unknown = { sourceType: 'adapter:unknown', adapterInputs: {} };
+    // A condition in `else` that holds two transforms itself, and a Compose
+    // text in `then` with a transform as a pill.
+    const deepCondition = {
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: wrapped('c'),
+        comparison,
+        then: wrapped('d'),
+        else: unknown,
+      },
+    };
+    const deepCombine = {
+      sourceType: 'adapter:combine',
+      adapterInputs: {
+        pattern: { ...stringStatic, value: '{1} / {2}' },
+        text_1: titleCandidate.source,
+        text_2: wrapped('e'),
+      },
+    };
+    const stored = {
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: wrapped('a'),
+        comparison,
+        then: deepCombine,
+        else: deepCondition,
+      },
+    };
+    const steps = sourceToSteps(stored, suggestions)!;
+    expect(steps).toHaveLength(2);
+    const nestedCondition = steps[1].bindings.else.nested!;
+    expect(nestedCondition.adapter.id).toBe('equals');
+    // No input of the transform of a branch holds the previous step or a
+    // transform that the panel edits.
+    expect(nestedCondition.chainInput).toBeUndefined();
+    expect(nestedCondition.bindings.value).toEqual({
+      mode: 'field',
+      enabled: true,
+      source: wrapped('c'),
+    });
+    expect(nestedCondition.bindings.then).toEqual({
+      mode: 'field',
+      enabled: true,
+      source: wrapped('d'),
+    });
+    expect(nestedCondition.bindings.else).toEqual({
+      mode: 'field',
+      enabled: true,
+      source: unknown,
+    });
+    expect(steps[1].bindings.then.nested?.parts).toEqual([
+      {
+        kind: 'field',
+        label: 'Title',
+        source: titleCandidate.source,
+        candidateId: titleCandidate.id,
+        slot: 1,
+      },
+      { kind: 'text', text: ' / ' },
+      { kind: 'field', label: 'Field', source: wrapped('e'), slot: 2 },
+    ]);
+    expect(isChainComplete(steps)).toBe(true);
+    expect(JSON.stringify(stepsToSource(steps))).toBe(JSON.stringify(stored));
+
+    // A transform that the panel cannot show at all is kept whole: an
+    // adapter that is not offered, a Compose text without a literal pattern.
+    const kept = sourceToSteps(
+      {
+        sourceType: 'adapter:equals',
+        adapterInputs: {
+          value: wrapped('a'),
+          comparison,
+          then: unknown,
+          else: {
+            sourceType: 'adapter:combine',
+            adapterInputs: {
+              pattern: titleCandidate.source,
+              text_1: titleCandidate.source,
+            },
+          },
+        },
+      },
+      suggestions,
+    )!;
+    expect(kept[1].bindings.then.mode).toBe('field');
+    expect(kept[1].bindings.then.source).toEqual(unknown);
+    expect(kept[1].bindings.else.mode).toBe('field');
+    // So is a transform in an input that is not a branch: what a condition
+    // tests against.
+    const operand = sourceToSteps(
+      {
+        sourceType: 'adapter:equals',
+        adapterInputs: {
+          value: wrapped('a'),
+          comparison: wrapped('b'),
+          then: comparison,
+        },
+      },
+      suggestions,
+    )!;
+    expect(operand[1].bindings.comparison).toEqual({
+      mode: 'field',
+      enabled: true,
+      source: wrapped('b'),
+    });
+  });
+
+  it('must be complete, and in a place where it is read back the same way', () => {
+    const condition = laterEquals('value');
+    const chain = () => [wrapStep('a'), condition];
+    // An incomplete transform in a branch: its primary input is not bound.
+    condition.bindings.else = nestedBinding(createStep(wrapSuggestion));
+    expect(isChainComplete(chain())).toBe(false);
+    condition.bindings.else = nestedBinding(wrapStep('b'));
+    expect(isChainComplete(chain())).toBe(true);
+    // A branch in transform mode without a transform.
+    condition.bindings.else = { mode: 'transform', enabled: true };
+    expect(isChainComplete(chain())).toBe(false);
+    // An optional branch that is not written is not judged.
+    condition.bindings.else = { mode: 'transform', enabled: false };
+    expect(isChainComplete(chain())).toBe(true);
+    expect(stepsToSource(chain())?.adapterInputs.else).toBeUndefined();
+    condition.bindings.else = nestedBinding(wrapStep('b'));
+
+    // The step moved to the first place: the transform in `else` would be
+    // read as the previous step.
+    expect(isChainComplete([condition])).toBe(false);
+    // The previous step moved behind the transform, or taken out.
+    expect(
+      isChainComplete([wrapStep('a'), { ...condition, chainInput: null }]),
+    ).toBe(false);
+    const inThen: AdapterStep = {
+      ...condition,
+      chainInput: 'then',
+      bindings: {
+        ...condition.bindings,
+        then: nestedBinding(wrapStep('c')),
+      },
+    };
+    // `then` holds the previous step: its own binding is not written.
+    expect(isChainComplete([wrapStep('a'), inThen])).toBe(true);
+    expect(stepsToSource([wrapStep('a'), inThen])?.adapterInputs.then).toEqual(
+      wrapped('a'),
+    );
+    // "Previous step" is not offered for `else` while `then` would hold a
+    // transform again.
+    expect(chainInputBlockedBy(inThen, 'else')).toBe('then');
+    expect(
+      isChainComplete([wrapStep('a'), { ...inThen, chainInput: 'else' }]),
+    ).toBe(false);
+
+    // The transform of a branch holds no transform in a branch itself.
+    const deep = laterEquals('value');
+    const inner = buildEqualsStep();
+    inner.bindings.then = {
+      mode: 'field',
+      enabled: true,
+      source: wrapped('c'),
+    };
+    inner.bindings.else = nestedBinding(wrapStep('d'));
+    deep.bindings.else = nestedBinding(inner);
+    expect(isStepComplete(inner, 0)).toBe(true);
+    expect(isChainComplete([wrapStep('a'), deep])).toBe(false);
   });
 });
 
@@ -2515,7 +3002,7 @@ describe('sourceToSteps', () => {
     ]);
   });
 
-  it('keeps every nested transform but the previous step as it is stored', () => {
+  it('reads one nested transform as the previous step and writes the others back as they are stored', () => {
     const wrapped = (prefix: string) => ({
       sourceType: 'adapter:wrap',
       adapterInputs: {
@@ -2531,7 +3018,8 @@ describe('sourceToSteps', () => {
       return steps;
     };
     const comparison = { ...stringStatic, value: 'x' };
-    // Two branches hold a transform: the first one is the previous step.
+    // Two branches hold a transform: the first one is the previous step,
+    // the second one is the transform of its branch.
     let steps = read({
       value: altCandidate.source,
       comparison,
@@ -2541,24 +3029,35 @@ describe('sourceToSteps', () => {
     expect(steps).toHaveLength(2);
     expect(steps[0].bindings.prefix.value).toBe('a');
     expect(steps[1].chainInput).toBe('then');
-    expect(steps[1].bindings.else).toEqual({
-      mode: 'field',
-      enabled: true,
-      source: wrapped('b'),
-    });
+    expect(steps[1].bindings.else.mode).toBe('transform');
+    expect(steps[1].bindings.else.nested?.bindings.prefix.value).toBe('b');
     // The primary input comes before a branch.
     steps = read({ value: wrapped('a'), comparison, then: wrapped('b') });
     expect(steps[0].bindings.prefix.value).toBe('a');
     expect(steps[1].chainInput).toBe('value');
-    expect(steps[1].bindings.then.source).toEqual(wrapped('b'));
+    expect(steps[1].bindings.then.nested?.bindings.prefix.value).toBe('b');
     // A transform that the panel cannot show ends the list where the rule
-    // finds it: a transform in a later input is not read in its place.
+    // finds it: a transform in a later input is not read in its place. It
+    // is the transform of its branch.
     const unknown = { sourceType: 'adapter:unknown', adapterInputs: {} };
     steps = read({ value: unknown, comparison, then: wrapped('b') });
     expect(steps).toHaveLength(1);
     expect(steps[0].chainInput).toBeUndefined();
-    expect(steps[0].bindings.value.source).toEqual(unknown);
-    expect(steps[0].bindings.then.source).toEqual(wrapped('b'));
+    expect(steps[0].bindings.value).toEqual({
+      mode: 'field',
+      enabled: true,
+      source: unknown,
+    });
+    expect(steps[0].bindings.then.nested?.bindings.prefix.value).toBe('b');
+    // A transform in a branch that the panel cannot show is kept as it is
+    // stored.
+    steps = read({ value: wrapped('a'), comparison, then: unknown });
+    expect(steps).toHaveLength(2);
+    expect(steps[1].bindings.then).toEqual({
+      mode: 'field',
+      enabled: true,
+      source: unknown,
+    });
     // An input that cannot hold the previous step: what a condition tests
     // against, the output of a Mapping row.
     steps = read({

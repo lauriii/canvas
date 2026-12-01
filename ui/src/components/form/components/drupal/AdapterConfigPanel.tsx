@@ -28,6 +28,7 @@ import { usePreviewPropSourceMutation } from '@/services/componentAndLayout';
 import {
   bindSlotToCandidate,
   candidateShortLabel,
+  canHoldNestedTransform,
   canHoldPreviousStep,
   chainInputBlockedBy,
   chainInputNames,
@@ -37,6 +38,7 @@ import {
   combineTextCandidates,
   comparedValueChoices,
   createStep,
+  defaultBindingForSlot,
   getMirroredOutputType,
   humanizeEnumValue,
   humanizeInputName,
@@ -53,6 +55,7 @@ import {
   mappingPairSlots,
   mappingRowSlotsWithoutCase,
   mergeAdjacentText,
+  nestedTransformMustHaveValue,
   nextMappingRowSlot,
   normalizeChainSteps,
   offeredCandidates,
@@ -89,9 +92,36 @@ const DATE_FORMAT_OPTIONS = [
 ];
 const DATE_FORMAT_CUSTOM = '__custom__';
 
-// The third source of an input, next to the two slot modes `field` and
-// `literal`: the output of the previous step.
+// A source of an input next to the slot modes `field` and `literal`: the
+// output of the previous step.
 const PREVIOUS_STEP = 'previous';
+
+// Where a step that the panel shows is: a step of the list, or the transform
+// in a branch of one.
+interface StepLocation {
+  // The position of the step in the list.
+  stepIndex: number;
+  // For the transform in a branch: the input of that step which holds it.
+  nestedIn?: string;
+}
+
+// A step as the panel shows it.
+interface StepView {
+  at: StepLocation;
+  step: AdapterStep;
+  // The position at which the step is read: its position in the list, and 0
+  // for the transform in a branch, which has no previous step.
+  chainIndex: number;
+  // Whether the output of the step must never be empty (see
+  // stepMustHaveValue, nestedTransformMustHaveValue).
+  mustHaveValue: boolean;
+}
+
+// The test ID of an element of a step. The elements of the transform in a
+// branch have IDs of their own: the same inputs can repeat in the step that
+// holds it.
+const viewTestId = (view: StepView, name: string): string =>
+  view.at.nestedIn === undefined ? `adapter-${name}` : `adapter-nested-${name}`;
 
 const formatPreviewValue = (value: unknown): string =>
   typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
@@ -616,6 +646,11 @@ export interface AdapterConfigPanelProps {
  * there. The primary input is then bound like any other input. Which nested
  * transform of a stored source is the previous step is decided by the chain
  * link rule (see adapterSource.ts).
+ *
+ * A branch (`then`, `else`, `default`) that comes after the input with the
+ * previous step can hold a transform of its own. It is edited in place, in a
+ * box inside the row of its input, with the same controls as a step: see
+ * renderNestedTransform(). It is one transform, one level deep.
  */
 const AdapterConfigPanel = ({
   open,
@@ -716,40 +751,46 @@ const AdapterConfigPanel = ({
     (previewState.isSuccess &&
       JSON.stringify(previewState.originalArgs?.source) === serializedJson);
 
-  const updateBinding = (
-    stepIndex: number,
-    slotName: string,
-    patch: Partial<SlotBinding>,
+  // Changes a step that the panel shows: a step of the list, or the transform
+  // in a branch of one.
+  const updateStep = (
+    at: StepLocation,
+    update: (step: AdapterStep) => AdapterStep,
   ) => {
     setSteps((prev) =>
-      prev.map((step, index) =>
-        index === stepIndex
+      prev.map((step, index) => {
+        if (index !== at.stepIndex) {
+          return step;
+        }
+        if (at.nestedIn === undefined) {
+          return update(step);
+        }
+        const binding = step.bindings[at.nestedIn];
+        return binding?.nested
           ? {
               ...step,
               bindings: {
                 ...step.bindings,
-                [slotName]: { ...step.bindings[slotName], ...patch },
+                [at.nestedIn]: { ...binding, nested: update(binding.nested) },
               },
             }
-          : step,
-      ),
+          : step;
+      }),
     );
   };
 
-  const updateCombineParts = (stepIndex: number, parts: CombinePart[]) => {
-    setSteps((prev) =>
-      prev.map((step, index) =>
-        index === stepIndex ? { ...step, parts } : step,
-      ),
-    );
-  };
-
-  const updateMappingRows = (stepIndex: number, rows: MappingRow[]) => {
-    setSteps((prev) =>
-      prev.map((step, index) =>
-        index === stepIndex ? { ...step, rows } : step,
-      ),
-    );
+  const updateBinding = (
+    at: StepLocation,
+    slotName: string,
+    patch: Partial<SlotBinding>,
+  ) => {
+    updateStep(at, (step) => ({
+      ...step,
+      bindings: {
+        ...step.bindings,
+        [slotName]: { ...step.bindings[slotName], ...patch },
+      },
+    }));
   };
 
   const removeStep = (index: number) => {
@@ -775,21 +816,16 @@ const AdapterConfigPanel = ({
   // Puts the previous step's output into an input of a later step, or takes
   // it out of the input that holds it (`null`): the step is then incomplete
   // until another input is picked.
-  const setChainInput = (stepIndex: number, chainInput: string | null) => {
-    setSteps((prev) =>
-      prev.map((step, index) =>
-        index === stepIndex ? { ...step, chainInput } : step,
-      ),
-    );
+  const setChainInput = (at: StepLocation, chainInput: string | null) => {
+    updateStep(at, (step) => ({ ...step, chainInput }));
   };
 
   const changeMode = (
-    stepIndex: number,
-    step: AdapterStep,
+    view: StepView,
     slot: AdapterInputSlot,
     mode: SlotMode,
   ) => {
-    const binding = step.bindings[slot.name];
+    const binding = view.step.bindings[slot.name];
     const patch: Partial<SlotBinding> = { mode };
     if (
       mode === 'literal' &&
@@ -798,17 +834,23 @@ const AdapterConfigPanel = ({
     ) {
       patch.value = false;
     }
-    updateBinding(stepIndex, slot.name, patch);
+    updateBinding(view.at, slot.name, patch);
   };
 
+  // The transforms that can be added: as a step, and as the transform in a
+  // branch, which has the shape of the prop.
+  const configurableSuggestions = adapterSuggestions.filter((item) =>
+    isAdapterConfigurable(item.adapter),
+  );
+
   const renderFieldControl = (
-    stepIndex: number,
+    view: StepView,
     slot: AdapterInputSlot,
     binding: SlotBinding,
   ) => {
     // A slot that only offers fields that are never empty also offers the
     // other ones when a later step handles an empty value.
-    const mustHaveValue = stepMustHaveValue(steps, stepIndex);
+    const { mustHaveValue } = view;
     const candidates = offeredCandidates(slot, !mustHaveValue);
     if (candidates.length === 0 && !binding.source) {
       const noFields = (
@@ -833,7 +875,11 @@ const AdapterConfigPanel = ({
       return (
         <Flex direction="column" gap="1">
           {noFields}
-          <Text size="1" color="gray" data-testid="adapter-fields-can-be-empty">
+          <Text
+            size="1"
+            color="gray"
+            data-testid={viewTestId(view, 'fields-can-be-empty')}
+          >
             Every matching field can be empty, and the value must not be. Add a
             step that handles an empty value, such as Fallback, to pick one of
             them.
@@ -858,12 +904,8 @@ const AdapterConfigPanel = ({
     const label = humanizeInputName(slot.name);
 
     const selectCandidate = (candidate: SlotCandidate) => {
-      setSteps((prev) =>
-        prev.map((step, index) =>
-          index === stepIndex
-            ? bindSlotToCandidate(step, stepIndex, slot.name, candidate)
-            : step,
-        ),
+      updateStep(view.at, (step) =>
+        bindSlotToCandidate(step, view.chainIndex, slot.name, candidate),
       );
     };
 
@@ -882,7 +924,7 @@ const AdapterConfigPanel = ({
             // path is the tooltip (the LinkedFieldBox convention).
             title={selectedCandidate ? selectedCandidate.label : undefined}
             aria-label={`${label}: ${triggerText}`}
-            data-testid="adapter-field-trigger"
+            data-testid={viewTestId(view, 'field-trigger')}
           >
             <span className={styles.fieldTriggerText}>{triggerText}</span>
             <ChevronDownIcon className={styles.fieldTriggerIcon} />
@@ -907,7 +949,11 @@ const AdapterConfigPanel = ({
     return (
       <Flex direction="column" gap="1">
         {picker}
-        <Text size="1" color="red" data-testid="adapter-field-can-be-empty">
+        <Text
+          size="1"
+          color="red"
+          data-testid={viewTestId(view, 'field-can-be-empty')}
+        >
           This field can be empty, and the value must not be. Pick a field that
           always has a value, or add a step that handles an empty value, such as
           Fallback.
@@ -917,25 +963,25 @@ const AdapterConfigPanel = ({
   };
 
   const renderLiteralControl = (
-    stepIndex: number,
-    step: AdapterStep,
+    view: StepView,
     slot: AdapterInputSlot,
     binding: SlotBinding,
   ) => {
+    const { step, at } = view;
     const label = humanizeInputName(slot.name);
     if (step.adapter.id === 'format_date' && slot.name === 'format') {
       return (
         <DateFormatSelect
           label={label}
           value={binding.value}
-          onChange={(value) => updateBinding(stepIndex, slot.name, { value })}
+          onChange={(value) => updateBinding(at, slot.name, { value })}
         />
       );
     }
     // What a checkbox or a list field is compared with is picked from the
     // values of that field.
     const choices = isComparedValueSlot(step.adapter, slot)
-      ? comparedValueChoices(step, stepIndex)
+      ? comparedValueChoices(step, view.chainIndex)
       : null;
     if (choices && isValueAmongChoices(choices, binding.value)) {
       return (
@@ -945,7 +991,7 @@ const AdapterConfigPanel = ({
           size="1"
           value={typeof binding.value === 'string' ? binding.value : ''}
           onValueChange={(value) =>
-            value !== '' && updateBinding(stepIndex, slot.name, { value })
+            value !== '' && updateBinding(at, slot.name, { value })
           }
         >
           <Select.Trigger placeholder="Select a value" aria-label={label} />
@@ -965,7 +1011,7 @@ const AdapterConfigPanel = ({
           size="1"
           checked={binding.value === true}
           onCheckedChange={(checked) =>
-            updateBinding(stepIndex, slot.name, { value: checked })
+            updateBinding(at, slot.name, { value: checked })
           }
           aria-label={label}
         />
@@ -990,7 +1036,7 @@ const AdapterConfigPanel = ({
             // Picking the default again stores nothing: the adapter applies
             // it.
             if (value === defaultValue) {
-              updateBinding(stepIndex, slot.name, {
+              updateBinding(at, slot.name, {
                 enabled: false,
                 value: undefined,
               });
@@ -1001,7 +1047,7 @@ const AdapterConfigPanel = ({
             const typed = slot.schema?.enum?.find(
               (option) => String(option) === value,
             );
-            updateBinding(stepIndex, slot.name, {
+            updateBinding(at, slot.name, {
               enabled: binding.enabled || defaultValue !== undefined,
               value: typed ?? value,
             });
@@ -1031,7 +1077,7 @@ const AdapterConfigPanel = ({
               slot.schema?.type === 'integer'
                 ? parseInt(raw, 10)
                 : parseFloat(raw);
-            updateBinding(stepIndex, slot.name, {
+            updateBinding(at, slot.name, {
               value: raw === '' || Number.isNaN(parsed) ? null : parsed,
             });
           }}
@@ -1045,7 +1091,7 @@ const AdapterConfigPanel = ({
         aria-label={label}
         value={typeof binding.value === 'string' ? binding.value : ''}
         onChange={(event) =>
-          updateBinding(stepIndex, slot.name, { value: event.target.value })
+          updateBinding(at, slot.name, { value: event.target.value })
         }
       />
     );
@@ -1064,16 +1110,93 @@ const AdapterConfigPanel = ({
     );
   };
 
+  // The transform in a branch of a step, edited in place: a box with the
+  // inputs of that one transform. It is not a list: it has no previous step
+  // and no steps of its own, and none of its inputs holds a transform that
+  // the panel edits.
+  const renderNestedTransform = (
+    view: StepView,
+    slot: AdapterInputSlot,
+    binding: SlotBinding,
+  ) => {
+    const label = humanizeInputName(slot.name);
+    const nested = binding.nested;
+    if (!nested) {
+      return null;
+    }
+    const nestedView: StepView = {
+      at: { stepIndex: view.at.stepIndex, nestedIn: slot.name },
+      step: nested,
+      chainIndex: 0,
+      mustHaveValue: nestedTransformMustHaveValue(slot, view.mustHaveValue),
+    };
+    const defaults = defaultBindingForSlot(view.step.adapter, slot);
+    return (
+      <>
+        <Box
+          className={styles.nestedTransform}
+          role="group"
+          aria-label={`${label}: ${nested.label}`}
+          data-testid={`adapter-nested-${slot.name}`}
+        >
+          <Flex align="center" justify="between" className={styles.stepHeader}>
+            <Text size="1" weight="bold">
+              {nested.label}
+            </Text>
+            <IconButton
+              variant="ghost"
+              size="1"
+              aria-label={`Remove the transform of ${label}`}
+              onClick={() =>
+                // The slot goes back to the field or the value it held
+                // before.
+                updateBinding(view.at, slot.name, {
+                  nested: undefined,
+                  mode:
+                    binding.source !== undefined
+                      ? 'field'
+                      : binding.value !== undefined && binding.value !== null
+                        ? 'literal'
+                        : defaults.mode,
+                })
+              }
+            >
+              <Cross2Icon />
+            </IconButton>
+          </Flex>
+          {renderStepInputs(nestedView)}
+        </Box>
+        {!canHoldNestedTransform(view.step, view.chainIndex, slot.name) && (
+          // The step was moved, or the previous step was taken out of the
+          // input above: this transform would be read as the previous step.
+          // Apply is disabled (see isStepComplete).
+          <Text size="1" color="red" data-testid="adapter-nested-misplaced">
+            {view.chainIndex === 0
+              ? 'The first step cannot hold a transform here. Add it as a step before this one and pick “Previous step” here, or remove it.'
+              : 'A transform here needs the previous step in an input above it. Pick “Previous step” there, or remove this transform.'}
+          </Text>
+        )}
+      </>
+    );
+  };
+
   const renderSlotRow = (
-    stepIndex: number,
-    step: AdapterStep,
+    view: StepView,
     slot: AdapterInputSlot,
     // Whether this input holds the previous step's output.
     isChainInput: boolean,
   ) => {
+    const { step, at } = view;
     const binding = step.bindings[slot.name];
     const label = humanizeInputName(slot.name);
     const required = isSlotRequired(step, slot);
+    // Whether a transform of its own populates the input (see
+    // renderNestedTransform). The choice of another source comes back when
+    // that transform is removed.
+    const holdsTransform =
+      !isChainInput &&
+      binding.mode === 'transform' &&
+      binding.nested !== undefined;
     // What the slot can be populated with. Object- and array-shaped slots
     // (and slots without a static template) cannot take a literal. A field
     // is only a choice when the slot offers one at this place in the chain:
@@ -1088,10 +1211,10 @@ const AdapterConfigPanel = ({
     const offersField =
       !offersLiteral ||
       binding.mode === 'field' ||
-      offeredCandidates(slot, !stepMustHaveValue(steps, stepIndex)).length > 0;
+      offeredCandidates(slot, !view.mustHaveValue).length > 0;
     const offersPrevious =
       isChainInput ||
-      (canHoldPreviousStep(step, stepIndex, slot.name) &&
+      (canHoldPreviousStep(step, view.chainIndex, slot.name) &&
         chainInputBlockedBy(step, slot.name) === undefined);
     // An adapter with a single input for the previous step (Is set, Date
     // conversion) has nowhere else to put it: no choice is shown.
@@ -1099,14 +1222,24 @@ const AdapterConfigPanel = ({
       isChainInput && chainInputNames(step.adapter).length === 1;
     const hasSourceSwitch =
       !isLockedChainInput &&
+      !holdsTransform &&
       [offersField, offersLiteral, offersPrevious].filter(Boolean).length > 1;
+    // A branch that comes after the previous step can hold a transform of
+    // its own (see canHoldNestedTransform). Not the transform in a branch
+    // itself: it is one level deep.
+    const offersTransform =
+      at.nestedIn === undefined &&
+      !isChainInput &&
+      !holdsTransform &&
+      configurableSuggestions.length > 0 &&
+      canHoldNestedTransform(step, view.chainIndex, slot.name);
     return (
       <Flex
         key={slot.name}
         direction="column"
         gap="1"
         className={styles.slotRow}
-        data-testid={`adapter-input-${slot.name}`}
+        data-testid={viewTestId(view, `input-${slot.name}`)}
         data-chain-input={isChainInput || undefined}
       >
         <Flex align="center" justify="between" gap="2">
@@ -1130,16 +1263,16 @@ const AdapterConfigPanel = ({
                   value={isChainInput ? PREVIOUS_STEP : binding.mode}
                   onValueChange={(source) => {
                     if (source === PREVIOUS_STEP) {
-                      setChainInput(stepIndex, slot.name);
+                      setChainInput(at, slot.name);
                       return;
                     }
                     if (isChainInput) {
                       // The input stays shown, also an optional one that
                       // was not revealed before it held the previous step.
-                      setChainInput(stepIndex, null);
-                      updateBinding(stepIndex, slot.name, { enabled: true });
+                      setChainInput(at, null);
+                      updateBinding(at, slot.name, { enabled: true });
                     }
-                    changeMode(stepIndex, step, slot, source as SlotMode);
+                    changeMode(view, slot, source as SlotMode);
                   }}
                 >
                   {offersField && (
@@ -1172,12 +1305,18 @@ const AdapterConfigPanel = ({
                   size="1"
                   aria-label={`Clear ${label}`}
                   onClick={() =>
-                    updateBinding(stepIndex, slot.name, {
+                    updateBinding(at, slot.name, {
                       enabled: false,
                       candidateId: undefined,
                       source: undefined,
                       value: undefined,
                       originalValue: undefined,
+                      nested: undefined,
+                      // A cleared transform leaves no mode behind: the input
+                      // opens like a new one when it is revealed again.
+                      mode: holdsTransform
+                        ? defaultBindingForSlot(step.adapter, slot).mode
+                        : binding.mode,
                     })
                   }
                 >
@@ -1187,16 +1326,53 @@ const AdapterConfigPanel = ({
           </Flex>
         </Flex>
         {!isChainInput &&
-          (binding.mode === 'field'
-            ? renderFieldControl(stepIndex, slot, binding)
-            : renderLiteralControl(stepIndex, step, slot, binding))}
+          (holdsTransform
+            ? renderNestedTransform(view, slot, binding)
+            : binding.mode === 'field'
+              ? renderFieldControl(view, slot, binding)
+              : renderLiteralControl(view, slot, binding))}
+        {offersTransform && (
+          <Box>
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                <Button
+                  size="1"
+                  variant="ghost"
+                  aria-label={`${label}: use a transform`}
+                  data-testid="adapter-use-transform"
+                >
+                  <PlusIcon />
+                  Use a transform
+                </Button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content>
+                {configurableSuggestions.map((suggestion, index) => (
+                  <DropdownMenu.Item
+                    key={suggestion.id ?? index}
+                    data-transform-option={suggestion.adapter.id}
+                    onClick={() =>
+                      updateBinding(at, slot.name, {
+                        mode: 'transform',
+                        enabled: true,
+                        nested: createStep(suggestion),
+                      })
+                    }
+                  >
+                    {suggestion.label}
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          </Box>
+        )}
       </Flex>
     );
   };
 
   // The case/output rows of a Mapping step, in place of its `case_N` and
   // `output_N` slots.
-  const renderMappingRows = (step: AdapterStep, stepIndex: number) => {
+  const renderMappingRows = (view: StepView) => {
+    const { step } = view;
     const outputSchema = mappingPairSlots(step.adapter).outputSlot?.schema;
     const outputType = getMirroredOutputType(step.adapter);
     return (
@@ -1205,7 +1381,7 @@ const AdapterConfigPanel = ({
         direction="column"
         gap="1"
         className={styles.slotRow}
-        data-testid="adapter-input-cases"
+        data-testid={viewTestId(view, 'input-cases')}
       >
         <Text size="1" weight="medium">
           Cases
@@ -1216,19 +1392,22 @@ const AdapterConfigPanel = ({
         </Text>
         <MappingRowsEditor
           rows={step.rows ?? [{ slot: 1, key: '', value: '' }]}
-          caseChoices={comparedValueChoices(step, stepIndex)}
+          caseChoices={comparedValueChoices(step, view.chainIndex)}
           outputOptions={
             outputSchema?.enum ??
             (outputType === 'boolean' ? ['true', 'false'] : undefined)
           }
           numericOutputs={['integer', 'number'].includes(outputType)}
-          onChange={(rows) => updateMappingRows(stepIndex, rows)}
+          onChange={(rows) =>
+            updateStep(view.at, (current) => ({ ...current, rows }))
+          }
         />
       </Flex>
     );
   };
 
-  const renderCombineEditor = (step: AdapterStep, stepIndex: number) => {
+  const renderCombineEditor = (view: StepView) => {
+    const { step, chainIndex } = view;
     // A later chain step holds the previous step's output as a movable pill
     // among the parts (see normalizeChainSteps).
     const parts = ensureTrailingText(
@@ -1238,27 +1417,79 @@ const AdapterConfigPanel = ({
       <CombinePillEditor
         parts={parts}
         candidates={combineTextCandidates(step.adapter.inputs)}
-        previousLabel={stepIndex > 0 ? steps[stepIndex - 1].label : undefined}
+        previousLabel={chainIndex > 0 ? steps[chainIndex - 1].label : undefined}
         needsNeverEmptyPart={
-          stepIndex === 0 &&
-          stepMustHaveValue(steps, stepIndex) &&
+          chainIndex === 0 &&
+          view.mustHaveValue &&
           combineInputCount(parts) > 0 &&
           !combineHasContent(parts, step.adapter.inputs)
         }
-        onChange={(next) => updateCombineParts(stepIndex, next)}
+        onChange={(next) =>
+          updateStep(view.at, (current) => ({ ...current, parts: next }))
+        }
       />
     );
   };
 
-  const renderStep = (step: AdapterStep, stepIndex: number) => {
+  // The inputs of a step: of a step of the list, and of the transform in a
+  // branch.
+  const renderStepInputs = (view: StepView) => {
+    const { step, at } = view;
     // The input that holds the previous step's output, if any.
-    const chainInput = stepChainInputName(step, stepIndex);
-    const isCombine = step.adapter.id === 'combine';
+    const chainInput = stepChainInputName(step, view.chainIndex);
+    if (step.adapter.id === 'combine') {
+      return renderCombineEditor(view);
+    }
     // The rows editor takes the place of the first slot of a pair.
     const firstPairSlotName = step.adapter.inputs.find((slot) =>
       isMappingPairSlot(step.adapter.id, slot.name),
     )?.name;
+    return step.adapter.inputs.map((slot) => {
+      if (isMappingPairSlot(step.adapter.id, slot.name)) {
+        return slot.name === firstPairSlotName ? renderMappingRows(view) : null;
+      }
+      const isChainInput = slot.name === chainInput;
+      const binding = step.bindings[slot.name];
+      // An input that does not apply to the step as it is configured (the
+      // days of a date condition that counts none) is not shown.
+      if (!isChainInput && !isSlotApplicable(step, slot)) {
+        return null;
+      }
+      if (
+        !isSlotRequired(step, slot) &&
+        slotDefaultValue(step, slot) === undefined &&
+        !binding.enabled &&
+        !isChainInput
+      ) {
+        // An optional input that neither a field nor a literal can populate
+        // (e.g. Apply image style's `imageStyle`) has nothing to reveal.
+        if (!isSlotBindable(slot)) {
+          return null;
+        }
+        return (
+          <Box key={slot.name} className={styles.slotRow}>
+            <Button
+              size="1"
+              variant="ghost"
+              onClick={() => updateBinding(at, slot.name, { enabled: true })}
+            >
+              <PlusIcon />
+              {humanizeInputName(slot.name)}
+            </Button>
+          </Box>
+        );
+      }
+      return renderSlotRow(view, slot, isChainInput);
+    });
+  };
 
+  const renderStep = (step: AdapterStep, stepIndex: number) => {
+    const view: StepView = {
+      at: { stepIndex },
+      step,
+      chainIndex: stepIndex,
+      mustHaveValue: stepMustHaveValue(steps, stepIndex),
+    };
     return (
       <Box
         // The seed key remounts the step subtree when the panel is reseeded,
@@ -1305,59 +1536,17 @@ const AdapterConfigPanel = ({
             </IconButton>
           </Flex>
         </Flex>
-        {isCombine
-          ? renderCombineEditor(step, stepIndex)
-          : step.adapter.inputs.map((slot) => {
-              if (isMappingPairSlot(step.adapter.id, slot.name)) {
-                return slot.name === firstPairSlotName
-                  ? renderMappingRows(step, stepIndex)
-                  : null;
-              }
-              const isChainInput = slot.name === chainInput;
-              const binding = step.bindings[slot.name];
-              // An input that does not apply to the step as it is configured
-              // (the days of a date condition that counts none) is not
-              // shown.
-              if (!isChainInput && !isSlotApplicable(step, slot)) {
-                return null;
-              }
-              if (
-                !isSlotRequired(step, slot) &&
-                slotDefaultValue(step, slot) === undefined &&
-                !binding.enabled &&
-                !isChainInput
-              ) {
-                // An optional input that neither a field nor a literal can
-                // populate (e.g. Apply image style's `imageStyle`) has
-                // nothing to reveal.
-                if (!isSlotBindable(slot)) {
-                  return null;
-                }
-                return (
-                  <Box key={slot.name} className={styles.slotRow}>
-                    <Button
-                      size="1"
-                      variant="ghost"
-                      onClick={() =>
-                        updateBinding(stepIndex, slot.name, { enabled: true })
-                      }
-                    >
-                      <PlusIcon />
-                      {humanizeInputName(slot.name)}
-                    </Button>
-                  </Box>
-                );
-              }
-              return renderSlotRow(stepIndex, step, slot, isChainInput);
-            })}
-        {stepIndex > 0 && !isCombine && chainInput === null && (
-          // The author took the previous step out of its input: Apply is
-          // disabled until an input holds it again (see isStepComplete).
-          <Text size="1" color="gray" data-testid="adapter-chain-unplaced">
-            Pick &#8220;Previous step&#8221; for one of the inputs to complete
-            this step
-          </Text>
-        )}
+        {renderStepInputs(view)}
+        {stepIndex > 0 &&
+          step.adapter.id !== 'combine' &&
+          stepChainInputName(step, stepIndex) === null && (
+            // The author took the previous step out of its input: Apply is
+            // disabled until an input holds it again (see isStepComplete).
+            <Text size="1" color="gray" data-testid="adapter-chain-unplaced">
+              Pick &#8220;Previous step&#8221; for one of the inputs to complete
+              this step
+            </Text>
+          )}
       </Box>
     );
   };
@@ -1444,17 +1633,15 @@ const AdapterConfigPanel = ({
                 </Button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Content>
-                {adapterSuggestions
-                  .filter((item) => isAdapterConfigurable(item.adapter))
-                  .map((suggestion, index) => (
-                    <DropdownMenu.Item
-                      key={suggestion.id ?? index}
-                      data-transform-option={suggestion.adapter.id}
-                      onClick={() => addStep(suggestion)}
-                    >
-                      {suggestion.label}
-                    </DropdownMenu.Item>
-                  ))}
+                {configurableSuggestions.map((suggestion, index) => (
+                  <DropdownMenu.Item
+                    key={suggestion.id ?? index}
+                    data-transform-option={suggestion.adapter.id}
+                    onClick={() => addStep(suggestion)}
+                  >
+                    {suggestion.label}
+                  </DropdownMenu.Item>
+                ))}
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           </Box>

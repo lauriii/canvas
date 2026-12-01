@@ -43,6 +43,17 @@ import type {
  * for the numbers of the pills of Compose text, combinePartsToInputs(). Code
  * that lets an author put a second transform into a step must keep to this.
  *
+ * A transform in a branch
+ * -----------------------
+ * A step can hold transforms of its own next to the previous step: one in
+ * each branch (`then`, `else`, `default`) that the rule reads after an input
+ * that holds a transform. The first transform the rule finds is the previous
+ * step, so a transform in a branch is never the first one: see
+ * canHoldNestedTransform(). It is a single transform that is edited in place
+ * (`SlotBinding.nested`), not a list of steps, and it holds no transform that
+ * the panel edits. A stored transform that is nested deeper, or in any other
+ * input, is kept as it is stored and shown read-only.
+ *
  * @see \Drupal\canvas\PropSource\AdaptedPropSource
  * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester
  */
@@ -216,7 +227,10 @@ export interface MappingRow {
   source?: PropSource;
 }
 
-export type SlotMode = 'field' | 'literal';
+// How an input slot is populated: by a field, by a literal value, or — a
+// branch of a step only, see canHoldNestedTransform — by a transform of its
+// own that is edited in place.
+export type SlotMode = 'field' | 'literal' | 'transform';
 
 // A literal value as the panel edits it.
 export type LiteralEditorValue = string | number | boolean | null;
@@ -240,6 +254,11 @@ export interface SlotBinding {
   // literalEditorValue). An unedited literal is written back as this value,
   // an edited one into its form.
   originalValue?: unknown;
+  // Transform mode: the transform that populates the slot. It is a single
+  // transform, not a chain: it is written and read as a first step, and none
+  // of its own slots is in transform mode. Kept, like the field and the
+  // value of the other modes, while the slot is in another mode.
+  nested?: AdapterStep;
 }
 
 // One part of the combine pill editor's ordered content: a literal text run,
@@ -638,25 +657,74 @@ export const canHoldPreviousStep = (
   );
 };
 
+// Whether the binding of an input holds a transform of the step itself: one
+// that the panel keeps as it is stored, or one that is edited in place.
+const bindingHoldsTransform = (binding: SlotBinding | undefined): boolean =>
+  !!binding?.enabled &&
+  ((binding.mode === 'field' && isAdaptedSource(binding.source)) ||
+    (binding.mode === 'transform' && binding.nested !== undefined));
+
 // The input that keeps `slotName` from holding the previous step: an input
-// that the chain link rule reads before it and that holds a nested transform
-// (one the panel keeps as it is stored). Reading the stored source would take
-// that transform for the previous step, and the panel would reopen with other
-// steps than the author built. `undefined` when there is none.
+// that the chain link rule reads before it and that holds a transform of the
+// step itself (see bindingHoldsTransform). Reading the stored source would
+// take that transform for the previous step, and the panel would reopen with
+// other steps than the author built. `undefined` when there is none.
 export const chainInputBlockedBy = (
   step: AdapterStep,
   slotName: string,
 ): string | undefined => {
   const names = chainInputNames(step.adapter);
-  return names.slice(0, Math.max(names.indexOf(slotName), 0)).find((name) => {
-    const binding = step.bindings[name];
-    return (
-      binding?.enabled &&
-      binding.mode === 'field' &&
-      isAdaptedSource(binding.source)
-    );
-  });
+  return names
+    .slice(0, Math.max(names.indexOf(slotName), 0))
+    .find((name) => bindingHoldsTransform(step.bindings[name]));
 };
+
+// Whether an input of a step can hold a transform of its own, which is
+// edited in place: a branch of the step that the chain link rule reads after
+// an input that holds a transform.
+// - A branch is an input that mirrors the output, other than the primary
+//   input and the outputs of a Mapping: `then`, `else`, `default`. It has the
+//   shape of the prop, so the transforms that are offered for the prop are
+//   the ones that fit it.
+// - The transform before it is the previous step, or another transform of
+//   the step itself. The chain link rule reads the first transform it finds
+//   as the previous step (see the file header): a transform in a branch
+//   without one before it would reopen as a step of the list. So the first
+//   step holds none, and a step whose previous step is in `else` holds none
+//   in `then`. The same tree is built the other way round: with that
+//   transform as the previous step.
+// - Compose text has no branch: its text inputs hold pills.
+export const canHoldNestedTransform = (
+  step: AdapterStep,
+  stepIndex: number,
+  slotName: string,
+): boolean => {
+  if (step.adapter.id === 'combine') {
+    return false;
+  }
+  const names = chainInputNames(step.adapter);
+  const position = names.indexOf(slotName);
+  if (position < 1) {
+    return false;
+  }
+  const chainInput = stepChainInputName(step, stepIndex);
+  return names
+    .slice(0, position)
+    .some(
+      (name) =>
+        name === chainInput || bindingHoldsTransform(step.bindings[name]),
+    );
+};
+
+// Whether the transform in a branch of a step must never be empty: when the
+// output of the step must have a value (see stepMustHaveValue) and an empty
+// value of the branch would leave it without one. The server evaluates the
+// transform in a branch by the same rule.
+// @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
+export const nestedTransformMustHaveValue = (
+  slot: AdapterInputSlot,
+  mustHaveValue: boolean,
+): boolean => mustHaveValue && slot.requiredCandidatesOnly === true;
 
 // Whether a slot can be bound to a literal value. Slots without a static
 // template, and slots whose shape is an object or array (a plain text input
@@ -1868,7 +1936,8 @@ export const slotDefaultValue = (
 // Serializes one configured slot, or null when it is not (completely) bound.
 // Optional inputs that are not configured are omitted from the serialized
 // source entirely, so the server defaults apply (e.g. format_date's
-// granularity defaults to 1).
+// granularity defaults to 1). A slot in transform mode is written as the
+// source of its transform.
 export const serializeSlot = (
   slot: AdapterInputSlot,
   binding: SlotBinding | undefined,
@@ -1878,6 +1947,11 @@ export const serializeSlot = (
   }
   if (binding.mode === 'field') {
     return binding.source ?? null;
+  }
+  if (binding.mode === 'transform') {
+    // Whether the transform is complete is not judged here: see
+    // isStepComplete.
+    return binding.nested ? stepsToSource([binding.nested]) : null;
   }
   if (slot.static === null || !supportsLiteralBinding(slot)) {
     return null;
@@ -2013,6 +2087,9 @@ export const isStepComplete = (
   // it is the value of the prop, unless a step that follows (e.g. a
   // Fallback) handles an empty value.
   mustHaveValue: boolean = true,
+  // Whether the step is the transform in a branch of another step (see
+  // SlotBinding.nested): it holds no transform in a branch itself.
+  isNested: boolean = false,
 ): boolean => {
   if (step.adapter.id === 'combine') {
     // A later chain step must place the previous step's output somewhere
@@ -2050,6 +2127,25 @@ export const isStepComplete = (
     }
     if (!isSlotApplicable(step, slot)) {
       return true;
+    }
+    // A transform in a branch must be complete itself, and what is written
+    // must be read back the same way (see canHoldNestedTransform).
+    const binding = step.bindings[slot.name];
+    if (
+      binding?.mode === 'transform' &&
+      (binding.enabled || isSlotRequired(step, slot))
+    ) {
+      return (
+        !isNested &&
+        binding.nested !== undefined &&
+        canHoldNestedTransform(step, stepIndex, slot.name) &&
+        isStepComplete(
+          binding.nested,
+          0,
+          nestedTransformMustHaveValue(slot, mustHaveValue),
+          true,
+        )
+      );
     }
     if (
       slotHoldsFieldThatCanBeEmpty(
@@ -2194,15 +2290,109 @@ export const chainLinkInputName = (
         isAdaptedSource(source.adapterInputs?.[name]),
       ) ?? null);
 
+// The suggestion to show a stored adapter source with, or `undefined` when
+// the panel cannot show it: an adapter that is not offered for the prop, or a
+// combine source that the pill editor cannot show (see
+// isCombineSourceEditable).
+const suggestionForSource = (
+  source: AdaptedPropSource,
+  suggestions: AdapterSuggestion[],
+): AdapterSuggestion | undefined => {
+  const adapterId = source.sourceType.slice(ADAPTER_SOURCE_TYPE_PREFIX.length);
+  const suggestion = suggestions.find((item) => item.adapter.id === adapterId);
+  return suggestion &&
+    (adapterId !== 'combine' || isCombineSourceEditable(source))
+    ? suggestion
+    : undefined;
+};
+
+// Reads one stored adapter source into a step.
+// - `chainInput` is the input that holds the previous step, which is a step
+//   of the list: it is not bound. `null` in a first step and in the transform
+//   of a branch.
+// - `nestedSuggestions` is set for a step of the list: every other transform
+//   in an input that can hold the previous step (see chainInputNames) is then
+//   read as the transform of that branch, when the panel can show it. Such an
+//   input is read after the one that holds the first transform, which the
+//   chain link rule names (see chainLinkInputName): the previous step, or in
+//   a first step a transform that the panel cannot show. Without it (the
+//   step is the transform of a branch itself) every nested transform is kept
+//   as it is stored.
+const stepFromSource = (
+  suggestion: AdapterSuggestion,
+  source: AdaptedPropSource,
+  chainInput: string | null,
+  nestedSuggestions: AdapterSuggestion[] | null,
+): AdapterStep => {
+  const step = createStep(suggestion);
+  // Combine reconstructs its pill-editor parts rather than per-slot
+  // bindings. As a later chain step, the input holding the previous step's
+  // output becomes the movable `previous` part.
+  if (suggestion.adapter.id === 'combine') {
+    step.parts = combineSourceToParts(
+      source,
+      suggestion.adapter.inputs,
+      chainInput,
+    );
+    return step;
+  }
+  if (chainInput !== null) {
+    step.chainInput = chainInput;
+  }
+  // Mapping reconstructs its rows from the pairs rather than per-slot
+  // bindings.
+  if (suggestion.adapter.id === 'mapping') {
+    step.rows = mappingSourceToRows(source, suggestion.adapter);
+  }
+  const firstTransformInput = chainLinkInputName(source, suggestion.adapter);
+  const branchNames = chainInputNames(suggestion.adapter);
+  suggestion.adapter.inputs.forEach((slot) => {
+    // The chain link holds the previous step's output and is not
+    // user-bound.
+    if (
+      slot.name === chainInput ||
+      isMappingPairSlot(suggestion.adapter.id, slot.name)
+    ) {
+      return;
+    }
+    const boundSource = source.adapterInputs?.[slot.name];
+    if (boundSource === undefined) {
+      return;
+    }
+    if (
+      nestedSuggestions !== null &&
+      isAdaptedSource(boundSource) &&
+      slot.name !== firstTransformInput &&
+      branchNames.includes(slot.name)
+    ) {
+      const nestedSuggestion = suggestionForSource(
+        boundSource,
+        nestedSuggestions,
+      );
+      if (nestedSuggestion) {
+        step.bindings[slot.name] = {
+          mode: 'transform',
+          enabled: true,
+          nested: stepFromSource(nestedSuggestion, boundSource, null, null),
+        };
+        return;
+      }
+    }
+    step.bindings[slot.name] = bindingFromSource(slot, boundSource);
+  });
+  return step;
+};
+
 // Unwraps an adapter source (chain) back into an ordered step list, innermost
 // step first. Unwrapping follows the chain link of each step (see
 // chainLinkInputName) while the nested adapter source it holds has a matching
-// suggestion; anything else — including an adapter without a matching
-// suggestion, a combine source the pill editor cannot show (see
-// isCombineSourceEditable), and a nested adapter source in any other input —
-// is treated as an opaque bound value. Returns null when the source is not an
-// adapter source or when the outermost adapter is such a source (it cannot be
-// edited then).
+// suggestion. A transform in another branch of a step is read as the
+// transform of that branch (see stepFromSource). Anything else — including
+// an adapter without a matching suggestion, a combine source the pill editor
+// cannot show (see isCombineSourceEditable), and a nested adapter source in
+// any other input or nested deeper — is treated as an opaque bound value.
+// Returns null when the source is not an adapter source or when the
+// outermost adapter is such a source (it cannot be edited then).
 export const sourceToSteps = (
   source: unknown,
   suggestions: AdapterSuggestion[],
@@ -2220,16 +2410,8 @@ export const sourceToSteps = (
   }> = [];
   let current: unknown = source;
   while (isAdaptedSource(current)) {
-    const adapterId = current.sourceType.slice(
-      ADAPTER_SOURCE_TYPE_PREFIX.length,
-    );
-    const suggestion = suggestions.find(
-      (item) => item.adapter.id === adapterId,
-    );
-    if (
-      !suggestion ||
-      (adapterId === 'combine' && !isCombineSourceEditable(current))
-    ) {
+    const suggestion = suggestionForSource(current, suggestions);
+    if (!suggestion) {
       break;
     }
     const chainInput = chainLinkInputName(current, suggestion.adapter);
@@ -2241,48 +2423,17 @@ export const sourceToSteps = (
     return null;
   }
 
-  // The outermost layer is the last step.
+  // The outermost layer is the last step. Only a later step has a chain
+  // link. In the first step the input that the rule names holds a transform
+  // that the panel cannot show: it is bound like any other input, and kept
+  // as it is.
   layers.reverse();
-  return layers.map((layer, index) => {
-    const { suggestion, source: layerSource } = layer;
-    const step = createStep(suggestion);
-    // Only a later step has a chain link. In the first step the input that
-    // the rule names holds a transform that the panel cannot show: it is
-    // bound like any other input, and kept as it is.
-    const chainInput = index > 0 ? layer.chainInput : null;
-    // Combine reconstructs its pill-editor parts rather than per-slot
-    // bindings. As a later chain step, the input holding the previous step's
-    // output becomes the movable `previous` part.
-    if (suggestion.adapter.id === 'combine') {
-      step.parts = combineSourceToParts(
-        layerSource,
-        suggestion.adapter.inputs,
-        chainInput,
-      );
-      return step;
-    }
-    if (chainInput !== null) {
-      step.chainInput = chainInput;
-    }
-    // Mapping reconstructs its rows from the pairs rather than per-slot
-    // bindings.
-    if (suggestion.adapter.id === 'mapping') {
-      step.rows = mappingSourceToRows(layerSource, suggestion.adapter);
-    }
-    suggestion.adapter.inputs.forEach((slot) => {
-      // The chain link holds the previous step's output and is not
-      // user-bound.
-      if (
-        slot.name === chainInput ||
-        isMappingPairSlot(suggestion.adapter.id, slot.name)
-      ) {
-        return;
-      }
-      const boundSource = layerSource.adapterInputs?.[slot.name];
-      if (boundSource !== undefined) {
-        step.bindings[slot.name] = bindingFromSource(slot, boundSource);
-      }
-    });
-    return step;
-  });
+  return layers.map((layer, index) =>
+    stepFromSource(
+      layer.suggestion,
+      layer.source,
+      index > 0 ? layer.chainInput : null,
+      suggestions,
+    ),
+  );
 };

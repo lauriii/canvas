@@ -49,6 +49,16 @@
   margin-block-end: var(--space-2);
 }
 
+/* The transform in a branch of a step: a box inside the row of its input. It
+   is set off from the step that holds it, which has the same input rows. */
+.nestedTransform {
+  padding: var(--space-2);
+  border: 1px solid var(--gray-5);
+  border-inline-start: 3px solid var(--gray-7);
+  border-radius: var(--radius-2);
+  background-color: var(--gray-2);
+}
+
 .slotRow {
   margin-block-end: var(--space-2);
 

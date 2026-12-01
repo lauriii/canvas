@@ -199,6 +199,53 @@ test.describe('Prop adapters', () => {
       'Published',
     );
     await expect(step2Comparison).toHaveText('No');
+
+    // A branch after the input with the previous step can hold a transform
+    // of its own, which is edited in place. Not `then` while the previous
+    // step is in `else`: the first transform of a step is its previous step.
+    const step2Then = step2.getByTestId('adapter-input-then');
+    await expect(step2Then.getByTestId('adapter-use-transform')).toHaveCount(0);
+    // "If the article is published then (the previous step), else the title
+    // with a prefix".
+    await step2Comparison.click();
+    await page.getByRole('option', { name: 'Yes', exact: true }).click();
+    await step2Then.getByRole('radio', previousStep).click();
+    await step2Else.getByTestId('adapter-use-transform').click();
+    await page
+      .getByRole('menuitem', { name: 'Compose text', exact: true })
+      .click();
+    const nested = step2Else.getByTestId('adapter-nested-else');
+    await expect(nested).toHaveAccessibleName('Else: Compose text');
+    // While `else` holds a transform, it does not offer the previous step.
+    await expect(step2Else.getByRole('radio')).toHaveCount(0);
+    // A transform in a branch must be complete too.
+    await expect(page.getByTestId('adapter-apply')).toBeDisabled();
+    const nestedText = nested.getByRole('textbox', {
+      name: 'Combined text 1',
+      exact: true,
+    });
+    await nestedText.fill('Draft: ');
+    await nested.getByTestId('combine-insert-field').click();
+    await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
+    await expect(panel.getByTestId('adapter-preview')).toContainText(
+      'Article One',
+    );
+    const nestedUpdate = page.waitForRequest(
+      (request) =>
+        request.method() === 'PATCH' &&
+        /\/canvas\/api\/v0\/layout-content-template\//.test(request.url()),
+    );
+    await page.getByTestId('adapter-apply').click();
+    expect((await nestedUpdate).postData() ?? '').toContain('Draft: {1}');
+    await expect(panel).toBeHidden();
+    // It reopens as it was built: two steps, and the transform in `else`.
+    await editTransform();
+    await expect(panel.locator('[data-testid^="adapter-step-"]')).toHaveCount(
+      2,
+    );
+    await expect(step2Then.getByRole('radio', previousStep)).toBeChecked();
+    await expect(nestedText).toHaveValue('Draft: ');
+    await expect(nested.getByText('Title', { exact: true })).toBeVisible();
     await panel.getByRole('button', { name: 'Cancel' }).click();
     await expect(panel).toBeHidden();
 

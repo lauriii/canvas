@@ -70,8 +70,9 @@ Build on the existing Adapter plugin system (adopt, not build):
    `adapter` key (which remains read-supported). Multiple transforms on one
    prop are presented as a list of steps and serialized as nested
    `AdaptedPropSource`s; arbitrary graphs stay a data-model capability, not a
-   UI surface. Amended by decision 16: the list was strictly linear at
-   first, with the previous step always in the primary input of the next.
+   UI surface. Amended by decisions 16 and 18: the list was strictly linear
+   at first, with the previous step always in the primary input of the next
+   and no other transform in a step.
 7. **`AdaptedPropSource` implements `LinkablePropSourceInterface`**, so an
    adapted prop renders as a "linked" prop in the component instance form,
    with a label contextualized by its first linkable input (e.g. "Date
@@ -232,6 +233,28 @@ Build on the existing Adapter plugin system (adopt, not build):
       branch no longer fails the prop.
     - The live preview evaluates one entity, so it only checks the branch
       that this entity takes. Literals are still validated in every branch.
+18. **A branch of a step can hold a transform of its own, one level deep.**
+    Decision 16 gives a step one nested transform. Two cases need a second
+    one: a condition on the output of a transform that selects another
+    transform, and a condition on a field that selects between two
+    transforms.
+    - The editor shows the transform of a `then`, `else` or `default` in a
+      box inside the row of that input, edited in place. A drill-down view
+      was not built: the box fits the width of the panel, and the step
+      stays readable as a whole.
+    - It is one transform: no list of steps, and no transform in its own
+      inputs. The stored model nests without limit, and the editor keeps
+      what is nested deeper as it is stored.
+    - A branch has the shape of the prop, so the transforms offered for the
+      prop are offered for it. No request and no new suggestion data are
+      needed.
+    - The chain link rule of decision 16 stays as it is: the first nested
+      transform of a step is the previous step. A transform in a branch is
+      therefore only built after an input that holds a transform. The first
+      step has none. The author adds that transform as a step before and
+      picks "Previous step" in the branch, which stores the same tree. A
+      marker in the stored value was rejected again: only two editor forms
+      of one tree would need it.
 
 Resolved design questions:
 

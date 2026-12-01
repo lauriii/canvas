@@ -660,11 +660,13 @@ configuration panel:
 - Each transform is a step, and the steps are an ordered list: one input of
   step N holds the output of step N-1. By default that is the primary input
   of step N. Composition is deliberately a list of steps, not a free-form
-  graph.
+  graph. A step can hold one more transform in each of its branches, one
+  level deep (see below).
 - Each input slot binds to a field (shape-matched candidates), a literal
   value, or the previous step. A switch chooses between the field picker
   ("Field"), the literal editor ("Value") and, in a step after the first,
-  "Previous step".
+  "Previous step". A branch can also be populated by a transform of its
+  own.
   - A setting, such as Date conversion's `format` (the list of date
     formats) or the `operator` of Compare numbers, offers no field: it shows
     only its literal editor, without the switch.
@@ -717,6 +719,45 @@ configuration panel:
     value of a condition) may be empty.
   - Which nested transform of a stored source is the previous step is
     decided by [the chain link rule](#the-chain-link-rule).
+- **A branch can hold a transform of its own.** In a step after the first,
+  a `then`, `else` or `default` that comes after the input with the previous
+  step shows "Use a transform" under its field picker or literal editor. It
+  lists the transforms that are offered for the prop: a branch has the shape
+  of the prop. The picked transform is edited in place, in a box inside the
+  row of its input, with the same controls as a step.
+  - This is a second transform in one step. `Now $279` for a product on
+    sale and `From $38` for every other one is Format number of the sale
+    price, then Fallback with a Compose text of its own as `default`. A
+    condition on a field can select between two transforms: the previous
+    step in `then`, and a transform of its own in `else`. A condition on
+    the previous step can have a transform in both branches, and a Mapping
+    of the previous step can take its `default` from a transform.
+  - The transform is a single one, one level deep. It has no previous step
+    and no steps of its own, and its inputs are bound to a field or a
+    value: "Use a transform" is not offered inside it.
+  - The first transform of a step is always the previous step. So the first
+    step of the list holds no transform in a branch, and a step whose
+    previous step is in `else` holds none in `then`. Build these the other
+    way round: add the transform as a step before, and pick "Previous step"
+    in the branch. This is what
+    [the chain link rule](#the-chain-link-rule) requires for a transform to
+    reopen as it was built.
+  - While a branch holds a transform, it shows no choice of another source,
+    and "Previous step" is not offered for the inputs after it. The box has
+    a button that removes the transform: the input then shows the field or
+    the value that it held before.
+  - When a step is moved to the first place, or the previous step is taken
+    out of the input before the branch, the transform in the branch is no
+    longer after another one. The branch says so, and Apply is disabled
+    until the step is moved back, "Previous step" is picked for an input
+    before the branch, or the transform is removed.
+  - For a required prop the transform in a `then`, `else` or `default` must
+    have a value, like the previous step there: its inputs offer only the
+    fields that are never empty, and a Compose text in it needs a part that
+    is never empty. When a later step handles an empty value of the step,
+    the transform may be empty (`nestedTransformMustHaveValue()`).
+  - A stored transform in a branch that the panel cannot show, and one that
+    is nested deeper, is kept as it is stored and shown read-only.
 - **The compared value of a checkbox or a list field is picked, not typed.**
   When the `value` of Equals is bound to a checkbox field, the `comparison`
   is a choice between Yes and No, with Yes preset. It stores the texts
@@ -865,10 +906,11 @@ configuration panel:
   `then` and `else`, every output of a Mapping and its `default`), whatever
   the preview entity evaluates to: a literal that is not a valid URL for a
   URL prop is reported even when the preview entity uses the other branch or
-  matches another case. A branch that the preview entity does not take is
-  not evaluated, so a field or a transform in it is only checked for an
-  entity that takes it. Apply is enabled only once the preview of the
-  current configuration succeeded.
+  matches another case. This includes the literals of a transform in a
+  branch. A branch that the preview entity does not take is not evaluated,
+  so a field or a transform in it is only checked for an entity that takes
+  it. Apply is enabled only once the preview of the current configuration
+  succeeded.
 
 The preview endpoint responds with:
 
@@ -923,9 +965,14 @@ way. A transform therefore reopens with the steps it was built with.
    the inputs are stored, not the kind of the nested transform, and not
    whether the panel can show it.
 3. **Every other nested transform belongs to its step.** It is not a step
-   of the list. The panel keeps it as it is stored and shows it read-only:
-   "Currently bound value" in an input slot or a Mapping row, a pill named
-   "Field" in a Compose text.
+   of the list.
+   - In a `then`, `else` or `default` it is the transform of that branch,
+     and the panel shows it in a box, edited in place. It is necessarily
+     read after the input with the first transform. A transform inside it is
+     kept as it is stored.
+   - Anywhere else, and when the panel cannot show it, the panel keeps it as
+     it is stored and shows it read-only: "Currently bound value" in an
+     input slot or a Mapping row, a pill named "Field" in a Compose text.
 4. **The list ends at a transform that the panel cannot show**: an adapter
    that is not offered for the prop, or a Compose text whose pattern or
    separator is not a literal. That transform is kept as it is too, and no
@@ -945,25 +992,29 @@ way. A transform therefore reopens with the steps it was built with.
 
 This source opens as two steps: the Mapping, then Equals with "Previous
 step" in `else`. With a second transform in `then`, that one would be the
-previous step and the Mapping would be kept as "Currently bound value".
+previous step and the Mapping would be the transform of the branch `else`.
 
 What the editor writes never has a nested transform in an input that the
 rule reads before the one that holds the previous step:
 
-- The panel only puts the previous step into an input. Any other nested
-  transform in a step was stored outside the editor.
+- The panel puts the previous step into an input, and a transform of its
+  own into a branch that is read after an input that holds a transform
+  (`canHoldNestedTransform()`). A branch of the first step, and a branch
+  before the previous step, get none.
 - "Previous step" is not offered for an input while an input that is read
-  before it holds such a transform. Replace that transform first.
+  before it holds a transform of the step itself. Remove or replace that
+  transform first.
+- A step whose transform in a branch is no longer after another transform
+  cannot be applied.
 - In a Compose text, the pill of the previous step gets a lower number than
   every other pill that holds a transform. It trades numbers with that pill
   if needed.
 
-The rule is implemented by `chainInputNames()`, `chainLinkInputName()` and
-`chainInputBlockedBy()` in `adapterSource.ts`. Code that lets an author put
-a second transform into a step must keep to it: a nested transform in a
-branch can only go into an input that is read after the one that holds the
-previous step. The same tree can always be built the other way round: with
-the transform of the earlier input as the steps of the list.
+The rule is implemented by `chainInputNames()`, `chainLinkInputName()`,
+`chainInputBlockedBy()` and `canHoldNestedTransform()` in
+`adapterSource.ts`. Code that lets an author put another transform into a
+step must keep to it. The same tree can always be built the other way
+round: with the transform of the earlier input as the steps of the list.
 
 ## Adding an adapter
 
@@ -1103,20 +1154,30 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   and an integer is read as a UNIX timestamp.
 - Combining conditions with the previous step in `then` or `else` has these
   limits:
-  - Every condition after the first tests a field. A condition on the
-    output of a transform, with another transform in a branch, needs two
-    transforms in one step, which the panel does not build.
   - The value for "no" (AND) or "yes" (OR) is typed again in every step.
   - The steps read from top to bottom, while the last step is the outer
     condition: it is tested first.
   - The linked-field badge names the last step and the first field of that
     step (`Equals: Breaking news`). It does not name the earlier steps when
-    the previous step is in a branch.
-- A step holds one transform that the panel can edit: the previous step. A
-  second nested transform in a step can be stored, but not built in the
-  panel, which shows it read-only. By
-  [the chain link rule](#the-chain-link-rule) a stored transform in `then`
-  is read as the previous step before one in `else`.
+    the previous step is in a branch, nor a transform in a branch.
+- A transform in a branch of a step has these limits:
+  - It is one transform, one level deep: not a list of steps, and without a
+    transform in its own inputs. Deeper trees can be stored, and the panel
+    shows what is nested deeper read-only.
+  - The first step of the list holds none, and a branch before the input
+    with the previous step holds none: by
+    [the chain link rule](#the-chain-link-rule) the first transform of a
+    step is its previous step. A stored transform in `then` is read as the
+    previous step before one in `else`. Such a tree is built the other way
+    round.
+  - The output of the previous step can go into one input of a step. "If
+    the tone of the type is neutral then … else the tone of the type" needs
+    it twice, and is built with the rule for the tone repeated in a branch.
+  - The outputs of a Mapping hold no transform that the panel edits, and a
+    Compose text holds only the previous step as a pill.
+  - A preview error does not say which transform of the tree failed.
+  - Its literals are not translatable, like every literal of a transform
+    (see below).
 - Only the branch that a transform selects is evaluated. A field or a
   transform in a branch is therefore only checked for the entities that
   take that branch: the live preview does not report a value there that the
