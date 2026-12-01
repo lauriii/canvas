@@ -545,6 +545,21 @@ export const offeredCandidates = (
 export const isSlotBindable = (slot: AdapterInputSlot): boolean =>
   offeredCandidates(slot).length > 0 || supportsLiteralBinding(slot);
 
+// Whether an input holds what a condition tests its primary input against:
+// the `comparison` of Equals and of Compare numbers, the `needle` of
+// Contains. The suggestions do not say this, so it is read from the slots:
+// the adapter selects between outputs (it has inputs that mirror the prop),
+// and the input is required without being the primary input or an output.
+// Such a value is typed far more often than it is read from a field.
+export const isConditionOperandSlot = (
+  adapter: AdapterDefinition,
+  slot: AdapterInputSlot,
+): boolean =>
+  slot.required &&
+  !slot.mirrorsOutput &&
+  slot.name !== getPrimaryInputName(adapter) &&
+  adapter.inputs.some((input) => input.mirrorsOutput);
+
 // Whether a transform can be completed in the panel. The suggester offers
 // every adapter whose output shape matches the prop, but some cannot be
 // configured here: a required slot without fields or a literal editor (e.g.
@@ -799,8 +814,13 @@ export const mappingSourceToRows = (
   return rows.length > 0 ? rows : [{ slot: 1, key: '', value: '' }];
 };
 
+// The binding a slot of a new step starts with. A slot that accepts a
+// literal opens on the literal editor when it is a boolean, when it offers no
+// field (a setting, such as an operator or a date format), and when it holds
+// what a condition tests against (see isConditionOperandSlot). Every other
+// slot opens on the field picker.
 export const defaultBindingForSlot = (
-  adapterId: string,
+  adapter: AdapterDefinition,
   slot: AdapterInputSlot,
 ): SlotBinding => {
   const binding: SlotBinding = { mode: 'field', enabled: slot.required };
@@ -810,9 +830,7 @@ export const defaultBindingForSlot = (
       binding.value = false;
     } else if (
       offeredCandidates(slot).length === 0 ||
-      // Any text field matches the string shape of format_date's `format`,
-      // but a date format is normally picked from the known formats.
-      (adapterId === 'format_date' && slot.name === 'format')
+      isConditionOperandSlot(adapter, slot)
     ) {
       binding.mode = 'literal';
     }
@@ -827,7 +845,7 @@ export const createStep = (suggestion: AdapterSuggestion): AdapterStep => {
     bindings: Object.fromEntries(
       suggestion.adapter.inputs.map((slot) => [
         slot.name,
-        defaultBindingForSlot(suggestion.adapter.id, slot),
+        defaultBindingForSlot(suggestion.adapter, slot),
       ]),
     ),
   };

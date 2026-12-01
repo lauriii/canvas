@@ -15,6 +15,7 @@ import {
   combineTextCandidates,
   createStep,
   createStepWithPrimaryField,
+  defaultBindingForSlot,
   escapeCombinePatternText,
   expandPropSuggestions,
   getPrimaryInputName,
@@ -23,6 +24,7 @@ import {
   isAdapterConfigurable,
   isChainComplete,
   isCombineSourceEditable,
+  isConditionOperandSlot,
   isStepComplete,
   linkedSourceShortLabel,
   MAPPING_MAX_ROWS,
@@ -987,6 +989,101 @@ describe('fields that can be empty', () => {
   });
 });
 
+describe('the values a condition compares with', () => {
+  // The conditions as the server offers them for an optional text prop.
+  const mirror = { mirrorsOutput: true, schema: { type: 'string' } };
+  const conditionEqualsSuggestion: AdapterSuggestion = {
+    id: 'suggestion-equals',
+    label: 'Equals',
+    adapter: {
+      id: 'equals',
+      inputs: [
+        makeSlot('value', true),
+        makeSlot('comparison', true),
+        makeSlot('then', true, mirror),
+        makeSlot('else', false, mirror),
+        makeSlot('negate', false, {
+          schema: { type: 'boolean' },
+          candidates: [],
+          static: booleanStatic,
+        }),
+      ],
+    },
+  };
+  const compareSuggestion: AdapterSuggestion = {
+    id: 'suggestion-compare',
+    label: 'Compare numbers',
+    adapter: {
+      id: 'compare',
+      inputs: [
+        makeSlot('value', true, { schema: { type: 'number' } }),
+        makeSlot('operator', true, {
+          schema: { type: 'string', enum: ['greater_than', 'less_than'] },
+          candidates: [],
+        }),
+        makeSlot('comparison', true, { schema: { type: 'number' } }),
+        makeSlot('then', true, mirror),
+        makeSlot('else', false, mirror),
+      ],
+    },
+  };
+  const containsSuggestion: AdapterSuggestion = {
+    id: 'suggestion-contains',
+    label: 'Contains',
+    adapter: {
+      id: 'contains',
+      inputs: [
+        makeSlot('text', true, { schema: { type: 'string' } }),
+        makeSlot('needle', true, { schema: { type: 'string' } }),
+        makeSlot('then', true, mirror),
+        makeSlot('else', false, mirror),
+      ],
+    },
+  };
+
+  it('opens what a condition tests against on the literal editor', () => {
+    const modes = (suggestion: AdapterSuggestion) =>
+      Object.fromEntries(
+        Object.entries(createStep(suggestion).bindings).map(
+          ([name, binding]) => [name, binding.mode],
+        ),
+      );
+    // The compared value is typed, although fields are offered for it. The
+    // primary input and the outputs open on the field picker.
+    expect(modes(conditionEqualsSuggestion)).toEqual({
+      value: 'field',
+      comparison: 'literal',
+      then: 'field',
+      else: 'field',
+      negate: 'literal',
+    });
+    expect(modes(compareSuggestion)).toEqual({
+      value: 'field',
+      // A setting offers no field.
+      operator: 'literal',
+      comparison: 'literal',
+      then: 'field',
+      else: 'field',
+    });
+    expect(modes(containsSuggestion).needle).toBe('literal');
+    // An adapter that does not select between outputs has no such input:
+    // its second required input opens on the field picker.
+    const calculate = {
+      id: 'calculate',
+      inputs: [
+        makeSlot('a', true, { schema: { type: 'number' } }),
+        makeSlot('b', true, { schema: { type: 'number' } }),
+      ],
+    };
+    expect(isConditionOperandSlot(calculate, calculate.inputs[1])).toBe(false);
+    expect(defaultBindingForSlot(calculate, calculate.inputs[1]).mode).toBe(
+      'field',
+    );
+    // Fallback selects between outputs, but its inputs are those outputs.
+    expect(createStep(fallbackSuggestion).bindings.default.mode).toBe('field');
+  });
+});
+
 describe('stepsToSource', () => {
   it('serializes a single step with field and literal bindings', () => {
     expect(stepsToSource([buildEqualsStep()])).toEqual(serializedEquals);
@@ -1922,7 +2019,7 @@ describe('createStepWithPrimaryField', () => {
   });
 
   it('opens format_date with the format slot on the literal editor', () => {
-    // Both slots are strings with matching text field candidates.
+    // The format is a setting: the slot offers no field.
     const formatDateSuggestion: AdapterSuggestion = {
       id: 'suggestion-format-date',
       label: 'Date conversion',
@@ -1930,7 +2027,10 @@ describe('createStepWithPrimaryField', () => {
         id: 'format_date',
         inputs: [
           makeSlot('date', true, { schema: { type: 'string' } }),
-          makeSlot('format', true, { schema: { type: 'string' } }),
+          makeSlot('format', true, {
+            schema: { type: 'string' },
+            candidates: [],
+          }),
         ],
       },
     };

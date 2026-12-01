@@ -906,6 +906,15 @@ const AdapterConfigPanel = ({
   ) => {
     const binding = step.bindings[slot.name];
     const label = humanizeInputName(slot.name);
+    // The Field/Value switch is only there when the slot offers a field at
+    // this place in the chain. A setting, which offers none, only shows its
+    // literal editor. A slot that is on the field picker keeps the switch,
+    // so that a bound source that is no longer offered can be replaced.
+    const hasSourceSwitch =
+      supportsLiteralBinding(slot) &&
+      (binding.mode === 'field' ||
+        offeredCandidates(slot, !stepMustHaveValue(steps, stepIndex)).length >
+          0);
     return (
       <Flex
         key={slot.name}
@@ -930,7 +939,7 @@ const AdapterConfigPanel = ({
             ) : (
               // Object- and array-shaped slots (and slots without a static
               // template) cannot take a literal: field binding only.
-              supportsLiteralBinding(slot) && (
+              hasSourceSwitch && (
                 <SegmentedControl.Root
                   size="1"
                   aria-label={`${label} source`}

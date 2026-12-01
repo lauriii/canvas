@@ -61,9 +61,13 @@ test.describe('Prop adapters', () => {
     await valueRow.getByTestId('adapter-field-trigger').click();
     await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
 
-    // Bind comparison → the literal "x".
+    // Bind comparison → the literal "x". What a condition tests against is
+    // usually typed, so this slot opens on the literal editor although
+    // fields are offered for it.
     const comparisonRow = panel.getByTestId('adapter-input-comparison');
-    await comparisonRow.getByRole('radio', { name: 'Value' }).click();
+    await expect(
+      comparisonRow.getByRole('radio', { name: 'Value' }),
+    ).toBeChecked();
     // Each slot control is named after its slot.
     await panel
       .getByRole('textbox', { name: 'Comparison', exact: true })

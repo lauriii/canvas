@@ -611,10 +611,18 @@ configuration panel:
   step N-1's output). Composition is deliberately a linear list, not a
   free-form graph.
 - Each input slot binds to a field (shape-matched candidates), a literal
-  value, or the previous step. A slot that accepts a literal opens on the
-  literal editor when it has no field candidates and when it is a boolean;
-  every other slot opens on the field picker. A setting, such as Date
-  conversion's `format` (the list of date formats), has no field candidates.
+  value, or the previous step. A Field/Value switch chooses between the
+  field picker and the literal editor.
+  - A setting, such as Date conversion's `format` (the list of date
+    formats) or the `operator` of Compare numbers, offers no field: it shows
+    only its literal editor, without the switch.
+  - A slot that accepts a literal opens on the literal editor when it is a
+    boolean, and when it holds what a condition tests against: the
+    `comparison` of Equals and of Compare numbers, the `needle` of Contains.
+    Such a value is usually typed. The panel finds these slots by their
+    place (`isConditionOperandSlot()`): a required input of an adapter with
+    inputs that mirror the prop, that is neither the primary input nor one
+    of those. Every other slot opens on the field picker.
 - **A field whose value can be empty is offered where an empty value is
   handled.** An input slot that only offers the fields that are never empty
   (`requiredCandidatesOnly`) offers every field of its candidate set when a
