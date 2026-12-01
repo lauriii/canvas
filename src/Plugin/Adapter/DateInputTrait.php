@@ -83,6 +83,23 @@ trait DateInputTrait {
   }
 
   /**
+   * Gets noon of a day in the current time zone.
+   *
+   * Noon of two days is a whole number of calendar days apart in the current
+   * time zone, also when the clocks change in between. Noon, not midnight: a
+   * day starts at 01:00 where the clocks go forward at midnight.
+   *
+   * @param int $day_timestamp
+   *   Midnight UTC of the day.
+   *
+   * @return int
+   *   The UNIX timestamp of 12:00 on that day in the current time zone.
+   */
+  protected static function getNoonInCurrentTimeZone(int $day_timestamp): int {
+    return (new \DateTimeImmutable(\gmdate('Y-m-d', $day_timestamp) . ' 12:00:00', new \DateTimeZone(\date_default_timezone_get())))->getTimestamp();
+  }
+
+  /**
    * Gets the seconds from now until a day starts in the current time zone.
    *
    * This is for how long a result that depends on the current day remains

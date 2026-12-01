@@ -27,6 +27,7 @@ use Drupal\canvas\Plugin\AdapterManager;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\Component\Datetime\Time;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Datetime\Entity\DateFormat;
@@ -418,6 +419,47 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         ],
       ])->evaluate(NULL, is_required: FALSE);
       $this->assertSame($expected, $result->value);
+    }
+
+    // A date without a time of day is counted on the calendar. In New York
+    // the clocks went back on November 3, 2024: that day had 25 hours, which
+    // must neither turn 14 days into "1 week" nor add hours to the phrase.
+    \date_default_timezone_set('America/New_York');
+    $time = new class() extends Time {
+
+      /**
+       * The current time.
+       */
+      public int $now = 0;
+
+      public function getRequestTime(): int {
+        return $this->now;
+      }
+
+    };
+    $this->container->set('datetime.time', $time);
+    // The current day, the date, the granularity, the expected phrase.
+    $expectations = [
+      ['2024-10-25', '2024-11-08', NULL, 'in 2 weeks'],
+      ['2024-10-25', '2024-11-08', 3, 'in 2 weeks'],
+      ['2024-10-25', '2024-11-14', 3, 'in 2 weeks 6 days'],
+      ['2024-11-08', '2024-10-25', NULL, '2 weeks ago'],
+      ['2024-11-08', '2024-10-25', 3, '2 weeks ago'],
+      ['2024-10-01', '2024-12-01', NULL, 'in 2 months'],
+      // The clocks went forward on March 10, 2024: that day had 23 hours.
+      ['2024-03-01', '2024-03-15', 3, 'in 2 weeks'],
+      ['2024-03-15', '2024-03-01', 3, '2 weeks ago'],
+    ];
+    foreach ($expectations as [$current_day, $date, $granularity, $expected]) {
+      $time->now = (new \DateTimeImmutable("$current_day 12:00:00", new \DateTimeZone('America/New_York')))->getTimestamp();
+      $result = PropSource::parse([
+        'sourceType' => 'adapter:format_date',
+        'adapterInputs' => [
+          'date' => self::staticString($date),
+          'format' => self::staticString(FormatDateAdapter::FORMAT_RELATIVE),
+        ] + ($granularity === NULL ? [] : ['granularity' => self::staticInteger($granularity)]),
+      ])->evaluate(NULL, is_required: FALSE);
+      $this->assertSame($expected, $result->value, "$current_day to $date");
     }
   }
 

@@ -57,6 +57,9 @@ Notes:
   used where a `format: date` string is needed.)
 - `relative` counts a date-only value (`2024-05-06`) in days from the
   current day: `today`, `tomorrow`, `yesterday`, `in 3 days`, `2 weeks ago`.
+  The days are counted on the calendar, so the phrase never has hours, and a
+  change to or from daylight saving time between the two days does not
+  change it: 14 days are `2 weeks`.
   A value with a time of day is counted from the current time. A timestamp
   converted by `unix_to_date` is a date in UTC, so near midnight its day can
   differ from the visitor's: bind the timestamp to `format_date` directly.

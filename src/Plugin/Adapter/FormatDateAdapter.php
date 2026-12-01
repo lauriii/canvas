@@ -206,9 +206,18 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
     else {
       // A short difference is counted in days. A longer one uses the units
       // of every other relative phrase (weeks, months, years).
+      // TRICKY: the date formatter counts those units on the calendar of the
+      // current time zone. There, midnight UTC of two days is an hour more or
+      // less than whole days apart when the clocks change in between: 14 days
+      // would read "1 week", or "1 week 6 days 23 hours". Noon of both days
+      // is whole days apart.
       $time = $count <= self::DATE_ONLY_MAX_DAYS
         ? $this->formatPlural($count, '1 day', '@count days')
-        : $this->dateFormatter->formatDiff(\min($today, $date_timestamp), \max($today, $date_timestamp), ['granularity' => $this->granularity ?? 1]);
+        : $this->dateFormatter->formatDiff(
+          static::getNoonInCurrentTimeZone(\min($today, $date_timestamp)),
+          static::getNoonInCurrentTimeZone(\max($today, $date_timestamp)),
+          ['granularity' => $this->granularity ?? 1],
+        );
       $value = $days > 0
         ? $this->t('in @time', ['@time' => $time])
         : $this->t('@time ago', ['@time' => $time]);
