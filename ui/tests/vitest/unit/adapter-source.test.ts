@@ -50,7 +50,7 @@ import {
   isSlotRequired,
   isStepComplete,
   isValueAmongChoices,
-  linkedSourceShortLabel,
+  linkedSourceBadge,
   MAPPING_MAX_ROWS,
   mappingDuplicateRowSlots,
   mappingRowSlotsWithoutCase,
@@ -4862,30 +4862,97 @@ describe('the field-first menu', () => {
   });
 });
 
-describe('linkedSourceShortLabel', () => {
-  it('returns the last path segment of a field label', () => {
-    expect(linkedSourceShortLabel('Title')).toBe('Title');
-    expect(linkedSourceShortLabel('Image → Alternative text')).toBe(
-      'Alternative text',
-    );
+describe('linkedSourceBadge', () => {
+  const sponsor = {
+    sourceType: 'entity-field',
+    expression: 'ℹ︎␜entity:node:story␝field_story_sponsor␞␟value',
+  };
+  it('names a field that is linked as it is', () => {
+    expect(linkedSourceBadge('Title', titleCandidate.source)).toEqual({
+      field: 'Title',
+      fieldPath: 'Title',
+      fieldSource: titleCandidate.source,
+      hint: null,
+      adapted: false,
+    });
+    expect(
+      linkedSourceBadge('Image → Alternative text', altCandidate.source),
+    ).toMatchObject({
+      field: 'Alternative text',
+      fieldPath: 'Image / Alternative text',
+    });
   });
 
-  it('keeps the adapter labels an adapted source label starts with', () => {
-    expect(linkedSourceShortLabel('Fallback: Title')).toBe('Fallback: Title');
-    expect(linkedSourceShortLabel('Fallback: Image → Alternative text')).toBe(
-      'Fallback: Alternative text',
-    );
-    // A chain names its adapters outermost first.
+  it('names the field of a transform, and the transform as a hint', () => {
     expect(
-      linkedSourceShortLabel(
-        'Compose text: Fallback: Authored by → User → Name',
-      ),
-    ).toBe('Compose text: Fallback: Name');
-    // An adapter label is not a path, whatever it contains.
-    expect(linkedSourceShortLabel('Is set / not set: Title')).toBe(
-      'Is set / not set: Title',
-    );
-    expect(linkedSourceShortLabel('Mapping')).toBe('Mapping');
+      linkedSourceBadge('Is set / not set: Sponsor', {
+        sourceType: 'adapter:is_set',
+        adapterInputs: { value: sponsor },
+      }),
+    ).toEqual({
+      field: 'Sponsor',
+      fieldPath: 'Sponsor',
+      fieldSource: sponsor,
+      hint: 'Is set',
+      adapted: true,
+    });
+    expect(
+      linkedSourceBadge('Is set / not set: Sponsor', {
+        sourceType: 'adapter:is_set',
+        adapterInputs: {
+          value: sponsor,
+          negate: { ...booleanStatic, value: true },
+        },
+      }).hint,
+    ).toBe('Is not set');
+    expect(
+      linkedSourceBadge('Fallback: Image → Alternative text', {
+        sourceType: 'adapter:fallback',
+        adapterInputs: {
+          value: altCandidate.source,
+          default: { ...stringStatic, value: 'A photo' },
+        },
+      }),
+    ).toMatchObject({
+      field: 'Alternative text',
+      fieldPath: 'Image / Alternative text',
+      hint: 'Fallback',
+    });
+  });
+
+  it('names the transforms of a chain in the order they apply', () => {
+    // The label follows the first input that reads the entity: a literal
+    // before it does not count.
+    expect(
+      linkedSourceBadge('Fallback: Format number: Reading time', {
+        sourceType: 'adapter:fallback',
+        adapterInputs: {
+          value: {
+            sourceType: 'adapter:format_number',
+            adapterInputs: {
+              prefix: { ...stringStatic, value: '~' },
+              number: {
+                sourceType: 'entity-field',
+                expression: 'ℹ︎␜entity:node:story␝field_story_minutes␞␟value',
+              },
+            },
+          },
+          default: { ...stringStatic, value: 'Quick read' },
+        },
+      }),
+    ).toMatchObject({
+      field: 'Reading time',
+      hint: 'Format number, Fallback',
+    });
+  });
+
+  it('names a transform that reads no field by its label', () => {
+    expect(
+      linkedSourceBadge('Compose text', {
+        sourceType: 'adapter:combine',
+        adapterInputs: { text_1: { ...stringStatic, value: 'Hello' } },
+      }),
+    ).toEqual({ field: null, fieldPath: null, hint: null, adapted: true });
   });
 });
 

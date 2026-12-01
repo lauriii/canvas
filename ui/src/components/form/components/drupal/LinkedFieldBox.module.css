@@ -1,6 +1,27 @@
 .text {
+  overflow: hidden;
+  flex: 0 1 auto;
+  min-width: 2em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: var(--font-size-2);
   line-height: 23px;
+}
+
+/* What is done with the field: it gives way before the name of the field
+   does. */
+.hint {
+  overflow: hidden;
+  flex: 0 1000 auto;
+  min-width: 3em;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-radius: var(--radius-1);
+  background-color: rgb(255, 255, 255, 0.24);
+  font-size: var(--font-size-1);
+  line-height: 18px;
 }
 
 .wrapper {
@@ -13,8 +34,33 @@
   box-shadow: 0 0 0 1px rgb(0, 9, 50, 0.12) inset;
 }
 
+/* The field and what is done with it: opens the menu of the prop. */
+.badgeButton {
+  display: flex;
+  overflow: hidden;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: start;
+  color: inherit;
+  border: 0;
+  border-radius: var(--radius-2);
+  background: none;
+  font: inherit;
+  &:hover .text {
+    text-decoration: underline;
+  }
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+  }
+}
+
 .iconBox {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 24px;
@@ -31,10 +77,14 @@
 .closeIcon {
   width: 20px;
   height: 20px;
-  margin-left: auto;
+  margin-left: var(--space-1);
   cursor: pointer;
   color: #fff;
   &:hover {
     background-color: rgb(255, 255, 255, 0.4);
+  }
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
   }
 }

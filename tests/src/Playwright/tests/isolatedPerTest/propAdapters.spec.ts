@@ -48,8 +48,26 @@ test.describe('Prop adapters', () => {
     await canvas.openLibraryPanel();
     await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
 
-    // Open the heading prop linker and pick the "Equals" transform from the
-    // Transform submenu of the dropdown.
+    // The prop linker lists the fields that reach the prop through a
+    // conversion: a date is linked at once, as a date conversion with a
+    // default format. The badge names the field, and the conversion next to
+    // it.
+    await page.getByLabel('Link heading to an other field').click();
+    await page
+      .getByRole('menuitem', {
+        name: 'Authored on, Date conversion',
+        exact: true,
+      })
+      .click();
+    await expect(page.getByTestId('linked-field-label-heading')).toHaveText(
+      'Authored on',
+    );
+    await expect(page.getByTestId('linked-field-hint-heading')).toHaveText(
+      'Date conversion',
+    );
+
+    // Every transform stays available: pick "Equals" from the "Use a
+    // transform" submenu of the dropdown.
     await page.getByLabel('Link heading to an other field').click();
     await page.locator('[data-transform-menu="heading"]').click();
     await page.locator('[data-transform-option="equals"]').click();
@@ -127,7 +145,10 @@ test.describe('Prop adapters', () => {
 
     // The prop shows as linked to the adapter source.
     await expect(page.getByTestId('linked-field-box-heading')).toBeVisible();
-    await expect(page.getByTestId('linked-field-label-heading')).toContainText(
+    await expect(page.getByTestId('linked-field-label-heading')).toHaveText(
+      'Title',
+    );
+    await expect(page.getByTestId('linked-field-hint-heading')).toHaveText(
       'Equals',
     );
 
@@ -143,8 +164,13 @@ test.describe('Prop adapters', () => {
     // is not published then Unpublished, else (the previous step)". In a
     // later step the primary input and the inputs that mirror the prop
     // offer the previous step, which starts in the primary input.
+    // The badge opens the menu of the prop, where "Edit transform" is the
+    // first item.
     const editTransform = async () => {
-      await page.getByLabel('Link heading to an other field').click();
+      await page
+        .getByTestId('linked-field-box-heading')
+        .getByRole('button', { name: /Change the link/ })
+        .click();
       await page.getByTestId('edit-transform-heading').click();
       await expect(panel).toBeVisible();
     };
@@ -444,7 +470,10 @@ test.describe('Prop adapters', () => {
     await page.getByTestId('adapter-apply').click();
     await expect(panel).toBeHidden();
 
-    await expect(page.getByTestId('linked-field-label-heading')).toContainText(
+    await expect(page.getByTestId('linked-field-label-heading')).toHaveText(
+      'Title',
+    );
+    await expect(page.getByTestId('linked-field-hint-heading')).toHaveText(
       'Compose text',
     );
     // The editor preview re-renders with the combined value. (The full
@@ -657,8 +686,12 @@ test.describe('Prop adapters', () => {
     expect(stored).not.toContain('thousands_separator');
     expect(stored).not.toContain('decimal_separator');
     await expect(panel).toBeHidden();
-    await expect(page.getByTestId('linked-field-label-heading')).toContainText(
-      'Format number',
+    // The transforms of a chain, in the order in which they apply.
+    await expect(page.getByTestId('linked-field-label-heading')).toHaveText(
+      'Canvas Integer',
+    );
+    await expect(page.getByTestId('linked-field-hint-heading')).toHaveText(
+      'Format number, Fallback',
     );
     await canvas.testInPreviewFrame(
       '[data-component-id="canvas_test_sdc:my-hero"] h1',

@@ -543,22 +543,6 @@ export const candidateShortLabel = (label: string): string => {
   return segments[segments.length - 1];
 };
 
-// The compact text of the linked-field badge, whose tooltip is the full
-// label: the last path segment of the linked field. The label of an adapted
-// source starts with its adapter labels, outermost first (e.g.
-// "Fallback: Image → Alternative text"); that prefix is kept, so the badge
-// still names the transform ("Fallback: Alternative text").
-// @see \Drupal\canvas\PropSource\AdaptedPropSource::label()
-export const linkedSourceShortLabel = (label: string): string => {
-  const segments = label.split(CANDIDATE_LABEL_SEPARATOR);
-  if (segments.length === 1) {
-    return label;
-  }
-  const prefixEnd = segments[0].lastIndexOf(': ');
-  const prefix = prefixEnd === -1 ? '' : segments[0].slice(0, prefixEnd + 2);
-  return prefix + segments[segments.length - 1];
-};
-
 // The primary input holds the data that the adapter transforms: it is the
 // first `required` input in declaration order. In a later step of a chain it
 // holds the previous step's output, unless the author moved that to another
@@ -2120,6 +2104,94 @@ export const fieldMenuEntryKind = (
     entry.candidate?.schema ?? (entry.source ? propSchema : undefined),
     entry.candidate?.options,
   );
+};
+
+// Whether a source is linkable: it reads the entity (a field, its URL, the
+// entity itself) or is a transform. A literal is not.
+// @see \Drupal\canvas\PropSource\LinkablePropSourceInterface
+const isLinkableSource = (source: unknown): source is PropSource => {
+  if (!source || typeof source !== 'object') {
+    return false;
+  }
+  const { sourceType } = source as { sourceType?: unknown };
+  return (
+    typeof sourceType === 'string' &&
+    !sourceType.startsWith('static:') &&
+    sourceType !== 'default-relative-url'
+  );
+};
+
+// What the badge of a linked prop says.
+export interface LinkedSourceBadge {
+  // The field that the prop shows: the last part of its label. `null` for a
+  // transform that reads no field (a Compose text of literals only): the
+  // badge then shows the label of the source.
+  field: string | null;
+  // The field's full label, its parts joined by " / ".
+  fieldPath: string | null;
+  // The field source, for its type. Absent when there is no field.
+  fieldSource?: PropSource;
+  // What is done with the field: the transforms, the first one first. `null`
+  // for a field that is linked as it is.
+  hint: string | null;
+  // Whether the prop holds a transform.
+  adapted: boolean;
+}
+
+// What the badge of a linked prop says, from the label of the stored source
+// and the source. The label of a transform starts with the labels of the
+// transforms, the outermost one first, and ends with the label of the field
+// that it reads (`Is set / not set: Sponsor`, `Fallback: Format number: Sale
+// price`): it is the label of its first input that reads the entity, of
+// that one's first such input, and so on.
+// @see \Drupal\canvas\PropSource\AdaptedPropSource::label()
+export const linkedSourceBadge = (
+  label: string,
+  source: unknown,
+): LinkedSourceBadge => {
+  const transforms: AdaptedPropSource[] = [];
+  let current: unknown = source;
+  while (isAdaptedSource(current)) {
+    transforms.push(current);
+    current = Object.values(current.adapterInputs).find(isLinkableSource);
+  }
+  if (transforms.length === 0) {
+    return {
+      field: candidateShortLabel(label),
+      fieldPath: label.replaceAll(CANDIDATE_LABEL_SEPARATOR, ' / '),
+      fieldSource: isLinkableSource(source) ? source : undefined,
+      hint: null,
+      adapted: false,
+    };
+  }
+  const parts = label.split(': ');
+  const fieldLabel =
+    isLinkableSource(current) && parts.length > transforms.length
+      ? parts.slice(transforms.length).join(': ')
+      : null;
+  if (fieldLabel === null) {
+    return { field: null, fieldPath: null, hint: null, adapted: true };
+  }
+  const hints = transforms.map((transform, index) => {
+    const adapterId = transform.sourceType.slice(
+      ADAPTER_SOURCE_TYPE_PREFIX.length,
+    );
+    if (adapterId === 'is_set') {
+      const negate = (
+        transform.adapterInputs.negate as { value?: unknown } | undefined
+      )?.value;
+      return negate === true || negate === '1' ? 'Is not set' : 'Is set';
+    }
+    return parts[index];
+  });
+  return {
+    field: candidateShortLabel(fieldLabel),
+    fieldPath: fieldLabel.replaceAll(CANDIDATE_LABEL_SEPARATOR, ' / '),
+    fieldSource: current as PropSource,
+    // The first transform that is applied first.
+    hint: hints.reverse().join(', '),
+    adapted: true,
+  };
 };
 
 // Builds a single-step chain for an adapter with its primary input (the first
