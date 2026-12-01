@@ -41,7 +41,22 @@ describe('readControl', () => {
       '<button role="switch" aria-checked="true"></button><input name="canvas_component_props[u][group][0][title]" value="a"><input name="canvas_component_props[u][group][1][title]" value="b">',
       undefined,
     ],
+    [
+      'a disabled input, a placeholder for a dynamic source',
+      '<input type="number" name="canvas_component_props[u][count][0][value]" value="2" disabled>',
+      undefined,
+    ],
+    [
+      'a disabled switch',
+      '<button role="switch" aria-checked="true" disabled></button>',
+      undefined,
+    ],
+    [
+      'a multiple select',
+      '<select multiple name="canvas_component_props[u][tags][]"><option value="_none">None</option><option value="a" selected>A</option><option value="b">B</option><option value="c" selected>C</option></select>',
+      ['a', 'c'],
+    ],
   ])('reads %s', (_, html, expected) => {
-    expect(readControl(wrapper(html))).toBe(expected);
+    expect(readControl(wrapper(html))).toEqual(expected);
   });
 });

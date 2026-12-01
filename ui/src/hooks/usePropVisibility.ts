@@ -23,6 +23,17 @@ export const readControl = (wrapper: HTMLElement): unknown => {
   // Boolean props render as a switch.
   // @see ui/src/components/form/components/drupal/DrupalToggle.tsx
   const toggles = wrapper.querySelectorAll('[role="switch"]');
+  // A prop with a dynamic source shows a disabled placeholder, not its value.
+  // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::buildComponentInstanceForm()
+  if (
+    [...controls, ...toggles].some(
+      (control) =>
+        (control as HTMLInputElement).disabled ||
+        control.hasAttribute('data-disabled'),
+    )
+  ) {
+    return undefined;
+  }
   if (toggles.length === 1 && controls.length === 0) {
     return toggles[0].getAttribute('aria-checked') === 'true';
   }
@@ -35,6 +46,12 @@ export const readControl = (wrapper: HTMLElement): unknown => {
   const [control] = controls;
   if (control.type === 'checkbox') {
     return control.checked;
+  }
+  // A list of allowed values: every selected one.
+  if (control instanceof HTMLSelectElement && control.multiple) {
+    return [...control.selectedOptions]
+      .map((option) => option.value)
+      .filter((value) => value !== '_none');
   }
   // Optional selects offer "None".
   // @see \Drupal\Core\Field\Plugin\Field\FieldWidget\OptionsWidgetBase::EMPTY_VALUE
