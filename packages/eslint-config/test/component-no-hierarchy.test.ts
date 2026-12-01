@@ -1,6 +1,6 @@
 import { RuleTester } from 'eslint';
 import { vi } from 'vitest';
-import yamlParser from 'yaml-eslint-parser';
+import * as yamlParser from 'yaml-eslint-parser';
 
 import rule from '../src/rules/component-no-hierarchy.js';
 
