@@ -708,7 +708,8 @@ picked by choosing a transform first.
   opens the transform in the panel.
 - **Every transform stays available.** "Use a transform" lists the
   transforms that are offered for the prop, and opens the panel with the
-  one that is picked. A prop that holds a transform that the panel can show
+  one that is picked. The transforms that test a value are one entry there,
+  "Condition" (see [One condition row](#one-condition-row)). A prop that holds a transform that the panel can show
   has "Edit transform" as the first item of the menu. A stored transform
   that no field of the menu stands for (a chain, a Compose text) is edited
   there.
@@ -827,6 +828,9 @@ configuration panel:
   (`sold_out`) for `Availability (key)`. The cases of a Mapping are picked
   the same way, and an option that another case uses cannot be picked
   again. A Mapping of a checkbox field starts with the two cases Yes and No.
+  In the condition row a checkbox is "on" or "off" instead, which stores
+  the same texts, and "does not equal" offers the choice of Yes and No (see
+  [One condition row](#one-condition-row)).
   - The values come from the candidate: a `boolean` `schema`, or `options`
     (see [The suggestions response](#the-suggestions-response)).
   - No is an unchecked checkbox. It is not a checkbox without a value,
@@ -1092,6 +1096,93 @@ Applying writes an `AdaptedPropSource` into the component tree:
 The flat `adapter` key on `EntityFieldPropSource` (a single-input shortcut,
 e.g. the hard-coded created/changed → `unix_to_date` suggestions) remains
 read-supported, but the UI always writes the nested form above.
+
+### One condition row
+
+Is set, If set, Equals, Contains, Compare numbers and Compare date with now
+all test a value. The panel shows each of them as one condition row, and
+every menu that adds a transform ("Use a transform", "Add step", "Use a
+transform" in a branch, "Insert transform" in a Compose text) lists them as
+one entry, "Condition" (`transformMenuItems()`). A condition is stored as one
+of these transforms: the row is a way of editing them, not a transform of
+its own.
+
+- **The row reads: If · field · operator.** What the field is compared with
+  ("Value", or "Days"), `then` and `else` follow as rows of their own, with
+  the same controls as before (a field or a value, the previous step, a
+  transform in a branch). The field and the operator wrap under each other in
+  a narrow panel. The step is named "Condition".
+- **The field** lists every field that one of the six transforms offers for
+  its primary input, each once (`conditionFieldCandidates()`). A field is
+  picked, not typed. In a later step the field can be the previous step
+  instead. The suggestions can describe one field in two shapes, with the
+  same label: a created date is a date where any value is taken, and a
+  number (a timestamp) in the date input of Compare date with now. The row
+  lists it once, and each transform tests it in the shape that it takes.
+- **The operators follow the kind of the field**
+  (`conditionOperatorChoices()`):
+
+  | Field | Operators |
+  |---|---|
+  | any | is set, is not set |
+  | text, URL, list | equals, does not equal, contains, does not contain, starts with, ends with |
+  | number | equals, does not equal, is greater than, is at least, is less than, is at most |
+  | date, timestamp | is in the past, is in the future, is within the next … days, was within the last … days |
+  | checkbox | is on, is off, does not equal (in place of equals) |
+
+  A field that Compare date with now offers is a date, also a timestamp. An
+  operator is only listed when its transform is offered for the prop and
+  offers the field. The previous step has the kind of the prop, and only the
+  transforms that take it in their primary input are listed (see
+  `defaultChainInputName()`). Before a field is picked, every operator that
+  needs no kind of field is listed. The operator of the step is always
+  listed, also when the kind of the field does not offer it.
+- **Each operator is stored as a transform with its settings**
+  (`CONDITION_OPERATORS` in `adapterSource.ts`):
+
+  | Operator | Stored as |
+  |---|---|
+  | is set, is not set | `is_set` (a boolean prop), or `if_set`; `negate` true for "not" |
+  | equals, does not equal | `equals`; `negate` true for "not" |
+  | is on, is off | `equals` with the `comparison` `true` or `false` |
+  | contains, starts with, ends with, and "does not" | `contains` with `position`; `negate` true for "does not" |
+  | is greater than, is at least, is less than, is at most | `compare` with `operator` |
+  | is in the past, is in the future, is within the next or last … days | `date_condition` with `condition`, and `days` |
+
+  A setting at the default of its transform (`negate` false, `position`
+  `contains`) is not stored. "does not start with" and "does not end with"
+  are only listed for a condition that stores them: they are not offered
+  for a new one.
+- **Another operator converts the step** (`convertConditionStep()`). A step
+  that is one of the transforms of the operator stays that transform and
+  only changes its settings. Otherwise it becomes the transform of the
+  operator, and keeps the field, the previous step, `then`, `else`, and what
+  the field is compared with where the other transform takes it: a typed
+  text as a text, as a number for Compare numbers.
+  - Is set has no `then` and `else`. For a boolean prop it is the transform
+    of "is set" when `then` is true and `else` false; with other branches,
+    If set is. From Is set, another operator starts with `then` true and
+    `else` false.
+  - An operator whose transform does not offer the field, or cannot hold
+    the previous step where the step holds it, is not listed.
+- **Picking another field** keeps the transform when it offers the field
+  (what the field is compared with is aligned with a checkbox or a list
+  field, as before). Otherwise the step becomes the first operator for the
+  kind of the field: "is on" for a checkbox, else "is set"
+  (`pickConditionField()`).
+- **A stored condition opens with its operator**
+  (`conditionOperatorOf()`), read from its transform and its settings, and
+  for "is on" and "is off" from a checkbox field compared with `true` or
+  `false`. Opening and applying without a change writes it back as it was
+  stored, and so does a setting that keeps its value when the operator
+  changes. A stored condition that no operator describes is shown with its
+  inputs, as any other transform: a `negate` bound to a field, a `position`
+  that is none of the three, a typed value in place of the field.
+- A new condition is Is set where it is offered (a boolean prop), else the
+  first of If set, Equals, Contains, Compare numbers and Compare date with
+  now that is offered (`createConditionStep()`).
+- The operator keeps the focus when it converts the step. The badge of the
+  prop names the transform that is stored, as for every transform.
 
 ### The chain link rule
 
@@ -1366,6 +1457,23 @@ all an adapter can do: the Internal Page Cache does not honor it, see
     conversions or the transforms.
   - Opened from the badge, the menu is placed at the link icon of the prop
     and can cover the badge.
+- The condition row has these limits:
+  - The linked-field badge names the transform that is stored (`Equals`,
+    `Contains`, `Compare date with now`), not the operator.
+  - "does not start with" and "does not end with" are not offered for a new
+    condition. A stored one opens with its operator.
+  - The number of days of "is within the next … days" is a row of its own
+    under the field, not part of the first line.
+  - "is set" on a checkbox tests whether it has a value, which an unchecked
+    checkbox has.
+  - Changing the operator to one of another transform starts the value to
+    compare with anew when the other transform cannot take it: a text that
+    is no number for Compare numbers, a field that the other transform does
+    not offer for it.
+  - A stored condition that no operator describes (a `negate` bound to a
+    field, an unknown `position`, a typed value in place of the field) is
+    shown with the inputs of its transform, as before, and is written back
+    as it was stored.
 - `format_number`, `plural` and `calculate` have a typed primary input (a
   number) and no input that mirrors the prop. As a later step of a chain
   that input receives the previous step's output, which has the type of the
@@ -1443,10 +1551,11 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   No (`false`): Equals selects `else`, and a Mapping its `default`. A field
   has no value for an entity that was last saved before the field was added
   to its bundle, and when it was set to no value by code. Saving the entity
-  in its form stores the unchecked state. To treat "no value" as unchecked,
-  test for Yes: Equals with Yes and `negate` selects `then` for every
-  entity whose checkbox is not checked, and a Mapping with the case Yes
-  gives every other entity its `default`. The same holds for a list field
+  in its form stores the unchecked state. In the condition row, "is off"
+  is Equals with `false`, so it does not match either. To treat "no value"
+  as unchecked, test for Yes: "does not equal" Yes (Equals with Yes and
+  `negate`) selects `then` for every entity whose checkbox is not checked,
+  and a Mapping with the case Yes gives every other entity its `default`. The same holds for a list field
   without a selected option: it matches none of its options.
 - After Apply, the linked-field badge reads the same for the key and for
   the label of a list field (`Equals: Availability`). A list field of a

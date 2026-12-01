@@ -321,8 +321,46 @@ Build on the existing Adapter plugin system (adopt, not build):
       author needs.
     - Not done in this step: the settings of a single-step transform shown
       under the prop, field tokens inside a text prop, and one condition
-      row with an operator picker. They change where a transform is edited,
-      not what is stored.
+      row with an operator picker (decision 21). They change where a
+      transform is edited, not what is stored.
+
+21. **A condition is one row with an operator, stored as the separate
+    transforms.** Six transforms test a value: Is set, If set, Equals,
+    Contains, Compare numbers and Compare date with now. An author had to
+    know which of them has the test they want, and which of its inputs
+    (`negate`, `position`, `operator`, `condition`) say it. The panel now
+    shows each of them as one row (If · field · operator, then the value to
+    compare with, `then` and `else`), and the menus list them as one
+    "Condition" entry.
+    - The operators follow the kind of the field, as the suggestions
+      describe it (decision 15): any field is set or not set; a text, a URL
+      and a list field equal, contain, start or end with; a number is
+      compared; a date, also a timestamp, is past, future, or within N
+      days; a checkbox is on or off. An operator is only listed when its
+      transform is offered for the prop and offers the field.
+    - Each operator is stored as a transform that exists, with its settings,
+      from one table in the editor (`CONDITION_OPERATORS`). No adapter, no
+      stored format and no server change. One "If…" adapter with an
+      operator input was rejected: it would repeat the evaluation, the
+      validation and the cache lifetime (decision 13) of five adapters, and
+      the stored values of the separate ones would need an update path.
+    - The operator of a stored condition is read from its transform and its
+      settings. A condition that keeps its operator is written back as it
+      was stored, and so is a setting that keeps its value when the operator
+      changes. A stored condition that no operator describes (a `negate`
+      bound to a field) is shown with its inputs, as before.
+    - Another operator converts the step and keeps the field, the previous
+      step, `then`, `else`, and the value to compare with where the other
+      transform takes it. Is set has no branches: for a boolean prop it
+      stands for `then` true and `else` false, and If set for any other
+      branches.
+    - "is on" and "is off" are Equals with the texts `true` and `false` that
+      the choice of Yes and No stores. A checkbox without a value is
+      neither, as before. "does not equal" Yes is offered for a checkbox for
+      that case.
+    - The badge keeps the label of the stored transform. Naming the
+      operator there needs the kind of the field, which the badge has, and
+      is left for later.
 
 Resolved design questions:
 
@@ -378,7 +416,8 @@ Resolved design questions:
 - Suggestion noise: parametric adapters match every prop, and text-output
   adapters match every plain-text prop. Mitigated by a field-first prop
   picker (decision 20): it lists fields, the ones that fit the prop as they
-  are first, and puts the transforms behind one "Use a transform" item.
+  are first, and puts the transforms behind one "Use a transform" item,
+  where the six conditions are one entry (decision 21).
 - Suggestion responses grow with every adapter and every prop: each adapter
   suggestion describes its input slots. The slots refer to their field
   candidates and their literal templates, which are sent once (decision
