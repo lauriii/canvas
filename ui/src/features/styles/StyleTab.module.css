@@ -211,6 +211,37 @@
   color: var(--gray-12);
 }
 
+/* Groups collapse to their title: the summary is the toggle. */
+summary.sectionTitle {
+  list-style: none;
+  cursor: pointer;
+  border-radius: var(--radius-1);
+}
+
+summary.sectionTitle::-webkit-details-marker {
+  display: none;
+}
+
+summary.sectionTitle:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: 1px;
+}
+
+.sectionChevron {
+  flex: none;
+  margin-inline-start: -2px;
+  transition: transform 120ms ease-out;
+  color: var(--gray-10);
+}
+
+details[open] > summary .sectionChevron {
+  transform: rotate(90deg);
+}
+
+details:not([open]).section {
+  padding-bottom: var(--space-1);
+}
+
 /* A part is an element inside the component: a small nested square marks
    its group. */
 .partIcon {

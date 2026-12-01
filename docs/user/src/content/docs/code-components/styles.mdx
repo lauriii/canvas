@@ -197,6 +197,31 @@ editors choose the part's group in the Style tab.
 </h1>
 ```
 
+### Show a part or a style only when it applies
+
+A part, or a style limit, can take `visible_if`: the Style tab shows it only
+while the component's props match. It uses the language of
+[conditional props](/sdc-components/conditional-props/), and refers to props of
+the same component. A hidden part or style keeps its value, and the component
+still receives it.
+
+```yaml
+# components/call-to-action/component.yml
+styleParts:
+  button:
+    label: Button
+    visible_if: { showButtons: true }
+    styles:
+      radius: { visible_if: { buttonStyle: [solid, outline] } }
+      shadow: { visible_if: { buttonStyle: solid } }
+```
+
+Content never depends on a style: a prop's `x-canvas-visible-if` refers to
+props only.
+
+In the Style tab, groups with a value start open, and the others collapse to
+their title.
+
 If a new version of a component moves a style from the component to one of its
 parts, or back, upgrading an instance moves its stored value too. Values that
 can't move on their own are listed in the Style tab, with a button to move them.

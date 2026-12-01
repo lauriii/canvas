@@ -1,11 +1,14 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  ChevronRightIcon,
   ExclamationTriangleIcon,
   InfoCircledIcon,
 } from '@radix-ui/react-icons';
 import { Button, Callout, Flex, Select, Text } from '@radix-ui/themes';
 
+import { useAppSelector } from '@/app/hooks';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
+import { selectModel } from '@/features/layout/layoutModelSlice';
 import StyleControl from '@/features/styles/StyleControl';
 import { useStyleDecorations } from '@/features/styles/styleDecorations';
 import { useStylePartFocus } from '@/features/styles/stylePartFocus';
@@ -13,6 +16,7 @@ import { useStyleElements } from '@/features/styles/stylePreview';
 import {
   groupByCategory,
   isCustomValue,
+  OTHER_CATEGORY,
   PART_SEPARATOR,
   partOf,
   styleIdOf,
@@ -23,10 +27,15 @@ import {
   useStyleTranslationLock,
 } from '@/features/styles/useComponentStyles';
 import { useGetBrandKitQuery } from '@/services/brandKit';
+import { passesCondition } from '@/utils/propVisibility';
 
 import type { StyleSelection } from '@/types/Styles';
 
 import styles from './StyleTab.module.css';
+
+// Groups the editor opened or closed, kept while switching tabs, which
+// unmounts the Style tab.
+const toggledGroups = new Map<string, boolean>();
 
 interface StyleTabProps {
   uuid: string;
@@ -53,6 +62,26 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
   const setStyles = useSetStyles();
   const elementsFor = useStyleElements();
   const [focusedPart, setFocusedPart] = useState<string | null>(null);
+  // A part or style with `visible_if` shows while the props match, as props
+  // with `x-canvas-visible-if` do in the Content tab. Its value is kept.
+  // ponytail: reads the model's values, so a prop the Content tab hides
+  // still counts with its value; evaluate the props' own conditions if a
+  // component needs that.
+  const model = useAppSelector(selectModel)[uuid];
+  const propValues = (
+    model && 'resolved' in model ? model.resolved : {}
+  ) as Record<string, unknown>;
+  const shown = (condition: string | object | undefined) => {
+    if (!condition) return true;
+    try {
+      return passesCondition(
+        typeof condition === 'string' ? JSON.parse(condition) : condition,
+        propValues,
+      );
+    } catch {
+      return true;
+    }
+  };
   const outlined = useRef<Array<[HTMLElement, string]>>([]);
 
   // Hovering a part's group outlines that part on the page.
@@ -76,13 +105,14 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     uuid,
     useCallback((part: string) => {
       setFocusedPart(part);
-      requestAnimationFrame(() =>
-        document
-          .querySelector(
-            `[data-testid="canvas-style-part-${CSS.escape(part)}"]`,
-          )
-          ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
-      );
+      requestAnimationFrame(() => {
+        const group = document.querySelector<HTMLDetailsElement>(
+          `[data-testid="canvas-style-part-${CSS.escape(part)}"]`,
+        );
+        if (!group) return;
+        group.open = true;
+        group.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
       setTimeout(() => setFocusedPart(null), 1200);
     }, []),
   );
@@ -101,6 +131,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
   const partGroups = useMemo(
     () =>
       Object.entries(parts)
+        .filter(([, { visible_if: condition }]) => shown(condition))
         .map(([part, { label, styles: partStyles }]) => ({
           part,
           label,
@@ -110,20 +141,48 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
               (definition) =>
                 definition !== undefined &&
                 degraded[`${part}${PART_SEPARATOR}${definition.id}`] ===
-                  undefined,
+                  undefined &&
+                shown(
+                  limits[`${part}${PART_SEPARATOR}${definition.id}`]
+                    ?.visible_if,
+                ),
             ),
         }))
         .filter(
           ({ definitions: partDefinitions }) => partDefinitions.length > 0,
         ),
-    [parts, definitions, degraded],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [parts, definitions, degraded, limits, propValues],
   );
   const groups = useMemo(
     () =>
       groupByCategory(
-        offered.filter((definition) => degraded[definition.id] === undefined),
+        offered.filter(
+          (definition) =>
+            degraded[definition.id] === undefined &&
+            shown(limits[definition.id]?.visible_if),
+        ),
       ),
-    [offered, degraded],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [offered, degraded, limits, propValues],
+  );
+
+  // Groups with a value open; the rest collapse to their title, so a new
+  // component starts as a short list. Decided when the component is selected,
+  // so clearing a value doesn't fold the group away under the pointer.
+  const definitionCount = Object.keys(definitions).length;
+  const initiallyOpen = useMemo(
+    () =>
+      new Set(
+        Object.keys(selection).map((key) => {
+          const part = partOf(key);
+          return part === undefined
+            ? `category:${definitions[key]?.category || OTHER_CATEGORY}`
+            : `part:${part}`;
+        }),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [uuid, definitionCount],
   );
 
   if (!component) {
@@ -348,22 +407,37 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
       })}
 
       <div>
-        {/* Every section is open: a component accepts only the styles it
-            opted into, so the list stays short. */}
         {groups.map(({ category, styles: categoryStyles }) => (
-          <section
-            key={category}
+          <details
+            key={`${uuid}:${category}`}
+            open={
+              toggledGroups.get(`${uuid}:category:${category}`) ??
+              initiallyOpen.has(`category:${category}`)
+            }
+            onToggle={(event) =>
+              toggledGroups.set(
+                `${uuid}:category:${category}`,
+                event.currentTarget.open,
+              )
+            }
             className={styles.section}
             aria-label={category}
             data-testid={`canvas-style-category-${category}`}
           >
             <Text
-              as="div"
+              as="span"
               size="1"
               weight="medium"
               className={styles.sectionTitle}
+              asChild
             >
-              {category}
+              <summary>
+                <ChevronRightIcon
+                  className={styles.sectionChevron}
+                  aria-hidden="true"
+                />
+                {category}
+              </summary>
             </Text>
             {categoryStyles.map((definition) => (
               <StyleControl
@@ -378,13 +452,23 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                 onChange={(optionId) => update(definition.id, optionId)}
               />
             ))}
-          </section>
+          </details>
         ))}
         {/* Each named part is its own group, under the part's label: the
             elements inside the component, after the component itself. */}
         {partGroups.map(({ part, label, definitions: partDefinitions }) => (
-          <section
-            key={part}
+          <details
+            key={`${uuid}:${part}`}
+            open={
+              toggledGroups.get(`${uuid}:part:${part}`) ??
+              initiallyOpen.has(`part:${part}`)
+            }
+            onToggle={(event) =>
+              toggledGroups.set(
+                `${uuid}:part:${part}`,
+                event.currentTarget.open,
+              )
+            }
             className={`${styles.section}${focusedPart === part ? ` ${styles.sectionFocused}` : ''}`}
             aria-label={label}
             data-testid={`canvas-style-part-${part}`}
@@ -392,13 +476,20 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
             onPointerLeave={() => outline(null)}
           >
             <Text
-              as="div"
+              as="span"
               size="1"
               weight="medium"
               className={styles.sectionTitle}
+              asChild
             >
-              <span className={styles.partIcon} aria-hidden="true" />
-              {label}
+              <summary>
+                <ChevronRightIcon
+                  className={styles.sectionChevron}
+                  aria-hidden="true"
+                />
+                <span className={styles.partIcon} aria-hidden="true" />
+                {label}
+              </summary>
             </Text>
             {partDefinitions.map((definition) => {
               const key = `${part}${PART_SEPARATOR}${definition.id}`;
@@ -418,7 +509,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                 />
               );
             })}
-          </section>
+          </details>
         ))}
       </div>
     </Flex>
