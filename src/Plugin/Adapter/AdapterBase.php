@@ -127,6 +127,14 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
   /**
    * {@inheritdoc}
    */
+  public function getBranchInputs(): array {
+    \assert(\is_array($this->getPluginDefinition()));
+    return $this->getPluginDefinition()['branchInputs'] ?? [];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function getRequiredInputsWhenOutputRequired(): array {
     \assert(\is_array($this->getPluginDefinition()));
     return $this->getPluginDefinition()['requiredInputsWhenOutputRequired'] ?? [];

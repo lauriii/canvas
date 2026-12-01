@@ -73,13 +73,9 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   // At least one pair is required too: its number is free to choose.
   // @see ::validateConfiguredInputs()
   requiredInputs: ['value'],
-  outputMirrorsInputs: [
-    'output_1', 'output_2', 'output_3', 'output_4', 'output_5',
-    'output_6', 'output_7', 'output_8', 'output_9', 'output_10',
-    'output_11', 'output_12', 'output_13', 'output_14', 'output_15',
-    'output_16', 'output_17', 'output_18', 'output_19', 'output_20',
-    'default',
-  ],
+  outputMirrorsInputs: self::OUTPUT_INPUTS,
+  // Only the output of the matching case, or the default, is evaluated.
+  branchInputs: self::OUTPUT_INPUTS,
   // Without a default, an unmatched value yields an empty output.
   requiredInputsWhenOutputRequired: ['default'],
   // An empty looked-up value merely falls back to the default.
@@ -143,6 +139,17 @@ final class MappingAdapter extends AdapterBase {
    * The schema of a case: plain text.
    */
   private const array CASE_SCHEMA = ['type' => 'string'];
+
+  /**
+   * The inputs that hold what the mapping outputs.
+   */
+  private const array OUTPUT_INPUTS = [
+    'output_1', 'output_2', 'output_3', 'output_4', 'output_5',
+    'output_6', 'output_7', 'output_8', 'output_9', 'output_10',
+    'output_11', 'output_12', 'output_13', 'output_14', 'output_15',
+    'output_16', 'output_17', 'output_18', 'output_19', 'output_20',
+    'default',
+  ];
 
   protected mixed $value = NULL;
 

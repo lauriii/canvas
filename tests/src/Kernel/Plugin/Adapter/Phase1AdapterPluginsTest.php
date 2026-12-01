@@ -15,6 +15,7 @@ use Drupal\canvas\Plugin\Adapter\CompareAdapter;
 use Drupal\canvas\Plugin\Adapter\ContainsAdapter;
 use Drupal\canvas\Plugin\Adapter\DateConditionAdapter;
 use Drupal\canvas\Plugin\Adapter\DayCountAdapter;
+use Drupal\canvas\Plugin\Adapter\DeferredInput;
 use Drupal\canvas\Plugin\Adapter\EqualsAdapter;
 use Drupal\canvas\Plugin\Adapter\FallbackAdapter;
 use Drupal\canvas\Plugin\Adapter\FormatDateAdapter;
@@ -1161,6 +1162,85 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         $this->assertStringContainsString("The 'access user profiles' permission is required", $e->getMessage());
       }
     }
+    // Only the branch that a transform selects is evaluated. A transform or
+    // a field in `then`, `else`, an output of a mapping or a default that
+    // the visitor may not view fails the prop only for an entity that takes
+    // that branch.
+    $denied_date = ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $manager_created_date, 'default' => self::staticDate('2000-01-01')]];
+    $own_name = self::staticString('Own account');
+    $selects_denied = [
+      'else' => $name_is('Jane Doe', $own_name, $denied_date),
+      'then' => $name_is('John Doe', $denied_date, $own_name),
+      'default of a fallback' => ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $mail_field, 'default' => $denied_date]],
+      'output of a mapping' => ['sourceType' => 'adapter:mapping', 'adapterInputs' => ['value' => $name_field, 'case_1' => self::staticString('John Doe'), 'output_1' => $denied_date]],
+      'default of a mapping' => ['sourceType' => 'adapter:mapping', 'adapterInputs' => ['value' => $name_field, 'case_1' => self::staticString('Jane Doe'), 'output_1' => $own_name, 'default' => $denied_date]],
+      // Also two levels deep: the selected branch selects a branch itself.
+      'else of a transform in else' => $name_is('Jane Doe', $own_name, $name_is('Jane Doe', $own_name, $denied_date)),
+    ];
+    foreach ($selects_denied as $branch => $source) {
+      try {
+        PropSource::parse($source)->evaluate($user, is_required: TRUE);
+        $this->fail("Not denied: $branch");
+      }
+      catch (CacheableAccessDeniedHttpException $e) {
+        $this->assertStringContainsString("The 'access user profiles' permission is required", $e->getMessage(), $branch);
+      }
+    }
+    $selects_other_branch = [
+      'else' => $name_is('John Doe', $own_name, $denied_date),
+      'then' => $name_is('Jane Doe', $denied_date, $own_name),
+      'default of a fallback' => ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $own_name, 'default' => $denied_date]],
+      'output of a mapping' => ['sourceType' => 'adapter:mapping', 'adapterInputs' => ['value' => $name_field, 'case_1' => self::staticString('Jane Doe'), 'output_1' => $denied_date, 'case_2' => self::staticString('John Doe'), 'output_2' => $own_name]],
+      'default of a mapping' => ['sourceType' => 'adapter:mapping', 'adapterInputs' => ['value' => $name_field, 'case_1' => self::staticString('John Doe'), 'output_1' => $own_name, 'default' => $denied_date]],
+      'else of a transform in else' => $name_is('Jane Doe', $own_name, $name_is('John Doe', $own_name, $denied_date)),
+    ];
+    foreach ($selects_other_branch as $branch => $source) {
+      $this->assertSame('Own account', PropSource::parse($source)->evaluate($user, is_required: TRUE)->value, $branch);
+    }
+    // What a transform tests is always evaluated: a denied value there is
+    // not an empty value, whatever the branches hold.
+    try {
+      $evaluate('if_set', ['value' => $manager_created, 'then' => $own_name, 'else' => $own_name], TRUE);
+      $this->fail('Not denied: the tested value');
+    }
+    catch (CacheableAccessDeniedHttpException $e) {
+      $this->assertStringContainsString("The 'access user profiles' permission is required", $e->getMessage());
+    }
+    // A branch that cannot be evaluated fails the prop only when it is
+    // selected: Format number of a text.
+    $not_a_number = ['sourceType' => 'adapter:format_number', 'adapterInputs' => ['number' => $name_field]];
+    $this->assertSame('Own account', PropSource::parse($name_is('John Doe', $own_name, $not_a_number))->evaluate($user, is_required: TRUE)->value);
+    try {
+      PropSource::parse($name_is('Jane Doe', $own_name, $not_a_number))->evaluate($user, is_required: TRUE);
+      $this->fail('A text was formatted as a number.');
+    }
+    catch (\LogicException $e) {
+      $this->assertSame('The `number` input must be a number.', $e->getMessage());
+    }
+    // The cacheability of a branch applies only when it is selected: a
+    // relative date in the other branch does not limit the max-age. What
+    // the transform tests always applies.
+    $relative_date = ['sourceType' => 'adapter:format_date', 'adapterInputs' => ['date' => $field('created'), 'format' => self::staticString('relative')]];
+    $result = PropSource::parse($name_is('John Doe', $own_name, $relative_date))->evaluate($user, is_required: TRUE);
+    $this->assertSame('Own account', $result->value);
+    $this->assertSame(Cache::PERMANENT, $result->getCacheMaxAge());
+    $this->assertContains('user:' . $user->id(), $result->getCacheTags());
+    $result = PropSource::parse($name_is('Jane Doe', $own_name, $relative_date))->evaluate($user, is_required: TRUE);
+    $this->assertNotSame('Own account', $result->value);
+    $this->assertNotSame(Cache::PERMANENT, $result->getCacheMaxAge());
+    // What a condition adds itself applies whichever branch it selects: the
+    // max-age until the result of a date condition changes.
+    $user->set('created', \Drupal::time()->getRequestTime() + 3600)->save();
+    $result = PropSource::parse(['sourceType' => 'adapter:date_condition', 'adapterInputs' => ['date' => $field('created'), 'condition' => self::staticString('is_past'), 'then' => $relative_date, 'else' => $name_field]])->evaluate($user, is_required: TRUE);
+    $this->assertSame('John Doe', $result->value);
+    $this->assertSame(3600, $result->getCacheMaxAge());
+    $user->set('created', $created)->save();
+    // An empty optional field in the other branch is not evaluated either,
+    // also for a required prop. The selected branch is evaluated as before,
+    // with "required" handed down to it: without a value it is empty.
+    $this->assertSame('Own account', PropSource::parse($name_is('Jane Doe', $mail_field, $own_name))->evaluate($user, is_required: TRUE)->value);
+    $this->assertNull(PropSource::parse($name_is('John Doe', $mail_field, $own_name))->evaluate($user, is_required: FALSE)->value);
+
     $this->setCurrentUser($editor);
     // Without a referenced entity there is no date.
     $user->set('field_manager', NULL)->save();
@@ -1209,6 +1289,34 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $unix_to_date = $adapter_manager->createInstance('unix_to_date');
     \assert($unix_to_date instanceof AdapterInterface);
     $this->assertSame([], $unix_to_date->getOutputMirroringInputs());
+
+    // The inputs that are only evaluated when they are output: the branches
+    // of a condition, the default of a fallback, the outputs and the default
+    // of a mapping. Not what a transform tests: the `value` of a fallback
+    // mirrors the output too, but the adapter reads it.
+    $branch_inputs = function (string $adapter_id) use ($adapter_manager): array {
+      $adapter = $adapter_manager->createInstance($adapter_id);
+      \assert($adapter instanceof AdapterInterface);
+      return $adapter->getBranchInputs();
+    };
+    foreach (['compare', 'contains', 'date_condition', 'equals', 'if_set'] as $condition) {
+      $this->assertSame(['then', 'else'], $branch_inputs($condition), $condition);
+    }
+    $this->assertSame(['default'], $branch_inputs('fallback'));
+    $this->assertCount(MappingAdapter::PAIR_COUNT + 1, $branch_inputs('mapping'));
+    $this->assertContains('output_20', $branch_inputs('mapping'));
+    $this->assertContains('default', $branch_inputs('mapping'));
+    $this->assertSame([], $branch_inputs('unix_to_date'));
+    $this->assertSame([], $branch_inputs('combine'));
+
+    // Until a branch is output the adapter holds a placeholder for it. That
+    // is not a value: an adapter that reads it as text fails loudly.
+    try {
+      $this->fail(\strval(new DeferredInput('then')));
+    }
+    catch (\LogicException $e) {
+      $this->assertSame('The `then` input is a branch input: its value is not evaluated until the adapter outputs it.', $e->getMessage());
+    }
   }
 
   /**
@@ -1271,6 +1379,32 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         requiredInputs: ['value'],
         output: ['type' => 'string'],
         inputCandidateSchemas: ['value' => []],
+      ),
+      // A branch input is output as it is: it mirrors the output, and has no
+      // shape of its own.
+      'The `broken` adapter declares the branch input `value`, which does not mirror the output or declares a shape.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => [], 'then' => []],
+        requiredInputs: ['value', 'then'],
+        outputMirrorsInputs: ['then'],
+        branchInputs: ['value'],
+      ),
+      'The `broken` adapter declares the branch input `then`, which does not mirror the output or declares a shape.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => [], 'then' => ['type' => 'string']],
+        requiredInputs: ['value', 'then'],
+        outputMirrorsInputs: ['then'],
+        branchInputs: ['then'],
+      ),
+      'The `broken` adapter declares unknown input names in `branchInputs`.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => [], 'then' => []],
+        requiredInputs: ['value', 'then'],
+        outputMirrorsInputs: ['then'],
+        branchInputs: ['else'],
       ),
     ];
     foreach ($cases as $expected_message => $create) {

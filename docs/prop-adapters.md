@@ -6,7 +6,9 @@ itself a prop source (a static value, an entity field expression, or another
 adapter) — and produces a single output value assigned to a component prop.
 Evaluation happens server-side through the regular prop source evaluation path
 (`PropSource::parse()->evaluate()`), and the result carries the merged
-cacheability metadata of every input.
+cacheability metadata of every input that was evaluated: a branch that the
+adapter does not select is not (see
+[Parametric adapters](#parametric-adapters)).
 
 Adapted prop sources serialize into component tree `inputs`. They are allowed
 only in the component trees of content templates, which are exportable config
@@ -346,6 +348,37 @@ is what makes "show this notice when the livestream link is set" possible. A
 list field is offered there by its label and by its key, see
 [Which fields an input offers](#which-fields-an-input-offers).
 
+### Only the selected branch is evaluated
+
+A parametric adapter outputs the value of one of its mirroring inputs as it
+is. The inputs that it does not read to decide are its branches, declared in
+`branchInputs`: `then` and `else` of the conditions, `default` of `fallback`,
+and the outputs and `default` of `mapping`. The `value` of `fallback` mirrors
+the output too, but the adapter tests it: it is not a branch.
+
+`AdaptedPropSource::evaluate()` evaluates a branch only when the adapter
+outputs it:
+
+- It evaluates every other input and hands its value to the adapter. For a
+  branch the adapter gets a placeholder (`DeferredInput`).
+- When `adapt()` returns such a placeholder, the input that it stands for is
+  evaluated, and that value is the output.
+- A branch that is not selected is not evaluated. It cannot fail the prop: a
+  field that the visitor may not view, or a transform whose input the adapter
+  rejects, only matters for an entity that takes that branch.
+- Its cacheability does not apply either. A relative date in `else` gives the
+  value a max-age only for the entities that take `else`. What the adapter
+  tests always applies, and so does what it adds itself (the max-age of
+  `date_condition`).
+- For a required prop the selected branch is evaluated as required, as
+  before. An empty field in the branch that is not selected no longer fails
+  the prop.
+
+What the tree of a prop can output for some entity is still validated as a
+whole where that is possible without evaluating: the structure when the
+template is saved, and every literal a transform can output unchanged in the
+live preview (see [Editor UI](#editor-ui)).
+
 ## Type awareness
 
 Suggestions are type-aware in three ways:
@@ -382,7 +415,9 @@ hands "required" down through the inputs that are not listed in
 there, see [Editor UI](#editor-ui). The other way round, a transform inside
 the `then`, `else` or `default` of a required prop is evaluated as required:
 those inputs must not be empty, so its own required inputs must not be
-either.
+either. This holds for the branch that the adapter selects: the other one is
+not evaluated (see
+[Only the selected branch is evaluated](#only-the-selected-branch-is-evaluated)).
 
 ### Which fields an input offers
 
@@ -830,8 +865,10 @@ configuration panel:
   `then` and `else`, every output of a Mapping and its `default`), whatever
   the preview entity evaluates to: a literal that is not a valid URL for a
   URL prop is reported even when the preview entity uses the other branch or
-  matches another case. Apply is enabled only once the preview of the current
-  configuration succeeded.
+  matches another case. A branch that the preview entity does not take is
+  not evaluated, so a field or a transform in it is only checked for an
+  entity that takes it. Apply is enabled only once the preview of the
+  current configuration succeeded.
 
 The preview endpoint responds with:
 
@@ -936,6 +973,17 @@ either `output` (a JSON schema) or `outputMirrorsInputs` (parametric). Extend
 `AdapterBase` and implement `adapt()`. The plugin is picked up by
 `AdapterManager` and offered automatically wherever its output shape matches;
 no UI work is needed.
+
+A parametric adapter also declares its branches in `branchInputs`: the
+mirroring inputs whose value `adapt()` returns as it is, without reading it
+(`then` and `else`, a `default`). Only the branch that `adapt()` returns is
+evaluated, see
+[Only the selected branch is evaluated](#only-the-selected-branch-is-evaluated).
+Until then the property of such an input holds a `DeferredInput`: do not
+compare it, test it for emptiness or convert it. A mirroring input that the
+adapter does read (the `value` of `fallback`) is not listed, and is
+evaluated before `adapt()` like every other input. A branch input is
+declared with the empty schema `[]`.
 
 An input that is a setting — an operator, a format, a separator, a fixed
 text — is declared in `inputCandidateSchemas` with an empty list:
@@ -1059,9 +1107,6 @@ all an adapter can do: the Internal Page Cache does not honor it, see
     output of a transform, with another transform in a branch, needs two
     transforms in one step, which the panel does not build.
   - The value for "no" (AND) or "yes" (OR) is typed again in every step.
-  - Every input of a transform is evaluated, also the branch that is not
-    selected. A branch that cannot be evaluated fails the prop, and the
-    max-age of a time-based result in a branch applies to the whole value.
   - The steps read from top to bottom, while the last step is the outer
     condition: it is tested first.
   - The linked-field badge names the last step and the first field of that
@@ -1072,6 +1117,11 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   panel, which shows it read-only. By
   [the chain link rule](#the-chain-link-rule) a stored transform in `then`
   is read as the previous step before one in `else`.
+- Only the branch that a transform selects is evaluated. A field or a
+  transform in a branch is therefore only checked for the entities that
+  take that branch: the live preview does not report a value there that the
+  prop rejects, or an access error, while the preview entity takes another
+  branch.
 - `format_number`, `plural` and `build_url` do not tolerate an empty primary
   input. For a required prop they need a required field, or a step after
   them that handles an empty value: Format number on an optional number,
@@ -1128,8 +1178,9 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   whose required prop has no value is not rendered. On a site installed with
   the Standard profile this is every anonymous visitor, until the anonymous
   role gets the "View user information" permission. Neither `fallback` nor
-  the `else` of a condition applies, and the live preview shows the value
-  the editor may view. See
+  the `else` of a condition applies to such a value that the transform
+  tests, and the live preview shows the value the editor may view. A value
+  in a branch that the transform does not select is not read. See
   [Which fields an input offers](#which-fields-an-input-offers).
 - The inputs of a transform offer fewer fields than the prop itself: a
   number prop can be linked directly to the width of an image, but

@@ -66,6 +66,21 @@ interface AdapterInterface extends PluginInspectionInterface {
   public function getOutputMirroringInputs(): array;
 
   /**
+   * The names of the inputs that are evaluated only when they are output.
+   *
+   * ::adapt() does not read the value of such an input: it outputs the value
+   * of at most one of them, as it is. Until that input is evaluated, the
+   * adapter holds a placeholder for it.
+   *
+   * @return array<string>
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
+   * @see \Drupal\canvas\Plugin\Adapter\DeferredInput
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
+   */
+  public function getBranchInputs(): array;
+
+  /**
    * Inputs that must additionally be configured for required target props.
    *
    * @return array<string>

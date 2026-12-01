@@ -210,6 +210,28 @@ Build on the existing Adapter plugin system (adopt, not build):
       previous step of another type. For an adapter that has an input that
       mirrors the prop, the previous step starts in `then` there.
     - See "The chain link rule" in `docs/prop-adapters.md`.
+17. **Only the branch that an adapter selects is evaluated.** Every input
+    was evaluated before `adapt()`, also the branch that the adapter does
+    not output. With a transform in a branch (decision 16) that became
+    visible: a transform in the branch that is not selected could fail the
+    prop (an access error, a value its adapter rejects), and its
+    cacheability applied. A relative date in `else` gave every entity a
+    max-age.
+    - An adapter declares its branches (`branchInputs` on the `Adapter`
+      attribute): the mirroring inputs that it outputs as they are, without
+      reading them. `AdaptedPropSource` gives the adapter a placeholder for
+      a branch and evaluates only the one that `adapt()` returns.
+    - A method that names the selected branch was considered in place of
+      the placeholder. It would compute the condition twice, or move the
+      cacheability that a condition adds itself (`date_condition`) out of
+      `adapt()`.
+    - Deriving the branches from `outputMirrorsInputs` was rejected:
+      `fallback` reads its mirroring `value`. A branch is declared.
+    - The required-prop rule is unchanged for the value that is output: the
+      selected branch is evaluated as required. An empty field in the other
+      branch no longer fails the prop.
+    - The live preview evaluates one entity, so it only checks the branch
+      that this entity takes. Literals are still validated in every branch.
 
 Resolved design questions:
 

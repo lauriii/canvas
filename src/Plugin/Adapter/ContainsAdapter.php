@@ -33,6 +33,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   ],
   requiredInputs: ['text', 'needle', 'then'],
   outputMirrorsInputs: ['then', 'else'],
+  // Only the selected branch is evaluated.
+  branchInputs: ['then', 'else'],
   // Without an else branch, non-matching text yields an empty output.
   requiredInputsWhenOutputRequired: ['else'],
   // Empty matched text merely selects the else branch.

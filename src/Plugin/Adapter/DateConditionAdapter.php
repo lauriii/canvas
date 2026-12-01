@@ -55,6 +55,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   ],
   requiredInputs: ['date', 'condition', 'then'],
   outputMirrorsInputs: ['then', 'else'],
+  // Only the selected branch is evaluated.
+  branchInputs: ['then', 'else'],
   // Without an else branch, a non-matching date yields an empty output.
   requiredInputsWhenOutputRequired: ['else'],
   // An empty date merely selects the else branch.

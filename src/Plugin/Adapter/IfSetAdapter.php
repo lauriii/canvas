@@ -29,6 +29,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   ],
   requiredInputs: ['value', 'then'],
   outputMirrorsInputs: ['then', 'else'],
+  // Only the selected branch is evaluated.
+  branchInputs: ['then', 'else'],
   // Without an else branch, an empty value yields an empty output.
   requiredInputsWhenOutputRequired: ['else'],
   // An empty value is exactly what this adapter tests.

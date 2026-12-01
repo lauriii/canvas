@@ -65,9 +65,19 @@ class Adapter extends Plugin {
    *   is allowed, which makes it a literal of the shape of the targeted prop
    *   (e.g. the outputs of a mapping). The first required input carries the
    *   data being transformed, so it cannot be a setting.
+   * @param array<string> $branchInputs
+   *   The inputs that mirror the output and whose value the adapter does not
+   *   read: ::adapt() outputs the value of at most one of them, as it is
+   *   (e.g. the `then` and `else` inputs of a conditional, the `default` of a
+   *   fallback). Such an input is evaluated only when ::adapt() outputs it, so
+   *   a branch that is not selected cannot fail and does not add its
+   *   cacheability. Until then the adapter holds a placeholder for it. An
+   *   input that the adapter reads to decide what it outputs (e.g. the
+   *   `value` of a fallback) is not a branch input.
    * @param class-string|null $deriver
    *
    * @see \Drupal\canvas\Plugin\Adapter\AdapterBase::matchesOutputSchema()
+   * @see \Drupal\canvas\Plugin\Adapter\DeferredInput
    * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
    */
@@ -82,6 +92,7 @@ class Adapter extends Plugin {
     protected array $emptyToleratingInputs = [],
     protected bool $literalsOnlyDecorate = FALSE,
     protected array $inputCandidateSchemas = [],
+    protected array $branchInputs = [],
     public readonly ?string $deriver = NULL,
   ) {
     if (($output === []) === ($outputMirrorsInputs === [])) {
@@ -92,6 +103,7 @@ class Adapter extends Plugin {
       'requiredInputsWhenOutputRequired' => $requiredInputsWhenOutputRequired,
       'emptyToleratingInputs' => $emptyToleratingInputs,
       'inputCandidateSchemas' => \array_keys($inputCandidateSchemas),
+      'branchInputs' => $branchInputs,
     ];
     foreach ($input_name_lists as $list_name => $list) {
       if (\array_diff($list, \array_keys($inputs)) !== []) {
@@ -102,6 +114,14 @@ class Adapter extends Plugin {
     // targeted prop: other shapes cannot be listed, only no field at all.
     if (\array_filter(\array_intersect_key($inputCandidateSchemas, \array_flip($outputMirrorsInputs))) !== []) {
       throw new \LogicException(\sprintf('The `%s` adapter lists shapes in `inputCandidateSchemas` for an input that mirrors the output.', $id));
+    }
+    // The value of a branch input is output as it is: it has the shape of
+    // the output, and no shape of its own that it would be validated against.
+    // @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
+    foreach ($branchInputs as $branch_input) {
+      if (!\in_array($branch_input, $outputMirrorsInputs, TRUE) || $inputs[$branch_input] !== []) {
+        throw new \LogicException(\sprintf('The `%s` adapter declares the branch input `%s`, which does not mirror the output or declares a shape.', $id, $branch_input));
+      }
     }
     // The primary input must be populated by a field: an adapter whose
     // primary input is a setting would never be offered.

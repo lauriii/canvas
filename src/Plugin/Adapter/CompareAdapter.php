@@ -28,6 +28,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   ],
   requiredInputs: ['value', 'operator', 'comparison', 'then'],
   outputMirrorsInputs: ['then', 'else'],
+  // Only the selected branch is evaluated.
+  branchInputs: ['then', 'else'],
   // Without an else branch, a non-matching number yields an empty output.
   requiredInputsWhenOutputRequired: ['else'],
   // An empty compared number merely selects the else branch.

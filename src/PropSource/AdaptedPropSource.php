@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\PropSource;
 
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
+use Drupal\canvas\Plugin\Adapter\DeferredInput;
 use Drupal\canvas\Plugin\AdapterManager;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Component\Plugin\Definition\PluginDefinitionInterface;
@@ -183,18 +184,18 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
     $adaptable = TRUE;
     $has_non_literal_input = FALSE;
     $has_non_literal_value = FALSE;
-    $inputs_required_when_output_required = $this->adapter_instance->getRequiredInputsWhenOutputRequired();
-    foreach ($this->adapter_inputs as $input_name => $input) {
+    $branch_inputs = $this->adapter_instance->getBranchInputs();
+    foreach (\array_keys($this->adapter_inputs) as $input_name) {
+      // A branch input is evaluated only when the adapter outputs it: the
+      // adapter does not read its value, and gets a placeholder for it. A
+      // branch that is not selected can therefore not fail the prop, and its
+      // cacheability (e.g. the max-age of a relative date) does not apply.
+      if (\in_array($input_name, $branch_inputs, TRUE)) {
+        $this->adapter_instance->addInput($input_name, new DeferredInput($input_name));
+        continue;
+      }
       $value_object = $this->getInputPropSource($input_name);
-      // `$is_required` describes the targeted prop, not each input: only an
-      // input whose emptiness propagates to the output must be non-empty.
-      // Inputs the adapter tolerates being empty (e.g. Fallback's `value`)
-      // are exactly what the adapter exists to handle.
-      // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
-      $input_is_required = $is_required
-        && ($this->adapter_instance->inputIsRequired($input_name) || \in_array($input_name, $inputs_required_when_output_required, TRUE))
-        && !$this->adapter_instance->inputToleratesEmpty($input_name);
-      $input = $value_object->evaluate($host_entity, $input_is_required);
+      $input = $value_object->evaluate($host_entity, $this->inputMustHaveValue($input_name, $is_required));
       $inputs_cacheability->addCacheableDependency($input);
       $inputs_attachments = BubbleableMetadata::mergeAttachments($inputs_attachments, $input->attachments);
       // An empty object-shaped field (e.g. an image field without an image)
@@ -226,11 +227,37 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       $adaptable = FALSE;
     }
 
+    $adapted = $adaptable ? $this->adapter_instance->adapt() : new EvaluationResult(NULL);
+    // The adapter outputs one of its branches: evaluate that one. What the
+    // adapter adds itself (e.g. the max-age until a date condition changes)
+    // still applies.
+    if ($adapted->value instanceof DeferredInput) {
+      $branch_input_name = $adapted->value->inputName;
+      $branch = $this->getInputPropSource($branch_input_name)->evaluate($host_entity, $this->inputMustHaveValue($branch_input_name, $is_required));
+      $adapted = new EvaluationResult($branch, $adapted, $adapted->attachments);
+    }
+
     return new EvaluationResult(
-      $adaptable ? $this->adapter_instance->adapt() : NULL,
+      $adapted,
       $inputs_cacheability,
       $inputs_attachments,
     );
+  }
+
+  /**
+   * Whether an input must have a value when the targeted prop is required.
+   *
+   * `$is_required` describes the targeted prop, not each input: only an input
+   * whose emptiness propagates to the output must be non-empty. Inputs the
+   * adapter tolerates being empty (e.g. Fallback's `value`) are exactly what
+   * the adapter exists to handle.
+   *
+   * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+   */
+  private function inputMustHaveValue(string $input_name, bool $is_required): bool {
+    return $is_required
+      && ($this->adapter_instance->inputIsRequired($input_name) || \in_array($input_name, $this->adapter_instance->getRequiredInputsWhenOutputRequired(), TRUE))
+      && !$this->adapter_instance->inputToleratesEmpty($input_name);
   }
 
   /**

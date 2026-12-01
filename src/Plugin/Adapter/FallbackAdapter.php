@@ -22,6 +22,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   ],
   requiredInputs: ['value', 'default'],
   outputMirrorsInputs: ['value', 'default'],
+  // The default is evaluated only when the value is empty.
+  branchInputs: ['default'],
   // An empty value is this adapter's purpose: the default catches it.
   emptyToleratingInputs: ['value'],
 )]
