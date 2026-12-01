@@ -29,7 +29,7 @@ shapes in general.
 | Equals | `equals` | `value`, `comparison` (any), `then`, `else` (mirror the prop shape), `negate` (boolean) | `then` when the value equals the comparison, `else` otherwise |
 | Compare numbers | `compare` | `value` (number), `operator` (`greater_than`/`at_least`/`less_than`/`at_most`), `comparison` (number), `then`, `else` (mirror the prop shape) | `then` when the comparison holds, `else` otherwise |
 | Contains | `contains` | `text`, `needle` (strings), `position` (`contains`/`starts_with`/`ends_with`), `negate` (boolean), `then`, `else` (mirror the prop shape) | `then` when the text matches, `else` otherwise |
-| Mapping | `mapping` | `value` (any), `cases` (JSON object as string), `default` (mirrors the prop shape) | the configured output for the matched case, or the default |
+| Mapping | `mapping` | `value` (any), `case_1` … `case_20` (strings), `output_1` … `output_20`, `default` (mirror the prop shape) | the output of the first case that matches the value, or the default |
 | Compose text | `combine` | `text_1` … `text_10` (strings, only `text_1` is required), `separator` (string, defaults to a space) | text: the non-empty inputs joined by the separator |
 | Format number | `format_number` | `number` (number), `decimals` (integer 0–6), `thousands_separator` (`comma`/`period`/`space`/`apostrophe`/`none`), `decimal_separator` (`period`/`comma`), `prefix`, `suffix` (strings) | text: the formatted number |
 | Singular or plural | `plural` | `count` (integer), `singular`, `plural` (strings) | text: the singular text for 1, the plural text otherwise |
@@ -39,10 +39,12 @@ shapes in general.
 Some inputs are settings: only a literal value populates them, and no field
 is offered for them. These are `format_date`'s `format` and `granularity`,
 `date_condition`'s `condition` and `days`, `compare`'s `operator`,
-`contains`' `position`, `mapping`'s `cases`, `combine`'s `separator`,
-everything but the `number` of `format_number`, `plural`'s `singular` and
-`plural`, `calculate`'s `operation`, and `build_url`'s `prefix` and `suffix`.
-See [Adding an adapter](#adding-an-adapter).
+`contains`' `position`, `mapping`'s cases (`case_1` … `case_20`),
+`combine`'s `separator`, everything but the `number` of `format_number`,
+`plural`'s `singular` and `plural`, `calculate`'s `operation`, and
+`build_url`'s `prefix` and `suffix`. No field is offered for the outputs of
+`mapping` (`output_1` … `output_20`) either, see
+[Mapping](#mapping). See [Adding an adapter](#adding-an-adapter).
 
 Notes:
 
@@ -183,9 +185,8 @@ Notes:
   into this with `literalsOnlyDecorate` on the `Adapter` attribute.
   `AdaptedPropSource::evaluate()` applies it. Text without any field part is
   static content.
-- `mapping`'s case/output table is stored as a JSON object inside a single
-  static string input; the editor UI presents it as case/output rows. A boolean
-  value matches the case `1` or `true` when true, `0` or `false` when false.
+- `mapping` stores its case/output table as pairs of inputs, see
+  [Mapping](#mapping).
 - A plain text input (`type: string` without a format: the `combine` parts,
   `contains`' `text` and `needle`, `build_url`'s `value`) also accepts
   numbers and displays them as text. The suggester offers integer and number
@@ -199,6 +200,59 @@ Notes:
   email link. Its "Resolved URL" is the address a visitor gets: use that one
   for "ends with `.pdf`". Dates are not offered: `date_condition` compares
   dates.
+
+## Mapping
+
+`mapping` looks a value up in a list of cases. Adapter inputs are a fixed,
+declared dictionary, so the list is stored as up to twenty pairs of inputs:
+`case_1` with `output_1`, … `case_20` with `output_20`. The editor UI
+presents the pairs as case/output rows.
+
+```json
+{
+  "sourceType": "adapter:mapping",
+  "adapterInputs": {
+    "value": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:event␝field_ticket_status␞␟value"},
+    "case_1": {"sourceType": "static:field_item:string", "value": "few_left", "expression": "ℹ︎string␟value"},
+    "output_1": {"sourceType": "static:field_item:string", "value": "Get one of the last tickets", "expression": "ℹ︎string␟value"},
+    "case_3": {"sourceType": "static:field_item:string", "value": "sold_out", "expression": "ℹ︎string␟value"},
+    "output_3": {"sourceType": "static:field_item:string", "value": "Join the waiting list", "expression": "ℹ︎string␟value"},
+    "default": {"sourceType": "static:field_item:string", "value": "Get tickets", "expression": "ℹ︎string␟value"}
+  }
+}
+```
+
+- **A case** is a setting: literal text. It is compared with the text of the
+  value: a number matches its text (`3`), and two texts match only when
+  identical. A boolean value matches the case `1` or `true` when true, `0`
+  or `false` when false.
+- **An output** mirrors the targeted prop, like `default`. It is a prop
+  source of the prop's own shape: for an integer prop a static integer, for
+  an enum prop a static list value. It is not text that is converted when
+  the mapping is evaluated. So the live preview validates every literal
+  output against the prop (see [Editor UI](#editor-ui)).
+- **The number of a pair is the identity of its row.** A row keeps its
+  number when another row is removed, so the numbers in use can have gaps
+  (`case_1`, `case_3`). Nothing renumbers the pairs: whatever refers to
+  `output_3` keeps referring to the same case. The editor gives a new row
+  the number after the highest one in use. Only when that is past
+  `case_20`, it uses the lowest free number.
+- **The first matching case wins**, in the order of the pair numbers,
+  whatever the order in which the inputs are stored. The editor does not
+  accept a case that is listed twice.
+- A value that matches no case, or no value at all, yields `default`.
+
+`AdaptedPropSource::parse()` rejects a mapping with a case that has no output
+or an output that has no case, with a case that is not a literal, and without
+any pair (`MappingAdapter::validateConfiguredInputs()`).
+
+An output may be a field or another transform in a stored tree: it evaluates
+like `default` does. The suggestions offer no field for an output and the
+editor writes literal outputs only, because forty more slots would each
+repeat the fields of the targeted prop. The editor keeps an output that is
+not a literal as it is and shows it read-only. For an output from a field,
+use `equals` (its `then` and `else` offer fields), or put the field in
+`default`.
 
 ## Parametric adapters
 
@@ -352,14 +406,21 @@ configuration panel:
   free-form graph.
 - Each input slot binds to a field (shape-matched candidates), a literal
   value, or the previous step. A slot that accepts a literal opens on the
-  literal editor when it has no field candidates, when it is a boolean, and
-  for Mapping's `cases`; every other slot opens on the field picker. A
-  setting, such as Date conversion's `format` (the list of date formats), has
-  no field candidates.
+  literal editor when it has no field candidates and when it is a boolean;
+  every other slot opens on the field picker. A setting, such as Date
+  conversion's `format` (the list of date formats), has no field candidates.
 - A transform is only offered when it can be completed in the panel: every
   required slot needs field candidates or a literal editor, and Mapping needs
   a prop whose values can be typed as text (not an object or array shape). An
   optional slot that nothing can populate is not shown.
+- A Mapping step shows its pairs as case/output rows instead of one row per
+  input. An output is typed by the prop: a list of the allowed values for an
+  enum prop, true or false for a boolean prop, a number input for a number
+  prop. A row without a case text is not stored. A case needs an output,
+  except for a text prop, where an empty output maps the case to an empty
+  text. A case can be listed only once. Removing a row does not renumber the
+  rows after it (see [Mapping](#mapping)), and a mapping holds at most 20
+  rows.
 - In a Compose text step that follows another step, the previous step's
   output is a movable pill among the text runs and field pills — remove and
   re-insert it to decide where the value lands (e.g. `Authored by: [Name] on
@@ -382,14 +443,15 @@ configuration panel:
   names the targeted component prop (`target`: `component_id`,
   `component_version`, `prop_name`), so the evaluated value is validated
   against that prop with the same validation used when storing the component
-  tree. A value the prop rejects (a Mapping output that is not in the prop's
-  enum, text for an integer prop, no value for a required prop) is reported
-  as an error instead of a preview. The same validation runs on every literal
-  the transform can output unchanged (Fallback's `default`, a conditional's
-  `then` and `else`, Mapping's `default`), whatever the preview entity
-  evaluates to: a literal that is not a valid URL for a URL prop is reported
-  even when the preview entity uses the other branch. Apply is enabled only
-  once the preview of the current configuration succeeded.
+  tree. A value the prop rejects (a value that is not in the prop's enum,
+  text for an integer prop, no value for a required prop) is reported as an
+  error instead of a preview. The same validation runs on every literal the
+  transform can output unchanged (Fallback's `default`, a conditional's
+  `then` and `else`, every output of a Mapping and its `default`), whatever
+  the preview entity evaluates to: a literal that is not a valid URL for a
+  URL prop is reported even when the preview entity uses the other branch or
+  matches another case. Apply is enabled only once the preview of the current
+  configuration succeeded.
 
 The preview endpoint responds with:
 
@@ -456,10 +518,18 @@ candidates, see
 [Which fields an input offers](#which-fields-an-input-offers). The parameter
 only affects what is offered. It does not
 change which values the input accepts, and a stored source that populates a
-setting with a field still evaluates. It cannot be used for the inputs in
-`outputMirrorsInputs`, whose candidates are the fields that match the
-targeted prop, and the first required input cannot be a setting: an adapter
-is only offered when a field can populate that input.
+setting with a field still evaluates. The candidates of an input in
+`outputMirrorsInputs` are the fields that match the targeted prop: no other
+shape can be listed for it, only an empty list. Such an input then offers no
+field, and its literal has the shape of the targeted prop (the outputs of
+`mapping`). The first required input cannot be a setting: an adapter is only
+offered when a field can populate that input.
+
+Adapter inputs are a fixed dictionary. An adapter with a variable number of
+inputs declares a fixed number of optional, numbered inputs (`combine`:
+`text_1` … `text_10`; `mapping`: `case_1`, `output_1` … `case_20`,
+`output_20`), collects them in an `addInput()` override, and checks the rules
+across them in `validateConfiguredInputs()`.
 
 The enum values and the input names of a setting are what the panel shows
 (`at_least` reads "At least", `thousands_separator` reads "Thousands
@@ -595,9 +665,9 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   A prop populated by an adapter is therefore not translatable as a whole,
   including the literals nested in its inputs: `equals`/`contains`
   `then`/`else`, `fallback`'s `default`, `combine`'s literal text runs and
-  separator, and the outputs in `mapping`'s `cases`. Such text renders
-  identically in every language. Values that come from entity fields are
-  still translated at their source.
+  separator, and the outputs of `mapping`. Such text renders identically in
+  every language. Values that come from entity fields are still translated
+  at their source.
 - Write-time validation of an adapted prop source in a content template
   covers its structure and the literal values of its settings only. A content
   template has no host entity when it is validated, so evaluating the props
@@ -613,11 +683,21 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   those of the 61-prop all-props test component 1.7 MB (34 KB compressed).
   Emitting each distinct candidate list once and referencing it per slot
   requires a response format change (`openapi.yml` and the editor UI).
+  The forty pair slots of `mapping` list no candidates, but each is a slot
+  with its schema and literal template: about 10 KB of JSON for every prop.
+  Measured on three components, they add 12% to 27% to the suggestions (17%
+  to 35% compressed). The same format change can send one case slot and one
+  output slot.
 - The live preview validates the value for the selected preview entity, and
   the literals the transform can output unchanged. A value computed for
-  another entity is not covered: for example a Mapping case whose output is
-  not a valid value of the prop, for a field value the preview entity does not
-  have. Such a value is only detected when that entity is rendered.
+  another entity is not covered: for example a field in a conditional's
+  `else` whose value is not a valid value of the prop, when the preview
+  entity evaluates to `then`. Such a value is only detected when that entity
+  is rendered.
+- A Mapping holds at most 20 cases. A second Mapping step does not add
+  cases: it maps the output of the first one. In the editor an output is a
+  literal: an output from a field can be stored, but not configured in the
+  panel.
 - The pre-existing single-purpose adapters are offered as transforms too, with
   the inputs the shape matcher finds for them. `unix_to_date` lists every
   integer field, not only timestamps (created and changed dates are offered

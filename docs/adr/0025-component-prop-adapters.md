@@ -110,7 +110,9 @@ Build on the existing Adapter plugin system (adopt, not build):
     `Adapter` attribute says which fields are offered for an input. An empty
     list makes the input a setting that only a literal populates (an
     operator, a date format, a separator). One parameter covers both "no
-    fields" and "other fields than the schema implies".
+    fields" and "other fields than the schema implies". An input that
+    mirrors the output can only be declared without fields: its literal then
+    has the shape of the targeted prop.
 12. **Rules for every entity are checked when parsing**:
     `AdapterInterface::validateConfiguredInputs()` lets an adapter reject a
     configuration that evaluating one entity cannot prove safe. Every adapter
@@ -156,10 +158,22 @@ Resolved design questions:
 - `combine` skips empty inputs together with their separator.
 - The preview evaluates against the preview entity already selected in the
   content template editor (the same entity used for the canvas preview).
-- The `mapping` adapter's variable-length case/output table is serialized as
-  a JSON object inside a single static string input (`cases`); the editor UI
-  presents it as rows. This avoids inventing a new prop source kind for
-  maps.
+- The `mapping` adapter's variable-length case/output table is stored as
+  twenty optional pairs of inputs (`case_1` and `output_1` … `case_20` and
+  `output_20`); the editor UI presents them as rows. A case is a literal
+  text. An output is an ordinary prop source of the targeted prop's shape,
+  so it is validated against the prop like any other literal the transform
+  can output, and it can become translatable per case. One JSON object
+  inside a single static string input was built first and rejected before
+  release: its outputs were untyped text that nothing validated, and a
+  translation would have replaced the whole table. A list-valued input was
+  considered too: it has no cap, but its positions shift when a row is
+  removed. The number of a pair is therefore the identity of its row: a row
+  keeps its number when another row is removed, and nothing renumbers the
+  pairs. This avoids inventing a new prop source kind for maps, at the cost
+  of a cap of twenty cases. No field is offered for an output, and the
+  editor writes literal outputs: forty more slots would each repeat the
+  candidates of the targeted prop.
 
 ## Consequences
 
@@ -182,7 +196,7 @@ Resolved design questions:
   used").
 - Literal text inside adapter inputs (`equals`/`contains` `then`/`else`,
   `fallback`'s `default`, `combine`'s text runs and separator, the outputs
-  in `mapping`'s `cases`) is not translatable: config translation and TMGMT
+  of `mapping`) is not translatable: config translation and TMGMT
   only expose a prop populated directly by a static prop source. Such text
   renders identically in every language. See "Known limitations" in
   `docs/prop-adapters.md`.
