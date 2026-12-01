@@ -20,7 +20,7 @@ final class CanvasAiComponentDescriptionSettingsForm extends ConfigFormBase {
    *
    * @var array
    */
-  private $componentContextCache = [];
+  protected $componentContextCache = [];
 
   /**
    * Creates a new CanvasAiComponentDescriptionSettingsForm instance.
@@ -29,7 +29,7 @@ final class CanvasAiComponentDescriptionSettingsForm extends ConfigFormBase {
    *   The page builder helper.
    */
   public function __construct(
-    protected readonly CanvasAiPageBuilderHelper $pageBuilderHelper,
+    protected CanvasAiPageBuilderHelper $pageBuilderHelper,
   ) {
   }
 
@@ -40,6 +40,14 @@ final class CanvasAiComponentDescriptionSettingsForm extends ConfigFormBase {
     return new static(
       $container->get('canvas_ai.page_builder_helper'),
     );
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function __sleep(): array {
+    // The cache is built again after unserialization.
+    return \array_diff(parent::__sleep(), ['componentContextCache']);
   }
 
   /**

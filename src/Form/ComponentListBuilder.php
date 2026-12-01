@@ -24,7 +24,7 @@ final class ComponentListBuilder extends ConfigEntityListBuilder {
   public function __construct(
     EntityTypeInterface $entity_type,
     EntityStorageInterface $storage,
-    private readonly ComponentAudit $audit,
+    protected ComponentAudit $audit,
   ) {
     parent::__construct($entity_type, $storage);
   }

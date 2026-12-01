@@ -16,7 +16,7 @@ final class StagedConfigUpdateStorage extends ConfigEntityStorage {
 
   use StagedConfigEntityStorageTrait;
 
-  private ConfigActionManager $configActionManager;
+  protected ConfigActionManager $configActionManager;
 
   public static function createInstance(ContainerInterface $container, EntityTypeInterface $entity_type) {
     $instance = parent::createInstance($container, $entity_type);

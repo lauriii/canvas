@@ -53,7 +53,7 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    * @see ::getTranslation()
    * @see \Drupal\Core\Entity\ContentEntityBase::$translations
    */
-  private array $stagedOverrides = [];
+  protected array $stagedOverrides = [];
 
   /**
    * Transforms a component tree sequence to have no JSON strings as inputs.

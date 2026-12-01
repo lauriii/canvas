@@ -62,8 +62,8 @@ final class ThemePageTemplate extends ComponentSourceBase implements
     array $configuration,
     string $plugin_id,
     array $plugin_definition,
-    private readonly ThemeHandlerInterface $themeHandler,
-    private readonly RouteMatchInterface $routeMatch,
+    protected ThemeHandlerInterface $themeHandler,
+    protected RouteMatchInterface $routeMatch,
   ) {
     \assert(\array_key_exists('local_source_id', $configuration));
     parent::__construct($configuration, $plugin_id, $plugin_definition);

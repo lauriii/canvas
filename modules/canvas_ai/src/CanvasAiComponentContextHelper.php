@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\canvas_ai;
 
-use Symfony\Component\Yaml\Yaml;
+use Drupal\Component\Serialization\Yaml;
+use Symfony\Component\Yaml\Yaml as SymfonyYaml;
 
 /**
  * Builds the component catalog and per-component metadata for AI agents.
@@ -33,7 +34,7 @@ final class CanvasAiComponentContextHelper {
    *   The component context, keyed by component id.
    */
   private function getComponentContextArray(): array {
-    $context = Yaml::parse($this->pageBuilderHelper->getComponentContextForAi());
+    $context = Yaml::decode($this->pageBuilderHelper->getComponentContextForAi());
     return \is_array($context) ? $context : [];
   }
 
@@ -62,7 +63,7 @@ final class CanvasAiComponentContextHelper {
     if (!empty($errors)) {
       return implode("\n", $errors);
     }
-    return Yaml::dump($details, 4, 2);
+    return SymfonyYaml::dump($details, 4, 2);
   }
 
   /**
@@ -82,7 +83,7 @@ final class CanvasAiComponentContextHelper {
         'description' => $component_data['description'] ?? '',
       ];
     }
-    return Yaml::dump($catalog, 4, 2);
+    return SymfonyYaml::dump($catalog, 4, 2);
   }
 
 }

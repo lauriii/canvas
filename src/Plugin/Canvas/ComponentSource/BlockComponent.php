@@ -96,12 +96,12 @@ final class BlockComponent extends ComponentSourceBase implements ContainerFacto
     array $configuration,
     string $plugin_id,
     array $plugin_definition,
-    private readonly BlockManagerInterface $blockManager,
-    private readonly AccountInterface $currentUser,
-    private readonly TypedConfigManagerInterface $typedConfigManager,
-    private readonly FormBuilderInterface $formBuilder,
-    private readonly PluginFormFactoryInterface $pluginFormFactory,
-    private readonly AutoSaveManager $autoSaveManager,
+    protected BlockManagerInterface $blockManager,
+    protected AccountInterface $currentUser,
+    protected TypedConfigManagerInterface $typedConfigManager,
+    protected FormBuilderInterface $formBuilder,
+    protected PluginFormFactoryInterface $pluginFormFactory,
+    protected AutoSaveManager $autoSaveManager,
   ) {
     \assert(\array_key_exists('local_source_id', $configuration));
     parent::__construct($configuration, $plugin_id, $plugin_definition);

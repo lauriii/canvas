@@ -8,12 +8,12 @@ use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas_ai\CanvasAiPermissions;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\Attributes\TestWith;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Tests for the GetJsComponent function call plugin.
@@ -120,7 +120,7 @@ final class GetJsComponentTest extends CanvasKernelTestBase {
     $tool->execute();
     $output = $tool->getReadableOutput();
     $this->assertIsString($output);
-    $parsed = Yaml::parse($output);
+    $parsed = Yaml::decode($output);
 
     $this->assertArrayHasKey('js', $parsed);
     $this->assertArrayHasKey('css', $parsed);

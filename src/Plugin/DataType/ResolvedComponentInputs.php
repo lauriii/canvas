@@ -25,7 +25,7 @@ final class ResolvedComponentInputs extends TypedData implements CacheableDepend
 
   use ComputedDataTypeWithCacheabilityTrait;
 
-  private ?array $computedValue = NULL;
+  protected ?array $computedValue = NULL;
 
   /**
    * {@inheritdoc}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_ai\Functional\Form;
 
 use Drupal\canvas\Plugin\ComponentPluginManager;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Block\BlockManagerInterface;
 use Drupal\Core\Block\BlockPluginInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
@@ -17,7 +18,6 @@ use Drupal\Tests\BrowserTestBase;
 use Drupal\Tests\canvas\Traits\CreateTestJsComponentTrait;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Functional test for the Canvas AI Component Description Settings Form.
@@ -296,7 +296,7 @@ final class CanvasAiComponentDescriptionSettingsFormTest extends BrowserTestBase
   private function loadComponentContext(): array {
     $this->container->get(ConfigFactoryInterface::class)->reset('canvas_ai.component_description.settings');
     $yaml = \Drupal::service('canvas_ai.page_builder_helper')->getComponentContextForAi();
-    return Yaml::parse($yaml) ?? [];
+    return Yaml::decode($yaml) ?? [];
   }
 
 }

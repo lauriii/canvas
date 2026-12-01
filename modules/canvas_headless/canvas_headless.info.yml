@@ -2,7 +2,7 @@ type: module
 name: Drupal Canvas Headless
 description: 'Connects your headless frontend app to Drupal Canvas so editors can build pages and preview draft content using your app’s components.'
 package: Drupal Canvas
-core_version_requirement: ^11.3
+core_version_requirement: ^11.3 || ^12
 dependencies:
   - canvas:canvas
   - custom_elements:custom_elements (>=3.5.0)

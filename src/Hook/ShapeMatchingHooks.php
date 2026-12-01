@@ -35,6 +35,7 @@ use Drupal\canvas\PropShape\CandidateStorablePropShape;
 use Drupal\canvas\ShapeMatcher\MediaSourceObjectShapes;
 use Drupal\canvas\TypedData\BetterEntityDataDefinition;
 use Drupal\Core\Access\AccessResult;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Hook\Attribute\Hook;
@@ -213,7 +214,7 @@ class ShapeMatchingHooks {
    * list builders.
    */
   #[Hook('entity_operation_alter')]
-  public static function entityOperationAlter(array &$operations, EntityInterface $entity): void {
+  public static function entityOperationAlter(array &$operations, EntityInterface $entity, ?CacheableMetadata $cacheability = NULL): void {
     // Handle FilterFormat entities.
     if ($entity instanceof FilterFormatInterface) {
       $protected_formats = [

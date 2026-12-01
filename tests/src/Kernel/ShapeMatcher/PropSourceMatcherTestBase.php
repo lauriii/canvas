@@ -8,6 +8,10 @@ use Drupal\canvas\PropShape\PersistentPropShapeRepository;
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\canvas\PropShape\PropShapeRepositoryInterface;
 use Drupal\canvas\PropSource\PropSourceBase;
+use Drupal\canvas\ShapeMatcher\AdaptedPropSourceMatcher;
+use Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher;
+use Drupal\canvas\ShapeMatcher\HostEntityPropSourceMatcher;
+use Drupal\canvas\ShapeMatcher\HostEntityUrlPropSourceMatcher;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use PHPUnit\Framework\Attributes\Group;
@@ -63,7 +67,7 @@ abstract class PropSourceMatcherTestBase extends CanvasKernelTestBase {
   /**
    * The matcher being tested.
    *
-   * @var \Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher|\Drupal\canvas\ShapeMatcher\HostEntityUrlPropSourceMatcher|\Drupal\canvas\ShapeMatcher\AdaptedPropSourceMatcher
+   * @var \Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher|\Drupal\canvas\ShapeMatcher\HostEntityPropSourceMatcher|\Drupal\canvas\ShapeMatcher\HostEntityUrlPropSourceMatcher|\Drupal\canvas\ShapeMatcher\AdaptedPropSourceMatcher
    */
   protected $matcher;
 
@@ -72,7 +76,9 @@ abstract class PropSourceMatcherTestBase extends CanvasKernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
-    $this->matcher = $this->container->get($this->testedPropSourceMatcherClass);
+    $matcher = $this->container->get($this->testedPropSourceMatcherClass);
+    \assert($matcher instanceof EntityFieldPropSourceMatcher || $matcher instanceof HostEntityPropSourceMatcher || $matcher instanceof HostEntityUrlPropSourceMatcher || $matcher instanceof AdaptedPropSourceMatcher);
+    $this->matcher = $matcher;
   }
 
   public function test(): void {

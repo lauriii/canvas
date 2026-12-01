@@ -49,7 +49,7 @@ final class ComponentTreeInputs extends ProcessorPluginBase implements PluginFor
     array $configuration,
     $plugin_id,
     array $plugin_definition,
-    private readonly ComponentTreeInputExtractor $componentTreeInputExtractor,
+    protected ComponentTreeInputExtractor $componentTreeInputExtractor,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
@@ -88,6 +88,12 @@ final class ComponentTreeInputs extends ProcessorPluginBase implements PluginFor
     ];
 
     return $form;
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function validateConfigurationForm(array &$form, FormStateInterface $form_state): void {
   }
 
   /**

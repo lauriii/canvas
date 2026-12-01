@@ -33,7 +33,7 @@ final class CanvasTestBlockInputNone extends BlockBase implements ContainerFacto
     array $configuration,
     string $plugin_id,
     array $plugin_definition,
-    private readonly AccountInterface $currentUser,
+    protected AccountInterface $currentUser,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }

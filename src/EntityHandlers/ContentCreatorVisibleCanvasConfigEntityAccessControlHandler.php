@@ -25,7 +25,7 @@ class ContentCreatorVisibleCanvasConfigEntityAccessControlHandler extends Canvas
     EntityTypeInterface $entity_type,
     ConfigManagerInterface $configManager,
     EntityTypeManagerInterface $entityTypeManager,
-    private readonly CanvasUiAccessCheck $canvasUiAccessCheck,
+    protected CanvasUiAccessCheck $canvasUiAccessCheck,
   ) {
     parent::__construct($entity_type, $configManager, $entityTypeManager);
   }

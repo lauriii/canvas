@@ -19,7 +19,7 @@ final class SimulatedInputSchemaChangeBlock extends CanvasTestBlockInputSchemaCh
     array $configuration,
     $plugin_id,
     $plugin_definition,
-    private readonly StateInterface $state,
+    protected StateInterface $state,
   ) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }

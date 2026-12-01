@@ -28,7 +28,7 @@ final class ListStringItemLabel extends StringData implements CacheableDependenc
 
   public const string PLUGIN_ID = 'computed_list_string_label';
 
-  private string $computedValue;
+  protected string $computedValue;
 
   /**
    * {@inheritdoc}

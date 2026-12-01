@@ -97,7 +97,7 @@ final class BlockComponentTest extends ComponentSourceTestBase {
       }
     }
 
-    $this->assertCount($this->expectedDefaultComponentInstallCount, $this->componentStorage->loadMultiple());
+    $this->assertCount($this->expectedDefaultComponentInstallCount, Component::loadMultiple());
 
     // Some Block Components may already be discovered at this point due to the
     // BlockManagerDecorator reacting to earlier block definition cache clears.
@@ -129,7 +129,7 @@ final class BlockComponentTest extends ComponentSourceTestBase {
     // Minus two: the shipped "Page content" and empty slot markers are not
     // block components.
     $this->assertCount($this->expectedDefaultComponentInstallCount - 2, \array_filter(
-      $this->componentStorage->loadMultiple(),
+      Component::loadMultiple(),
       static function (EntityInterface $component) {
         \assert($component instanceof Component);
         return $component->get('source') === BlockComponent::SOURCE_PLUGIN_ID;

@@ -29,7 +29,7 @@ class ComputedEntityCanonicalRelativeUrl extends Uri implements DependentPluginI
 
   public const string PLUGIN_ID = 'computed_entity_canonical_relative_url';
 
-  private ?MaybeUrl $computedValue = NULL;
+  protected ?MaybeUrl $computedValue = NULL;
 
   /**
    * @see \Drupal\Core\Field\EntityReferenceFieldItemList::referencedEntities())

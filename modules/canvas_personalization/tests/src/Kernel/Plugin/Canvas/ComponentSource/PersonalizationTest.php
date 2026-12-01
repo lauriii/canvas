@@ -219,11 +219,11 @@ HTML,
    * @param array<ComponentConfigEntityId> $component_ids
    */
   protected function renderComponentsPreview(array $component_ids, callable $get_default_input): array {
-    $this->assertCount($this->expectedDefaultComponentInstallCount, $this->componentStorage->loadMultiple());
+    $this->assertCount($this->expectedDefaultComponentInstallCount, Component::loadMultiple());
     $this->generateComponentConfig();
 
     $rendered = [];
-    foreach ($this->componentStorage->loadMultiple($component_ids) as $component_id => $component) {
+    foreach (Component::loadMultiple($component_ids) as $component_id => $component) {
       \assert($component instanceof ComponentInterface);
       $source = $component->getComponentSource();
       \assert($source instanceof ComponentSourceWithSlotsInterface);

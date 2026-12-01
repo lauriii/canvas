@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
 use Drupal\canvas_ai\CanvasAiPageBuilderHelper;
 use Drupal\canvas_ai\CanvasAiPermissions;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AccountProxyInterface;
@@ -17,7 +18,7 @@ use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use Symfony\Component\Yaml\Yaml;
+use Symfony\Component\Yaml\Yaml as SymfonyYaml;
 
 /**
  * Tests for the GetComponentContext function call plugin.
@@ -91,7 +92,7 @@ final class GetComponentContextTest extends CanvasKernelTestBase {
         'id' => 'test_component',
       ],
     ];
-    $expected_yaml = Yaml::dump($test_data, 4, 2);
+    $expected_yaml = SymfonyYaml::dump($test_data, 4, 2);
     $mock_helper->expects($this->once())
       ->method('getComponentContextForAi')
       ->willReturn($expected_yaml);
@@ -127,7 +128,7 @@ final class GetComponentContextTest extends CanvasKernelTestBase {
     $mockHelper = $this->createMock(CanvasAiPageBuilderHelper::class);
     $mockHelper->expects($this->once())
       ->method('getComponentContextForAi')
-      ->willReturn(Yaml::dump(['test' => 'data'], 4, 2));
+      ->willReturn(SymfonyYaml::dump(['test' => 'data'], 4, 2));
 
     $this->container->set('canvas_ai.page_builder_helper', $mockHelper);
     $tool = $this->functionCallManager->createInstance('canvas_ai:get_component_context');
@@ -144,7 +145,7 @@ final class GetComponentContextTest extends CanvasKernelTestBase {
 
     $yaml = $this->container->get('canvas_ai.page_builder_helper')
       ->getComponentContextForAi();
-    $context = Yaml::parse($yaml) ?? [];
+    $context = Yaml::decode($yaml) ?? [];
 
     // canvas_test_sdc/card has required: [image, loading]; heading is optional.
     $card_id = 'sdc.canvas_test_sdc.card';
@@ -168,7 +169,7 @@ final class GetComponentContextTest extends CanvasKernelTestBase {
 
     $yaml = $this->container->get('canvas_ai.page_builder_helper')
       ->getComponentContextForAi();
-    $context = Yaml::parse($yaml) ?? [];
+    $context = Yaml::decode($yaml) ?? [];
 
     // my-cta has required: [text, href]; target is optional.
     $cta_id = 'js.my-cta';
@@ -204,7 +205,7 @@ final class GetComponentContextTest extends CanvasKernelTestBase {
       ->set('component_context', [
         'sdc' => [
           'enabled' => TRUE,
-          'data' => Yaml::dump([
+          'data' => SymfonyYaml::dump([
             $card_id => [
               'props' => [
                 'loading' => ['name' => 'Loading', 'description' => 'Edited description'],
@@ -216,7 +217,7 @@ final class GetComponentContextTest extends CanvasKernelTestBase {
 
     $yaml = $this->container->get('canvas_ai.page_builder_helper')
       ->getComponentContextForAi();
-    $context = Yaml::parse($yaml) ?? [];
+    $context = Yaml::decode($yaml) ?? [];
 
     // Required is added back; the edited description is kept.
     $loading = $context[$card_id]['props']['loading'] ?? [];
@@ -225,7 +226,7 @@ final class GetComponentContextTest extends CanvasKernelTestBase {
 
     // The flag is also written back to the stored config.
     $this->container->get(ConfigFactoryInterface::class)->reset('canvas_ai.component_description.settings');
-    $stored = Yaml::parse($this->config('canvas_ai.component_description.settings')
+    $stored = Yaml::decode($this->config('canvas_ai.component_description.settings')
       ->get('component_context')['sdc']['data']);
     $this->assertTrue($stored[$card_id]['props']['loading']['required'] ?? FALSE, 'Required flag must be persisted to config.');
   }
@@ -242,14 +243,14 @@ final class GetComponentContextTest extends CanvasKernelTestBase {
     $tool->setContextValue('catalog_only', TRUE);
     $tool->execute();
 
-    $catalog = Yaml::parse($tool->getReadableOutput()) ?? [];
+    $catalog = Yaml::decode($tool->getReadableOutput()) ?? [];
     $this->assertNotEmpty($catalog);
     foreach ($catalog as $component_id => $entry) {
       $this->assertSame(['name', 'description'], \array_keys($entry), "Catalog entry for $component_id must hold only name and description.");
     }
 
     // The lean listing covers the same components as the full context.
-    $full = Yaml::parse($this->container->get('canvas_ai.page_builder_helper')
+    $full = Yaml::decode($this->container->get('canvas_ai.page_builder_helper')
       ->getComponentContextForAi()) ?? [];
     $this->assertSame(\array_keys($full), \array_keys($catalog));
   }

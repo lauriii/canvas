@@ -21,8 +21,8 @@ use Drupal\image\Entity\ImageStyle;
  */
 final class ParametrizedImageStyle extends ImageStyle {
 
-  private array $parameters = [];
-  private bool $buildingTemplate = FALSE;
+  protected array $parameters = [];
+  protected bool $buildingTemplate = FALSE;
 
   public static function load($id): ?self {
     $image_style = ImageStyle::load($id);

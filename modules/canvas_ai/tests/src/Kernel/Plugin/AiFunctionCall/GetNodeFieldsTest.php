@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas_ai\Kernel\Plugin\AiFunctionCall;
 
 use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
 use Drupal\canvas_ai\CanvasAiPermissions;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AccountProxyInterface;
@@ -14,7 +15,6 @@ use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Tests for the GetNodeFields function call plugin.
@@ -160,7 +160,7 @@ final class GetNodeFieldsTest extends CanvasKernelTestBase {
     // Assert that the result is an string and contains expected keys.
     $this->assertIsString($result);
 
-    $parsed_result = Yaml::parse($result);
+    $parsed_result = Yaml::decode($result);
     $this->assertArrayHasKey('fields', $parsed_result);
     $this->assertArrayHasKey('body', $parsed_result['fields']);
     $this->assertArrayHasKey('field_type', $parsed_result['fields']['body']);

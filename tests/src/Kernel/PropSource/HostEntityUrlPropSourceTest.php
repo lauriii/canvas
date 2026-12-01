@@ -10,6 +10,7 @@ use Drupal\canvas\PropSource\PropSource;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Entity\EntityRepositoryInterface;
 use Drupal\Core\Entity\Exception\UndefinedLinkTemplateException;
+use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinition;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
@@ -122,6 +123,7 @@ class HostEntityUrlPropSourceTest extends PropSourceTestBase {
 
     $entity = $this->container->get(EntityRepositoryInterface::class)
       ->loadEntityByUuid($entity_type_id, $entity_uuid);
+    \assert($entity === NULL || $entity instanceof FieldableEntityInterface);
 
     if ($source->absolute) {
       $expected_url = $GLOBALS['base_url'] . $expected_url;

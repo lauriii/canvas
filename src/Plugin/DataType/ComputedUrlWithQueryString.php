@@ -34,7 +34,7 @@ class ComputedUrlWithQueryString extends Uri implements DependentPluginInterface
 
   public const string PLUGIN_ID = 'computed_url_with_query_string';
 
-  private GeneratedUrl $computedValue;
+  protected GeneratedUrl $computedValue;
 
   /**
    * {@inheritdoc}

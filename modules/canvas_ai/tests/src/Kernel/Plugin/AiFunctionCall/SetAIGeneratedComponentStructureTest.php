@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\Page;
 use Drupal\canvas_ai\CanvasAiPermissions;
 use Drupal\canvas_ai\CanvasAiTempStore;
 use Drupal\canvas_ai_legacy\Plugin\AiFunctionCall\SetAIGeneratedComponentStructure;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AccountProxyInterface;
@@ -22,7 +23,7 @@ use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use Symfony\Component\Yaml\Yaml;
+use Symfony\Component\Yaml\Yaml as SymfonyYaml;
 
 /**
  * Tests for the SetAIGeneratedComponentStructure function call plugin.
@@ -146,7 +147,7 @@ final class SetAIGeneratedComponentStructureTest extends CanvasKernelTestBase {
     $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout($layout_type));
 
     $result = $this->getComponentToolOutput($yaml_input);
-    $expected_error = 'Failed to process layout data: ' . Yaml::dump($expected_error);
+    $expected_error = 'Failed to process layout data: ' . SymfonyYaml::dump($expected_error);
     $this->assertStringContainsString($expected_error, $result);
   }
 
@@ -218,9 +219,9 @@ final class SetAIGeneratedComponentStructureTest extends CanvasKernelTestBase {
     $result = $this->getComponentToolOutput($invalid_yaml);
     $this->assertSame("Failed to process layout data: Component validation errors: components.0.[sdc.canvas_test_sdc.my-hero].props.heading: The property heading is required.", self::normalizeErrorString($result));
     // Ensure we gracefully 'props' not being set.
-    $decoded = Yaml::parse($invalid_yaml);
+    $decoded = Yaml::decode($invalid_yaml);
     unset($decoded['operations'][0]['components'][0]['sdc.canvas_test_sdc.my-hero']['props']);
-    $result = $this->getComponentToolOutput(Yaml::dump($decoded));
+    $result = $this->getComponentToolOutput(SymfonyYaml::dump($decoded));
     $this->assertSame('Failed to process layout data: Component validation errors: components.0.[sdc.canvas_test_sdc.my-hero].props.heading: The property heading is required. components.0.[sdc.canvas_test_sdc.my-hero].props.cta1href: The property cta1href is required.', self::normalizeErrorString($result));
 
     $invalid_nested_yaml = <<<YAML
@@ -245,9 +246,9 @@ YAML;
     $this->assertSame('Failed to process layout data: Component validation errors: components.0.[sdc.canvas_test_sdc.two_column].slots.column_one.0.[sdc.canvas_test_sdc.my-hero].props.cta1href: The property cta1href is required.', self::normalizeErrorString($result));
 
     // Ensure we error on invalid slot names.
-    $decoded = Yaml::parse($invalid_nested_yaml);
+    $decoded = Yaml::decode($invalid_nested_yaml);
     $decoded['operations'][0]['components'][0]['sdc.canvas_test_sdc.two_column']['slots']['not_real_slot'] = $decoded['operations'][0]['components'][0]['sdc.canvas_test_sdc.two_column']['slots']['column_one'];
-    $invalid_slot_name_yaml = Yaml::dump($decoded);
+    $invalid_slot_name_yaml = SymfonyYaml::dump($decoded);
     $result = $this->getComponentToolOutput($invalid_slot_name_yaml);
     $this->assertSame('Failed to process layout data: Component validation errors: components.0.[sdc.canvas_test_sdc.two_column]: Invalid component subtree. This component subtree contains an invalid slot name for component <em class="placeholder">sdc.canvas_test_sdc.two_column</em>: <em class="placeholder">not_real_slot</em>. Valid slot names are: <em class="placeholder">column_one, column_two</em>. components.0.[sdc.canvas_test_sdc.two_column].slots.column_one.0.[sdc.canvas_test_sdc.my-hero].props.cta1href: The property cta1href is required. components.0.[sdc.canvas_test_sdc.two_column].slots.not_real_slot.0.[sdc.canvas_test_sdc.my-hero].props.cta1href: The property cta1href is required.', self::normalizeErrorString($result));
   }

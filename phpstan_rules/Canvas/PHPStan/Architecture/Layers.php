@@ -45,6 +45,7 @@ use Drupal\canvas\Render\ImportMapResponseAttachmentsProcessor;
 use Drupal\canvas\TypedData\BetterEntityDataDefinition;
 use Drupal\canvas\Utility\TypedDataHelper;
 use Drupal\Core\Access\AccessResult;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\Entity\ConfigEntityStorageInterface;
 use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
@@ -278,6 +279,7 @@ final class Layers {
         Selector::classname(HookAttribute::class),
         Selector::classname(AccessResult::class),
         Selector::classname(AccountInterface::class),
+        Selector::classname(CacheableMetadata::class),
         Selector::inNamespace('Drupal\Core\Entity'),
         // Plus specific classes for core field types needing special care.
         Selector::classname(DateTimeItem::class),

@@ -29,7 +29,7 @@ final class ImageDerivativeWithParametrizedWidth extends UriTemplate implements 
     getValue as private traitGetValue;
   }
 
-  private ?GeneratedUrl $computedValue;
+  protected ?GeneratedUrl $computedValue;
 
   /**
    * {@inheritdoc}

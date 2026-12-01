@@ -26,6 +26,18 @@
   - composer config prefer-stable true
   - |
     composer config repositories.$CI_PARENT_PROJECT_NAME --json '{"type": "path", "url": "../'$CI_PROJECT_NAME'", "options": { "symlink": false } }'
+  # Canvas's dev dependencies include the lenient plugin, so it must be allowed to run.
+  - composer config --no-plugins allow-plugins.mglaman/composer-drupal-lenient true
+  # Some dev dependencies don't support the next major version of core yet. When
+  # DRUPAL_LENIENT is set, ignore their core constraints. The plugin is installed
+  # globally, so it's active before Composer works out which packages to install.
+  # @see https://github.com/mglaman/composer-drupal-lenient#support-when-composerlock-removed
+  - |
+    if [ -n "$DRUPAL_LENIENT" ]; then
+      composer global config --no-plugins allow-plugins.mglaman/composer-drupal-lenient true
+      composer global require mglaman/composer-drupal-lenient
+      composer config --json extra.drupal-lenient.allow-all true
+    fi
   # Only 11.4: avoid Twig 3.30; 11.3 requires ~3.26.0.
   - |
     if [ "${DRUPAL_CORE#11.4.}" != "$DRUPAL_CORE" ]; then composer require twig/twig:3.29.0 --no-update; fi

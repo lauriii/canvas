@@ -9,6 +9,7 @@ use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas_ai\CanvasAiPermissions;
 use Drupal\canvas_ai\Plugin\AiFunctionCall\GetComponentDetails;
+use Drupal\Component\Serialization\Yaml;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AccountProxyInterface;
@@ -19,7 +20,6 @@ use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
-use Symfony\Component\Yaml\Yaml;
 
 /**
  * Tests for the GetComponentDetails function call plugin.
@@ -107,7 +107,7 @@ final class GetComponentDetailsTest extends CanvasKernelTestBase {
     $tool->setContextValue('component_ids_list', $component_ids);
     $tool->execute();
     $result = $tool->getReadableOutput();
-    $decoded = Yaml::parse($result);
+    $decoded = Yaml::decode($result);
     $this->assertIsArray($decoded);
 
     foreach ($component_ids as $component_id) {
@@ -262,7 +262,7 @@ final class GetComponentDetailsTest extends CanvasKernelTestBase {
       'dataDependencies' => [],
     ])->save();
 
-    $decoded = Yaml::parse($this->getComponentDetailsToolOutput([
+    $decoded = Yaml::decode($this->getComponentDetailsToolOutput([
       'sdc.canvas_test_sdc.multivalue-props',
       'sdc.canvas_test_sdc.image-gallery',
       'sdc.canvas_test_sdc.sparkline',
@@ -381,7 +381,7 @@ final class GetComponentDetailsTest extends CanvasKernelTestBase {
     ], self::getMultiValueKeys($decoded['js.multi-value-code-component']['props']));
 
     // get_component_context with catalog_only off returns the same props.
-    $context = Yaml::parse($this->getToolOutput('canvas_ai:get_component_context', ['catalog_only' => FALSE]));
+    $context = Yaml::decode($this->getToolOutput('canvas_ai:get_component_context', ['catalog_only' => FALSE]));
     $this->assertIsArray($context);
     foreach ($decoded as $component_id => $component) {
       $this->assertSame($component, $context[$component_id]);
@@ -394,7 +394,7 @@ final class GetComponentDetailsTest extends CanvasKernelTestBase {
   public function testGetComponentCatalog(): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
 
-    $catalog = Yaml::parse($this->container->get('canvas_ai.component_context_helper')->getComponentCatalog());
+    $catalog = Yaml::decode($this->container->get('canvas_ai.component_context_helper')->getComponentCatalog());
     $this->assertIsArray($catalog);
 
     $this->assertSame([

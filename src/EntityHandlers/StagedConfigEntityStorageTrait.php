@@ -22,7 +22,7 @@ use Drupal\Core\Entity\EntityInterface;
  */
 trait StagedConfigEntityStorageTrait {
 
-  private AutoSaveManager $autoSaveManager;
+  protected AutoSaveManager $autoSaveManager;
 
   abstract protected function createStub(string $id): EntityInterface;
 
