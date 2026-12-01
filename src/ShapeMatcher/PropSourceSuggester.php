@@ -1055,6 +1055,11 @@ final readonly class PropSourceSuggester {
    * - A slot holds the ID of its candidate set, or NULL when it offers no
    *   field.
    *
+   * An adapter with a variable number of values declares a fixed number of
+   * numbered inputs: the twenty case/output pairs of `mapping`, the ten text
+   * inputs of `combine`. Such slots are alike, so they are described once,
+   * with the number of times they repeat.
+   *
    * The same structure is the response of the suggestions endpoint and is
    * attached once to a component instance form of a content template.
    *
@@ -1125,13 +1130,94 @@ final readonly class PropSourceSuggester {
           'label' => $suggestion['label'],
           'adapter' => [
             'id' => $suggestion['adapter']['id'],
-            'inputs' => $inputs,
+            'inputs' => self::collapseRepeatedInputs($inputs),
           ],
         ];
       }
     }
 
     return ['props' => $hierarchical_response] + $pool;
+  }
+
+  /**
+   * Describes the input slots that an adapter repeats only once.
+   *
+   * Input slots repeat when a group of consecutive slots whose names end in
+   * the same number (`case_1`, `output_1`) is followed by the same slots with
+   * the next number (`case_2`, `output_2`), and so on, and the slots differ
+   * in nothing but that number. The slots of the first group then stand for
+   * all of them: `['repeat' => 20, 'inputs' => [case_1, output_1]]`. The
+   * client names the slots of each repetition by counting up the number.
+   *
+   * @param list<array<string, mixed>> $inputs
+   *   The input slots of an adapter, in declaration order. Each refers to its
+   *   candidate set.
+   *
+   * @return list<array<string, mixed>>
+   *   The input slots, with every run of repeated slots replaced by one
+   *   item that holds the slots of the first group and their number of
+   *   repetitions.
+   */
+  private static function collapseRepeatedInputs(array $inputs): array {
+    $collapsed = [];
+    $count = \count($inputs);
+    $i = 0;
+    while ($i < $count) {
+      $number = self::getInputNumber($inputs[$i]['name']);
+      // The group: the consecutive slots whose names end in this number.
+      $size = 1;
+      while ($number !== NULL && $i + $size < $count && self::getInputNumber($inputs[$i + $size]['name']) === $number) {
+        $size++;
+      }
+      $group = \array_slice($inputs, $i, $size);
+      $repeat = 1;
+      while ($number !== NULL && self::isRepetitionOf($group, \array_slice($inputs, $i + $repeat * $size, $size), $repeat)) {
+        $repeat++;
+      }
+      if ($repeat === 1) {
+        $collapsed[] = $inputs[$i];
+        $i++;
+        continue;
+      }
+      $collapsed[] = ['repeat' => $repeat, 'inputs' => $group];
+      $i += $repeat * $size;
+    }
+    return $collapsed;
+  }
+
+  /**
+   * Gets the number that the name of a numbered adapter input ends in.
+   *
+   * @return int|null
+   *   The number, such as 3 for `case_3`. NULL for a name that does not end
+   *   in a number written without leading zeros.
+   */
+  private static function getInputNumber(string $input_name): ?int {
+    return \preg_match('/\D(0|[1-9]\d*)$/', $input_name, $matches) === 1 ? (int) $matches[1] : NULL;
+  }
+
+  /**
+   * Whether input slots are the given group of slots, a number of steps on.
+   *
+   * @param non-empty-list<array<string, mixed>> $group
+   *   Numbered input slots.
+   * @param list<array<string, mixed>> $inputs
+   *   The input slots to compare with the group.
+   * @param positive-int $steps
+   *   How much higher the numbers of the compared slots must be.
+   */
+  private static function isRepetitionOf(array $group, array $inputs, int $steps): bool {
+    if (\count($inputs) !== \count($group)) {
+      return FALSE;
+    }
+    foreach ($group as $index => $input) {
+      $number = (string) self::getInputNumber($input['name']);
+      $input['name'] = \substr($input['name'], 0, -\strlen($number)) . ((int) $number + $steps);
+      if ($input !== $inputs[$index]) {
+        return FALSE;
+      }
+    }
+    return TRUE;
   }
 
   /**

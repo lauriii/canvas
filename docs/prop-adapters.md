@@ -503,11 +503,31 @@ the HTML only name their prop. `openapi.yml` describes the structure
   candidate set only has a meaning within one response.
 - **`candidates`** holds each distinct candidate once, by its ID: the label
   and the prop source to store when it is picked.
+- **Input slots that repeat are described once.** An adapter with a
+  variable number of values declares numbered inputs (see
+  [Adding an adapter](#adding-an-adapter)). When a group of consecutive
+  slots whose names end in the same number is followed by the same slots
+  with the next number, and they differ in nothing else, the slots of the
+  first group stand for all of them:
+
+  ```json
+  {"id": "mapping", "inputs": [
+    {"name": "value", "…": "…"},
+    {"repeat": 20, "inputs": [{"name": "case_1", "…": "…"}, {"name": "output_1", "…": "…"}]},
+    {"name": "default", "…": "…"}
+  ]}
+  ```
+
+  The adapter has the slots of `inputs` `repeat` times, in this order, with
+  the number counting up: `case_1`, `output_1`, `case_2`, `output_2`, …
+  `case_20`, `output_20`. `combine` gets `text_2` with `"repeat": 9`:
+  `text_1` is required, so it is described by itself.
 
 `PropSourceSuggester::structureSuggestionsForHierarchicalResponse()` builds
 this structure. The editor expands it in one place,
-`expandPropSuggestions()` in `adapterSource.ts`: an input slot then holds its
-candidates again, and the rest of the editor does not know the response.
+`expandPropSuggestions()` in `adapterSource.ts`: every input slot is then
+listed and holds its candidates again, and the rest of the editor does not
+know the response.
 
 ## Editor UI
 

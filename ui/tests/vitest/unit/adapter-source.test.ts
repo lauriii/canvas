@@ -413,6 +413,117 @@ describe('expandPropSuggestions', () => {
     expect(then.candidates[0]).toBe(value.candidates[0]);
   });
 
+  it('lists every input slot that the server describes once', () => {
+    const [mapping] = expandPropSuggestions(
+      {
+        ...pooled,
+        props: {
+          heading: [
+            {
+              id: 'suggestion-mapping',
+              label: 'Mapping',
+              adapter: {
+                id: 'mapping',
+                inputs: [
+                  pooledSlot('value', 'all'),
+                  // The pairs: a case, directly followed by its output.
+                  {
+                    repeat: 20,
+                    inputs: [
+                      pooledSlot('case_1', null, { required: false }),
+                      pooledSlot('output_1', null, {
+                        required: false,
+                        mirrorsOutput: true,
+                      }),
+                    ],
+                  },
+                  pooledSlot('default', 'title', { mirrorsOutput: true }),
+                ],
+              },
+            },
+          ],
+        },
+      },
+      'heading',
+    );
+    const slots = mapping.adapter!.inputs;
+    expect(slots).toHaveLength(42);
+    expect(slots.slice(0, 5).map((slot) => slot.name)).toEqual([
+      'value',
+      'case_1',
+      'output_1',
+      'case_2',
+      'output_2',
+    ]);
+    expect(slots.slice(-3).map((slot) => slot.name)).toEqual([
+      'case_20',
+      'output_20',
+      'default',
+    ]);
+    // A repeated slot differs from the described one in its name only.
+    expect(slots[39]).toEqual(makeSlot('case_20', false, { candidates: [] }));
+    expect(slots[40]).toEqual(
+      makeSlot('output_20', false, { candidates: [], mirrorsOutput: true }),
+    );
+    // The expanded adapter is what the rows editor works with.
+    const step = createStep(mapping as AdapterSuggestion);
+    step.bindings.value = {
+      mode: 'field',
+      enabled: true,
+      source: titleCandidate.source,
+    };
+    step.rows = [{ slot: 20, key: 'a', value: 'A' }];
+    expect(stepsToSource([step])?.adapterInputs).toEqual({
+      value: titleCandidate.source,
+      case_20: { ...stringStatic, value: 'a' },
+      output_20: { ...stringStatic, value: 'A' },
+    });
+  });
+
+  it('counts up from the number of the described slot', () => {
+    const [combine] = expandPropSuggestions(
+      {
+        ...pooled,
+        props: {
+          heading: [
+            {
+              id: 'suggestion-combine',
+              label: 'Compose text',
+              adapter: {
+                id: 'combine',
+                inputs: [
+                  pooledSlot('text_1', 'title'),
+                  {
+                    repeat: 9,
+                    inputs: [pooledSlot('text_2', 'all', { required: false })],
+                  },
+                  pooledSlot('pattern', null, { required: false }),
+                ],
+              },
+            },
+          ],
+        },
+      },
+      'heading',
+    );
+    expect(combine.adapter!.inputs.map((slot) => slot.name)).toEqual([
+      'text_1',
+      'text_2',
+      'text_3',
+      'text_4',
+      'text_5',
+      'text_6',
+      'text_7',
+      'text_8',
+      'text_9',
+      'text_10',
+      'pattern',
+    ]);
+    expect(
+      combineTextCandidates(combine.adapter!.inputs).map((item) => item.id),
+    ).toEqual([titleId, altId]);
+  });
+
   it('has no suggestions for a prop or a form without any', () => {
     expect(expandPropSuggestions(pooled, 'visible')).toEqual([]);
     expect(expandPropSuggestions(pooled, 'unknown')).toEqual([]);

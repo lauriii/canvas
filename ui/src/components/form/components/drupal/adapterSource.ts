@@ -87,13 +87,25 @@ export interface PooledAdapterInputSlot extends Omit<
   candidates: string | null;
 }
 
+// Input slots that an adapter repeats, as the server sends them: it describes
+// them once. The adapter has the slots in `inputs` `repeat` times, in this
+// order. The name of every slot ends in a number, which is one higher in
+// every repetition: `case_1`, `output_1`, then `case_2`, `output_2`, …
+export interface PooledRepeatedInputSlots {
+  repeat: number;
+  inputs: PooledAdapterInputSlot[];
+}
+
 // A suggestion for a prop, as the server sends it.
 export interface PooledPropSuggestion extends Omit<
   PropSuggestion,
   'items' | 'adapter'
 > {
   items?: PooledPropSuggestion[];
-  adapter?: { id: string; inputs: PooledAdapterInputSlot[] };
+  adapter?: {
+    id: string;
+    inputs: Array<PooledAdapterInputSlot | PooledRepeatedInputSlots>;
+  };
 }
 
 // The suggestions for the props of a component, as the server sends them: in
@@ -218,10 +230,37 @@ export const MAPPING_MAX_ROWS = 20;
 
 const MAPPING_PAIR_SLOT_PATTERN = /^(?:case|output)_\d+$/;
 
+// The slots that the server describes once for input slots that repeat: the
+// slots of each repetition, named by counting up the number their names end
+// in. A slot whose name has no number cannot repeat: it is listed once.
+const expandRepeatedInputSlots = (
+  item: PooledAdapterInputSlot | PooledRepeatedInputSlots,
+): PooledAdapterInputSlot[] => {
+  if (!('repeat' in item)) {
+    return [item];
+  }
+  const slots: PooledAdapterInputSlot[] = [];
+  for (let step = 0; step < item.repeat; step++) {
+    item.inputs.forEach((slot) => {
+      const numbered = /^(.*?)(\d+)$/.exec(slot.name);
+      if (numbered) {
+        slots.push({
+          ...slot,
+          name: `${numbered[1]}${Number(numbered[2]) + step}`,
+        });
+      } else if (step === 0) {
+        slots.push(slot);
+      }
+    });
+  }
+  return slots;
+};
+
 // Expands the suggestions for one prop from the form in which the server
 // sends them into the form the editor uses: every input slot of an adapter
-// gets the candidates of the candidate set it refers to. This is the only
-// place that reads the server's form.
+// is listed, also the ones the server describes once because they repeat,
+// and gets the candidates of the candidate set it refers to. This is the
+// only place that reads the server's form.
 //
 // The slots that refer to the same candidate set share one array, and a
 // candidate is the same object wherever it is offered. A reference that the
@@ -264,10 +303,12 @@ export const expandPropSuggestions = (
       ...rest,
       adapter: {
         id: adapter.id,
-        inputs: adapter.inputs.map((slot) => ({
-          ...slot,
-          candidates: candidatesOfSet(slot.candidates),
-        })),
+        inputs: adapter.inputs
+          .flatMap(expandRepeatedInputSlots)
+          .map((slot) => ({
+            ...slot,
+            candidates: candidatesOfSet(slot.candidates),
+          })),
       },
     } as PropSuggestion;
   });

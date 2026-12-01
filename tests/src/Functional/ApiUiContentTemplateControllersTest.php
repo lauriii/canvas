@@ -223,7 +223,12 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $used_sets = [];
     foreach ($json['props'] as $prop_name => $prop_suggestions) {
       foreach ($prop_suggestions as $suggestion) {
+        // Input slots that repeat are described once, as a group.
+        $inputs = [];
         foreach ($suggestion['adapter']['inputs'] ?? [] as $input) {
+          $inputs = [...$inputs, ...($input['inputs'] ?? [$input])];
+        }
+        foreach ($inputs as $input) {
           if ($input['candidates'] !== NULL) {
             self::assertArrayHasKey($input['candidates'], $json['candidateSets'], "$prop_name: {$suggestion['adapter']['id']}: {$input['name']}");
             $used_sets[$input['candidates']] = TRUE;
@@ -404,6 +409,33 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       'expression' => 'ℹ︎␜entity:node:article␝uid␞␟entity␜␜entity:user␝created␞␟value',
     ], $author_created['source']);
     self::assertNotContains('Authored by → User → Created', \array_column($date_candidates, 'label'));
+
+    // An adapter with a variable number of values declares numbered inputs.
+    // The slots that repeat are described once, with the number of times
+    // they repeat: the twenty case/output pairs of Mapping.
+    $mapping = \array_values(\array_filter($text_adapters, fn (array $s): bool => $s['adapter']['id'] === 'mapping'))[0];
+    self::assertSame(['value', NULL, 'default'], \array_map(fn (array $i): ?string => $i['name'] ?? NULL, $mapping['adapter']['inputs']));
+    $pairs = $mapping['adapter']['inputs'][1];
+    self::assertSame(['repeat', 'inputs'], \array_keys($pairs));
+    self::assertSame(20, $pairs['repeat']);
+    self::assertSame(['case_1', 'output_1'], \array_column($pairs['inputs'], 'name'));
+    [$case, $output] = $pairs['inputs'];
+    self::assertNull($case['candidates']);
+    self::assertFalse($case['mirrorsOutput']);
+    self::assertSame('static:field_item:string', $case['static']['sourceType']);
+    self::assertNull($output['candidates']);
+    self::assertTrue($output['mirrorsOutput']);
+    self::assertFalse($output['required']);
+    // And the text inputs of Compose text. TRICKY: `text` is a REQUIRED
+    // prop, so the required `text_1` differs from the nine that follow it.
+    $combine = \array_values(\array_filter($text_adapters, fn (array $s): bool => $s['adapter']['id'] === 'combine'))[0];
+    self::assertSame(['text_1', NULL, 'separator', 'pattern'], \array_map(fn (array $i): ?string => $i['name'] ?? NULL, $combine['adapter']['inputs']));
+    self::assertTrue($combine['adapter']['inputs'][0]['required']);
+    $texts = $combine['adapter']['inputs'][1];
+    self::assertSame(9, $texts['repeat']);
+    self::assertSame(['text_2'], \array_column($texts['inputs'], 'name'));
+    self::assertFalse($texts['inputs'][0]['required']);
+    self::assertContains('Authored by → User → Name', \array_column(self::candidatesOf($json, $texts['inputs'][0]), 'label'));
 
     // Even where no datetime fields exist — the `user` bundle — Date
     // conversion is offered: the always-populated created/changed timestamps

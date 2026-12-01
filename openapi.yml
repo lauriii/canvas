@@ -6031,43 +6031,67 @@ components:
               description: The Adapter plugin ID; the configured source's sourceType is `adapter:<id>`.
             inputs:
               type: array
-              description: The adapter's input slots, in declaration order.
+              description: The adapter's input slots, in declaration order. Input slots that repeat are described once.
               items:
-                type: object
-                required:
-                  - name
-                  - required
-                  - mirrorsOutput
-                  - schema
-                  - candidates
-                  - static
-                properties:
-                  name:
-                    type: string
-                    description: The input slot name, used as the key in the configured source's adapterInputs.
-                  required:
-                    type: boolean
-                    description: Whether the adapter requires this input to be configured.
-                  mirrorsOutput:
-                    type: boolean
-                    description: Whether this input's shape mirrors the adapter's output shape (parametric adapters).
-                  schema:
-                    type:
-                      - object
-                      - 'null'
-                    description: The JSON schema values for this input must conform to; null means any shape is accepted.
-                  candidates:
-                    type:
-                      - string
-                      - 'null'
-                    description: The identifier of the candidate set (see `candidateSets` of the response) that lists the entity field prop sources that can populate this input slot. Null for an input that only a literal value populates (a setting, or an output of the `mapping` adapter).
-                  static:
-                    type:
-                      - object
-                      - 'null'
-                    description: A StaticPropSource template for populating this input with a literal value (the client fills in `value`); null if the shape is not storable.
-                additionalProperties: false
+                oneOf:
+                  - $ref: '#/components/schemas/SuggestedPropSourceAdapterInput'
+                  - $ref: '#/components/schemas/SuggestedPropSourceAdapterRepeatedInputs'
           additionalProperties: false
+      additionalProperties: false
+    SuggestedPropSourceAdapterRepeatedInputs:
+      title: Input slots of a suggested adapter that repeat
+      description: The adapter has the input slots in `inputs` `repeat` times, in this order. The name of every slot ends in a number. The slots of a repetition have the names of the slots of the previous one with that number one higher (`case_1`, `output_1`, then `case_2`, `output_2`, …). They differ in nothing else.
+      type: object
+      required:
+        - repeat
+        - inputs
+      properties:
+        repeat:
+          type: integer
+          minimum: 2
+          description: The number of times the adapter has these input slots, the described ones included.
+        inputs:
+          type: array
+          description: The input slots of the first repetition.
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/SuggestedPropSourceAdapterInput'
+      additionalProperties: false
+    SuggestedPropSourceAdapterInput:
+      title: An input slot of a suggested adapter
+      type: object
+      required:
+        - name
+        - required
+        - mirrorsOutput
+        - schema
+        - candidates
+        - static
+      properties:
+        name:
+          type: string
+          description: The input slot name, used as the key in the configured source's adapterInputs.
+        required:
+          type: boolean
+          description: Whether the adapter requires this input to be configured.
+        mirrorsOutput:
+          type: boolean
+          description: Whether this input's shape mirrors the adapter's output shape (parametric adapters).
+        schema:
+          type:
+            - object
+            - 'null'
+          description: The JSON schema values for this input must conform to; null means any shape is accepted.
+        candidates:
+          type:
+            - string
+            - 'null'
+          description: The identifier of the candidate set (see `candidateSets` of the response) that lists the entity field prop sources that can populate this input slot. Null for an input that only a literal value populates (a setting, or an output of the `mapping` adapter).
+        static:
+          type:
+            - object
+            - 'null'
+          description: A StaticPropSource template for populating this input with a literal value (the client fills in `value`); null if the shape is not storable.
       additionalProperties: false
     Error:
       type: object
