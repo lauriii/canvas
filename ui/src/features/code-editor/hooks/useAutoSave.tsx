@@ -20,6 +20,10 @@ import {
   serializeRequired,
   serializeSlots,
 } from '@/features/code-editor/utils/utils';
+import {
+  authoredStyleParts,
+  authoredStyles,
+} from '@/features/styles/authoredStyles';
 import { useUpdateAutoSaveMutation as updateGlobalAssetLibraryMutation } from '@/services/assetLibrary';
 import { useUpdateAutoSaveMutation as updateCodeComponentMutation } from '@/services/componentAndLayout';
 
@@ -76,6 +80,10 @@ const useAutoSave = (requestedComponentId: string): void => {
     selectCodeComponentProperty('dataDependencies'),
   );
   const acceptedStyles = useAppSelector(selectCodeComponentProperty('styles'));
+  const styleLimits = useAppSelector(
+    selectCodeComponentProperty('styleLimits'),
+  );
+  const styleParts = useAppSelector(selectCodeComponentProperty('styleParts'));
 
   const globalSourceCodeCss = useAppSelector(
     selectGlobalAssetLibraryProperty(['css', 'original']),
@@ -149,7 +157,13 @@ const useAutoSave = (requestedComponentId: string): void => {
           importedJsComponents: importedJsComponentsRef.current,
           dataDependencies: serializeDataDependencies(props, dataDependencies),
           // Left out when unknown, so the server keeps what it has.
-          ...(acceptedStyles !== undefined && { styles: acceptedStyles }),
+          // In the authored shape: limits in a map, as component.yml has them.
+          ...(acceptedStyles !== undefined && {
+            styles: authoredStyles(acceptedStyles, styleLimits),
+          }),
+          ...(styleParts !== undefined && {
+            styleParts: authoredStyleParts(styleParts),
+          }),
           // Derived from the `sourceCodeJs` sent with it, never from state
           // that may still describe other source code.
           ...getTranslatableStringsPayload(sourceCodeJs),
@@ -173,6 +187,8 @@ const useAutoSave = (requestedComponentId: string): void => {
     sourceCodeJs,
     dataDependencies,
     acceptedStyles,
+    styleLimits,
+    styleParts,
     updateCodeComponent,
   ]);
 
