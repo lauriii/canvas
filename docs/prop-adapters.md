@@ -176,6 +176,9 @@ Notes:
     empty text when false, ignoring case; it equals no other text
   - two texts are equal only when identical (`"00123"` does not equal
     `"123"`)
+  - no value equals none of these: a checkbox field without a stored value
+    is neither `"true"` nor `"false"`, see
+    [Known limitations](#known-limitations)
 - `combine` stores its literal text as one pattern with placeholders, or
   joins its inputs with a separator, see [Compose text](#compose-text).
   Literal text around the inputs covers prefix/suffix wrapping, so there is
@@ -642,6 +645,9 @@ configuration panel:
   again. A Mapping of a checkbox field starts with the two cases Yes and No.
   - The values come from the candidate: a `boolean` `schema`, or `options`
     (see [The suggestions response](#the-suggestions-response)).
+  - No is an unchecked checkbox. It is not a checkbox without a value,
+    which matches neither Yes nor No, see
+    [Known limitations](#known-limitations).
   - Any other field is compared with free text. So is the previous step in
     a later step of a chain, and a bound source that is not one of the
     candidates ("Currently bound value").
@@ -954,6 +960,15 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   a mistyped text selects `else` or `default` without an error. The options
   are the ones of the moment the form was loaded, with their labels in the
   language of the editor.
+- A checkbox field without a stored value matches neither Yes (`true`) nor
+  No (`false`): Equals selects `else`, and a Mapping its `default`. A field
+  has no value for an entity that was last saved before the field was added
+  to its bundle, and when it was set to no value by code. Saving the entity
+  in its form stores the unchecked state. To treat "no value" as unchecked,
+  test for Yes: Equals with Yes and `negate` selects `then` for every
+  entity whose checkbox is not checked, and a Mapping with the case Yes
+  gives every other entity its `default`. The same holds for a list field
+  without a selected option: it matches none of its options.
 - After Apply, the linked-field badge reads the same for the key and for
   the label of a list field (`Equals: Availability`). A list field of a
   referenced entity, and a multi-value list field, are offered by label

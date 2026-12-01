@@ -881,6 +881,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       'field_exact_price' => ['decimal', ['precision' => 10, 'scale' => 2]],
       'field_website' => ['link', []],
       'field_manager' => ['entity_reference', ['target_type' => 'user']],
+      'field_newsletter' => ['boolean', []],
     ];
     foreach ($fields as $field_name => [$field_type, $storage_settings]) {
       FieldStorageConfig::create(['field_name' => $field_name, 'entity_type' => 'user', 'type' => $field_type, 'settings' => $storage_settings])->save();
@@ -890,7 +891,8 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $created = 1715009400;
     $manager = User::create(['name' => 'Jane Doe', 'status' => 1, 'created' => $created]);
     $manager->save();
-    // The optional `mail` and `field_stock` fields are empty.
+    // The optional `mail`, `field_stock` and `field_newsletter` fields are
+    // empty.
     $user = User::create([
       'name' => 'John Doe',
       'created' => $created,
@@ -1064,6 +1066,38 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertSame('y', $evaluate('equals', ['value' => $plan_label, 'comparison' => self::staticString('Professional')] + $branches, TRUE));
     $this->assertSame('primary', $evaluate('mapping', ['value' => $field('field_plan'), 'case_1' => self::staticString('free'), 'output_1' => self::staticString('neutral'), 'case_2' => self::staticString('pro'), 'output_2' => self::staticString('primary')], FALSE));
     $this->assertSame('y', $evaluate('if_set', ['value' => $field('field_plan')] + $branches, TRUE));
+
+    // A checkbox field is compared with the texts `true` and `false`: the
+    // editor stores them for Yes and No.
+    $newsletter_equals = fn (string $comparison, bool $negate = FALSE): string => $evaluate('equals', ['value' => $field('field_newsletter'), 'comparison' => self::staticString($comparison), 'negate' => self::staticBoolean($negate)] + $branches, TRUE);
+    $newsletter_mapping = fn (): string => $evaluate('mapping', [
+      'value' => $field('field_newsletter'),
+      'case_1' => self::staticString('true'),
+      'output_1' => self::staticString('checked'),
+      'case_2' => self::staticString('false'),
+      'output_2' => self::staticString('unchecked'),
+      'default' => self::staticString('no value'),
+    ], TRUE);
+    // A checkbox that was never saved has no value: the field of an entity
+    // that existed when the field was added. No value is not `false`: it
+    // equals neither text, and a mapping uses its default. "Not `true`"
+    // holds for it.
+    $this->assertSame('n', $newsletter_equals('true'));
+    $this->assertSame('n', $newsletter_equals('false'));
+    $this->assertSame('y', $newsletter_equals('true', TRUE));
+    $this->assertSame('no value', $newsletter_mapping());
+    $this->assertSame('n', $evaluate('if_set', ['value' => $field('field_newsletter')] + $branches, TRUE));
+    // An unchecked checkbox is a value: `false`.
+    $user->set('field_newsletter', FALSE)->save();
+    $this->assertSame('n', $newsletter_equals('true'));
+    $this->assertSame('y', $newsletter_equals('false'));
+    $this->assertSame('y', $newsletter_equals('true', TRUE));
+    $this->assertSame('unchecked', $newsletter_mapping());
+    $this->assertSame('y', $evaluate('if_set', ['value' => $field('field_newsletter')] + $branches, TRUE));
+    $user->set('field_newsletter', TRUE)->save();
+    $this->assertSame('y', $newsletter_equals('true'));
+    $this->assertSame('n', $newsletter_equals('false'));
+    $this->assertSame('checked', $newsletter_mapping());
 
     // A decimal field is text: the number as it is stored.
     $this->assertSame('$14.25', $evaluate('combine', ['text_1' => self::staticString('$'), 'text_2' => $field('field_exact_price'), 'separator' => self::staticString('')], FALSE));
