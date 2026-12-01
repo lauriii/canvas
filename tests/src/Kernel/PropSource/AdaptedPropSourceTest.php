@@ -302,6 +302,18 @@ class AdaptedPropSourceTest extends PropSourceTestBase {
       ['sourceType' => 'adapter:mapping', 'adapterInputs' => ['value' => $text('a'), 'case_1' => $text('a'), 'output_1' => $text('A'), 'output_2' => $text('B')]],
       'The `output_2` input of the `mapping` adapter requires the `case_2` input to be configured.',
     ];
+    yield 'combine pattern that references a slot without an input' => [
+      ['sourceType' => 'adapter:combine', 'adapterInputs' => ['text_1' => $text('a'), 'pattern' => $text('{1} {2}')]],
+      'The `pattern` input of the `combine` adapter references `{2}`, which requires the `text_2` input to be configured.',
+    ];
+    yield 'combine text input that the pattern does not reference' => [
+      ['sourceType' => 'adapter:combine', 'adapterInputs' => ['text_1' => $text('a'), 'text_2' => $text('b'), 'pattern' => $text('{1}')]],
+      'The `text_2` input of the `combine` adapter requires the `pattern` input to reference it as `{2}`.',
+    ];
+    yield 'combine pattern with a brace that is not doubled' => [
+      ['sourceType' => 'adapter:combine', 'adapterInputs' => ['text_1' => $text('a'), 'pattern' => $text('{1} {b}')]],
+      'The `pattern` input of the `combine` adapter does not accept its configured value: a `{` must be part of a placeholder (`{1}` to `{10}`) or doubled (`{{`, `}}`).',
+    ];
     yield 'malformed nested adapted prop source' => [
       ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => ['sourceType' => 'adapter:unix_to_date', 'adapterInputs' => []]]],
       'The `oldest` input of the `day_count` adapter is not a valid prop source: The `unix_to_date` adapter requires the `unix` input to be configured.',

@@ -8,16 +8,25 @@ use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 
 /**
- * Adapts multiple text inputs into one, joined with a separator.
- *
- * Empty inputs are skipped along with their separator, so e.g. combining a
- * first name and an empty last name does not leave a dangling separator.
- * Literal text runs mixed with the inputs also cover wrapping a single value
- * in a prefix and/or suffix.
+ * Adapts multiple text inputs into one text.
  *
  * Adapter inputs are a fixed, declared dictionary, so "variadic" is modeled
  * as ten optional slots (`text_1` … `text_10`); the editor UI presents them
- * as an ordered token/pill editor.
+ * as an ordered token/pill editor. The slots are put together in one of two
+ * ways:
+ * - With a `pattern` (what the editor writes): the output is the pattern, in
+ *   which `{1}` … `{10}` are replaced by the values of `text_1` … `text_10`.
+ *   The pattern holds all the literal text, as one sentence (`From {1} per
+ *   night`); the slots hold the fields and the nested transforms. A literal
+ *   brace is doubled (`{{`, `}}`). A placeholder whose value is empty is
+ *   replaced by nothing.
+ * - Without a `pattern`: the non-empty slots are joined in the order of their
+ *   numbers, with the `separator` (a single space by default). Empty inputs
+ *   are skipped along with their separator, so e.g. combining a first name
+ *   and an empty last name does not leave a dangling separator.
+ *
+ * In both forms the literal text only decorates the values: when every slot
+ * is empty, the output is empty too.
  */
 #[Adapter(
   id: self::PLUGIN_ID,
@@ -34,6 +43,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
     'text_9' => ['type' => 'string'],
     'text_10' => ['type' => 'string'],
     'separator' => ['type' => 'string'],
+    'pattern' => ['type' => 'string'],
   ],
   // A single part is valid: one field wrapped in nothing is the identity, and
   // the editor UI lets authors start with one part and add more.
@@ -46,10 +56,11 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   // non-empty, so all other slots tolerate emptiness.
   emptyToleratingInputs: [
     'text_2', 'text_3', 'text_4', 'text_5', 'text_6',
-    'text_7', 'text_8', 'text_9', 'text_10', 'separator',
+    'text_7', 'text_8', 'text_9', 'text_10', 'separator', 'pattern',
   ],
-  // The separator is a setting, not content: no field is offered for it.
-  inputCandidateSchemas: ['separator' => []],
+  // The separator and the pattern are settings, not content: no field is
+  // offered for them.
+  inputCandidateSchemas: ['separator' => [], 'pattern' => []],
 )]
 final class CombineAdapter extends AdapterBase {
 
@@ -69,6 +80,8 @@ final class CombineAdapter extends AdapterBase {
 
   protected ?string $separator = NULL;
 
+  protected ?string $pattern = NULL;
+
   public function addInput(string $input, mixed $value): AdapterBase {
     // The text slots are collected into one array: their input names are not
     // valid property names per the coding standards.
@@ -83,7 +96,47 @@ final class CombineAdapter extends AdapterBase {
     return parent::addInput($input, $value);
   }
 
+  /**
+   * {@inheritdoc}
+   *
+   * A pattern is a literal that can be read, it takes the place of the
+   * separator, and it references exactly the text slots that are configured.
+   */
+  public function validateConfiguredInputs(array $static_input_values, array $other_input_names): void {
+    parent::validateConfiguredInputs($static_input_values, $other_input_names);
+    $configured = [...\array_keys($static_input_values), ...$other_input_names];
+    if (!\in_array('pattern', $configured, TRUE)) {
+      return;
+    }
+    // Only a literal populates the pattern: it decides which slots are read.
+    if (\in_array('pattern', $other_input_names, TRUE)) {
+      throw new \LogicException(\sprintf('The `pattern` input of the `%s` adapter must be a literal value.', self::PLUGIN_ID));
+    }
+    // The parent validated the type of a value. No value is not a pattern.
+    $pattern = $static_input_values['pattern'];
+    if (!\is_string($pattern)) {
+      throw new \LogicException(\sprintf('The `pattern` input of the `%s` adapter must be text.', self::PLUGIN_ID));
+    }
+    if (\in_array('separator', $configured, TRUE)) {
+      throw new \LogicException(\sprintf('The `separator` input of the `%s` adapter cannot be configured together with the `pattern` input: the pattern holds the text between the parts.', self::PLUGIN_ID));
+    }
+    $referenced = \array_filter(self::parsePattern($pattern), \is_int(...));
+    for ($number = 1; $number <= self::SLOT_COUNT; $number++) {
+      $is_configured = \in_array("text_$number", $configured, TRUE);
+      $is_referenced = \in_array($number, $referenced, TRUE);
+      if ($is_referenced && !$is_configured) {
+        throw new \LogicException(\sprintf('The `pattern` input of the `%s` adapter references `{%d}`, which requires the `text_%d` input to be configured.', self::PLUGIN_ID, $number, $number));
+      }
+      if ($is_configured && !$is_referenced) {
+        throw new \LogicException(\sprintf('The `text_%d` input of the `%s` adapter requires the `pattern` input to reference it as `{%d}`.', $number, self::PLUGIN_ID, $number));
+      }
+    }
+  }
+
   public function adapt(): EvaluationResult {
+    if ($this->pattern !== NULL) {
+      return new EvaluationResult($this->applyPattern($this->pattern));
+    }
     $parts = [];
     for ($i = 1; $i <= self::SLOT_COUNT; $i++) {
       $part = $this->texts["text_$i"] ?? NULL;
@@ -95,6 +148,76 @@ final class CombineAdapter extends AdapterBase {
       return new EvaluationResult(NULL);
     }
     return new EvaluationResult(\implode($this->separator ?? ' ', $parts));
+  }
+
+  /**
+   * Replaces the placeholders of a pattern by the values of the text slots.
+   *
+   * @return string|null
+   *   The text, or NULL when every referenced slot is empty: the text of the
+   *   pattern only decorates the values.
+   */
+  private function applyPattern(string $pattern): ?string {
+    $output = '';
+    $has_value = FALSE;
+    foreach (self::parsePattern($pattern) as $segment) {
+      if (\is_string($segment)) {
+        $output .= $segment;
+        continue;
+      }
+      // An empty value leaves nothing behind: the text around its placeholder
+      // stays as it is.
+      $part = $this->texts["text_$segment"] ?? NULL;
+      if ($part !== NULL && $part !== '') {
+        $output .= $part;
+        $has_value = TRUE;
+      }
+    }
+    return $has_value ? $output : NULL;
+  }
+
+  /**
+   * Splits a pattern into its literal text and its placeholders.
+   *
+   * A placeholder is `{1}` … `{10}`. `{{` is a literal `{` and `}}` is a
+   * literal `}`. The pattern is read from left to right: `{{1}}` is the text
+   * `{1}`, and `{{{1}}}` is the value of `text_1` between braces.
+   *
+   * @return list<string|int>
+   *   In the order of the pattern: a string for literal text, an integer for
+   *   the number of a placeholder.
+   *
+   * @throws \LogicException
+   *   When a brace is neither doubled nor part of a placeholder.
+   */
+  private static function parsePattern(string $pattern): array {
+    // The alternatives are tried in this order at every position. The braces
+    // are ASCII, so this is safe for text in any encoding.
+    \preg_match_all('/\{\{|\}\}|\{(?:10|[1-9])\}|[{}]|[^{}]+/', $pattern, $matches);
+    $segments = [];
+    $text = '';
+    foreach ($matches[0] as $token) {
+      if ($token === '{' || $token === '}') {
+        throw new \LogicException(\sprintf('The `pattern` input of the `%s` adapter does not accept its configured value: a `%s` must be part of a placeholder (`{1}` to `{%d}`) or doubled (`{{`, `}}`).', self::PLUGIN_ID, $token, self::SLOT_COUNT));
+      }
+      if ($token[0] === '{' && $token !== '{{') {
+        if ($text !== '') {
+          $segments[] = $text;
+          $text = '';
+        }
+        $segments[] = (int) \substr($token, 1, -1);
+        continue;
+      }
+      $text .= match ($token) {
+        '{{' => '{',
+        '}}' => '}',
+        default => $token,
+      };
+    }
+    if ($text !== '') {
+      $segments[] = $text;
+    }
+    return $segments;
   }
 
 }

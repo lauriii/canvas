@@ -294,6 +294,17 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
         ],
         'The `case_2` input of the `mapping` adapter requires the `output_2` input to be configured.',
       ],
+      // A rule across inputs: a pattern references the configured text slots.
+      'combine pattern that references a slot without an input' => [
+        [
+          'sourceType' => 'adapter:combine',
+          'adapterInputs' => [
+            'pattern' => $static_string('{1} by {2}'),
+            'text_1' => $title_field,
+          ],
+        ],
+        'The `pattern` input of the `combine` adapter references `{2}`, which requires the `text_2` input to be configured.',
+      ],
     ];
 
     $uuid = 'e1f6fbca-e331-4506-9dba-5734194c1e59';

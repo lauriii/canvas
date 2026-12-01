@@ -236,6 +236,22 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     yield 'combine: a number is text' => ['combine', ['text_1' => self::staticString('From $'), 'text_2' => self::staticInteger(390), 'separator' => self::staticString('')], 'From $390'];
     yield 'contains: a number is text' => ['contains', ['text' => self::staticInteger(2027), 'needle' => self::staticString('20'), 'position' => self::staticString('starts_with'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'y'];
     yield 'combine: all inputs empty' => ['combine', ['text_1' => self::staticString(''), 'text_2' => self::staticString('')], NULL];
+    // Combine with a pattern: the placeholders `{1}` … `{10}` are replaced by
+    // the values of the text slots, in the order of the pattern.
+    yield 'combine: pattern' => ['combine', ['text_1' => self::staticString('John'), 'text_2' => self::staticString('Doe'), 'pattern' => self::staticString('{2}, {1}')], 'Doe, John'];
+    yield 'combine: pattern, multibyte text' => ['combine', ['text_1' => self::staticString('Zürich'), 'text_2' => self::staticString('68 000'), 'pattern' => self::staticString('{1} · €{2} – né')], 'Zürich · €68 000 – né'];
+    yield 'combine: pattern, a slot used twice' => ['combine', ['text_1' => self::staticString('a'), 'pattern' => self::staticString('{1}{1} = 2 × {1}')], 'aa = 2 × a'];
+    yield 'combine: pattern, the last slot' => ['combine', ['text_1' => self::staticString('a'), 'text_10' => self::staticString('j'), 'pattern' => self::staticString('{10}{1}')], 'ja'];
+    yield 'combine: pattern, a number is text' => ['combine', ['text_1' => self::staticInteger(390), 'pattern' => self::staticString('From ${1}')], 'From $390'];
+    // A placeholder whose value is empty is replaced by nothing: the text
+    // around it stays, unlike a separator.
+    yield 'combine: pattern, an empty value leaves nothing behind' => ['combine', ['text_1' => self::staticString('John'), 'text_2' => self::staticString(''), 'text_3' => self::staticString('Doe'), 'pattern' => self::staticString('{1} ({2}) {3}')], 'John () Doe'];
+    // The text of the pattern only decorates the values.
+    yield 'combine: pattern, all values empty' => ['combine', ['text_1' => self::staticString(''), 'text_2' => self::staticString(''), 'pattern' => self::staticString('From ${1} to ${2}')], NULL];
+    // A doubled brace is a literal brace. The pattern is read from left to
+    // right.
+    yield 'combine: pattern, literal braces' => ['combine', ['text_1' => self::staticString('x'), 'pattern' => self::staticString('{{{1}}} is not {{1}}, }}{{')], '{x} is not {1}, }{'];
+    yield 'combine: pattern, a brace in a value is text' => ['combine', ['text_1' => self::staticString('{2}'), 'pattern' => self::staticString('{1}')], '{2}'];
 
     // Compare numbers: the "low stock when fewer than 5 units" scenario.
     $low_stock = fn (array $inputs): array => $inputs + ['then' => self::staticString('Low stock'), 'else' => self::staticString('In stock')];
@@ -927,6 +943,34 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertSame('No e-mail', $source->evaluate($user, is_required: TRUE)->value);
     $composed['adapterInputs']['text_2'] = ['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:user␝name␞␟value'];
     $this->assertSame('Write to John Doe', PropSource::parse($composed)->evaluate($user, is_required: FALSE)->value);
+    // The same with a pattern, which holds the literal text: an empty field
+    // leaves nothing to decorate, whatever other literals are configured.
+    $name_field = ['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:user␝name␞␟value'];
+    $composed = [
+      'sourceType' => 'adapter:combine',
+      'adapterInputs' => ['text_1' => $mail_field, 'pattern' => self::staticString('Write to {1}')],
+    ];
+    $this->assertNull(PropSource::parse($composed)->evaluate($user, is_required: FALSE)->value);
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:fallback',
+      'adapterInputs' => ['value' => $composed, 'default' => self::staticString('No e-mail')],
+    ]);
+    $this->assertSame('No e-mail', $source->evaluate($user, is_required: TRUE)->value);
+    $composed['adapterInputs'] += ['text_2' => self::staticString('now')];
+    $composed['adapterInputs']['pattern'] = self::staticString('Write to {1} {2}');
+    $this->assertNull(PropSource::parse($composed)->evaluate($user, is_required: FALSE)->value);
+    // An empty field next to one with a value is replaced by nothing. The
+    // number of a placeholder is not its position: for a required prop the
+    // required input `text_1` holds a field that is never empty, wherever its
+    // placeholder is.
+    $composed = [
+      'sourceType' => 'adapter:combine',
+      'adapterInputs' => ['text_1' => $name_field, 'text_2' => $mail_field, 'pattern' => self::staticString('{2} <{1}>')],
+    ];
+    $this->assertSame(' <John Doe>', PropSource::parse($composed)->evaluate($user, is_required: TRUE)->value);
+    // A nested transform populates a slot like a field does.
+    $composed['adapterInputs']['text_2'] = ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $mail_field, 'default' => self::staticString('no address')]];
+    $this->assertSame('no address <John Doe>', PropSource::parse($composed)->evaluate($user, is_required: TRUE)->value);
 
     // So is the empty array that an empty multi-value or object-shaped field
     // (e.g. an image field without an image) evaluates to.
@@ -1309,6 +1353,95 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Compose text: a pattern references exactly the configured text slots.
+   *
+   * The rules for the pattern are checked when the prop source is parsed, so
+   * when a template is saved or imported.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\CombineAdapter::validateConfiguredInputs()
+   */
+  public function testCombinePattern(): void {
+    $field = ['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:user␝name␞␟value'];
+    $nested = ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $field, 'default' => self::staticString('blue')]];
+    $no_value = ['sourceType' => 'static:field_item:string', 'value' => NULL, 'expression' => 'ℹ︎string␟value'];
+    $brace = fn (string $brace): string => "The `pattern` input of the `combine` adapter does not accept its configured value: a `$brace` must be part of a placeholder (`{1}` to `{10}`) or doubled (`{{`, `}}`).";
+    // The inputs, the reason.
+    $rejected = [
+      // The pattern references a slot that is not configured.
+      [['text_1' => $field, 'pattern' => self::staticString('{1} and {2}')], 'The `pattern` input of the `combine` adapter references `{2}`, which requires the `text_2` input to be configured.'],
+      [['text_1' => $field, 'pattern' => self::staticString('{10}{1}')], 'The `pattern` input of the `combine` adapter references `{10}`, which requires the `text_10` input to be configured.'],
+      // A configured slot that the pattern does not reference: its value would
+      // never be displayed.
+      [['text_1' => $field, 'text_2' => $nested, 'pattern' => self::staticString('{1}')], 'The `text_2` input of the `combine` adapter requires the `pattern` input to reference it as `{2}`.'],
+      [['text_1' => $field, 'text_2' => self::staticString('!'), 'pattern' => self::staticString('{2}')], 'The `text_1` input of the `combine` adapter requires the `pattern` input to reference it as `{1}`.'],
+      [['text_1' => $field, 'pattern' => self::staticString('')], 'The `text_1` input of the `combine` adapter requires the `pattern` input to reference it as `{1}`.'],
+      // An escaped placeholder is text, not a reference.
+      [['text_1' => $field, 'pattern' => self::staticString('{{1}}')], 'The `text_1` input of the `combine` adapter requires the `pattern` input to reference it as `{1}`.'],
+      // A brace is doubled, or part of a placeholder for one of the ten slots.
+      [['text_1' => $field, 'pattern' => self::staticString('{1} {')], $brace('{')],
+      [['text_1' => $field, 'pattern' => self::staticString('{1} }')], $brace('}')],
+      [['text_1' => $field, 'pattern' => self::staticString('{1} {0}')], $brace('{')],
+      [['text_1' => $field, 'pattern' => self::staticString('{1} {11}')], $brace('{')],
+      [['text_1' => $field, 'pattern' => self::staticString('{1} {01}')], $brace('{')],
+      [['text_1' => $field, 'pattern' => self::staticString('{1} { 1 }')], $brace('{')],
+      [['text_1' => $field, 'pattern' => self::staticString('{1} {name}')], $brace('{')],
+      [['text_1' => $field, 'pattern' => self::staticString('{1}}')], $brace('}')],
+      // Only a literal populates the pattern, and it is text.
+      [['text_1' => $field, 'pattern' => $field], 'The `pattern` input of the `combine` adapter must be a literal value.'],
+      [['text_1' => $field, 'pattern' => $nested], 'The `pattern` input of the `combine` adapter must be a literal value.'],
+      [['text_1' => $field, 'pattern' => $no_value], 'The `pattern` input of the `combine` adapter must be text.'],
+      [['text_1' => $field, 'pattern' => self::staticBoolean(TRUE)], 'The `pattern` input of the `combine` adapter does not accept its configured value: Boolean value found, but a string is required.'],
+      // The pattern holds the text between the parts: there is no separator.
+      [['text_1' => $field, 'pattern' => self::staticString('{1}'), 'separator' => self::staticString('')], 'The `separator` input of the `combine` adapter cannot be configured together with the `pattern` input'],
+      // The first slot stays required.
+      [['text_2' => $field, 'pattern' => self::staticString('{2}')], 'The `combine` adapter requires the `text_1` input to be configured.'],
+      [['pattern' => self::staticString('Only text')], 'The `combine` adapter requires the `text_1` input to be configured.'],
+    ];
+    foreach ($rejected as [$inputs, $expected_message]) {
+      $source = ['sourceType' => 'adapter:combine', 'adapterInputs' => $inputs];
+      // Also when the transform is nested in another one.
+      $in_fallback = ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $source, 'default' => self::staticString('z')]];
+      foreach ([$source, $in_fallback] as $rejected_source) {
+        try {
+          PropSource::parse($rejected_source);
+          $this->fail('Not rejected: ' . \json_encode($rejected_source));
+        }
+        catch (\LogicException $e) {
+          $this->assertStringContainsString($expected_message, $e->getMessage());
+        }
+      }
+    }
+
+    // The numbers in use can have gaps, and the stored form keeps the inputs
+    // as they are. The pattern is no output of its own: the composed text is
+    // never one of the literals unchanged.
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:combine',
+      'adapterInputs' => ['pattern' => self::staticString('{4}: {1}'), 'text_4' => $nested, 'text_1' => $field],
+    ]);
+    \assert($source instanceof AdaptedPropSource);
+    $this->assertSame(['pattern', 'text_4', 'text_1'], \array_keys($source->toArray()['adapterInputs']));
+    $this->assertSame([], $source->getLiteralOutputs());
+    $this->assertSame(['module' => ['canvas', 'canvas', 'user', 'user']], $source->calculateDependencies());
+
+    // Without a pattern nothing changes: the parts are joined, and a brace in
+    // a literal part is text.
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:combine',
+      'adapterInputs' => ['text_1' => self::staticString('{1}'), 'text_2' => self::staticString('{'), 'separator' => self::staticString('')],
+    ]);
+    $this->assertSame('{1}{', $source->evaluate(NULL, is_required: FALSE)->value);
+
+    // A literal can populate a slot of a pattern too: the editor stores a text
+    // without any field that way.
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:combine',
+      'adapterInputs' => ['text_1' => self::staticString('All {sizes}'), 'pattern' => self::staticString('{1}')],
+    ]);
+    $this->assertSame('All {sizes}', $source->evaluate(NULL, is_required: TRUE)->value);
+  }
+
+  /**
    * Adapters declare which inputs are settings, and the fields to offer.
    *
    * @see \Drupal\canvas\Plugin\Adapter\Adapter::$inputCandidateSchemas
@@ -1348,7 +1481,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertSame([
       'build_url' => ['prefix', 'suffix'],
       'calculate' => ['operation'],
-      'combine' => ['separator'],
+      'combine' => ['separator', 'pattern'],
       'compare' => ['operator'],
       'contains' => ['position'],
       'date_condition' => ['condition', 'days'],

@@ -432,6 +432,7 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       ['format_date', 'format', 'static:field_item:string'],
       ['format_date', 'granularity', 'static:field_item:integer'],
       ['combine', 'separator', 'static:field_item:string'],
+      ['combine', 'pattern', 'static:field_item:string'],
       ['contains', 'position', 'static:field_item:list_string'],
       ['mapping', 'case_1', 'static:field_item:string'],
       ['mapping', 'case_20', 'static:field_item:string'],

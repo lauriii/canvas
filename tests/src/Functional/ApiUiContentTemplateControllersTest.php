@@ -414,6 +414,35 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     ], 200, NULL, NULL, NULL, NULL);
     $this->assertSame(['value' => 'Published: Hello world'], $json);
 
+    // The same value as the editor writes it: the literal text is one
+    // pattern, with a placeholder for the field.
+    $composed_with_pattern = [
+      'sourceType' => 'adapter:combine',
+      'adapterInputs' => [
+        'pattern' => [
+          'sourceType' => 'static:field_item:string',
+          'expression' => 'ℹ︎string␟value',
+          'value' => 'Published: {1} {{draft}}',
+        ],
+        'text_1' => [
+          'sourceType' => PropSource::EntityField->value,
+          'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+        ],
+      ],
+    ];
+    $json = $this->assertExpectedResponse('POST', $url, [
+      RequestOptions::JSON => ['source' => $composed_with_pattern],
+    ], 200, NULL, NULL, NULL, NULL);
+    $this->assertSame(['value' => 'Published: Hello world {draft}'], $json);
+    // A pattern that does not match its inputs is a configuration error.
+    $composed_with_pattern['adapterInputs']['pattern']['value'] = 'Published: {1} by {2}';
+    $response = $this->makeApiRequest('POST', $url, [
+      RequestOptions::JSON => ['source' => $composed_with_pattern],
+      RequestOptions::HEADERS => ['X-CSRF-Token' => $this->drupalGet('session/token')],
+    ]);
+    $this->assertSame(422, $response->getStatusCode(), (string) $response->getBody());
+    $this->assertSame(['errors' => ['The `pattern` input of the `combine` adapter references `{2}`, which requires the `text_2` input to be configured.']], \json_decode((string) $response->getBody(), TRUE));
+
     // A chained adapter: created (UNIX timestamp) → date string → relative.
     $json = $this->assertExpectedResponse('POST', $url, [
       RequestOptions::JSON => [
