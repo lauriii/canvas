@@ -92,6 +92,21 @@ test.describe('Prop adapters', () => {
       'Short',
     );
     await expect(settingsToggle).toBeFocused();
+    // Backspace and Delete on the badge do not delete the component.
+    await page
+      .getByRole('button', {
+        name: 'heading: Authored on, Date conversion. Change the link',
+      })
+      .focus();
+    await page.keyboard.press('Delete');
+    // The editor would have removed the component by the next frames.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    await expect(page.getByTestId('linked-field-box-heading')).toBeVisible();
     await settingsToggle.click();
 
     // Every transform stays available: the transforms that test a value are
@@ -541,6 +556,21 @@ test.describe('Prop adapters', () => {
     ).toBeFocused();
     const headingInput = page.getByLabel('Heading', { exact: true });
     await expect(headingInput).toHaveValue('Re: ');
+    // Backspace and Delete on the link icon and on "Insert a field" do not
+    // delete the component.
+    const linkIcon = page.getByLabel('Link heading to an other field');
+    await page.keyboard.press('Backspace');
+    await page.getByLabel('Insert a field into heading').focus();
+    await page.keyboard.press('Delete');
+    // The editor would have removed the component by the next frames.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    await expect(linkIcon).toBeVisible();
+    await expect(headingInput).toBeVisible();
 
     // The plain text takes a field token at its caret: it is stored as a
     // Compose text at once, and the caret goes after the token.

@@ -1099,6 +1099,11 @@ and Delete do not delete the selected component: "Use a transform" moves it
 to the box of the transform, removing that transform to the row of its
 input, removing a pill to the text where the pill was, clearing an input to
 the button that shows it again, and removing a step to "Add step".
+Backspace and Delete on the controls of a prop in the Settings panel (its
+link icon, "Insert a field", the items of its menus, its badge and the
+unlink button, the settings under it and "Advanced…") do not reach the
+editor's shortcuts either (`stopDeleteKeys()`): the editor only skips form
+fields, and a focused button would delete the selected component.
 
 Applying writes an `AdaptedPropSource` into the component tree:
 

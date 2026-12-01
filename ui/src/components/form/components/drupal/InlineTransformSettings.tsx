@@ -229,7 +229,7 @@ const InlineTransformSettings = ({
   if (!storedStep) {
     // A chain, a transform in a branch, a Compose text: the panel edits it.
     return editable ? (
-      <Flex className={styles.settings}>
+      <Flex className={styles.settings} onKeyDown={onKeyDown}>
         <Button
           size="1"
           variant="ghost"

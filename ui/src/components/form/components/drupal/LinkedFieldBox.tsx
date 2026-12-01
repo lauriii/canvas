@@ -16,6 +16,7 @@ import InputDescription from '@/components/form/components/drupal/InputDescripti
 import {
   focusPropLinkerWhenRendered,
   OPEN_PROP_LINKER_EVENT,
+  stopDeleteKeys,
 } from '@/components/form/components/drupal/PropLinker';
 import PropSourceSuggestionsContext from '@/components/form/components/drupal/PropSourceSuggestionsContext';
 import TokenTextField from '@/components/form/components/drupal/TokenTextField';
@@ -143,8 +144,11 @@ const LinkedFieldBox = ({
   };
 
   return (
+    // Backspace and Delete on the badge, the unlink button or the settings
+    // under it must not delete the selected component (see stopDeleteKeys).
     <Box
       mb="4"
+      onKeyDown={stopDeleteKeys}
       data-testid={`linked-field-box-${propName}`}
       data-linked-transform={badge.adapted || undefined}
     >
