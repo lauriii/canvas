@@ -14,10 +14,10 @@ import { normalizeError } from '@/utils/rtkQuery-error';
 import AdapterConfigPanel from './AdapterConfigPanel';
 import {
   BRIDGING_ADAPTER_IDS,
+  bridgingFieldCandidates,
   createStep,
   createStepWithPrimaryField,
   expandPropSuggestions,
-  getPrimaryInputName,
   isAdapterConfigurable,
   sourceToSteps,
 } from './adapterSource';
@@ -102,7 +102,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     [adapterSuggestions],
   );
   // Inline "transform-enabled" field groups: for each curated bridging adapter
-  // that is present, offer its primary input's shape-matched fields directly.
+  // that is present, offer its primary input's shape-matched fields directly
+  // (for Fallback: the fields that can be empty, see
+  // bridgingFieldCandidates).
   // Picking a field opens the panel pre-bound to that field so the user only
   // fills the adapter's remaining required inputs (e.g. a fallback default).
   const bridgingGroups = useMemo(
@@ -116,11 +118,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         if (!suggestion) {
           return acc;
         }
-        const primary = getPrimaryInputName(suggestion.adapter);
-        const primarySlot = suggestion.adapter.inputs.find(
-          (input) => input.name === primary,
-        );
-        const candidates = primarySlot?.candidates ?? [];
+        const candidates = bridgingFieldCandidates(suggestion);
         if (candidates.length === 0) {
           return acc;
         }

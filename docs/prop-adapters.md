@@ -364,6 +364,14 @@ Suggestions are type-aware in three ways:
   to nothing, so their data inputs offer only required fields for a required
   prop.
 
+The third rule describes a transform whose output is the value of the prop.
+An input of a nested transform is only evaluated as required when every
+transform around it passes an empty value on: `AdaptedPropSource::evaluate()`
+hands "required" down through the inputs that are not listed in
+`emptyToleratingInputs`. An optional field can therefore populate
+`format_number` inside the `value` of a `fallback`. The editor offers it
+there, see [Editor UI](#editor-ui).
+
 ### Which fields an input offers
 
 The field candidates of an input follow from its shape: an input that mirrors
@@ -536,8 +544,9 @@ the HTML only name their prop. `openapi.yml` describes the structure
   leave a required prop without a value (see
   [Type awareness](#type-awareness)). Its candidate set still lists the
   optional fields, so such a slot usually refers to the same set as a slot
-  that offers all of them. A client offers the candidates with `required`.
-  A slot without the key offers every candidate of its set.
+  that offers all of them. A client offers the candidates with `required`,
+  and may offer the other ones where a later step of a chain handles an
+  empty value. A slot without the key offers every candidate of its set.
 - The same field can be two candidates, when what is said about it differs.
   A created date is never empty where it is listed as a date, but the shape
   matcher does not match it for a required number prop. The second candidate
@@ -579,9 +588,12 @@ the HTML only name their prop. `openapi.yml` describes the structure
 `PropSourceSuggester::structureSuggestionsForHierarchicalResponse()` builds
 this structure. The editor expands it in one place,
 `expandPropSuggestions()` in `adapterSource.ts`: every input slot is then
-listed and holds the candidates it offers and its literal template again,
-and the rest of the editor does not know the response. The transform panel
-does not use `schema`, `required` and `options` of a candidate yet.
+listed and holds the candidates of its candidate set and its literal
+template again, and the rest of the editor does not know the response. A
+slot keeps `requiredCandidatesOnly`: which candidates it offers depends on
+the place of its step in the chain (`offeredCandidates()`). The transform
+panel reads `required` of a candidate, see [Editor UI](#editor-ui). It does
+not use `schema` and `options` yet.
 
 ## Editor UI
 
@@ -590,7 +602,9 @@ label) lists adapter suggestions in a "Transform" submenu after all direct
 field matches. The bridging adapters' field candidates (an optional field
 needing a fallback, a date field needing a format) are listed inline with the
 direct matches, deduplicated; picking one opens the panel to collect only the
-adapter's remaining inputs. Selecting a transform opens the transform
+adapter's remaining inputs. Fallback is listed for the fields whose value can
+be empty (`required` is not `true` on the candidate): a field that is never
+empty has no use for a default. Selecting a transform opens the transform
 configuration panel:
 
 - Each transform is a step; steps chain linearly (step N's primary input is
@@ -601,6 +615,18 @@ configuration panel:
   literal editor when it has no field candidates and when it is a boolean;
   every other slot opens on the field picker. A setting, such as Date
   conversion's `format` (the list of date formats), has no field candidates.
+- **A field whose value can be empty is offered where an empty value is
+  handled.** An input slot that only offers the fields that are never empty
+  (`requiredCandidatesOnly`) offers every field of its candidate set when a
+  later step handles an empty value: when the input that receives the
+  step's output, or the same input of a step after that, tolerates an empty
+  value (the `value` of Fallback, of a condition, of Mapping). This is the
+  rule by which the server evaluates a chain (`stepMustHaveValue()` and
+  `AdaptedPropSource::evaluate()`). For a required text prop, Format number
+  offers only required number fields; with a Fallback step after it, it
+  also offers `Sale price`. When that later step is removed or moved, the
+  slot says that its field can be empty, and Apply is disabled until
+  another field is picked or a step handles the empty value again.
 - A literal is edited as the text that was typed, also when the server
   stores it in the form of its field type: the URL of a URL prop is stored
   as `{"uri": "https://…", "options": []}`, the text of an HTML prop as
@@ -654,13 +680,13 @@ configuration panel:
   holds a nested adapter source. Its placeholder in the pattern is the
   position.
 - A Compose text step for a required prop needs at least one field part
-  that is never empty — a required field, or the previous step's output —
-  before it can be applied. Optional fields are offered as pills, but a value
-  made of optional fields only is empty for an entity that has none of them,
-  whatever literal text surrounds them. Text without any field part is fine.
-  This does not apply when another step follows (e.g. a Fallback), which
-  handles the empty value. The part that is never empty can be anywhere in
-  the value: it is stored as `text_1`.
+  that is never empty — a field whose candidate has `required`, or the
+  previous step's output — before it can be applied. Optional fields are
+  offered as pills, but a value made of optional fields only is empty for an
+  entity that has none of them, whatever literal text surrounds them. Text
+  without any field part is fine. This does not apply when a later step
+  handles the empty value (e.g. a Fallback, see above). The part that is
+  never empty can be anywhere in the value: it is stored as `text_1`.
 - After applying, the prop's linked-field badge names the transform(s) and
   the linked field, e.g. `Fallback: Alternative text`; its tooltip holds the
   full label (`Fallback: Image / Alternative text`).
@@ -837,9 +863,10 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   as that date, and an integer is read as a UNIX timestamp. Use them as the
   first step.
 - `format_number`, `plural` and `build_url` do not tolerate an empty primary
-  input, and a `fallback` step does not offer number fields for a text prop.
-  An optional number can therefore not be formatted for a required text
-  prop.
+  input. For a required prop they need a required field, or a step after
+  them that handles an empty value: Format number on an optional number,
+  then Fallback. A `fallback` step by itself does not offer number fields
+  for a text prop.
 - `calculate` is offered for props whose shape is exactly `type: number`. It
   is not offered for integer props, for number props with a `minimum` or
   `maximum`, or for text props: "Save $70" needs a calculated number inside

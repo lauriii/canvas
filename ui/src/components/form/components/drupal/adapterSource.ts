@@ -58,7 +58,14 @@ export interface AdapterInputSlot {
   mirrorsOutput: boolean;
   // `null` means any value is accepted.
   schema: SlotSchema | null;
+  // Every field candidate of the slot's candidate set. Which of them the slot
+  // offers depends on where its step is in the chain (see offeredCandidates).
   candidates: SlotCandidate[];
+  // Present, and `true`, when an empty value of this input would leave a
+  // required prop without a value: the slot then only offers the candidates
+  // that are never empty, unless a later step of the chain handles an empty
+  // value (see stepMustHaveValue).
+  requiredCandidatesOnly?: boolean;
   // `null` when the slot's shape is not storable as a static value; only
   // field/step binding is offered then.
   static: StaticSlotTemplate | null;
@@ -106,11 +113,6 @@ export interface PooledAdapterInputSlot extends Omit<
   'candidates' | 'static' | 'staticTextProperty'
 > {
   candidates: string | null;
-  // Present, and `true`, when the slot only offers the candidates of its
-  // candidate set that are never empty (`required`): an empty value of this
-  // input would leave a required prop without a value. The candidate set
-  // also lists the optional fields.
-  requiredCandidatesOnly?: boolean;
   static: string | null;
 }
 
@@ -296,14 +298,14 @@ const expandRepeatedInputSlots = (
 // and gets the candidates of the candidate set and the literal template it
 // refers to. This is the only place that reads the server's form.
 //
-// A slot holds the candidates it offers: a slot that only offers candidates
-// that are never empty does not hold the optional fields of its candidate
-// set.
+// A slot holds every candidate of its candidate set, also when it only offers
+// the ones that are never empty (`requiredCandidatesOnly`): which of them it
+// offers is decided where the chain is known (see offeredCandidates).
 //
-// The slots that offer the same candidates share one array, and a candidate
-// is the same object wherever it is offered. A reference that the response
-// does not hold is left out: the slot then offers fewer fields or none, or
-// no literal.
+// The slots that refer to the same candidate set share one array, and a
+// candidate is the same object wherever it is listed. A reference that the
+// response does not hold is left out: the slot then offers fewer fields or
+// none, or no literal.
 export const expandPropSuggestions = (
   suggestions: PropSourceSuggestions | undefined,
   propName: string,
@@ -319,24 +321,18 @@ export const expandPropSuggestions = (
     return candidates.get(id);
   };
   const candidateSets = new Map<string, SlotCandidate[]>();
-  const candidatesOfSet = (
-    setId: string | null,
-    requiredOnly: boolean,
-  ): SlotCandidate[] => {
+  const candidatesOfSet = (setId: string | null): SlotCandidate[] => {
     if (setId === null) {
       return [];
     }
-    const key = `${requiredOnly ? 'required' : 'all'}:${setId}`;
-    let set = candidateSets.get(key);
+    let set = candidateSets.get(setId);
     if (!set) {
       set = (suggestions.candidateSets?.[setId] ?? [])
         .map(candidateOfId)
         .filter(
-          (candidate): candidate is SlotCandidate =>
-            candidate !== undefined &&
-            (!requiredOnly || candidate.required === true),
+          (candidate): candidate is SlotCandidate => candidate !== undefined,
         );
-      candidateSets.set(key, set);
+      candidateSets.set(setId, set);
     }
     return set;
   };
@@ -351,17 +347,14 @@ export const expandPropSuggestions = (
         id: adapter.id,
         inputs: adapter.inputs
           .flatMap(expandRepeatedInputSlots)
-          .map(({ requiredCandidatesOnly, ...slot }): AdapterInputSlot => {
+          .map((slot): AdapterInputSlot => {
             const template =
               slot.static === null
                 ? undefined
                 : suggestions.staticTemplates?.[slot.static];
             return {
               ...slot,
-              candidates: candidatesOfSet(
-                slot.candidates,
-                requiredCandidatesOnly === true,
-              ),
+              candidates: candidatesOfSet(slot.candidates),
               static: template?.source ?? null,
               staticTextProperty: template?.textProperty ?? null,
             };
@@ -511,10 +504,46 @@ export const supportsLiteralBinding = (slot: AdapterInputSlot): boolean => {
   return true;
 };
 
+// Whether the value of a field candidate can be empty. The server says of
+// every candidate whether its value is never empty (`required`); a candidate
+// it says nothing about counts as one that can be empty.
+export const candidateCanBeEmpty = (candidate: SlotCandidate): boolean =>
+  candidate.required !== true;
+
+// The never-empty candidates of each candidate list, so that the slots that
+// share a list also share its filtered list.
+const neverEmptyCandidateLists = new WeakMap<
+  SlotCandidate[],
+  SlotCandidate[]
+>();
+
+// The field candidates that a slot offers. A slot whose empty value would
+// leave a required prop without a value (`requiredCandidatesOnly`) only
+// offers the candidates that are never empty. It offers all of them when
+// `emptyAllowed` is set: the output of its step may be empty, because a later
+// step of the chain handles that (see stepMustHaveValue).
+export const offeredCandidates = (
+  slot: AdapterInputSlot,
+  emptyAllowed: boolean = false,
+): SlotCandidate[] => {
+  if (!slot.requiredCandidatesOnly || emptyAllowed) {
+    return slot.candidates;
+  }
+  let neverEmpty = neverEmptyCandidateLists.get(slot.candidates);
+  if (!neverEmpty) {
+    neverEmpty = slot.candidates.filter(
+      (candidate) => !candidateCanBeEmpty(candidate),
+    );
+    neverEmptyCandidateLists.set(slot.candidates, neverEmpty);
+  }
+  return neverEmpty;
+};
+
 // Whether a slot can be populated in the panel at all: by a field or a
-// literal.
+// literal. A slot that only offers candidates that are never empty counts by
+// those: the transform must be configurable as the only step.
 export const isSlotBindable = (slot: AdapterInputSlot): boolean =>
-  slot.candidates.length > 0 || supportsLiteralBinding(slot);
+  offeredCandidates(slot).length > 0 || supportsLiteralBinding(slot);
 
 // Whether a transform can be completed in the panel. The suggester offers
 // every adapter whose output shape matches the prop, but some cannot be
@@ -780,7 +809,7 @@ export const defaultBindingForSlot = (
       binding.mode = 'literal';
       binding.value = false;
     } else if (
-      slot.candidates.length === 0 ||
+      offeredCandidates(slot).length === 0 ||
       // Any text field matches the string shape of format_date's `format`,
       // but a date format is normally picked from the known formats.
       (adapterId === 'format_date' && slot.name === 'format')
@@ -910,29 +939,28 @@ export const parseCombinePattern = (
   return segments;
 };
 
-// The ids of the field candidates known to be optional fields: offered by a
-// later text slot but not by text_1, whose candidates the suggester restricts
-// to required fields when the targeted prop is required. For an optional prop
-// every text slot offers the same fields, so there are none.
+// The ids of the field candidates whose value can be empty while the composed
+// value must not be: the server says of every candidate whether it is never
+// empty, and marks `text_1` as an input that only offers such candidates
+// when the targeted prop is required. For an optional prop there are none:
+// its value may be empty.
 // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
 const combineOptionalCandidateIds = (
   slots: AdapterInputSlot[],
 ): Set<string> => {
-  const neverEmptyIds = new Set(
-    slots
-      .find((slot) => slot.name === 'text_1')
-      ?.candidates.map((candidate) => candidate.id),
-  );
+  if (!slots.find((slot) => slot.name === 'text_1')?.requiredCandidatesOnly) {
+    return new Set();
+  }
   return new Set(
     combineTextCandidates(slots)
-      .map((candidate) => candidate.id)
-      .filter((id) => !neverEmptyIds.has(id)),
+      .filter(candidateCanBeEmpty)
+      .map((candidate) => candidate.id),
   );
 };
 
 // Whether a pill always has a value. Every pill counts as never empty (a
 // later chain step always holds the previous step's output), except a field
-// known to be optional.
+// whose value can be empty (see combineOptionalCandidateIds).
 const isNeverEmptyPill = (
   part: CombinePart,
   optionalIds: Set<string>,
@@ -1093,10 +1121,10 @@ export const combinePartsToInputs = (
 };
 
 // The union of field candidates across all text slots, deduplicated by id.
-// text_1 is restricted to required fields when the targeted prop is required,
-// while the later slots offer the full set (including followed entity
-// references), so the pill editor must offer, and resolve labels against,
-// all of them.
+// The pill editor offers, and resolves labels against, all of them: also the
+// fields that can be empty, which `text_1` does not offer when the targeted
+// prop is required. Which pill is stored as `text_1` is decided when the
+// parts are written (see combinePartsToInputs).
 export const combineTextCandidates = (
   slots: AdapterInputSlot[],
 ): SlotCandidate[] => {
@@ -1232,6 +1260,22 @@ export const combineSourceToParts = (
 // linker dropdown is not flooded with every adapter.
 export const BRIDGING_ADAPTER_IDS = ['fallback', 'format_date'];
 
+// The fields that a bridging adapter is offered for inline: the candidates of
+// its primary input. Fallback only bridges a field whose value can be empty:
+// a field that is never empty has no use for a default.
+export const bridgingFieldCandidates = (
+  suggestion: AdapterSuggestion,
+): SlotCandidate[] => {
+  const primary = getPrimaryInputName(suggestion.adapter);
+  const slot = suggestion.adapter.inputs.find(
+    (input) => input.name === primary,
+  );
+  const candidates = slot ? offeredCandidates(slot) : [];
+  return suggestion.adapter.id === 'fallback'
+    ? candidates.filter(candidateCanBeEmpty)
+    : candidates;
+};
+
 // Builds a single-step chain for an adapter with its primary input (the first
 // required input) pre-bound to the chosen field candidate, all other inputs
 // at their defaults. Used by the inline bridging field suggestions: the user
@@ -1289,7 +1333,7 @@ export const serializeSlot = (
 // Literal text only decorates the pills: when every pill is empty the value
 // is empty too, whatever text surrounds them. So with pills, at least one
 // must be never empty; without pills, a non-empty text run is the content.
-// Every pill counts as never empty, except one known to be an optional field
+// Every pill counts as never empty, except a field whose value can be empty
 // (see combineOptionalCandidateIds).
 // @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
 export const combineHasContent = (
@@ -1322,27 +1366,80 @@ export const combineInputCount = (parts: CombinePart[]): number => {
   return parts.some((part) => part.kind === 'text' && part.text !== '') ? 1 : 0;
 };
 
+// The input slot of a step that holds the output of the previous step: the
+// primary input, and for Compose text the pill of the previous step, which
+// can be stored as `text_1`.
+const chainInputSlot = (step: AdapterStep): AdapterInputSlot | undefined => {
+  const name =
+    step.adapter.id === 'combine'
+      ? 'text_1'
+      : getPrimaryInputName(step.adapter);
+  return step.adapter.inputs.find((slot) => slot.name === name);
+};
+
+// Whether the output of a step must never be empty. The output of the last
+// step is the value of the prop: the input slots say what a required prop
+// needs (`requiredCandidatesOnly`). The output of an earlier step may be
+// empty when a later step handles an empty value: when the input that
+// receives it, or the same input of a step after that, is not one that only
+// offers candidates that are never empty (the `value` of Fallback, of a
+// condition, of Mapping). The server evaluates a chain by the same rule.
+// @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
+export const stepMustHaveValue = (
+  steps: AdapterStep[],
+  stepIndex: number,
+): boolean =>
+  steps
+    .slice(stepIndex + 1)
+    .every((step) => chainInputSlot(step)?.requiredCandidatesOnly === true);
+
+// Whether a slot is bound to a field whose value can be empty while it must
+// not be: the slot only offers candidates that are never empty, and the
+// output of its step must have a value (see stepMustHaveValue). This happens
+// when the step that handled the empty value is removed or moved. A bound
+// source that is not one of the candidates is not judged.
+export const slotHoldsFieldThatCanBeEmpty = (
+  slot: AdapterInputSlot,
+  binding: SlotBinding | undefined,
+  mustHaveValue: boolean,
+): boolean => {
+  if (
+    !mustHaveValue ||
+    !slot.requiredCandidatesOnly ||
+    !binding?.enabled ||
+    binding.mode !== 'field' ||
+    binding.candidateId === undefined
+  ) {
+    return false;
+  }
+  const candidate = slot.candidates.find(
+    (item) => item.id === binding.candidateId,
+  );
+  return candidate !== undefined && candidateCanBeEmpty(candidate);
+};
+
 export const isStepComplete = (
   step: AdapterStep,
   stepIndex: number,
-  // Whether the step's output is the value of the prop. A step that follows
-  // (e.g. a Fallback) can handle an empty value.
-  isLastStep: boolean = true,
+  // Whether the step's output must never be empty (see stepMustHaveValue):
+  // it is the value of the prop, unless a step that follows (e.g. a
+  // Fallback) handles an empty value.
+  mustHaveValue: boolean = true,
 ): boolean => {
   if (step.adapter.id === 'combine') {
     // A later chain step must place the previous step's output somewhere
     // (the pill can be moved, but removing it breaks the chain); the first
     // step needs at least one part, which must be one that is never empty
-    // when no step follows. Pills beyond the available slots would be dropped
-    // on serialization — possibly the chain link itself — so exceeding the
-    // cap is incomplete too.
+    // when its output must have a value. Pills beyond the available slots
+    // would be dropped on serialization — possibly the chain link itself —
+    // so exceeding the cap is incomplete too.
     const parts = step.parts ?? [];
     if (combineInputCount(parts) > COMBINE_MAX_PARTS) {
       return false;
     }
     return stepIndex > 0
       ? parts.some((part) => part.kind === 'previous')
-      : combineHasContent(parts, isLastStep ? step.adapter.inputs : []);
+      : combineHasContent(parts, mustHaveValue ? step.adapter.inputs : []);
   }
   // No slot of a pair is required by itself: the rows are checked as a whole.
   if (step.adapter.id === 'mapping' && !mappingRowsComplete(step)) {
@@ -1350,11 +1447,20 @@ export const isStepComplete = (
   }
   const primary = getPrimaryInputName(step.adapter);
   return step.adapter.inputs.every((slot) => {
-    if (!slot.required) {
-      return true;
-    }
     // The primary input of steps after the first is fed by the previous step.
     if (stepIndex > 0 && slot.name === primary) {
+      return true;
+    }
+    if (
+      slotHoldsFieldThatCanBeEmpty(
+        slot,
+        step.bindings[slot.name],
+        mustHaveValue,
+      )
+    ) {
+      return false;
+    }
+    if (!slot.required) {
       return true;
     }
     return serializeSlot(slot, step.bindings[slot.name]) !== null;
@@ -1364,7 +1470,7 @@ export const isStepComplete = (
 export const isChainComplete = (steps: AdapterStep[]): boolean =>
   steps.length > 0 &&
   steps.every((step, index) =>
-    isStepComplete(step, index, index === steps.length - 1),
+    isStepComplete(step, index, stepMustHaveValue(steps, index)),
   );
 
 // Serializes the step chain into a nested AdaptedPropSource. Step N's primary

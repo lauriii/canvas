@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BRIDGING_ADAPTER_IDS,
+  bridgingFieldCandidates,
   buildCandidateTree,
+  candidateCanBeEmpty,
   candidateShortLabel,
   COMBINE_MAX_PARTS,
   combineChainInputName,
@@ -28,9 +30,12 @@ import {
   mappingSourceToRows,
   nextMappingRowSlot,
   normalizeChainSteps,
+  offeredCandidates,
   parseCombinePattern,
   serializeMappingRowOutput,
+  slotHoldsFieldThatCanBeEmpty,
   sourceToSteps,
+  stepMustHaveValue,
   stepsToSource,
   supportsLiteralBinding,
 } from '@/components/form/components/drupal/adapterSource';
@@ -87,6 +92,8 @@ const htmlStatic = {
   sourceTypeSettings: { instance: { allowed_formats: ['canvas_html_block'] } },
 };
 
+// The server says what the value of a candidate is like: the title is a text
+// that is never empty, the alternative text can be empty.
 const titleCandidate = {
   id: 'candidate-title',
   label: 'Title',
@@ -94,6 +101,8 @@ const titleCandidate = {
     sourceType: 'entity-field',
     expression: 'ℹ︎␜entity:node:article␝title␞␟value',
   },
+  schema: { type: 'string' },
+  required: true,
 };
 
 const altCandidate = {
@@ -103,6 +112,8 @@ const altCandidate = {
     sourceType: 'entity-field',
     expression: 'ℹ︎␜entity:node:article␝field_image␞␟alt',
   },
+  schema: { type: 'string' },
+  required: false,
 };
 
 const makeSlot = (
@@ -318,24 +329,11 @@ describe('getPrimaryInputName', () => {
 });
 
 describe('expandPropSuggestions', () => {
-  // The server says what the value of a candidate is like: the title is a
-  // text that is never empty, the alternative text can be empty.
-  const titleId = titleCandidate.id;
-  const altId = altCandidate.id;
-  const pooledTitle = {
-    label: titleCandidate.label,
-    source: titleCandidate.source,
-    schema: { type: 'string' },
-    required: true,
-  };
-  const pooledAlt = {
-    label: altCandidate.label,
-    source: altCandidate.source,
-    schema: { type: 'string' },
-    required: false,
-  };
-  const expandedTitle = { id: titleId, ...pooledTitle };
-  const expandedAlt = { id: altId, ...pooledAlt };
+  // The server sends a candidate without its ID: that is the key.
+  const { id: titleId, ...pooledTitle } = titleCandidate;
+  const { id: altId, ...pooledAlt } = altCandidate;
+  const expandedTitle = titleCandidate;
+  const expandedAlt = altCandidate;
   const expandedSlot = (
     name: string,
     required: boolean,
@@ -450,7 +448,7 @@ describe('expandPropSuggestions', () => {
     expect(then.candidates[0]).toBe(value.candidates[0]);
   });
 
-  it('offers only the candidates that are never empty where the slot says so', () => {
+  it('keeps every candidate of a slot that only offers the ones that are never empty', () => {
     const list = {
       label: 'Availability (key)',
       source: {
@@ -506,20 +504,26 @@ describe('expandPropSuggestions', () => {
       { id: 'list', ...list },
       expandedTitle,
     ]);
-    expect(fallbackDefault.candidates).toEqual([expandedTitle]);
-    // The same candidate, in both lists.
-    expect(fallbackDefault.candidates[0]).toBe(value.candidates[2]);
-    // A slot is what the editor always had: it does not say how its
-    // candidates were selected.
+    // The slot that only offers the candidates that are never empty holds
+    // the same list, and says so: which of them it offers depends on the
+    // chain.
+    expect(fallbackDefault.candidates).toBe(value.candidates);
     expect(fallbackDefault).toEqual(
       expandedSlot('default', true, {
         mirrorsOutput: true,
-        candidates: [expandedTitle],
+        candidates: value.candidates,
+        requiredCandidatesOnly: true,
       }),
     );
+    expect(value.requiredCandidatesOnly).toBeUndefined();
+    expect(offeredCandidates(value)).toBe(value.candidates);
+    expect(offeredCandidates(fallbackDefault)).toEqual([expandedTitle]);
+    // The same candidate, in both lists.
+    expect(offeredCandidates(fallbackDefault)[0]).toBe(value.candidates[2]);
     // No candidate of the set is never empty: the slot offers no field, so
     // it opens on the literal editor.
-    expect(other.candidates).toEqual([]);
+    expect(other.candidates).toEqual([expandedAlt, { id: 'list', ...list }]);
+    expect(offeredCandidates(other)).toEqual([]);
     const step = createStep(fallback);
     expect(step.bindings.other.mode).toBe('literal');
     expect(step.bindings.default.mode).toBe('field');
@@ -722,6 +726,264 @@ describe('expandPropSuggestions', () => {
     )[2].adapter!.inputs;
     expect(first.static).toBeNull();
     expect(supportsLiteralBinding(first)).toBe(false);
+  });
+});
+
+// Transforms as the server offers them for a REQUIRED text prop: an input
+// whose empty value would leave the prop without a value only offers the
+// candidates that are never empty.
+describe('fields that can be empty', () => {
+  const priceCandidate = {
+    id: 'candidate-price',
+    label: 'Price',
+    source: {
+      sourceType: 'entity-field',
+      expression: 'ℹ︎␜entity:node:article␝field_price␞␟value',
+    },
+    schema: { type: 'integer' },
+    required: true,
+  };
+  const salePriceCandidate = {
+    id: 'candidate-sale-price',
+    label: 'Sale price',
+    source: {
+      sourceType: 'entity-field',
+      expression: 'ℹ︎␜entity:node:article␝field_sale_price␞␟value',
+    },
+    schema: { type: 'integer' },
+    required: false,
+  };
+  const numbers = [priceCandidate, salePriceCandidate];
+  const texts = [titleCandidate, altCandidate];
+  // An empty number formats to nothing.
+  const formatNumberSuggestion: AdapterSuggestion = {
+    id: 'suggestion-format-number',
+    label: 'Format number',
+    adapter: {
+      id: 'format_number',
+      inputs: [
+        makeSlot('number', true, {
+          schema: { type: 'number' },
+          candidates: numbers,
+          requiredCandidatesOnly: true,
+        }),
+      ],
+    },
+  };
+  // An empty value is what Fallback handles; its default must have a value.
+  const requiredFallbackSuggestion: AdapterSuggestion = {
+    id: 'suggestion-fallback',
+    label: 'Fallback',
+    adapter: {
+      id: 'fallback',
+      inputs: [
+        makeSlot('value', true, {
+          mirrorsOutput: true,
+          schema: { type: 'string' },
+          candidates: texts,
+        }),
+        makeSlot('default', true, {
+          mirrorsOutput: true,
+          schema: { type: 'string' },
+          candidates: texts,
+          requiredCandidatesOnly: true,
+        }),
+      ],
+    },
+  };
+  const requiredCombineSuggestion: AdapterSuggestion = {
+    id: 'suggestion-combine',
+    label: 'Compose text',
+    adapter: {
+      id: 'combine',
+      inputs: [
+        makeSlot('text_1', true, {
+          schema: { type: 'string' },
+          candidates: texts,
+          requiredCandidatesOnly: true,
+        }),
+        makeSlot('text_2', false, {
+          schema: { type: 'string' },
+          candidates: texts,
+        }),
+        makeSlot('pattern', false, { candidates: [] }),
+      ],
+    },
+  };
+  const bind = (candidate: SlotCandidate) => ({
+    mode: 'field' as const,
+    enabled: true,
+    candidateId: candidate.id,
+    source: candidate.source,
+  });
+  const formatStep = (candidate: SlotCandidate = salePriceCandidate) => {
+    const step = createStep(formatNumberSuggestion);
+    step.bindings.number = bind(candidate);
+    return step;
+  };
+  const fallbackStep = () => {
+    const step = createStep(requiredFallbackSuggestion);
+    step.bindings.default = { mode: 'literal', enabled: true, value: 'n/a' };
+    return step;
+  };
+  const altPill: CombinePart = {
+    kind: 'field',
+    label: 'Alternative text',
+    source: altCandidate.source,
+    candidateId: altCandidate.id,
+  };
+
+  it('reads from the candidate whether its value can be empty', () => {
+    expect(candidateCanBeEmpty(priceCandidate)).toBe(false);
+    expect(candidateCanBeEmpty(salePriceCandidate)).toBe(true);
+    // A candidate the server says nothing about.
+    expect(
+      candidateCanBeEmpty({
+        id: 'x',
+        label: 'X',
+        source: titleCandidate.source,
+      }),
+    ).toBe(true);
+  });
+
+  it('offers only the candidates that are never empty where the slot says so', () => {
+    const [number] = formatNumberSuggestion.adapter.inputs;
+    expect(offeredCandidates(number)).toEqual([priceCandidate]);
+    // The slots that share a list of candidates share what they offer.
+    expect(offeredCandidates({ ...number, name: 'other' })).toBe(
+      offeredCandidates(number),
+    );
+    // A later step handles an empty value: every candidate is offered.
+    expect(offeredCandidates(number, true)).toBe(number.candidates);
+    // A slot that tolerates an empty value always offers every candidate.
+    const [value, fallbackDefault] = requiredFallbackSuggestion.adapter.inputs;
+    expect(offeredCandidates(value)).toBe(value.candidates);
+    expect(offeredCandidates(fallbackDefault)).toEqual([titleCandidate]);
+  });
+
+  it('lets the output of a step be empty when a later step handles that', () => {
+    // The output of the only step is the value of the prop.
+    expect(stepMustHaveValue([formatStep()], 0)).toBe(true);
+    // Fallback receives the output in an input that tolerates an empty value.
+    const chain = [formatStep(), fallbackStep()];
+    expect(stepMustHaveValue(chain, 0)).toBe(false);
+    expect(stepMustHaveValue(chain, 1)).toBe(true);
+    // Compose text passes an empty value on: its pill of the previous step
+    // can be stored as text_1, which only offers what is never empty.
+    const combineStep = createStep(requiredCombineSuggestion);
+    expect(stepMustHaveValue([formatStep(), combineStep], 0)).toBe(true);
+    // … unless a step after it handles the empty value.
+    const longChain = [formatStep(), combineStep, fallbackStep()];
+    expect(stepMustHaveValue(longChain, 0)).toBe(false);
+    expect(stepMustHaveValue(longChain, 1)).toBe(false);
+    expect(stepMustHaveValue(longChain, 2)).toBe(true);
+  });
+
+  it('accepts a field that can be empty in an early step only', () => {
+    const [number] = formatNumberSuggestion.adapter.inputs;
+    const step = formatStep();
+    // As the only step, the optional sale price leaves the prop empty.
+    expect(
+      slotHoldsFieldThatCanBeEmpty(number, step.bindings.number, true),
+    ).toBe(true);
+    expect(isChainComplete([step])).toBe(false);
+    // A field that is never empty is fine.
+    expect(isChainComplete([formatStep(priceCandidate)])).toBe(true);
+    // A Fallback step after it supplies a value.
+    const chain = [step, fallbackStep()];
+    expect(
+      slotHoldsFieldThatCanBeEmpty(number, step.bindings.number, false),
+    ).toBe(false);
+    expect(isChainComplete(chain)).toBe(true);
+    expect(stepsToSource(chain)).toEqual({
+      sourceType: 'adapter:fallback',
+      adapterInputs: {
+        value: {
+          sourceType: 'adapter:format_number',
+          adapterInputs: { number: salePriceCandidate.source },
+        },
+        default: { ...stringStatic, value: 'n/a' },
+      },
+    });
+    // The same holds for the slots of the last step: its default must have
+    // a value.
+    const emptyDefault = fallbackStep();
+    emptyDefault.bindings.default = bind(altCandidate);
+    expect(isChainComplete([step, emptyDefault])).toBe(false);
+    // A bound source that is not one of the candidates is not judged.
+    const unknown = formatStep();
+    unknown.bindings.number = {
+      mode: 'field',
+      enabled: true,
+      source: salePriceCandidate.source,
+    };
+    expect(isChainComplete([unknown])).toBe(true);
+  });
+
+  it('reads a stored field that can be empty as its candidate', () => {
+    const stored = {
+      sourceType: 'adapter:fallback',
+      adapterInputs: {
+        value: {
+          sourceType: 'adapter:format_number',
+          adapterInputs: { number: salePriceCandidate.source },
+        },
+        default: { ...stringStatic, value: 'n/a' },
+      },
+    };
+    const steps = sourceToSteps(stored, [
+      formatNumberSuggestion,
+      requiredFallbackSuggestion,
+    ]);
+    expect(steps?.[0].bindings.number.candidateId).toBe(salePriceCandidate.id);
+    expect(isChainComplete(steps ?? [])).toBe(true);
+    expect(stepsToSource(steps ?? [])).toEqual(stored);
+    // Without the Fallback step the chain cannot be applied.
+    expect(isChainComplete((steps ?? []).slice(0, 1))).toBe(false);
+  });
+
+  it('composes text of fields that can be empty when a later step handles that', () => {
+    const step = createStep(requiredCombineSuggestion);
+    step.parts = [{ kind: 'text', text: 'Photo: ' }, altPill];
+    expect(isChainComplete([step])).toBe(false);
+    expect(isChainComplete([step, fallbackStep()])).toBe(true);
+    // A step that passes the empty value on does not help.
+    const next = createStep(requiredCombineSuggestion);
+    next.parts = [{ kind: 'previous' }, { kind: 'text', text: '!' }];
+    expect(isChainComplete([step, next])).toBe(false);
+    expect(isChainComplete([step, next, fallbackStep()])).toBe(true);
+  });
+
+  it('bridges with Fallback only the fields that can be empty', () => {
+    expect(bridgingFieldCandidates(requiredFallbackSuggestion)).toEqual([
+      altCandidate,
+    ]);
+    // Any other bridging adapter: every field its primary input offers.
+    const formatDateSuggestion: AdapterSuggestion = {
+      id: 'suggestion-format-date',
+      label: 'Date conversion',
+      adapter: {
+        id: 'format_date',
+        inputs: [
+          makeSlot('date', true, {
+            schema: { type: 'string', format: 'date-time' },
+            requiredCandidatesOnly: true,
+          }),
+        ],
+      },
+    };
+    expect(bridgingFieldCandidates(formatDateSuggestion)).toEqual([
+      titleCandidate,
+    ]);
+    expect(
+      bridgingFieldCandidates({
+        ...formatDateSuggestion,
+        adapter: {
+          id: 'format_date',
+          inputs: [makeSlot('date', true, { schema: { type: 'string' } })],
+        },
+      }),
+    ).toEqual([titleCandidate, altCandidate]);
   });
 });
 
@@ -1830,10 +2092,10 @@ describe('buildCandidateTree', () => {
 
 describe('combine pill editor helpers', () => {
   const combineSlots = combineSuggestion.adapter.inputs;
-  // For a required prop the suggester restricts text_1 to required fields,
-  // while the later slots (and so the pill editor) also offer optional ones.
+  // For a required prop text_1 only offers the fields that are never empty,
+  // while the later slots (and so the pill editor) also offer the other ones.
   const requiredPropSlots = [
-    makeSlot('text_1', true, { candidates: [titleCandidate] }),
+    makeSlot('text_1', true, { requiredCandidatesOnly: true }),
     makeSlot('text_2', false),
     makeSlot('separator', false, { candidates: [] }),
     makeSlot('pattern', false, { candidates: [] }),
@@ -2118,8 +2380,8 @@ describe('combine pill editor helpers', () => {
         text_4: altCandidate.source,
         text_1: titleCandidate.source,
       });
-      // For an optional prop every pill counts as never empty: the pills
-      // keep the order in which they appear.
+      // The value of an optional prop may be empty, so every pill is as good
+      // as another: the pills keep the order in which they appear.
       expect(combinePartsToInputs(optionalFirst, combineSlots)).toEqual({
         pattern: textStatic('{1} – {2}'),
         text_1: altCandidate.source,
@@ -2446,13 +2708,14 @@ describe('combine pill editor helpers', () => {
       // A step that follows (e.g. a Fallback) handles the empty value.
       step.parts = [altPill];
       expect(isStepComplete(step, 0, false)).toBe(true);
-      // A stored source matching no candidate is not known to be optional.
+      // A stored source matching no candidate is not known to be one that
+      // can be empty.
       step.parts = [{ kind: 'field', label: 'Field', source: altPill.source }];
       expect(isStepComplete(step, 0)).toBe(true);
       // A later chain step holds the previous step's output.
       step.parts = [altPill, { kind: 'previous' }];
       expect(isStepComplete(step, 1)).toBe(true);
-      // For an optional prop every slot offers the same fields.
+      // The value of an optional prop may be empty.
       const optionalPropStep = createStep(combineSuggestion);
       optionalPropStep.parts = [altPill];
       expect(isStepComplete(optionalPropStep, 0)).toBe(true);

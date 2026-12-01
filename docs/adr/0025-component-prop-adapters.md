@@ -160,7 +160,9 @@ Build on the existing Adapter plugin system (adopt, not build):
       that only offers fields that are never empty refers to the list with
       every candidate and says so, instead of getting a shorter list. A
       client can then also offer the optional fields, where a later step
-      of a chain handles an empty value.
+      of a chain handles an empty value. The editor does: it applies the
+      rule by which `AdaptedPropSource::evaluate()` hands "required" down a
+      chain.
     - A static template names the property that holds the typed text of a
       value that is stored as several field properties. The editor has no
       table of field types.

@@ -46,6 +46,9 @@ import {
   mergeAdjacentText,
   nextMappingRowSlot,
   normalizeChainSteps,
+  offeredCandidates,
+  slotHoldsFieldThatCanBeEmpty,
+  stepMustHaveValue,
   stepsToSource,
   supportsLiteralBinding,
 } from './adapterSource';
@@ -713,7 +716,11 @@ const AdapterConfigPanel = ({
     slot: AdapterInputSlot,
     binding: SlotBinding,
   ) => {
-    if (slot.candidates.length === 0 && !binding.source) {
+    // A slot that only offers fields that are never empty also offers the
+    // other ones when a later step handles an empty value.
+    const mustHaveValue = stepMustHaveValue(steps, stepIndex);
+    const candidates = offeredCandidates(slot, !mustHaveValue);
+    if (candidates.length === 0 && !binding.source) {
       return (
         <Button
           size="1"
@@ -752,7 +759,7 @@ const AdapterConfigPanel = ({
       });
     };
 
-    return (
+    const picker = (
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
           <Button
@@ -778,11 +785,26 @@ const AdapterConfigPanel = ({
             <DropdownMenu.Item>Currently bound value</DropdownMenu.Item>
           )}
           <CandidateTreeMenuItems
-            candidates={slot.candidates}
+            candidates={candidates}
             onSelect={selectCandidate}
           />
         </DropdownMenu.Content>
       </DropdownMenu.Root>
+    );
+    if (!slotHoldsFieldThatCanBeEmpty(slot, binding, mustHaveValue)) {
+      return picker;
+    }
+    // The step that handled an empty value was removed or moved: Apply is
+    // disabled (see isStepComplete).
+    return (
+      <Flex direction="column" gap="1">
+        {picker}
+        <Text size="1" color="red" data-testid="adapter-field-can-be-empty">
+          This field can be empty, and the value must not be. Pick a field that
+          always has a value, or add a step that handles an empty value, such as
+          Fallback.
+        </Text>
+      </Flex>
     );
   };
 
@@ -1000,7 +1022,7 @@ const AdapterConfigPanel = ({
         previousLabel={stepIndex > 0 ? steps[stepIndex - 1].label : undefined}
         needsNeverEmptyPart={
           stepIndex === 0 &&
-          steps.length === 1 &&
+          stepMustHaveValue(steps, stepIndex) &&
           combineInputCount(parts) > 0 &&
           !combineHasContent(parts, step.adapter.inputs)
         }
