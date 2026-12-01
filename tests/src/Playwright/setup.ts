@@ -45,16 +45,33 @@ async function excludeConfigFromSchemaChecking(
   );
 }
 
+// Installing modules can take longer than the action and navigation timeouts
+// in playwright.config.ts, which are kept short so tests fail fast.
+const SETUP_TIMEOUT = 60_000;
+
+/**
+ * Installs Canvas and creates the editor user.
+ *
+ * Raises the page's action and navigation timeouts while it runs, then sets
+ * them to `actionTimeout` and `navigationTimeout`. Pass the values from the
+ * test fixtures of the same name; 0 means no timeout.
+ */
 export async function setupSite({
   drupal,
   modules = [],
   enableTestExtensions = false,
+  actionTimeout = 0,
+  navigationTimeout = 0,
 }: {
   drupal: Drupal;
   modules?: string[];
   enableTestExtensions?: boolean;
+  actionTimeout?: number;
+  navigationTimeout?: number;
 }) {
   const page = drupal.page;
+  page.setDefaultTimeout(SETUP_TIMEOUT);
+  page.setDefaultNavigationTimeout(SETUP_TIMEOUT);
 
   try {
     await excludeConfigFromSchemaChecking(drupal.drupalSite.sitePath);
@@ -108,5 +125,8 @@ export async function setupSite({
 
     // Re-throw the error so the test still fails
     throw error;
+  } finally {
+    page.setDefaultTimeout(actionTimeout);
+    page.setDefaultNavigationTimeout(navigationTimeout || actionTimeout);
   }
 }

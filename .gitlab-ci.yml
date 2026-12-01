@@ -702,9 +702,17 @@ cypress unit:
 playwright:
   stage: test
   allow_failure: true
+  # Also retries a shard that exceeds the job timeout, which a hung test or a
+  # slow runner can cause. See docs/testing/gitlab-ci.md#automatic-job-retries.
+  retry:
+    <<: *retry-infrastructure
+    when:
+      - runner_system_failure
+      - runner_external_dependency_failure
+      - job_execution_timeout
   parallel:
     matrix:
-      - SHARD: [ "1/6", "2/6", "3/6", "4/6", "5/6", "6/6" ]
+      - SHARD: [ "1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8" ]
         #PROJECT: [ "chromium", "firefox", "webkit" ]
   rules:
     - *version-merge-skip-rule
@@ -729,6 +737,7 @@ playwright:
     _TARGET_DB_TYPE: sqlite
     DRUPAL_TEST_BASE_URL: http://localhost
     DRUPAL_TEST_PLAYWRIGHT_SKIP_TEARDOWN: true
+    KUBERNETES_CPU_REQUEST: "4"
   before_script:
     - !reference [ .drupal-with-dev-dependencies ]
     - !reference [ .canvas-ui ]

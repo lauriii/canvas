@@ -19,8 +19,8 @@ export default defineConfig({
   /* https://playwright.dev/docs/test-timeouts */
   timeout: 120_000,
   expect: { timeout: 10_000 },
-  /* Parallel test workers, leave undefined for automatic */
-  workers: process.env.CI ? 1 : '50%',
+  /* Parallel test workers, leave undefined for automatic. On CI, each `playwright` job requests 4 CPUs (KUBERNETES_CPU_REQUEST in .gitlab-ci.yml), two per worker. */
+  workers: process.env.CI ? 2 : '50%',
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: process.env.CI
     ? [['blob'], ['list']]
@@ -35,6 +35,9 @@ export default defineConfig({
     baseURL: process.env.DRUPAL_TEST_BASE_URL,
     /* https://playwright.dev/docs/api/class-testoptions#test-options-ignore-https-errors */
     ignoreHTTPSErrors: true,
+    /* Limits actions and waits such as page.waitForResponse(), which have no limit by default, so a step that never completes fails before the test timeout. Site setup uses a longer timeout, see tests/src/Playwright/setup.ts. See https://playwright.dev/docs/test-timeouts */
+    actionTimeout: 20_000,
+    navigationTimeout: 20_000,
     /* For https://playwright.dev/docs/locators#locate-by-test-id */
     testIdAttribute: 'data-testid',
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */

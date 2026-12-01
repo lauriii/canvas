@@ -124,9 +124,15 @@ if you would like to make changes to the test site.
 
 ## Flaky tests
 
-On CI, each failing test is retried up to 3 times. A test that fails and then
-passes on a retry is flaky. A test that fails all its retries, and passes after
-its `playwright` job is retried in GitLab, is flaky too.
+On CI, the tests run in 8 parallel `playwright` jobs (shards), each with two
+workers and 4 CPUs. Each failing test is retried up to 3 times. A test fails
+after 120s. A single action, wait, or navigation fails after 20s
+(`actionTimeout` and `navigationTimeout` in
+[playwright.config.ts](../../playwright.config.ts)), so a wait for a response
+that never arrives does not use the full test timeout. Site setup, which
+installs modules, uses 60s for both. A test that fails and then passes on a
+retry is flaky. A test that fails all its retries, and passes
+after its `playwright` job is retried in GitLab, is flaky too.
 
 The nightly `flaky tests report` job records these tests. It reads
 `test-results/playwright.json` from the `playwright-reports` job of all
