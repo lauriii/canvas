@@ -115,7 +115,7 @@ export function scaffoldCommand(program: Command): void {
             await fs.writeFile(destPath, content, 'utf-8');
           }
 
-          s.stop('Created component', 0);
+          s.stop('Created component');
 
           // Show summary and next steps
           p.log.message(`Created: ${componentName}
@@ -127,7 +127,7 @@ CSS file: ${path.join(componentDir, `index.css`)}`);
           p.outro('Scaffold completed');
         } catch (error) {
           if (spinnerStarted) {
-            s.stop('Failed to create component', 2);
+            s.error('Failed to create component');
           }
           throw error;
         }

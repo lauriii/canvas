@@ -17,7 +17,7 @@ vi.mock('@clack/prompts', () => ({
 }));
 
 function lastMessage(): string {
-  return vi.mocked(p.log.message).mock.calls.at(-1)?.[0] ?? '';
+  return String(vi.mocked(p.log.message).mock.calls.at(-1)?.[0] ?? '');
 }
 
 describe('reportResults', () => {

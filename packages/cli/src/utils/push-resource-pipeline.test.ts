@@ -9,6 +9,7 @@ const promptMocks = vi.hoisted(() => ({
   spinner: {
     start: vi.fn(),
     stop: vi.fn(),
+    error: vi.fn(),
     message: vi.fn(),
   },
   spinnerFactory: vi.fn(),
@@ -98,10 +99,7 @@ describe('runPushResourcePipeline', () => {
     expect(error).toBeInstanceOf(ReportedPushError);
     expect((error as ReportedPushError).phase).toBe(phases.push);
     expect(push).toHaveBeenCalledWith([{ index: 0, result: 'valid-resource' }]);
-    expect(promptMocks.spinner.stop).toHaveBeenCalledWith(
-      'Pushed resources',
-      2,
-    );
+    expect(promptMocks.spinner.error).toHaveBeenCalledWith('Pushed resources');
     expect(promptMocks.logMessage).toHaveBeenCalledTimes(1);
   });
 
@@ -147,10 +145,7 @@ describe('runPushResourcePipeline', () => {
       'Resource preparation failed.',
     );
     expect(push).not.toHaveBeenCalled();
-    expect(promptMocks.spinner.stop).toHaveBeenCalledWith(
-      'Pushed resources',
-      2,
-    );
+    expect(promptMocks.spinner.error).toHaveBeenCalledWith('Pushed resources');
     expect(promptMocks.logMessage).toHaveBeenCalledTimes(1);
   });
 

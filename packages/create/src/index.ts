@@ -151,7 +151,7 @@ program
           if (interactive) {
             const enteredSiteUrl = await p.text({
               message: 'Enter the Drupal site URL',
-              validate: (value) => validateSiteUrl(value.trim()),
+              validate: (value) => validateSiteUrl((value ?? '').trim()),
             });
 
             if (p.isCancel(enteredSiteUrl)) {

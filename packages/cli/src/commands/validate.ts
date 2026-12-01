@@ -127,7 +127,7 @@ export function validateCommand(program: Command): void {
           results.push({ ...result, itemType: 'Component' });
         }
 
-        s.stop('Validated components', 0);
+        s.stop('Validated components');
 
         if (discoveryResult && discoveryResult.pages.length > 0) {
           const pageSpinner = p.spinner();
@@ -141,7 +141,7 @@ export function validateCommand(program: Command): void {
             results.push({ ...result, itemType: 'Page' });
           }
 
-          pageSpinner.stop('Validated pages', 0);
+          pageSpinner.stop('Validated pages');
         }
 
         if (discoveryResult && discoveryResult.contentTemplates.length > 0) {
@@ -156,7 +156,7 @@ export function validateCommand(program: Command): void {
             results.push({ ...result, itemType: 'Content template' });
           }
 
-          ctSpinner.stop('Validated content templates', 0);
+          ctSpinner.stop('Validated content templates');
         }
 
         if (discoveryResult && discoveryResult.pageTemplates.length > 0) {
@@ -169,7 +169,7 @@ export function validateCommand(program: Command): void {
             results.push({ ...result, itemType: 'Page template' });
           }
 
-          pageTemplateSpinner.stop('Validated page templates', 0);
+          pageTemplateSpinner.stop('Validated page templates');
         }
 
         const { results: brandKitResults } = await validateBrandKit(
@@ -181,7 +181,7 @@ export function validateCommand(program: Command): void {
           for (const result of brandKitResults) {
             results.push({ ...result, itemType: 'Brand kit' });
           }
-          brandKitSpinner.stop('Validated brand kit', 0);
+          brandKitSpinner.stop('Validated brand kit');
         }
 
         reportResults(
