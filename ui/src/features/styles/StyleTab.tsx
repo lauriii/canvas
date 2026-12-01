@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronRightIcon,
   ExclamationTriangleIcon,
@@ -11,7 +11,10 @@ import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import { selectModel } from '@/features/layout/layoutModelSlice';
 import StyleControl from '@/features/styles/StyleControl';
 import { useStyleDecorations } from '@/features/styles/styleDecorations';
-import { useStylePartFocus } from '@/features/styles/stylePartFocus';
+import {
+  takeFocusedStylePart,
+  useStylePartFocus,
+} from '@/features/styles/stylePartFocus';
 import { useStyleElements } from '@/features/styles/stylePreview';
 import {
   groupByCategory,
@@ -100,10 +103,12 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     }
   };
 
-  // A part chosen from the preview: scroll to its group and flash it.
-  useStylePartFocus(
-    uuid,
-    useCallback((part: string) => {
+  // A part chosen from the preview: open its group, scroll to it, and flash
+  // it. Also when the choice switched to this tab, before it mounted.
+  const focusPart = useCallback(
+    (part: string) => {
+      takeFocusedStylePart(uuid);
+      toggledGroups.set(`${uuid}:part:${part}`, true);
       setFocusedPart(part);
       requestAnimationFrame(() => {
         const group = document.querySelector<HTMLDetailsElement>(
@@ -114,8 +119,14 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
         group.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       });
       setTimeout(() => setFocusedPart(null), 1200);
-    }, []),
+    },
+    [uuid],
   );
+  useStylePartFocus(uuid, focusPart);
+  useEffect(() => {
+    const part = takeFocusedStylePart(uuid);
+    if (part) focusPart(part);
+  }, [uuid, focusPart]);
   const lockedToLanguage = useStyleTranslationLock();
   const readOnly = !canEdit || lockedToLanguage !== null;
 
