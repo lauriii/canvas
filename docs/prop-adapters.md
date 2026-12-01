@@ -618,9 +618,12 @@ be empty (`required` is not `true` on the candidate): a field that is never
 empty has no use for a default. Selecting a transform opens the transform
 configuration panel:
 
-- Each transform is a step; steps chain linearly (step N's primary input is
-  step N-1's output). Composition is deliberately a linear list, not a
-  free-form graph.
+- Each transform is a step, and the steps are an ordered list: one input of
+  step N holds the output of step N-1. The panel puts it into the primary
+  input of step N. A stored source can hold it in `then`, `else` or
+  `default`: the panel then shows the previous step in that input, see
+  [the chain link rule](#the-chain-link-rule). Composition is deliberately
+  a list of steps, not a free-form graph.
 - Each input slot binds to a field (shape-matched candidates), a literal
   value, or the previous step. A Field/Value switch chooses between the
   field picker and the literal editor.
@@ -751,8 +754,9 @@ configuration panel:
   output is a movable pill among the text runs and field pills — remove and
   re-insert it to decide where the value lands (e.g. `Authored by: [Name] on
   [previous]`). The chain link is the text input with the lowest number that
-  holds a nested adapter source. Its placeholder in the pattern is the
-  position.
+  holds a nested adapter source (see
+  [the chain link rule](#the-chain-link-rule)). Its placeholder in the
+  pattern is the position.
 - A Compose text step for a required prop needs at least one field part
   that is never empty — a field whose candidate has `required`, or the
   previous step's output — before it can be applied. Optional fields are
@@ -813,6 +817,67 @@ Applying writes an `AdaptedPropSource` into the component tree:
 The flat `adapter` key on `EntityFieldPropSource` (a single-input shortcut,
 e.g. the hard-coded created/changed → `unix_to_date` suggestions) remains
 read-supported, but the UI always writes the nested form above.
+
+### The chain link rule
+
+A stored transform is a tree: any input of an adapter can hold another
+transform, and nothing in the stored value says which of them is "the
+previous step". The editor shows a list of steps, so it reads a stored
+transform by one rule, and it only writes what that rule reads back the same
+way. A transform therefore reopens with the steps it was built with.
+
+1. **Only some inputs can hold the previous step**: the primary input and
+   the inputs that mirror the prop (`then`, `else`, `default`). The outputs
+   of a Mapping are not among them: its rows hold literals. For Compose
+   text these are its text inputs.
+2. **The previous step is the nested transform in the first of those inputs
+   that holds one.** The primary input comes before the inputs that mirror
+   the prop, and those are read in the order in which the adapter declares
+   them (`then` before `else`). The text inputs of Compose text are read in
+   the order of their numbers. Nothing else counts: not the order in which
+   the inputs are stored, not the kind of the nested transform, and not
+   whether the panel can show it.
+3. **Every other nested transform belongs to its step.** It is not a step
+   of the list. The panel keeps it as it is stored and shows it read-only:
+   "Currently bound value" in an input slot or a Mapping row, a pill named
+   "Field" in a Compose text.
+4. **The list ends at a transform that the panel cannot show**: an adapter
+   that is not offered for the prop, or a Compose text whose pattern or
+   separator is not a literal. That transform is kept as it is too, and no
+   transform in a later input is read in its place.
+
+```json
+{
+  "sourceType": "adapter:equals",
+  "adapterInputs": {
+    "value": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:story␝field_story_breaking␞␟value"},
+    "comparison": {"sourceType": "static:field_item:string", "expression": "ℹ︎string␟value", "value": "true"},
+    "then": {"sourceType": "static:field_item:string", "expression": "ℹ︎string␟value", "value": "Breaking"},
+    "else": {"sourceType": "adapter:mapping", "adapterInputs": {"…": "…"}}
+  }
+}
+```
+
+This source opens as two steps: the Mapping, then Equals with the previous
+step in `else`. With a second transform in `then`, that one would be the
+previous step and the Mapping would be kept as "Currently bound value".
+
+What the editor writes never has a nested transform in an input that the
+rule reads before the one that holds the previous step:
+
+- The panel puts the previous step into the primary input, which the rule
+  reads first. Any other nested transform in a step was stored outside the
+  editor.
+- In a Compose text, the pill of the previous step gets a lower number than
+  every other pill that holds a transform. It trades numbers with that pill
+  if needed.
+
+The rule is implemented by `chainInputNames()` and `chainLinkInputName()` in
+`adapterSource.ts`. Code that lets an author put a transform into another
+input of a step must keep to it: a nested transform in a branch can only go
+into an input that is read after the one that holds the previous step. The
+same tree can always be built the other way round: with the transform of the
+earlier input as the steps of the list.
 
 ## Adding an adapter
 

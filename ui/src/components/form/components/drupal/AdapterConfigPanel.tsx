@@ -35,7 +35,6 @@ import {
   comparedValueChoices,
   createStep,
   getMirroredOutputType,
-  getPrimaryInputName,
   humanizeEnumValue,
   humanizeInputName,
   isAdapterConfigurable,
@@ -57,6 +56,7 @@ import {
   slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
   slotOnlyListsFieldsThatCanBeEmpty,
+  stepChainInputName,
   stepMustHaveValue,
   stepsToSource,
   supportsLiteralBinding,
@@ -601,10 +601,14 @@ export interface AdapterConfigPanelProps {
  * edited so the canvas preview stays visible while configuring, instead of a
  * centered blocking modal.
  *
- * Presents the transform chain as a linear ordered list of steps. Each step
- * renders one row per adapter input slot; slots are bound to a field
- * candidate or a literal value. Step 1's primary input is user-bound; the
- * primary input of every later step is locked to the previous step's output.
+ * Presents the transform chain as an ordered list of steps. Each step renders
+ * one row per adapter input slot; slots are bound to a field candidate or a
+ * literal value. In every step after the first, one input is locked to the
+ * previous step's output: the primary input, or the input that mirrors the
+ * output (`then`, `else`, `default`) in which the stored source holds it.
+ * The primary input is then bound like any other input. Which nested
+ * transform of a stored source is the previous step is decided by the chain
+ * link rule (see adapterSource.ts).
  */
 const AdapterConfigPanel = ({
   open,
@@ -1046,7 +1050,8 @@ const AdapterConfigPanel = ({
     stepIndex: number,
     step: AdapterStep,
     slot: AdapterInputSlot,
-    isLockedPrimary: boolean,
+    // Whether this input holds the previous step's output.
+    isChainInput: boolean,
   ) => {
     const binding = step.bindings[slot.name];
     const label = humanizeInputName(slot.name);
@@ -1067,6 +1072,7 @@ const AdapterConfigPanel = ({
         gap="1"
         className={styles.slotRow}
         data-testid={`adapter-input-${slot.name}`}
+        data-chain-input={isChainInput || undefined}
       >
         <Flex align="center" justify="between" gap="2">
           <Text size="1" weight="medium">
@@ -1079,7 +1085,7 @@ const AdapterConfigPanel = ({
             )}
           </Text>
           <Flex align="center" gap="2">
-            {isLockedPrimary ? (
+            {isChainInput ? (
               <Badge color="gray">Previous step</Badge>
             ) : (
               // Object- and array-shaped slots (and slots without a static
@@ -1103,28 +1109,31 @@ const AdapterConfigPanel = ({
               )
             )}
             {/* An input that is always shown has nothing to clear: one the
-                panel requires, and one that shows its default. */}
-            {!required && slotDefaultValue(step, slot) === undefined && (
-              <IconButton
-                variant="ghost"
-                size="1"
-                aria-label={`Clear ${label}`}
-                onClick={() =>
-                  updateBinding(stepIndex, slot.name, {
-                    enabled: false,
-                    candidateId: undefined,
-                    source: undefined,
-                    value: undefined,
-                    originalValue: undefined,
-                  })
-                }
-              >
-                <Cross2Icon />
-              </IconButton>
-            )}
+                panel requires, and one that shows its default. Nor has the
+                input that holds the previous step. */}
+            {!required &&
+              !isChainInput &&
+              slotDefaultValue(step, slot) === undefined && (
+                <IconButton
+                  variant="ghost"
+                  size="1"
+                  aria-label={`Clear ${label}`}
+                  onClick={() =>
+                    updateBinding(stepIndex, slot.name, {
+                      enabled: false,
+                      candidateId: undefined,
+                      source: undefined,
+                      value: undefined,
+                      originalValue: undefined,
+                    })
+                  }
+                >
+                  <Cross2Icon />
+                </IconButton>
+              )}
           </Flex>
         </Flex>
-        {!isLockedPrimary &&
+        {!isChainInput &&
           (binding.mode === 'field'
             ? renderFieldControl(stepIndex, slot, binding)
             : renderLiteralControl(stepIndex, step, slot, binding))}
@@ -1189,7 +1198,8 @@ const AdapterConfigPanel = ({
   };
 
   const renderStep = (step: AdapterStep, stepIndex: number) => {
-    const primary = getPrimaryInputName(step.adapter);
+    // The input that holds the previous step's output, if any.
+    const chainInput = stepChainInputName(step, stepIndex);
     const isCombine = step.adapter.id === 'combine';
     // The rows editor takes the place of the first slot of a pair.
     const firstPairSlotName = step.adapter.inputs.find((slot) =>
@@ -1250,19 +1260,19 @@ const AdapterConfigPanel = ({
                   ? renderMappingRows(step, stepIndex)
                   : null;
               }
-              const isLockedPrimary = stepIndex > 0 && slot.name === primary;
+              const isChainInput = slot.name === chainInput;
               const binding = step.bindings[slot.name];
               // An input that does not apply to the step as it is configured
               // (the days of a date condition that counts none) is not
               // shown.
-              if (!isLockedPrimary && !isSlotApplicable(step, slot)) {
+              if (!isChainInput && !isSlotApplicable(step, slot)) {
                 return null;
               }
               if (
                 !isSlotRequired(step, slot) &&
                 slotDefaultValue(step, slot) === undefined &&
                 !binding.enabled &&
-                !isLockedPrimary
+                !isChainInput
               ) {
                 // An optional input that neither a field nor a literal can
                 // populate (e.g. Apply image style's `imageStyle`) has
@@ -1285,7 +1295,7 @@ const AdapterConfigPanel = ({
                   </Box>
                 );
               }
-              return renderSlotRow(stepIndex, step, slot, isLockedPrimary);
+              return renderSlotRow(stepIndex, step, slot, isChainInput);
             })}
       </Box>
     );

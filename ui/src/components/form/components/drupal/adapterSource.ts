@@ -8,9 +8,40 @@ import type {
  * value transforms).
  *
  * The adapter configuration panel edits an ordered list of steps. Each step
- * wraps the previous one when serialized: step N's primary input (the first
- * `required` input in declaration order) holds step N-1's serialized source,
- * and the last step is the outermost object.
+ * wraps the previous one when serialized: one input of step N holds step
+ * N-1's serialized source, and the last step is the outermost object. That
+ * input is the chain link of step N. The panel puts it into the primary input
+ * (the first `required` input in declaration order). A stored source can hold
+ * it in an input that mirrors the output (`then`, `else`, `default`); the
+ * primary input is then bound like any other input.
+ *
+ * The chain link rule
+ * -------------------
+ * A stored source is a tree, and it does not say which nested transform of a
+ * transform is "the previous step". The editor reads it by one rule, and only
+ * writes what that rule reads back the same way, so a transform reopens as it
+ * was built:
+ *
+ * 1. Only some inputs can hold the previous step: the primary input and the
+ *    inputs that mirror the output, except the outputs of a Mapping (its rows
+ *    hold literals). For Compose text: the text inputs. See chainInputNames().
+ * 2. The previous step of a transform is the nested transform in the FIRST of
+ *    those inputs that holds one: the primary input before the inputs that
+ *    mirror the output, those in the order in which the adapter declares
+ *    them, and the text inputs of Compose text in the order of their numbers.
+ *    Nothing else is looked at: not the kind of the nested transform, and not
+ *    whether the editor can show it. See chainLinkInputName().
+ * 3. Every other nested transform of the same transform belongs to that
+ *    step. It is never read as a step of the list. The panel keeps it as it
+ *    is stored and shows it read-only ("Currently bound value", a pill).
+ * 4. The list ends where the previous step is a transform that the panel
+ *    cannot show (no suggestion for its adapter, a Compose text without a
+ *    literal pattern): that one is kept as it is too.
+ *
+ * What the editor writes must never have a nested transform in an input that
+ * the rule reads before the chain link: see combinePartsToInputs() for the
+ * numbers of the pills of Compose text. Code that lets an author put a
+ * transform into another input of a step must keep to this.
  *
  * @see \Drupal\canvas\PropSource\AdaptedPropSource
  * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester
@@ -249,6 +280,12 @@ export interface AdapterStep {
   // rows editor. They are the source of truth for the step's `case_N` and
   // `output_N` inputs (the `bindings` of those inputs are unused).
   rows?: MappingRow[];
+  // In a step after the first: the name of the input that holds the output of
+  // the previous step (the chain link, see "The chain link rule" above).
+  // `undefined` is the primary input. The binding of that input is kept but
+  // unused. The first step and a Compose text step (whose chain link is its
+  // `previous` part) do not use it. Read it with stepChainInputName().
+  chainInput?: string;
 }
 
 const ADAPTER_SOURCE_TYPE_PREFIX = 'adapter:';
@@ -467,8 +504,10 @@ export const linkedSourceShortLabel = (label: string): string => {
   return prefix + segments[segments.length - 1];
 };
 
-// The primary input carries the previous step's output when steps are
-// chained: it is the first `required` input in declaration order.
+// The primary input holds the data that the adapter transforms: it is the
+// first `required` input in declaration order. In a later step of a chain it
+// holds the previous step's output, unless another input does (see
+// stepChainInputName).
 export const getPrimaryInputName = (adapter: AdapterDefinition): string => {
   const required = adapter.inputs.find((input) => input.required);
   return (required ?? adapter.inputs[0])?.name ?? '';
@@ -481,6 +520,46 @@ export const isMappingPairSlot = (
   slotName: string,
 ): boolean =>
   adapterId === 'mapping' && MAPPING_PAIR_SLOT_PATTERN.test(slotName);
+
+// The inputs of an adapter that can hold the output of the previous step, in
+// the order in which the chain link rule reads them (see the file header):
+// the primary input, then the inputs that mirror the output in declaration
+// order. The outputs of a Mapping are not among them: the rows editor holds
+// literals. For Compose text: its text inputs, in the order of their numbers.
+export const chainInputNames = (adapter: AdapterDefinition): string[] => {
+  if (adapter.id === 'combine') {
+    return adapter.inputs
+      .map((slot) => slot.name)
+      .filter((name) => COMBINE_TEXT_SLOT_PATTERN.test(name))
+      .sort((a, b) => Number(a.slice(5)) - Number(b.slice(5)));
+  }
+  const primary = getPrimaryInputName(adapter);
+  return [
+    ...(primary === '' ? [] : [primary]),
+    ...adapter.inputs
+      .filter(
+        (slot) =>
+          slot.mirrorsOutput &&
+          slot.name !== primary &&
+          !isMappingPairSlot(adapter.id, slot.name),
+      )
+      .map((slot) => slot.name),
+  ];
+};
+
+// The name of the input of a step that holds the output of the previous step
+// (the chain link): the primary input, unless the step names another one.
+// `null` when no input does: in the first step, and in a Compose text step
+// (its `previous` part is the chain link).
+export const stepChainInputName = (
+  step: AdapterStep,
+  stepIndex: number,
+): string | null => {
+  if (stepIndex === 0 || step.adapter.id === 'combine') {
+    return null;
+  }
+  return step.chainInput ?? getPrimaryInputName(step.adapter);
+};
 
 // Whether a slot can be bound to a literal value. Slots without a static
 // template, and slots whose shape is an object or array (a plain text input
@@ -899,7 +978,9 @@ export const createStep = (suggestion: AdapterSuggestion): AdapterStep => {
 // first step loses its `previous` pill, and one that became a later step
 // gains a leading one. Part edits within a step are NOT normalized — the
 // author may remove the pill to reposition it, and Apply stays disabled
-// until it is re-inserted (see isStepComplete).
+// until it is re-inserted (see isStepComplete). Any other step keeps its
+// chain link (`chainInput`) through such a change: it is unused while the
+// step is the first one.
 export const normalizeChainSteps = (steps: AdapterStep[]): AdapterStep[] =>
   steps.map((step, index) => {
     if (step.adapter.id !== 'combine') {
@@ -1040,6 +1121,10 @@ interface CombinePillInput {
 //   missing or is an optional field, the first pill that is never empty
 //   (else the first pill) takes number 1, and trades its own number for it.
 // - Every other pill gets the lowest free number, in order of appearance.
+// - The pill of the previous step gets a lower number than every other pill
+//   that holds a nested transform (one kept as it is stored): the chain link
+//   rule reads the nested transform with the lowest number as the previous
+//   step (see the file header). It trades numbers with that pill if needed.
 //
 // When `previousSource` is provided (combine used as a later step in a
 // chain), it is the source of the `previous` part — the author decides where
@@ -1150,6 +1235,19 @@ export const combinePartsToInputs = (
       taken.set(free, pill);
     }
   });
+  // The chain link rule: the previous step is the nested transform with the
+  // lowest number.
+  const previousPill = previousSource
+    ? pills.get(JSON.stringify(previousSource))
+    : undefined;
+  if (previousPill && ordered.includes(previousPill)) {
+    const lowest = ordered
+      .filter((pill) => isAdaptedSource(pill.source))
+      .reduce((a, b) => ((a.slot ?? 0) <= (b.slot ?? 0) ? a : b), previousPill);
+    if (lowest !== previousPill) {
+      [previousPill.slot, lowest.slot] = [lowest.slot, previousPill.slot];
+    }
+  }
 
   const written = new Set(ordered);
   const pattern = sequence
@@ -1191,8 +1289,9 @@ export const combineTextCandidates = (
 };
 
 // The name of the text input holding the previous step's output in a stored
-// combine source: the first one holding a nested adapter source. NULL when
-// none does (combine as the first step of a chain).
+// combine source: the one with the lowest number that holds a nested adapter
+// source (the chain link rule, see the file header). NULL when none does
+// (combine as the first step of a chain).
 export const combineChainInputName = (
   source: AdaptedPropSource,
 ): string | null => {
@@ -1386,17 +1485,17 @@ export const candidateValueChoices = (
 };
 
 // The field candidate that a step compares: the one its primary input is
-// bound to. None in a later chain step, whose primary input holds the output
+// bound to. None in a later chain step whose primary input holds the output
 // of the previous step, and none for a bound source that is not one of the
 // candidates (it is shown as "Currently bound value").
 export const comparedCandidate = (
   step: AdapterStep,
   stepIndex: number,
 ): SlotCandidate | undefined => {
-  if (stepIndex > 0) {
+  const primary = getPrimaryInputName(step.adapter);
+  if (stepChainInputName(step, stepIndex) === primary) {
     return undefined;
   }
-  const primary = getPrimaryInputName(step.adapter);
   const binding = step.bindings[primary];
   if (
     !binding ||
@@ -1518,7 +1617,8 @@ export const bindSlotToCandidate = (
       },
     },
   };
-  if (stepIndex > 0 || slotName !== getPrimaryInputName(step.adapter)) {
+  const primary = getPrimaryInputName(step.adapter);
+  if (slotName !== primary || stepChainInputName(step, stepIndex) === primary) {
     return next;
   }
   const choices = candidateValueChoices(candidate);
@@ -1756,14 +1856,12 @@ export const serializeStepSlot = (
   );
 };
 
-// The input slot of a step that holds the output of the previous step: the
-// primary input, and for Compose text the pill of the previous step, which
-// can be stored as `text_1`.
+// The input slot of a later step that holds the output of the previous step
+// (see stepChainInputName). For Compose text it is the pill of the previous
+// step, which can be stored as `text_1`.
 const chainInputSlot = (step: AdapterStep): AdapterInputSlot | undefined => {
   const name =
-    step.adapter.id === 'combine'
-      ? 'text_1'
-      : getPrimaryInputName(step.adapter);
+    step.adapter.id === 'combine' ? 'text_1' : stepChainInputName(step, 1);
   return step.adapter.inputs.find((slot) => slot.name === name);
 };
 
@@ -1771,9 +1869,12 @@ const chainInputSlot = (step: AdapterStep): AdapterInputSlot | undefined => {
 // step is the value of the prop: the input slots say what a required prop
 // needs (`requiredCandidatesOnly`). The output of an earlier step may be
 // empty when a later step handles an empty value: when the input that
-// receives it, or the same input of a step after that, is not one that only
-// offers candidates that are never empty (the `value` of Fallback, of a
-// condition, of Mapping). The server evaluates a chain by the same rule.
+// receives it, or the input that receives the output of a step after that,
+// is not one that only offers candidates that are never empty (the `value`
+// of Fallback, of a condition, of Mapping). The server evaluates a chain by
+// the same rule: it hands "required" down through the inputs that must not
+// be empty. So the previous step in the `then`, `else` or `default` of a
+// required prop must have a value, like a field in that input.
 // @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
 export const stepMustHaveValue = (
   steps: AdapterStep[],
@@ -1835,10 +1936,10 @@ export const isStepComplete = (
   if (step.adapter.id === 'mapping' && !mappingRowsComplete(step)) {
     return false;
   }
-  const primary = getPrimaryInputName(step.adapter);
+  const chainInput = stepChainInputName(step, stepIndex);
   return step.adapter.inputs.every((slot) => {
-    // The primary input of steps after the first is fed by the previous step.
-    if (stepIndex > 0 && slot.name === primary) {
+    // This input is fed by the previous step.
+    if (slot.name === chainInput) {
       return true;
     }
     if (!isSlotApplicable(step, slot)) {
@@ -1866,9 +1967,9 @@ export const isChainComplete = (steps: AdapterStep[]): boolean =>
     isStepComplete(step, index, stepMustHaveValue(steps, index)),
   );
 
-// Serializes the step chain into a nested AdaptedPropSource. Step N's primary
-// input holds step N-1's serialized source; the last step is the outermost
-// object.
+// Serializes the step chain into a nested AdaptedPropSource. The chain link
+// of step N (see stepChainInputName) holds step N-1's serialized source; the
+// last step is the outermost object.
 export const stepsToSource = (
   steps: AdapterStep[],
 ): AdaptedPropSource | null => {
@@ -1877,7 +1978,7 @@ export const stepsToSource = (
   }
   let current: AdaptedPropSource | null = null;
   steps.forEach((step, index) => {
-    const primary = getPrimaryInputName(step.adapter);
+    const chainInput = stepChainInputName(step, index);
     let adapterInputs: Record<string, PropSource>;
     if (step.adapter.id === 'combine') {
       // Combine is serialized from its pill-editor parts. As a later chain
@@ -1893,7 +1994,7 @@ export const stepsToSource = (
       adapterInputs = {};
       const { caseSlot, outputSlot } = mappingPairSlots(step.adapter);
       step.adapter.inputs.forEach((slot) => {
-        if (index > 0 && slot.name === primary) {
+        if (slot.name === chainInput) {
           if (current) {
             adapterInputs[slot.name] = current;
           }
@@ -1973,13 +2074,29 @@ const bindingFromSource = (
   return { mode: 'field', enabled: true, source };
 };
 
+// The name of the input of a stored adapter source that holds the previous
+// step: the first of the inputs that can hold it (see chainInputNames) that
+// holds a nested adapter source. This is the chain link rule, see the file
+// header. `null` when none does: the source is the first step of its chain.
+export const chainLinkInputName = (
+  source: AdaptedPropSource,
+  adapter: AdapterDefinition,
+): string | null =>
+  adapter.id === 'combine'
+    ? combineChainInputName(source)
+    : (chainInputNames(adapter).find((name) =>
+        isAdaptedSource(source.adapterInputs?.[name]),
+      ) ?? null);
+
 // Unwraps an adapter source (chain) back into an ordered step list, innermost
-// step first. Unwrapping follows each step's primary input while it holds a
-// nested adapter source with a matching suggestion; anything else — including
-// an adapter without a matching suggestion, and a combine source the pill
-// editor cannot show (see isCombineSourceEditable) — is treated as an opaque
-// bound value. Returns null when the source is not an adapter source or when
-// the outermost adapter is such a source (it cannot be edited then).
+// step first. Unwrapping follows the chain link of each step (see
+// chainLinkInputName) while the nested adapter source it holds has a matching
+// suggestion; anything else — including an adapter without a matching
+// suggestion, a combine source the pill editor cannot show (see
+// isCombineSourceEditable), and a nested adapter source in any other input —
+// is treated as an opaque bound value. Returns null when the source is not an
+// adapter source or when the outermost adapter is such a source (it cannot be
+// edited then).
 export const sourceToSteps = (
   source: unknown,
   suggestions: AdapterSuggestion[],
@@ -1992,6 +2109,8 @@ export const sourceToSteps = (
   const layers: Array<{
     suggestion: AdapterSuggestion;
     source: AdaptedPropSource;
+    // The input that holds the layer below.
+    chainInput: string | null;
   }> = [];
   let current: unknown = source;
   while (isAdaptedSource(current)) {
@@ -2007,13 +2126,10 @@ export const sourceToSteps = (
     ) {
       break;
     }
-    layers.push({ suggestion, source: current });
-    // Combine's chain link is the (movable) text input holding a nested
-    // adapter source; every other adapter chains through its primary input.
+    const chainInput = chainLinkInputName(current, suggestion.adapter);
+    layers.push({ suggestion, source: current, chainInput });
     current =
-      suggestion.adapter.id === 'combine'
-        ? current.adapterInputs?.[combineChainInputName(current) ?? '']
-        : current.adapterInputs?.[getPrimaryInputName(suggestion.adapter)];
+      chainInput === null ? undefined : current.adapterInputs?.[chainInput];
   }
   if (layers.length === 0) {
     return null;
@@ -2021,8 +2137,13 @@ export const sourceToSteps = (
 
   // The outermost layer is the last step.
   layers.reverse();
-  return layers.map(({ suggestion, source: layerSource }, index) => {
+  return layers.map((layer, index) => {
+    const { suggestion, source: layerSource } = layer;
     const step = createStep(suggestion);
+    // Only a later step has a chain link. In the first step the input that
+    // the rule names holds a transform that the panel cannot show: it is
+    // bound like any other input, and kept as it is.
+    const chainInput = index > 0 ? layer.chainInput : null;
     // Combine reconstructs its pill-editor parts rather than per-slot
     // bindings. As a later chain step, the input holding the previous step's
     // output becomes the movable `previous` part.
@@ -2030,21 +2151,23 @@ export const sourceToSteps = (
       step.parts = combineSourceToParts(
         layerSource,
         suggestion.adapter.inputs,
-        index > 0 ? combineChainInputName(layerSource) : null,
+        chainInput,
       );
       return step;
+    }
+    if (chainInput !== null) {
+      step.chainInput = chainInput;
     }
     // Mapping reconstructs its rows from the pairs rather than per-slot
     // bindings.
     if (suggestion.adapter.id === 'mapping') {
       step.rows = mappingSourceToRows(layerSource, suggestion.adapter);
     }
-    const primary = getPrimaryInputName(suggestion.adapter);
     suggestion.adapter.inputs.forEach((slot) => {
-      // Primary inputs of steps after the first hold the previous step's
-      // output and are not user-bound.
+      // The chain link holds the previous step's output and is not
+      // user-bound.
       if (
-        (index > 0 && slot.name === primary) ||
+        slot.name === chainInput ||
         isMappingPairSlot(suggestion.adapter.id, slot.name)
       ) {
         return;

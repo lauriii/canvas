@@ -8,6 +8,8 @@ import {
   candidateCanBeEmpty,
   candidateShortLabel,
   candidateValueChoices,
+  chainInputNames,
+  chainLinkInputName,
   COMBINE_MAX_PARTS,
   combineChainInputName,
   combineHasContent,
@@ -1293,6 +1295,32 @@ describe('the values a condition compares with', () => {
     expect(comparedValueChoices(step, 0)).toEqual(yesNo);
     // In a later chain step the compared value is the previous step's.
     expect(comparedValueChoices(step, 1)).toBeNull();
+    // Unless the previous step is in a branch: the step then compares its
+    // own field.
+    expect(comparedCandidate({ ...step, chainInput: 'else' }, 1)).toBe(
+      promotedCandidate,
+    );
+    expect(comparedValueChoices({ ...step, chainInput: 'else' }, 1)).toEqual(
+      yesNo,
+    );
+    // Picking that field aligns the compared value, as in the first step.
+    const later = {
+      ...createStep(conditionEqualsSuggestion),
+      chainInput: 'then',
+    };
+    expect(
+      bindSlotToCandidate(later, 1, 'value', promotedCandidate).bindings
+        .comparison.value,
+    ).toBe('true');
+    // Not while the field is not what the step compares.
+    expect(
+      bindSlotToCandidate(
+        createStep(conditionEqualsSuggestion),
+        1,
+        'value',
+        promotedCandidate,
+      ).bindings.comparison.value,
+    ).toBeUndefined();
     // A bound source that is not one of the candidates has no known values.
     step.bindings.value = {
       mode: 'field',
@@ -1893,6 +1921,54 @@ describe('stepsToSource', () => {
     });
   });
 
+  it('writes the previous step into the input that the step names', () => {
+    // AND: "if the title is 0 then (previous step) else No".
+    const and = buildEqualsStep();
+    and.chainInput = 'then';
+    and.bindings.else = { mode: 'literal', enabled: true, value: 'No' };
+    const andSource = stepsToSource([buildEqualsStep(), and]);
+    expect(andSource).toEqual({
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: titleCandidate.source,
+        comparison: { ...stringStatic, value: '0' },
+        then: serializedEquals,
+        else: { ...stringStatic, value: 'No' },
+      },
+    });
+    // The inputs keep the order in which the adapter declares them.
+    expect(Object.keys(andSource!.adapterInputs)).toEqual([
+      'value',
+      'comparison',
+      'then',
+      'else',
+    ]);
+    // OR: "if the title is 0 then Free else (previous step)". The binding
+    // that `else` had is kept, but not written.
+    const or = buildEqualsStep();
+    or.chainInput = 'else';
+    or.bindings.else = { mode: 'literal', enabled: true, value: 'unused' };
+    expect(stepsToSource([buildEqualsStep(), or])?.adapterInputs).toEqual({
+      ...serializedEquals.adapterInputs,
+      else: serializedEquals,
+    });
+    // A Mapping whose default is the result of another rule.
+    const mapping = buildMappingStep([{ slot: 1, key: 'blue', value: 'sky' }]);
+    mapping.chainInput = 'default';
+    expect(stepsToSource([buildEqualsStep(), mapping])?.adapterInputs).toEqual({
+      value: titleCandidate.source,
+      case_1: { ...stringStatic, value: 'blue' },
+      output_1: { ...stringStatic, value: 'sky' },
+      default: serializedEquals,
+    });
+    // The first step has no previous step: its input is written from its
+    // binding.
+    expect(stepsToSource([or])?.adapterInputs.else).toEqual({
+      ...stringStatic,
+      value: 'unused',
+    });
+  });
+
   it('serializes a combine step from its pill-editor parts', () => {
     const step = createStep(combineSuggestion);
     // The pill editor: a field, literal text, then another field.
@@ -1970,6 +2046,103 @@ describe('isChainComplete', () => {
   });
 });
 
+describe('the chain link', () => {
+  const nested = (prefix: string) => ({
+    sourceType: 'adapter:wrap',
+    adapterInputs: {
+      value: titleCandidate.source,
+      prefix: { ...stringStatic, value: prefix },
+    },
+  });
+
+  it('names the inputs that can hold the previous step, in the order of the rule', () => {
+    // The primary input, then the inputs that mirror the output.
+    expect(chainInputNames(equalsSuggestion.adapter)).toEqual([
+      'value',
+      'then',
+      'else',
+    ]);
+    expect(chainInputNames(fallbackSuggestion.adapter)).toEqual([
+      'value',
+      'default',
+    ]);
+    expect(chainInputNames(wrapSuggestion.adapter)).toEqual(['value']);
+    // The outputs of a Mapping mirror the output too, but its rows hold
+    // literals.
+    expect(chainInputNames(mappingSuggestion.adapter)).toEqual([
+      'value',
+      'default',
+    ]);
+    // Compose text: its text inputs, by their numbers.
+    expect(
+      chainInputNames({
+        id: 'combine',
+        inputs: [
+          makeSlot('text_1', true),
+          makeSlot('text_10', false),
+          makeSlot('text_2', false),
+          makeSlot('pattern', false),
+        ],
+      }),
+    ).toEqual(['text_1', 'text_2', 'text_10']);
+  });
+
+  it('reads the previous step from the first input that holds a transform', () => {
+    const { adapter } = equalsSuggestion;
+    const link = (adapterInputs: Record<string, unknown>) =>
+      chainLinkInputName(
+        { sourceType: 'adapter:equals', adapterInputs } as never,
+        adapter,
+      );
+    const literal = { ...stringStatic, value: 'x' };
+    expect(link({ value: titleCandidate.source, then: literal })).toBeNull();
+    expect(link({ value: nested('a'), then: literal })).toBe('value');
+    expect(link({ value: titleCandidate.source, then: nested('a') })).toBe(
+      'then',
+    );
+    expect(
+      link({ value: titleCandidate.source, then: literal, else: nested('a') }),
+    ).toBe('else');
+    // The primary input comes first, then the inputs that mirror the output
+    // in the order in which the adapter declares them: not the order in
+    // which they are stored.
+    expect(
+      link({ else: nested('c'), then: nested('b'), value: nested('a') }),
+    ).toBe('value');
+    expect(link({ else: nested('c'), then: nested('b'), value: literal })).toBe(
+      'then',
+    );
+    // Whether the editor can show the transform does not matter.
+    expect(
+      link({
+        value: { sourceType: 'adapter:unknown', adapterInputs: {} },
+        else: nested('c'),
+      }),
+    ).toBe('value');
+    // An input that cannot hold the previous step is not looked at.
+    expect(link({ value: literal, comparison: nested('a') })).toBeNull();
+    expect(
+      chainLinkInputName(
+        {
+          sourceType: 'adapter:mapping',
+          adapterInputs: { output_1: nested('a'), default: nested('b') },
+        } as never,
+        mappingSuggestion.adapter,
+      ),
+    ).toBe('default');
+    // Compose text: the text input with the lowest number.
+    expect(
+      chainLinkInputName(
+        {
+          sourceType: 'adapter:combine',
+          adapterInputs: { text_3: nested('a'), text_2: nested('b') },
+        } as never,
+        combineSuggestion.adapter,
+      ),
+    ).toBe('text_2');
+  });
+});
+
 describe('sourceToSteps', () => {
   it('round-trips a single step', () => {
     const steps = sourceToSteps(serializedEquals, allSuggestions);
@@ -2001,6 +2174,142 @@ describe('sourceToSteps', () => {
     expect(steps?.[1].adapter.id).toBe('wrap');
     expect(steps?.[1].bindings.prefix.value).toBe('$');
     expect(stepsToSource(steps!)).toEqual(chained);
+  });
+
+  it('reads the previous step from then, else or default', () => {
+    const roundTrip = (source: unknown) => {
+      const steps = sourceToSteps(source, allSuggestions)!;
+      const written = stepsToSource(steps);
+      expect(written).toEqual(source);
+      // Also the order of the inputs.
+      expect(JSON.stringify(written)).toBe(JSON.stringify(source));
+      return steps;
+    };
+    // OR: the previous step is the `else` of a condition on a field.
+    const or = roundTrip({
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: altCandidate.source,
+        comparison: { ...stringStatic, value: 'x' },
+        then: { ...stringStatic, value: 'Yes' },
+        else: serializedEquals,
+      },
+    });
+    expect(or.map((step) => step.adapter.id)).toEqual(['equals', 'equals']);
+    expect(or[0].chainInput).toBeUndefined();
+    expect(or[1].chainInput).toBe('else');
+    // The primary input is bound like any other input.
+    expect(or[1].bindings.value.candidateId).toBe(altCandidate.id);
+    expect(or[1].bindings.then.value).toBe('Yes');
+    // The input that holds the previous step keeps its default binding.
+    expect(or[1].bindings.else.enabled).toBe(false);
+    // AND: the previous step is `then`.
+    const and = roundTrip({
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: altCandidate.source,
+        comparison: { ...stringStatic, value: 'x' },
+        then: serializedEquals,
+        else: { ...stringStatic, value: 'No' },
+      },
+    });
+    expect(and[1].chainInput).toBe('then');
+    // A Mapping whose default is another rule, itself a chain of two steps.
+    const mapping = roundTrip({
+      sourceType: 'adapter:mapping',
+      adapterInputs: {
+        value: altCandidate.source,
+        case_1: { ...stringStatic, value: 'blue' },
+        output_1: { ...stringStatic, value: 'sky' },
+        default: {
+          sourceType: 'adapter:wrap',
+          adapterInputs: {
+            value: serializedEquals,
+            prefix: { ...stringStatic, value: '$' },
+          },
+        },
+      },
+    });
+    expect(mapping.map((step) => step.adapter.id)).toEqual([
+      'equals',
+      'wrap',
+      'mapping',
+    ]);
+    expect(mapping.map((step) => step.chainInput)).toEqual([
+      undefined,
+      'value',
+      'default',
+    ]);
+    expect(mapping[2].rows).toEqual([
+      { slot: 1, key: 'blue', value: 'sky', originalValue: 'sky' },
+    ]);
+  });
+
+  it('keeps every nested transform but the previous step as it is stored', () => {
+    const wrapped = (prefix: string) => ({
+      sourceType: 'adapter:wrap',
+      adapterInputs: {
+        value: titleCandidate.source,
+        prefix: { ...stringStatic, value: prefix },
+      },
+    });
+    const read = (adapterInputs: Record<string, unknown>) => {
+      const source = { sourceType: 'adapter:equals', adapterInputs };
+      const steps = sourceToSteps(source, allSuggestions)!;
+      // Whatever the panel shows, applying writes what was stored.
+      expect(JSON.stringify(stepsToSource(steps))).toBe(JSON.stringify(source));
+      return steps;
+    };
+    const comparison = { ...stringStatic, value: 'x' };
+    // Two branches hold a transform: the first one is the previous step.
+    let steps = read({
+      value: altCandidate.source,
+      comparison,
+      then: wrapped('a'),
+      else: wrapped('b'),
+    });
+    expect(steps).toHaveLength(2);
+    expect(steps[0].bindings.prefix.value).toBe('a');
+    expect(steps[1].chainInput).toBe('then');
+    expect(steps[1].bindings.else).toEqual({
+      mode: 'field',
+      enabled: true,
+      source: wrapped('b'),
+    });
+    // The primary input comes before a branch.
+    steps = read({ value: wrapped('a'), comparison, then: wrapped('b') });
+    expect(steps[0].bindings.prefix.value).toBe('a');
+    expect(steps[1].chainInput).toBe('value');
+    expect(steps[1].bindings.then.source).toEqual(wrapped('b'));
+    // A transform that the panel cannot show ends the list where the rule
+    // finds it: a transform in a later input is not read in its place.
+    const unknown = { sourceType: 'adapter:unknown', adapterInputs: {} };
+    steps = read({ value: unknown, comparison, then: wrapped('b') });
+    expect(steps).toHaveLength(1);
+    expect(steps[0].chainInput).toBeUndefined();
+    expect(steps[0].bindings.value.source).toEqual(unknown);
+    expect(steps[0].bindings.then.source).toEqual(wrapped('b'));
+    // An input that cannot hold the previous step: what a condition tests
+    // against, the output of a Mapping row.
+    steps = read({
+      value: altCandidate.source,
+      comparison: wrapped('a'),
+      then: comparison,
+    });
+    expect(steps).toHaveLength(1);
+    expect(steps[0].bindings.comparison.source).toEqual(wrapped('a'));
+    const mapping = {
+      sourceType: 'adapter:mapping',
+      adapterInputs: {
+        value: altCandidate.source,
+        case_1: { ...stringStatic, value: 'blue' },
+        output_1: wrapped('a'),
+      },
+    };
+    const mappingSteps = sourceToSteps(mapping, allSuggestions)!;
+    expect(mappingSteps).toHaveLength(1);
+    expect(mappingSteps[0].rows?.[0].source).toEqual(wrapped('a'));
+    expect(stepsToSource(mappingSteps)).toEqual(mapping);
   });
 
   it('round-trips mapping rows, keeping the numbers of their pairs', () => {
@@ -2321,6 +2630,42 @@ describe('sourceToSteps', () => {
       text_1: serializedEquals,
       text_2: altCandidate.source,
     });
+  });
+
+  it('reads one nested transform of a Compose text as the previous step and keeps the others', () => {
+    const wrapped = {
+      sourceType: 'adapter:wrap',
+      adapterInputs: {
+        value: altCandidate.source,
+        prefix: { ...stringStatic, value: '$' },
+      },
+    };
+    // Stored outside the editor: two text inputs hold a transform.
+    const source = {
+      sourceType: 'adapter:combine',
+      adapterInputs: {
+        pattern: { ...stringStatic, value: '{3} by {1}' },
+        text_3: serializedEquals,
+        text_1: wrapped,
+      },
+    };
+    const steps = sourceToSteps(source, allSuggestions)!;
+    // The one with the lowest number is the previous step, wherever the
+    // pattern places it.
+    expect(steps.map((step) => step.adapter.id)).toEqual(['wrap', 'combine']);
+    expect(steps[1].parts).toEqual([
+      // The other one is a pill that is kept as it is stored.
+      {
+        kind: 'field',
+        label: 'Field',
+        source: serializedEquals,
+        candidateId: undefined,
+        slot: 3,
+      },
+      { kind: 'text', text: ' by ' },
+      { kind: 'previous', slot: 1 },
+    ]);
+    expect(JSON.stringify(stepsToSource(steps))).toBe(JSON.stringify(source));
   });
 
   it('does not edit a combine source whose separator is not a literal', () => {
@@ -3261,6 +3606,68 @@ describe('combine pill editor helpers', () => {
       });
     });
 
+    it('numbers the previous step before any other nested transform', () => {
+      const previous = { sourceType: 'adapter:equals', adapterInputs: {} };
+      // A transform in a pill that was stored outside the editor: the panel
+      // keeps it as it is, with its number.
+      const other = { sourceType: 'adapter:wrap', adapterInputs: {} };
+      const kept: CombinePart = {
+        kind: 'field',
+        label: 'Field',
+        source: other,
+        slot: 1,
+      };
+      // The pill of the previous step was removed and inserted again, so it
+      // has no number. The lowest free one is 2, but the nested transform
+      // with the lowest number is read as the previous step: the two pills
+      // trade numbers.
+      const written = combinePartsToInputs(
+        [kept, { kind: 'text', text: ' / ' }, { kind: 'previous' }],
+        combineSlots,
+        previous,
+      );
+      expect(written).toEqual({
+        pattern: textStatic('{2} / {1}'),
+        text_2: other,
+        text_1: previous,
+      });
+      expect(
+        combineChainInputName({
+          sourceType: 'adapter:combine',
+          adapterInputs: written,
+        }),
+      ).toBe('text_1');
+      // Numbers that already are in that order stay.
+      expect(
+        combinePartsToInputs(
+          [
+            { ...titlePill, slot: 1 },
+            { ...kept, slot: 4 },
+            { kind: 'previous', slot: 2 },
+          ],
+          combineSlots,
+          previous,
+        ),
+      ).toEqual({
+        pattern: textStatic('{1}{4}{2}'),
+        text_1: titleCandidate.source,
+        text_4: other,
+        text_2: previous,
+      });
+      // A field has no part in this: it keeps the lower number.
+      expect(
+        combinePartsToInputs(
+          [{ ...titlePill, slot: 1 }, { kind: 'previous' }],
+          combineSlots,
+          previous,
+        ),
+      ).toEqual({
+        pattern: textStatic('{1}{2}'),
+        text_1: titleCandidate.source,
+        text_2: previous,
+      });
+    });
+
     it('falls back to a leading previous source when no part places it', () => {
       const previous = { sourceType: 'adapter:equals', adapterInputs: {} };
       const parts: CombinePart[] = [{ kind: 'text', text: '!' }];
@@ -3282,6 +3689,21 @@ describe('combine pill editor helpers', () => {
         },
       };
       expect(combineChainInputName(source)).toBe('text_1');
+    });
+
+    it('finds the one with the lowest number when several hold one', () => {
+      // The number decides, not the order in which the inputs are stored or
+      // in which the pattern places them.
+      const source = {
+        sourceType: 'adapter:combine',
+        adapterInputs: {
+          pattern: textStatic('{4} {1} {2}'),
+          text_4: { sourceType: 'adapter:equals', adapterInputs: {} },
+          text_1: titleCandidate.source,
+          text_2: { sourceType: 'adapter:wrap', adapterInputs: {} },
+        },
+      };
+      expect(combineChainInputName(source)).toBe('text_2');
     });
 
     it('returns null when no text input holds an adapter source', () => {
