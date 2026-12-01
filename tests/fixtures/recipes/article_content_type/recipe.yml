@@ -1,0 +1,20 @@
+name: 'Article content type'
+description: 'Provides the Article content type, without the body and image fields. Drupal 12 removed the core recipe of the same name.'
+type: 'Content type'
+install:
+  - node
+  - path
+config:
+  actions:
+    core.entity_form_display.node.article.default:
+      createIfNotExists:
+        targetEntityType: node
+        bundle: article
+        mode: default
+        status: true
+    core.entity_view_display.node.article.default:
+      createIfNotExists:
+        targetEntityType: node
+        bundle: article
+        mode: default
+        status: true

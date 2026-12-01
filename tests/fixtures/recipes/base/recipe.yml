@@ -4,7 +4,7 @@ type: 'Canvas'
 
 recipes:
   - ./core/recipes/basic_block_type
-  - ./core/recipes/article_content_type
+  - article_content_type
   # @todo using the core recipe consistently throws throws a schema error for
   # core.base_field_override.node.page.promote for the default value being an integer
   # but expecting a boolean. This is currently using a copy of that recipe with
@@ -25,7 +25,6 @@ config:
         js.preprocess: false
     system.theme:
       simpleConfigUpdate:
-        admin: 'claro'
         default: 'stark'
     node.settings:
       simpleConfigUpdate:
