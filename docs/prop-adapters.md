@@ -658,6 +658,18 @@ configuration panel:
   also offers `Sale price`. When that later step is removed or moved, the
   slot says that its field can be empty, and Apply is disabled until
   another field is picked or a step handles the empty value again.
+- An input that only applies to some configurations is shown only then.
+  Compare date with now shows `days` for the conditions `within_next` and
+  `within_last`, and requires it there: the panel does not rely on the
+  adapter's default of 1 day. For another condition `days` is not shown and
+  not written.
+- An optional setting whose default the panel knows is shown with that
+  default selected, instead of behind a button: the two separators of Format
+  number (`comma` for thousands and `period` for decimals; `period` for
+  thousands once the decimal separator is `comma`). A default is not
+  stored. Picking another value stores it, picking the default again
+  removes it. The panel holds these two rules for single inputs in one
+  table (`INPUT_PANEL_RULES` in `adapterSource.ts`).
 - A literal is edited as the text that was typed, also when the server
   stores it in the form of its field type: the URL of a URL prop is stored
   as `{"uri": "https://…", "options": []}`, the text of an HTML prop as
@@ -898,6 +910,8 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   them that handles an empty value: Format number on an optional number,
   then Fallback. A `fallback` step by itself does not offer number fields
   for a text prop.
+- The panel lets the same character be picked for both separators of Format
+  number, as the adapter does when both are stored: `68,000,00`.
 - `calculate` is offered for props whose shape is exactly `type: number`. It
   is not offered for integer props, for number props with a `minimum` or
   `maximum`, or for text props: "Save $70" needs a calculated number inside

@@ -115,6 +115,9 @@ final class FormatNumberAdapter extends AdapterBase {
     if ($this->number === NULL || (\is_float($this->number) && !\is_finite($this->number))) {
       return new EvaluationResult(NULL);
     }
+    // The transform panel shows these defaults as the selected separators:
+    // keep `INPUT_PANEL_RULES` in adapterSource.ts in line with them.
+    // @see ui/src/components/form/components/drupal/adapterSource.ts
     $decimal_separator = $this->decimalSeparator ?? 'period';
     // Never default to the same character for both separators.
     $thousands_separator = $this->thousandsSeparator ?? ($decimal_separator === 'comma' ? 'period' : 'comma');

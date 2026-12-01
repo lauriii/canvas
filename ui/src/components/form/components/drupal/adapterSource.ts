@@ -1476,6 +1476,101 @@ export const bindSlotToCandidate = (
   return next;
 };
 
+// What the panel knows about single inputs of single adapters, and the
+// suggestions do not say.
+interface InputPanelRule {
+  // The input only applies while another input of the step holds one of
+  // these literal values. It is required then. Otherwise it is neither shown
+  // nor written.
+  appliesWhen?: { input: string; values: string[] };
+  // The value that the adapter uses for the input when it is not stored,
+  // given the literal values of the other inputs. The panel shows such an
+  // input with that value selected, in place of a button that reveals it. It
+  // is only stored once another value is picked.
+  defaultValue?: (
+    literalOf: (input: string) => LiteralEditorValue | undefined,
+  ) => string;
+}
+
+// @see \Drupal\canvas\Plugin\Adapter\DateConditionAdapter
+// @see \Drupal\canvas\Plugin\Adapter\FormatNumberAdapter::adapt()
+const INPUT_PANEL_RULES: Record<string, Record<string, InputPanelRule>> = {
+  date_condition: {
+    // The number of days only means something for the two "within"
+    // conditions. The adapter counts 1 day when it is not stored: the panel
+    // asks for the number instead.
+    days: {
+      appliesWhen: {
+        input: 'condition',
+        values: ['within_next', 'within_last'],
+      },
+    },
+  },
+  format_number: {
+    decimal_separator: { defaultValue: () => 'period' },
+    // The adapter never defaults to the same character for both separators.
+    thousands_separator: {
+      defaultValue: (literalOf) =>
+        literalOf('decimal_separator') === 'comma' ? 'period' : 'comma',
+    },
+  },
+};
+
+const inputPanelRule = (
+  step: AdapterStep,
+  slot: AdapterInputSlot,
+): InputPanelRule | undefined =>
+  INPUT_PANEL_RULES[step.adapter.id]?.[slot.name];
+
+// The literal value that an input of a step holds in the panel, if any.
+const literalValueOfInput = (
+  step: AdapterStep,
+  inputName: string,
+): LiteralEditorValue | undefined => {
+  const binding = step.bindings[inputName];
+  return binding?.enabled && binding.mode === 'literal'
+    ? binding.value
+    : undefined;
+};
+
+// Whether an input applies to the step as it is configured. One that does
+// not is neither shown nor written: the `days` of Compare date with now while
+// its condition is not one of the two "within" conditions.
+export const isSlotApplicable = (
+  step: AdapterStep,
+  slot: AdapterInputSlot,
+): boolean => {
+  const appliesWhen = inputPanelRule(step, slot)?.appliesWhen;
+  return (
+    !appliesWhen ||
+    appliesWhen.values.includes(
+      String(literalValueOfInput(step, appliesWhen.input)),
+    )
+  );
+};
+
+// Whether the panel needs a value for an input: an input that the adapter
+// requires, and one that only applies to some configurations, when it
+// applies.
+export const isSlotRequired = (
+  step: AdapterStep,
+  slot: AdapterInputSlot,
+): boolean =>
+  slot.required ||
+  (inputPanelRule(step, slot)?.appliesWhen !== undefined &&
+    isSlotApplicable(step, slot));
+
+// The value that the adapter uses for an optional input that is not stored,
+// when the panel knows it: it shows the input with this value selected.
+// `undefined` for any other input.
+export const slotDefaultValue = (
+  step: AdapterStep,
+  slot: AdapterInputSlot,
+): string | undefined =>
+  inputPanelRule(step, slot)?.defaultValue?.((input) =>
+    literalValueOfInput(step, input),
+  );
+
 // Serializes one configured slot, or null when it is not (completely) bound.
 // Optional inputs that are not configured are omitted from the serialized
 // source entirely, so the server defaults apply (e.g. format_date's
@@ -1542,6 +1637,26 @@ export const combineInputCount = (parts: CombinePart[]): number => {
     return pills.size;
   }
   return parts.some((part) => part.kind === 'text' && part.text !== '') ? 1 : 0;
+};
+
+// Serializes one slot of a step as the panel shows it, or null when it is
+// not written: a slot that does not apply to the step as it is configured
+// is not, and a slot that the panel requires is written without having been
+// revealed first (see isSlotApplicable, isSlotRequired).
+export const serializeStepSlot = (
+  step: AdapterStep,
+  slot: AdapterInputSlot,
+): PropSource | null => {
+  if (!isSlotApplicable(step, slot)) {
+    return null;
+  }
+  const binding = step.bindings[slot.name];
+  return serializeSlot(
+    slot,
+    binding && isSlotRequired(step, slot)
+      ? { ...binding, enabled: true }
+      : binding,
+  );
 };
 
 // The input slot of a step that holds the output of the previous step: the
@@ -1629,6 +1744,9 @@ export const isStepComplete = (
     if (stepIndex > 0 && slot.name === primary) {
       return true;
     }
+    if (!isSlotApplicable(step, slot)) {
+      return true;
+    }
     if (
       slotHoldsFieldThatCanBeEmpty(
         slot,
@@ -1638,10 +1756,10 @@ export const isStepComplete = (
     ) {
       return false;
     }
-    if (!slot.required) {
+    if (!isSlotRequired(step, slot)) {
       return true;
     }
-    return serializeSlot(slot, step.bindings[slot.name]) !== null;
+    return serializeStepSlot(step, slot) !== null;
   });
 };
 
@@ -1701,7 +1819,7 @@ export const stepsToSource = (
           }
           return;
         }
-        const serialized = serializeSlot(slot, step.bindings[slot.name]);
+        const serialized = serializeStepSlot(step, slot);
         if (serialized !== null) {
           adapterInputs[slot.name] = serialized;
         }

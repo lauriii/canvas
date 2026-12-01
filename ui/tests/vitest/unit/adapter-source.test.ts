@@ -30,6 +30,8 @@ import {
   isCombineSourceEditable,
   isComparedValueSlot,
   isConditionOperandSlot,
+  isSlotApplicable,
+  isSlotRequired,
   isStepComplete,
   isValueAmongChoices,
   linkedSourceShortLabel,
@@ -41,6 +43,7 @@ import {
   offeredCandidates,
   parseCombinePattern,
   serializeMappingRowOutput,
+  slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
   sourceToSteps,
   stepMustHaveValue,
@@ -1367,6 +1370,209 @@ describe('the values a condition compares with', () => {
     expect(comparedValueChoices(list, 0)).toEqual(
       availabilityKeyCandidate.options,
     );
+  });
+});
+
+describe('inputs that the panel knows more about', () => {
+  const listStatic = {
+    sourceType: 'static:field_item:list_string',
+    expression: 'ℹ︎list_string␟value',
+    value: null,
+  };
+  const setting = (
+    name: string,
+    required: boolean,
+    schema: AdapterInputSlot['schema'],
+    template = listStatic,
+  ) => makeSlot(name, required, { schema, candidates: [], static: template });
+  const mirror = { mirrorsOutput: true, schema: { type: 'string' } };
+  const dateConditionSuggestion: AdapterSuggestion = {
+    id: 'suggestion-date-condition',
+    label: 'Compare date with now',
+    adapter: {
+      id: 'date_condition',
+      inputs: [
+        makeSlot('date', true, {
+          schema: { type: 'string', format: 'date-time' },
+        }),
+        setting('condition', true, {
+          type: 'string',
+          enum: ['is_past', 'is_future', 'within_next', 'within_last'],
+        }),
+        setting('days', false, { type: 'integer', minimum: 0 }, integerStatic),
+        makeSlot('then', true, mirror),
+        makeSlot('else', false, mirror),
+      ],
+    },
+  };
+  const formatNumberSuggestion: AdapterSuggestion = {
+    id: 'suggestion-format-number',
+    label: 'Format number',
+    adapter: {
+      id: 'format_number',
+      inputs: [
+        makeSlot('number', true, { schema: { type: 'number' } }),
+        setting(
+          'decimals',
+          false,
+          { type: 'integer', minimum: 0, maximum: 6 },
+          integerStatic,
+        ),
+        setting('thousands_separator', false, {
+          type: 'string',
+          enum: ['comma', 'period', 'space', 'apostrophe', 'none'],
+        }),
+        setting('decimal_separator', false, {
+          type: 'string',
+          enum: ['period', 'comma'],
+        }),
+        setting('prefix', false, { type: 'string' }, stringStatic),
+      ],
+    },
+  };
+  const slotOf = (step: AdapterStep, name: string) =>
+    step.adapter.inputs.find((slot) => slot.name === name)!;
+  const titleBinding = {
+    mode: 'field' as const,
+    enabled: true,
+    candidateId: titleCandidate.id,
+    source: titleCandidate.source,
+  };
+  const dateConditionStep = (condition: string) => {
+    const step = createStep(dateConditionSuggestion);
+    step.bindings.date = titleBinding;
+    step.bindings.condition = {
+      mode: 'literal',
+      enabled: true,
+      value: condition,
+    };
+    step.bindings.then = { mode: 'literal', enabled: true, value: 'Soon' };
+    return step;
+  };
+
+  it('asks for the days of a date condition that counts days only', () => {
+    const past = dateConditionStep('is_past');
+    const days = slotOf(past, 'days');
+    expect(isSlotApplicable(past, days)).toBe(false);
+    expect(isSlotRequired(past, days)).toBe(false);
+    expect(isChainComplete([past])).toBe(true);
+
+    const within = dateConditionStep('within_next');
+    expect(isSlotApplicable(within, days)).toBe(true);
+    // The adapter would count 1 day: the panel asks for the number.
+    expect(isSlotRequired(within, days)).toBe(true);
+    expect(isChainComplete([within])).toBe(false);
+    // The input is written without having been revealed first.
+    within.bindings.days = { ...within.bindings.days, value: 7 };
+    expect(within.bindings.days.enabled).toBe(false);
+    expect(isChainComplete([within])).toBe(true);
+    expect(stepsToSource([within])).toEqual({
+      sourceType: 'adapter:date_condition',
+      adapterInputs: {
+        date: titleCandidate.source,
+        condition: { ...listStatic, value: 'within_next' },
+        days: { ...integerStatic, value: 7 },
+        then: { ...stringStatic, value: 'Soon' },
+      },
+    });
+    expect(isSlotRequired(dateConditionStep('within_last'), days)).toBe(true);
+    // Every other input applies whatever the configuration.
+    expect(isSlotApplicable(past, slotOf(past, 'else'))).toBe(true);
+    expect(isSlotRequired(past, slotOf(past, 'else'))).toBe(false);
+    expect(isSlotRequired(past, slotOf(past, 'then'))).toBe(true);
+  });
+
+  it('does not write the days of a date condition that counts none', () => {
+    const stored = {
+      sourceType: 'adapter:date_condition',
+      adapterInputs: {
+        date: titleCandidate.source,
+        condition: { ...listStatic, value: 'within_last' },
+        days: { ...integerStatic, value: 3 },
+        then: { ...stringStatic, value: 'New' },
+      },
+    };
+    const [step] = sourceToSteps(stored, [dateConditionSuggestion])!;
+    expect(stepsToSource([step])).toEqual(stored);
+    // Another condition: the number stays in the panel, and is not written.
+    step.bindings.condition = { ...step.bindings.condition, value: 'is_past' };
+    expect(step.bindings.days.value).toBe(3);
+    expect(isChainComplete([step])).toBe(true);
+    expect(stepsToSource([step])?.adapterInputs).toEqual({
+      date: titleCandidate.source,
+      condition: { ...listStatic, value: 'is_past' },
+      then: { ...stringStatic, value: 'New' },
+    });
+    // Back to a condition that counts days: the number is there again.
+    step.bindings.condition = {
+      ...step.bindings.condition,
+      value: 'within_next',
+    };
+    expect(stepsToSource([step])?.adapterInputs.days).toEqual({
+      ...integerStatic,
+      value: 3,
+    });
+    // A stored condition without its days needs them before Apply.
+    const withoutDays: Record<string, unknown> = { ...stored.adapterInputs };
+    delete withoutDays.days;
+    const [incomplete] = sourceToSteps(
+      { ...stored, adapterInputs: withoutDays },
+      [dateConditionSuggestion],
+    )!;
+    expect(isChainComplete([incomplete])).toBe(false);
+  });
+
+  it('knows the separators that Format number uses when none is stored', () => {
+    const step = createStep(formatNumberSuggestion);
+    step.bindings.number = titleBinding;
+    const thousands = slotOf(step, 'thousands_separator');
+    const decimal = slotOf(step, 'decimal_separator');
+    expect(slotDefaultValue(step, decimal)).toBe('period');
+    expect(slotDefaultValue(step, thousands)).toBe('comma');
+    // The panel knows no default of any other input.
+    expect(slotDefaultValue(step, slotOf(step, 'decimals'))).toBeUndefined();
+    expect(slotDefaultValue(step, slotOf(step, 'prefix'))).toBeUndefined();
+    // A default is shown, not stored.
+    expect(stepsToSource([step])).toEqual({
+      sourceType: 'adapter:format_number',
+      adapterInputs: { number: titleCandidate.source },
+    });
+    // The adapter never defaults to the same character for both.
+    step.bindings.decimal_separator = {
+      mode: 'literal',
+      enabled: true,
+      value: 'comma',
+    };
+    expect(slotDefaultValue(step, thousands)).toBe('period');
+    expect(stepsToSource([step])?.adapterInputs).toEqual({
+      number: titleCandidate.source,
+      decimal_separator: { ...listStatic, value: 'comma' },
+    });
+    // A separator that is not written (its input was cleared) counts as the
+    // default again.
+    step.bindings.decimal_separator = {
+      mode: 'literal',
+      enabled: false,
+      value: undefined,
+    };
+    expect(slotDefaultValue(step, thousands)).toBe('comma');
+  });
+
+  it('keeps a stored separator that equals the default', () => {
+    const stored = {
+      sourceType: 'adapter:format_number',
+      adapterInputs: {
+        number: titleCandidate.source,
+        thousands_separator: { ...listStatic, value: 'comma' },
+      },
+    };
+    const [step] = sourceToSteps(stored, [formatNumberSuggestion])!;
+    expect(step.bindings.thousands_separator).toEqual({
+      mode: 'literal',
+      enabled: true,
+      value: 'comma',
+    });
+    expect(stepsToSource([step])).toEqual(stored);
   });
 });
 

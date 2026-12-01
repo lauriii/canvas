@@ -42,7 +42,9 @@ import {
   isChainComplete,
   isComparedValueSlot,
   isMappingPairSlot,
+  isSlotApplicable,
   isSlotBindable,
+  isSlotRequired,
   isValueAmongChoices,
   MAPPING_MAX_ROWS,
   mappingDuplicateRowSlots,
@@ -51,6 +53,7 @@ import {
   nextMappingRowSlot,
   normalizeChainSteps,
   offeredCandidates,
+  slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
   stepMustHaveValue,
   stepsToSource,
@@ -905,21 +908,39 @@ const AdapterConfigPanel = ({
       );
     }
     if (slot.schema?.enum) {
-      const stringValue =
-        binding.value === undefined || binding.value === null
-          ? ''
-          : String(binding.value);
+      // An optional input whose default the panel knows shows that default
+      // while it is not stored (see slotDefaultValue).
+      const defaultValue = slotDefaultValue(step, slot);
+      const isStored =
+        binding.value !== undefined &&
+        binding.value !== null &&
+        (binding.enabled || defaultValue === undefined);
+      const stringValue = isStored
+        ? String(binding.value)
+        : (defaultValue ?? '');
       return (
         <Select.Root
           size="1"
           value={stringValue}
           onValueChange={(value) => {
+            // Picking the default again stores nothing: the adapter applies
+            // it.
+            if (value === defaultValue) {
+              updateBinding(stepIndex, slot.name, {
+                enabled: false,
+                value: undefined,
+              });
+              return;
+            }
             // Radix Select yields strings: match back to the typed enum
             // entry so integer/number enums do not serialize as strings.
             const typed = slot.schema?.enum?.find(
               (option) => String(option) === value,
             );
-            updateBinding(stepIndex, slot.name, { value: typed ?? value });
+            updateBinding(stepIndex, slot.name, {
+              enabled: binding.enabled || defaultValue !== undefined,
+              value: typed ?? value,
+            });
           }}
         >
           <Select.Trigger placeholder="Select a value" aria-label={label} />
@@ -987,6 +1008,7 @@ const AdapterConfigPanel = ({
   ) => {
     const binding = step.bindings[slot.name];
     const label = humanizeInputName(slot.name);
+    const required = isSlotRequired(step, slot);
     // The Field/Value switch is only there when the slot offers a field at
     // this place in the chain. A setting, which offers none, only shows its
     // literal editor. A slot that is on the field picker keeps the switch,
@@ -1007,7 +1029,7 @@ const AdapterConfigPanel = ({
         <Flex align="center" justify="between" gap="2">
           <Text size="1" weight="medium">
             {label}
-            {slot.required && (
+            {required && (
               <span className={styles.requiredIndicator} aria-hidden>
                 {' '}
                 *
@@ -1038,7 +1060,9 @@ const AdapterConfigPanel = ({
                 </SegmentedControl.Root>
               )
             )}
-            {!slot.required && (
+            {/* An input that is always shown has nothing to clear: one the
+                panel requires, and one that shows its default. */}
+            {!required && slotDefaultValue(step, slot) === undefined && (
               <IconButton
                 variant="ghost"
                 size="1"
@@ -1186,7 +1210,18 @@ const AdapterConfigPanel = ({
               }
               const isLockedPrimary = stepIndex > 0 && slot.name === primary;
               const binding = step.bindings[slot.name];
-              if (!slot.required && !binding.enabled && !isLockedPrimary) {
+              // An input that does not apply to the step as it is configured
+              // (the days of a date condition that counts none) is not
+              // shown.
+              if (!isLockedPrimary && !isSlotApplicable(step, slot)) {
+                return null;
+              }
+              if (
+                !isSlotRequired(step, slot) &&
+                slotDefaultValue(step, slot) === undefined &&
+                !binding.enabled &&
+                !isLockedPrimary
+              ) {
                 // An optional input that neither a field nor a literal can
                 // populate (e.g. Apply image style's `imageStyle`) has
                 // nothing to reveal.
