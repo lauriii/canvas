@@ -143,6 +143,20 @@ when minting an assertion and 404 from the content endpoint.
 As with coupled previews, interface and content negotiation are expected to agree.
 Cross-domain language negotiation is not supported for this internal preview hint.
 
+### Pattern previews
+
+Patterns are config entities without a canonical URL. Their editor preview
+enters the frontend at `/?_canvas_pattern={id}`, as page variants enter at
+`/?_canvas_pageVariant={id}`. With a preview-scoped token, the content
+endpoint's `pattern` query parameter replaces the routed content with that
+pattern's component tree. It renders the pattern's auto-save unless
+`excludeAutoSave` is `true`. Library thumbnails exclude auto-saves to render the
+saved pattern, which is what inserting it copies. The token's user needs view
+access to the pattern.
+
+In headless mode the Library lists only patterns built entirely from the active
+frontend's components.
+
 ## Canvas entity endpoint
 
 `GET /canvas/content-api/entity?type={entityType}&id={id}` renders one

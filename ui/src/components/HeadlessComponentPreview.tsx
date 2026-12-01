@@ -13,18 +13,25 @@ import type {
   CanvasRect,
 } from '@drupal-canvas/preview-geometry';
 import type { HeadlessSettings } from '@drupal-canvas/types';
-import type { JSComponent } from '@/types/Component';
 
 import styles from './ComponentPreview.module.css';
 
 interface HeadlessComponentPreviewProps {
-  component: JSComponent;
+  /** The component or pattern to preview. */
+  component: { id: string; name: string };
   settings: HeadlessSettings;
+  /** Whether `component` is a component or a pattern. */
+  previewType?: 'component' | 'pattern';
 }
 
+/**
+ * Crops a component preview to its largest component, or a pattern preview to
+ * the union of its components, because a pattern may have several roots.
+ */
 function getComponentCrop(
   geometry: CanvasGeometry[],
   iframeHeight: number,
+  previewType: 'component' | 'pattern',
 ): CanvasRect | null {
   const componentCrops = geometry.flatMap(({ type, rect }) => {
     if (type !== 'component') {
@@ -49,6 +56,21 @@ function getComponentCrop(
       : [];
   });
 
+  if (previewType === 'pattern' && componentCrops.length > 0) {
+    const top = Math.min(...componentCrops.map((crop) => crop.top));
+    const right = Math.max(...componentCrops.map((crop) => crop.right));
+    const bottom = Math.max(...componentCrops.map((crop) => crop.bottom));
+    const left = Math.min(...componentCrops.map((crop) => crop.left));
+    return {
+      top,
+      right,
+      bottom,
+      left,
+      width: right - left,
+      height: bottom - top,
+    };
+  }
+
   return (
     componentCrops.sort(
       (first, second) =>
@@ -58,26 +80,31 @@ function getComponentCrop(
 }
 
 /**
- * Renders an app-owned component through the configured headless frontend.
+ * Renders an app-owned component or a pattern through the configured headless
+ * frontend.
  */
 const HeadlessComponentPreview: React.FC<HeadlessComponentPreviewProps> = ({
   component,
   settings,
+  previewType = 'component',
 }) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const { entityId, entityType, previewEntityId } = useParams();
+  const { entityId, entityType, previewEntityId, patternId } = useParams();
   const { geometry } = useHeadlessDraftSession(
     iframeRef,
     settings,
-    entityType,
-    entityId ?? previewEntityId,
+    entityType ?? (patternId ? 'pattern' : undefined),
+    entityId ?? previewEntityId ?? patternId,
     undefined,
     COMPONENT_PREVIEW_IFRAME_HEIGHT,
-    { componentPreviewId: component.id },
+    previewType === 'pattern'
+      ? { patternPreviewId: component.id }
+      : { componentPreviewId: component.id },
   );
   const componentCrop = getComponentCrop(
     geometry,
     COMPONENT_PREVIEW_IFRAME_HEIGHT,
+    previewType,
   );
   const crop = componentCrop ?? {
     top: 0,

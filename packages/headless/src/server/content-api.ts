@@ -45,11 +45,19 @@ export async function fetchPage(
     baseUrl: string;
     draftData?: DraftData | null;
     componentPreviewId?: string;
+    /** A saved pattern to render as a library preview. */
+    patternPreviewId?: string;
     previewContext?: PreviewContext;
     fetchImpl?: typeof fetch;
   },
 ): Promise<PageResult | null> {
-  const { baseUrl, draftData, componentPreviewId, fetchImpl = fetch } = options;
+  const {
+    baseUrl,
+    draftData,
+    componentPreviewId,
+    patternPreviewId,
+    fetchImpl = fetch,
+  } = options;
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -76,15 +84,28 @@ export async function fetchPage(
     options.previewContext === undefined
       ? previewRequest
       : parsePreviewRequest(withPreviewContext('/', options.previewContext));
-  // A component-library preview has no page template or content view mode.
-  const context: PreviewContext = componentPreviewId
-    ? { language: requestContext.language }
-    : requestContext;
+  // A library preview has no page template or content view mode. A pattern
+  // preview shows the saved pattern, which is what inserting it copies.
+  let context: PreviewContext = requestContext;
+  if (componentPreviewId) {
+    context = { language: requestContext.language };
+  } else if (patternPreviewId) {
+    context = {
+      language: requestContext.language,
+      pattern: patternPreviewId,
+      excludeAutoSave: true,
+    };
+  }
   if (liveDraft) {
     if (context.excludeAutoSave) {
       url.searchParams.set('excludeAutoSave', 'true');
     }
-    for (const key of ['language', 'viewMode', 'pageVariant'] as const) {
+    for (const key of [
+      'language',
+      'viewMode',
+      'pageVariant',
+      'pattern',
+    ] as const) {
       if (context[key]) {
         url.searchParams.set(key, context[key]);
       }

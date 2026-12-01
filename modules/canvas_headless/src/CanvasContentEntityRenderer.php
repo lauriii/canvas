@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Drupal\canvas_headless;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\EntityHandlers\ContentTemplateAwareViewBuilder;
 use Drupal\canvas\PageVariantResolver;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
@@ -30,6 +32,7 @@ final class CanvasContentEntityRenderer {
     private readonly AutoSaveManager $autoSaveManager,
     private readonly PageVariantResolver $pageVariantResolver,
     private readonly ConfigFactoryInterface $configFactory,
+    private readonly ComponentSourceManager $componentSourceManager,
   ) {}
 
   /**
@@ -260,6 +263,51 @@ final class CanvasContentEntityRenderer {
     return [
       'build' => ($use_auto_save ? self::previewComponentTree($variant, $preview_language) : $variant->getComponentTree())
         ->toRenderable($variant, isPreview: $use_auto_save),
+      'cacheability' => $cacheability,
+    ];
+  }
+
+  /**
+   * Builds a pattern's component tree on its own for a headless preview.
+   *
+   * Patterns have no host entity, so their tree renders standalone, as in
+   * \Drupal\canvas\Entity\Pattern::normalizeForClientSide(). The pattern
+   * editor renders the auto-saved tree. Library previews exclude auto-saves to
+   * render the saved tree, which is what inserting the pattern copies. Both
+   * render as editor previews, with component instances updated to the active
+   * component versions, as the editor and the Library serve them.
+   *
+   * @return array{build: array, cacheability: \Drupal\Core\Cache\CacheableMetadata}
+   *   The pattern render array and its cacheability.
+   */
+  public function buildPatternPreview(Pattern $pattern, ?string $preview_language = NULL, bool $use_auto_save = TRUE): array {
+    $cacheability = (new CacheableMetadata())
+      ->addCacheableDependency($pattern);
+    if ($preview_language !== NULL) {
+      $cacheability->addCacheContexts(['languages:language_interface', 'languages:language_content']);
+    }
+    if ($use_auto_save) {
+      $auto_save = $this->autoSaveManager->getAutoSaveEntity($pattern);
+      $cacheability->addCacheableDependency($auto_save);
+      if ($auto_save->entity instanceof Pattern) {
+        $pattern = $auto_save->entity;
+        $cacheability->addCacheableDependency($pattern);
+      }
+    }
+
+    // Inserting a pattern copies its component instances updated to the active
+    // component versions, so render the same inputs. Update only the rendered
+    // tree, detached from the pattern: previews must never change the stored
+    // pattern or its auto-save, and patterns have no staged translations to
+    // reconcile.
+    // @see \Drupal\canvas\Controller\ApiConfigControllers::normalize()
+    // @see \Drupal\canvas\Entity\StagedLanguageConfigOverride
+    $tree = self::previewComponentTree($pattern, $preview_language);
+    $tree->setContext(NULL, NULL);
+    $this->componentSourceManager->updateComponentInstances($tree);
+
+    return [
+      'build' => $tree->toRenderable($pattern, isPreview: TRUE),
       'cacheability' => $cacheability,
     ];
   }

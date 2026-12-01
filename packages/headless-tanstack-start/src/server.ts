@@ -1,4 +1,7 @@
-import { CANVAS_COMPONENT_PREVIEW_QUERY } from '@drupal-canvas/headless';
+import {
+  CANVAS_COMPONENT_PREVIEW_QUERY,
+  CANVAS_PATTERN_PREVIEW_QUERY,
+} from '@drupal-canvas/headless';
 import {
   createDraftServer,
   isPageRedirect,
@@ -32,19 +35,25 @@ export const getDraftClient = server.getDraftClient;
 export const fetchEntity = server.fetchEntity;
 export const fetchPage = server.fetchPage;
 export const fetchComponentPreview = server.fetchComponentPreview;
+export const fetchPatternPreview = server.fetchPatternPreview;
 export const getJsonApiRuntimeConfig = server.getJsonApiRuntimeConfig;
 export const handleJsonApiProxy = server.handleJsonApiProxy;
 
-/** Safe loader data for the reserved isolated component-preview route. */
+/**
+ * Safe loader data for the reserved isolated component-preview route, which
+ * also renders pattern previews.
+ */
 export async function getComponentPreviewData() {
-  const componentId = new URL(getRequest().url).searchParams.get(
-    CANVAS_COMPONENT_PREVIEW_QUERY,
-  );
+  const { searchParams } = new URL(getRequest().url);
+  const componentId = searchParams.get(CANVAS_COMPONENT_PREVIEW_QUERY);
+  const patternId = searchParams.get(CANVAS_PATTERN_PREVIEW_QUERY);
   const draftData = await getDraftData();
-  if (!draftData || !componentId) {
+  if (!draftData || (!componentId && !patternId)) {
     return null;
   }
-  const page = await fetchComponentPreview(componentId);
+  const page = componentId
+    ? await fetchComponentPreview(componentId)
+    : await fetchPatternPreview(patternId!);
   if (!page || isPageRedirect(page)) {
     return null;
   }

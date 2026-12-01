@@ -8,6 +8,7 @@ import {
 } from '@/components/review/PublishReview.slice';
 import { baseQuery } from '@/services/baseQuery';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
+import { patternApi } from '@/services/patterns';
 
 interface Owner {
   name: string;
@@ -204,6 +205,19 @@ export const pendingChangesApi = createApi({
               componentAndLayoutApi.util.invalidateTags([
                 { type: 'ContentTemplates', id: 'LIST' },
                 'PreviewContentEntities',
+              ]),
+            );
+          }
+          // Inserting a pattern copies it from the pattern listing, so
+          // publishing a pattern must fetch the listing again.
+          if (
+            Object.values(body).some(
+              (change) => change.entity_type === 'pattern',
+            )
+          ) {
+            dispatch(
+              patternApi.util.invalidateTags([
+                { type: 'Patterns', id: 'LIST' },
               ]),
             );
           }

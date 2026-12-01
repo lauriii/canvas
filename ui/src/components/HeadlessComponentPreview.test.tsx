@@ -256,4 +256,67 @@ describe('HeadlessComponentPreview', () => {
       { componentPreviewId: 'js.example' },
     );
   });
+
+  it('crops a pattern preview to all of its components in the pattern editor', () => {
+    const rect = (top: number, left: number) => ({
+      top,
+      right: left + 100,
+      bottom: top + 40,
+      left,
+      width: 100,
+      height: 40,
+    });
+    sessionMock.mockReturnValue({
+      geometry: [
+        {
+          type: 'component',
+          id: 'first-root',
+          markerFormat: 'template',
+          rect: rect(30, 20),
+        },
+        {
+          type: 'component',
+          id: 'second-root',
+          markerFormat: 'template',
+          rect: rect(90, 60),
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/pattern/hero']}>
+        <Routes>
+          <Route
+            path="/pattern/:patternId"
+            element={
+              <HeadlessComponentPreview
+                component={{ id: 'cards', name: 'Cards' }}
+                settings={settings}
+                previewType="pattern"
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(sessionMock).toHaveBeenCalledWith(
+      expect.any(Object),
+      settings,
+      'pattern',
+      'hero',
+      undefined,
+      800,
+      { patternPreviewId: 'cards' },
+    );
+    const preview = screen.getByLabelText('Cards headless preview thumbnail');
+    expect(preview).toHaveStyle({
+      width: '140px',
+      height: '100px',
+      visibility: 'visible',
+    });
+    expect(preview.firstElementChild).toHaveStyle({
+      transform: 'translate(-20px, -30px) scale(1)',
+    });
+  });
 });

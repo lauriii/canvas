@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_headless\Kernel;
 
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas_headless\PreviewAssertionFactory;
 use Drupal\Core\Url;
 use Drupal\KernelTests\KernelTestBase;
@@ -239,6 +240,28 @@ class AssertionControllerTest extends KernelTestBase {
     self::assertSame(200, $response->getStatusCode());
     $claims = self::decodeAssertion($response->getContent());
     self::assertSame('/?_canvas_pageVariant=alternate', $claims->claims()->get('path'));
+    self::assertFalse($claims->claims()->has('previewContext'));
+  }
+
+  /**
+   * Tests minting for a pattern without a canonical URL.
+   */
+  public function testMintForPattern(): void {
+    Pattern::create([
+      'id' => 'cards',
+      'label' => 'Cards',
+      'component_tree' => [],
+    ])->save();
+
+    $this->setCurrentUser($this->editor);
+    $response = $this->request(self::mintRequest([
+      'entity_type' => Pattern::ENTITY_TYPE_ID,
+      'entity' => 'cards',
+    ]));
+
+    self::assertSame(200, $response->getStatusCode());
+    $claims = self::decodeAssertion($response->getContent());
+    self::assertSame('/?_canvas_pattern=cards', $claims->claims()->get('path'));
     self::assertFalse($claims->claims()->has('previewContext'));
   }
 

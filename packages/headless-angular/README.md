@@ -124,6 +124,7 @@ adapter.
 | `/api/canvas/page?path=…`                     | GET          | Page and public session data        |
 | `/api/canvas/entity?type=…&id=…&viewMode=…`   | GET          | Entity render                       |
 | `/api/canvas/component-preview?componentId=…` | GET          | SSR thumbnail preview               |
+| `/api/canvas/component-preview?patternId=…`   | GET          | SSR pattern thumbnail preview       |
 
 Each request has its own cookie/server context. CHIPS cookie attributes and
 expiry-based deletions are preserved; CSP merges the signed editor's

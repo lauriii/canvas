@@ -9,11 +9,13 @@ namespace Drupal\Tests\canvas_headless\Kernel;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasClientCapabilities;
 use Drupal\canvas\CodeComponentDataProvider;
+use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Entity\StagedLanguageConfigOverride;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas_headless\Cache\HeadlessContentFormatCacheContext;
@@ -1073,6 +1075,212 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
     $stored_response = $this->renderContentPath($page_uri, $component_preview_context + [CanvasContentApiRequest::EXCLUDE_AUTO_SAVE_QUERY => 'true']);
     self::assertSame($data['content'], self::responseData($stored_response)['content']);
     self::assertNotContains(AutoSaveManager::CACHE_TAG, $stored_response->getCacheableMetadata()->getCacheTags());
+  }
+
+  /**
+   * Tests rendering a pattern from its auto-save or its saved tree.
+   */
+  public function testPatternPreview(): void {
+    $component = Component::load(self::COMPONENT_ID);
+    self::assertInstanceOf(Component::class, $component);
+    $tree = static fn (string $heading): array => [
+      [
+        'uuid' => '5f3c1d0e-7a2b-4c8d-9e6f-1a2b3c4d5e6f',
+        'component_id' => $component->id(),
+        'component_version' => $component->getActiveVersion(),
+        'inputs' => ['heading' => $heading],
+      ],
+    ];
+    $pattern = Pattern::create([
+      'id' => 'cards',
+      'label' => 'Cards',
+      'component_tree' => $tree('Saved pattern heading'),
+    ]);
+    self::assertEntityIsValid($pattern);
+    $pattern->save();
+    $draft = Pattern::load('cards');
+    self::assertInstanceOf(Pattern::class, $draft);
+    $draft->set('component_tree', $tree('Draft pattern heading'));
+    $this->container->get(AutoSaveManager::class)->saveEntity($draft);
+    $page_uri = '/page/' . $this->createPage()->id();
+    $pattern_preview_context = [
+      CanvasContentApiRequest::PATTERN_PREVIEW_QUERY => 'cards',
+    ];
+
+    // The selector is inert outside an authenticated headless preview.
+    $this->setCurrentAccount($this->editor);
+    $inert_content = \json_encode(
+      self::responseData($this->renderContentPath($page_uri, $pattern_preview_context))['content'],
+      JSON_THROW_ON_ERROR,
+    );
+    self::assertStringNotContainsString('pattern heading', $inert_content);
+
+    $this->setCurrentAccount($this->createTokenAccount(with_preview_scope: TRUE));
+    foreach ([
+      // The pattern editor renders the auto-save.
+      [$pattern_preview_context, 'Draft pattern heading', TRUE],
+      // Library previews render the saved pattern, which inserting it copies.
+      [
+        $pattern_preview_context + [CanvasContentApiRequest::EXCLUDE_AUTO_SAVE_QUERY => 'true'],
+        'Saved pattern heading',
+        FALSE,
+      ],
+    ] as [$preview_context, $heading, $uses_auto_save]) {
+      $response = $this->renderContentPath($page_uri, $preview_context);
+      $data = self::responseData($response);
+      self::assertSame('js-canvas-headless-test', $data['content']['element']);
+      self::assertSame($heading, $data['content']['props']['heading']);
+      self::assertSame('5f3c1d0e-7a2b-4c8d-9e6f-1a2b3c4d5e6f', $data['content']['props']['canvasUuid']);
+      self::assertTrue($data['route']['managedByCanvas']);
+      $cacheability = $response->getCacheableMetadata();
+      self::assertContains('config:canvas.pattern.cards', $cacheability->getCacheTags());
+      self::assertSame($uses_auto_save, \in_array(AutoSaveManager::CACHE_TAG, $cacheability->getCacheTags(), TRUE));
+      self::assertContains(
+        'url.query_args:' . CanvasContentApiRequest::API_QUERY_PARAMETERS_KEY,
+        $cacheability->getCacheContexts(),
+      );
+    }
+
+    $this->expectException(NotFoundHttpException::class);
+    $this->expectExceptionMessage('The pattern does not exist.');
+    $this->renderContentPath($page_uri, [
+      CanvasContentApiRequest::PATTERN_PREVIEW_QUERY => 'missing',
+    ]);
+  }
+
+  /**
+   * Tests that pattern previews render upgraded component instances.
+   *
+   * Inserting a pattern copies its component instances updated to the active
+   * component versions, so its previews must render the same inputs, without
+   * changing the stored pattern, its auto-save, or a language override.
+   * Patterns do not support translations, but their config may still have a
+   * language override, which the default-language preview must not touch.
+   *
+   * @see \Drupal\canvas\Controller\ApiConfigControllers::normalize()
+   * @see \Drupal\canvas\Entity\StagedLanguageConfigOverride
+   */
+  #[DataProvider('providerPatternPreviewLanguageOverride')]
+  public function testPatternPreviewRendersUpgradedComponentInstances(bool $with_language_override): void {
+    $tags_component = JavaScriptComponent::create([
+      'machineName' => 'canvas_headless_tags',
+      'name' => 'Canvas Headless tags',
+      'status' => TRUE,
+      'type' => 'external',
+      'props' => [
+        'tags' => [
+          'type' => 'array',
+          'title' => 'Tags',
+          'items' => ['type' => 'string'],
+          'maxItems' => 3,
+          'examples' => [['Alpha', 'Beta', 'Gamma']],
+        ],
+      ],
+      'required' => [],
+      'slots' => [],
+      'dataDependencies' => [],
+    ]);
+    self::assertEntityIsValid($tags_component);
+    $tags_component->save();
+    $component = Component::load('js.canvas_headless_tags');
+    self::assertInstanceOf(Component::class, $component);
+    $original_version = $component->getActiveVersion();
+    $tree = static fn (array $tags): array => [
+      [
+        'uuid' => '6a1f0c2e-8b3d-4e5f-9a7b-2c4d6e8f0a1b',
+        'component_id' => 'js.canvas_headless_tags',
+        'component_version' => $original_version,
+        'inputs' => ['tags' => $tags],
+      ],
+    ];
+    $pattern = Pattern::create([
+      'id' => 'tags',
+      'label' => 'Tags',
+      'component_tree' => $tree(['Alpha', 'Beta', 'Gamma']),
+    ]);
+    self::assertEntityIsValid($pattern);
+    $pattern->save();
+    $draft = Pattern::load('tags');
+    self::assertInstanceOf(Pattern::class, $draft);
+    $draft->set('component_tree', $tree(['Delta', 'Epsilon', 'Zeta']));
+    $auto_save_manager = $this->container->get(AutoSaveManager::class);
+    $auto_save_manager->saveEntity($draft);
+    $stored_tree = Pattern::load('tags')?->get('component_tree');
+    $stored_auto_save = $auto_save_manager->getAutoSaveEntity($draft)->entity;
+    self::assertInstanceOf(Pattern::class, $stored_auto_save);
+    $stored_auto_save_tree = $stored_auto_save->get('component_tree');
+
+    // Tightening maxItems is a compatible change: instances are truncated.
+    $props = $tags_component->getProps();
+    self::assertIsArray($props);
+    $props['tags']['maxItems'] = 2;
+    $props['tags']['examples'] = [['Alpha', 'Beta']];
+    $tags_component->setProps($props)->save();
+    $component = Component::load('js.canvas_headless_tags');
+    self::assertInstanceOf(Component::class, $component);
+    self::assertNotSame($original_version, $component->getActiveVersion());
+
+    // Inserting the pattern copies the upgraded saved instances.
+    $saved_tree = Pattern::load('tags')?->getComponentTree();
+    self::assertNotNull($saved_tree);
+    $this->container->get(ComponentSourceManager::class)->updateComponentInstances($saved_tree);
+    self::assertSameInputs(['tags' => ['Alpha', 'Beta']], $saved_tree->get(0)?->getInputs());
+
+    $language_override = NULL;
+    if ($with_language_override) {
+      ConfigurableLanguage::createFromLangcode('fr')->save();
+      $language_manager = $this->container->get(LanguageManagerInterface::class);
+      self::assertInstanceOf(ConfigurableLanguageManagerInterface::class, $language_manager);
+      $language_override = $language_manager->getLanguageConfigOverride('fr', 'canvas.pattern.tags');
+      $language_override
+        ->set('component_tree.6a1f0c2e-8b3d-4e5f-9a7b-2c4d6e8f0a1b.inputs.tags', ['Un', 'Deux', 'Trois'])
+        ->save();
+    }
+    $stored_language_override = $language_override?->get();
+
+    $page_uri = '/page/' . $this->createPage()->id();
+    $this->setCurrentAccount($this->createTokenAccount(with_preview_scope: TRUE));
+    foreach ([
+      // Library thumbnails render what inserting the pattern copies.
+      [[CanvasContentApiRequest::EXCLUDE_AUTO_SAVE_QUERY => 'true'], ['Alpha', 'Beta']],
+      // The pattern editor renders its upgraded auto-save.
+      [[], ['Delta', 'Epsilon']],
+    ] as [$preview_context, $expected_tags]) {
+      $response = $this->renderContentPath($page_uri, [
+        CanvasContentApiRequest::PATTERN_PREVIEW_QUERY => 'tags',
+      ] + $preview_context);
+      $data = self::responseData($response);
+      self::assertSame('js-canvas-headless-tags', $data['content']['element']);
+      self::assertSame($expected_tags, $data['content']['props']['tags']);
+      self::assertContains('config:canvas.component.js.canvas_headless_tags', $response->getCacheableMetadata()->getCacheTags());
+    }
+
+    // Previews never persist the upgrade.
+    self::assertSame($stored_tree, Pattern::load('tags')?->get('component_tree'));
+    $auto_save = $auto_save_manager->getAutoSaveEntity($draft)->entity;
+    self::assertInstanceOf(Pattern::class, $auto_save);
+    self::assertSame($stored_auto_save_tree, $auto_save->get('component_tree'));
+    if ($with_language_override) {
+      $language_manager = $this->container->get(LanguageManagerInterface::class);
+      self::assertInstanceOf(ConfigurableLanguageManagerInterface::class, $language_manager);
+      self::assertSame(
+        $stored_language_override,
+        $language_manager->getLanguageConfigOverride('fr', 'canvas.pattern.tags')->get(),
+      );
+    }
+  }
+
+  /**
+   * Provides pattern preview cases without and with a language override.
+   *
+   * @return array<string, array{bool}>
+   *   Whether the pattern config has a French language override.
+   */
+  public static function providerPatternPreviewLanguageOverride(): array {
+    return [
+      'no language override' => [FALSE],
+      'French language override' => [TRUE],
+    ];
   }
 
   /**
@@ -2723,7 +2931,7 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
   /**
    * Renders a routed entity through the public kernel boundary.
    *
-   * @param array{viewMode?: string, componentId?: string, pageVariant?: string, excludeAutoSave?: string} $preview_context
+   * @param array{viewMode?: string, componentId?: string, pageVariant?: string, pattern?: string, excludeAutoSave?: string} $preview_context
    *   Optional editor preview context.
    * @param string|null $capabilities
    *   Optional comma-separated client capability tokens.

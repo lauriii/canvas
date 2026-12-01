@@ -45,6 +45,11 @@ function supportsPreview(item: LibraryItem): item is CanvasComponent | Pattern {
   return 'default_markup' in item && !!item.default_markup;
 }
 
+// Patterns preview through the headless frontend's preview document.
+function isPattern(item: LibraryItem): item is Pattern {
+  return 'layoutModel' in item;
+}
+
 function supportsHeadlessPreview(item: LibraryItem): item is JSComponent {
   return (
     'source' in item &&
@@ -85,7 +90,8 @@ const ListItem: React.FC<{
   const headlessSettings = useCanvasHeadlessSettings();
   const canPreview =
     supportsPreview(item) ||
-    (headlessSettings !== undefined && supportsHeadlessPreview(item));
+    (headlessSettings !== undefined &&
+      (supportsHeadlessPreview(item) || isPattern(item)));
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: itemId,
@@ -196,7 +202,8 @@ const ListItem: React.FC<{
       !isMenuOpen &&
       (supportsPreview(maybePreviewItem) ||
         (headlessSettings !== undefined &&
-          supportsHeadlessPreview(maybePreviewItem)))
+          (supportsHeadlessPreview(maybePreviewItem) ||
+            isPattern(maybePreviewItem))))
     ) {
       setPreviewingComponent(maybePreviewItem);
     }
@@ -337,6 +344,12 @@ const ListItem: React.FC<{
                       <HeadlessComponentPreview
                         component={previewingComponent}
                         settings={headlessSettings}
+                      />
+                    ) : headlessSettings && isPattern(previewingComponent) ? (
+                      <HeadlessComponentPreview
+                        component={previewingComponent}
+                        settings={headlessSettings}
+                        previewType="pattern"
                       />
                     ) : supportsPreview(previewingComponent) ? (
                       <ComponentPreview

@@ -105,6 +105,15 @@ export function fetchComponentPreview(
   return getDraftServer(event).fetchComponentPreview(componentId, previewUri);
 }
 
+/** Fetches one saved pattern preview through the current draft session. */
+export function fetchPatternPreview(
+  event: H3Event,
+  patternId: string,
+  previewUri?: string,
+): Promise<PageResult | null> {
+  return getDraftServer(event).fetchPatternPreview(patternId, previewUri);
+}
+
 /**
  * The nonsecret JSON:API runtime configuration for this request's browser
  * client (resolved endpoints, the proxy path, preview state). Serialize it

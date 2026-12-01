@@ -48,6 +48,12 @@ paths:
           description: Optional page variant editor preview selector.
           schema:
             type: string
+        - name: pattern
+          in: query
+          required: false
+          description: Optional pattern preview selector. Renders the pattern's auto-save unless excludeAutoSave is true.
+          schema:
+            type: string
         - name: excludeAutoSave
           in: query
           required: false

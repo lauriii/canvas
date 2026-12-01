@@ -112,6 +112,15 @@ export function fetchComponentPreview(
   return getDraftServer(context).fetchComponentPreview(componentId, previewUri);
 }
 
+/** Fetches one saved pattern preview through the current draft session. */
+export function fetchPatternPreview(
+  context: AstroDraftContext,
+  patternId: string,
+  previewUri?: string,
+): Promise<PageResult | null> {
+  return getDraftServer(context).fetchPatternPreview(patternId, previewUri);
+}
+
 /**
  * The nonsecret JSON:API runtime configuration for this request's browser
  * client (resolved endpoints, the proxy path, preview state). Serialize it

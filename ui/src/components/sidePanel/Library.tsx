@@ -37,14 +37,12 @@ const Library = () => {
           >
             Components
           </Tabs.Trigger>
-          {!externalComponentsOnly && (
-            <Tabs.Trigger
-              value="patterns"
-              data-testid="canvas-library-patterns-tab-select"
-            >
-              Patterns
-            </Tabs.Trigger>
-          )}
+          <Tabs.Trigger
+            value="patterns"
+            data-testid="canvas-library-patterns-tab-select"
+          >
+            Patterns
+          </Tabs.Trigger>
         </Tabs.List>
         <Flex py="2" className={styles.tabWrapper}>
           <Tabs.Content
@@ -65,23 +63,24 @@ const Library = () => {
               />
             </ErrorBoundary>
           </Tabs.Content>
-          {!externalComponentsOnly && (
-            <Tabs.Content
-              value={'patterns'}
-              className={styles.tabContent}
-              data-testid="canvas-library-patterns-tab-content"
-            >
-              <ErrorBoundary title="An unexpected error has occurred while fetching patterns.">
-                <LibraryToolbar
-                  type={'pattern'}
-                  searchTerm={searchTerm}
-                  onSearch={setSearchTerm}
-                  showNewMenu={true}
-                />
-                <PatternList searchTerm={debouncedSearchTerm} />
-              </ErrorBoundary>
-            </Tabs.Content>
-          )}
+          <Tabs.Content
+            value={'patterns'}
+            className={styles.tabContent}
+            data-testid="canvas-library-patterns-tab-content"
+          >
+            <ErrorBoundary title="An unexpected error has occurred while fetching patterns.">
+              <LibraryToolbar
+                type={'pattern'}
+                searchTerm={searchTerm}
+                onSearch={setSearchTerm}
+                showNewMenu={true}
+              />
+              <PatternList
+                searchTerm={debouncedSearchTerm}
+                frontendComponentsOnly={externalComponentsOnly}
+              />
+            </ErrorBoundary>
+          </Tabs.Content>
         </Flex>
       </Tabs.Root>
     </>

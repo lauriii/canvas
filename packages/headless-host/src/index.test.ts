@@ -241,7 +241,10 @@ describe('headless height probing', () => {
     host.destroy();
   });
 
-  it('preserves page variant identity when renewing', async () => {
+  it.each([
+    ['page_variant', 'alternate'],
+    ['pattern', 'cards'],
+  ])('preserves %s identity when renewing', async (entityType, entity) => {
     const iframe = document.createElement('iframe');
     document.body.append(iframe);
     const fetchAssertion = vi.fn().mockResolvedValue('signed assertion');
@@ -253,8 +256,8 @@ describe('headless height probing', () => {
     });
 
     await host.activate({
-      entity_type: 'page_variant',
-      entity: 'alternate',
+      entity_type: entityType,
+      entity,
     });
     const postMessage = vi.spyOn(iframe.contentWindow!, 'postMessage');
     iframe.dispatchEvent(new Event('load'));
@@ -278,8 +281,8 @@ describe('headless height probing', () => {
     await vi.waitFor(() =>
       expect(fetchAssertion).toHaveBeenCalledWith({
         path: '/',
-        entity_type: 'page_variant',
-        entity: 'alternate',
+        entity_type: entityType,
+        entity,
         renewal: '1',
       }),
     );

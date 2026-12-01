@@ -368,6 +368,13 @@ final class CanvasContentApiRequestTest extends UnitTestCase {
         TRUE,
         '/',
       ],
+      'pattern preview' => [
+        [
+          CanvasContentApiRequest::PATTERN_PREVIEW_QUERY => 'cards',
+        ],
+        TRUE,
+        '/',
+      ],
     ];
   }
 
