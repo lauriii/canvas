@@ -43,7 +43,8 @@ job up to two times when:
 
 GitLab retries a job when either `retry:when` or `retry:exit_codes` matches. Do
 not add `script_failure` to `retry:when`, because that retries every failed test.
-Jobs that exceed their timeout are not retried. A job with its own `retry`
+Jobs that exceed their timeout are not retried, except the `playwright` job,
+which also retries on `job_execution_timeout`. A job with its own `retry`
 does not inherit these values, so it reuses them through the
 `*retry-infrastructure` YAML anchor.
 

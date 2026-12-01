@@ -21,8 +21,23 @@ export const isolatedPerTest = isolatedPerTestBase.extend<{
   modules: [[], { option: true }],
   enableTestExtensions: [false, { option: true }],
   beforeEach: [
-    async ({ drupal, modules, enableTestExtensions }, use) => {
-      await setupSite({ drupal, modules, enableTestExtensions });
+    async (
+      {
+        drupal,
+        modules,
+        enableTestExtensions,
+        actionTimeout,
+        navigationTimeout,
+      },
+      use,
+    ) => {
+      await setupSite({
+        drupal,
+        modules,
+        enableTestExtensions,
+        actionTimeout,
+        navigationTimeout,
+      });
       await use();
     },
     { auto: true },
