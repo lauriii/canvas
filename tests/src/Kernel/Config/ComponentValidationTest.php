@@ -682,29 +682,29 @@ class ComponentValidationTest extends BetterConfigEntityValidationTestBase {
    * @legacy-covers \Drupal\canvas\Plugin\Validation\Constraint\ComponentStatusConstraintValidator
    */
   public function testStatusWithBlock(): void {
-    $this->enableModules(['node', 'block']);
+    $this->enableModules(['block', 'canvas_test_block']);
 
     // Manually create a Component config entity that this source's discovery
     // would not have created because it does not meet requirements. This is
     // considered valid as long as the Component is disabled (`status=FALSE`).
     $component = Component::create([
-      'id' => 'block.node_syndicate_block',
+      'id' => 'block.canvas_test_block_input_unvalidatable',
       'status' => FALSE,
       'label' => 'Test',
       'source' => BlockComponent::SOURCE_PLUGIN_ID,
-      'source_local_id' => 'node_syndicate_block',
+      'source_local_id' => 'canvas_test_block_input_unvalidatable',
       'active_version' => 'random',
       'versioned_properties' => [
         VersionedConfigEntityBase::ACTIVE_VERSION => [
           'settings' => [
             'default_settings' => [
-              'id' => 'node_syndicate_block',
-              'label' => 'Syndicate',
+              'id' => 'canvas_test_block_input_unvalidatable',
+              'label' => 'Test',
               // @todo Change this to FALSE once https://drupal.org/i/2544708
               //   is fixed.
               'label_display' => '0',
-              'provider' => 'node',
-              'block_count' => 10,
+              'provider' => 'canvas_test_block',
+              'name' => 'Canvas',
             ],
           ],
         ],
@@ -726,7 +726,7 @@ class ComponentValidationTest extends BetterConfigEntityValidationTestBase {
     $this->entity = $component;
     $this->assertValidationErrors([
       'status' => [
-        'The component \'<em class="placeholder">block.node_syndicate_block</em>\' cannot be enabled because it does not meet the requirements of Drupal Canvas.',
+        'The component \'<em class="placeholder">block.canvas_test_block_input_unvalidatable</em>\' cannot be enabled because it does not meet the requirements of Drupal Canvas.',
         'Block plugin settings must opt into strict validation. Use the FullyValidatable constraint. See https://www.drupal.org/node/3404425',
       ],
     ]);

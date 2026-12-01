@@ -137,7 +137,10 @@ final class SingleDirectoryComponentTest extends JsonSchemaPropsComponentSourceB
     $this->installEntitySchema('node');
     $this->installConfig('node');
     $this->createContentType(['type' => 'article']);
-    $this->expectedDefaultComponentInstallCount++;
+    // Node's syndicate block becomes a Component. Drupal 12 removed it.
+    if (class_exists('Drupal\node\Plugin\Block\SyndicateBlock')) {
+      $this->expectedDefaultComponentInstallCount++;
+    }
     parent::testGetClientSideInfo($component_ids);
   }
 
@@ -505,7 +508,10 @@ final class SingleDirectoryComponentTest extends JsonSchemaPropsComponentSourceB
   public function testRenderComponentLive(array $component_ids): void {
     $this->installEntitySchema('node');
     $this->installConfig('node');
-    $this->expectedDefaultComponentInstallCount++;
+    // Node's syndicate block becomes a Component. Drupal 12 removed it.
+    if (class_exists('Drupal\node\Plugin\Block\SyndicateBlock')) {
+      $this->expectedDefaultComponentInstallCount++;
+    }
     $this->createContentType(['type' => 'article']);
     $this->assertNotEmpty($component_ids);
 

@@ -2,7 +2,7 @@ name: 'Article Translation'
 description: 'Creates an Article content type with an Article One node and a Spanish translation, for testing translation scenarios.'
 type: 'Canvas'
 recipes:
-  - core/recipes/article_content_type
+  - article_content_type
 install:
   - language
   - content_translation
