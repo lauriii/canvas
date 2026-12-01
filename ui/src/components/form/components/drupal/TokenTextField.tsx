@@ -1,4 +1,11 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { MixerHorizontalIcon } from '@radix-ui/react-icons';
 import { Button, Flex, Text } from '@radix-ui/themes';
 
@@ -25,6 +32,7 @@ import {
 import {
   focusPropLinkerWhenRendered,
   focusTokenTextWhenRendered,
+  keepFocusInProp,
   OPEN_TRANSFORM_PANEL_EVENT,
   takeTokenTextFocus,
 } from './PropLinker';
@@ -94,17 +102,33 @@ const TokenTextField = ({
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Another stored value (an Apply from the panel, an undo) is shown as it
-  // is: what was edited here and not applied is dropped.
+  // is: what was edited here and not applied is dropped. The editor is
+  // rendered anew, and a text run that had the focus is gone: the focus stays
+  // in the prop (see keepFocusInProp).
   const storedJson = JSON.stringify(storedSource ?? null);
   const seededFrom = useRef(storedJson);
   useEffect(() => {
     if (seededFrom.current !== storedJson) {
       seededFrom.current = storedJson;
+      if (containerRef.current?.contains(document.activeElement)) {
+        keepFocusInProp(propName);
+      }
       setDraft([storedStep]);
       setSeedKey((previous) => previous + 1);
       setApplyError(null);
     }
-  }, [storedJson, storedStep]);
+  }, [storedJson, storedStep, propName]);
+  // A stored value that this input does not show (an undo to the plain text
+  // or to a chain) removes it, with the element that had the focus. This
+  // runs before the input leaves the page.
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    return () => {
+      if (container?.contains(document.activeElement)) {
+        keepFocusInProp(propName);
+      }
+    };
+  }, [propName]);
 
   // The text run that takes the focus: after the first token was inserted
   // into the plain text, and after an Apply, whose button is gone. The focus

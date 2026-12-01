@@ -92,6 +92,16 @@ test.describe('Prop adapters', () => {
       'Short',
     );
     await expect(settingsToggle).toBeFocused();
+    // An undo with the focus in the settings shows the stored format again,
+    // in settings rendered anew: the focus stays in the prop, not on the page,
+    // where Backspace would delete the component.
+    await settings.getByRole('combobox', { name: 'Format' }).focus();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(settings.getByRole('combobox', { name: 'Format' })).toHaveText(
+      'Medium',
+    );
+    await expect(settingsToggle).toBeFocused();
+    await page.keyboard.press('Backspace');
     // Backspace and Delete on the badge do not delete the component.
     await page
       .getByRole('button', {
@@ -592,6 +602,23 @@ test.describe('Prop adapters', () => {
         await expect(h1).toContainText('Re: Article One');
       },
     );
+
+    // An undo with the focus in the text turns it back into the plain text:
+    // the input with tokens goes, and the link icon takes the focus, not the
+    // page, where Backspace would delete the component.
+    await expect(textRun(2)).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(tokenText).toHaveCount(0);
+    await expect(linkIcon).toBeFocused();
+    await page.keyboard.press('Backspace');
+    // The editor would have removed the component by the next frames.
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    await expect(headingInput).toBeVisible();
   });
 
   test('Pick cases, settings and a field that can be empty in the panel', async ({

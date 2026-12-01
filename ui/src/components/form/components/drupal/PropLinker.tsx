@@ -129,6 +129,67 @@ export const focusTokenTextWhenRendered = (
     until: Date.now() + 10000,
   };
 };
+// The stored value of a prop changed while the focus was in its input with
+// field tokens or in the settings under it (an undo, a redo): they are
+// rendered anew, or give way to a badge or the plain input, and the element
+// that had the focus is gone. The form of the component can be rendered
+// anew once more a moment later, with a new link icon. The focus would drop
+// to the page, where Backspace deletes the selected component. For a few
+// seconds, whenever the focus is lost, it goes to the prop: the last text
+// run of its input with field tokens, else the toggle of its settings, else
+// their "Advanced…", else its link icon. Nothing more is done once the
+// focus went somewhere else.
+// @see ui/src/components/form/components/drupal/TokenTextField.tsx
+// @see ui/src/components/form/components/drupal/InlineTransformSettings.tsx
+export const keepFocusInProp = (propName: string) => {
+  let expected = document.activeElement;
+  const until = Date.now() + 5000;
+  const name = CSS.escape(propName);
+  const target = (): HTMLElement | null => {
+    const runs = [
+      ...document.querySelectorAll<HTMLElement>(
+        `[data-testid="token-text-${name}"] input[data-combine-text]`,
+      ),
+    ].filter(
+      // Not the text runs of a Compose text in a transform pill.
+      (input) => !input.closest('[data-testid="combine-transform"]'),
+    );
+    return (
+      runs[runs.length - 1] ??
+      [
+        `[data-testid="inline-transform-toggle-${name}"]`,
+        `[data-testid="inline-transform-advanced-${name}"]`,
+        `[data-prop-linker="${name}"]`,
+      ]
+        .map((selector) => document.querySelector<HTMLElement>(selector))
+        .find(Boolean) ??
+      null
+    );
+  };
+  const restore = () => {
+    const active = document.activeElement;
+    const lost = !active || active === document.body || !active.isConnected;
+    if (!lost && active !== expected) {
+      return;
+    }
+    if (lost) {
+      const element = target();
+      if (element) {
+        element.focus();
+        if (element instanceof HTMLInputElement) {
+          const end = element.value.length;
+          element.setSelectionRange(end, end);
+        }
+        expected = element;
+      }
+    }
+    if (Date.now() < until) {
+      window.setTimeout(restore, 50);
+    }
+  };
+  window.setTimeout(restore, 0);
+};
+
 // The editor's global hotkeys listen on the document and only skip form
 // fields (input, textarea, select): Backspace or Delete on a button of a
 // prop (its link icon, "Insert a field", its badge, the settings under it)
@@ -660,6 +721,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
             })}
             aria-label={`Link ${propName} to an other field`}
             onKeyDown={stopDeleteKeys}
+            data-prop-linker={propName}
             data-canvas-link-suggestions={JSON.stringify(flatSuggestions)}
           >
             {linked && <Link1Icon className={styles.default} />}

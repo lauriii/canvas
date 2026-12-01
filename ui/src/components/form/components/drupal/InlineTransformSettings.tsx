@@ -1,4 +1,12 @@
-import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -27,7 +35,7 @@ import {
   sourceToSteps,
   stepsToSource,
 } from './adapterSource';
-import { OPEN_TRANSFORM_PANEL_EVENT } from './PropLinker';
+import { keepFocusInProp, OPEN_TRANSFORM_PANEL_EVENT } from './PropLinker';
 import PropSourceSuggestionsContext from './PropSourceSuggestionsContext';
 
 import type { PropSource } from '@/features/layout/layoutModelSlice';
@@ -126,6 +134,7 @@ const InlineTransformSettings = ({
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const contentId = useId();
 
   const reseed = () => {
@@ -134,17 +143,39 @@ const InlineTransformSettings = ({
     setApplyError(null);
   };
   // Another stored value (an Apply from the panel, an undo) is shown as it
-  // is: what was edited here and not applied is dropped.
+  // is: what was edited here and not applied is dropped. The editor is
+  // rendered anew, and a control that had the focus is gone: the focus stays
+  // in the prop (see keepFocusInProp).
   const storedJson = JSON.stringify(storedSource ?? null);
   const seededFrom = useRef(storedJson);
   useEffect(() => {
     if (seededFrom.current !== storedJson) {
       seededFrom.current = storedJson;
+      if (rootRef.current?.contains(document.activeElement)) {
+        keepFocusInProp(propName);
+      }
       setDraft(storedStep ? [storedStep] : []);
       setSeedKey((previous) => previous + 1);
       setApplyError(null);
     }
-  }, [storedJson, storedStep]);
+  }, [storedJson, storedStep, propName]);
+  // A stored value without settings under the prop (an undo to a field that
+  // is linked as it is) removes them, with the control that had the focus.
+  // This runs before they leave the page.
+  // The element that holds them is not always the same one (see the return
+  // values below): it is found by its prop.
+  useLayoutEffect(
+    () => () => {
+      if (
+        document.activeElement?.closest(
+          `[data-inline-settings="${CSS.escape(propName)}"]`,
+        )
+      ) {
+        keepFocusInProp(propName);
+      }
+    },
+    [propName],
+  );
 
   // See pendingFocus.
   useEffect(() => {
@@ -229,7 +260,12 @@ const InlineTransformSettings = ({
   if (!storedStep) {
     // A chain, a transform in a branch, a Compose text: the panel edits it.
     return editable ? (
-      <Flex className={styles.settings} onKeyDown={onKeyDown}>
+      <Flex
+        ref={rootRef}
+        className={styles.settings}
+        onKeyDown={onKeyDown}
+        data-inline-settings={propName}
+      >
         <Button
           size="1"
           variant="ghost"
@@ -254,8 +290,10 @@ const InlineTransformSettings = ({
       : summary;
   return (
     <div
+      ref={rootRef}
       className={styles.settings}
       onKeyDown={onKeyDown}
+      data-inline-settings={propName}
       data-testid={`inline-transform-${propName}`}
       data-expanded={expanded || undefined}
     >

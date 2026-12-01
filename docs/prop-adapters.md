@@ -1279,9 +1279,13 @@ transform is edited, not what is stored.
   takes the focus: the buttons are gone, and the focus must not drop to the
   page, where Backspace deletes the selected component. Backspace and Delete
   in the settings do not reach the editor's shortcuts, and neither do undo
-  and redo while an edit is not applied. Every control has an accessible
-  name, the line says whether the settings are expanded
-  (`aria-expanded`), and the settings are a group named after the prop.
+  and redo while an edit is not applied. An undo or a redo with the focus
+  in the settings renders them anew, and the form of the component a moment
+  later: the line of the settings takes the focus each time, or the link
+  icon when the prop has no settings any more (`keepFocusInProp()`).
+  Every control has an accessible name, the line says whether the settings
+  are expanded (`aria-expanded`), and the settings are a group named after
+  the prop.
 - The settings wrap in a narrow Settings panel: nothing in them is wider
   than the panel at 240 px.
 
@@ -1344,9 +1348,13 @@ stored as the transforms that exist, and nothing else
   edited, as two steps when it holds a transform token.
 - **Focus and keys.** Backspace and Delete in the input do not reach the
   editor's shortcuts, and neither do undo and redo while an edit is not
-  applied. The input is a group named `Text of <prop>`, its text runs are
-  named `<prop>: text 1`, `<prop>: text 2`, and the buttons of the pills
-  `Remove <field>`. The buttons wrap in a narrow Settings panel.
+  applied. An undo or a redo with the focus in the input renders it anew:
+  its last text run takes the focus, or the link icon of the prop when the
+  stored value is no text with tokens any more, such as the plain text
+  (`keepFocusInProp()`). The input is a group named `Text of <prop>`, its
+  text runs are named `<prop>: text 1`, `<prop>: text 2`, and the buttons
+  of the pills `Remove <field>`. The buttons wrap in a narrow Settings
+  panel.
 - **Rich text props take no tokens.** Compose text outputs plain text,
   which the shape matcher does not offer for a prop with
   `contentMediaType: text/html`, so such a prop has no "+" button. A value
