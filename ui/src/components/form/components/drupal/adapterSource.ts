@@ -497,20 +497,23 @@ export const CANDIDATE_LABEL_SEPARATOR = ' → ';
 
 // One node of the field-candidate menu tree. A node can be a selectable leaf
 // (has `candidate`), a submenu (has `children`), or both (a field that is
-// itself selectable and also has nested fields beneath it).
-export interface CandidateTreeNode {
+// itself selectable and also has nested fields beneath it). The tree is built
+// of field candidates, or of the entries of the prop-link menu.
+export interface CandidateTreeNode<
+  T extends { label: string } = SlotCandidate,
+> {
   label: string;
-  candidate?: SlotCandidate;
-  children?: CandidateTreeNode[];
+  candidate?: T;
+  children?: CandidateTreeNode<T>[];
 }
 
 // Builds a nested menu tree from flat candidates by splitting each candidate's
 // label on the path separator. Candidates that share a path prefix merge into
 // the same submenus rather than repeating the prefix.
-export const buildCandidateTree = (
-  candidates: SlotCandidate[],
-): CandidateTreeNode[] => {
-  const roots: CandidateTreeNode[] = [];
+export const buildCandidateTree = <T extends { label: string } = SlotCandidate>(
+  candidates: T[],
+): CandidateTreeNode<T>[] => {
+  const roots: CandidateTreeNode<T>[] = [];
   candidates.forEach((candidate) => {
     const segments = candidate.label.split(CANDIDATE_LABEL_SEPARATOR);
     let level = roots;
@@ -1739,49 +1742,408 @@ export const combineSourceToParts = (
   return withoutEmptyText(parts);
 };
 
-// The curated set of adapters offered inline as transform-enabled field
-// suggestions (each bridges an otherwise-incompatible field to the prop:
-// `fallback` lets an optional field satisfy a required prop, `format_date`
-// lets a datetime field satisfy a text prop). Kept small on purpose so the
-// linker dropdown is not flooded with every adapter.
-export const BRIDGING_ADAPTER_IDS = ['fallback', 'format_date'];
+// The field-first prop-link menu
+// ------------------------------
+// The menu next to a prop lists the fields that can populate the prop: the
+// ones that fit it as they are (the direct suggestions), and the ones that
+// fit through a conversion that the menu applies when the field is picked
+// (FIELD_CONVERSIONS). A conversion is stored as the transform that exists
+// for it, with the field in its primary input: nothing is stored that the
+// transform panel could not have built. Every other transform stays
+// reachable through "Use a transform".
 
-// The fields that a bridging adapter is offered for inline: the candidates of
-// its primary input. Fallback only bridges a field whose value can be empty:
-// a field that is never empty has no use for a default.
-export const bridgingFieldCandidates = (
-  suggestion: AdapterSuggestion,
-): SlotCandidate[] => {
-  const primary = getPrimaryInputName(suggestion.adapter);
-  const slot = suggestion.adapter.inputs.find(
-    (input) => input.name === primary,
+// Whether a schema is that of a plain text: no list of allowed values and no
+// format (a date, a URL).
+const isPlainTextSchema = (schema: SlotSchema | undefined): boolean =>
+  schema?.type === 'string' &&
+  schema.format === undefined &&
+  !Array.isArray(schema.enum);
+
+const isBooleanSchema = (schema: SlotSchema | undefined): boolean =>
+  schema?.type === 'boolean';
+
+const isEnumSchema = (schema: SlotSchema | undefined): boolean =>
+  Array.isArray(schema?.enum);
+
+// The shape of the prop, as the suggestions say it: the schema of the inputs
+// that mirror it (Fallback's `value`, the `then` of a condition). `undefined`
+// when no transform is suggested for the prop.
+export const propOutputSchema = (
+  adapterSuggestions: AdapterSuggestion[],
+): SlotSchema | undefined => {
+  for (const suggestion of adapterSuggestions) {
+    const mirror = suggestion.adapter.inputs.find(
+      (slot) => slot.mirrorsOutput && slot.schema !== null,
+    );
+    if (mirror?.schema) {
+      return mirror.schema;
+    }
+  }
+  return undefined;
+};
+
+// A conversion that the menu applies when the author picks a field that does
+// not fit the prop as it is.
+export interface FieldConversion {
+  // The transform that is stored, with the field in its primary input.
+  adapterId: string;
+  // Which props it applies to, by their shape (see propOutputSchema).
+  forProp: (schema: SlotSchema | undefined) => boolean;
+  // Which of the fields that the primary input offers it is listed for.
+  offers: (candidate: SlotCandidate) => boolean;
+  // A list field is offered twice: by the labels of its options and by its
+  // stored keys (see SlotCandidate.options). A conversion lists it once: by
+  // its keys when this is set, else by its labels. A condition on a key
+  // keeps working after an option label is edited.
+  prefersKeys?: boolean;
+  // Literal values of other inputs that the conversion sets.
+  literals?: Record<string, LiteralEditorValue>;
+  // Whether the conversion needs more from the author (Fallback's `default`,
+  // the cases of a Mapping): the transform panel then opens with the field
+  // bound. Otherwise the conversion is applied at once.
+  opensPanel: boolean;
+  // What the menu and the badge say it does, when it is not the label of the
+  // transform.
+  hint?: string;
+}
+
+// The date format that a date conversion starts with. It exists on every
+// site: Drupal core provides it.
+export const DEFAULT_DATE_FORMAT = 'medium';
+
+// The conversions, in the order in which they are tried: a field is listed
+// with the first one that applies.
+export const FIELD_CONVERSIONS: FieldConversion[] = [
+  // An optional field into a required prop. A field that is never empty has
+  // no use for a default.
+  {
+    adapterId: 'fallback',
+    forProp: () => true,
+    offers: candidateCanBeEmpty,
+    opensPanel: true,
+  },
+  // A date or a timestamp into a text prop.
+  {
+    adapterId: 'format_date',
+    forProp: isPlainTextSchema,
+    offers: () => true,
+    literals: { format: DEFAULT_DATE_FORMAT },
+    opensPanel: false,
+  },
+  // A number into a text prop.
+  {
+    adapterId: 'format_number',
+    forProp: isPlainTextSchema,
+    offers: () => true,
+    opensPanel: false,
+  },
+  // A list field into a boolean prop: true for the option that is picked.
+  {
+    adapterId: 'equals',
+    forProp: isBooleanSchema,
+    offers: (candidate) => (candidate.options ?? []).length > 0,
+    prefersKeys: true,
+    literals: { then: true, else: false },
+    opensPanel: true,
+  },
+  // Any other field into a boolean prop: true when it has a value. A field
+  // that is never empty would always be true.
+  {
+    adapterId: 'is_set',
+    forProp: isBooleanSchema,
+    offers: candidateCanBeEmpty,
+    opensPanel: false,
+    hint: 'Is set',
+  },
+  // A list field or a checkbox into a prop with a list of allowed values.
+  {
+    adapterId: 'mapping',
+    forProp: isEnumSchema,
+    offers: (candidate) => candidateValueChoices(candidate) !== null,
+    prefersKeys: true,
+    opensPanel: true,
+  },
+];
+
+// Whether a list field candidate is the one by its stored keys.
+const isKeyCandidate = (candidate: SlotCandidate): boolean =>
+  (candidate.options ?? []).some((option) => option.value !== option.label);
+
+// Whether two candidates are the same list field: by the labels of its
+// options and by its stored keys.
+const areListFieldTwins = (a: SlotCandidate, b: SlotCandidate): boolean => {
+  const labelsOf = (candidate: SlotCandidate) =>
+    JSON.stringify((candidate.options ?? []).map((option) => option.label));
+  return (
+    a !== b &&
+    (a.options ?? []).length > 0 &&
+    labelsOf(a) === labelsOf(b) &&
+    isKeyCandidate(a) !== isKeyCandidate(b)
   );
-  const candidates = slot ? offeredCandidates(slot) : [];
-  return suggestion.adapter.id === 'fallback'
-    ? candidates.filter(candidateCanBeEmpty)
-    : candidates;
+};
+
+// One field of the menu.
+export interface FieldMenuEntry {
+  // The label of the field: a path whose parts are joined by
+  // CANDIDATE_LABEL_SEPARATOR ("Authored by → User → Name").
+  label: string;
+  // A field that fits the prop: the source that is linked.
+  source?: PropSource;
+  // A field that fits through a conversion.
+  conversion?: {
+    conversion: FieldConversion;
+    suggestion: AdapterSuggestion;
+    candidate: SlotCandidate;
+  };
+  // What the server says about the field, when it says it: its type, its
+  // options. A field that fits the prop has the shape of the prop.
+  candidate?: SlotCandidate;
+}
+
+// The fields of the menu: first the direct suggestions, in the order of the
+// server, then the fields that fit through a conversion, conversion by
+// conversion. A field is listed once: a field that fits the prop as it is
+// is not listed with a conversion, and a field is listed with the first
+// conversion that applies. Fields are told apart by their labels: two
+// entries with the same label would read the same.
+export const fieldMenuEntries = (
+  fieldSuggestions: PropSuggestion[],
+  adapterSuggestions: AdapterSuggestion[],
+): FieldMenuEntry[] => {
+  const known = new Map<string, SlotCandidate>();
+  adapterSuggestions.forEach((suggestion) =>
+    suggestion.adapter.inputs.forEach((slot) =>
+      slot.candidates.forEach((candidate) =>
+        known.set(candidate.id, candidate),
+      ),
+    ),
+  );
+  const entries: FieldMenuEntry[] = [];
+  const labels = new Set<string>();
+  const walk = (items: PropSuggestion[], path: string) =>
+    items.forEach((item) => {
+      const label = path
+        ? `${path}${CANDIDATE_LABEL_SEPARATOR}${item.label}`
+        : item.label;
+      if (item.source && !labels.has(label)) {
+        labels.add(label);
+        entries.push({
+          label,
+          source: item.source,
+          candidate: item.id === undefined ? undefined : known.get(item.id),
+        });
+      }
+      walk(item.items ?? [], label);
+    });
+  walk(
+    fieldSuggestions.filter((item) => !item.adapter),
+    '',
+  );
+  const propSchema = propOutputSchema(adapterSuggestions);
+  FIELD_CONVERSIONS.forEach((conversion) => {
+    const suggestion = adapterSuggestions.find(
+      (item) => item.adapter.id === conversion.adapterId,
+    );
+    if (
+      !suggestion ||
+      !conversion.forProp(propSchema) ||
+      !isAdapterConfigurable(suggestion.adapter)
+    ) {
+      return;
+    }
+    const primary = getPrimaryInputName(suggestion.adapter);
+    const slot = suggestion.adapter.inputs.find(
+      (input) => input.name === primary,
+    );
+    const candidates = slot ? offeredCandidates(slot) : [];
+    candidates
+      .filter(conversion.offers)
+      .filter(
+        (candidate) =>
+          isKeyCandidate(candidate) === !!conversion.prefersKeys ||
+          !candidates.some((other) => areListFieldTwins(candidate, other)),
+      )
+      .forEach((candidate) => {
+        if (labels.has(candidate.label)) {
+          return;
+        }
+        labels.add(candidate.label);
+        entries.push({
+          label: candidate.label,
+          conversion: { conversion, suggestion, candidate },
+          candidate,
+        });
+      });
+  });
+  return entries;
+};
+
+// What the menu says an entry does, next to the field: nothing for a field
+// that fits the prop, else the conversion. An ellipsis says that the panel
+// opens.
+export const fieldMenuEntryHint = (entry: FieldMenuEntry): string | null => {
+  if (!entry.conversion) {
+    return null;
+  }
+  const { conversion, suggestion } = entry.conversion;
+  const hint = conversion.hint ?? suggestion.label;
+  return conversion.opensPanel ? `${hint}…` : hint;
+};
+
+// Whether an entry is what the prop is linked to: the field itself, or the
+// transform of its conversion with the field in its primary input.
+export const fieldMenuEntryIsLinked = (
+  entry: FieldMenuEntry,
+  source: unknown,
+): boolean => {
+  if (!source) {
+    return false;
+  }
+  if (!entry.conversion) {
+    return JSON.stringify(entry.source) === JSON.stringify(source);
+  }
+  const { suggestion, candidate } = entry.conversion;
+  return (
+    isAdaptedSource(source) &&
+    source.sourceType ===
+      `${ADAPTER_SOURCE_TYPE_PREFIX}${suggestion.adapter.id}` &&
+    JSON.stringify(
+      source.adapterInputs[getPrimaryInputName(suggestion.adapter)],
+    ) === JSON.stringify(candidate.source)
+  );
+};
+
+// The step that an entry with a conversion stores: its transform with the
+// field in its primary input, and the literals of the conversion.
+export const createConversionStep = (
+  entry: FieldMenuEntry & {
+    conversion: NonNullable<FieldMenuEntry['conversion']>;
+  },
+): AdapterStep => {
+  const { conversion, suggestion, candidate } = entry.conversion;
+  const step = createStepWithPrimaryField(suggestion, candidate);
+  Object.entries(conversion.literals ?? {}).forEach(([name, value]) => {
+    if (step.bindings[name]) {
+      step.bindings[name] = {
+        ...step.bindings[name],
+        mode: 'literal',
+        enabled: true,
+        value,
+      };
+    }
+  });
+  return step;
+};
+
+// The menu lists the fields of the bundle first. A field of a referenced
+// entity (Authored by → User → Name) and a property of a field (Image →
+// Alternative text) are listed under "More fields", in submenus by their
+// path. When the bundle has no field of its own that can be picked, the
+// other ones are not put away.
+export const fieldMenuSections = (
+  entries: FieldMenuEntry[],
+): { main: FieldMenuEntry[]; more: FieldMenuEntry[] } => {
+  const main = entries.filter(
+    (entry) => !entry.label.includes(CANDIDATE_LABEL_SEPARATOR),
+  );
+  const more = entries.filter((entry) =>
+    entry.label.includes(CANDIDATE_LABEL_SEPARATOR),
+  );
+  return main.length === 0 ? { main: more, more: [] } : { main, more };
+};
+
+// From this number of fields on, the menu has a search field.
+export const FIELD_MENU_SEARCH_MIN = 8;
+
+// The entries whose label holds every word of a search, in any case: first
+// the fields of the bundle, then the other ones (see fieldMenuSections).
+export const filterFieldMenuEntries = (
+  entries: FieldMenuEntry[],
+  query: string,
+): FieldMenuEntry[] => {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const { main, more } = fieldMenuSections(entries);
+  return [...main, ...more].filter((entry) => {
+    const label = entry.label.toLowerCase();
+    return words.every((word) => label.includes(word));
+  });
+};
+
+// The kind of value of a field, for its icon.
+export type FieldValueKind =
+  'text' | 'number' | 'boolean' | 'date' | 'link' | 'list' | 'image' | 'other';
+
+// The kind of value of a field, from the schema of its value and its options.
+export const fieldValueKind = (
+  schema: SlotSchema | null | undefined,
+  options?: SlotCandidate['options'],
+): FieldValueKind => {
+  if ((options ?? []).length > 0 || Array.isArray(schema?.enum)) {
+    return 'list';
+  }
+  switch (schema?.type) {
+    case 'boolean':
+      return 'boolean';
+    case 'integer':
+    case 'number':
+      return 'number';
+    case 'object':
+      return 'image';
+    case 'string':
+      if (schema.format === 'date' || schema.format === 'date-time') {
+        return 'date';
+      }
+      if (
+        typeof schema.format === 'string' &&
+        schema.format.startsWith('uri')
+      ) {
+        return 'link';
+      }
+      return 'text';
+    default:
+      return 'other';
+  }
+};
+
+// The kind of value of a field of the menu: what the server says about it,
+// else, for a field that fits the prop as it is, the shape of the prop. A
+// field that a date conversion is offered for is a date to the author, also
+// a timestamp, which the server describes as a number.
+export const fieldMenuEntryKind = (
+  entry: FieldMenuEntry,
+  propSchema: SlotSchema | undefined,
+): FieldValueKind => {
+  if (entry.conversion?.suggestion.adapter.id === 'format_date') {
+    return 'date';
+  }
+  return fieldValueKind(
+    entry.candidate?.schema ?? (entry.source ? propSchema : undefined),
+    entry.candidate?.options,
+  );
 };
 
 // Builds a single-step chain for an adapter with its primary input (the first
-// required input) pre-bound to the chosen field candidate, all other inputs
-// at their defaults. Used by the inline bridging field suggestions: the user
-// picks a field, and the panel opens to collect only the adapter's remaining
-// required inputs (e.g. fallback's `default`, format_date's `format`).
+// required input) bound to the chosen field candidate, all other inputs at
+// their defaults (see bindSlotToCandidate: a Mapping of a checkbox starts
+// with the cases Yes and No). Used by the conversions of the field-first
+// menu: the author picks a field, and the conversion is applied, or the
+// panel opens to collect the adapter's remaining inputs (e.g. Fallback's
+// `default`, the cases of a Mapping).
 export const createStepWithPrimaryField = (
   suggestion: AdapterSuggestion,
   candidate: SlotCandidate,
 ): AdapterStep => {
   const step = createStep(suggestion);
   const primary = getPrimaryInputName(suggestion.adapter);
-  if (primary) {
-    step.bindings[primary] = {
-      mode: 'field',
-      enabled: true,
-      candidateId: candidate.id,
-      source: candidate.source,
-    };
+  if (!primary) {
+    return step;
   }
-  return step;
+  step.bindings[primary] = {
+    ...step.bindings[primary],
+    mode: 'field',
+    enabled: true,
+  };
+  return bindSlotToCandidate(step, 0, primary, candidate);
 };
 
 // One of the values that a compared value can be picked from.

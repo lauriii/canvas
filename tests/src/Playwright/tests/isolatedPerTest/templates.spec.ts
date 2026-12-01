@@ -476,7 +476,7 @@ test.describe('Templates - General', () => {
 
     // Link heading to Title field
     await page.getByLabel('Link heading to an other field').click();
-    await page.getByRole('menuitem', { name: 'Title' }).click();
+    await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
 
     // Verify the linked field box appears
     await expect(page.getByTestId('linked-field-box-heading')).toBeVisible();

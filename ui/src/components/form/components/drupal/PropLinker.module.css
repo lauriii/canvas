@@ -29,3 +29,62 @@
 :global(.canvas-linked-prop-label-wrapper) {
   display: flex;
 }
+
+/* The field-first menu: a field with the icon of its kind of value and, for
+   a field that fits through a conversion, what the conversion does. */
+.menu {
+  max-width: min(360px, calc(100vw - 32px));
+}
+
+.entry {
+  gap: var(--space-2);
+}
+
+.check {
+  display: inline-flex;
+  flex: none;
+  width: 15px;
+}
+
+.typeIcon {
+  flex: none;
+  color: var(--slate-11);
+}
+
+.entryLabel {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hint {
+  overflow: hidden;
+  flex: 0 1000 auto;
+  min-width: 3em;
+  margin-left: auto;
+  padding-left: var(--space-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--slate-11);
+  font-size: var(--font-size-1);
+}
+
+.entry:is([data-highlighted]) .typeIcon,
+.entry:is([data-highlighted]) .hint {
+  color: inherit;
+}
+
+.current .entryLabel {
+  font-weight: 600;
+}
+
+.search {
+  padding: var(--space-1) var(--space-1) var(--space-2);
+}
+
+.empty {
+  padding: var(--space-2) var(--space-3);
+  color: var(--slate-11);
+  font-size: var(--font-size-2);
+}

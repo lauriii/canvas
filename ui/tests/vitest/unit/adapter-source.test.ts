@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   bindSlotToCandidate,
-  BRIDGING_ADAPTER_IDS,
-  bridgingFieldCandidates,
   buildCandidateTree,
   candidateCanBeEmpty,
   candidateShortLabel,
@@ -24,12 +22,22 @@ import {
   combineTransformPillSteps,
   comparedCandidate,
   comparedValueChoices,
+  createConversionStep,
   createStep,
   createStepWithPrimaryField,
+  DEFAULT_DATE_FORMAT,
   defaultBindingForSlot,
   defaultChainInputName,
   escapeCombinePatternText,
   expandPropSuggestions,
+  FIELD_MENU_SEARCH_MIN,
+  fieldMenuEntries,
+  fieldMenuEntryHint,
+  fieldMenuEntryIsLinked,
+  fieldMenuEntryKind,
+  fieldMenuSections,
+  fieldValueKind,
+  filterFieldMenuEntries,
   getPrimaryInputName,
   humanizeEnumValue,
   humanizeInputName,
@@ -53,6 +61,7 @@ import {
   offeredCandidates,
   parseCombinePattern,
   previousPillName,
+  propOutputSchema,
   serializeMappingRowOutput,
   slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
@@ -1280,38 +1289,6 @@ describe('fields that can be empty', () => {
         requiredCombineSuggestion.adapter.inputs,
       ),
     ).toBe(false);
-  });
-
-  it('bridges with Fallback only the fields that can be empty', () => {
-    expect(bridgingFieldCandidates(requiredFallbackSuggestion)).toEqual([
-      altCandidate,
-    ]);
-    // Any other bridging adapter: every field its primary input offers.
-    const formatDateSuggestion: AdapterSuggestion = {
-      id: 'suggestion-format-date',
-      label: 'Date conversion',
-      adapter: {
-        id: 'format_date',
-        inputs: [
-          makeSlot('date', true, {
-            schema: { type: 'string', format: 'date-time' },
-            requiredCandidatesOnly: true,
-          }),
-        ],
-      },
-    };
-    expect(bridgingFieldCandidates(formatDateSuggestion)).toEqual([
-      titleCandidate,
-    ]);
-    expect(
-      bridgingFieldCandidates({
-        ...formatDateSuggestion,
-        adapter: {
-          id: 'format_date',
-          inputs: [makeSlot('date', true, { schema: { type: 'string' } })],
-        },
-      }),
-    ).toEqual([titleCandidate, altCandidate]);
   });
 });
 
@@ -4359,12 +4336,6 @@ describe('isAdapterConfigurable', () => {
   });
 });
 
-describe('BRIDGING_ADAPTER_IDS', () => {
-  it('is the curated set of fallback and format_date only', () => {
-    expect(BRIDGING_ADAPTER_IDS).toEqual(['fallback', 'format_date']);
-  });
-});
-
 describe('createStepWithPrimaryField', () => {
   it('pre-binds the primary input to the chosen field candidate', () => {
     const step = createStepWithPrimaryField(fallbackSuggestion, titleCandidate);
@@ -4453,6 +4424,441 @@ describe('candidateShortLabel', () => {
     expect(candidateShortLabel('Authored by → User → Picture → Title')).toBe(
       'Title',
     );
+  });
+});
+
+describe('the field-first menu', () => {
+  // A field of a referenced entity, a date, a number, a sponsor text.
+  const authorNameCandidate: SlotCandidate = {
+    id: 'candidate-author-name',
+    label: 'Authored by → User → Name',
+    source: {
+      sourceType: 'entity-field',
+      expression: 'ℹ︎␜entity:node:article␝uid␞␟entity␜␜entity:user␝name␞␟value',
+    },
+    schema: { type: 'string' },
+    required: false,
+  };
+  const updatedCandidate: SlotCandidate = {
+    id: 'candidate-updated',
+    label: 'Updated',
+    source: {
+      sourceType: 'entity-field',
+      expression: 'ℹ︎␜entity:node:article␝field_updated␞␟value',
+    },
+    schema: { type: 'string', format: 'date-time' },
+    required: false,
+  };
+  const minutesCandidate: SlotCandidate = {
+    id: 'candidate-minutes',
+    label: 'Reading time',
+    source: {
+      sourceType: 'entity-field',
+      expression: 'ℹ︎␜entity:node:article␝field_minutes␞␟value',
+    },
+    schema: { type: 'integer' },
+    required: false,
+  };
+  const sponsorCandidate: SlotCandidate = {
+    id: 'candidate-sponsor',
+    label: 'Sponsor',
+    source: {
+      sourceType: 'entity-field',
+      expression: 'ℹ︎␜entity:node:article␝field_sponsor␞␟value',
+    },
+    schema: { type: 'string' },
+    required: false,
+  };
+  const direct = (candidate: SlotCandidate) => ({
+    id: candidate.id,
+    label: candidate.label,
+    source: candidate.source,
+  });
+  const suggestion = (
+    id: string,
+    label: string,
+    inputs: AdapterInputSlot[],
+  ): AdapterSuggestion => ({
+    id: `suggestion-${id}`,
+    label,
+    adapter: { id, inputs },
+  });
+  const mirror = (
+    name: string,
+    required: boolean,
+    schema: AdapterInputSlot['schema'],
+    overrides: Partial<AdapterInputSlot> = {},
+  ) => makeSlot(name, required, { mirrorsOutput: true, schema, ...overrides });
+
+  // The transforms that a boolean prop is offered.
+  const booleanSchema = { type: 'boolean' };
+  const booleanSuggestions = [
+    suggestion('fallback', 'Fallback', [
+      mirror('value', true, booleanSchema, { candidates: [promotedCandidate] }),
+      mirror('default', true, booleanSchema, {
+        candidates: [promotedCandidate],
+        static: booleanStatic,
+      }),
+    ]),
+    suggestion('equals', 'Equals', [
+      makeSlot('value', true, { candidates: comparableCandidates }),
+      makeSlot('comparison', true, { candidates: comparableCandidates }),
+      mirror('then', true, booleanSchema, { static: booleanStatic }),
+      mirror('else', false, booleanSchema, { static: booleanStatic }),
+    ]),
+    suggestion('is_set', 'Is set / not set', [
+      makeSlot('value', true, {
+        candidates: [
+          ...comparableCandidates,
+          sponsorCandidate,
+          updatedCandidate,
+          authorNameCandidate,
+        ],
+      }),
+      makeSlot('negate', false, {
+        schema: booleanSchema,
+        candidates: [],
+        static: booleanStatic,
+      }),
+    ]),
+  ];
+
+  it('lists the fields that reach a boolean prop through a condition', () => {
+    const entries = fieldMenuEntries(
+      [direct(promotedCandidate)],
+      booleanSuggestions,
+    );
+    expect(
+      entries.map((entry) => [
+        entry.label,
+        entry.conversion?.suggestion.adapter.id ?? 'direct',
+        fieldMenuEntryHint(entry),
+      ]),
+    ).toEqual([
+      // A field that fits the prop comes first, and only once: not again
+      // with Fallback or Is set.
+      ['Promoted', 'direct', null],
+      // A list field is compared, by its keys: a label can be edited.
+      ['Availability (key)', 'equals', 'Equals…'],
+      ['Size (key)', 'equals', 'Equals…'],
+      // Any other field that can be empty is tested for a value. A field
+      // that is never empty (Title) would always be set.
+      ['Image → Alternative text', 'is_set', 'Is set'],
+      ['Sponsor', 'is_set', 'Is set'],
+      ['Updated', 'is_set', 'Is set'],
+      ['Authored by → User → Name', 'is_set', 'Is set'],
+    ]);
+    // A field that fits the prop has the shape of the prop.
+    expect(entries[0].source).toEqual(promotedCandidate.source);
+    expect(entries[0].candidate).toBe(promotedCandidate);
+  });
+
+  it('applies a condition with the field in its primary input', () => {
+    const entries = fieldMenuEntries([], booleanSuggestions);
+    const isSet = entries.find((entry) => entry.label === 'Sponsor')!;
+    const isSetStep = createConversionStep({
+      ...isSet,
+      conversion: isSet.conversion!,
+    });
+    expect(isSet.conversion!.conversion.opensPanel).toBe(false);
+    expect(isStepComplete(isSetStep, 0)).toBe(true);
+    expect(stepsToSource([isSetStep])).toEqual({
+      sourceType: 'adapter:is_set',
+      adapterInputs: { value: sponsorCandidate.source },
+    });
+    // Equals selects true for the option that the author picks in the
+    // panel, and false for every other one.
+    const equals = entries.find(
+      (entry) => entry.label === 'Availability (key)',
+    )!;
+    const equalsStep = createConversionStep({
+      ...equals,
+      conversion: equals.conversion!,
+    });
+    expect(equals.conversion!.conversion.opensPanel).toBe(true);
+    expect(equalsStep.bindings.then).toMatchObject({
+      mode: 'literal',
+      enabled: true,
+      value: true,
+    });
+    expect(equalsStep.bindings.else).toMatchObject({
+      mode: 'literal',
+      enabled: true,
+      value: false,
+    });
+    expect(isStepComplete(equalsStep, 0)).toBe(false);
+  });
+
+  it('lists a list field by its labels where it is tested for a value', () => {
+    const optional = {
+      ...availabilityLabelCandidate,
+      required: false,
+    };
+    const optionalKey = { ...availabilityKeyCandidate, required: false };
+    const entries = fieldMenuEntries(
+      [],
+      [
+        suggestion('is_set', 'Is set / not set', [
+          makeSlot('value', true, { candidates: [optionalKey, optional] }),
+        ]),
+        suggestion('if_set', 'If set', [
+          makeSlot('value', true),
+          mirror('then', true, booleanSchema),
+        ]),
+      ],
+    );
+    expect(entries.map((entry) => entry.label)).toEqual(['Availability']);
+  });
+
+  it('converts a date and a number for a text prop', () => {
+    const textSchema = { type: 'string' };
+    const entries = fieldMenuEntries(
+      [direct(titleCandidate)],
+      [
+        suggestion('fallback', 'Fallback', [
+          mirror('value', true, textSchema, {
+            candidates: [titleCandidate, altCandidate],
+          }),
+          mirror('default', true, textSchema, { requiredCandidatesOnly: true }),
+        ]),
+        suggestion('format_date', 'Date conversion', [
+          makeSlot('date', true, {
+            schema: { type: 'string', format: 'date-time' },
+            candidates: [updatedCandidate],
+          }),
+          makeSlot('format', true, { schema: textSchema, candidates: [] }),
+        ]),
+        suggestion('format_number', 'Format number', [
+          makeSlot('number', true, {
+            schema: { type: 'number' },
+            candidates: [minutesCandidate],
+          }),
+        ]),
+        // No condition for a text prop: it is a transform of its own.
+        suggestion('is_set', 'Is set / not set', [
+          makeSlot('value', true, { candidates: [sponsorCandidate] }),
+        ]),
+      ],
+    );
+    expect(
+      entries.map((entry) => [entry.label, fieldMenuEntryHint(entry)]),
+    ).toEqual([
+      ['Title', null],
+      // A field that can be empty gets a default.
+      ['Image → Alternative text', 'Fallback…'],
+      ['Updated', 'Date conversion'],
+      ['Reading time', 'Format number'],
+    ]);
+    const date = entries[2];
+    const dateStep = createConversionStep({
+      ...date,
+      conversion: date.conversion!,
+    });
+    // A date conversion starts with a date format that every site has.
+    expect(DEFAULT_DATE_FORMAT).toBe('medium');
+    expect(stepsToSource([dateStep])).toEqual({
+      sourceType: 'adapter:format_date',
+      adapterInputs: {
+        date: updatedCandidate.source,
+        format: { ...stringStatic, value: 'medium' },
+      },
+    });
+    expect(date.conversion!.conversion.opensPanel).toBe(false);
+    expect(entries[1].conversion!.conversion.opensPanel).toBe(true);
+  });
+
+  it('offers only the fields that a slot offers for a required prop', () => {
+    const entries = fieldMenuEntries(
+      [],
+      [
+        suggestion('format_date', 'Date conversion', [
+          makeSlot('date', true, {
+            schema: { type: 'string', format: 'date-time' },
+            candidates: [updatedCandidate, titleCandidate],
+            requiredCandidatesOnly: true,
+          }),
+          makeSlot('format', true, {
+            schema: { type: 'string' },
+            candidates: [],
+          }),
+          mirror('then', true, { type: 'string' }),
+        ]),
+      ],
+    );
+    // Updated can be empty, so it is no value for a required text prop.
+    expect(entries.map((entry) => entry.label)).toEqual(['Title']);
+  });
+
+  it('maps a list field or a checkbox for a prop with allowed values', () => {
+    const toneSchema = { type: 'string', enum: ['neutral', 'critical'] };
+    const toneMapping = suggestion(
+      'mapping',
+      'Mapping',
+      makeMappingSlots({ schema: toneSchema }).map((slot) =>
+        slot.name === 'value'
+          ? { ...slot, candidates: comparableCandidates }
+          : slot,
+      ),
+    );
+    const entries = fieldMenuEntries([], [toneMapping]);
+    expect(
+      entries.map((entry) => [entry.label, fieldMenuEntryHint(entry)]),
+    ).toEqual([
+      ['Promoted', 'Mapping…'],
+      ['Availability (key)', 'Mapping…'],
+      ['Size (key)', 'Mapping…'],
+    ]);
+    // A Mapping of a checkbox starts with its two cases.
+    const step = createConversionStep({
+      ...entries[0],
+      conversion: entries[0].conversion!,
+    });
+    expect(step.rows?.map((row) => row.key)).toEqual(['true', 'false']);
+    // Not for a text prop: a text has no allowed values to map to.
+    expect(fieldMenuEntries([], [mappingSuggestion])).toEqual([]);
+  });
+
+  it('marks what the prop is linked to', () => {
+    const [promoted, availability, alt] = fieldMenuEntries(
+      [direct(promotedCandidate)],
+      booleanSuggestions,
+    );
+    expect(fieldMenuEntryIsLinked(promoted, promotedCandidate.source)).toBe(
+      true,
+    );
+    expect(fieldMenuEntryIsLinked(promoted, undefined)).toBe(false);
+    // A conversion by its transform and the field in its primary input,
+    // whatever else the transform holds.
+    const equals = {
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: availabilityKeyCandidate.source,
+        comparison: { ...stringStatic, value: 'sold_out' },
+      },
+    };
+    expect(fieldMenuEntryIsLinked(availability, equals)).toBe(true);
+    expect(fieldMenuEntryIsLinked(alt, equals)).toBe(false);
+    expect(
+      fieldMenuEntryIsLinked(availability, {
+        ...equals,
+        sourceType: 'adapter:contains',
+      }),
+    ).toBe(false);
+    expect(
+      fieldMenuEntryIsLinked(availability, availabilityKeyCandidate.source),
+    ).toBe(false);
+  });
+
+  it('puts the fields of other entities and the parts of fields under More', () => {
+    const entries = fieldMenuEntries(
+      [direct(promotedCandidate)],
+      booleanSuggestions,
+    );
+    const { main, more } = fieldMenuSections(entries);
+    expect(main.map((entry) => entry.label)).toEqual([
+      'Promoted',
+      'Availability (key)',
+      'Size (key)',
+      'Sponsor',
+      'Updated',
+    ]);
+    expect(more.map((entry) => entry.label)).toEqual([
+      'Image → Alternative text',
+      'Authored by → User → Name',
+    ]);
+    // A bundle without fields of its own shows the other ones.
+    expect(fieldMenuSections(more)).toEqual({ main: more, more: [] });
+  });
+
+  it('searches the labels of the fields', () => {
+    const entries = fieldMenuEntries(
+      [direct(promotedCandidate)],
+      booleanSuggestions,
+    );
+    const labels = (query: string) =>
+      filterFieldMenuEntries(entries, query).map((entry) => entry.label);
+    expect(labels('user')).toEqual(['Authored by → User → Name']);
+    // Every word, in any case and order.
+    expect(labels('NAME authored')).toEqual(['Authored by → User → Name']);
+    // The fields of the bundle first.
+    expect(labels('te')).toEqual([
+      'Promoted',
+      'Updated',
+      'Image → Alternative text',
+    ]);
+    expect(labels('nothing like it')).toEqual([]);
+    expect(FIELD_MENU_SEARCH_MIN).toBe(8);
+  });
+
+  it('tells the kind of value of a field for its icon', () => {
+    expect(fieldValueKind({ type: 'string' })).toBe('text');
+    expect(fieldValueKind({ type: 'integer' })).toBe('number');
+    expect(fieldValueKind({ type: 'number' })).toBe('number');
+    expect(fieldValueKind({ type: 'boolean' })).toBe('boolean');
+    expect(fieldValueKind({ type: 'string', format: 'date' })).toBe('date');
+    expect(fieldValueKind({ type: 'string', format: 'date-time' })).toBe(
+      'date',
+    );
+    expect(fieldValueKind({ type: 'string', format: 'uri-reference' })).toBe(
+      'link',
+    );
+    expect(fieldValueKind({ type: 'object' })).toBe('image');
+    expect(fieldValueKind({ type: 'string', enum: ['a'] })).toBe('list');
+    expect(
+      fieldValueKind(
+        availabilityKeyCandidate.schema,
+        availabilityKeyCandidate.options,
+      ),
+    ).toBe('list');
+    expect(fieldValueKind(undefined)).toBe('other');
+    expect(fieldValueKind(null)).toBe('other');
+  });
+
+  it('tells the kind of value of a field of the menu', () => {
+    const textSchema = { type: 'string' };
+    const createdCandidate: SlotCandidate = {
+      ...minutesCandidate,
+      id: 'candidate-created',
+      label: 'Authored on',
+      required: true,
+    };
+    const [title, created, minutes] = fieldMenuEntries(
+      [
+        {
+          id: 'not-a-candidate',
+          label: 'Title',
+          source: titleCandidate.source,
+        },
+      ],
+      [
+        suggestion('format_date', 'Date conversion', [
+          makeSlot('date', true, {
+            schema: { type: 'string', format: 'date-time' },
+            candidates: [createdCandidate],
+          }),
+          makeSlot('format', true, { schema: textSchema, candidates: [] }),
+        ]),
+        suggestion('format_number', 'Format number', [
+          makeSlot('number', true, {
+            schema: { type: 'number' },
+            candidates: [minutesCandidate],
+          }),
+          mirror('prefix', false, textSchema),
+        ]),
+      ],
+    );
+    // A field that fits the prop as it is has the shape of the prop.
+    expect(fieldMenuEntryKind(title, textSchema)).toBe('text');
+    expect(fieldMenuEntryKind(title, { type: 'boolean' })).toBe('boolean');
+    // A timestamp is a number to the server, and a date to the author.
+    expect(fieldMenuEntryKind(created, textSchema)).toBe('date');
+    expect(fieldMenuEntryKind(minutes, textSchema)).toBe('number');
+  });
+
+  it('reads the shape of the prop from the inputs that mirror it', () => {
+    expect(propOutputSchema(booleanSuggestions)).toEqual(booleanSchema);
+    expect(propOutputSchema([wrapSuggestion])).toBeUndefined();
+    expect(propOutputSchema([])).toBeUndefined();
   });
 });
 
