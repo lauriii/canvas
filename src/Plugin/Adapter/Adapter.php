@@ -60,10 +60,11 @@ class Adapter extends Plugin {
    *   is offered, only a literal value populates it (e.g. a date format, an
    *   operator, a separator). Inputs not listed here keep the default
    *   candidates. This only affects what is offered: it does not change which
-   *   values the input accepts. Not allowed for the inputs that mirror the
-   *   output, whose candidates are the fields matching the targeted prop. The
-   *   first required input carries the data being transformed, so it cannot
-   *   be a setting.
+   *   values the input accepts. An input that mirrors the output offers the
+   *   fields matching the targeted prop: for such an input only the empty list
+   *   is allowed, which makes it a literal of the shape of the targeted prop
+   *   (e.g. the outputs of a mapping). The first required input carries the
+   *   data being transformed, so it cannot be a setting.
    * @param class-string|null $deriver
    *
    * @see \Drupal\canvas\Plugin\Adapter\AdapterBase::matchesOutputSchema()
@@ -97,8 +98,10 @@ class Adapter extends Plugin {
         throw new \LogicException(\sprintf('The `%s` adapter declares unknown input names in `%s`.', $id, $list_name));
       }
     }
-    if (\array_intersect(\array_keys($inputCandidateSchemas), $outputMirrorsInputs) !== []) {
-      throw new \LogicException(\sprintf('The `%s` adapter declares `inputCandidateSchemas` for an input that mirrors the output.', $id));
+    // The candidates of a mirroring input are the fields that match the
+    // targeted prop: other shapes cannot be listed, only no field at all.
+    if (\array_filter(\array_intersect_key($inputCandidateSchemas, \array_flip($outputMirrorsInputs))) !== []) {
+      throw new \LogicException(\sprintf('The `%s` adapter lists shapes in `inputCandidateSchemas` for an input that mirrors the output.', $id));
     }
     // The primary input must be populated by a field: an adapter whose
     // primary input is a setting would never be offered.

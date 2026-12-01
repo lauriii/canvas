@@ -1128,8 +1128,8 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         inputCandidateSchemas: ['nope' => []],
       ),
       // The candidates of a mirroring input are the fields that match the
-      // targeted prop: there is nothing to override.
-      'The `broken` adapter declares `inputCandidateSchemas` for an input that mirrors the output.' => fn () => new Adapter(
+      // targeted prop: no other shape can be listed.
+      'The `broken` adapter lists shapes in `inputCandidateSchemas` for an input that mirrors the output.' => fn () => new Adapter(
         id: 'broken',
         label: $label,
         inputs: ['value' => [], 'then' => []],
@@ -1172,6 +1172,21 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $definition = $adapter->get();
     \assert(\is_array($definition));
     $this->assertSame(['value' => [['type' => 'string', 'format' => 'uri']], 'label' => []], $definition['inputCandidateSchemas']);
+
+    // So is a mirroring input that offers no field: a literal of the shape
+    // of the targeted prop populates it.
+    $adapter = new Adapter(
+      id: 'fine',
+      label: $label,
+      inputs: ['value' => [], 'then' => []],
+      requiredInputs: ['value', 'then'],
+      outputMirrorsInputs: ['then'],
+      inputCandidateSchemas: ['then' => []],
+    );
+    $adapter->setClass(self::class);
+    $definition = $adapter->get();
+    \assert(\is_array($definition));
+    $this->assertSame(['then' => []], $definition['inputCandidateSchemas']);
   }
 
   /**

@@ -463,7 +463,9 @@ final readonly class PropSourceSuggester {
    * - An adapter can declare the shapes to match for an input
    *   (`inputCandidateSchemas`). They replace the shapes of the next two
    *   rules. An empty list makes the input a setting: it offers no field, and
-   *   its literal editor still follows the input's own schema.
+   *   its literal editor still follows the input's own schema. For a slot
+   *   that mirrors the output only the empty list is possible: it offers no
+   *   field, and its literal editor follows the targeted prop's shape.
    * - An "any"-shaped input offers the fields matching
    *   ::ANY_INPUT_CANDIDATE_SCHEMAS.
    * - Any other input offers the fields matching its schema. A date-time
@@ -511,9 +513,12 @@ final readonly class PropSourceSuggester {
         // shapes the adapter lists if it does, a set of shapes for
         // "any"-shaped inputs, the declared shape otherwise.
         $accepts_timestamps = FALSE;
-        $candidate_schemas = $mirrors_output ? NULL : $adapter->getInputCandidateSchemas($input_name);
+        $candidate_schemas = $adapter->getInputCandidateSchemas($input_name);
         if ($mirrors_output) {
-          $slot_shapes = [$prop_shape];
+          // An adapter cannot list other shapes for a mirroring input, only
+          // none: a literal of the target prop shape populates it.
+          // @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
+          $slot_shapes = $candidate_schemas === [] ? [] : [$prop_shape];
         }
         elseif ($candidate_schemas !== NULL) {
           // The listed shapes replace the derived ones. An empty list: the
