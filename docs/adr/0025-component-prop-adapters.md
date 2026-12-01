@@ -320,9 +320,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       on. A relevance filter on the server can still drop fields that no
       author needs.
     - Not done in this step: the settings of a single-step transform shown
-      under the prop, field tokens inside a text prop, and one condition
-      row with an operator picker (decision 21). They change where a
-      transform is edited, not what is stored.
+      under the prop (decision 22), field tokens inside a text prop
+      (decision 23), and one condition row with an operator picker
+      (decision 21). They change where a transform is edited, not what is
+      stored.
 
 21. **A condition is one row with an operator, stored as the separate
     transforms.** Six transforms test a value: Is set, If set, Equals,
@@ -386,6 +387,38 @@ Build on the existing Adapter plugin system (adopt, not build):
       readable, and only expanded settings ask the server for a preview.
     - No stored format and no server change: the settings store the same
       transforms that the panel stores.
+
+23. **A text prop takes field tokens in its own input.** Compose text was a
+    mode: an author picked a transform, then built "Paid for by [Sponsor]"
+    in a floating panel. The input of a text prop now holds the text with
+    its fields, and transforms, as tokens.
+    - The input is the pill editor of the panel, in a variant that edits one
+      text: one editor in both places, with the same rules for numbers,
+      required parts and transform pills.
+    - The text is stored as the transforms that exist. Text alone is the
+      static value of the prop. Text with fields is a Compose text. A text
+      with a transform token is that transform as the step before a Compose
+      text, with the pill of the previous step where the token is: the
+      chain link rule reads it back as it was built, because the previous
+      step has the lowest number among the nested transforms. A token inside
+      the Compose text that is the first step was rejected: the chain link
+      rule would read it as the previous step, and a stored format change
+      was out of scope.
+    - Inserting the first token into the plain input stores the text at
+      once when it is complete: it holds no value that the author must
+      still set. A transform token, and a text whose fields can all be
+      empty for a required prop, open the panel instead. After that, edits
+      are applied with Apply, as under the prop (decision 22): the form is
+      rendered anew after every stored change, which would lose the caret.
+    - Removing the last token stores the plain text again, not a Compose
+      text of literal text: the prop is back to the value it had before
+      tokens, and its own input.
+    - A stored value that the input would write otherwise (a chain of more
+      steps, a separator, a transform that the panel cannot show) keeps the
+      badge and "Advanced…", and is not changed.
+    - Rich text props take no tokens: Compose text outputs plain text, which
+      the shape matcher does not offer for HTML, and inserting a field into
+      markup would need escaping that no transform does.
 
 Resolved design questions:
 

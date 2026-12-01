@@ -717,6 +717,9 @@ picked by choosing a transform first.
   Settings panel: the operator of a condition, the cases of a Mapping, the
   format of a date (see [Settings under the prop](#settings-under-the-prop)).
   The panel is "Advanced" there.
+- **A text prop takes fields as tokens in its own input**: "Paid for by
+  [Sponsor]" is typed and inserted there, and stored as a Compose text (see
+  [Field tokens in a text prop](#field-tokens-in-a-text-prop)).
 
 Selecting a transform, or a conversion that needs more, opens the transform
 configuration panel:
@@ -924,6 +927,10 @@ configuration panel:
   stored as a pattern (see [Compose text](#compose-text)): the text runs
   with a placeholder at the position of each pill, and one text input for
   each pill. A brace typed in a text run is doubled in the pattern.
+  - A pill is inserted where the caret was last in the text, and replaces
+    the text that was selected there (`insertCombinePart()`). Without a
+    caret, it is added at the end. After a field, the caret is in the text
+    after the pill; after a transform, the box of the pill takes the focus.
   - A pill that was read from a stored source keeps the number of its text
     input. Adding or removing another pill does not change the placeholders
     that stay. A new pill gets the lowest free number. The pill of the
@@ -1041,6 +1048,9 @@ configuration panel:
   - The button that unlinks the prop is named `Unlink <prop>`.
   - Under the badge of a transform are its settings, or "Advanced…" (see
     [Settings under the prop](#settings-under-the-prop)).
+  - A Compose text that the input of the prop can show has no badge: the
+    input shows it (see
+    [Field tokens in a text prop](#field-tokens-in-a-text-prop)).
 - A live preview shows the evaluated output for the currently selected
   preview entity while configuring, debounced, via
   `POST /canvas/api/v0/ui/content_template/prop-source-preview/{entity_type_id}/{entity}`
@@ -1208,7 +1218,9 @@ transform is edited, not what is stored.
   - a chain of more than one step;
   - a step that holds another transform: in a branch, as a pill, or as a
     stored value that the editor keeps as it is;
-  - a Compose text, whose pill editor needs the width of the panel;
+  - a Compose text: it is the input of the prop itself (see
+    [Field tokens in a text prop](#field-tokens-in-a-text-prop)), or, when
+    that input cannot show it, edited through "Advanced…";
   - a stored value that the editor would write otherwise (an input that the
     transform does not have, a Compose text without a pattern). It stays as
     it is until it is applied from the panel.
@@ -1260,6 +1272,75 @@ transform is edited, not what is stored.
   (`aria-expanded`), and the settings are a group named after the prop.
 - The settings wrap in a narrow Settings panel: nothing in them is wider
   than the panel at 240 px.
+
+### Field tokens in a text prop
+
+A plain text prop takes fields in its own input: the author types the text
+and inserts fields, and transforms, as tokens where they go. "This article
+was paid for by [Sponsor] and produced by our partnerships team." is one
+input, not a transform that is picked first. The text with its tokens is
+stored as the transforms that exist, and nothing else
+(`textTokensToSteps()`):
+
+| The text | Is stored as |
+|---|---|
+| Text only | The plain text of the prop, its static value |
+| Text and fields | A Compose text: the text as its pattern, a field in a text input |
+| Text, fields and transforms | The transform of the first transform token as the step before a Compose text, whose pill of the previous step stands where that token is. The other transform tokens are transform pills |
+
+- **The first token goes into the plain input.** A text prop for which
+  Compose text is offered has a "+" button next to its link icon, "Insert a
+  field into <prop>". It lists the fields of the text inputs of Compose
+  text, and "Insert transform". The field is inserted at the caret of the
+  input (a selected text is replaced), and the text is stored as a Compose
+  text at once (`textWithToken()`). The prop then shows the input with
+  tokens, with the caret after the token. A text that is not complete with
+  its token (for a required prop, a text whose fields can all be empty) and
+  a transform token open the transform panel with the text, because a
+  transform needs its settings first.
+- **The input with tokens** (`TokenTextField`) is the pill editor of
+  Compose text, as the panel shows it: text runs, field pills and
+  transform pills, "Insert field" and "Insert transform". The settings of a
+  transform token are in a box under the input, as in the panel. Tokens are
+  inserted at the caret.
+- **The transform tokens.** The chain link rule reads the nested transform
+  in the text input with the lowest number as the previous step. A text
+  with transform tokens is therefore stored with its first transform token
+  by number (`textTokenAnchorIndex()`) as the step before the Compose text,
+  and reopens the same way. For a required prop that token must have a
+  value, like the previous step (`textTokenMustHaveValue()`): its field
+  picker offers only the fields that are never empty. The other transform
+  tokens may be empty, as transform pills.
+- **What the input shows** (`textTokenStep()`): a Compose text, and a
+  Compose text after one transform, when the editor writes it back exactly
+  as it is stored. A longer chain, a transform that holds another transform,
+  a stored transform that the panel cannot show, a separator that is not a
+  literal, and a source without a pattern are shown with the badge and
+  "Advanced…", and stay as they are stored.
+- **Removing the last token turns the text back into plain text.** Applied,
+  a text without tokens is stored as the static value of the prop, and the
+  prop shows its plain input again, with the link icon focused. An empty
+  text stores the default value of the prop, as unlinking does. The form
+  keeps the value that the plain input had before the prop held tokens:
+  Apply clears it, so that the plain input shows the stored text.
+- **An edit is applied like the settings under the prop**: Apply and Reset
+  show once the text differs from the stored value, with "Not applied".
+  Apply is enabled once the preview of the edited text succeeded, so a text
+  that is not complete is never stored. A text without tokens needs no
+  preview. After Apply the last text run takes the focus, and after Reset
+  too. "Advanced…" opens the transform panel with the text as it is
+  edited, as two steps when it holds a transform token.
+- **Focus and keys.** Backspace and Delete in the input do not reach the
+  editor's shortcuts, and neither do undo and redo while an edit is not
+  applied. The input is a group named `Text of <prop>`, its text runs are
+  named `<prop>: text 1`, `<prop>: text 2`, and the buttons of the pills
+  `Remove <field>`. The buttons wrap in a narrow Settings panel.
+- **Rich text props take no tokens.** Compose text outputs plain text,
+  which the shape matcher does not offer for a prop with
+  `contentMediaType: text/html`, so such a prop has no "+" button. A value
+  inserted into HTML would need escaping, and a field of formatted text
+  would bring markup of its own. A rich text prop is linked to a field of
+  formatted text as a whole, or to a condition, a Mapping or a Fallback.
 
 ### The chain link rule
 
@@ -1476,6 +1557,20 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   does not write that form: applying such a source in the panel converts it
   to a pattern.
 - A Compose text holds at most 10 different fields and transforms.
+- Field tokens in a text prop have these limits:
+  - Each text run between two tokens is an input of one line. A long run
+    does not wrap: it scrolls within its line in a narrow Settings panel.
+  - The "+" button that inserts the first token is next to the label of the
+    prop, not inside its input. It takes the caret that the input had last.
+  - Backspace at the edge of a token does not remove it: its button does.
+  - A transform token, and a field token that leaves the text incomplete,
+    open the transform panel from the plain input.
+  - A stored Compose text without a field (the pattern `{1}` with a literal
+    `text_1`, as the panel stores a text without pills) opens as a text
+    without tokens. Applied after an edit, it is stored as the plain text of
+    the prop.
+  - What is edited and not applied is lost when another component is
+    selected, or when the stored value changes (an undo).
 - A transform pill of a Compose text has these limits:
   - It is one transform, one level deep: not a list of steps, and without a
     transform in its own inputs. "Posted 3 days ago · Apply by December 21"
@@ -1564,7 +1659,8 @@ all an adapter can do: the Internal Page Cache does not honor it, see
     "Not applied" while there is such an edit.
   - Whether the settings of a prop are expanded is kept while the editor is
     open, not across page loads.
-  - A Compose text is edited in the panel only, also when it has one step.
+  - A Compose text is not shown under the badge: the input of the prop
+    shows it (see [Field tokens in a text prop](#field-tokens-in-a-text-prop)).
 - `format_number`, `plural` and `calculate` have a typed primary input (a
   number) and no input that mirrors the prop. As a later step of a chain
   that input receives the previous step's output, which has the type of the
