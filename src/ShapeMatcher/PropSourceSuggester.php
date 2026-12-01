@@ -455,7 +455,10 @@ final readonly class PropSourceSuggester {
    * Type awareness:
    * - An adapter is only offered when its primary input (the first required
    *   one — the input that carries the data being transformed) has at least
-   *   one field candidate: e.g. no date conversion without date fields.
+   *   one field candidate: e.g. no date conversion without date fields. A
+   *   candidate that can be empty counts too, also for a required target
+   *   prop: it populates the primary input when a later step of a chain
+   *   handles the empty value.
    * - Every (conditionally) required slot must be bindable — by a field
    *   candidate or a static literal — or the adapter is not offered.
    * - For a REQUIRED target prop, the transform must not produce an empty
@@ -575,16 +578,21 @@ final readonly class PropSourceSuggester {
 
         // The primary input — the first (unconditionally) required one — is
         // the input that carries the data being transformed: without a field
-        // candidate for it, the adapter has nothing to transform here.
+        // candidate for it, the adapter has nothing to transform here. Every
+        // candidate counts, also when the slot only offers the ones that are
+        // never empty: a field that can be empty populates the primary input
+        // of an early step of a chain, when a later step handles the empty
+        // value (Format number on an optional number, then Fallback).
+        // @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
         if (!$seen_primary && $adapter->inputIsRequired($input_name)) {
           $seen_primary = TRUE;
-          if (!$offers_candidates) {
+          if ($candidates === []) {
             $offer = FALSE;
             break;
           }
         }
         // Any other required slot must be bindable one way or another.
-        if ($slot_required && !$offers_candidates && $static === NULL) {
+        elseif ($slot_required && !$offers_candidates && $static === NULL) {
           $offer = FALSE;
           break;
         }

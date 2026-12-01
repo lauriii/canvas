@@ -78,12 +78,14 @@ Build on the existing Adapter plugin system (adopt, not build):
 8. **Type-aware offering and required-prop safety**: an adapter is only
    suggested when its primary input (the first required input — the data
    being transformed) has at least one field candidate, and when every
-   required input is bindable (no Date Conversion on bundles without date
-   fields). For a required target prop, inputs declared in the adapter's
+   other required input is bindable (no Date Conversion on bundles without
+   date fields). For a required target prop, inputs declared in the adapter's
    `requiredInputsWhenOutputRequired` (a conditional's `else`, a mapping's
    `default`) become required, and required inputs not declared
    `emptyToleratingInputs` offer only required fields as candidates — the
-   same rule direct field matches follow. Parsing independently validates
+   same rule direct field matches follow. For the primary input every
+   candidate counts toward offering the adapter, also one that can be
+   empty: a later step of a chain can handle the empty value. Parsing independently validates
    the structure of an adapted prop source (existing adapter, declared input
    names, configured required inputs, parsable nested sources), so a
    malformed one is a validation error when a component tree is saved, and a

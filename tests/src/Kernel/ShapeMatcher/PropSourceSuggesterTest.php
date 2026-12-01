@@ -614,6 +614,21 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     self::assertTrue($date_candidates['Changed']['required']);
     self::assertTrue($date_candidates['field_single_timestamp']['required']);
     self::assertFalse($date_candidates['Authored by → User → Created']['required']);
+    // An adapter is offered when its primary input has a candidate, also
+    // when none of them is never empty. Every number of this bundle can be
+    // empty, so for a required prop the primary inputs of Format number and
+    // of Singular or plural offer no field. They list the ones that a client
+    // can offer where a later step of a chain handles an empty value: Format
+    // number on the units, then Fallback.
+    foreach ([['format_number', 'number'], ['plural', 'count']] as [$adapter_id, $input_name]) {
+      $required_number_slot = $slot('test_REQUIRED_string', $adapter_id, $input_name);
+      self::assertTrue($required_number_slot['requiredCandidatesOnly'], $adapter_id);
+      self::assertSame([], self::offeredCandidates($required_number_slot), $adapter_id);
+      self::assertSame($slot('test_string', $adapter_id, $input_name)['candidates'], $required_number_slot['candidates'], $adapter_id);
+      self::assertFalse(\array_column($required_number_slot['candidates'], NULL, 'label')['Units']['required'], $adapter_id);
+    }
+    // The step that handles the empty value is offered too.
+    self::assertFalse($slot('test_REQUIRED_string', 'fallback', 'value')['requiredCandidatesOnly']);
     // A timestamp is an integer, unless it is converted for a date slot.
     self::assertSame(['type' => 'integer'], $date_candidates['Authored on']['schema']);
     self::assertSame(['type' => 'integer'], $date_candidates['Authored by → User → Created']['schema']);
@@ -1177,8 +1192,10 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             'format_date',
             'equals',
             'fallback',
+            'format_number',
             'if_set',
             'mapping',
+            'plural',
           ],
           PropSource::HostEntityUrl->value => [],
           PropSource::HostEntity->value => [],

@@ -349,9 +349,10 @@ Suggestions are type-aware in three ways:
 - An adapter is only offered when its primary input — the first required
   input, which carries the data being transformed — has at least one matching
   field on the bundle. Date conversion is not offered when the bundle has no
-  date fields.
-- Every required input must be bindable, by a field candidate or a literal
-  value, or the adapter is not offered.
+  date fields. A field that can be empty counts, also for a required prop
+  (see the third rule).
+- Every other required input must be bindable, by a field candidate it
+  offers or a literal value, or the adapter is not offered.
 - When the targeted prop is required, the transform must not produce an empty
   value: inputs listed in the adapter's `requiredInputsWhenOutputRequired`
   (Equals/Contains: `else`; Mapping: `default`) become required, and required
@@ -363,7 +364,10 @@ Suggestions are type-aware in three ways:
   compared `value`) keep offering optional fields. The formatting adapters
   (`format_number`, `plural`, `calculate`, `build_url`) adapt an empty input
   to nothing, so their data inputs offer only required fields for a required
-  prop.
+  prop. Such an adapter is offered all the same when every matching field
+  can be empty: Format number for a required text prop of a bundle whose
+  number fields are all optional. Its primary input then offers no field,
+  until a later step of a chain handles the empty value (see below).
 
 The third rule describes a transform whose output is the value of the prop.
 An input of a nested transform is only evaluated as required when every
@@ -548,6 +552,9 @@ the HTML only name their prop. `openapi.yml` describes the structure
   that offers all of them. A client offers the candidates with `required`,
   and may offer the other ones where a later step of a chain handles an
   empty value. A slot without the key offers every candidate of its set.
+  The primary input of an offered adapter can be such a slot without any
+  candidate with `required`: the adapter then takes a field only in a chain
+  whose later step handles an empty value.
 - The same field can be two candidates, when what is said about it differs.
   A created date is never empty where it is listed as a date, but the shape
   matcher does not match it for a required number prop. The second candidate
@@ -658,6 +665,11 @@ configuration panel:
   also offers `Sale price`. When that later step is removed or moved, the
   slot says that its field can be empty, and Apply is disabled until
   another field is picked or a step handles the empty value again.
+  - When every field of the primary input can be empty, the transform is
+    offered too. Its primary input opens on the field picker, which offers
+    no field and says that a step that handles an empty value, such as
+    Fallback, must be added first. The fields are offered once that step is
+    there.
 - An input that only applies to some configurations is shown only then.
   Compare date with now shows `days` for the conditions `within_next` and
   `within_last`, and requires it there: the panel does not rely on the

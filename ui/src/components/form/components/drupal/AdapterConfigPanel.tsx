@@ -55,6 +55,7 @@ import {
   offeredCandidates,
   slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
+  slotOnlyListsFieldsThatCanBeEmpty,
   stepMustHaveValue,
   stepsToSource,
   supportsLiteralBinding,
@@ -764,7 +765,7 @@ const AdapterConfigPanel = ({
     const mustHaveValue = stepMustHaveValue(steps, stepIndex);
     const candidates = offeredCandidates(slot, !mustHaveValue);
     if (candidates.length === 0 && !binding.source) {
-      return (
+      const noFields = (
         <Button
           size="1"
           variant="surface"
@@ -777,6 +778,21 @@ const AdapterConfigPanel = ({
             No matching fields available
           </span>
         </Button>
+      );
+      if (!slotOnlyListsFieldsThatCanBeEmpty(slot, !mustHaveValue)) {
+        return noFields;
+      }
+      // There are matching fields, but each of them can be empty: they are
+      // offered once a later step handles an empty value.
+      return (
+        <Flex direction="column" gap="1">
+          {noFields}
+          <Text size="1" color="gray" data-testid="adapter-fields-can-be-empty">
+            Every matching field can be empty, and the value must not be. Add a
+            step that handles an empty value, such as Fallback, to pick one of
+            them.
+          </Text>
+        </Flex>
       );
     }
 

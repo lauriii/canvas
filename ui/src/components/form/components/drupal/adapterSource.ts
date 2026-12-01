@@ -539,6 +539,18 @@ export const offeredCandidates = (
   return neverEmpty;
 };
 
+// Whether a slot lists fields, but offers none of them: it only offers the
+// candidates that are never empty, and every field it lists can be empty.
+// The server offers an adapter whose primary input is such a slot (Format
+// number for a required prop of a bundle whose numbers are all optional): a
+// field can be picked once a later step handles an empty value.
+export const slotOnlyListsFieldsThatCanBeEmpty = (
+  slot: AdapterInputSlot,
+  emptyAllowed: boolean = false,
+): boolean =>
+  slot.candidates.length > 0 &&
+  offeredCandidates(slot, emptyAllowed).length === 0;
+
 // Whether a slot can be populated in the panel at all: by a field or a
 // literal. A slot that only offers candidates that are never empty counts by
 // those: the transform must be configurable as the only step.
@@ -818,20 +830,24 @@ export const mappingSourceToRows = (
 // literal opens on the literal editor when it is a boolean, when it offers no
 // field (a setting, such as an operator or a date format), and when it holds
 // what a condition tests against (see isConditionOperandSlot). Every other
-// slot opens on the field picker.
+// slot opens on the field picker. So does the primary input when every field
+// it lists can be empty (see offeredCandidates): it holds the data that the
+// step transforms, and the picker says how such a field can be picked (see
+// slotOnlyListsFieldsThatCanBeEmpty).
 export const defaultBindingForSlot = (
   adapter: AdapterDefinition,
   slot: AdapterInputSlot,
 ): SlotBinding => {
   const binding: SlotBinding = { mode: 'field', enabled: slot.required };
   if (supportsLiteralBinding(slot)) {
+    const offersNoField =
+      slot.name === getPrimaryInputName(adapter)
+        ? slot.candidates.length === 0
+        : offeredCandidates(slot).length === 0;
     if (slot.schema?.type === 'boolean') {
       binding.mode = 'literal';
       binding.value = false;
-    } else if (
-      offeredCandidates(slot).length === 0 ||
-      isConditionOperandSlot(adapter, slot)
-    ) {
+    } else if (offersNoField || isConditionOperandSlot(adapter, slot)) {
       binding.mode = 'literal';
     }
   }

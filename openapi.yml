@@ -6153,7 +6153,7 @@ components:
         requiredCandidatesOnly:
           type: boolean
           enum: [true]
-          description: Present when this input slot only offers the candidates of its candidate set that are never empty (`required`), because an empty value of this input would leave a required prop without a value. A slot without this key offers every candidate of its candidate set.
+          description: Present when this input slot only offers the candidates of its candidate set that are never empty (`required`), because an empty value of this input would leave a required prop without a value. A slot without this key offers every candidate of its candidate set. A client may offer the other candidates where a later step of a chain handles an empty value. The first required input of an adapter can have this key while none of its candidates is never empty.
         static:
           type:
             - string

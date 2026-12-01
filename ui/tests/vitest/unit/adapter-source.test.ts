@@ -45,6 +45,7 @@ import {
   serializeMappingRowOutput,
   slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
+  slotOnlyListsFieldsThatCanBeEmpty,
   sourceToSteps,
   stepMustHaveValue,
   stepsToSource,
@@ -976,6 +977,69 @@ describe('fields that can be empty', () => {
       source: salePriceCandidate.source,
     };
     expect(isChainComplete([unknown])).toBe(true);
+  });
+
+  it('starts on the field picker when every field of the primary input can be empty', () => {
+    // The server offers Format number for a required prop of a bundle whose
+    // numbers are all optional: the chain needs a later step.
+    const optionalOnly: AdapterSuggestion = {
+      ...formatNumberSuggestion,
+      adapter: {
+        id: 'format_number',
+        inputs: [
+          makeSlot('number', true, {
+            schema: { type: 'number' },
+            candidates: [salePriceCandidate],
+            requiredCandidatesOnly: true,
+          }),
+          makeSlot('prefix', false, {
+            schema: { type: 'string' },
+            candidates: [],
+          }),
+        ],
+      },
+    };
+    const [number, prefix] = optionalOnly.adapter.inputs;
+    expect(isAdapterConfigurable(optionalOnly.adapter)).toBe(true);
+    // As the only step the input lists a field, but offers none.
+    expect(offeredCandidates(number)).toEqual([]);
+    expect(slotOnlyListsFieldsThatCanBeEmpty(number)).toBe(true);
+    const step = createStep(optionalOnly);
+    // It still opens on the field picker, which says what is missing.
+    expect(step.bindings.number.mode).toBe('field');
+    expect(isChainComplete([step])).toBe(false);
+    // A Fallback step after it: the field is offered and can be applied.
+    const chain = [step, fallbackStep()];
+    const emptyAllowed = !stepMustHaveValue(chain, 0);
+    expect(offeredCandidates(number, emptyAllowed)).toEqual([
+      salePriceCandidate,
+    ]);
+    expect(slotOnlyListsFieldsThatCanBeEmpty(number, emptyAllowed)).toBe(false);
+    step.bindings.number = bind(salePriceCandidate);
+    expect(isChainComplete(chain)).toBe(true);
+    // A slot that offers a field, and a setting, are no such slots.
+    expect(
+      slotOnlyListsFieldsThatCanBeEmpty(
+        formatNumberSuggestion.adapter.inputs[0],
+      ),
+    ).toBe(false);
+    expect(slotOnlyListsFieldsThatCanBeEmpty(prefix)).toBe(false);
+    expect(step.bindings.prefix.mode).toBe('literal');
+    // Any other input that offers no field opens on its literal editor: the
+    // default of a Fallback when every text field can be empty.
+    const fallback = {
+      id: 'fallback',
+      inputs: requiredFallbackSuggestion.adapter.inputs.map((slot) => ({
+        ...slot,
+        candidates: [altCandidate],
+      })),
+    };
+    expect(defaultBindingForSlot(fallback, fallback.inputs[0]).mode).toBe(
+      'field',
+    );
+    expect(defaultBindingForSlot(fallback, fallback.inputs[1]).mode).toBe(
+      'literal',
+    );
   });
 
   it('reads a stored field that can be empty as its candidate', () => {
