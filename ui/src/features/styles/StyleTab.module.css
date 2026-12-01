@@ -133,10 +133,11 @@
  * indicator assumes equal segments, so the selected segment is painted
  * directly instead.
  */
-.segmented {
+/* Doubled to win over Radix's equal columns, which load later. */
+.segmented.segmented {
+  grid-auto-columns: auto;
   width: 100%;
   min-width: 0;
-  grid-auto-columns: auto;
 }
 
 .segmented :global(.rt-SegmentedControlIndicator) {
@@ -146,6 +147,7 @@
 .segmented.segmented :global(.rt-SegmentedControlItemLabel) {
   min-width: 0;
   padding-inline: var(--space-1);
+  white-space: nowrap;
 }
 
 .segmented :global(.rt-SegmentedControlItem[data-state="on"]) {
