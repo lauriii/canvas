@@ -49,7 +49,9 @@ Notes:
 - `format_date`'s `format` input is either the ID of a date format config
   entity (`short`, `medium`, `long`, or a custom one — localizable site
   configuration) or the special value `relative`, which renders phrases such
-  as "2 days ago" or "in 3 hours" with time-bounded cacheability. Integer
+  as "2 days ago" or "in 3 hours" with time-bounded cacheability (which the
+  Internal Page Cache does not honor, see
+  [Known limitations](#known-limitations)). Integer
   timestamps (e.g. a node's created/changed fields) are accepted as-is, which
   keeps their time of day: the suggester offers them as `date`-input
   candidates, so the editor treats them like any other date field. (The
@@ -86,7 +88,9 @@ Notes:
     deadline next month has a max-age until that deadline, and none (it is
     cacheable permanently) once the deadline has passed. A date-only value
     changes when a day starts in the current time zone, so its result also
-    varies by the `timezone` cache context.
+    varies by the `timezone` cache context. The Internal Page Cache does not
+    honor that max-age: an anonymous visitor can see the old result after
+    the deadline, see [Known limitations](#known-limitations).
   - `days` has two meanings, by the kind of value: periods of 24 hours for a
     value with a time of day, calendar days for a date-only value. There is
     no hours unit.
@@ -149,7 +153,8 @@ Notes:
   outputs the number of days between two dates, without a sign. Without a
   `newest` date it counts to the current day in the current time zone. That
   result varies by the `timezone` cache context and is cacheable until the
-  day ends.
+  day ends. The Internal Page Cache does not honor that max-age, see
+  [Known limitations](#known-limitations).
 - `format_date` displays absolute dates in the current time zone, so that
   output varies by the `timezone` cache context. Date-only values
   (`2024-05-06`, e.g. a date field without a time) are the exception: they
@@ -483,10 +488,27 @@ A result that depends on the current time must say for how long it is
 accurate: return the `EvaluationResult` with a `CacheableMetadata` that has a
 max-age, and the `timezone` cache context when the current day matters. Take
 the current time from `TimeInterface`, never from the system clock.
-`DateInputTrait` holds the shared code of the date adapters.
+`DateInputTrait` holds the shared code of the date adapters. The max-age is
+all an adapter can do: the Internal Page Cache does not honor it, see
+[Known limitations](#known-limitations).
 
 ## Known limitations
 
+- With the Internal Page Cache module, a time-based result does not change
+  for anonymous visitors when its max-age passes. This affects
+  `date_condition`, `format_date` with `relative`, and `day_count` without a
+  `newest` date. The render cache and the Dynamic Page Cache expire such a
+  result when its max-age passes. The Internal Page Cache stores the whole
+  page until one of its cache tags is invalidated — the entity or the
+  template is saved — and ignores the max-age
+  ([core issue #2352009](https://www.drupal.org/project/drupal/issues/2352009)).
+  A posting keeps its "Closing soon" badge after the deadline, and "Posted 3
+  days ago" keeps reading 3 days. A reverse proxy, a CDN and a browser keep
+  the page for the "Browser and proxy cache maximum age" of the site, which
+  does not follow the max-age of a result either. Canvas does not yet expire
+  the pages it renders when a time-based result goes stale; that is the
+  planned fix. Without the Internal Page Cache module, anonymous visitors
+  get their pages from the Dynamic Page Cache, which honors the max-age.
 - The Compose text pill editor neither shows nor edits the `separator` input.
   A step created in the panel writes an empty separator, so the parts
   concatenate directly. The separator of a stored source the panel did not

@@ -32,12 +32,16 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *
  * The result carries the cacheability that keeps it correct: a max-age until
  * the moment the result changes (none when it never changes again), and for
- * a date-only value the `timezone` cache context.
+ * a date-only value the `timezone` cache context. The Internal Page Cache
+ * ignores a max-age: a page it serves to anonymous visitors keeps the old
+ * result until one of its cache tags is invalidated.
  *
  * Parametric: the output shape mirrors the `then` and `else` inputs, so this
  * adapter can populate a prop of any shape.
  *
  * @see \Drupal\canvas\Plugin\Adapter\FormatDateAdapter
+ * @see https://www.drupal.org/project/drupal/issues/2352009
+ * @see docs/prop-adapters.md
  */
 #[Adapter(
   id: self::PLUGIN_ID,

@@ -125,7 +125,12 @@ Build on the existing Adapter plugin system (adopt, not build):
     `day_count` take the current time from `TimeInterface` and return a
     max-age until the result changes, with the `timezone` cache context when
     the current day matters. A result that never changes again stays
-    permanently cacheable.
+    permanently cacheable. The Internal Page Cache ignores a max-age (core
+    issue 2352009), so a page served to anonymous visitors keeps a stale
+    result until one of its cache tags is invalidated. The decision is that
+    Canvas expires the pages it renders when a time-based result goes
+    stale. That is not implemented yet, and is documented as a known
+    limitation until it is.
 14. **Input candidates are curated in the suggester, direct matches are
     not**: the shape matcher keeps deciding which fields match a prop. For
     the inputs of an adapter the suggester adds what a transform needs and
