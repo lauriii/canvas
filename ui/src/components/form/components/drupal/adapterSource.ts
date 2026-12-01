@@ -22,6 +22,19 @@ export interface SlotCandidate {
   id: string;
   label: string;
   source: PropSource;
+  // What the server says about the value of the candidate. Absent for a
+  // candidate that the editor made up itself.
+  // The shape of the value, as a JSON schema with only `type` and `format`:
+  // a boolean, a number, a date (`format: date` or `date-time`), a URL
+  // (`format: uri-reference`), a text. A field has one shape, whichever slot
+  // offers it.
+  schema?: SlotSchema;
+  // Whether the value is never empty.
+  required?: boolean;
+  // Only for a list field: the values the candidate can evaluate to (the
+  // label of an option, or its stored key), each with the label of its
+  // option.
+  options?: Array<{ value: string; label: string }>;
 }
 
 // A StaticPropSource template used to write literal values into a slot: it is
@@ -93,6 +106,11 @@ export interface PooledAdapterInputSlot extends Omit<
   'candidates' | 'static' | 'staticTextProperty'
 > {
   candidates: string | null;
+  // Present, and `true`, when the slot only offers the candidates of its
+  // candidate set that are never empty (`required`): an empty value of this
+  // input would leave a required prop without a value. The candidate set
+  // also lists the optional fields.
+  requiredCandidatesOnly?: boolean;
   static: string | null;
 }
 
@@ -278,10 +296,14 @@ const expandRepeatedInputSlots = (
 // and gets the candidates of the candidate set and the literal template it
 // refers to. This is the only place that reads the server's form.
 //
-// The slots that refer to the same candidate set share one array, and a
-// candidate is the same object wherever it is offered. A reference that the
-// response does not hold is left out: the slot then offers fewer fields or
-// none, or no literal.
+// A slot holds the candidates it offers: a slot that only offers candidates
+// that are never empty does not hold the optional fields of its candidate
+// set.
+//
+// The slots that offer the same candidates share one array, and a candidate
+// is the same object wherever it is offered. A reference that the response
+// does not hold is left out: the slot then offers fewer fields or none, or
+// no literal.
 export const expandPropSuggestions = (
   suggestions: PropSourceSuggestions | undefined,
   propName: string,
@@ -297,16 +319,24 @@ export const expandPropSuggestions = (
     return candidates.get(id);
   };
   const candidateSets = new Map<string, SlotCandidate[]>();
-  const candidatesOfSet = (setId: string | null): SlotCandidate[] => {
+  const candidatesOfSet = (
+    setId: string | null,
+    requiredOnly: boolean,
+  ): SlotCandidate[] => {
     if (setId === null) {
       return [];
     }
-    let set = candidateSets.get(setId);
+    const key = `${requiredOnly ? 'required' : 'all'}:${setId}`;
+    let set = candidateSets.get(key);
     if (!set) {
       set = (suggestions.candidateSets?.[setId] ?? [])
         .map(candidateOfId)
-        .filter((candidate) => candidate !== undefined);
-      candidateSets.set(setId, set);
+        .filter(
+          (candidate): candidate is SlotCandidate =>
+            candidate !== undefined &&
+            (!requiredOnly || candidate.required === true),
+        );
+      candidateSets.set(key, set);
     }
     return set;
   };
@@ -319,18 +349,23 @@ export const expandPropSuggestions = (
       ...rest,
       adapter: {
         id: adapter.id,
-        inputs: adapter.inputs.flatMap(expandRepeatedInputSlots).map((slot) => {
-          const template =
-            slot.static === null
-              ? undefined
-              : suggestions.staticTemplates?.[slot.static];
-          return {
-            ...slot,
-            candidates: candidatesOfSet(slot.candidates),
-            static: template?.source ?? null,
-            staticTextProperty: template?.textProperty ?? null,
-          };
-        }),
+        inputs: adapter.inputs
+          .flatMap(expandRepeatedInputSlots)
+          .map(({ requiredCandidatesOnly, ...slot }): AdapterInputSlot => {
+            const template =
+              slot.static === null
+                ? undefined
+                : suggestions.staticTemplates?.[slot.static];
+            return {
+              ...slot,
+              candidates: candidatesOfSet(
+                slot.candidates,
+                requiredCandidatesOnly === true,
+              ),
+              static: template?.source ?? null,
+              staticTextProperty: template?.textProperty ?? null,
+            };
+          }),
       },
     } as PropSuggestion;
   });

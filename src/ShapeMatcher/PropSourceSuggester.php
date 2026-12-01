@@ -59,7 +59,8 @@ use Drupal\file\Plugin\Field\FieldType\FileItem;
  * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::getComponentInputsForMetadata()
  * @internal
  *
- * @phpstan-type AdapterSuggestionInput array{name: string, required: bool, mirrorsOutput: bool, schema: array<string, mixed>|null, candidates: list<array{id: string, label: string, source: array<string, mixed>}>, static: array<string, mixed>|null, staticTextProperty: string|null}
+ * @phpstan-type AdapterSuggestionCandidate array{id: string, label: string, source: array<string, mixed>, schema: array{type: string, format?: string}, required: bool, options?: list<array{value: string, label: string}>}
+ * @phpstan-type AdapterSuggestionInput array{name: string, required: bool, mirrorsOutput: bool, schema: array<string, mixed>|null, candidates: list<AdapterSuggestionCandidate>, requiredCandidatesOnly: bool, static: array<string, mixed>|null, staticTextProperty: string|null}
  * @phpstan-type AdapterSuggestion array{id: string, label: string, adapter: array{id: string, inputs: list<AdapterSuggestionInput>}}
  */
 final readonly class PropSourceSuggester {
@@ -407,7 +408,11 @@ final readonly class PropSourceSuggester {
    * A single-value list field is offered twice: by the label of the selected
    * option, which is how the shape matcher exposes it, and by its stored key.
    *
+   * The order matters: the first of these shapes that a field matches is the
+   * shape of its value, wherever the field is a candidate.
+   *
    * @see ::addListKeyCandidates()
+   * @see ::getValueSchema()
    */
   private const ANY_INPUT_CANDIDATE_SCHEMAS = [
     ['type' => 'string'],
@@ -457,7 +462,9 @@ final readonly class PropSourceSuggester {
    *   value: inputs listed in the adapter's requiredInputsWhenOutputRequired
    *   (e.g. a conditional's `else`) become required, and required inputs
    *   whose emptiness propagates to the output only offer required fields as
-   *   candidates — mirroring how direct field matches behave.
+   *   candidates — mirroring how direct field matches behave. Such a slot
+   *   still lists every candidate, each with whether it is never empty, and
+   *   says that only those are offered (`requiredCandidatesOnly`).
    *
    * Which fields a slot offers:
    * - A slot that mirrors the output offers the fields matching the targeted
@@ -556,9 +563,14 @@ final readonly class PropSourceSuggester {
           || ($is_required && \in_array($input_name, $adapter->getRequiredInputsWhenOutputRequired(), TRUE));
         // A required target prop must never receive an empty value, so slots
         // whose emptiness propagates to the output only offer required
-        // fields — exactly like direct field matches.
+        // fields — exactly like direct field matches. The slot lists every
+        // candidate, with whether it is never empty: what the slot offers
+        // are the candidates that are.
         $candidates_must_be_required = $is_required && $slot_required && !$adapter->inputToleratesEmpty($input_name);
-        $candidates = $this->getSlotCandidates($slot_shapes, $candidates_must_be_required, $host_entity_type_id, $host_entity_bundle, $slot_memo, $accepts_timestamps, $is_any_input, $is_plain_text_input);
+        $candidates = $this->getSlotCandidates($slot_shapes, $host_entity_type_id, $host_entity_bundle, $slot_memo, $accepts_timestamps, $is_any_input, $is_plain_text_input);
+        $offers_candidates = $candidates_must_be_required
+          ? \array_any($candidates, static fn (array $candidate): bool => $candidate['required'])
+          : $candidates !== [];
         $static = $this->getStaticSourceTemplate($literal_shape, $slot_memo);
 
         // The primary input — the first (unconditionally) required one — is
@@ -566,13 +578,13 @@ final readonly class PropSourceSuggester {
         // candidate for it, the adapter has nothing to transform here.
         if (!$seen_primary && $adapter->inputIsRequired($input_name)) {
           $seen_primary = TRUE;
-          if ($candidates === []) {
+          if (!$offers_candidates) {
             $offer = FALSE;
             break;
           }
         }
         // Any other required slot must be bindable one way or another.
-        if ($slot_required && $candidates === [] && $static === NULL) {
+        if ($slot_required && !$offers_candidates && $static === NULL) {
           $offer = FALSE;
           break;
         }
@@ -585,6 +597,8 @@ final readonly class PropSourceSuggester {
             ? $prop_shape->resolvedSchema
             : ($declared_schema === [] ? NULL : $adapter->getInputSchema($input_name)),
           'candidates' => $candidates,
+          // Whether the slot only offers the candidates that are never empty.
+          'requiredCandidatesOnly' => $candidates_must_be_required,
           // How the client should populate this slot with a literal value: a
           // StaticPropSource template whose `value` it fills in. For
           // "any"-shaped slots, literals are entered as text.
@@ -614,13 +628,24 @@ final readonly class PropSourceSuggester {
   /**
    * Computes the field candidates for an adapter input slot.
    *
+   * A candidate says more than which prop source to store:
+   * - `schema`: the shape of its value, reduced to `type` and `format`. This
+   *   is the first of ::ANY_INPUT_CANDIDATE_SCHEMAS that the field matches,
+   *   so a field has one shape wherever it is offered: an integer field is
+   *   an `integer`, also in a slot that offers it as a `number` or as text.
+   *   A field that matches none of them has the type of the shape it is
+   *   offered for (`object`, `array`).
+   * - `required`: whether its value is never empty. These are the fields the
+   *   shape matcher matches for a required prop.
+   * - `options`: only for a list field. The values the candidate can
+   *   evaluate to, each with the label of its option.
+   *
+   * A slot lists the optional fields too, also when it only offers the
+   * candidates that are never empty: adapter inputs may generally be
+   * populated by optional fields even when the targeted prop is required —
+   * bridging that gap is e.g. the `fallback` adapter's purpose.
+   *
    * @param list<\Drupal\canvas\PropShape\PropShape> $slot_shapes
-   * @param bool $is_required
-   *   Whether only required fields may populate this slot: TRUE for slots
-   *   whose emptiness would propagate to a required target prop. FALSE
-   *   otherwise: adapter inputs may generally be populated by optional
-   *   fields even when the targeted prop is required — bridging that gap is
-   *   e.g. the `fallback` adapter's purpose.
    * @param array<string, mixed> $slot_memo
    * @param bool $accepts_timestamps
    *   Whether the slot accepts integer UNIX timestamps as-is, next to its
@@ -634,52 +659,260 @@ final readonly class PropSourceSuggester {
    *   Whether the slot is a plain text input. Next to the number fields, it
    *   also offers decimal fields.
    *
-   * @return list<array{id: string, label: string, source: array<string, mixed>}>
+   * @return list<AdapterSuggestionCandidate>
+   *
+   * @see ::buildAdapterSuggestions()
    */
-  private function getSlotCandidates(array $slot_shapes, bool $is_required, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo, bool $accepts_timestamps = FALSE, bool $is_any_input = FALSE, bool $is_plain_text_input = FALSE): array {
-    $host_entity_type = BetterEntityDataDefinition::create($host_entity_type_id, $host_entity_bundle);
+  private function getSlotCandidates(array $slot_shapes, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo, bool $accepts_timestamps = FALSE, bool $is_any_input = FALSE, bool $is_plain_text_input = FALSE): array {
+    // The same kinds of slots recur across the adapters and props.
+    $memo_key = 'slot-candidates:' . (int) $accepts_timestamps . (int) $is_any_input . (int) $is_plain_text_input . ':' . \implode('|', \array_map(
+      static fn (PropShape $shape): string => $shape->uniquePropSchemaKey(),
+      $slot_shapes,
+    ));
+    if (\array_key_exists($memo_key, $slot_memo)) {
+      return $slot_memo[$memo_key];
+    }
     $candidates = [];
     foreach ($slot_shapes as $shape) {
-      $memo_key = 'candidates:' . (int) $is_required . ':' . $shape->uniquePropSchemaKey();
-      if (!\array_key_exists($memo_key, $slot_memo)) {
-        $entries = [];
-        foreach ($this->entityFieldPropSourceMatcher->match($is_required, $shape, $host_entity_type_id, $host_entity_bundle) as $source) {
-          if ($this->isConsideredIrrelevantForSlot($source->expression, $slot_memo)) {
-            continue;
-          }
-          // Keyed by expression to dedupe across the union of shapes.
-          $entries[$source->asChoice()] = [
-            'id' => \hash('xxh64', $source->asChoice()),
-            'label' => (string) Labeler::flatten($this->labeler->label($source->expression, $host_entity_type)),
-            'source' => $source->toArray(),
-          ];
-        }
-        $slot_memo[$memo_key] = $entries;
-      }
-      $candidates += $slot_memo[$memo_key];
+      self::addCandidates($candidates, $this->getShapeCandidates($shape, $host_entity_type_id, $host_entity_bundle, $slot_memo));
       // Integer timestamp fields hold datetime data too. A slot that only
       // accepts date strings gets them converted via the `unix_to_date`
       // adapter. That one outputs a date-only string, so it only fits
       // `format: date`, not `format: date-time`.
       $schema = PropShape::normalizePropSchema($shape->resolvedSchema);
       if (!$accepts_timestamps && $schema === ['type' => 'string', 'format' => 'date']) {
-        $candidates += $this->getTimestampSlotCandidates($is_required, TRUE, !$is_any_input, $host_entity_type_id, $host_entity_bundle, $slot_memo);
+        self::addCandidates($candidates, $this->getTimestampSlotCandidates(TRUE, !$is_any_input, $host_entity_type_id, $host_entity_bundle, $slot_memo));
       }
       // A decimal field stores its number as text, so it can be displayed
       // where number fields are displayed as text.
       if ($is_plain_text_input && $schema === ['type' => 'number']) {
-        $candidates += $this->getDecimalSlotCandidates($is_required, $host_entity_type_id, $host_entity_bundle, $slot_memo);
+        self::addCandidates($candidates, $this->getDecimalSlotCandidates($host_entity_type_id, $host_entity_bundle, $slot_memo));
       }
     }
     // A slot accepting timestamps as-is gets them unconverted: that keeps the
     // time of day.
     if ($accepts_timestamps) {
-      $candidates += $this->getTimestampSlotCandidates($is_required, FALSE, !$is_any_input, $host_entity_type_id, $host_entity_bundle, $slot_memo);
+      self::addCandidates($candidates, $this->getTimestampSlotCandidates(FALSE, !$is_any_input, $host_entity_type_id, $host_entity_bundle, $slot_memo));
     }
     if ($is_any_input) {
       $candidates = $this->addListKeyCandidates($candidates, $host_entity_type_id, $host_entity_bundle, $slot_memo);
     }
-    return \array_values($candidates);
+    return $slot_memo[$memo_key] = \array_values($candidates);
+  }
+
+  /**
+   * Adds candidates to the candidates of a slot.
+   *
+   * A candidate is listed once: where it was added first. It is never empty
+   * when it is for any of the shapes it is offered for.
+   *
+   * @param array<string, AdapterSuggestionCandidate> $candidates
+   *   The candidates of a slot, keyed by expression.
+   * @param array<string, AdapterSuggestionCandidate> $more_candidates
+   *   The candidates to add, keyed by expression.
+   */
+  private static function addCandidates(array &$candidates, array $more_candidates): void {
+    foreach ($more_candidates as $choice => $candidate) {
+      if (!\array_key_exists($choice, $candidates)) {
+        $candidates[$choice] = $candidate;
+      }
+      elseif ($candidate['required']) {
+        $candidates[$choice]['required'] = TRUE;
+      }
+    }
+  }
+
+  /**
+   * Computes the field candidates that the shape matcher finds for a shape.
+   *
+   * @param array<string, mixed> $slot_memo
+   *
+   * @return array<string, AdapterSuggestionCandidate>
+   *   Candidate entries keyed by expression, ready to merge into a slot's
+   *   candidate list.
+   */
+  private function getShapeCandidates(PropShape $shape, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
+    $memo_key = 'candidates:' . $shape->uniquePropSchemaKey();
+    if (!\array_key_exists($memo_key, $slot_memo)) {
+      $host_entity_type = BetterEntityDataDefinition::create($host_entity_type_id, $host_entity_bundle);
+      // The fields the matcher matches for a required prop of this shape are
+      // never empty.
+      $never_empty_choices = [];
+      foreach ($this->getMatches(TRUE, $shape, $host_entity_type_id, $host_entity_bundle, $slot_memo) as $source) {
+        $never_empty_choices[$source->asChoice()] = TRUE;
+      }
+      $entries = [];
+      $matched_choices = [];
+      foreach ($this->getMatches(FALSE, $shape, $host_entity_type_id, $host_entity_bundle, $slot_memo) as $source) {
+        $choice = $source->asChoice();
+        $matched_choices[$choice] = TRUE;
+        if ($this->isConsideredIrrelevantForSlot($source->expression, $slot_memo)) {
+          continue;
+        }
+        // Keyed by expression to dedupe across the union of shapes.
+        $entries[$choice] = $this->buildCandidate(
+          $source,
+          \hash('xxh64', $choice),
+          $this->getValueSchema($choice, $shape, $host_entity_type_id, $host_entity_bundle, $slot_memo),
+          \array_key_exists($choice, $never_empty_choices),
+          $host_entity_type,
+          $slot_memo,
+        );
+      }
+      // A slot that only offers fields that are never empty offers the ones
+      // marked here: a field matched for a required prop must be among the
+      // fields matched for an optional one.
+      \assert(\array_diff_key($never_empty_choices, $matched_choices) === []);
+      $slot_memo[$memo_key] = $entries;
+    }
+    return $slot_memo[$memo_key];
+  }
+
+  /**
+   * Gets the fields that the shape matcher matches for a shape.
+   *
+   * @param array<string, mixed> $slot_memo
+   *
+   * @return array<\Drupal\canvas\PropSource\EntityFieldPropSource>
+   */
+  private function getMatches(bool $is_required, PropShape $shape, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
+    return $slot_memo['matches:' . (int) $is_required . ':' . $shape->uniquePropSchemaKey()] ??= $this->entityFieldPropSourceMatcher->match($is_required, $shape, $host_entity_type_id, $host_entity_bundle);
+  }
+
+  /**
+   * Gets the shape of the value of a field that the shape matcher matched.
+   *
+   * A field can match several shapes: an integer field matches `type:
+   * integer` and `type: number`. Its value has one shape, whichever slot
+   * offers it: the first of ::ANY_INPUT_CANDIDATE_SCHEMAS it matches.
+   *
+   * A date field matches `format: date-time` and `format: date`, whether or
+   * not it stores a time of day. So every date field is a `date-time`.
+   *
+   * @param string $choice
+   *   The expression of the matched field.
+   * @param \Drupal\canvas\PropShape\PropShape $matched_shape
+   *   The shape the field was matched for.
+   * @param array<string, mixed> $slot_memo
+   *
+   * @return array{type: string, format?: string}
+   *   A JSON schema with only `type` and `format`.
+   */
+  private function getValueSchema(string $choice, PropShape $matched_shape, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
+    if (!\array_key_exists('value-schemas', $slot_memo)) {
+      $value_schemas = [];
+      foreach (self::ANY_INPUT_CANDIDATE_SCHEMAS as $schema) {
+        foreach ($this->getMatches(FALSE, PropShape::normalize($schema), $host_entity_type_id, $host_entity_bundle, $slot_memo) as $source) {
+          $value_schemas[$source->asChoice()] ??= $schema;
+        }
+      }
+      $slot_memo['value-schemas'] = $value_schemas;
+    }
+    // Any other field has the type of the shape it was matched for: an
+    // object for an image prop, an array for a list of tags.
+    return $slot_memo['value-schemas'][$choice] ?? [
+      'type' => $matched_shape->resolvedSchema['type'],
+      ...\array_intersect_key($matched_shape->resolvedSchema, ['format' => TRUE]),
+    ];
+  }
+
+  /**
+   * Builds the entry of a field candidate.
+   *
+   * @param \Drupal\canvas\PropSource\EntityFieldPropSource $source
+   *   The prop source that is stored when the candidate is picked.
+   * @param string $id
+   *   The ID of the candidate.
+   * @param array{type: string, format?: string} $schema
+   *   The shape of the value of the candidate.
+   * @param bool $is_never_empty
+   *   Whether the candidate is never empty.
+   * @param \Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface $host_entity_type
+   *   The host entity type and bundle, to label the candidate.
+   * @param array<string, mixed> $slot_memo
+   *
+   * @return AdapterSuggestionCandidate
+   */
+  private function buildCandidate(EntityFieldPropSource $source, string $id, array $schema, bool $is_never_empty, EntityDataDefinitionInterface $host_entity_type, array &$slot_memo): array {
+    $candidate = [
+      'id' => $id,
+      'label' => (string) Labeler::flatten($this->labeler->label($source->expression, $host_entity_type)),
+      'source' => $source->toArray(),
+      'schema' => $schema,
+      'required' => $is_never_empty,
+    ];
+    $options = $this->getListOptions($source->expression, $slot_memo);
+    if ($options !== NULL) {
+      $candidate['options'] = $options;
+    }
+    return $candidate;
+  }
+
+  /**
+   * Lists the options of the list field an expression evaluates to.
+   *
+   * A list field evaluates to the label of the selected option, or to its
+   * stored key. A client that knows the options can let a human pick the
+   * text to compare the field with, instead of typing it.
+   *
+   * @param \Drupal\canvas\PropExpressions\StructuredData\EntityFieldBasedPropExpressionInterface $expression
+   *   The expression of a candidate.
+   * @param array<string, mixed> $slot_memo
+   *
+   * @return list<array{value: string, label: string}>|null
+   *   NULL when the expression does not evaluate to an option of one list
+   *   field. Otherwise, for every option of that field, in their order:
+   *   - value: what the expression evaluates to when the option is selected:
+   *     its label, or its key
+   *   - label: its label
+   *   The labels are in the language of the request. An expression that
+   *   evaluates to a label evaluates to the label in the language of the
+   *   rendered entity.
+   *
+   * @see \Drupal\canvas\Plugin\Field\FieldTypeOverride\CoreFeatureListStringItemAddPropertiesTrait
+   * @see ::addListKeyCandidates()
+   */
+  private function getListOptions(EntityFieldBasedPropExpressionInterface $expression, array &$slot_memo): ?array {
+    // Follow references to the field property the expression evaluates to.
+    while ($expression instanceof ReferenceFieldPropExpression) {
+      if ($expression->referenced instanceof ReferencedBundleSpecificBranches) {
+        return NULL;
+      }
+      $expression = $expression->referenced;
+    }
+    if (!$expression instanceof FieldPropExpression) {
+      return NULL;
+    }
+    $entity_data_definition = $expression->getHostEntityDataDefinition();
+    $field_name = $expression->getFieldName();
+    $property_name = $expression->getFieldPropertyName();
+    $memo_key = 'list-options:' . $entity_data_definition->getDataType() . ":$field_name:$property_name";
+    if (!\array_key_exists($memo_key, $slot_memo)) {
+      $slot_memo[$memo_key] = NULL;
+      $field_definition = $entity_data_definition->getPropertyDefinition($field_name);
+      // A list field: the main property holds the key, and is the source of a
+      // computed `label` property.
+      $item_definition = $field_definition instanceof FieldDefinitionInterface ? $field_definition->getItemDefinition() : NULL;
+      $key_property_name = $item_definition instanceof FieldItemDataDefinitionInterface ? $item_definition->getMainPropertyName() : NULL;
+      if ($field_definition instanceof FieldDefinitionInterface
+        && $key_property_name !== NULL
+        && $item_definition->getPropertyDefinition($key_property_name)?->getSetting('is source for') === 'label'
+        && \in_array($property_name, [$key_property_name, 'label'], TRUE)
+      ) {
+        $options = [];
+        foreach (\options_allowed_values($field_definition->getFieldStorageDefinition()) as $key => $label) {
+          // The options can be grouped, one level deep.
+          foreach (\is_array($label) ? $label : [$key => $label] as $option_key => $option_label) {
+            $options[] = [
+              'value' => $property_name === 'label' ? (string) $option_label : (string) $option_key,
+              'label' => (string) $option_label,
+            ];
+          }
+        }
+        $slot_memo[$memo_key] = $options;
+      }
+    }
+    return $slot_memo[$memo_key];
   }
 
   /**
@@ -695,12 +928,13 @@ final readonly class PropSourceSuggester {
    * suffix. It is not a nested label (`Availability → Key`): the picker shows
    * the last segment of a nested label on its button, which would read `Key`.
    *
-   * @param array<string, array{id: string, label: string, source: array<string, mixed>}> $candidates
+   * @param array<string, AdapterSuggestionCandidate> $candidates
    *   Candidate entries keyed by expression.
    * @param array<string, mixed> $slot_memo
    *
-   * @return array<string, array{id: string, label: string, source: array<string, mixed>}>
-   *   The candidate entries, with the key candidates added.
+   * @return array<string, AdapterSuggestionCandidate>
+   *   The candidate entries, with the key candidates added. A key is never
+   *   empty when its label is.
    *
    * @see \Drupal\canvas\Plugin\Field\FieldTypeOverride\CoreFeatureListStringItemAddPropertiesTrait
    */
@@ -722,15 +956,10 @@ final readonly class PropSourceSuggester {
         }
         $key_source = new EntityFieldPropSource(new FieldPropExpression($host_entity_type, $field_name, NULL, $key_property_name));
         $label_source = new EntityFieldPropSource(new FieldPropExpression($host_entity_type, $field_name, NULL, 'label'));
-        $key_candidates[$label_source->asChoice()] = [
-          $key_source->asChoice() => [
-            'id' => \hash('xxh64', $key_source->asChoice()),
-            'label' => (string) new TranslatableMarkup('@field-label (key)', [
-              '@field-label' => Labeler::flatten($this->labeler->label($key_source->expression, $host_entity_type)),
-            ]),
-            'source' => $key_source->toArray(),
-          ],
-        ];
+        // The key of a list of text options is text.
+        $key_candidate = $this->buildCandidate($key_source, \hash('xxh64', $key_source->asChoice()), ['type' => 'string'], FALSE, $host_entity_type, $slot_memo);
+        $key_candidate['label'] = (string) new TranslatableMarkup('@field-label (key)', ['@field-label' => $key_candidate['label']]);
+        $key_candidates[$label_source->asChoice()] = [$key_source->asChoice() => $key_candidate];
       }
       $slot_memo[$memo_key] = $key_candidates;
     }
@@ -740,7 +969,10 @@ final readonly class PropSourceSuggester {
     $candidates_with_keys = [];
     foreach ($candidates as $choice => $candidate) {
       $candidates_with_keys[$choice] = $candidate;
-      $candidates_with_keys += $slot_memo[$memo_key][$choice] ?? [];
+      foreach ($slot_memo[$memo_key][$choice] ?? [] as $key_choice => $key_candidate) {
+        $key_candidate['required'] = $candidate['required'];
+        $candidates_with_keys[$key_choice] ??= $key_candidate;
+      }
     }
     return $candidates_with_keys;
   }
@@ -758,18 +990,17 @@ final readonly class PropSourceSuggester {
    * offered for "any"-shaped inputs: a condition would compare the stored
    * text, and `0.00` is not the text `0`.
    *
-   * @param bool $is_required
-   *   Whether only required fields may populate this slot.
    * @param array<string, mixed> $slot_memo
    *
-   * @return array<string, array{id: string, label: string, source: array<string, mixed>}>
+   * @return array<string, AdapterSuggestionCandidate>
    *   Candidate entries keyed by expression, ready to merge into a slot's
-   *   candidate list.
+   *   candidate list. The value of a decimal field is text. It is never
+   *   empty when the field is required.
    *
    * @see \Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher::IGNORE_FIELD_TYPES
    */
-  private function getDecimalSlotCandidates(bool $is_required, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
-    $memo_key = 'candidates-decimal:' . (int) $is_required;
+  private function getDecimalSlotCandidates(string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
+    $memo_key = 'candidates-decimal';
     if (!\array_key_exists($memo_key, $slot_memo)) {
       $host_entity_type = BetterEntityDataDefinition::create($host_entity_type_id, $host_entity_bundle);
       $entries = [];
@@ -780,20 +1011,13 @@ final readonly class PropSourceSuggester {
         if ($field_definition->getFieldStorageDefinition()->getCardinality() !== 1) {
           continue;
         }
-        if ($is_required && !$field_definition->isRequired()) {
-          continue;
-        }
         $source = new EntityFieldPropSource(
           new FieldPropExpression($host_entity_type, $field_name, NULL, 'value'),
         );
         if ($this->isConsideredIrrelevantForSlot($source->expression, $slot_memo)) {
           continue;
         }
-        $entries[$source->asChoice()] = [
-          'id' => \hash('xxh64', $source->asChoice()),
-          'label' => (string) Labeler::flatten($this->labeler->label($source->expression, $host_entity_type)),
-          'source' => $source->toArray(),
-        ];
+        $entries[$source->asChoice()] = $this->buildCandidate($source, \hash('xxh64', $source->asChoice()), ['type' => 'string'], $field_definition->isRequired(), $host_entity_type, $slot_memo);
       }
       $slot_memo[$memo_key] = $entries;
     }
@@ -817,10 +1041,11 @@ final readonly class PropSourceSuggester {
    * EntityFieldPropSource — the same mechanism the hard-coded created/changed
    * suggestions for `format: date` props use.
    *
-   * @param bool $is_required
-   *   Whether only never-empty fields may populate this slot. The `created`
-   *   and `changed` field types are computed on save and always carry a
-   *   value; a plain `timestamp` field only qualifies when it is required.
+   * Which of them are never empty: the `created` and `changed` field types
+   * are computed on save and always carry a value; a plain `timestamp` field
+   * only when it is required. The creation date of a referenced entity only
+   * when the reference field is required: a reference can be empty.
+   *
    * @param bool $convert_to_date_string
    *   Whether to convert the timestamp to a date-only string, via the
    *   `unix_to_date` adapter.
@@ -828,18 +1053,19 @@ final readonly class PropSourceSuggester {
    *   Whether to also offer the creation date of the entities that the host
    *   entity references with a single-value reference field, one level deep:
    *   e.g. when the author of a node registered. Reading it needs view access
-   *   to the referenced entity. A reference field can be empty, so it only
-   *   qualifies for a never-empty slot when it is required.
+   *   to the referenced entity.
    * @param array<string, mixed> $slot_memo
    *
-   * @return array<string, array{id: string, label: string, source: array<string, mixed>}>
+   * @return array<string, AdapterSuggestionCandidate>
    *   Candidate entries keyed by expression, ready to merge into a slot's
-   *   candidate list.
+   *   candidate list. The value of a timestamp is an integer, that of a
+   *   converted one a date-only string.
    */
-  private function getTimestampSlotCandidates(bool $is_required, bool $convert_to_date_string, bool $include_referenced, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
-    $memo_key = 'candidates-timestamp:' . (int) $is_required . ':' . (int) $convert_to_date_string . ':' . (int) $include_referenced;
+  private function getTimestampSlotCandidates(bool $convert_to_date_string, bool $include_referenced, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
+    $memo_key = 'candidates-timestamp:' . (int) $convert_to_date_string . ':' . (int) $include_referenced;
     if (!\array_key_exists($memo_key, $slot_memo)) {
       $host_entity_type = BetterEntityDataDefinition::create($host_entity_type_id, $host_entity_bundle);
+      // The expressions, each with whether its value is never empty.
       $expressions = [];
       $referenced_expressions = [];
       foreach ($host_entity_type->getPropertyDefinitions() as $field_name => $field_definition) {
@@ -852,16 +1078,13 @@ final readonly class PropSourceSuggester {
           continue;
         }
         if (\in_array($field_definition->getType(), self::TIMESTAMP_FIELD_TYPES, TRUE)) {
-          if ($is_required && $field_definition->getType() === 'timestamp' && !$field_definition->isRequired()) {
-            continue;
-          }
-          $expressions[] = new FieldPropExpression($host_entity_type, $field_name, NULL, 'value');
+          $expressions[] = [
+            new FieldPropExpression($host_entity_type, $field_name, NULL, 'value'),
+            $field_definition->getType() !== 'timestamp' || $field_definition->isRequired(),
+          ];
           continue;
         }
         if (!$include_referenced || !\is_a($field_definition->getItemDefinition()->getClass(), EntityReferenceItem::class, TRUE)) {
-          continue;
-        }
-        if ($is_required && !$field_definition->isRequired()) {
           continue;
         }
         // A file is not content with a creation date an author displays.
@@ -877,15 +1100,18 @@ final readonly class PropSourceSuggester {
           if (!$target_field_definition instanceof FieldDefinitionInterface || $target_field_definition->getType() !== 'created' || $target_field_definition->getFieldStorageDefinition()->getCardinality() !== 1) {
             continue;
           }
-          $referenced_expressions[] = new ReferenceFieldPropExpression(
-            new FieldPropExpression($host_entity_type, $field_name, NULL, 'entity'),
-            new FieldPropExpression($target_entity_type, $target_field_name, NULL, 'value'),
-          );
+          $referenced_expressions[] = [
+            new ReferenceFieldPropExpression(
+              new FieldPropExpression($host_entity_type, $field_name, NULL, 'entity'),
+              new FieldPropExpression($target_entity_type, $target_field_name, NULL, 'value'),
+            ),
+            $field_definition->isRequired(),
+          ];
         }
       }
       $entries = [];
       // The dates of the host entity come first.
-      foreach ([...$expressions, ...$referenced_expressions] as $expression) {
+      foreach ([...$expressions, ...$referenced_expressions] as [$expression, $is_never_empty]) {
         $source = new EntityFieldPropSource($expression);
         if ($convert_to_date_string) {
           $source = $source->withAdapter('unix_to_date');
@@ -893,11 +1119,14 @@ final readonly class PropSourceSuggester {
         if ($this->isConsideredIrrelevantForSlot($source->expression, $slot_memo)) {
           continue;
         }
-        $entries[$source->asChoice()] = [
-          'id' => \hash('xxh64', $source->asChoice() . ($convert_to_date_string ? ':unix_to_date' : '')),
-          'label' => (string) Labeler::flatten($this->labeler->label($source->expression, $host_entity_type)),
-          'source' => $source->toArray(),
-        ];
+        $entries[$source->asChoice()] = $this->buildCandidate(
+          $source,
+          \hash('xxh64', $source->asChoice() . ($convert_to_date_string ? ':unix_to_date' : '')),
+          $convert_to_date_string ? ['type' => 'string', 'format' => 'date'] : ['type' => 'integer'],
+          $is_never_empty,
+          $host_entity_type,
+          $slot_memo,
+        );
       }
       $slot_memo[$memo_key] = $entries;
     }
@@ -1063,11 +1292,15 @@ final readonly class PropSourceSuggester {
    * candidates: for every adapter, for every prop. So a slot does not carry
    * its candidates. It refers to a candidate set, and a candidate set refers
    * to candidates:
-   * - `candidates` holds each distinct candidate once, keyed by its ID.
+   * - `candidates` holds each distinct candidate once, keyed by its ID: its
+   *   label and prop source, the shape of its value, whether it is never
+   *   empty and, for a list field, its options.
    * - `candidateSets` holds each distinct ordered list of candidate IDs once,
    *   keyed by an ID that only has a meaning within this response.
-   * - A slot holds the ID of its candidate set, or NULL when it offers no
-   *   field.
+   * - A slot holds the ID of its candidate set, or NULL when it lists no
+   *   field. A slot that only offers the candidates that are never empty
+   *   refers to the set with every candidate and says so
+   *   (`requiredCandidatesOnly`): the client leaves out the others.
    *
    * The same goes for the template of a literal value: `staticTemplates`
    * holds each distinct template once, with the name of the property that
@@ -1085,7 +1318,7 @@ final readonly class PropSourceSuggester {
    * @param array<string, array{required: bool, entity-field: array<string, \Drupal\canvas\PropSource\EntityFieldPropSource>, adapter: list<AdapterSuggestion>, host-entity-url: array<string, \Drupal\canvas\PropSource\HostEntityUrlPropSource>, host-entity: array<string, \Drupal\canvas\PropSource\HostEntityPropSource>}> $suggestions
    *   The suggestions, as returned by ::suggest().
    *
-   * @return array{props: array<string, list<array<string, mixed>>>, candidates: array<string, array{label: string, source: array<string, mixed>}>, candidateSets: array<string, list<string>>, staticTemplates: array<string, array{source: array<string, mixed>, textProperty: string|null}>}
+   * @return array{props: array<string, list<array<string, mixed>>>, candidates: array<string, array<string, mixed>>, candidateSets: array<string, list<string>>, staticTemplates: array<string, array{source: array<string, mixed>, textProperty: string|null}>}
    *   The suggestions per prop name, and what their adapter input slots refer
    *   to. Every value is an array: encode an empty one as a JSON object.
    *
@@ -1144,6 +1377,10 @@ final readonly class PropSourceSuggester {
         $inputs = [];
         foreach ($suggestion['adapter']['inputs'] as $input) {
           $input['candidates'] = self::poolCandidates($input['candidates'], $pool, $candidate_set_ids);
+          // Most slots offer every candidate they list.
+          if (!$input['requiredCandidatesOnly']) {
+            unset($input['requiredCandidatesOnly']);
+          }
           if ($input['static'] !== NULL) {
             $static_template = ['source' => $input['static'], 'textProperty' => $input['staticTextProperty']];
             $signature = \json_encode($static_template, JSON_THROW_ON_ERROR);
@@ -1252,9 +1489,9 @@ final readonly class PropSourceSuggester {
   /**
    * Adds the candidates of an adapter input slot to the pool of a response.
    *
-   * @param list<array{id: string, label: string, source: array<string, mixed>}> $candidates
-   *   The candidates of the slot, in the order in which they are offered.
-   * @param array{candidates: array<string, array{label: string, source: array<string, mixed>}>, candidateSets: array<string, list<string>>, staticTemplates: array<string, array{source: array<string, mixed>, textProperty: string|null}>} $pool
+   * @param list<AdapterSuggestionCandidate> $candidates
+   *   The candidates of the slot, in the order in which they are listed.
+   * @param array{candidates: array<string, array<string, mixed>>, candidateSets: array<string, list<string>>, staticTemplates: array<string, array{source: array<string, mixed>, textProperty: string|null}>} $pool
    *   What the input slots of the response refer to. The candidates and the
    *   candidate sets are added to.
    * @param array<string, string> $candidate_set_ids
@@ -1269,14 +1506,25 @@ final readonly class PropSourceSuggester {
     if ($candidates === []) {
       return NULL;
     }
-    $candidate_ids = \array_column($candidates, 'id');
+    $candidate_ids = [];
+    foreach ($candidates as $candidate) {
+      $candidate_id = $candidate['id'];
+      unset($candidate['id']);
+      // A field is one candidate, whichever slot lists it. Unless what is
+      // said about it differs: the creation date of an entity is never empty
+      // where it is a date, while the shape matcher does not match it for a
+      // required number. That candidate is then another one, with an ID of
+      // its own.
+      if (($pool['candidates'][$candidate_id] ?? $candidate) !== $candidate) {
+        $candidate_id = \hash('xxh64', $candidate_id . \json_encode($candidate, JSON_THROW_ON_ERROR));
+      }
+      $pool['candidates'][$candidate_id] ??= $candidate;
+      $candidate_ids[] = $candidate_id;
+    }
     $signature = \implode(',', $candidate_ids);
     if (!\array_key_exists($signature, $candidate_set_ids)) {
       $candidate_set_ids[$signature] = 's' . (\count($candidate_set_ids) + 1);
       $pool['candidateSets'][$candidate_set_ids[$signature]] = $candidate_ids;
-      foreach ($candidates as $candidate) {
-        $pool['candidates'][$candidate['id']] ??= \array_diff_key($candidate, ['id' => TRUE]);
-      }
     }
     return $candidate_set_ids[$signature];
   }

@@ -4360,7 +4360,7 @@ paths:
                     candidateSets: {}
                     staticTemplates: {}
                 Suggestions with an adapter for the `text` prop of a 'canvas_test_sdc.heading' SDC component instance in the context of an article node:
-                  summary: "An adapter suggestion: two of its input slots refer to the same candidate set and to the same template for a literal value"
+                  summary: "An adapter suggestion for a required prop: its two input slots refer to the same candidate set and to the same template for a literal value, and one of them only offers the candidate that is never empty"
                   value:
                     props:
                       text:
@@ -4391,6 +4391,7 @@ paths:
                                 schema:
                                   type: string
                                 candidates: s1
+                                requiredCandidatesOnly: true
                                 static: t1
                     candidates:
                       256dc2b8dcec7355:
@@ -4398,11 +4399,17 @@ paths:
                         source:
                           sourceType: "entity-field"
                           expression: "ℹ︎␜entity:node:article␝title␞␟value"
+                        schema:
+                          type: string
+                        required: true
                       41d0eef544f546ef:
                         label: "Image → Alternative text"
                         source:
                           sourceType: "entity-field"
                           expression: "ℹ︎␜entity:node:article␝field_image␞␟alt"
+                        schema:
+                          type: string
+                        required: false
                     candidateSets:
                       s1:
                         - 256dc2b8dcec7355
@@ -5951,6 +5958,8 @@ components:
             required:
               - label
               - source
+              - schema
+              - required
             properties:
               label:
                 type: string
@@ -5958,6 +5967,37 @@ components:
               source:
                 type: object
                 description: The array representation of the prop source to use verbatim as the value of an input.
+              schema:
+                type: object
+                description: The shape of the value of the candidate, as a JSON schema with only `type` and `format`. A field has one shape, whichever input slot lists it. An integer field is an `integer`, also where it is listed for a `number` or a text input. A date field has the format `date-time`, whether or not it stores a time of day.
+                required:
+                  - type
+                properties:
+                  type:
+                    type: string
+                    enum: [string, integer, number, boolean, object, array]
+                  format:
+                    type: string
+                additionalProperties: false
+              required:
+                type: boolean
+                description: Whether the value of the candidate is never empty.
+              options:
+                type: array
+                description: Only for a list field. The options of the field, in their order.
+                items:
+                  type: object
+                  required:
+                    - value
+                    - label
+                  properties:
+                    value:
+                      type: string
+                      description: What the candidate evaluates to when this option is selected. The label of the option, or its stored key for a candidate that is offered by key.
+                    label:
+                      type: string
+                      description: The human-readable label of the option.
+                  additionalProperties: false
             additionalProperties: false
         candidateSets:
           type: object
@@ -6110,6 +6150,10 @@ components:
             - string
             - 'null'
           description: The identifier of the candidate set (see `candidateSets` of the response) that lists the entity field prop sources that can populate this input slot. Null for an input that only a literal value populates (a setting, or an output of the `mapping` adapter).
+        requiredCandidatesOnly:
+          type: boolean
+          enum: [true]
+          description: Present when this input slot only offers the candidates of its candidate set that are never empty (`required`), because an empty value of this input would leave a required prop without a value. A slot without this key offers every candidate of its candidate set.
         static:
           type:
             - string

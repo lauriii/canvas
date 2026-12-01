@@ -233,7 +233,10 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
         $this->assertSame(['id', 'label', 'adapter'], \array_keys($adapter_suggestion));
         $this->assertSame(['id', 'inputs'], \array_keys($adapter_suggestion['adapter']));
         foreach ($adapter_suggestion['adapter']['inputs'] as $input) {
-          $this->assertSame(['name', 'required', 'mirrorsOutput', 'schema', 'candidates', 'static', 'staticTextProperty'], \array_keys($input));
+          $this->assertSame(['name', 'required', 'mirrorsOutput', 'schema', 'candidates', 'requiredCandidatesOnly', 'static', 'staticTextProperty'], \array_keys($input));
+          foreach ($input['candidates'] as $candidate) {
+            $this->assertSame(['id', 'label', 'source', 'schema', 'required'], \array_slice(\array_keys($candidate), 0, 5));
+          }
         }
       }
       $this->assertSame(
@@ -336,10 +339,7 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       $format_date['adapter']['inputs'],
       fn (array $input): bool => $input['name'] === 'date',
     ))[0];
-    $sources_by_label = \array_combine(
-      \array_column($date_input['candidates'], 'label'),
-      \array_column($date_input['candidates'], 'source'),
-    );
+    $sources_by_label = \array_column(self::offeredCandidates($date_input), 'source', 'label');
     // A datetime string field matches directly — no conversion attached.
     self::assertArrayHasKey('field_event_duration', $sources_by_label);
     self::assertArrayNotHasKey('adapter', $sources_by_label['field_event_duration']);
@@ -372,7 +372,7 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       foreach ($suggestions["⿲sdc_test_all_props:all-props␟$prop_name"][PropSource::Adapter->value] as $suggestion) {
         foreach ($suggestion['adapter']['inputs'] as $input) {
           if ($input['mirrorsOutput']) {
-            $labels = [...$labels, ...\array_column($input['candidates'], 'label')];
+            $labels = [...$labels, ...\array_column(self::offeredCandidates($input), 'label')];
           }
         }
       }
@@ -393,7 +393,7 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       foreach ($suggestions["⿲sdc_test_all_props:all-props␟$prop_name"][PropSource::Adapter->value] as $suggestion) {
         foreach ($suggestion['adapter']['inputs'] as $input) {
           if ($suggestion['adapter']['id'] === $adapter_id && $input['name'] === $input_name) {
-            return \array_column($input['candidates'], 'label');
+            return \array_column(self::offeredCandidates($input), 'label');
           }
         }
       }
@@ -409,7 +409,7 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       }
       self::fail("The `$adapter_id` adapter with its `$input_name` input is not offered for `$prop_name`.");
     };
-    $slot_sources_by_label = static fn (string $prop_name, string $adapter_id, string $input_name): array => \array_column($slot($prop_name, $adapter_id, $input_name)['candidates'], 'source', 'label');
+    $slot_sources_by_label = static fn (string $prop_name, string $adapter_id, string $input_name): array => \array_column(self::offeredCandidates($slot($prop_name, $adapter_id, $input_name)), 'source', 'label');
 
     // An "any"-shaped slot offers the fields an author checks or compares:
     // text, numbers and booleans, but also URLs (a link field, an image field
@@ -460,7 +460,7 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
         self::assertSame($expected_static_source_type, $output['static']['sourceType'], "$prop_name: $input_name");
       }
     }
-    self::assertContains('Title', \array_column($slot('test_string', 'mapping', 'default')['candidates'], 'label'));
+    self::assertContains('Title', $slot_candidate_labels('test_string', 'mapping', 'default'));
     // The pairs come in the order in which they are stored: a case, directly
     // followed by its output.
     $mapping_inputs = [];
@@ -599,6 +599,89 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     self::assertArrayHasKey('Authored on', $slot_sources_by_label('test_REQUIRED_string', 'format_date', 'date'));
     self::assertArrayNotHasKey('Authored by → User → Created', $slot_sources_by_label('test_REQUIRED_string', 'format_date', 'date'));
     self::assertArrayHasKey('Authored by → User → Created', $slot_sources_by_label('test_REQUIRED_string', 'date_condition', 'date'));
+    // Such a slot still lists every candidate, the same ones as for an
+    // optional prop. It says that it only offers the ones that are never
+    // empty, and every candidate says whether it is.
+    $required_date_slot = $slot('test_REQUIRED_string', 'format_date', 'date');
+    self::assertTrue($required_date_slot['requiredCandidatesOnly']);
+    self::assertSame($slot('test_string', 'format_date', 'date')['candidates'], $required_date_slot['candidates']);
+    self::assertFalse($slot('test_string', 'format_date', 'date')['requiredCandidatesOnly']);
+    self::assertFalse($slot('test_REQUIRED_string', 'date_condition', 'date')['requiredCandidatesOnly']);
+    $date_candidates = \array_column($required_date_slot['candidates'], NULL, 'label');
+    // The created and changed dates always have a value. So has a required
+    // timestamp field. The author can be missing.
+    self::assertTrue($date_candidates['Authored on']['required']);
+    self::assertTrue($date_candidates['Changed']['required']);
+    self::assertTrue($date_candidates['field_single_timestamp']['required']);
+    self::assertFalse($date_candidates['Authored by → User → Created']['required']);
+    // A timestamp is an integer, unless it is converted for a date slot.
+    self::assertSame(['type' => 'integer'], $date_candidates['Authored on']['schema']);
+    self::assertSame(['type' => 'integer'], $date_candidates['Authored by → User → Created']['schema']);
+
+    // A candidate also says what the shape of its value is: a JSON schema
+    // with only `type` and `format`. A field has one shape, whichever slot
+    // lists it.
+    $value_candidates = \array_column($slot('test_string', 'equals', 'value')['candidates'], NULL, 'label');
+    self::assertSame(['id', 'label', 'source', 'schema', 'required'], \array_keys($value_candidates['Title']));
+    self::assertSame(['type' => 'string'], $value_candidates['Title']['schema']);
+    self::assertTrue($value_candidates['Title']['required']);
+    self::assertSame(['type' => 'boolean'], $value_candidates['Published']['schema']);
+    self::assertSame(['type' => 'string', 'format' => 'uri-reference'], $value_candidates['Check it out!']['schema']);
+    self::assertSame(['type' => 'string', 'format' => 'email'], $value_candidates['Contact']['schema']);
+    self::assertFalse($value_candidates['Contact']['required']);
+    self::assertSame(['type' => 'string', 'format' => 'date'], $value_candidates['Authored on']['schema']);
+    self::assertTrue($value_candidates['Authored on']['required']);
+    // An integer field matches `type: integer` and `type: number`, and a
+    // plain text slot lists it too. It is an integer in each of them.
+    self::assertSame(['type' => 'integer'], $value_candidates['Units']['schema']);
+    self::assertFalse($value_candidates['Units']['required']);
+    $text_candidates = \array_column($slot('test_string', 'combine', 'text_2')['candidates'], NULL, 'label');
+    self::assertSame($value_candidates['Units'], $text_candidates['Units']);
+    self::assertSame($value_candidates['Units'], \array_column($slot('test_string', 'format_number', 'number')['candidates'], NULL, 'label')['Units']);
+    // A decimal field evaluates to the text it stores.
+    self::assertSame(['type' => 'string'], $text_candidates['Exact price']['schema']);
+    self::assertFalse($text_candidates['Exact price']['required']);
+    // A list field comes with its options: the values the candidate can
+    // evaluate to, each with the label of its option. Offered by label,
+    // those values are the labels. Offered by key, they are the keys.
+    self::assertSame(['id', 'label', 'source', 'schema', 'required', 'options'], \array_keys($value_candidates['Availability']));
+    self::assertSame([
+      ['value' => 'In stock', 'label' => 'In stock'],
+      ['value' => 'Sold out', 'label' => 'Sold out'],
+    ], $value_candidates['Availability']['options']);
+    self::assertSame([
+      ['value' => 'in_stock', 'label' => 'In stock'],
+      ['value' => 'sold_out', 'label' => 'Sold out'],
+    ], $value_candidates['Availability (key)']['options']);
+    self::assertSame(['type' => 'string'], $value_candidates['Availability (key)']['schema']);
+    // The key is never empty when the label is: this field is optional.
+    self::assertFalse($value_candidates['Availability']['required']);
+    self::assertFalse($value_candidates['Availability (key)']['required']);
+    self::assertSame($value_candidates['Availability'], $text_candidates['Availability']);
+    // A field that matches none of the shapes of an "any"-shaped slot has
+    // the type of the shape it is listed for.
+    foreach ($slot('test_object_drupal_image', 'fallback', 'value')['candidates'] as $candidate) {
+      self::assertSame(['type' => 'object'], $candidate['schema'], $candidate['label']);
+    }
+  }
+
+  /**
+   * Lists the candidates that an adapter input slot offers.
+   *
+   * A slot lists every candidate. A slot whose emptiness would leave a
+   * required prop without a value only offers the ones that are never empty.
+   *
+   * @param array<string, mixed> $input
+   *   An adapter input slot, as ::suggest() returns it.
+   *
+   * @return list<array<string, mixed>>
+   *   The candidates that the slot offers.
+   */
+  private static function offeredCandidates(array $input): array {
+    return \array_values(\array_filter(
+      $input['candidates'],
+      static fn (array $candidate): bool => !$input['requiredCandidatesOnly'] || $candidate['required'],
+    ));
   }
 
   /**

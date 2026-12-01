@@ -355,7 +355,9 @@ Suggestions are type-aware in three ways:
   value: inputs listed in the adapter's `requiredInputsWhenOutputRequired`
   (Equals/Contains: `else`; Mapping: `default`) become required, and required
   inputs not listed in `emptyToleratingInputs` offer only required fields as
-  candidates — the same rule direct field matches follow. Inputs whose
+  candidates — the same rule direct field matches follow. Such an input
+  slot is marked `requiredCandidatesOnly` in
+  [the suggestions response](#the-suggestions-response). Inputs whose
   emptiness is the adapter's business (Fallback's `value`, a conditional's
   compared `value`) keep offering optional fields. The formatting adapters
   (`format_number`, `plural`, `calculate`, `build_url`) adapt an empty input
@@ -477,13 +479,13 @@ the HTML only name their prop. `openapi.yml` describes the structure
       {"id": "256dc2b8dcec7355", "label": "Title", "source": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:article␝title␞␟value"}},
       {"id": "1e0f4b1c7a0a4d6b", "label": "Fallback", "adapter": {"id": "fallback", "inputs": [
         {"name": "value", "required": true, "mirrorsOutput": true, "schema": {"type": "string"}, "candidates": "s1", "static": "t1"},
-        {"name": "default", "required": true, "mirrorsOutput": true, "schema": {"type": "string"}, "candidates": "s1", "static": "t1"}
+        {"name": "default", "required": true, "mirrorsOutput": true, "schema": {"type": "string"}, "candidates": "s1", "requiredCandidatesOnly": true, "static": "t1"}
       ]}}
     ]
   },
   "candidates": {
-    "256dc2b8dcec7355": {"label": "Title", "source": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:article␝title␞␟value"}},
-    "41d0eef544f546ef": {"label": "Image → Alternative text", "source": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:article␝field_image␞␟alt"}}
+    "256dc2b8dcec7355": {"label": "Title", "source": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:article␝title␞␟value"}, "schema": {"type": "string"}, "required": true},
+    "41d0eef544f546ef": {"label": "Image → Alternative text", "source": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:article␝field_image␞␟alt"}, "schema": {"type": "string"}, "required": false}
   },
   "candidateSets": {
     "s1": ["256dc2b8dcec7355", "41d0eef544f546ef"]
@@ -505,7 +507,41 @@ the HTML only name their prop. `openapi.yml` describes the structure
   of the candidates, in the order in which they are offered. The ID of a
   candidate set only has a meaning within one response.
 - **`candidates`** holds each distinct candidate once, by its ID: the label
-  and the prop source to store when it is picked.
+  and the prop source to store when it is picked, and what its value is
+  like:
+  - `schema` is the shape of the value, as a JSON schema with only `type`
+    and `format`: `{"type": "boolean"}`, `{"type": "integer"}`,
+    `{"type": "number"}`, `{"type": "string"}` for text, and a string with
+    the format `date-time`, `date`, `uri-reference` or `email`. A field has
+    one shape, whichever slot lists it: the first of the shapes of an input
+    that accepts any value (see [Parametric adapters](#parametric-adapters))
+    that it matches. An integer field is an `integer`, also where a number
+    or a text input lists it. A date field is a `date-time`, whether or not
+    it stores a time of day: the shape matcher matches it for both formats.
+    A created or changed date is an `integer`, a UNIX timestamp, and a
+    `date` where a slot gets it converted. A decimal field is a `string`. A
+    field that matches none of those shapes has the type of the shape it is
+    listed for: `object` for an image, `array` for a list.
+  - `required` says whether the value is never empty. These are the fields
+    the shape matcher matches for a required prop, plus the created and
+    changed dates.
+  - `options` is only present for a list field: the values the candidate
+    can evaluate to, in the order of the options, each with the label of
+    its option. For `Availability` these values are the labels
+    (`{"value": "Sold out", "label": "Sold out"}`), for `Availability (key)`
+    the stored keys (`{"value": "sold_out", "label": "Sold out"}`). The
+    labels are in the language of the request.
+- **`requiredCandidatesOnly`** is present, and `true`, on a slot that only
+  offers the candidates that are never empty: one whose empty value would
+  leave a required prop without a value (see
+  [Type awareness](#type-awareness)). Its candidate set still lists the
+  optional fields, so such a slot usually refers to the same set as a slot
+  that offers all of them. A client offers the candidates with `required`.
+  A slot without the key offers every candidate of its set.
+- The same field can be two candidates, when what is said about it differs.
+  A created date is never empty where it is listed as a date, but the shape
+  matcher does not match it for a required number prop. The second candidate
+  then has an ID of its own.
 - **Nor does an input slot carry the template of a literal value.** `static`
   of a slot is the ID of a static template, or `null` when the shape of the
   slot is not storable. **`staticTemplates`** holds each distinct template
@@ -543,8 +579,9 @@ the HTML only name their prop. `openapi.yml` describes the structure
 `PropSourceSuggester::structureSuggestionsForHierarchicalResponse()` builds
 this structure. The editor expands it in one place,
 `expandPropSuggestions()` in `adapterSource.ts`: every input slot is then
-listed and holds its candidates and its literal template again, and the
-rest of the editor does not know the response.
+listed and holds the candidates it offers and its literal template again,
+and the rest of the editor does not know the response. The transform panel
+does not use `schema`, `required` and `options` of a candidate yet.
 
 ## Editor UI
 

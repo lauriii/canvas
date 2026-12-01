@@ -260,14 +260,21 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         $used_candidates[$candidate_id] = TRUE;
       }
     }
-    // Every candidate is used, and no two have the same source.
+    // Every candidate is used, and no two are the same.
     self::assertEqualsCanonicalizing(\array_keys($used_candidates), \array_keys($json['candidates']));
-    $sources = \array_column($json['candidates'], 'source');
-    self::assertSame(\array_unique($sources, SORT_REGULAR), $sources);
+    self::assertSame(\array_unique($json['candidates'], SORT_REGULAR), $json['candidates']);
+    foreach ($json['candidates'] as $candidate_id => $candidate) {
+      self::assertSame(['label', 'source', 'schema', 'required'], \array_slice(\array_keys($candidate), 0, 4), (string) $candidate_id);
+      self::assertSame([], \array_diff(\array_keys($candidate), ['label', 'source', 'schema', 'required', 'options']), (string) $candidate_id);
+    }
   }
 
   /**
-   * Lists the candidates of an adapter input slot of a response.
+   * Lists the candidates that an adapter input slot of a response offers.
+   *
+   * This is what a client does: a slot offers the candidates of the candidate
+   * set it refers to. A slot that says so only offers the ones that are
+   * never empty.
    *
    * @param array<string, mixed> $json
    *   The decoded response of the suggestions endpoint.
@@ -275,14 +282,18 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
    *   An adapter input slot of that response.
    *
    * @return list<array<string, mixed>>
-   *   The candidates of the candidate set the slot refers to, in the order in
-   *   which they are offered, each with its ID.
+   *   The candidates the slot offers, in the order in which they are
+   *   offered, each with its ID.
    */
   private static function candidatesOf(array $json, array $input): array {
-    return \array_map(
+    $candidates = \array_map(
       static fn (string $candidate_id): array => ['id' => $candidate_id] + $json['candidates'][$candidate_id],
       $input['candidates'] === NULL ? [] : $json['candidateSets'][$input['candidates']],
     );
+    return \array_values(\array_filter(
+      $candidates,
+      static fn (array $candidate): bool => !($input['requiredCandidatesOnly'] ?? FALSE) || $candidate['required'],
+    ));
   }
 
   /**
@@ -404,8 +415,28 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       'sourceType' => PropSource::EntityField->value,
       'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
     ], $title_candidate['source']);
-    foreach ($json['candidates'] as $candidate) {
-      self::assertSame(['label', 'source'], \array_keys($candidate));
+    // A candidate says what its value is like: its shape, and whether it is
+    // never empty.
+    self::assertSame(['id', 'label', 'source', 'schema', 'required'], \array_keys($title_candidate));
+    self::assertSame(['type' => 'string'], $title_candidate['schema']);
+    self::assertTrue($title_candidate['required']);
+    $author_name = \array_values(\array_filter($value_candidates, fn (array $c): bool => $c['label'] === 'Authored by → User → Name'))[0];
+    self::assertFalse($author_name['required']);
+    // The compared value may be empty, so its slot offers every candidate.
+    // `text` is a REQUIRED prop, so its outputs may not: `then` only offers
+    // the candidates that are never empty.
+    self::assertArrayNotHasKey('requiredCandidatesOnly', $inputs['value']);
+    self::assertTrue($inputs['then']['requiredCandidatesOnly']);
+    self::assertSame(['Title'], \array_column(self::candidatesOf($json, $inputs['then']), 'label'));
+    // Its candidate set lists the optional fields too.
+    $then_listed_labels = \array_map(
+      fn (string $candidate_id): string => $json['candidates'][$candidate_id]['label'],
+      $json['candidateSets'][$inputs['then']['candidates']],
+    );
+    self::assertContains('Authored by → User → Name', $then_listed_labels);
+    // For the OPTIONAL `style` prop, no slot leaves out a candidate.
+    foreach ($style_equals['adapter']['inputs'] as $input) {
+      self::assertArrayNotHasKey('requiredCandidatesOnly', $input, $input['name']);
     }
     // The same candidate is offered for the other prop too: it is sent once.
     $style_value = \array_values(\array_filter($style_equals['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'value'))[0];
@@ -445,6 +476,15 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       'expression' => 'ℹ︎␜entity:node:article␝uid␞␟entity␜␜entity:user␝created␞␟value',
     ], $author_created['source']);
     self::assertNotContains('Authored by → User → Created', \array_column($date_candidates, 'label'));
+    // Both date inputs list the same candidates, so they refer to the same
+    // candidate set. The date this REQUIRED prop displays only offers the
+    // ones that are never empty.
+    self::assertSame($condition_date_input['candidates'], $date_input['candidates']);
+    self::assertTrue($date_input['requiredCandidatesOnly']);
+    self::assertArrayNotHasKey('requiredCandidatesOnly', $condition_date_input);
+    self::assertFalse($author_created['required']);
+    self::assertTrue($authored_on['required']);
+    self::assertSame(['type' => 'integer'], $authored_on['schema']);
 
     // An adapter with a variable number of values declares numbered inputs.
     // The slots that repeat are described once, with the number of times

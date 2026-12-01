@@ -318,8 +318,33 @@ describe('getPrimaryInputName', () => {
 });
 
 describe('expandPropSuggestions', () => {
-  const { id: titleId, ...pooledTitle } = titleCandidate;
-  const { id: altId, ...pooledAlt } = altCandidate;
+  // The server says what the value of a candidate is like: the title is a
+  // text that is never empty, the alternative text can be empty.
+  const titleId = titleCandidate.id;
+  const altId = altCandidate.id;
+  const pooledTitle = {
+    label: titleCandidate.label,
+    source: titleCandidate.source,
+    schema: { type: 'string' },
+    required: true,
+  };
+  const pooledAlt = {
+    label: altCandidate.label,
+    source: altCandidate.source,
+    schema: { type: 'string' },
+    required: false,
+  };
+  const expandedTitle = { id: titleId, ...pooledTitle };
+  const expandedAlt = { id: altId, ...pooledAlt };
+  const expandedSlot = (
+    name: string,
+    required: boolean,
+    overrides: Partial<AdapterInputSlot> = {},
+  ) =>
+    makeSlot(name, required, {
+      candidates: [expandedTitle, expandedAlt],
+      ...overrides,
+    });
   const pooledSlot = (
     name: string,
     candidates: string | null,
@@ -393,14 +418,14 @@ describe('expandPropSuggestions', () => {
       adapter: {
         id: 'equals',
         inputs: [
-          makeSlot('value', true),
-          makeSlot('comparison', true),
-          makeSlot('then', true, {
+          expandedSlot('value', true),
+          expandedSlot('comparison', true),
+          expandedSlot('then', true, {
             mirrorsOutput: true,
-            candidates: [titleCandidate],
+            candidates: [expandedTitle],
           }),
           // No candidate set: the slot offers no field.
-          makeSlot('negate', false, {
+          expandedSlot('negate', false, {
             schema: { type: 'boolean' },
             candidates: [],
             static: booleanStatic,
@@ -423,6 +448,81 @@ describe('expandPropSuggestions', () => {
     const [value, comparison, then] = equals.adapter!.inputs;
     expect(comparison.candidates).toBe(value.candidates);
     expect(then.candidates[0]).toBe(value.candidates[0]);
+  });
+
+  it('offers only the candidates that are never empty where the slot says so', () => {
+    const list = {
+      label: 'Availability (key)',
+      source: {
+        sourceType: 'entity-field',
+        expression: 'ℹ︎␜entity:node:article␝field_availability␞␟value',
+      },
+      schema: { type: 'string' },
+      required: false,
+      options: [
+        { value: 'in_stock', label: 'In stock' },
+        { value: 'sold_out', label: 'Sold out' },
+      ],
+    };
+    const [fallback] = expandPropSuggestions(
+      {
+        ...pooled,
+        props: {
+          heading: [
+            {
+              id: 'suggestion-fallback',
+              label: 'Fallback',
+              adapter: {
+                id: 'fallback',
+                inputs: [
+                  // The value may be empty: that is what the default is for.
+                  pooledSlot('value', 'all', { mirrorsOutput: true }),
+                  // The default of a required prop may not. It refers to the
+                  // same candidate set.
+                  pooledSlot('default', 'all', {
+                    mirrorsOutput: true,
+                    requiredCandidatesOnly: true,
+                  }),
+                  pooledSlot('other', 'optional', {
+                    requiredCandidatesOnly: true,
+                  }),
+                ],
+              },
+            },
+          ],
+        },
+        candidates: { ...pooled.candidates, list },
+        candidateSets: {
+          all: [altId, 'list', titleId],
+          optional: [altId, 'list'],
+        },
+      },
+      'heading',
+    ) as AdapterSuggestion[];
+    const [value, fallbackDefault, other] = fallback.adapter.inputs;
+    // The candidates keep what the server says about them.
+    expect(value.candidates).toEqual([
+      expandedAlt,
+      { id: 'list', ...list },
+      expandedTitle,
+    ]);
+    expect(fallbackDefault.candidates).toEqual([expandedTitle]);
+    // The same candidate, in both lists.
+    expect(fallbackDefault.candidates[0]).toBe(value.candidates[2]);
+    // A slot is what the editor always had: it does not say how its
+    // candidates were selected.
+    expect(fallbackDefault).toEqual(
+      expandedSlot('default', true, {
+        mirrorsOutput: true,
+        candidates: [expandedTitle],
+      }),
+    );
+    // No candidate of the set is never empty: the slot offers no field, so
+    // it opens on the literal editor.
+    expect(other.candidates).toEqual([]);
+    const step = createStep(fallback);
+    expect(step.bindings.other.mode).toBe('literal');
+    expect(step.bindings.default.mode).toBe('field');
   });
 
   it('lists every input slot that the server describes once', () => {
@@ -612,7 +712,7 @@ describe('expandPropSuggestions', () => {
     );
     const [value, , then] = equals.adapter!.inputs;
     // An unknown candidate of a known set.
-    expect(value.candidates).toEqual([titleCandidate]);
+    expect(value.candidates).toEqual([expandedTitle]);
     // An unknown set.
     expect(then.candidates).toEqual([]);
     // An unknown template: the slot takes no literal.
