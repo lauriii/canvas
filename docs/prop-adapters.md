@@ -249,8 +249,8 @@ any pair (`MappingAdapter::validateConfiguredInputs()`).
 
 An output may be a field or another transform in a stored tree: it evaluates
 like `default` does. The suggestions offer no field for an output and the
-editor writes literal outputs only, because forty more slots would each
-repeat the fields of the targeted prop. The editor keeps an output that is
+editor writes literal outputs only: the rows editor has no field picker.
+The editor keeps an output that is
 not a literal, or whose stored value it has no text for, as it is and shows
 it read-only (see [Editor UI](#editor-ui)). For an output from a field,
 use `equals` (its `then` and `else` offer fields), or put the field in
@@ -906,19 +906,26 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   other input whose value the adapter rejects (for example a field whose
   value does not match the input's schema, or a literal text where a number
   is read) is detected when rendering or previewing, not when saving.
-- Adapter suggestions repeat the full list of field candidates in every input
-  slot, for every adapter, for every prop. The suggestions are returned by the
-  suggestions endpoint and are also embedded in each component instance form
-  of a content template. Measured on an article bundle with 12 fields: the
-  suggestions of a 5-prop component are 213 KB of JSON (5 KB compressed),
-  those of the 61-prop all-props test component 1.7 MB (34 KB compressed).
-  Emitting each distinct candidate list once and referencing it per slot
-  requires a response format change (`openapi.yml` and the editor UI).
-  The forty pair slots of `mapping` list no candidates, but each is a slot
-  with its schema and literal template: about 10 KB of JSON for every prop.
-  Measured on three components, they add 12% to 27% to the suggestions (17%
-  to 35% compressed). The same format change can send one case slot and one
-  output slot.
+- The suggestions describe the input slots of every offered adapter again
+  for every prop: the name, the flags and the schema of each slot, and what
+  it refers to. An input that mirrors the prop repeats the schema of the
+  prop. This is about 5 KB of JSON for a prop. Measured through the
+  suggestions endpoint, on an article bundle with 7 configurable fields:
+
+  | Component | JSON | Compressed (gzip) |
+  |---|---|---|
+  | `js.hero`, 5 props | 39 KB | 2.9 KB |
+  | `sdc.sdc_test_all_props.all-props`, 54 props | 288 KB | 10.8 KB |
+
+  A component instance form of a content template carries the same
+  structure once. Before each candidate, each list of candidates and each
+  literal template was sent once, and before input slots that repeat were
+  described once, these responses were 312 KB (9.0 KB compressed) and 2.6 MB
+  (68.6 KB compressed), and a form repeated the suggestions of a prop in
+  the HTML of each of its labels. What remains can only go by sending each
+  adapter once, detached from the props. The editor would then bind the
+  inputs that mirror the prop to the shape of a prop itself, and decide
+  itself whether an adapter is offered for a prop.
 - The live preview validates the value for the selected preview entity, and
   the literals the transform can output unchanged. A value computed for
   another entity is not covered: for example a field in a conditional's

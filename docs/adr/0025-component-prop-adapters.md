@@ -58,7 +58,8 @@ Build on the existing Adapter plugin system (adopt, not build):
    suggestions are appended after all direct matches, each carrying id,
    label, and per-input slots (schema, required, mirrorsOutput, field
    candidates, and a `StaticPropSource` template for literal values). The
-   client never needs adapters detached from a target prop shape.
+   client never needs adapters detached from a target prop shape. What the
+   slots have in common is sent once, see decision 15.
 5. **Server-evaluated preview endpoint**
    (`POST /canvas/api/v0/ui/content_template/prop-source-preview/{entity_type_id}/{entity}`):
    evaluates a candidate prop source through `PropSource::parse()->evaluate()`
@@ -144,6 +145,36 @@ Build on the existing Adapter plugin system (adopt, not build):
     anonymous user instead of listing field names. Direct field matches are
     unchanged, so a prop can be linked to a field that no adapter input
     offers.
+15. **The suggestions response sends what the input slots share once**: the
+    response is `{props, candidates, candidateSets, staticTemplates}`.
+    - A slot refers to a candidate set and to a static template by an ID.
+      Each candidate, each ordered list of candidates and each template is
+      sent once. Input slots that repeat (the pairs of `mapping`, the text
+      inputs of `combine`) are described once, with the number of times
+      they repeat.
+    - A component instance form of a content template carries the same
+      structure once, next to its HTML, instead of the suggestions of a
+      prop in the HTML of every label of that prop.
+    - A candidate says what its value is like: the shape of the value,
+      whether it is never empty, and the options of a list field. A slot
+      that only offers fields that are never empty refers to the list with
+      every candidate and says so, instead of getting a shorter list. A
+      client can then also offer the optional fields, where a later step
+      of a chain handles an empty value.
+    - A static template names the property that holds the typed text of a
+      value that is stored as several field properties. The editor has no
+      table of field types.
+    - The editor expands the response in one function. The transform panel
+      and the serialization of a transform keep working on slots that hold
+      their candidates.
+    - The first format repeated the full candidate list in every slot of
+      every adapter of every prop. The suggestions of a 54-prop component
+      were 2.6 MB of JSON, and are 288 KB now.
+    - The adapters still come per prop (decision 4). A catalog of adapters,
+      detached from the props, would remove the rest of the repetition. It
+      was not built: the editor would have to bind the inputs that mirror a
+      prop itself, and to decide itself whether an adapter is offered. The
+      type-awareness rules of decision 8 would then exist twice.
 
 Resolved design questions:
 
@@ -186,8 +217,10 @@ Resolved design questions:
   keeps its number when another row is removed, and nothing renumbers the
   pairs. This avoids inventing a new prop source kind for maps, at the cost
   of a cap of twenty cases. No field is offered for an output, and the
-  editor writes literal outputs: forty more slots would each repeat the
-  candidates of the targeted prop.
+  editor writes literal outputs. When this was decided, forty more slots
+  would each have repeated the candidates of the targeted prop. The
+  response now sends a list of candidates once (decision 15), and the rows
+  editor still has no field picker.
 
 ## Consequences
 
@@ -198,9 +231,10 @@ Resolved design questions:
   adapters match every plain-text prop. Mitigated by ranking direct field
   matches first and grouping adapter suggestions behind a separate
   "transform" affordance in the prop picker.
-- Suggestion responses grow: each adapter suggestion embeds per-slot field
-  candidates. Mitigated by memoizing candidate computation per shape within a
-  request.
+- Suggestion responses grow with every adapter and every prop: each adapter
+  suggestion describes its input slots. The slots refer to their field
+  candidates and their literal templates, which are sent once (decision
+  15), and candidate computation is memoized per shape within a request.
 - The preview endpoint adds server load while configuring. Mitigated by
   client-side debouncing and evaluating only the single prop being edited.
 - Rollback caveat: content saved with new adapter IDs fails to parse if the

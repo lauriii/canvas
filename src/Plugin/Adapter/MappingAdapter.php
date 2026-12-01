@@ -85,7 +85,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   // An empty looked-up value merely falls back to the default.
   emptyToleratingInputs: ['value'],
   // The cases are settings: no field is offered for them. Nor for the
-  // outputs: forty slots would each repeat the fields of the targeted prop.
+  // outputs: the editor writes them as literals, in rows without a field
+  // picker.
   inputCandidateSchemas: [
     'case_1' => [],
     'output_1' => [],

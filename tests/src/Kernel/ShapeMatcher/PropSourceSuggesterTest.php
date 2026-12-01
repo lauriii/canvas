@@ -444,10 +444,10 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       self::assertSame([], $setting['candidates'], "$adapter_id: $input_name");
       self::assertSame($expected_static_source_type, $setting['static']['sourceType'], "$adapter_id: $input_name");
     }
-    // The outputs of a mapping offer no field either: forty slots would each
-    // repeat the fields of the targeted prop. An output mirrors the prop, so
-    // its literal has the shape of the prop, like the default, which does
-    // offer the fields of the prop.
+    // The outputs of a mapping offer no field either: the editor writes
+    // them as literals. An output mirrors the prop, so its literal has the
+    // shape of the prop, like the default, which does offer the fields of
+    // the prop.
     foreach (['test_string' => 'static:field_item:string', 'test_integer' => 'static:field_item:integer', 'test_string_enum' => 'static:field_item:list_string'] as $prop_name => $expected_static_source_type) {
       $default = $slot($prop_name, 'mapping', 'default');
       foreach (['output_1', 'output_20'] as $input_name) {
