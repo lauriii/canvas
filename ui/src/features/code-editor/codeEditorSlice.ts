@@ -11,6 +11,7 @@ import {
   serializeSlots,
 } from '@/features/code-editor/utils/utils';
 import { replacePropInCondition } from '@/features/code-editor/utils/visibilityRules';
+import { authoredStyleParts } from '@/features/styles/authoredStyleParts';
 
 import type { PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from '@/app/store';
@@ -95,19 +96,36 @@ export const initialState: CodeEditorState = {
 };
 
 /**
- * Updates the visibility conditions of props after a prop was renamed or
- * removed.
+ * Updates the visibility conditions of props, and of style parts and their
+ * styles, after a prop was renamed or removed.
  */
 const replacePropInConditions = (
-  props: CodeComponentProp[],
+  codeComponent: CodeComponent,
   from: string,
   to: string | null,
 ) => {
-  props.forEach((prop) => {
+  if (from === to) return;
+  codeComponent.props.forEach((prop) => {
     const condition = prop['x-canvas-visible-if'];
-    if (condition && from !== to) {
+    if (condition) {
       prop['x-canvas-visible-if'] = replacePropInCondition(condition, from, to);
     }
+  });
+  // The site returns style conditions as JSON.
+  const follow = (item: { visible_if?: unknown } | null | undefined) => {
+    if (!item?.visible_if) return;
+    const condition =
+      typeof item.visible_if === 'string'
+        ? JSON.parse(item.visible_if)
+        : item.visible_if;
+    const updated = replacePropInCondition(condition, from, to);
+    if (updated) item.visible_if = updated;
+    else delete item.visible_if;
+  };
+  Object.values(codeComponent.styleParts ?? {}).forEach((part) => {
+    follow(part);
+    Object.values(part.limits ?? {}).forEach(follow);
+    if (!Array.isArray(part.styles)) Object.values(part.styles).forEach(follow);
   });
 };
 
@@ -237,7 +255,7 @@ export const codeEditorSlice = createSlice({
         // Conditions refer to machine names: follow a rename.
         if (updates.name && currentProp.name) {
           replacePropInConditions(
-            state.codeComponent.props,
+            state.codeComponent,
             getPropMachineName(currentProp.name),
             getPropMachineName(updates.name),
           );
@@ -261,7 +279,7 @@ export const codeEditorSlice = createSlice({
       // Conditions cannot refer to a prop that no longer exists.
       if (removed?.name) {
         replacePropInConditions(
-          state.codeComponent.props,
+          state.codeComponent,
           getPropMachineName(removed.name),
           null,
         );
@@ -557,6 +575,10 @@ export const selectCodeComponentSerialized = createSelector(
     // Unknown (a draft saved before styles existed) is left out, so the
     // server keeps what the component accepts.
     ...(codeComponent.styles !== undefined && { styles: codeComponent.styles }),
+    // Sent back so conditions follow renamed and removed props.
+    ...(codeComponent.styleParts !== undefined && {
+      styleParts: authoredStyleParts(codeComponent.styleParts),
+    }),
     ...getTranslatableStringsPayload(codeComponent.sourceCodeJs),
   }),
 );
