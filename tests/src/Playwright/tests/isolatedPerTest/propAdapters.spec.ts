@@ -2,6 +2,8 @@ import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
 
+import type { Locator } from '@playwright/test';
+
 test.use({
   modules: ['canvas_test_sdc'],
   enableTestExtensions: true,
@@ -55,23 +57,47 @@ test.describe('Prop adapters', () => {
     const panel = page.getByTestId('adapter-config-panel');
     await expect(panel).toBeVisible();
 
-    // Bind value → the Title field. The field picker is a nested dropdown:
-    // open its trigger, then pick the top-level "Title" leaf.
+    // What a condition tests against is usually typed, so the comparison
+    // opens on the literal editor although fields are offered for it.
     const valueRow = panel.getByTestId('adapter-input-value');
-    await valueRow.getByTestId('adapter-field-trigger').click();
-    await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
-
-    // Bind comparison → the literal "x". What a condition tests against is
-    // usually typed, so this slot opens on the literal editor although
-    // fields are offered for it.
     const comparisonRow = panel.getByTestId('adapter-input-comparison');
     await expect(
       comparisonRow.getByRole('radio', { name: 'Value' }),
     ).toBeChecked();
     // Each slot control is named after its slot.
-    await panel
-      .getByRole('textbox', { name: 'Comparison', exact: true })
-      .fill('x');
+    const comparisonText = panel.getByRole('textbox', {
+      name: 'Comparison',
+      exact: true,
+    });
+    const comparisonChoice = panel.getByRole('combobox', {
+      name: 'Comparison',
+      exact: true,
+    });
+    await expect(comparisonText).toBeVisible();
+
+    // Bind value → the Published checkbox. The field picker is a nested
+    // dropdown: open its trigger, then pick a top-level leaf. What a checkbox
+    // is compared with is picked, not typed: Yes is preset.
+    await valueRow.getByTestId('adapter-field-trigger').click();
+    await page
+      .getByRole('menuitem', { name: 'Published', exact: true })
+      .click();
+    await expect(comparisonText).toHaveCount(0);
+    await expect(comparisonChoice).toHaveText('Yes');
+    await comparisonChoice.click();
+    await expect(page.getByRole('option')).toHaveText(['Yes', 'No']);
+    await page.getByRole('option', { name: 'No', exact: true }).click();
+    await expect(comparisonChoice).toHaveText('No');
+
+    // Bind value → the Title field. Its values are not known, so the
+    // comparison is typed again. It holds the text that No stores.
+    await valueRow.getByTestId('adapter-field-trigger').click();
+    await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
+    await expect(comparisonChoice).toHaveCount(0);
+    await expect(comparisonText).toHaveValue('false');
+
+    // Bind comparison → the literal "x".
+    await comparisonText.fill('x');
 
     // Bind then → the literal "Free".
     const thenRow = panel.getByTestId('adapter-input-then');
@@ -203,6 +229,217 @@ test.describe('Prop adapters', () => {
       '[data-component-id="canvas_test_sdc:my-hero"] h1',
       async (h1) => {
         await expect(h1).toContainText('Re: Article One');
+      },
+    );
+  });
+
+  test('Pick cases, settings and a field that can be empty in the panel', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    await drupal.login({ username: 'editor', password: 'editor' });
+    await canvas.openCanvasRoot();
+    await canvas.openTemplatesPanel();
+
+    await canvas.addTemplate('Article', 'Full content');
+    await page.getByTestId('template-list-item-article-Full content').click();
+    expect(page.url()).toContain('canvas/template/node/article/full/1');
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
+
+    const panel = page.getByTestId('adapter-config-panel');
+    const apply = page.getByTestId('adapter-apply');
+    const openTransform = async (adapterId: string) => {
+      await page.getByLabel('Link heading to an other field').click();
+      await page.locator('[data-transform-menu="heading"]').click();
+      await page.locator(`[data-transform-option="${adapterId}"]`).click();
+      await expect(panel).toBeVisible();
+    };
+    const pickField = async (inputName: string, fieldLabel: string) => {
+      await panel
+        .getByTestId(`adapter-input-${inputName}`)
+        .getByTestId('adapter-field-trigger')
+        .click();
+      await page
+        .getByRole('menuitem', { name: fieldLabel, exact: true })
+        .click();
+    };
+    const pickOption = async (select: Locator, optionLabel: string) => {
+      await select.click();
+      await page
+        .getByRole('option', { name: optionLabel, exact: true })
+        .click();
+    };
+
+    // Mapping: the cases of a list field are picked from its options, by
+    // their labels.
+    await openTransform('mapping');
+    await pickField('value', 'Canvas Options (Buttons) (key)');
+    const case1 = panel.getByRole('combobox', { name: 'Case 1', exact: true });
+    await pickOption(case1, 'Option 2');
+    await panel
+      .getByRole('textbox', { name: 'Output 1', exact: true })
+      .fill('Two');
+    await panel.getByRole('button', { name: 'Add case' }).click();
+    const case2 = panel.getByRole('combobox', { name: 'Case 2', exact: true });
+    await case2.click();
+    await expect(page.getByRole('option')).toHaveText([
+      'Option 1',
+      'Option 2',
+      'Option 3',
+    ]);
+    // An option that another case uses cannot be picked again.
+    await expect(
+      page.getByRole('option', { name: 'Option 2', exact: true }),
+    ).toHaveAttribute('aria-disabled', 'true');
+    await page.getByRole('option', { name: 'Option 3', exact: true }).click();
+    // The same field by its label: the cases are carried over, from the keys
+    // to the labels of their options. A field without known values shows
+    // them as the text they now are.
+    await pickField('value', 'Canvas Options (Buttons)');
+    await expect(case1).toHaveText('Option 2');
+    await expect(case2).toHaveText('Option 3');
+    await pickField('value', 'Title');
+    await expect(
+      panel.getByRole('textbox', { name: 'Case 1', exact: true }),
+    ).toHaveValue('Option 2');
+    await expect(
+      panel.getByRole('textbox', { name: 'Case 2', exact: true }),
+    ).toHaveValue('Option 3');
+    // A checkbox has neither option: the case of the row with an output is
+    // cleared and must be picked, the row without an output is removed.
+    await pickField('value', 'Published');
+    await expect(panel.getByTestId('mapping-row')).toHaveCount(1);
+    await expect(case1).toHaveAttribute('aria-invalid', 'true');
+    await expect(
+      panel.getByTestId('mapping-output-without-case'),
+    ).toBeVisible();
+    await expect(apply).toBeDisabled();
+    await panel.getByRole('button', { name: 'Cancel' }).click();
+    await expect(panel).toBeHidden();
+
+    // Compare date with now: the number of days is only asked for the
+    // conditions that count days.
+    await openTransform('date_condition');
+    const days = panel.getByTestId('adapter-input-days');
+    const condition = panel.getByRole('combobox', {
+      name: 'Condition',
+      exact: true,
+    });
+    await expect(days).toHaveCount(0);
+    await pickOption(condition, 'Within next');
+    await expect(
+      days.getByRole('spinbutton', { name: 'Days', exact: true }),
+    ).toBeVisible();
+    await pickOption(condition, 'Is past');
+    await expect(days).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Cancel' }).click();
+    await expect(panel).toBeHidden();
+
+    // Format number. `heading` is a REQUIRED prop and every number field of
+    // the bundle can be empty: the transform is offered, but as the only step
+    // its number offers no field.
+    await openTransform('format_number');
+    const numberRow = panel.getByTestId('adapter-input-number');
+    await expect(
+      numberRow.getByRole('button', {
+        name: 'Number: No matching fields available',
+      }),
+    ).toBeDisabled();
+    await expect(
+      numberRow.getByTestId('adapter-fields-can-be-empty'),
+    ).toBeVisible();
+    await expect(apply).toBeDisabled();
+
+    // A setting offers no field, so it has no Field/Value switch. The two
+    // separators show the default that the adapter uses, without a button to
+    // reveal or to clear them.
+    const thousandsRow = panel.getByTestId('adapter-input-thousands_separator');
+    const thousands = thousandsRow.getByRole('combobox', {
+      name: 'Thousands separator',
+      exact: true,
+    });
+    const decimal = panel.getByRole('combobox', {
+      name: 'Decimal separator',
+      exact: true,
+    });
+    await expect(thousands).toHaveText('Comma');
+    await expect(decimal).toHaveText('Period');
+    await expect(thousandsRow.getByRole('radio')).toHaveCount(0);
+    await expect(
+      thousandsRow.getByRole('button', { name: 'Clear Thousands separator' }),
+    ).toHaveCount(0);
+    // The default of the thousands separator follows the decimal separator.
+    await pickOption(decimal, 'Comma');
+    await expect(thousands).toHaveText('Period');
+    await pickOption(decimal, 'Period');
+    await expect(thousands).toHaveText('Comma');
+
+    // A Fallback step handles an empty value: the number now offers the
+    // fields that can be empty.
+    const addFallbackStep = async () => {
+      await panel.getByTestId('adapter-add-step').click();
+      await page
+        .getByRole('menuitem', { name: 'Fallback', exact: true })
+        .click();
+      const defaultRow = panel
+        .getByTestId('adapter-step-1')
+        .getByTestId('adapter-input-default');
+      await defaultRow.getByRole('radio', { name: 'Value' }).click();
+      await defaultRow
+        .getByRole('textbox', { name: 'Default', exact: true })
+        .fill('No number');
+    };
+    await addFallbackStep();
+    await expect(
+      numberRow.getByTestId('adapter-fields-can-be-empty'),
+    ).toHaveCount(0);
+    await pickField('number', 'Canvas Integer');
+    await expect(apply).toBeEnabled();
+
+    // Without that step the field cannot stay.
+    await panel.getByRole('button', { name: 'Remove step 2' }).click();
+    await expect(
+      numberRow.getByTestId('adapter-field-can-be-empty'),
+    ).toBeVisible();
+    await expect(apply).toBeDisabled();
+    await addFallbackStep();
+    await expect(
+      numberRow.getByTestId('adapter-field-can-be-empty'),
+    ).toHaveCount(0);
+    // An optional setting without a known default is revealed by its button.
+    await panel
+      .getByTestId('adapter-step-0')
+      .getByRole('button', { name: 'Suffix', exact: true })
+      .click();
+    await panel
+      .getByRole('textbox', { name: 'Suffix', exact: true })
+      .fill(' items');
+    // The number of Article One is 0: the preview shows it formatted.
+    await expect(panel.getByTestId('adapter-preview')).toContainText('0 items');
+
+    // The separators were changed and set back to their defaults: a default
+    // is not stored.
+    const layoutUpdate = page.waitForRequest(
+      (request) =>
+        request.method() === 'PATCH' &&
+        /\/canvas\/api\/v0\/layout-content-template\//.test(request.url()),
+    );
+    await apply.click();
+    const stored = (await layoutUpdate).postData() ?? '';
+    expect(stored).toContain('adapter:format_number');
+    expect(stored).toContain('No number');
+    expect(stored).not.toContain('thousands_separator');
+    expect(stored).not.toContain('decimal_separator');
+    await expect(panel).toBeHidden();
+    await expect(page.getByTestId('linked-field-label-heading')).toContainText(
+      'Format number',
+    );
+    await canvas.testInPreviewFrame(
+      '[data-component-id="canvas_test_sdc:my-hero"] h1',
+      async (h1) => {
+        await expect(h1).toContainText('0 items');
       },
     );
   });
