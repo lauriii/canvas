@@ -65,14 +65,26 @@ export interface AdapterSuggestion {
   adapter: AdapterDefinition;
 }
 
-// One key/value row of the mapping `cases` editor.
+// One case/output row of the mapping rows editor. It is stored as the pair of
+// inputs `case_N` and `output_N`.
 export interface MappingRow {
+  // The number N of the pair. It is the identity of the row: it never changes
+  // while the row exists, so removing a row leaves a gap instead of
+  // renumbering the rows after it. Whatever refers to `output_3` (e.g. a
+  // translation) keeps referring to the same case.
+  slot: number;
+  // The case text.
   key: string;
+  // The output, as text: it is typed when the row is serialized.
   value: string;
-  // The original typed output value this row was parsed from. Kept so an
-  // unedited row keeps its type when serialized again (e.g. {"1": 1} must
-  // not become {"1": "1"}).
+  // The typed output value this row was read from. Kept so an unedited row
+  // keeps its type when serialized again (the integer 1 must not become the
+  // text "1").
   originalValue?: unknown;
+  // A stored output that is not a literal of the output slot (e.g. a field,
+  // written outside the editor). It is written back verbatim and shown
+  // read-only: `value` is unused.
+  source?: PropSource;
 }
 
 export type SlotMode = 'field' | 'literal';
@@ -91,9 +103,6 @@ export interface SlotBinding {
   // Literal mode: the value written into a clone of the slot's static
   // template.
   value?: string | number | boolean | null;
-  // Literal mode, mapping-style slots: key/value rows serialized to a JSON
-  // object string. Takes precedence over `value` when set.
-  rows?: MappingRow[];
 }
 
 // One part of the combine pill editor's ordered content: a literal text run,
@@ -128,6 +137,10 @@ export interface AdapterStep {
   // server default, a single space, applies). Left unset on a step created
   // in the panel, which writes an empty separator.
   separator?: PropSource | null;
+  // Only the mapping adapter uses this: the case/output rows edited in the
+  // rows editor. They are the source of truth for the step's `case_N` and
+  // `output_N` inputs (the `bindings` of those inputs are unused).
+  rows?: MappingRow[];
 }
 
 const ADAPTER_SOURCE_TYPE_PREFIX = 'adapter:';
@@ -137,6 +150,12 @@ const ADAPTER_SOURCE_TYPE_PREFIX = 'adapter:';
 export const COMBINE_MAX_PARTS = 10;
 
 const COMBINE_TEXT_SLOT_PATTERN = /^text_\d+$/;
+
+// mapping exposes case_1/output_1…case_20/output_20, so a mapping can hold at
+// most 20 rows.
+export const MAPPING_MAX_ROWS = 20;
+
+const MAPPING_PAIR_SLOT_PATTERN = /^(?:case|output)_\d+$/;
 
 export const isAdaptedSource = (
   source: unknown,
@@ -248,12 +267,13 @@ export const getPrimaryInputName = (adapter: AdapterDefinition): string => {
   return (required ?? adapter.inputs[0])?.name ?? '';
 };
 
-// The mapping adapter's `cases` slot is edited as key/value rows rather than
-// a raw JSON string.
-export const isMappingRowsSlot = (
+// The mapping adapter's `case_N` and `output_N` slots are edited together as
+// case/output rows rather than as one row per slot.
+export const isMappingPairSlot = (
   adapterId: string,
   slotName: string,
-): boolean => adapterId === 'mapping' && slotName === 'cases';
+): boolean =>
+  adapterId === 'mapping' && MAPPING_PAIR_SLOT_PATTERN.test(slotName);
 
 // Whether a slot can be bound to a literal value. Slots without a static
 // template, and slots whose shape is an object or array (a plain text input
@@ -277,15 +297,10 @@ export const supportsLiteralBinding = (slot: AdapterInputSlot): boolean => {
   return true;
 };
 
-// Whether a slot can be populated in the panel at all: by a field, a literal
-// or (mapping's `cases`) the rows editor.
-export const isSlotBindable = (
-  adapterId: string,
-  slot: AdapterInputSlot,
-): boolean =>
-  slot.candidates.length > 0 ||
-  supportsLiteralBinding(slot) ||
-  isMappingRowsSlot(adapterId, slot.name);
+// Whether a slot can be populated in the panel at all: by a field or a
+// literal.
+export const isSlotBindable = (slot: AdapterInputSlot): boolean =>
+  slot.candidates.length > 0 || supportsLiteralBinding(slot);
 
 // Whether a transform can be completed in the panel. The suggester offers
 // every adapter whose output shape matches the prop, but some cannot be
@@ -294,9 +309,7 @@ export const isSlotBindable = (
 // text in the rows editor — cannot be values of the prop (object and array
 // shapes).
 export const isAdapterConfigurable = (adapter: AdapterDefinition): boolean =>
-  adapter.inputs.every(
-    (slot) => !slot.required || isSlotBindable(adapter.id, slot),
-  ) &&
+  adapter.inputs.every((slot) => !slot.required || isSlotBindable(slot)) &&
   (adapter.id !== 'mapping' ||
     adapter.inputs.every(
       (slot) => !slot.mirrorsOutput || supportsLiteralBinding(slot),
@@ -311,10 +324,14 @@ export const getMirroredOutputType = (adapter: AdapterDefinition): string => {
   return mirrored?.schema?.type ?? 'string';
 };
 
-// The canonical string representation of a mapping case output, used both to
-// populate the rows editor and to detect whether a row has been edited.
-const caseOutputToString = (value: unknown): string =>
-  typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
+// The text form of a mapping output, used both to populate the rows editor
+// and to detect whether a row has been edited.
+const outputToString = (value: unknown): string =>
+  value === null || value === undefined
+    ? ''
+    : typeof value === 'string'
+      ? value
+      : (JSON.stringify(value) ?? '');
 
 const coerceByType = (value: string, type: string): unknown => {
   switch (type) {
@@ -333,50 +350,140 @@ const coerceByType = (value: string, type: string): unknown => {
   }
 };
 
-// The typed output value of one mapping row: an unedited row keeps its
-// original typed value; edited or new rows are coerced to the adapter's
-// mirrored output type.
-const coerceCaseOutput = (row: MappingRow, outputType: string): unknown => {
-  if (
-    row.originalValue !== undefined &&
-    caseOutputToString(row.originalValue) === row.value
-  ) {
-    return row.originalValue;
+// The slots that every row of a mapping is written from: all `case_N` slots
+// are alike, and so are all `output_N` slots (they mirror the target prop).
+export const mappingPairSlots = (
+  adapter: AdapterDefinition,
+): { caseSlot?: AdapterInputSlot; outputSlot?: AdapterInputSlot } => ({
+  caseSlot: adapter.inputs.find((slot) => /^case_\d+$/.test(slot.name)),
+  outputSlot: adapter.inputs.find((slot) => /^output_\d+$/.test(slot.name)),
+});
+
+// The number for a new mapping row: the one after the highest number in use,
+// so a new row is also the last one when the rows are read back in the order
+// of their numbers. Only when that is past the last pair, the lowest free
+// number. The rows that exist are never renumbered. `null` when every pair is
+// in use.
+export const nextMappingRowSlot = (rows: MappingRow[]): number | null => {
+  const used = new Set(rows.map((row) => row.slot));
+  const highest = Math.max(0, ...used);
+  if (highest < MAPPING_MAX_ROWS) {
+    return highest + 1;
   }
-  return coerceByType(row.value, outputType);
+  for (let slot = 1; slot <= MAPPING_MAX_ROWS; slot++) {
+    if (!used.has(slot)) {
+      return slot;
+    }
+  }
+  return null;
 };
 
-export const serializeMappingRows = (
-  rows: MappingRow[],
-  outputType: string = 'string',
-): string => {
-  const populated = rows.filter((row) => row.key !== '');
-  return JSON.stringify(
-    Object.fromEntries(
-      populated.map((row) => [row.key, coerceCaseOutput(row, outputType)]),
-    ),
+// The numbers of the rows whose case repeats the case of an earlier row. The
+// server uses the first matching case, so such a row would never apply.
+export const mappingDuplicateRowSlots = (rows: MappingRow[]): Set<number> => {
+  const seen = new Set<string>();
+  const duplicates = new Set<number>();
+  rows.forEach((row) => {
+    if (row.key === '') {
+      return;
+    }
+    if (seen.has(row.key)) {
+      duplicates.add(row.slot);
+    }
+    seen.add(row.key);
+  });
+  return duplicates;
+};
+
+// The prop source of one mapping row's output, or null when the row has none
+// yet. An unedited row keeps its original typed value; an edited or new row
+// is typed by the output slot, which mirrors the target prop. Only a text
+// prop without a list of allowed values accepts an empty output: the case
+// then maps to an empty text.
+export const serializeMappingRowOutput = (
+  row: MappingRow,
+  outputSlot: AdapterInputSlot | undefined,
+): PropSource | null => {
+  if (row.source !== undefined) {
+    return row.source;
+  }
+  if (
+    !outputSlot ||
+    outputSlot.static === null ||
+    !supportsLiteralBinding(outputSlot)
+  ) {
+    return null;
+  }
+  if (
+    row.originalValue !== undefined &&
+    outputToString(row.originalValue) === row.value
+  ) {
+    return { ...outputSlot.static, value: row.originalValue };
+  }
+  const type = outputSlot.schema?.type ?? 'string';
+  if (row.value === '' && (type !== 'string' || outputSlot.schema?.enum)) {
+    return null;
+  }
+  return { ...outputSlot.static, value: coerceByType(row.value, type) };
+};
+
+// The rows that are written: a row without a case text is not.
+const populatedMappingRows = (rows: MappingRow[]): MappingRow[] =>
+  rows.filter((row) => row.key !== '');
+
+// Whether the rows of a mapping step can be written: at least one case, an
+// output for every case, and no case listed twice.
+export const mappingRowsComplete = (step: AdapterStep): boolean => {
+  const rows = populatedMappingRows(step.rows ?? []);
+  const { caseSlot, outputSlot } = mappingPairSlots(step.adapter);
+  return (
+    rows.length > 0 &&
+    !!caseSlot?.static &&
+    mappingDuplicateRowSlots(rows).size === 0 &&
+    rows.every((row) => serializeMappingRowOutput(row, outputSlot) !== null)
   );
 };
 
-export const parseMappingRows = (value: unknown): MappingRow[] => {
-  if (typeof value === 'string' && value !== '') {
-    try {
-      const parsed = JSON.parse(value);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const rows = Object.entries(parsed).map(([key, rowValue]) => ({
-          key,
-          value: caseOutputToString(rowValue),
-          originalValue: rowValue,
-        }));
-        if (rows.length > 0) {
-          return rows;
-        }
-      }
-    } catch {
-      // Not valid JSON: fall through to the empty-row default.
+// Reconstructs the rows of the rows editor from a stored mapping source, in
+// the order of the pair numbers: the order in which the server tests the
+// cases. A row keeps the number of its pair.
+export const mappingSourceToRows = (
+  source: AdaptedPropSource,
+  adapter: AdapterDefinition,
+): MappingRow[] => {
+  const { outputSlot } = mappingPairSlots(adapter);
+  const rows: MappingRow[] = [];
+  for (let slot = 1; slot <= MAPPING_MAX_ROWS; slot++) {
+    const caseInput = source.adapterInputs?.[`case_${slot}`];
+    const outputInput = source.adapterInputs?.[`output_${slot}`];
+    if (caseInput === undefined) {
+      continue;
     }
+    const row: MappingRow = {
+      slot,
+      key: outputToString(caseInput.value),
+      value: '',
+    };
+    const expression =
+      outputInput && 'expression' in outputInput
+        ? outputInput.expression
+        : undefined;
+    if (
+      outputInput !== undefined &&
+      outputSlot?.static &&
+      supportsLiteralBinding(outputSlot) &&
+      outputInput.sourceType === outputSlot.static.sourceType &&
+      expression === outputSlot.static.expression
+    ) {
+      // A literal written from the output slot's own static template.
+      row.value = outputToString(outputInput.value);
+      row.originalValue = outputInput.value ?? null;
+    } else if (outputInput !== undefined) {
+      row.source = outputInput;
+    }
+    rows.push(row);
   }
-  return [{ key: '', value: '' }];
+  return rows.length > 0 ? rows : [{ slot: 1, key: '', value: '' }];
 };
 
 export const defaultBindingForSlot = (
@@ -384,11 +491,6 @@ export const defaultBindingForSlot = (
   slot: AdapterInputSlot,
 ): SlotBinding => {
   const binding: SlotBinding = { mode: 'field', enabled: slot.required };
-  if (isMappingRowsSlot(adapterId, slot.name)) {
-    binding.mode = 'literal';
-    binding.rows = [{ key: '', value: '' }];
-    return binding;
-  }
   if (supportsLiteralBinding(slot)) {
     if (slot.schema?.type === 'boolean') {
       binding.mode = 'literal';
@@ -420,6 +522,11 @@ export const createStep = (suggestion: AdapterSuggestion): AdapterStep => {
   // it starts with a single empty text run to type into.
   if (suggestion.adapter.id === 'combine') {
     step.parts = [{ kind: 'text', text: '' }];
+  }
+  // The mapping adapter's pairs are edited as rows; it starts with one empty
+  // row.
+  if (suggestion.adapter.id === 'mapping') {
+    step.rows = [{ slot: 1, key: '', value: '' }];
   }
   return step;
 };
@@ -628,7 +735,6 @@ export const createStepWithPrimaryField = (
 // source entirely, so the server defaults apply (e.g. combine's separator
 // defaults to a single space).
 export const serializeSlot = (
-  adapter: AdapterDefinition,
   slot: AdapterInputSlot,
   binding: SlotBinding | undefined,
 ): PropSource | null => {
@@ -640,16 +746,6 @@ export const serializeSlot = (
   }
   if (slot.static === null || !supportsLiteralBinding(slot)) {
     return null;
-  }
-  if (binding.rows !== undefined) {
-    const populated = binding.rows.filter((row) => row.key !== '');
-    if (populated.length === 0) {
-      return null;
-    }
-    return {
-      ...slot.static,
-      value: serializeMappingRows(binding.rows, getMirroredOutputType(adapter)),
-    };
   }
   const { value } = binding;
   if (value === undefined || value === null || value === '') {
@@ -723,6 +819,10 @@ export const isStepComplete = (
       ? parts.some((part) => part.kind === 'previous')
       : combineHasContent(parts, isLastStep ? step.adapter.inputs : []);
   }
+  // No slot of a pair is required by itself: the rows are checked as a whole.
+  if (step.adapter.id === 'mapping' && !mappingRowsComplete(step)) {
+    return false;
+  }
   const primary = getPrimaryInputName(step.adapter);
   return step.adapter.inputs.every((slot) => {
     if (!slot.required) {
@@ -732,7 +832,7 @@ export const isStepComplete = (
     if (stepIndex > 0 && slot.name === primary) {
       return true;
     }
-    return serializeSlot(step.adapter, slot, step.bindings[slot.name]) !== null;
+    return serializeSlot(slot, step.bindings[slot.name]) !== null;
   });
 };
 
@@ -768,6 +868,7 @@ export const stepsToSource = (
       );
     } else {
       adapterInputs = {};
+      const { caseSlot, outputSlot } = mappingPairSlots(step.adapter);
       step.adapter.inputs.forEach((slot) => {
         if (index > 0 && slot.name === primary) {
           if (current) {
@@ -775,11 +876,24 @@ export const stepsToSource = (
           }
           return;
         }
-        const serialized = serializeSlot(
-          step.adapter,
-          slot,
-          step.bindings[slot.name],
-        );
+        if (isMappingPairSlot(step.adapter.id, slot.name)) {
+          // Mapping's pairs are serialized from its rows, each to the pair of
+          // its own number: the case at its `case_N` slot, directly followed
+          // by its output. A row without a case text, or (in an incomplete
+          // step) without an output, is not written.
+          const row = (step.rows ?? []).find(
+            (item) => item.key !== '' && `case_${item.slot}` === slot.name,
+          );
+          const output = row
+            ? serializeMappingRowOutput(row, outputSlot)
+            : null;
+          if (row && output !== null && caseSlot?.static) {
+            adapterInputs[slot.name] = { ...caseSlot.static, value: row.key };
+            adapterInputs[`output_${row.slot}`] = output;
+          }
+          return;
+        }
+        const serialized = serializeSlot(slot, step.bindings[slot.name]);
         if (serialized !== null) {
           adapterInputs[slot.name] = serialized;
         }
@@ -794,7 +908,6 @@ export const stepsToSource = (
 };
 
 const bindingFromSource = (
-  adapterId: string,
   slot: AdapterInputSlot,
   source: PropSource,
 ): SlotBinding => {
@@ -821,15 +934,11 @@ const bindingFromSource = (
     source.sourceType === slot.static.sourceType &&
     expression === slot.static.expression
   ) {
-    const binding: SlotBinding = {
+    return {
       mode: 'literal',
       enabled: true,
       value: (source.value ?? null) as SlotBinding['value'],
     };
-    if (isMappingRowsSlot(adapterId, slot.name)) {
-      binding.rows = parseMappingRows(binding.value);
-    }
-    return binding;
   }
   // A bound source that matches no candidate (e.g. the candidate list changed
   // since it was written): preserved verbatim so applying does not lose it.
@@ -894,20 +1003,24 @@ export const sourceToSteps = (
       step.separator = layerSource.adapterInputs?.separator ?? null;
       return step;
     }
+    // Mapping reconstructs its rows from the pairs rather than per-slot
+    // bindings.
+    if (suggestion.adapter.id === 'mapping') {
+      step.rows = mappingSourceToRows(layerSource, suggestion.adapter);
+    }
     const primary = getPrimaryInputName(suggestion.adapter);
     suggestion.adapter.inputs.forEach((slot) => {
       // Primary inputs of steps after the first hold the previous step's
       // output and are not user-bound.
-      if (index > 0 && slot.name === primary) {
+      if (
+        (index > 0 && slot.name === primary) ||
+        isMappingPairSlot(suggestion.adapter.id, slot.name)
+      ) {
         return;
       }
       const boundSource = layerSource.adapterInputs?.[slot.name];
       if (boundSource !== undefined) {
-        step.bindings[slot.name] = bindingFromSource(
-          suggestion.adapter.id,
-          slot,
-          boundSource,
-        );
+        step.bindings[slot.name] = bindingFromSource(slot, boundSource);
       }
     });
     return step;

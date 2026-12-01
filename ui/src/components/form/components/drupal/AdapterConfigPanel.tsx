@@ -38,8 +38,12 @@ import {
   humanizeInputName,
   isAdapterConfigurable,
   isChainComplete,
-  isMappingRowsSlot,
+  isMappingPairSlot,
   isSlotBindable,
+  MAPPING_MAX_ROWS,
+  mappingDuplicateRowSlots,
+  mappingPairSlots,
+  nextMappingRowSlot,
   normalizeChainSteps,
   stepsToSource,
   supportsLiteralBinding,
@@ -127,8 +131,9 @@ const DateFormatSelect = ({
   );
 };
 
-// Key/value rows editor for the mapping adapter's `cases` slot. Serializes to
-// a JSON object string, e.g. {"blue":"primary"}.
+// Case/output rows editor for the mapping adapter. Each row is stored as the
+// pair of inputs `case_N` and `output_N`, where N is the row's own number: a
+// row keeps it when another row is removed (see MappingRow.slot).
 const MappingRowsEditor = ({
   rows,
   outputOptions,
@@ -139,33 +144,55 @@ const MappingRowsEditor = ({
   // Whether the targeted prop is an integer or a number: text outputs would
   // make the component invalid.
   numericOutputs?: boolean;
-  // The allowed outputs, when the targeted prop is an enum: any other output
-  // would make the component invalid.
+  // The allowed outputs, when the targeted prop is an enum or a boolean: any
+  // other output would make the component invalid.
   outputOptions?: Array<string | number>;
   onChange: (rows: MappingRow[]) => void;
 }) => {
-  const updateRow = (index: number, patch: Partial<MappingRow>) => {
-    onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  const updateRow = (slot: number, patch: Partial<MappingRow>) => {
+    onChange(
+      rows.map((row) => (row.slot === slot ? { ...row, ...patch } : row)),
+    );
   };
+  const duplicates = mappingDuplicateRowSlots(rows);
+  const nextSlot = nextMappingRowSlot(rows);
   return (
     <Flex direction="column" gap="1">
       {rows.map((row, index) => (
-        <Flex key={index} gap="1" align="center">
+        <Flex
+          // The pair number, not the position: a row keeps its state when a
+          // row before it is removed.
+          key={row.slot}
+          gap="1"
+          align="center"
+          data-testid="mapping-row"
+          data-mapping-row-slot={row.slot}
+        >
           <TextField.Root
             size="1"
             placeholder="Case"
             aria-label={`Case ${index + 1}`}
+            aria-invalid={duplicates.has(row.slot) || undefined}
+            color={duplicates.has(row.slot) ? 'red' : undefined}
             value={row.key}
-            onChange={(event) => updateRow(index, { key: event.target.value })}
+            onChange={(event) =>
+              updateRow(row.slot, { key: event.target.value })
+            }
           />
           <Text size="1" color="gray" aria-hidden>
             →
           </Text>
-          {outputOptions ? (
+          {row.source !== undefined ? (
+            // An output that is not a literal (e.g. a field, written outside
+            // the editor) is kept as it is. To replace it, remove the row.
+            <Badge color="gray" aria-label={`Output ${index + 1}`}>
+              Currently bound value
+            </Badge>
+          ) : outputOptions ? (
             <Select.Root
               size="1"
               value={row.value}
-              onValueChange={(value) => updateRow(index, { value })}
+              onValueChange={(value) => updateRow(row.slot, { value })}
             >
               <Select.Trigger
                 placeholder="Output"
@@ -187,7 +214,7 @@ const MappingRowsEditor = ({
               aria-label={`Output ${index + 1}`}
               value={row.value}
               onChange={(event) =>
-                updateRow(index, { value: event.target.value })
+                updateRow(row.slot, { value: event.target.value })
               }
             />
           )}
@@ -196,22 +223,38 @@ const MappingRowsEditor = ({
             size="1"
             aria-label={`Remove case ${index + 1}`}
             disabled={rows.length === 1}
-            onClick={() => onChange(rows.filter((_, i) => i !== index))}
+            onClick={() =>
+              onChange(rows.filter((item) => item.slot !== row.slot))
+            }
           >
             <Cross2Icon />
           </IconButton>
         </Flex>
       ))}
-      <Box>
+      {duplicates.size > 0 && (
+        <Text size="1" color="red">
+          A case can be listed only once
+        </Text>
+      )}
+      <Flex align="center" gap="2">
         <Button
           size="1"
           variant="ghost"
-          onClick={() => onChange([...rows, { key: '', value: '' }])}
+          disabled={nextSlot === null}
+          onClick={() =>
+            nextSlot !== null &&
+            onChange([...rows, { slot: nextSlot, key: '', value: '' }])
+          }
         >
           <PlusIcon />
           Add case
         </Button>
-      </Box>
+        {nextSlot === null && (
+          <Text size="1" color="gray">
+            A mapping can hold at most {MAPPING_MAX_ROWS} cases
+          </Text>
+        )}
+      </Flex>
     </Flex>
   );
 };
@@ -624,6 +667,14 @@ const AdapterConfigPanel = ({
     );
   };
 
+  const updateMappingRows = (stepIndex: number, rows: MappingRow[]) => {
+    setSteps((prev) =>
+      prev.map((step, index) =>
+        index === stepIndex ? { ...step, rows } : step,
+      ),
+    );
+  };
+
   const removeStep = (index: number) => {
     setSteps((prev) => normalizeChainSteps(prev.filter((_, i) => i !== index)));
   };
@@ -652,16 +703,12 @@ const AdapterConfigPanel = ({
   ) => {
     const binding = step.bindings[slot.name];
     const patch: Partial<SlotBinding> = { mode };
-    if (mode === 'literal') {
-      if (slot.schema?.type === 'boolean' && binding.value === undefined) {
-        patch.value = false;
-      }
-      if (
-        isMappingRowsSlot(step.adapter.id, slot.name) &&
-        binding.rows === undefined
-      ) {
-        patch.rows = [{ key: '', value: '' }];
-      }
+    if (
+      mode === 'literal' &&
+      slot.schema?.type === 'boolean' &&
+      binding.value === undefined
+    ) {
+      patch.value = false;
     }
     updateBinding(stepIndex, slot.name, patch);
   };
@@ -751,21 +798,6 @@ const AdapterConfigPanel = ({
     binding: SlotBinding,
   ) => {
     const label = humanizeInputName(slot.name);
-    if (isMappingRowsSlot(step.adapter.id, slot.name)) {
-      return (
-        <MappingRowsEditor
-          rows={binding.rows ?? [{ key: '', value: '' }]}
-          outputOptions={
-            step.adapter.inputs.find((input) => input.mirrorsOutput)?.schema
-              ?.enum
-          }
-          numericOutputs={['integer', 'number'].includes(
-            getMirroredOutputType(step.adapter),
-          )}
-          onChange={(rows) => updateBinding(stepIndex, slot.name, { rows })}
-        />
-      );
-    }
     if (step.adapter.id === 'format_date' && slot.name === 'format') {
       return (
         <DateFormatSelect
@@ -910,7 +942,6 @@ const AdapterConfigPanel = ({
                     candidateId: undefined,
                     source: undefined,
                     value: undefined,
-                    rows: undefined,
                   })
                 }
               >
@@ -923,6 +954,39 @@ const AdapterConfigPanel = ({
           (binding.mode === 'field'
             ? renderFieldControl(stepIndex, slot, binding)
             : renderLiteralControl(stepIndex, step, slot, binding))}
+      </Flex>
+    );
+  };
+
+  // The case/output rows of a Mapping step, in place of its `case_N` and
+  // `output_N` slots.
+  const renderMappingRows = (step: AdapterStep, stepIndex: number) => {
+    const outputSchema = mappingPairSlots(step.adapter).outputSlot?.schema;
+    const outputType = getMirroredOutputType(step.adapter);
+    return (
+      <Flex
+        key="cases"
+        direction="column"
+        gap="1"
+        className={styles.slotRow}
+        data-testid="adapter-input-cases"
+      >
+        <Text size="1" weight="medium">
+          Cases
+          <span className={styles.requiredIndicator} aria-hidden>
+            {' '}
+            *
+          </span>
+        </Text>
+        <MappingRowsEditor
+          rows={step.rows ?? [{ slot: 1, key: '', value: '' }]}
+          outputOptions={
+            outputSchema?.enum ??
+            (outputType === 'boolean' ? ['true', 'false'] : undefined)
+          }
+          numericOutputs={['integer', 'number'].includes(outputType)}
+          onChange={(rows) => updateMappingRows(stepIndex, rows)}
+        />
       </Flex>
     );
   };
@@ -952,6 +1016,10 @@ const AdapterConfigPanel = ({
   const renderStep = (step: AdapterStep, stepIndex: number) => {
     const primary = getPrimaryInputName(step.adapter);
     const isCombine = step.adapter.id === 'combine';
+    // The rows editor takes the place of the first slot of a pair.
+    const firstPairSlotName = step.adapter.inputs.find((slot) =>
+      isMappingPairSlot(step.adapter.id, slot.name),
+    )?.name;
 
     return (
       <Box
@@ -1002,13 +1070,18 @@ const AdapterConfigPanel = ({
         {isCombine
           ? renderCombineEditor(step, stepIndex)
           : step.adapter.inputs.map((slot) => {
+              if (isMappingPairSlot(step.adapter.id, slot.name)) {
+                return slot.name === firstPairSlotName
+                  ? renderMappingRows(step, stepIndex)
+                  : null;
+              }
               const isLockedPrimary = stepIndex > 0 && slot.name === primary;
               const binding = step.bindings[slot.name];
               if (!slot.required && !binding.enabled && !isLockedPrimary) {
                 // An optional input that neither a field nor a literal can
                 // populate (e.g. Apply image style's `imageStyle`) has
                 // nothing to reveal.
-                if (!isSlotBindable(step.adapter.id, slot)) {
+                if (!isSlotBindable(slot)) {
                   return null;
                 }
                 return (

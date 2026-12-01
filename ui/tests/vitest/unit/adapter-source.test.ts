@@ -19,9 +19,12 @@ import {
   isChainComplete,
   isStepComplete,
   linkedSourceShortLabel,
+  MAPPING_MAX_ROWS,
+  mappingDuplicateRowSlots,
+  mappingSourceToRows,
+  nextMappingRowSlot,
   normalizeChainSteps,
-  parseMappingRows,
-  serializeMappingRows,
+  serializeMappingRowOutput,
   sourceToSteps,
   stepsToSource,
   supportsLiteralBinding,
@@ -29,14 +32,22 @@ import {
 
 import type {
   AdapterInputSlot,
+  AdapterStep,
   AdapterSuggestion,
   CombinePart,
+  MappingRow,
   SlotCandidate,
 } from '@/components/form/components/drupal/adapterSource';
 
 const stringStatic = {
   sourceType: 'static:field_item:string',
   expression: 'ℹ︎string␟value',
+  value: null,
+};
+
+const integerStatic = {
+  sourceType: 'static:field_item:integer',
+  expression: 'ℹ︎integer␟value',
   value: null,
 };
 
@@ -116,22 +127,66 @@ const wrapSuggestion: AdapterSuggestion = {
   },
 };
 
+// The slots of a mapping: `value`, the case/output pairs in declaration
+// order (the suggester declares 20 of them), and `default`. A case is a
+// setting, so it has no field candidates; nor has an output, which mirrors
+// the target prop shape like `default` does.
+const makeMappingSlots = (
+  output: Partial<AdapterInputSlot>,
+  pairs: number = 4,
+): AdapterInputSlot[] => [
+  makeSlot('value', true),
+  ...Array.from({ length: pairs }, (_, index) => [
+    makeSlot(`case_${index + 1}`, false, {
+      schema: { type: 'string' },
+      candidates: [],
+    }),
+    makeSlot(`output_${index + 1}`, false, {
+      mirrorsOutput: true,
+      candidates: [],
+      ...output,
+    }),
+  ]).flat(),
+  makeSlot('default', false, { mirrorsOutput: true, ...output }),
+];
+
+// A mapping for a text prop.
 const mappingSuggestion: AdapterSuggestion = {
   id: 'suggestion-mapping',
   label: 'Mapping',
   adapter: {
     id: 'mapping',
-    inputs: [
-      makeSlot('value', true),
-      makeSlot('cases', true, { candidates: [] }),
-      // The default slot mirrors the target prop shape; its schema type
-      // drives the coercion of edited mapping case outputs.
-      makeSlot('default', false, {
-        mirrorsOutput: true,
-        schema: { type: 'integer' },
-      }),
-    ],
+    inputs: makeMappingSlots({ schema: { type: 'string' } }),
   },
+};
+
+// A mapping for an integer prop: the output slots type the outputs.
+const integerMappingSuggestion: AdapterSuggestion = {
+  id: 'suggestion-mapping',
+  label: 'Mapping',
+  adapter: {
+    id: 'mapping',
+    inputs: makeMappingSlots({
+      schema: { type: 'integer' },
+      static: integerStatic,
+    }),
+  },
+};
+
+// A mapping step with its value bound to the Title field.
+const buildMappingStep = (
+  rows: MappingRow[],
+  suggestion: AdapterSuggestion = mappingSuggestion,
+): AdapterStep => {
+  const step = createStep(suggestion);
+  step.bindings.value = {
+    mode: 'field',
+    enabled: true,
+    candidateId: titleCandidate.id,
+    source: titleCandidate.source,
+  };
+  step.rows = rows;
+  return step;
 };
 
 const combineSuggestion: AdapterSuggestion = {
@@ -238,50 +293,77 @@ describe('stepsToSource', () => {
     });
   });
 
-  it('serializes mapping cases rows to a JSON object string', () => {
-    const step = createStep(mappingSuggestion);
-    step.bindings.value = {
-      mode: 'field',
-      enabled: true,
-      candidateId: titleCandidate.id,
-      source: titleCandidate.source,
-    };
-    step.bindings.cases = {
-      mode: 'literal',
-      enabled: true,
-      rows: [
-        { key: 'blue', value: 'primary' },
-        { key: 'red', value: 'danger' },
-        // Rows without a key are not serialized.
-        { key: '', value: 'ignored' },
-      ],
-    };
-    expect(stepsToSource([step])).toEqual({
+  it('serializes mapping rows to case/output pairs', () => {
+    const step = buildMappingStep([
+      { slot: 1, key: 'blue', value: 'primary' },
+      { slot: 2, key: 'red', value: 'danger' },
+      // Rows without a case are not serialized.
+      { slot: 3, key: '', value: 'ignored' },
+    ]);
+    const source = stepsToSource([step]);
+    expect(source).toEqual({
       sourceType: 'adapter:mapping',
       adapterInputs: {
         value: titleCandidate.source,
-        cases: { ...stringStatic, value: '{"blue":"primary","red":"danger"}' },
+        case_1: { ...stringStatic, value: 'blue' },
+        output_1: { ...stringStatic, value: 'primary' },
+        case_2: { ...stringStatic, value: 'red' },
+        output_2: { ...stringStatic, value: 'danger' },
       },
+    });
+    // A case is directly followed by its output, in declaration order.
+    expect(Object.keys(source!.adapterInputs)).toEqual([
+      'value',
+      'case_1',
+      'output_1',
+      'case_2',
+      'output_2',
+    ]);
+  });
+
+  it('writes each mapping row to the pair of its own number', () => {
+    // Row 2 was removed, and a row was added after that: the remaining rows
+    // keep their numbers, the new row gets the next one.
+    const step = buildMappingStep([
+      { slot: 1, key: 'blue', value: 'primary' },
+      { slot: 3, key: 'green', value: 'success' },
+      { slot: 4, key: 'gray', value: 'neutral' },
+    ]);
+    step.bindings.default = { mode: 'literal', enabled: true, value: 'none' };
+    expect(stepsToSource([step])?.adapterInputs).toEqual({
+      value: titleCandidate.source,
+      case_1: { ...stringStatic, value: 'blue' },
+      output_1: { ...stringStatic, value: 'primary' },
+      case_3: { ...stringStatic, value: 'green' },
+      output_3: { ...stringStatic, value: 'success' },
+      case_4: { ...stringStatic, value: 'gray' },
+      output_4: { ...stringStatic, value: 'neutral' },
+      default: { ...stringStatic, value: 'none' },
     });
   });
 
-  it('coerces new mapping rows through the mirrored output slot type', () => {
-    const step = createStep(mappingSuggestion);
-    step.bindings.value = {
-      mode: 'field',
-      enabled: true,
-      candidateId: titleCandidate.id,
-      source: titleCandidate.source,
-    };
-    // The fixture's `default` slot mirrors an integer output shape.
-    step.bindings.cases = {
-      mode: 'literal',
-      enabled: true,
-      rows: [{ key: 'blue', value: '1' }],
-    };
-    expect(stepsToSource([step])?.adapterInputs.cases).toEqual({
-      ...stringStatic,
-      value: '{"blue":1}',
+  it('types new mapping outputs by the output slot', () => {
+    const step = buildMappingStep(
+      [{ slot: 1, key: 'blue', value: '1' }],
+      integerMappingSuggestion,
+    );
+    expect(stepsToSource([step])?.adapterInputs).toEqual({
+      value: titleCandidate.source,
+      case_1: { ...stringStatic, value: 'blue' },
+      output_1: { ...integerStatic, value: 1 },
+    });
+  });
+
+  it('keeps the previous step as the value of a later mapping step', () => {
+    const mapping = createStep(mappingSuggestion);
+    mapping.rows = [{ slot: 2, key: 'Free', value: 'gratis' }];
+    expect(stepsToSource([buildEqualsStep(), mapping])).toEqual({
+      sourceType: 'adapter:mapping',
+      adapterInputs: {
+        value: serializedEquals,
+        case_2: { ...stringStatic, value: 'Free' },
+        output_2: { ...stringStatic, value: 'gratis' },
+      },
     });
   });
 
@@ -395,36 +477,85 @@ describe('sourceToSteps', () => {
     expect(stepsToSource(steps!)).toEqual(chained);
   });
 
-  it('round-trips mapping cases rows', () => {
+  it('round-trips mapping rows, keeping the numbers of their pairs', () => {
     const source = {
       sourceType: 'adapter:mapping',
       adapterInputs: {
         value: titleCandidate.source,
-        cases: { ...stringStatic, value: '{"blue":"primary","red":"danger"}' },
+        case_1: { ...stringStatic, value: 'blue' },
+        output_1: { ...stringStatic, value: 'primary' },
+        // The pair numbers in use can have gaps.
+        case_3: { ...stringStatic, value: 'red' },
+        output_3: { ...stringStatic, value: 'danger' },
+        default: { ...stringStatic, value: 'neutral' },
       },
     };
     const steps = sourceToSteps(source, allSuggestions);
-    expect(steps?.[0].bindings.cases.rows).toEqual([
-      { key: 'blue', value: 'primary', originalValue: 'primary' },
-      { key: 'red', value: 'danger', originalValue: 'danger' },
+    expect(steps?.[0].rows).toEqual([
+      { slot: 1, key: 'blue', value: 'primary', originalValue: 'primary' },
+      { slot: 3, key: 'red', value: 'danger', originalValue: 'danger' },
     ]);
-    expect(stepsToSource(steps!)).toEqual(source);
+    // The pairs are not read into per-slot bindings.
+    expect(steps?.[0].bindings.case_1.enabled).toBe(false);
+    expect(steps?.[0].bindings.default.value).toBe('neutral');
+    const serialized = stepsToSource(steps!);
+    expect(serialized).toEqual(source);
+    expect(Object.keys(serialized!.adapterInputs)).toEqual(
+      Object.keys(source.adapterInputs),
+    );
   });
 
-  it('round-trips typed mapping case outputs without losing their types', () => {
+  it('round-trips typed mapping outputs without losing their types', () => {
     const source = {
       sourceType: 'adapter:mapping',
       adapterInputs: {
         value: titleCandidate.source,
-        cases: { ...stringStatic, value: '{"1":1,"flag":true}' },
+        case_1: { ...stringStatic, value: '1' },
+        output_1: { ...integerStatic, value: 1 },
+        // A text where the prop takes an integer: kept while unedited.
+        case_2: { ...stringStatic, value: 'flag' },
+        output_2: { ...integerStatic, value: '2' },
+      },
+    };
+    const steps = sourceToSteps(source, [integerMappingSuggestion]);
+    expect(steps?.[0].rows).toEqual([
+      { slot: 1, key: '1', value: '1', originalValue: 1 },
+      { slot: 2, key: 'flag', value: '2', originalValue: '2' },
+    ]);
+    // Unedited rows keep their original typed values.
+    expect(stepsToSource(steps!)).toEqual(source);
+    // An edited row is typed by the output slot.
+    steps![0].rows![1].value = '3';
+    expect(stepsToSource(steps!)?.adapterInputs.output_2).toEqual({
+      ...integerStatic,
+      value: 3,
+    });
+  });
+
+  it('keeps a mapping output that is not a literal verbatim', () => {
+    const source = {
+      sourceType: 'adapter:mapping',
+      adapterInputs: {
+        value: titleCandidate.source,
+        // Written outside the editor: the editor writes literal outputs only.
+        case_1: { ...stringStatic, value: 'blue' },
+        output_1: altCandidate.source,
+        // A literal that was not written from the output slot's template.
+        case_2: { ...stringStatic, value: 'red' },
+        output_2: { ...integerStatic, value: 7 },
       },
     };
     const steps = sourceToSteps(source, allSuggestions);
-    expect(steps?.[0].bindings.cases.rows).toEqual([
-      { key: '1', value: '1', originalValue: 1 },
-      { key: 'flag', value: 'true', originalValue: true },
+    expect(steps?.[0].rows).toEqual([
+      { slot: 1, key: 'blue', value: '', source: altCandidate.source },
+      {
+        slot: 2,
+        key: 'red',
+        value: '',
+        source: { ...integerStatic, value: 7 },
+      },
     ]);
-    // Unedited rows keep their original typed values.
+    expect(isChainComplete(steps!)).toBe(true);
     expect(stepsToSource(steps!)).toEqual(source);
   });
 
@@ -555,56 +686,169 @@ describe('sourceToSteps', () => {
 });
 
 describe('mapping rows helpers', () => {
-  it('serializes rows to a JSON object string', () => {
+  const textOutput = makeSlot('output_1', false, {
+    mirrorsOutput: true,
+    schema: { type: 'string' },
+    candidates: [],
+  });
+  const typedOutput = (type: string, extra: Record<string, unknown> = {}) =>
+    makeSlot('output_1', false, {
+      mirrorsOutput: true,
+      schema: { type, ...extra },
+      candidates: [],
+    });
+  const output = (
+    row: Partial<MappingRow>,
+    slot: AdapterInputSlot = textOutput,
+  ) =>
+    serializeMappingRowOutput({ slot: 1, key: 'a', value: '', ...row }, slot);
+
+  it('types an edited or new output by the output slot', () => {
+    expect(output({ value: '2' }, typedOutput('integer'))?.value).toBe(2);
+    // Values the type cannot represent stay strings: the preview rejects
+    // them.
+    expect(output({ value: 'x' }, typedOutput('integer'))?.value).toBe('x');
+    expect(output({ value: 'true' }, typedOutput('boolean'))?.value).toBe(true);
+    expect(output({ value: '2.5' }, typedOutput('number'))?.value).toBe(2.5);
+    expect(output({ value: '2' })).toEqual({ ...stringStatic, value: '2' });
+    // A slot that accepts any value takes text.
     expect(
-      serializeMappingRows([
-        { key: 'blue', value: 'primary' },
-        { key: '', value: 'ignored' },
-      ]),
-    ).toBe('{"blue":"primary"}');
-  });
-
-  it('parses a JSON object string into rows', () => {
-    expect(parseMappingRows('{"blue":"primary"}')).toEqual([
-      { key: 'blue', value: 'primary', originalValue: 'primary' },
-    ]);
-  });
-
-  it('coerces edited or new case outputs to the mirrored output type', () => {
-    expect(serializeMappingRows([{ key: 'a', value: '2' }], 'integer')).toBe(
-      '{"a":2}',
-    );
-    // Values the type cannot represent stay strings.
-    expect(serializeMappingRows([{ key: 'a', value: 'x' }], 'integer')).toBe(
-      '{"a":"x"}',
-    );
-    expect(serializeMappingRows([{ key: 'a', value: 'true' }], 'boolean')).toBe(
-      '{"a":true}',
-    );
-    expect(serializeMappingRows([{ key: 'a', value: '2.5' }], 'number')).toBe(
-      '{"a":2.5}',
-    );
-    // Without an output type the value stays a string.
-    expect(serializeMappingRows([{ key: 'a', value: '2' }])).toBe('{"a":"2"}');
+      output({ value: '2' }, makeSlot('output_1', false, { candidates: [] })),
+    ).toEqual({ ...stringStatic, value: '2' });
   });
 
   it('keeps the original typed value for unedited rows only', () => {
+    expect(output({ value: '1', originalValue: 1 })?.value).toBe(1);
+    // An edited row no longer matches its original value and is typed again.
     expect(
-      serializeMappingRows([{ key: 'a', value: '1', originalValue: 1 }]),
-    ).toBe('{"a":1}');
-    // An edited row no longer matches its original value and is re-coerced.
-    expect(
-      serializeMappingRows(
-        [{ key: 'a', value: '2', originalValue: 1 }],
-        'integer',
-      ),
-    ).toBe('{"a":2}');
+      output({ value: '2', originalValue: 1 }, typedOutput('integer'))?.value,
+    ).toBe(2);
   });
 
-  it('falls back to a single empty row for invalid input', () => {
-    expect(parseMappingRows('not json')).toEqual([{ key: '', value: '' }]);
-    expect(parseMappingRows(null)).toEqual([{ key: '', value: '' }]);
-    expect(parseMappingRows('[]')).toEqual([{ key: '', value: '' }]);
+  it('accepts an empty output for a text prop only', () => {
+    // The case maps to an empty text.
+    expect(output({ value: '' })).toEqual({ ...stringStatic, value: '' });
+    // Any other prop has no empty value: the row has no output yet.
+    expect(output({ value: '' }, typedOutput('integer'))).toBeNull();
+    expect(output({ value: '' }, typedOutput('boolean'))).toBeNull();
+    expect(
+      output({ value: '' }, typedOutput('string', { enum: ['a', 'b'] })),
+    ).toBeNull();
+  });
+
+  it('has no output when the output slot takes no literal', () => {
+    expect(
+      output({ value: 'x' }, makeSlot('output_1', false, { static: null })),
+    ).toBeNull();
+    expect(output({ value: 'x' }, typedOutput('object'))).toBeNull();
+    expect(
+      serializeMappingRowOutput({ slot: 1, key: 'a', value: 'x' }, undefined),
+    ).toBeNull();
+  });
+
+  it('numbers a new row after the highest number in use', () => {
+    const rows = (...slots: number[]): MappingRow[] =>
+      slots.map((slot) => ({ slot, key: `case ${slot}`, value: '' }));
+    expect(nextMappingRowSlot([])).toBe(1);
+    expect(nextMappingRowSlot(rows(1, 2, 3))).toBe(4);
+    // A removed row leaves a gap: the rows after it are not renumbered, and
+    // the gap is not filled while a higher number is free.
+    expect(nextMappingRowSlot(rows(1, 3))).toBe(4);
+    // The number of a removed last row is free again.
+    expect(nextMappingRowSlot(rows(1, 2))).toBe(3);
+    // Past the last pair, the lowest free number is used.
+    expect(nextMappingRowSlot(rows(1, 2, 4, MAPPING_MAX_ROWS))).toBe(3);
+    // No number is free when every pair is in use.
+    const all = Array.from({ length: MAPPING_MAX_ROWS }, (_, i) => i + 1);
+    expect(nextMappingRowSlot(rows(...all))).toBeNull();
+  });
+
+  it('finds the rows that repeat an earlier case', () => {
+    expect(
+      mappingDuplicateRowSlots([
+        { slot: 1, key: 'a', value: '' },
+        { slot: 2, key: 'b', value: '' },
+        { slot: 4, key: 'a', value: '' },
+        // Rows without a case are not written, so they repeat nothing.
+        { slot: 5, key: '', value: '' },
+        { slot: 6, key: '', value: '' },
+      ]),
+    ).toEqual(new Set([4]));
+  });
+
+  it('reads the pairs in the order of their numbers', () => {
+    const rows = mappingSourceToRows(
+      {
+        sourceType: 'adapter:mapping',
+        adapterInputs: {
+          value: titleCandidate.source,
+          // Stored out of order: the server tests `case_2` before `case_3`.
+          case_3: { ...stringStatic, value: 'red' },
+          output_3: { ...stringStatic, value: 'danger' },
+          case_2: { ...stringStatic, value: 'blue' },
+          output_2: { ...stringStatic, value: '' },
+        },
+      },
+      mappingSuggestion.adapter,
+    );
+    expect(rows).toEqual([
+      { slot: 2, key: 'blue', value: '', originalValue: '' },
+      { slot: 3, key: 'red', value: 'danger', originalValue: 'danger' },
+    ]);
+  });
+
+  it('falls back to a single empty row when no pair is stored', () => {
+    expect(
+      mappingSourceToRows(
+        {
+          sourceType: 'adapter:mapping',
+          adapterInputs: { value: titleCandidate.source },
+        },
+        mappingSuggestion.adapter,
+      ),
+    ).toEqual([{ slot: 1, key: '', value: '' }]);
+  });
+});
+
+describe('mapping step completeness', () => {
+  it('needs at least one case', () => {
+    expect(isStepComplete(createStep(mappingSuggestion), 1)).toBe(false);
+    expect(isStepComplete(buildMappingStep([]), 0)).toBe(false);
+    expect(
+      isStepComplete(buildMappingStep([{ slot: 1, key: '', value: 'x' }]), 0),
+    ).toBe(false);
+    expect(
+      isStepComplete(buildMappingStep([{ slot: 1, key: 'a', value: 'x' }]), 0),
+    ).toBe(true);
+  });
+
+  it('still needs its value', () => {
+    const step = createStep(mappingSuggestion);
+    step.rows = [{ slot: 1, key: 'a', value: 'x' }];
+    expect(isStepComplete(step, 0)).toBe(false);
+    // A later step takes the previous step's output as its value.
+    expect(isStepComplete(step, 1)).toBe(true);
+  });
+
+  it('needs an output for every case, unless the prop is text', () => {
+    const rows = [
+      { slot: 1, key: 'a', value: '1' },
+      { slot: 2, key: 'b', value: '' },
+    ];
+    expect(isStepComplete(buildMappingStep(rows), 0)).toBe(true);
+    expect(
+      isStepComplete(buildMappingStep(rows, integerMappingSuggestion), 0),
+    ).toBe(false);
+  });
+
+  it('does not accept a case that is listed twice', () => {
+    const step = buildMappingStep([
+      { slot: 1, key: 'a', value: 'x' },
+      { slot: 2, key: 'a', value: 'y' },
+    ]);
+    expect(isStepComplete(step, 0)).toBe(false);
+    step.rows![1].key = 'b';
+    expect(isStepComplete(step, 0)).toBe(true);
   });
 });
 
@@ -679,27 +923,14 @@ describe('isAdapterConfigurable', () => {
   });
 
   it('rejects a mapping whose outputs cannot be typed as text', () => {
-    const cases = makeSlot('cases', true, { candidates: [] });
     expect(
       isAdapterConfigurable({
         id: 'mapping',
-        inputs: [
-          makeSlot('value', true),
-          cases,
-          makeSlot('default', false, videoSlot),
-        ],
+        inputs: makeMappingSlots({ ...videoSlot, static: null }),
       }),
     ).toBe(false);
-    expect(
-      isAdapterConfigurable({
-        id: 'mapping',
-        inputs: [
-          makeSlot('value', true),
-          cases,
-          makeSlot('default', false, { mirrorsOutput: true }),
-        ],
-      }),
-    ).toBe(true);
+    expect(isAdapterConfigurable(mappingSuggestion.adapter)).toBe(true);
+    expect(isAdapterConfigurable(integerMappingSuggestion.adapter)).toBe(true);
   });
 });
 
