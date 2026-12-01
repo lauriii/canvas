@@ -1074,8 +1074,9 @@ rule reads before the one that holds the previous step:
 
 - The panel puts the previous step into an input, and a transform of its
   own into a branch that is read after an input that holds a transform
-  (`canHoldNestedTransform()`). A branch of the first step, and a branch
-  before the previous step, get none.
+  (`canHoldNestedTransform()`). A branch before the previous step gets
+  none. In the first step, only a branch after a stored transform that the
+  panel keeps as it is stored gets one.
 - "Previous step" is not offered for an input while an input that is read
   before it holds a transform of the step itself. Remove or replace that
   transform first.
@@ -1284,8 +1285,9 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   - It is one transform, one level deep: not a list of steps, and without a
     transform in its own inputs. Deeper trees can be stored, and the panel
     shows what is nested deeper read-only.
-  - The first step of the list holds none, and a branch before the input
-    with the previous step holds none: by
+  - The first step of the list holds none (unless an earlier input keeps a
+    stored transform as it is stored), and a branch before the input with
+    the previous step holds none: by
     [the chain link rule](#the-chain-link-rule) the first transform of a
     step is its previous step. A stored transform in `then` is read as the
     previous step before one in `else`. Such a tree is built the other way
@@ -1315,7 +1317,8 @@ all an adapter can do: the Internal Page Cache does not honor it, see
 - `calculate` is offered for props whose shape is exactly `type: number`. It
   is not offered for integer props, for number props with a `minimum` or
   `maximum`, or for text props: "Save $70" needs a calculated number inside
-  composed text, which a linear chain typed by the final prop cannot build.
+  composed text, and `calculate` is offered for a text prop neither as a step
+  nor as a transform pill of a Compose text.
 - `build_url` is offered for props whose shape is exactly `type: string,
   format: uri-reference`. It is not offered for `format: uri` props, which
   reject a path, or for props that restrict the allowed schemes.
