@@ -379,7 +379,10 @@ transform around it passes an empty value on: `AdaptedPropSource::evaluate()`
 hands "required" down through the inputs that are not listed in
 `emptyToleratingInputs`. An optional field can therefore populate
 `format_number` inside the `value` of a `fallback`. The editor offers it
-there, see [Editor UI](#editor-ui).
+there, see [Editor UI](#editor-ui). The other way round, a transform inside
+the `then`, `else` or `default` of a required prop is evaluated as required:
+those inputs must not be empty, so its own required inputs must not be
+either.
 
 ### Which fields an input offers
 
@@ -671,6 +674,12 @@ configuration panel:
     the primary input. The panel compares the type and the format of the
     primary input with those of an input that mirrors the prop
     (`defaultChainInputName()`). A plain text input also takes a number.
+  - For a required prop, `then`, `else` and `default` must not be empty.
+    The previous step in one of them must therefore have a value, like a
+    field there: its inputs offer only the fields that are never empty (see
+    "A field whose value can be empty" below). The previous step in an
+    input that tolerates an empty value (the `value` of Fallback, the tested
+    value of a condition) may be empty.
   - Which nested transform of a stored source is the previous step is
     decided by [the chain link rule](#the-chain-link-rule).
 - **The compared value of a checkbox or a list field is picked, not typed.**
@@ -714,8 +723,11 @@ configuration panel:
   handled.** An input slot that only offers the fields that are never empty
   (`requiredCandidatesOnly`) offers every field of its candidate set when a
   later step handles an empty value: when the input that receives the
-  step's output, or the same input of a step after that, tolerates an empty
-  value (the `value` of Fallback, of a condition, of Mapping). This is the
+  step's output, or the input that receives the output of a step after
+  that, tolerates an empty value (the `value` of Fallback, of a condition,
+  of Mapping). The input that receives it is the one that holds the
+  previous step: a `then`, `else` or `default` does not tolerate an empty
+  value for a required prop. This is the
   rule by which the server evaluates a chain (`stepMustHaveValue()` and
   `AdaptedPropSource::evaluate()`). For a required text prop, Format number
   offers only required number fields; with a Fallback step after it, it

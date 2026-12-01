@@ -974,6 +974,25 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $composed['adapterInputs']['text_2'] = ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $mail_field, 'default' => self::staticString('no address')]];
     $this->assertSame('no address <John Doe>', PropSource::parse($composed)->evaluate($user, is_required: TRUE)->value);
 
+    // So does a transform in a branch. This is what the editor stores when
+    // the previous step of a chain feeds `then`, `else` or `default`: two
+    // conditions are combined as "if A then (the other condition) else no",
+    // or as "if A then yes else (the other condition)".
+    $mail_or_none = ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $mail_field, 'default' => self::staticString('No e-mail')]];
+    $name_is = fn (string $name, array $then, array $else): array => [
+      'sourceType' => 'adapter:equals',
+      'adapterInputs' => ['value' => $name_field, 'comparison' => self::staticString($name), 'then' => $then, 'else' => $else],
+    ];
+    $this->assertSame('No e-mail', PropSource::parse($name_is('John Doe', $mail_or_none, self::staticString('Somebody else')))->evaluate($user, is_required: TRUE)->value);
+    $this->assertSame('Somebody else', PropSource::parse($name_is('Jane Doe', $mail_or_none, self::staticString('Somebody else')))->evaluate($user, is_required: TRUE)->value);
+    $this->assertSame('No e-mail', PropSource::parse($name_is('Jane Doe', self::staticString('Jane'), $mail_or_none))->evaluate($user, is_required: TRUE)->value);
+    // A Mapping whose default is the result of another rule.
+    $mapped = [
+      'sourceType' => 'adapter:mapping',
+      'adapterInputs' => ['value' => $name_field, 'case_1' => self::staticString('Jane Doe'), 'output_1' => self::staticString('Jane'), 'default' => $name_is('John Doe', $mail_or_none, self::staticString('Somebody else'))],
+    ];
+    $this->assertSame('No e-mail', PropSource::parse($mapped)->evaluate($user, is_required: TRUE)->value);
+
     // So is the empty array that an empty multi-value or object-shaped field
     // (e.g. an image field without an image) evaluates to.
     $roles_field = [

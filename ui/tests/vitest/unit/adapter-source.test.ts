@@ -1099,6 +1099,77 @@ describe('fields that can be empty', () => {
     expect(isChainComplete([step, next, fallbackStep()])).toBe(true);
   });
 
+  it('requires a value of the previous step in an input that must not be empty', () => {
+    // The server evaluates `then`, `else` and `default` of a required prop
+    // as required, and hands that down into a transform they hold.
+    const mustNotBeEmpty = {
+      mirrorsOutput: true,
+      schema: { type: 'string' },
+      candidates: texts,
+      requiredCandidatesOnly: true,
+    };
+    const requiredEqualsSuggestion: AdapterSuggestion = {
+      id: 'suggestion-equals',
+      label: 'Equals',
+      adapter: {
+        id: 'equals',
+        inputs: [
+          makeSlot('value', true, { candidates: texts }),
+          makeSlot('comparison', true, { candidates: texts }),
+          makeSlot('then', true, mustNotBeEmpty),
+          makeSlot('else', true, mustNotBeEmpty),
+        ],
+      },
+    };
+    // Fallback with the previous step as its value handles an empty value…
+    const inValue = fallbackStep();
+    expect(stepMustHaveValue([formatStep(), inValue], 0)).toBe(false);
+    expect(isChainComplete([formatStep(), inValue])).toBe(true);
+    // … but not with the previous step as its default: "the alternative
+    // text, or else the sale price" is empty when both are.
+    const inDefault = createStep(requiredFallbackSuggestion);
+    inDefault.chainInput = 'default';
+    inDefault.bindings.value = bind(altCandidate);
+    expect(stepMustHaveValue([formatStep(), inDefault], 0)).toBe(true);
+    expect(isChainComplete([formatStep(), inDefault])).toBe(false);
+    expect(isChainComplete([formatStep(priceCandidate), inDefault])).toBe(true);
+    // The same for a branch of a condition.
+    const condition = (chainInput: string) => {
+      const step = createStep(requiredEqualsSuggestion);
+      step.chainInput = chainInput;
+      step.bindings.value = bind(altCandidate);
+      step.bindings.comparison = { mode: 'literal', enabled: true, value: 'x' };
+      step.bindings.then = { mode: 'literal', enabled: true, value: 'Yes' };
+      step.bindings.else = { mode: 'literal', enabled: true, value: 'No' };
+      return step;
+    };
+    ['then', 'else'].forEach((chainInput) => {
+      const chain = [formatStep(), condition(chainInput)];
+      expect(stepMustHaveValue(chain, 0)).toBe(true);
+      expect(isChainComplete(chain)).toBe(false);
+      expect(
+        isChainComplete([formatStep(priceCandidate), condition(chainInput)]),
+      ).toBe(true);
+      // A Compose text of optional fields is as empty as they are.
+      const composed = createStep(requiredCombineSuggestion);
+      composed.parts = [{ kind: 'text', text: 'Photo: ' }, altPill];
+      expect(isChainComplete([composed, condition(chainInput)])).toBe(false);
+    });
+    // The value that a condition tests may be empty: the previous step there
+    // may be too.
+    const tested = [formatStep(), condition('value')];
+    expect(stepMustHaveValue(tested, 0)).toBe(false);
+    expect(isChainComplete(tested)).toBe(true);
+    // A step in between passes "must have a value" on through its own input
+    // for the previous step.
+    const longChain = [formatStep(), inValue, condition('then')];
+    expect(stepMustHaveValue(longChain, 0)).toBe(false);
+    expect(stepMustHaveValue(longChain, 1)).toBe(true);
+    expect(
+      stepMustHaveValue([formatStep(), inDefault, condition('then')], 0),
+    ).toBe(true);
+  });
+
   it('bridges with Fallback only the fields that can be empty', () => {
     expect(bridgingFieldCandidates(requiredFallbackSuggestion)).toEqual([
       altCandidate,
