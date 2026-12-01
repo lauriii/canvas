@@ -1,19 +1,13 @@
 import { useMemo, useState } from 'react';
+import { Cross2Icon, InfoCircledIcon, PlusIcon } from '@radix-ui/react-icons';
 import {
-  InfoCircledIcon,
-  MagnifyingGlassIcon,
-  PlusIcon,
-} from '@radix-ui/react-icons';
-import {
-  Badge,
   Button,
   Callout,
   Checkbox,
   Code,
   Flex,
-  RadioGroup,
+  IconButton,
   Select,
-  Switch,
   Text,
   TextField,
 } from '@radix-ui/themes';
@@ -23,11 +17,15 @@ import {
   selectCodeComponentProperty,
   setCodeComponentProperty,
 } from '@/features/code-editor/codeEditorSlice';
-import { groupByCategory, matchesFilter } from '@/features/styles/styleUtils';
+import OptionChips from '@/features/styles/OptionChips';
+import { groupByCategory } from '@/features/styles/styleUtils';
 import { useStyleDefinitions } from '@/features/styles/useComponentStyles';
 
+import type { OptionChip } from '@/features/styles/OptionChips';
 import type { CodeComponent } from '@/types/CodeComponent';
 import type { StyleDefinition, StyleLimit } from '@/types/Styles';
+
+import styles from './Styles.module.css';
 
 /** Prop names reserved for components that accept styles. */
 export const RESERVED_STYLE_PROP_NAMES = ['className', 'style'];
@@ -35,20 +33,11 @@ const RENAME_GUIDE =
   'https://project.pages.drupalcode.org/canvas/code-components/styles#rename-a-reserved-prop';
 const CLASS_NAME_SNIPPET = "className={cn('…', className)}";
 
-const PROVIDER_BADGES: Record<StyleDefinition['providerType'], string> = {
-  site: 'Site style library',
-  theme: 'Theme',
-  module: 'Module',
-};
-
 /** Whether every option sets `class` or `style`, so `className` covers it. */
 const onlySetsClassOrStyle = (definition: StyleDefinition) =>
   definition.options.every((option) =>
     ['class', 'style'].includes(option.attribute),
   );
-
-const optionSummary = (definition: StyleDefinition) =>
-  definition.options.map((option) => option.label).join(' · ');
 
 // Part IDs can't contain a colon.
 const ROOT = ':root';
@@ -122,9 +111,68 @@ export function withChoice(
 }
 
 /**
+ * A style's choices on one element, as chips: fixed options, brand kit color
+ * folders, and custom values. The last fixed option or folder stays on:
+ * removing the style is how to offer none. Options the site withdrew show
+ * struck through and can't be offered here.
+ */
+export function limitChips(
+  definition: StyleDefinition,
+  limit: StyleLimit | undefined,
+): OptionChip[] {
+  const fixed = definition.options.filter((o) => o.kind === 'option');
+  const folders = [
+    ...new Set(definition.options.map((o) => o.folder ?? '')),
+  ].filter(Boolean);
+  const chips: OptionChip[] = [
+    ...fixed.map((option) => ({
+      id: `option:${option.id}`,
+      label: option.label,
+      on: !limit?.options || limit.options.includes(option.id),
+    })),
+    ...Object.entries(definition.notOffered).map(([id, label]) => ({
+      id: `withdrawn:${id}`,
+      label,
+      on: false,
+      disabled: true,
+      title: 'Not offered on this site. Change it in the brand kit.',
+    })),
+    ...folders.map((folder) => ({
+      id: `folder:${folder}`,
+      label: folder,
+      swatch: definition.options.find((o) => o.folder === folder)?.swatch,
+      on: !limit?.folders || limit.folders.includes(folder),
+    })),
+  ];
+  const lastOn = chips.filter((chip) => chip.on);
+  if (lastOn.length === 1) {
+    lastOn[0].disabled = true;
+    lastOn[0].title = 'Remove the style to offer none of it.';
+  }
+  if (definition.custom) {
+    chips.push({
+      id: 'custom',
+      label: 'Custom',
+      on: limit?.custom !== false,
+      title: 'Values editors type in',
+    });
+  }
+  return chips;
+}
+
+/** The limit choice a chip stands for. */
+const choiceOf = (chipId: string): Parameters<typeof withChoice>[2] =>
+  chipId === 'custom'
+    ? { custom: true }
+    : chipId.startsWith('folder:')
+      ? { folder: chipId.slice('folder:'.length) }
+      : { option: chipId.slice('option:'.length) };
+
+/**
  * Component data > Styles: which core Style API styles this code component
- * accepts. Saving creates a new component version; existing instances keep
- * their version until upgraded.
+ * and its parts accept, and which of each style's options they offer.
+ * Saving creates a new component version; existing instances keep their
+ * version until upgraded.
  */
 export default function Styles() {
   const dispatch = useAppDispatch();
@@ -137,20 +185,15 @@ export default function Styles() {
     useAppSelector(selectCodeComponentProperty('styleLimits')) ?? {};
   const parts = useAppSelector(selectCodeComponentProperty('styleParts')) ?? {};
   const { active, definitions } = useStyleDefinitions();
-  const [filter, setFilter] = useState('');
   // The element whose styles are listed: the component, or one of its parts.
   const [element, setElement] = useState(ROOT);
   const [newPart, setNewPart] = useState<string | null>(null);
-  const [limiting, setLimiting] = useState<string | null>(null);
   const part = element === ROOT ? undefined : parts[element];
-  // Turning styles on starts with "Selected styles" and nothing selected yet.
-  const [enabledLocally, setEnabledLocally] = useState(false);
 
   const all = useMemo(() => Object.values(definitions), [definitions]);
-  const acceptsStyles =
-    enabledLocally || accepted === '*' || accepted.length > 0;
-  const mode = accepted === '*' ? 'all' : 'selected';
-  const selected = accepted === '*' ? [] : accepted;
+  // "Every style" covers the ones that need no code, including later ones.
+  const everyStyle = accepted === '*';
+  const covered = all.filter(onlySetsClassOrStyle).map(({ id }) => id);
 
   const setAccepted = (next: '*' | string[]) =>
     dispatch(setCodeComponentProperty(['styles', next]));
@@ -159,15 +202,36 @@ export default function Styles() {
   const setPart = (id: string, next: ReturnType<typeof storedPart>) =>
     setParts({ ...parts, [id]: { label: parts[id].label, ...next } });
 
-  // What the listed element accepts, and its limits.
-  const listed = part ? storedPart(part).styles : selected;
+  // What the listed element accepts, and its limits. Narrowing "every style"
+  // turns it into the list it covers.
+  const listed = part
+    ? storedPart(part).styles
+    : everyStyle
+      ? covered
+      : accepted;
   const limits = part ? storedPart(part).limits : styleLimits;
+  const setListed = (next: string[], nextLimits: typeof limits) => {
+    if (part) {
+      setPart(element, { styles: next, limits: nextLimits });
+      return;
+    }
+    setAccepted(next);
+    dispatch(setCodeComponentProperty(['styleLimits', nextLimits]));
+  };
   const setLimit = (styleId: string, limit: StyleLimit | undefined) => {
     const next = { ...limits };
     if (limit) next[styleId] = limit;
     else delete next[styleId];
-    if (part) setPart(element, { styles: listed, limits: next });
-    else dispatch(setCodeComponentProperty(['styleLimits', next]));
+    setListed(listed, next);
+  };
+  const add = (styleId: string) => setListed([...listed, styleId], limits);
+  const remove = (styleId: string) => {
+    const next = { ...limits };
+    delete next[styleId];
+    setListed(
+      listed.filter((id) => id !== styleId),
+      next,
+    );
   };
 
   if (!active) {
@@ -178,203 +242,44 @@ export default function Styles() {
     );
   }
 
+  const acceptsStyles = listed.length > 0 && !part;
   const hasParts = Object.keys(parts).length > 0;
   const reserved = props.filter(
     (prop) =>
-      (acceptsStyles && RESERVED_STYLE_PROP_NAMES.includes(prop.name)) ||
+      ((everyStyle || accepted.length > 0) &&
+        RESERVED_STYLE_PROP_NAMES.includes(prop.name)) ||
       (hasParts && prop.name === 'styleParts'),
   );
   const ignoresClassName = acceptsStyles && !/\bclassName\b/.test(sourceCodeJs);
 
-  const visible = all.filter((definition) => matchesFilter(definition, filter));
+  const chosen = listed.map((id) => definitions[id]).filter(Boolean);
   // Parts receive `className` and `style` only.
-  const needsCode = part ? [] : visible.filter((d) => !onlySetsClassOrStyle(d));
-  const groups = groupByCategory(visible.filter(onlySetsClassOrStyle));
-
-  const toggle = (styleId: string, checked: boolean) => {
-    const next = checked
-      ? [...listed, styleId]
-      : listed.filter((id) => id !== styleId);
-    const { [styleId]: _dropped, ...kept } = limits;
-    if (part) {
-      setPart(element, { styles: next, limits: checked ? limits : kept });
-      return;
-    }
-    setAccepted(next);
-    if (!checked && _dropped) {
-      dispatch(setCodeComponentProperty(['styleLimits', kept]));
-    }
-  };
-  const isAccepted = (definition: StyleDefinition) =>
-    listed.includes(definition.id) ||
-    (!part && mode === 'all' && onlySetsClassOrStyle(definition));
-
-  // A checked style's choices, to narrow on this element.
-  const limitEditor = (definition: StyleDefinition) => {
-    const limit = limits[definition.id];
-    const fixed = definition.options.filter((o) => o.kind === 'option');
-    const folders = [
-      ...new Set(definition.options.map((o) => o.folder ?? '')),
-    ].filter(Boolean);
-    const choice = (
-      key: string,
-      label: string,
-      checked: boolean,
-      which: Parameters<typeof withChoice>[2],
-      lastOne: boolean,
-    ) => (
-      <Text as="label" size="1" key={key}>
-        <Flex gap="1" align="center">
-          <Checkbox
-            size="1"
-            checked={checked}
-            // Keep at least one choice: unchecking the style removes it.
-            disabled={checked && lastOne}
-            onCheckedChange={(next) =>
-              setLimit(
-                definition.id,
-                withChoice(definition, limit, which, next === true),
-              )
-            }
-          />
-          {label}
-        </Flex>
-      </Text>
-    );
-    const allowedOptions = fixed.filter(
-      (o) => !limit?.options || limit.options.includes(o.id),
-    );
-    const allowedFolders = folders.filter(
-      (f) => !limit?.folders || limit.folders.includes(f),
-    );
-    return (
-      <Flex
-        direction="column"
-        gap="1"
-        pl="5"
-        data-testid={`canvas-code-editor-style-limit-${definition.id}`}
-      >
-        {fixed.length > 0 && (
-          <Flex gap="3" wrap="wrap">
-            {fixed.map((option) =>
-              choice(
-                option.id,
-                option.label,
-                allowedOptions.includes(option),
-                { option: option.id },
-                allowedOptions.length === 1 && allowedFolders.length === 0,
-              ),
-            )}
-          </Flex>
-        )}
-        {folders.length > 0 && (
-          <Flex gap="3" wrap="wrap">
-            {folders.map((folder) =>
-              choice(
-                `folder:${folder}`,
-                `${folder} colors`,
-                allowedFolders.includes(folder),
-                { folder },
-                allowedFolders.length === 1 && allowedOptions.length === 0,
-              ),
-            )}
-          </Flex>
-        )}
-        {definition.custom && (
-          <Flex gap="3">
-            {choice(
-              'custom',
-              'Custom values',
-              limit?.custom !== false,
-              { custom: true },
-              false,
-            )}
-          </Flex>
-        )}
-      </Flex>
-    );
-  };
-  // "3 of 5 options", or "All options".
-  const limitSummary = (definition: StyleDefinition) => {
-    const limit = limits[definition.id];
-    if (!limit) return 'All options';
-    const fixed = definition.options.filter((o) => o.kind === 'option');
-    return [
-      limit.options && `${limit.options.length} of ${fixed.length} options`,
-      limit.folders && `${limit.folders.join(', ')} colors`,
-      limit.colors && limit.colors.join(', '),
-      limit.custom === false && 'no custom values',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  };
-
-  const row = (definition: StyleDefinition, snippet?: string) => (
-    <Flex
-      key={definition.id}
-      direction="column"
-      gap="1"
-      data-testid={`canvas-code-editor-style-${definition.id}`}
-    >
-      <Flex align="center" justify="between" gap="2">
-        <Text as="label" size="1">
-          <Flex gap="2" align="center">
-            <Checkbox
-              size="1"
-              disabled={
-                !part && mode === 'all' && onlySetsClassOrStyle(definition)
-              }
-              checked={isAccepted(definition)}
-              onCheckedChange={(checked) =>
-                toggle(definition.id, checked === true)
-              }
-            />
-            {definition.label}
-          </Flex>
-        </Text>
-        <Badge
-          size="1"
-          color="gray"
-          variant="soft"
-          title={PROVIDER_BADGES[definition.providerType]}
-        >
-          {definition.providerLabel}
-        </Badge>
-      </Flex>
-      <Text size="1" color="gray">
-        {snippet ? (
-          <>
-            Sets {definition.options[0]?.attribute}.{' '}
-            <Code size="1">{snippet}</Code>
-          </>
-        ) : (
-          optionSummary(definition)
-        )}
-      </Text>
-      {/* "All" can't carry limits: the list can. */}
-      {listed.includes(definition.id) && (
-        <>
-          <Button
-            size="1"
-            variant="ghost"
-            style={{ alignSelf: 'flex-start' }}
-            aria-expanded={limiting === definition.id}
-            onClick={() =>
-              setLimiting(limiting === definition.id ? null : definition.id)
-            }
-          >
-            Offer: {limitSummary(definition)}
-          </Button>
-          {limiting === definition.id && limitEditor(definition)}
-        </>
-      )}
-    </Flex>
+  const addable = all.filter(
+    (definition) =>
+      !listed.includes(definition.id) &&
+      (!part || onlySetsClassOrStyle(definition)),
   );
+  const addGroups = groupByCategory(addable.filter(onlySetsClassOrStyle));
+  const needsCode = addable.filter((d) => !onlySetsClassOrStyle(d));
 
   const partSnippet = (id: string) =>
     `className={cn('…', styleParts?.${id}?.className)} style={styleParts?.${id}?.style}`;
   const referencesPart = (id: string) =>
     new RegExp(`styleParts\\??\\.${id}\\b`).test(sourceCodeJs);
+  const copyable = (snippet: string) => (
+    <Flex gap="2" align="center">
+      <Code size="1" className={styles.snippet}>
+        {snippet}
+      </Code>
+      <Button
+        size="1"
+        variant="ghost"
+        onClick={() => navigator.clipboard?.writeText(snippet)}
+      >
+        Copy
+      </Button>
+    </Flex>
+  );
 
   return (
     <Flex
@@ -383,36 +288,37 @@ export default function Styles() {
       my="3"
       data-testid="canvas-code-editor-styles"
     >
-      {/* The component, or one of the elements inside it. */}
-      <Flex gap="2" align="center">
-        <Select.Root
+      {/* The component, and the elements inside it. */}
+      <div
+        role="group"
+        aria-label="Styles for"
+        className={styles.elements}
+        data-testid="canvas-code-editor-style-element"
+      >
+        {[
+          [ROOT, 'Component'],
+          ...Object.entries(parts).map(([id, p]) => [id, p.label]),
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={element === id || undefined}
+            className={styles.element}
+            onClick={() => setElement(id)}
+          >
+            {label || id}
+          </button>
+        ))}
+        <Button
           size="1"
-          value={part ? element : ROOT}
-          onValueChange={(next) => {
-            setElement(next);
-            setLimiting(null);
-          }}
+          variant="ghost"
+          onClick={() => setNewPart('')}
+          title="An element inside the component with styles of its own, such as a button"
         >
-          <Select.Trigger
-            aria-label="Styles for"
-            style={{ flex: 1 }}
-            data-testid="canvas-code-editor-style-element"
-          />
-          <Select.Content>
-            <Select.Item value={ROOT}>Component</Select.Item>
-            {hasParts && <Select.Separator />}
-            {Object.entries(parts).map(([id, { label }]) => (
-              <Select.Item key={id} value={id}>
-                {label}
-              </Select.Item>
-            ))}
-          </Select.Content>
-        </Select.Root>
-        <Button size="1" variant="soft" onClick={() => setNewPart('')}>
           <PlusIcon />
-          Add part
+          Part
         </Button>
-      </Flex>
+      </div>
 
       {newPart !== null && (
         <form
@@ -426,34 +332,31 @@ export default function Styles() {
             setNewPart(null);
           }}
         >
-          <Flex direction="column" gap="1">
-            <Text size="1" color="gray">
-              A part is an element inside the component with styles of its own,
-              such as a button.
-            </Text>
-            <Flex gap="2" align="center">
-              <TextField.Root
-                size="1"
-                autoFocus
-                value={newPart}
-                placeholder="Part name, such as Button"
-                aria-label="Part name"
-                style={{ flex: 1 }}
-                onChange={(event) => setNewPart(event.target.value)}
-              />
-              <Button size="1" type="submit" disabled={!newPart.trim()}>
-                Add
-              </Button>
-              <Button
-                size="1"
-                variant="ghost"
-                color="gray"
-                type="button"
-                onClick={() => setNewPart(null)}
-              >
-                Cancel
-              </Button>
-            </Flex>
+          <Flex gap="2" align="center">
+            <TextField.Root
+              size="1"
+              autoFocus
+              value={newPart}
+              placeholder="Part name, such as Button"
+              aria-label="Part name"
+              style={{ flex: 1 }}
+              onChange={(event) => setNewPart(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setNewPart(null);
+              }}
+            />
+            <Button size="1" type="submit" disabled={!newPart.trim()}>
+              Add
+            </Button>
+            <Button
+              size="1"
+              variant="ghost"
+              color="gray"
+              type="button"
+              onClick={() => setNewPart(null)}
+            >
+              Cancel
+            </Button>
           </Flex>
         </form>
       )}
@@ -470,7 +373,7 @@ export default function Styles() {
         </Callout.Root>
       ))}
 
-      {part ? (
+      {part && (
         <Flex
           direction="column"
           gap="2"
@@ -503,158 +406,147 @@ export default function Styles() {
               Remove part
             </Button>
           </Flex>
-          <Text size="1" color="gray">
-            Apply <Code size="1">styleParts?.{element}?.className</Code> and{' '}
-            <Code size="1">style</Code> on the element.
-            {!referencesPart(element) && ' The code doesn’t reference it yet.'}
-          </Text>
-          <Flex gap="2" align="center">
-            <Code size="1" style={{ overflowWrap: 'anywhere' }}>
-              {partSnippet(element)}
-            </Code>
-            <Button
-              size="1"
-              variant="ghost"
-              onClick={() =>
-                navigator.clipboard?.writeText(partSnippet(element))
-              }
-            >
-              Copy
-            </Button>
-          </Flex>
+          {/* Open until the code applies the part. */}
+          <details
+            className={styles.howTo}
+            open={!referencesPart(element) || undefined}
+          >
+            <summary>
+              <Text size="1" color="gray">
+                {referencesPart(element)
+                  ? 'How to apply'
+                  : 'The code doesn’t apply this part yet'}
+              </Text>
+            </summary>
+            {copyable(partSnippet(element))}
+          </details>
         </Flex>
-      ) : (
-        <>
-          <Flex direction="column" gap="1">
-            <Text as="label" size="2" weight="medium">
-              <Flex gap="2" align="center">
-                <Switch
-                  size="1"
-                  checked={acceptsStyles}
-                  aria-label="Accept styles"
-                  onCheckedChange={(checked) => {
-                    setEnabledLocally(checked);
-                    if (!checked) setAccepted([]);
-                  }}
-                />
-                Accept styles
-              </Flex>
-            </Text>
-            <Text size="1" color="gray">
-              Apply <Code size="1">className</Code> and{' '}
-              <Code size="1">style</Code> on your root element.
-            </Text>
-          </Flex>
-
-          {ignoresClassName && (
-            <Callout.Root
-              size="1"
-              color="gray"
-              variant="surface"
-              data-testid="canvas-code-editor-classname-hint"
-            >
-              <Callout.Icon>
-                <InfoCircledIcon />
-              </Callout.Icon>
-              <Flex direction="column" gap="1">
-                <Callout.Text>
-                  This component never references{' '}
-                  <Code size="1">className</Code>, so styles may not apply.
-                </Callout.Text>
-                <Flex gap="2" align="center">
-                  <Code size="1">{CLASS_NAME_SNIPPET}</Code>
-                  <Button
-                    size="1"
-                    variant="ghost"
-                    onClick={() =>
-                      navigator.clipboard?.writeText(CLASS_NAME_SNIPPET)
-                    }
-                  >
-                    Copy
-                  </Button>
-                </Flex>
-              </Flex>
-            </Callout.Root>
-          )}
-        </>
       )}
 
-      {(part || acceptsStyles) && (
-        <>
-          {!part && (
-            <RadioGroup.Root
-              size="1"
-              value={mode}
-              onValueChange={(value) =>
-                setAccepted(
-                  value === 'all'
-                    ? '*'
-                    : // Start from what "All" covered, so nothing is lost.
-                      all.filter(onlySetsClassOrStyle).map(({ id }) => id),
-                )
-              }
+      {ignoresClassName && (
+        <Callout.Root
+          size="1"
+          color="gray"
+          variant="surface"
+          data-testid="canvas-code-editor-classname-hint"
+        >
+          <Callout.Icon>
+            <InfoCircledIcon />
+          </Callout.Icon>
+          <Flex direction="column" gap="1">
+            <Callout.Text>
+              This component never references <Code size="1">className</Code>,
+              so styles may not apply.
+            </Callout.Text>
+            {copyable(CLASS_NAME_SNIPPET)}
+          </Flex>
+        </Callout.Root>
+      )}
+
+      {chosen.length === 0 && (
+        <Text size="1" color="gray">
+          {part
+            ? 'Add the styles editors can set on this part.'
+            : 'Add the styles editors can set on this component. Apply className and style on your root element.'}
+        </Text>
+      )}
+
+      {chosen.length > 0 && (
+        <ul className={styles.chosen}>
+          {chosen.map((definition) => (
+            <li
+              key={definition.id}
+              className={styles.style}
+              data-testid={`canvas-code-editor-style-${definition.id}`}
             >
-              <RadioGroup.Item value="all">
-                All styles, including ones added later
-              </RadioGroup.Item>
-              <RadioGroup.Item value="selected">
-                Selected styles
-              </RadioGroup.Item>
-            </RadioGroup.Root>
-          )}
-
-          <TextField.Root
-            size="1"
-            value={filter}
-            placeholder="Search styles"
-            aria-label="Search styles"
-            onChange={(event) => setFilter(event.target.value)}
-          >
-            <TextField.Slot>
-              <MagnifyingGlassIcon />
-            </TextField.Slot>
-          </TextField.Root>
-
-          {groups.map(({ category, styles }) => (
-            <Flex key={category} direction="column" gap="2">
-              <Flex justify="between" align="center">
-                <Text size="1" weight="bold">
-                  {category}
+              <Flex align="center" justify="between" gap="2">
+                <Text size="1" weight="medium" title={definition.description}>
+                  {definition.label}
                 </Text>
-                {(part || mode === 'selected') && (
-                  <Button
-                    size="1"
-                    variant="ghost"
-                    onClick={() => {
-                      const next = [
-                        ...new Set([...listed, ...styles.map((d) => d.id)]),
-                      ];
-                      if (part) setPart(element, { styles: next, limits });
-                      else setAccepted(next);
-                    }}
-                  >
-                    Select all
-                  </Button>
-                )}
+                <IconButton
+                  size="1"
+                  variant="ghost"
+                  color="gray"
+                  aria-label={`Remove ${definition.label}`}
+                  onClick={() => remove(definition.id)}
+                >
+                  <Cross2Icon />
+                </IconButton>
               </Flex>
-              {styles.map((definition) => row(definition))}
-            </Flex>
-          ))}
-
-          {needsCode.length > 0 && (
-            <Flex direction="column" gap="2">
-              <Text size="1" weight="bold">
-                Needs code
-              </Text>
-              {needsCode.map((definition) =>
-                row(
-                  definition,
+              <OptionChips
+                label={`${definition.label} options`}
+                chips={limitChips(definition, limits[definition.id])}
+                onToggle={(chipId, on) =>
+                  setLimit(
+                    definition.id,
+                    withChoice(
+                      definition,
+                      limits[definition.id],
+                      choiceOf(chipId),
+                      on,
+                    ),
+                  )
+                }
+              />
+              {!onlySetsClassOrStyle(definition) &&
+                copyable(
                   `${definition.options[0]?.attribute}={useStyleOptions().${definition.id}}`,
-                ),
-              )}
-            </Flex>
-          )}
-        </>
+                )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {addable.length > 0 && (
+        <Select.Root size="1" value="" onValueChange={add}>
+          <Select.Trigger
+            variant="soft"
+            placeholder="Add style…"
+            aria-label="Add style"
+            data-testid="canvas-code-editor-style-add"
+          />
+          <Select.Content position="popper">
+            {addGroups.map(({ category, styles: group }) => (
+              <Select.Group key={category}>
+                <Select.Label>{category}</Select.Label>
+                {group.map((definition) => (
+                  <Select.Item key={definition.id} value={definition.id}>
+                    {definition.label}
+                  </Select.Item>
+                ))}
+              </Select.Group>
+            ))}
+            {needsCode.length > 0 && (
+              <Select.Group>
+                <Select.Label>Needs code</Select.Label>
+                {needsCode.map((definition) => (
+                  <Select.Item key={definition.id} value={definition.id}>
+                    {definition.label}
+                  </Select.Item>
+                ))}
+              </Select.Group>
+            )}
+          </Select.Content>
+        </Select.Root>
+      )}
+
+      {!part && (
+        <Text as="label" size="1" color="gray">
+          <Flex gap="2" align="center">
+            <Checkbox
+              size="1"
+              checked={everyStyle}
+              onCheckedChange={(checked) => {
+                setAccepted(checked === true ? '*' : covered);
+                // "Every style" can't narrow options.
+                if (checked === true) {
+                  dispatch(setCodeComponentProperty(['styleLimits', {}]));
+                }
+              }}
+            />
+            Accept every style, including ones added later
+          </Flex>
+        </Text>
       )}
     </Flex>
   );

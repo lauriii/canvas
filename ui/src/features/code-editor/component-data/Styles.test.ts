@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { withChoice } from './Styles';
+import { limitChips, withChoice } from './Styles';
 
 import type { StyleDefinition } from '@/types/Styles';
 
@@ -12,6 +12,7 @@ const definition = {
     { id: 'canvas-color:1', kind: 'token', folder: 'Brand' },
     { id: 'canvas-color:2', kind: 'token', folder: 'Neutrals' },
   ],
+  notOffered: { s: 'Small' },
   custom: { type: 'length' },
 } as unknown as StyleDefinition;
 
@@ -44,5 +45,32 @@ describe('withChoice', () => {
       folders: ['Brand'],
       custom: false,
     });
+  });
+});
+
+describe('limitChips', () => {
+  it('shows withdrawn options, and keeps the last choice on', () => {
+    const chips = limitChips(definition, {
+      options: ['l'],
+      folders: [],
+      custom: false,
+    });
+    const state = (id: string) => {
+      const chip = chips.find((candidate) => candidate.id === id);
+      return [chip?.on, chip?.disabled ?? false];
+    };
+    expect(chips.map(({ id }) => id)).toEqual([
+      'option:m',
+      'option:l',
+      'option:xl',
+      'withdrawn:s',
+      'folder:Brand',
+      'folder:Neutrals',
+      'custom',
+    ]);
+    expect(state('option:m')).toEqual([false, false]);
+    expect(state('option:l')).toEqual([true, true]);
+    expect(state('withdrawn:s')).toEqual([false, true]);
+    expect(state('custom')).toEqual([false, false]);
   });
 });

@@ -158,9 +158,10 @@ styles:
   spacing: { options: [m, l] }
 ```
 
-In the code editor, Component data > Styles shows what each accepted style
-offers. Choose it to uncheck options, brand kit color folders, or custom
-values.
+In the code editor, Component data > Styles lists the accepted styles with
+their options, brand kit color folders, and custom values. Click one to stop
+offering it on this component. Options the site doesn't offer show struck
+through.
 
 ### Style elements inside a component
 
@@ -194,7 +195,7 @@ needs no checks:
 ```
 
 Code components declare parts as `styleParts` in `component.yml`, or with
-Add part in Component data > Styles in the code editor, and receive each part's
++ Part in Component data > Styles in the code editor, and receive each part's
 `className` and `style` in the `styleParts` prop. A part's ID comes from its
 name: "Small print" is `small_print`. In the editor
 preview, clicking or hovering a part works for SDCs only: for a code component,
