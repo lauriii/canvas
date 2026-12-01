@@ -286,6 +286,22 @@ class AdaptedPropSourceTest extends PropSourceTestBase {
       ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => ['sourceType' => 'bogus']]],
       'The `oldest` input of the `day_count` adapter is not a valid prop source: Unknown source type.',
     ];
+    // A variable number of inputs is a set of numbered pairs: a rule across
+    // inputs is the adapter's own.
+    // @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::validateConfiguredInputs()
+    $text = fn (string $value): array => ['sourceType' => 'static:field_item:string', 'value' => $value, 'expression' => 'ℹ︎string␟value'];
+    yield 'mapping without a case' => [
+      ['sourceType' => 'adapter:mapping', 'adapterInputs' => ['value' => $text('a'), 'default' => $text('z')]],
+      'The `mapping` adapter requires at least one case with its output (`case_1` and `output_1`) to be configured.',
+    ];
+    yield 'mapping case without its output' => [
+      ['sourceType' => 'adapter:mapping', 'adapterInputs' => ['value' => $text('a'), 'case_1' => $text('a'), 'output_1' => $text('A'), 'case_2' => $text('b')]],
+      'The `case_2` input of the `mapping` adapter requires the `output_2` input to be configured.',
+    ];
+    yield 'mapping output without its case' => [
+      ['sourceType' => 'adapter:mapping', 'adapterInputs' => ['value' => $text('a'), 'case_1' => $text('a'), 'output_1' => $text('A'), 'output_2' => $text('B')]],
+      'The `output_2` input of the `mapping` adapter requires the `case_2` input to be configured.',
+    ];
     yield 'malformed nested adapted prop source' => [
       ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => ['sourceType' => 'adapter:unix_to_date', 'adapterInputs' => []]]],
       'The `oldest` input of the `day_count` adapter is not a valid prop source: The `unix_to_date` adapter requires the `unix` input to be configured.',

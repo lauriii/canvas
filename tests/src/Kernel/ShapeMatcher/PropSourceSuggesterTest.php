@@ -433,7 +433,8 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       ['format_date', 'granularity', 'static:field_item:integer'],
       ['combine', 'separator', 'static:field_item:string'],
       ['contains', 'position', 'static:field_item:list_string'],
-      ['mapping', 'cases', 'static:field_item:string'],
+      ['mapping', 'case_1', 'static:field_item:string'],
+      ['mapping', 'case_20', 'static:field_item:string'],
       ['format_number', 'prefix', 'static:field_item:string'],
       ['plural', 'singular', 'static:field_item:string'],
     ];
@@ -442,6 +443,34 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       self::assertSame([], $setting['candidates'], "$adapter_id: $input_name");
       self::assertSame($expected_static_source_type, $setting['static']['sourceType'], "$adapter_id: $input_name");
     }
+    // The outputs of a mapping offer no field either: forty slots would each
+    // repeat the fields of the targeted prop. An output mirrors the prop, so
+    // its literal has the shape of the prop, like the default, which does
+    // offer the fields of the prop.
+    foreach (['test_string' => 'static:field_item:string', 'test_integer' => 'static:field_item:integer', 'test_string_enum' => 'static:field_item:list_string'] as $prop_name => $expected_static_source_type) {
+      $default = $slot($prop_name, 'mapping', 'default');
+      foreach (['output_1', 'output_20'] as $input_name) {
+        $output = $slot($prop_name, 'mapping', $input_name);
+        self::assertSame([], $output['candidates'], "$prop_name: $input_name");
+        self::assertTrue($output['mirrorsOutput'], "$prop_name: $input_name");
+        self::assertFalse($output['required'], "$prop_name: $input_name");
+        self::assertSame($default['schema'], $output['schema'], "$prop_name: $input_name");
+        self::assertSame($default['static'], $output['static'], "$prop_name: $input_name");
+        self::assertSame($expected_static_source_type, $output['static']['sourceType'], "$prop_name: $input_name");
+      }
+    }
+    self::assertContains('Title', \array_column($slot('test_string', 'mapping', 'default')['candidates'], 'label'));
+    // The pairs come in the order in which they are stored: a case, directly
+    // followed by its output.
+    $mapping_inputs = [];
+    foreach ($suggestions['⿲sdc_test_all_props:all-props␟test_string'][PropSource::Adapter->value] as $suggestion) {
+      if ($suggestion['adapter']['id'] === 'mapping') {
+        $mapping_inputs = \array_column($suggestion['adapter']['inputs'], 'name');
+      }
+    }
+    self::assertCount(42, $mapping_inputs);
+    self::assertSame(['value', 'case_1', 'output_1', 'case_2', 'output_2'], \array_slice($mapping_inputs, 0, 5));
+    self::assertSame(['case_20', 'output_20', 'default'], \array_slice($mapping_inputs, -3));
 
     // A slot does not offer what an author will not transform, although the
     // prop itself can be linked to it: the revision user and the revision

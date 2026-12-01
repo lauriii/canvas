@@ -280,6 +280,20 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
         ],
         'The `days` input of the `date_condition` adapter does not accept its configured value: Must have a minimum value greater than or equal to 0.',
       ],
+      // A rule across inputs: a mapping case is stored with its output.
+      'mapping case without its output' => [
+        [
+          'sourceType' => 'adapter:mapping',
+          'adapterInputs' => [
+            'value' => $title_field,
+            'case_1' => $static_string('A gratis article'),
+            'output_1' => $static_string('FREE!'),
+            'case_2' => $static_string('Another article'),
+            'default' => $title_field,
+          ],
+        ],
+        'The `case_2` input of the `mapping` adapter requires the `output_2` input to be configured.',
+      ],
     ];
 
     $uuid = 'e1f6fbca-e331-4506-9dba-5734194c1e59';

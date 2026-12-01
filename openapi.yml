@@ -5959,7 +5959,7 @@ components:
                     description: The JSON schema values for this input must conform to; null means any shape is accepted.
                   candidates:
                     type: array
-                    description: Entity field prop sources that can populate this input slot. Empty for a setting, which only a literal value populates.
+                    description: Entity field prop sources that can populate this input slot. Empty for an input that only a literal value populates (a setting, or an output of the `mapping` adapter).
                     items:
                       type: object
                       required:

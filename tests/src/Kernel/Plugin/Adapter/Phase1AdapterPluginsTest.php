@@ -27,6 +27,7 @@ use Drupal\canvas\Plugin\AdapterManager;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\PropSource\StaticPropSource;
 use Drupal\Component\Datetime\Time;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Datetime\DateFormatterInterface;
@@ -187,16 +188,43 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     yield 'contains: ends_with, no match' => ['contains', ['text' => self::staticString('hello world'), 'needle' => self::staticString('hello'), 'position' => self::staticString('ends_with'), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'n'];
     yield 'contains: negated' => ['contains', ['text' => self::staticString('hello world'), 'needle' => self::staticString('xyz'), 'negate' => self::staticBoolean(TRUE), 'then' => self::staticString('y'), 'else' => self::staticString('n')], 'y'];
 
-    // Mapping: the "option value drives a component variant" scenario.
-    $cases = self::staticString('{"blue":"primary","red":"danger"}');
-    yield 'mapping: match' => ['mapping', ['value' => self::staticString('blue'), 'cases' => $cases, 'default' => self::staticString('neutral')], 'primary'];
-    yield 'mapping: unmatched value falls back to default' => ['mapping', ['value' => self::staticString('green'), 'cases' => $cases, 'default' => self::staticString('neutral')], 'neutral'];
-    yield 'mapping: unmatched value without default' => ['mapping', ['value' => self::staticString('green'), 'cases' => $cases], NULL];
-    yield 'mapping: invalid cases JSON falls back to default' => ['mapping', ['value' => self::staticString('blue'), 'cases' => self::staticString('not json'), 'default' => self::staticString('neutral')], 'neutral'];
+    // Mapping: the "option value drives a component variant" scenario. A
+    // case and its output are a pair of inputs with the same number.
+    $pairs = [
+      'case_1' => self::staticString('blue'),
+      'output_1' => self::staticString('primary'),
+      'case_2' => self::staticString('red'),
+      'output_2' => self::staticString('danger'),
+    ];
+    yield 'mapping: match' => ['mapping', ['value' => self::staticString('blue')] + $pairs + ['default' => self::staticString('neutral')], 'primary'];
+    yield 'mapping: second pair matches' => ['mapping', ['value' => self::staticString('red')] + $pairs + ['default' => self::staticString('neutral')], 'danger'];
+    yield 'mapping: unmatched value falls back to default' => ['mapping', ['value' => self::staticString('green')] + $pairs + ['default' => self::staticString('neutral')], 'neutral'];
+    yield 'mapping: unmatched value without default' => ['mapping', ['value' => self::staticString('green')] + $pairs, NULL];
+    yield 'mapping: empty value falls back to default' => ['mapping', ['value' => self::staticString('')] + $pairs + ['default' => self::staticString('neutral')], 'neutral'];
+    // The numbers in use can have gaps, up to the last pair.
+    yield 'mapping: pair numbers with gaps' => ['mapping', ['value' => self::staticString('red'), 'case_3' => self::staticString('blue'), 'output_3' => self::staticString('primary'), 'case_20' => self::staticString('red'), 'output_20' => self::staticString('danger')], 'danger'];
+    // The first matching case wins, in the order of the pair numbers:
+    // whatever the order in which the inputs are stored.
+    yield 'mapping: a repeated case, the first pair wins' => ['mapping', ['value' => self::staticString('blue'), 'case_7' => self::staticString('blue'), 'output_7' => self::staticString('later'), 'case_2' => self::staticString('blue'), 'output_2' => self::staticString('first')], 'first'];
+    // A case is text, compared with the text of the value.
+    yield 'mapping: a number matches its text' => ['mapping', ['value' => self::staticInteger(3), 'case_1' => self::staticString('3'), 'output_1' => self::staticString('Only 3 left')], 'Only 3 left'];
+    yield 'mapping: a text matches only when identical' => ['mapping', ['value' => self::staticString('03'), 'case_1' => self::staticString('3'), 'output_1' => self::staticString('three'), 'default' => self::staticString('other')], 'other'];
+    // An output is a value of the prop's own shape, not text.
+    yield 'mapping: an integer output' => ['mapping', ['value' => self::staticString('blue'), 'case_1' => self::staticString('blue'), 'output_1' => self::staticInteger(100)], 100];
+    yield 'mapping: a boolean output' => ['mapping', ['value' => self::staticString('blue'), 'case_1' => self::staticString('blue'), 'output_1' => self::staticBoolean(FALSE), 'default' => self::staticBoolean(TRUE)], FALSE];
+    // A case can map to an empty text.
+    yield 'mapping: an empty output' => ['mapping', ['value' => self::staticString('blue'), 'case_1' => self::staticString('blue'), 'output_1' => self::staticString(''), 'default' => self::staticString('neutral')], ''];
     // A boolean matches the same case texts as in Equals.
-    yield 'mapping: TRUE matches "true"' => ['mapping', ['value' => self::staticBoolean(TRUE), 'cases' => self::staticString('{"true":"yes","false":"no"}')], 'yes'];
-    yield 'mapping: FALSE matches "false"' => ['mapping', ['value' => self::staticBoolean(FALSE), 'cases' => self::staticString('{"true":"yes","false":"no"}')], 'no'];
-    yield 'mapping: TRUE matches "1"' => ['mapping', ['value' => self::staticBoolean(TRUE), 'cases' => self::staticString('{"1":"yes","0":"no"}')], 'yes'];
+    $yes_no = fn (string $true, string $false): array => [
+      'case_1' => self::staticString($true),
+      'output_1' => self::staticString('yes'),
+      'case_2' => self::staticString($false),
+      'output_2' => self::staticString('no'),
+    ];
+    yield 'mapping: TRUE matches "true"' => ['mapping', ['value' => self::staticBoolean(TRUE)] + $yes_no('true', 'false'), 'yes'];
+    yield 'mapping: FALSE matches "false"' => ['mapping', ['value' => self::staticBoolean(FALSE)] + $yes_no('true', 'false'), 'no'];
+    yield 'mapping: TRUE matches "1"' => ['mapping', ['value' => self::staticBoolean(TRUE)] + $yes_no('1', '0'), 'yes'];
+    yield 'mapping: FALSE matches "0"' => ['mapping', ['value' => self::staticBoolean(FALSE)] + $yes_no('1', '0'), 'no'];
 
     // Combine: the "first name + last name" scenario; empty inputs are
     // skipped along with their separator.
@@ -990,7 +1018,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertSame('y', $evaluate('equals', ['value' => $field('field_plan'), 'comparison' => self::staticString('pro')] + $branches, TRUE));
     $this->assertSame('n', $evaluate('equals', ['value' => $field('field_plan'), 'comparison' => self::staticString('Professional')] + $branches, TRUE));
     $this->assertSame('y', $evaluate('equals', ['value' => $plan_label, 'comparison' => self::staticString('Professional')] + $branches, TRUE));
-    $this->assertSame('primary', $evaluate('mapping', ['value' => $field('field_plan'), 'cases' => self::staticString('{"pro":"primary","free":"neutral"}')], FALSE));
+    $this->assertSame('primary', $evaluate('mapping', ['value' => $field('field_plan'), 'case_1' => self::staticString('free'), 'output_1' => self::staticString('neutral'), 'case_2' => self::staticString('pro'), 'output_2' => self::staticString('primary')], FALSE));
     $this->assertSame('y', $evaluate('if_set', ['value' => $field('field_plan')] + $branches, TRUE));
 
     // A decimal field is text: the number as it is stored.
@@ -1190,6 +1218,97 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Mapping: its cases and outputs are pairs of inputs.
+   *
+   * The rules for the pairs are checked when the prop source is parsed, so
+   * when a template is saved or imported.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\MappingAdapter::validateConfiguredInputs()
+   */
+  public function testMappingPairs(): void {
+    $field = ['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:user␝name␞␟value'];
+    $nested = ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $field, 'default' => self::staticString('blue')]];
+    $mapping = fn (array $inputs): array => [
+      'sourceType' => 'adapter:mapping',
+      'adapterInputs' => ['value' => $field] + $inputs,
+    ];
+    $pair = fn (int $number, string $case, array $output): array => [
+      "case_$number" => self::staticString($case),
+      "output_$number" => $output,
+    ];
+    $no_value = ['sourceType' => 'static:field_item:string', 'value' => NULL, 'expression' => 'ℹ︎string␟value'];
+    $no_case = 'The `mapping` adapter requires at least one case with its output (`case_1` and `output_1`) to be configured.';
+    // The inputs next to `value`, the reason.
+    $rejected = [
+      // A mapping without any case maps nothing.
+      [[], $no_case],
+      [['default' => self::staticString('neutral')], $no_case],
+      // A case and its output are configured together.
+      [$pair(1, 'blue', self::staticString('primary')) + ['case_2' => self::staticString('red')], 'The `case_2` input of the `mapping` adapter requires the `output_2` input to be configured.'],
+      [$pair(1, 'blue', self::staticString('primary')) + ['output_2' => self::staticString('danger')], 'The `output_2` input of the `mapping` adapter requires the `case_2` input to be configured.'],
+      // The output of another pair does not complete a pair.
+      [['case_1' => self::staticString('blue'), 'output_2' => self::staticString('primary')], 'The `case_1` input of the `mapping` adapter requires the `output_1` input to be configured.'],
+      // Only a literal populates a case, and it is text.
+      [['case_1' => $field, 'output_1' => self::staticString('primary')], 'The `case_1` input of the `mapping` adapter must be a literal value.'],
+      [$pair(1, 'blue', self::staticString('primary')) + ['case_3' => $nested, 'output_3' => self::staticString('danger')], 'The `case_3` input of the `mapping` adapter must be a literal value.'],
+      [['case_1' => $no_value, 'output_1' => self::staticString('primary')], 'The `case_1` input of the `mapping` adapter must be text.'],
+      [['case_1' => self::staticBoolean(TRUE), 'output_1' => self::staticString('primary')], 'The `case_1` input of the `mapping` adapter does not accept its configured value: Boolean value found, but a string is required.'],
+      // There are twenty pairs.
+      [$pair(21, 'blue', self::staticString('primary')), 'The `mapping` adapter does not have the input(s) `case_21`, `output_21`.'],
+      [['cases' => self::staticString('{"blue":"primary"}')], 'The `mapping` adapter does not have the input(s) `cases`.'],
+    ];
+    foreach ($rejected as [$inputs, $expected_message]) {
+      $source = $mapping($inputs);
+      // Also when the transform is nested in another one.
+      $in_fallback = ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $source, 'default' => self::staticString('z')]];
+      foreach ([$source, $in_fallback] as $rejected_source) {
+        try {
+          PropSource::parse($rejected_source);
+          $this->fail('Not rejected: ' . \json_encode($rejected_source));
+        }
+        catch (\LogicException $e) {
+          $this->assertStringContainsString($expected_message, $e->getMessage());
+        }
+      }
+    }
+
+    // A number is a literal for a case: it is compared as text.
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:mapping',
+      'adapterInputs' => [
+        'value' => self::staticInteger(3),
+        'case_1' => ['sourceType' => 'static:field_item:string', 'value' => 3, 'expression' => 'ℹ︎string␟value'],
+        'output_1' => self::staticString('three'),
+      ],
+    ]);
+    $this->assertSame('three', $source->evaluate(NULL, is_required: FALSE)->value);
+
+    // Every literal output is a value the transform can output unchanged,
+    // like its default: the preview validates each of them against the prop.
+    $source = PropSource::parse($mapping(
+      $pair(1, 'blue', self::staticString('primary'))
+      + $pair(4, 'red', self::staticString('danger'))
+      + $pair(20, 'gray', self::staticString(''))
+      + ['default' => self::staticString('neutral')],
+    ));
+    \assert($source instanceof AdaptedPropSource);
+    $this->assertSame(['primary', 'danger', '', 'neutral'], \array_map(fn (StaticPropSource $literal): mixed => $literal->getValue(), $source->getLiteralOutputs()));
+    // The stored form keeps the pairs as they are: no renumbering.
+    $this->assertSame(['value', 'case_1', 'output_1', 'case_4', 'output_4', 'case_20', 'output_20', 'default'], \array_keys($source->toArray()['adapterInputs']));
+
+    // An output is not limited to a literal: it is a prop source of the
+    // prop's shape, like `default`. The literals of a nested transform are
+    // possible outputs too, and its dependencies are those of the mapping.
+    $source = PropSource::parse($mapping(
+      $pair(1, 'blue', $field)
+      + $pair(2, 'red', ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $field, 'default' => self::staticString('danger')]]),
+    ));
+    \assert($source instanceof AdaptedPropSource);
+    $this->assertSame(['danger'], \array_map(fn (StaticPropSource $literal): mixed => $literal->getValue(), $source->getLiteralOutputs()));
+    $this->assertSame(['module' => ['canvas', 'user', 'user', 'canvas', 'user']], $source->calculateDependencies());
+  }
+
+  /**
    * Adapters declare which inputs are settings, and the fields to offer.
    *
    * @see \Drupal\canvas\Plugin\Adapter\Adapter::$inputCandidateSchemas
@@ -1235,7 +1354,9 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       'date_condition' => ['condition', 'days'],
       'format_date' => ['format', 'granularity'],
       'format_number' => ['decimals', 'thousands_separator', 'decimal_separator', 'prefix', 'suffix'],
-      'mapping' => ['cases'],
+      // Every case and every output: a case is text to compare with, and no
+      // field is offered for an output either.
+      'mapping' => \array_merge(...\array_map(fn (int $number): array => ["case_$number", "output_$number"], \range(1, MappingAdapter::PAIR_COUNT))),
       'plural' => ['singular', 'plural'],
     ], $settings);
   }

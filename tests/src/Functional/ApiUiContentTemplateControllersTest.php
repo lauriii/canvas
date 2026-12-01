@@ -530,6 +530,45 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       ],
     ], 200, NULL, NULL, NULL, NULL);
     $this->assertSame(['value' => 'primary'], $json);
+    // Every output of a Mapping is such a literal: the output of a case that
+    // this entity does not match is validated too.
+    $style_by_case = [
+      'sourceType' => 'adapter:mapping',
+      'adapterInputs' => [
+        'value' => $title_with_fallback['adapterInputs']['value'],
+        'case_1' => $literal('Hello world'),
+        'output_1' => $literal('primary'),
+        'case_3' => $literal('Another title'),
+        'output_3' => $literal('tertiary'),
+        'default' => $literal('secondary'),
+      ],
+    ];
+    $json = $this->assertExpectedResponse('POST', $url, [
+      RequestOptions::JSON => [
+        'source' => $style_by_case,
+        'target' => ['component_id' => 'sdc.canvas_test_sdc.heading', 'prop_name' => 'style'],
+      ],
+    ], 422, NULL, NULL, NULL, NULL);
+    self::assertIsArray($json);
+    self::assertCount(1, $json['errors']);
+    self::assertStringContainsString('enumeration', $json['errors'][0]);
+    $style_by_case['adapterInputs']['output_3'] = $literal('secondary');
+    $json = $this->assertExpectedResponse('POST', $url, [
+      RequestOptions::JSON => [
+        'source' => $style_by_case,
+        'target' => ['component_id' => 'sdc.canvas_test_sdc.heading', 'prop_name' => 'style'],
+      ],
+    ], 200, NULL, NULL, NULL, NULL);
+    $this->assertSame(['value' => 'primary'], $json);
+    // A case is stored with its output: a structural error, like any other.
+    unset($style_by_case['adapterInputs']['output_3']);
+    $json = $this->assertExpectedResponse('POST', $url, [
+      RequestOptions::JSON => [
+        'source' => $style_by_case,
+        'target' => ['component_id' => 'sdc.canvas_test_sdc.heading', 'prop_name' => 'style'],
+      ],
+    ], 422, NULL, NULL, NULL, NULL);
+    $this->assertSame(['errors' => ['The `case_3` input of the `mapping` adapter requires the `output_3` input to be configured.']], $json);
     // A target that does not exist.
     $json = $this->assertExpectedResponse('POST', $url, [
       RequestOptions::JSON => [
