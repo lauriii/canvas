@@ -325,11 +325,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       field with a path under "More fields", a search field from 8 fields
       on. A relevance filter on the server can still drop fields that no
       author needs.
-    - Not done in this step: the settings of a single-step transform shown
-      under the prop (decision 22), field tokens inside a text prop
-      (decision 23), and one condition row with an operator picker
-      (decision 21). They change where a transform is edited, not what is
-      stored.
+    - Built on this: one condition row with an operator picker (decision
+      21), the settings of a single-step transform shown under the prop
+      (decision 22), and field tokens inside a text prop (decision 23). They
+      change where a transform is edited, not what is stored.
 
 21. **A condition is one row with an operator, stored as the separate
     transforms.** Six transforms test a value: Is set, If set, Equals,
