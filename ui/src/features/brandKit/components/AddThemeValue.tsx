@@ -263,7 +263,11 @@ const AddThemeValue = ({
                     value={groupPath}
                     onValueChange={setGroup}
                   >
-                    <Select.Trigger aria-label="Group" />
+                    <Select.Trigger
+                      variant="soft"
+                      color="gray"
+                      aria-label="Group"
+                    />
                     <Select.Content position="popper">
                       {groups.map((g) => (
                         <Select.Item key={g} value={g}>
@@ -275,6 +279,8 @@ const AddThemeValue = ({
                 </Field>
                 <Field label="Name" htmlFor="canvas-theme-token-add-name">
                   <TextField.Root
+                    variant="soft"
+                    color="gray"
                     id="canvas-theme-token-add-name"
                     size="1"
                     placeholder={PLACEHOLDER[type]}

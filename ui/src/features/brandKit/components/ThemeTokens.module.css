@@ -31,7 +31,8 @@
   align-items: center;
   box-sizing: border-box;
   width: 100%;
-  padding: var(--space-2);
+  min-height: var(--space-6);
+  padding: 0 var(--space-2);
   cursor: pointer;
   border-radius: var(--radius-2);
   gap: var(--space-2);
@@ -47,26 +48,15 @@
   outline-offset: -2px;
 }
 
-.groupIcon {
-  flex-shrink: 0;
-  color: var(--slate-a9);
-}
-
 .groupName {
   flex-grow: 1;
   min-width: 0;
 }
 
-.groupCount {
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-1);
-  background-color: var(--gray-3);
-}
-
 .chevron {
   flex-shrink: 0;
-  transition: transform 200ms ease-in-out;
-  color: var(--slate-12);
+  transition: transform 150ms ease-out;
+  color: var(--gray-10);
 }
 
 .groupTrigger[data-state="open"] .chevron {
@@ -225,7 +215,7 @@
 .barFill {
   height: 8px;
   border-radius: 1px;
-  background: var(--blue-9);
+  background: var(--gray-9);
 }
 
 /* The editor popover: ColorFormPopover's frame, a little wider. */
@@ -235,10 +225,10 @@
   width: 280px;
   max-height: min(calc(100vh - 16px), var(--radix-popover-content-available-height, 100vh));
   transform-origin: var(--radix-popover-content-transform-origin);
-  border: 1px solid var(--gray-4);
-  border-radius: 8px;
+  border: 1px solid var(--gray-a4);
+  border-radius: var(--radius-4);
   background-color: var(--color-panel-solid);
-  box-shadow: 4px 4px 60px 0 rgb(34, 34, 34, 0.15);
+  box-shadow: var(--shadow-5);
 }
 
 .popover[data-state="open"] {
@@ -260,7 +250,15 @@
 
 .popoverHeader {
   padding: var(--space-3);
-  border-bottom: 1px solid var(--gray-4);
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+.headerStatus {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  color: var(--gray-11);
+  gap: 6px;
 }
 
 .popoverBody {
@@ -272,7 +270,7 @@
 
 .popoverFooter {
   padding: var(--space-2) var(--space-3);
-  border-top: 1px solid var(--gray-4);
+  border-top: 1px solid var(--gray-a4);
 }
 
 .variable {
@@ -280,14 +278,24 @@
   min-width: 0;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--gray-11);
+  color: var(--gray-10);
   font-family: var(--code-font-family);
+  font-size: 11px;
 }
 
 .fieldLabel {
-  color: var(--slate-11);
+  color: var(--gray-11);
   font-size: var(--font-size-1);
-  font-weight: var(--font-weight-bold);
+}
+
+/* Secondary text inside a field, such as a rem value's px size. */
+.fieldHint {
+  color: var(--gray-10);
+  font-variant-numeric: tabular-nums;
+}
+
+.unit {
+  color: var(--gray-11);
 }
 
 .fieldGrid {
@@ -303,9 +311,8 @@
 .specimen {
   overflow: hidden;
   padding: var(--space-3);
-  border: 1px solid var(--gray-5);
-  border-radius: var(--radius-2);
-  background: var(--gray-1);
+  border-radius: var(--radius-3);
+  background: var(--gray-a2);
   overflow-wrap: anywhere;
 }
 
@@ -323,15 +330,15 @@
 
 /* A dimension at its size, up to the editor's width. */
 .ruler {
-  height: 8px;
+  height: 4px;
   border-radius: 2px;
-  background: var(--gray-3);
+  background: var(--gray-a3);
 }
 
 .ruler > div {
   height: 100%;
   border-radius: 2px;
-  background: var(--blue-9);
+  background: var(--gray-9);
 }
 
 .noShrink {
@@ -344,8 +351,8 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--gray-5);
   border-radius: var(--radius-2);
+  background: var(--gray-a3);
 }
 
 .family {
@@ -356,7 +363,7 @@
 }
 
 .family + .family {
-  border-top: 1px solid var(--gray-4);
+  border-top: 1px solid var(--color-panel-solid);
 }
 
 .family[data-invalid] {

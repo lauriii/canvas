@@ -10,7 +10,6 @@ import {
 import * as Popover from '@radix-ui/react-popover';
 import {
   AlertDialog,
-  Badge,
   Button,
   DropdownMenu,
   Flex,
@@ -258,16 +257,14 @@ const ThemeTokenRow = ({
             <Flex direction="column" gap="1" className={styles.popoverHeader}>
               <Flex justify="between" align="center" gap="2">
                 <Flex align="center" gap="2" minWidth="0">
-                  <Text size="2" weight="bold" truncate>
+                  <Text size="2" weight="medium" truncate>
                     {token.name}
                   </Text>
                   {status && (
-                    <Badge
-                      size="1"
-                      color={status === 'Draft' ? 'amber' : 'blue'}
-                    >
+                    <Text size="1" className={styles.headerStatus}>
+                      <span className={styles.status} data-status={status} />
                       {status}
-                    </Badge>
+                    </Text>
                   )}
                 </Flex>
                 <Popover.Close asChild>

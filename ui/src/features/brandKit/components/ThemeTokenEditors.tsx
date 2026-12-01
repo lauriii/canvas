@@ -13,7 +13,6 @@ import {
   DropdownMenu,
   Flex,
   IconButton,
-  SegmentedControl,
   Select,
   Text,
   TextField,
@@ -249,6 +248,8 @@ export const FontStackEditor = ({
         }}
       >
         <TextField.Root
+          variant="soft"
+          color="gray"
           size="1"
           placeholder="Add a family and press Enter"
           aria-label={`Add a family to ${label}`}
@@ -322,7 +323,11 @@ export const FontWeightEditor = ({
         }}
       >
         {/* The items show each weight as a specimen; the trigger is a label. */}
-        <Select.Trigger aria-label={`${label} weight`}>
+        <Select.Trigger
+          variant="soft"
+          color="gray"
+          aria-label={`${label} weight`}
+        >
           {custom
             ? 'Custom'
             : `${value} ${FONT_WEIGHTS.find((w) => w.value === value)?.label ?? ''}`}
@@ -342,6 +347,8 @@ export const FontWeightEditor = ({
       </Select.Root>
       {custom && (
         <TextField.Root
+          variant="soft"
+          color="gray"
           size="1"
           inputMode="numeric"
           aria-label={`${label} custom weight`}
@@ -390,7 +397,7 @@ export const NumberEditor = ({
   min?: number;
   /** A drag handle inside the field, before the number. */
   icon?: ReactNode;
-  /** Content after the number, inside the field, such as a unit. */
+  /** Content at the end of the field, such as a unit. */
   children?: ReactNode;
 }) => {
   const [input, setInput] = useState(String(value));
@@ -430,6 +437,8 @@ export const NumberEditor = ({
     <Flex direction="column" gap="1">
       <Flex align="center" gap="2">
         <TextField.Root
+          variant="soft"
+          color="gray"
           id={id}
           size="1"
           inputMode="decimal"
@@ -464,8 +473,8 @@ export const NumberEditor = ({
               {icon}
             </TextField.Slot>
           )}
+          {children && <TextField.Slot side="right">{children}</TextField.Slot>}
         </TextField.Root>
-        {children}
       </Flex>
       {!valid && <FieldError>Enter a number.</FieldError>}
     </Flex>
@@ -510,25 +519,32 @@ export const DimensionEditor = ({
         icon={icon ?? <WidthIcon />}
         onChange={(number) => onChange({ value: number, unit: value.unit })}
       >
-        <SegmentedControl.Root
+        {value.unit === 'rem' && (
+          <Text size="1" className={styles.fieldHint} title="At 16px per rem">
+            {+px.toFixed(2)}px
+          </Text>
+        )}
+        <Select.Root
           size="1"
           value={value.unit}
-          aria-label={`${label} unit`}
           onValueChange={(unit) =>
             onChange(
               convertDimension(value, unit as ThemeTokenDimension['unit']),
             )
           }
         >
-          <SegmentedControl.Item value="px">px</SegmentedControl.Item>
-          <SegmentedControl.Item value="rem">rem</SegmentedControl.Item>
-        </SegmentedControl.Root>
+          <Select.Trigger
+            variant="ghost"
+            color="gray"
+            aria-label={`${label} unit`}
+            className={styles.unit}
+          />
+          <Select.Content position="popper">
+            <Select.Item value="px">px</Select.Item>
+            <Select.Item value="rem">rem</Select.Item>
+          </Select.Content>
+        </Select.Root>
       </NumberEditor>
-      {value.unit === 'rem' && (
-        <Text size="1" color="gray">
-          = {+px.toFixed(2)}px, at 16px per rem.
-        </Text>
-      )}
       {ruler && <SizeRuler px={px} />}
     </Flex>
   );
@@ -647,10 +663,6 @@ export const TypographyEditor = ({
           />
         </Field>
       </div>
-      <Text size="1" color="gray">
-        Use it as <code>font: var({token.cssVariable})</code>, which also resets
-        the other font properties.
-      </Text>
     </Flex>
   );
 };

@@ -32,7 +32,7 @@ export const isKnownTokenType = (type: string): type is ThemeTokenType =>
 const FONT_FAMILY = /^-?[A-Za-z_][A-Za-z0-9_-]*( -?[A-Za-z_][A-Za-z0-9_-]*)*$/;
 
 export const FONT_FAMILY_ERROR =
-  "Family names with digits at the start of a word or with punctuation aren't supported yet.";
+  'Not supported yet: punctuation, or a word that starts with a digit.';
 
 export const isValidFontFamily = (family: string): boolean =>
   FONT_FAMILY.test(family);

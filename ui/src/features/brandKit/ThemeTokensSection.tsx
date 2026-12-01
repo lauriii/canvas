@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import FolderIcon from '@assets/icons/folder.svg?react';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import { ChevronRightIcon, DotsHorizontalIcon } from '@radix-ui/react-icons';
 import {
@@ -234,7 +233,10 @@ export const ThemeTokensSection = ({
   );
 };
 
-/** A theme group, shaped like a site color folder. */
+/**
+ * A theme group: a collapsible heading, not a folder. The theme owns its
+ * groups, so they get no folder icon or count.
+ */
 const TokenGroupFolder = ({
   group,
   children,
@@ -244,14 +246,10 @@ const TokenGroupFolder = ({
 }) => (
   <Collapsible.Root defaultOpen={!group.other}>
     <Collapsible.Trigger className={styles.groupTrigger}>
-      <FolderIcon className={styles.groupIcon} aria-hidden />
+      <ChevronRightIcon className={styles.chevron} aria-hidden />
       <Text size="1" weight="medium" truncate className={styles.groupName}>
         {group.title}
       </Text>
-      <Text size="1" weight="medium" className={styles.groupCount}>
-        {group.tokens.length}
-      </Text>
-      <ChevronRightIcon className={styles.chevron} aria-hidden />
     </Collapsible.Trigger>
     <Collapsible.Content>
       {group.description && (

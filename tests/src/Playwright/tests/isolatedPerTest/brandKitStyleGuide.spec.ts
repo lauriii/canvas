@@ -207,7 +207,7 @@ test.describe('brand kit style guide', () => {
     // The theme declares "Font 3", which core would emit unquoted.
     const editor = await edit(page, BODY_FONT);
     await expect(editor).toContainText(
-      "Family names with digits at the start of a word or with punctuation aren't supported yet.",
+      'Not supported yet: punctuation, or a word that starts with a digit.',
     );
     await expect(row).not.toContainText('Draft');
 
@@ -242,9 +242,11 @@ test.describe('brand kit style guide', () => {
     let editor = await edit(page, SPACING_MD);
     const md = editor.getByLabel('md value');
     await expect(md).toHaveValue('16');
-    await editor.getByRole('radio', { name: 'rem' }).click();
+    await editor.getByLabel('md unit').click();
+    await page.getByRole('option', { name: 'rem' }).click();
     await expect(md).toHaveValue('1');
-    await expect(editor).toContainText('= 16px, at 16px per rem.');
+    // A rem value shows its px size inside the field.
+    await expect(editor).toContainText('16px');
 
     // Invalid input stays in the field, and stages nothing.
     await md.fill('1..5');

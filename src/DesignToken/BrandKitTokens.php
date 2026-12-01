@@ -612,7 +612,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
         }
         foreach ($value as $i => $family) {
           if (!\is_string($family) || !\preg_match(self::FONT_FAMILY, $family)) {
-            $errors[$sub((string) $i)] = "Family names with digits at the start of a word or with punctuation aren't supported yet.";
+            $errors[$sub((string) $i)] = "Not supported yet: punctuation, or a word that starts with a digit.";
           }
         }
         return $value;
