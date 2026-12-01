@@ -18,6 +18,7 @@ import {
   withEntry,
 } from '@/features/brandKit/brandKitStyles';
 import { useBrandKitStyles } from '@/features/brandKit/hooks/useBrandKitStyles';
+import OptionChips from '@/features/styles/OptionChips';
 import { groupByCategory } from '@/features/styles/styleUtils';
 import {
   useGetStyleUsageQuery,
@@ -28,14 +29,12 @@ import type {
   BrandKitStyleEntry,
   BrandKitStyles,
   StyleDefinition,
+  StyleOption,
 } from '@/types/Styles';
 
 import styles from './BrandKitStylesSection.module.css';
 
 const NO_FALLBACK = '__none__';
-
-const uses = (count: number) =>
-  count === 0 ? '' : count === 1 ? '1 use' : `${count} uses`;
 
 /**
  * A text field that saves on blur or Enter, so typing a label does not write
@@ -88,6 +87,15 @@ const StyleOptionsEditor = ({
   onChange: (entry: BrandKitStyleEntry) => void;
 }) => {
   const offered = offeredOptions(definition, entry);
+  const nameOf = (option: StyleOption) =>
+    entry?.labels?.[option.id] || option.originalLabel;
+  // Withdrawn options that content uses, or that show as another option.
+  const withdrawn = fixedOptions(definition).filter(
+    (option) =>
+      !offered.includes(option.id) &&
+      ((usage[option.id] ?? 0) > 0 || entry?.fallbacks?.[option.id]) &&
+      offered.length > 0,
+  );
   return (
     <Flex direction="column" gap="2" className={styles.editor}>
       <Flex align="center" gap="2">
@@ -95,100 +103,75 @@ const StyleOptionsEditor = ({
           Name
         </Text>
         <LabelField
-          value={entry?.label ?? ''}
+          value={entry?.label || definition.originalLabel}
           placeholder={definition.originalLabel}
           label={`Name for ${definition.originalLabel}`}
           onCommit={(label) => onChange({ ...entry, label })}
         />
       </Flex>
-      {fixedOptions(definition).map((option) => {
-        const isOffered = offered.includes(option.id);
-        const count = usage[option.id] ?? 0;
-        const fallback = entry?.fallbacks?.[option.id];
-        return (
-          <Flex
-            key={option.id}
-            direction="column"
-            gap="1"
-            data-testid={`canvas-brand-kit-style-option-${definition.id}-${option.id}`}
+      {fixedOptions(definition).length > 0 && (
+        <OptionChips
+          label={`${definition.originalLabel} options`}
+          chips={fixedOptions(definition).map((option) => ({
+            id: option.id,
+            label: nameOf(option),
+            on: offered.includes(option.id),
+            note: usage[option.id] ? `${usage[option.id]}×` : undefined,
+          }))}
+          onToggle={(id, on) =>
+            onChange(toggleOption(definition, entry, id, on, usage[id] ?? 0))
+          }
+          onRename={(id, label) =>
+            onChange({
+              ...entry,
+              labels: { ...(entry?.labels ?? {}), [id]: label },
+            })
+          }
+        />
+      )}
+      {/* Content using a withdrawn option shows another one instead. */}
+      {withdrawn.map((option) => (
+        <Flex
+          key={option.id}
+          align="center"
+          gap="2"
+          data-testid={`canvas-brand-kit-style-fallback-${definition.id}-${option.id}`}
+        >
+          <Text size="1" color="gray" className={styles.withdrawn}>
+            {nameOf(option)}
+          </Text>
+          <Text size="1" color="gray">
+            shows as
+          </Text>
+          <Select.Root
+            size="1"
+            value={entry?.fallbacks?.[option.id] ?? NO_FALLBACK}
+            onValueChange={(next) => {
+              const fallbacks = { ...(entry?.fallbacks ?? {}) };
+              if (next === NO_FALLBACK) {
+                delete fallbacks[option.id];
+              } else {
+                fallbacks[option.id] = next;
+              }
+              onChange({ ...entry, fallbacks });
+            }}
           >
-            <Flex align="center" gap="2">
-              <Checkbox
-                size="1"
-                checked={isOffered}
-                aria-label={`Offer ${option.originalLabel}`}
-                onCheckedChange={(checked) =>
-                  onChange(
-                    toggleOption(
-                      definition,
-                      entry,
-                      option.id,
-                      checked === true,
-                      count,
-                    ),
-                  )
-                }
-              />
-              {isOffered ? (
-                <LabelField
-                  value={entry?.labels?.[option.id] ?? ''}
-                  placeholder={option.originalLabel}
-                  label={`Name for ${option.originalLabel}`}
-                  onCommit={(label) =>
-                    onChange({
-                      ...entry,
-                      labels: { ...(entry?.labels ?? {}), [option.id]: label },
-                    })
-                  }
-                />
-              ) : (
-                <Text size="1" color="gray" className={styles.withdrawn}>
-                  {entry?.labels?.[option.id] || option.originalLabel}
-                </Text>
-              )}
-              <Text size="1" color="gray" className={styles.uses}>
-                {uses(count)}
-              </Text>
-            </Flex>
-            {/* Content using a withdrawn option shows another one instead. */}
-            {!isOffered && (count > 0 || fallback) && offered.length > 0 && (
-              <Flex align="center" gap="2" className={styles.fallbackRow}>
-                <Text size="1" color="gray">
-                  Shows as
-                </Text>
-                <Select.Root
-                  size="1"
-                  value={fallback ?? NO_FALLBACK}
-                  onValueChange={(next) => {
-                    const fallbacks = { ...(entry?.fallbacks ?? {}) };
-                    if (next === NO_FALLBACK) {
-                      delete fallbacks[option.id];
-                    } else {
-                      fallbacks[option.id] = next;
-                    }
-                    onChange({ ...entry, fallbacks });
-                  }}
-                >
-                  <Select.Trigger
-                    aria-label={`What ${option.originalLabel} shows as`}
-                  />
-                  <Select.Content>
-                    <Select.Item value={NO_FALLBACK}>Nothing</Select.Item>
-                    {fixedOptions(definition)
-                      .filter((candidate) => offered.includes(candidate.id))
-                      .map((candidate) => (
-                        <Select.Item key={candidate.id} value={candidate.id}>
-                          {entry?.labels?.[candidate.id] ||
-                            candidate.originalLabel}
-                        </Select.Item>
-                      ))}
-                  </Select.Content>
-                </Select.Root>
-              </Flex>
-            )}
-          </Flex>
-        );
-      })}
+            <Select.Trigger
+              aria-label={`What ${option.originalLabel} shows as`}
+            />
+            <Select.Content>
+              <Select.Item value={NO_FALLBACK}>Nothing</Select.Item>
+              {fixedOptions(definition)
+                .filter((candidate) => offered.includes(candidate.id))
+                .map((candidate) => (
+                  <Select.Item key={candidate.id} value={candidate.id}>
+                    {nameOf(candidate)}
+                  </Select.Item>
+                ))}
+            </Select.Content>
+          </Select.Root>
+        </Flex>
+      ))}
       {definition.tokens && (
         <Text size="1" color="gray">
           Also offers brand kit colors
@@ -220,12 +203,21 @@ const StyleOptionsEditor = ({
   );
 };
 
-const summary = (definition: StyleDefinition, offered: number) => {
+/** What differs from the style as defined; empty when nothing does. */
+const summary = (
+  definition: StyleDefinition,
+  entry: BrandKitStyleEntry | undefined,
+  offered: number,
+) => {
   const total = fixedOptions(definition).length;
-  if (total === 0) return definition.tokens ? 'Brand colors' : 'Custom only';
-  if (offered === 0) return 'Not offered';
-  if (offered === total) return 'All options';
-  return `${offered} of ${total}`;
+  return [
+    total > 0 && offered === 0 && 'Not offered',
+    offered > 0 && offered < total && `${offered} of ${total}`,
+    (entry?.label || Object.keys(entry?.labels ?? {}).length > 0) && 'Renamed',
+    entry?.custom === false && 'No custom values',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 };
 
 /**
@@ -269,8 +261,9 @@ const BrandKitStylesSection = () => {
   return (
     <Flex direction="column" gap="3" data-testid="canvas-brand-kit-styles">
       <Text size="1" color="gray">
-        Choose which options editors see on this site. Content using a withdrawn
-        option keeps it, and shows as the option you pick.
+        Choose which options editors see on this site: click an option to
+        withdraw it, double-click to rename it. Content using a withdrawn option
+        keeps it, and shows as the option you pick.
       </Text>
       {errorMessage && (
         <Callout.Root size="1" color="red">
@@ -285,6 +278,10 @@ const BrandKitStylesSection = () => {
           {group.map((definition) => {
             const entry = brandStyles[definition.id];
             const offeredCount = offeredOptions(definition, entry).length;
+            const used = Object.values(usage[definition.id] ?? {}).reduce(
+              (sum, count) => sum + count,
+              0,
+            );
             const isOpen = open === definition.id;
             return (
               <div
@@ -307,11 +304,16 @@ const BrandKitStylesSection = () => {
                   </Text>
                   <Text
                     size="1"
-                    color={offeredCount === 0 ? 'amber' : 'gray'}
+                    color={offeredCount === 0 ? 'amber' : undefined}
                     className={styles.summary}
                   >
-                    {summary(definition, offeredCount)}
+                    {summary(definition, entry, offeredCount)}
                   </Text>
+                  {used > 0 && (
+                    <Text size="1" color="gray" className={styles.uses}>
+                      Used {used}×
+                    </Text>
+                  )}
                 </button>
                 {isOpen && (
                   <>

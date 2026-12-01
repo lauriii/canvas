@@ -57,21 +57,16 @@
 
 .withdrawn {
   overflow: hidden;
-  flex: 1;
   min-width: 0;
   white-space: nowrap;
-  text-overflow: ellipsis;
   text-decoration: line-through;
+  text-overflow: ellipsis;
 }
 
 .uses {
   flex: none;
   min-width: 3.5rem;
   text-align: end;
-}
-
-.fallbackRow {
-  padding-left: calc(var(--space-4) + var(--space-1));
 }
 
 .reset {
