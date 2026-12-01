@@ -151,6 +151,81 @@ describe('pullAgentsContext', () => {
     ).resolves.toBeTruthy();
   });
 
+  it('reads the prop source suggestions of an earlier Drupal Canvas, and fails on an unknown form', async () => {
+    const titleSource = {
+      sourceType: 'entity-field',
+      expression: 'ℹ︎␜entity:node:article␝title␞␟value',
+    };
+    const apiServiceFor = (response: unknown) =>
+      ({
+        listComponents: vi.fn(async () => ({ hero: {} })),
+        listViewModes: vi.fn(async () => ({
+          node: { article: { default: { label: 'Default' } } },
+        })),
+        fetchPropSourceSuggestions: vi.fn(async () => response),
+      }) as unknown as ApiService;
+    const propSources = async () =>
+      JSON.parse(
+        await fs.readFile(
+          path.join(tmpDir, '.agents', 'drupal-canvas', 'prop-sources.json'),
+          'utf8',
+        ),
+      );
+    const options = { provider: 'content-templates', writeMessage: () => {} };
+
+    // An earlier Drupal Canvas sends the suggestions at the top level. A prop
+    // can have the name of a key of the current form.
+    await pullAgentsContext(
+      apiServiceFor({
+        title: [{ id: 'a', label: 'Title', source: titleSource }],
+        props: [{ id: 'a', label: 'Title', source: titleSource }],
+        image: [],
+      }),
+      tmpDir,
+      options,
+    );
+    expect(await propSources()).toEqual({
+      node: {
+        article: {
+          'js.hero': {
+            title: [{ label: 'Title', source: titleSource }],
+            props: [{ label: 'Title', source: titleSource }],
+          },
+        },
+      },
+    });
+
+    // A component without props, in either form.
+    for (const response of [[], {}, { props: {}, candidateSets: {} }]) {
+      await pullAgentsContext(apiServiceFor(response), tmpDir, options);
+      expect(await propSources()).toEqual({});
+    }
+
+    // Neither form: the command fails instead of reporting a file without
+    // suggestions, and it leaves the file as it was.
+    await pullAgentsContext(
+      apiServiceFor({
+        props: { title: [{ label: 'Title', source: titleSource }] },
+      }),
+      tmpDir,
+      options,
+    );
+    const written = await propSources();
+    expect(written).not.toEqual({});
+    for (const response of [
+      { suggestions: { title: [] }, candidates: {} },
+      { props: { title: 's1' } },
+      'Service unavailable',
+    ]) {
+      await expect(
+        pullAgentsContext(apiServiceFor(response), tmpDir, options),
+      ).rejects.toThrow(
+        'Cannot read the prop source suggestions for js.hero: the response of Drupal Canvas has a form that this version of the CLI does not know.',
+      );
+      expect(await propSources()).toEqual(written);
+    }
+  });
+
   it('outputs resolved CER prop preview context for one component', async () => {
     const componentRoot = path.join(tmpDir, 'components');
     const componentDir = path.join(componentRoot, 'article-card');

@@ -25,6 +25,40 @@ function flattenSuggestions(items: unknown[]): PropSourceSuggestion[] {
   return result;
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Finds the suggestions by prop name in a response of the suggestions
+ * endpoint.
+ *
+ * Drupal Canvas sends one of two forms, by its version:
+ * - The suggestions in `props`, next to what the input slots of the
+ *   suggested adapters refer to (`candidates`, `candidateSets`,
+ *   `staticTemplates`).
+ * - An earlier version: the suggestions at the top level, a list for every
+ *   prop name.
+ *
+ * Returns null for a response of neither form.
+ */
+export function suggestionsByProp(
+  raw: unknown,
+): Record<string, unknown[]> | null {
+  // A component without props, in the earlier form.
+  if (Array.isArray(raw) && raw.length === 0) {
+    return {};
+  }
+  if (!isRecord(raw)) {
+    return null;
+  }
+  // In the earlier form `props` can only be the list for a prop of that
+  // name.
+  const byProp = isRecord(raw.props) ? raw.props : raw;
+  return Object.values(byProp).every(Array.isArray)
+    ? (byProp as Record<string, unknown[]>)
+    : null;
+}
+
 function simplifyViewModes(
   viewModes: Record<
     string,
@@ -81,11 +115,13 @@ export const contentTemplatesContextProvider: AgentsContextProvider = {
           job.bundle,
           job.componentId,
         );
+        const byProp = suggestionsByProp(raw);
+        if (byProp === null) {
+          return { ...job, suggestions: null };
+        }
         const flattened: Record<string, PropSourceSuggestion[]> = {};
-        for (const [propName, suggestions] of Object.entries(raw.props ?? {})) {
-          const flat = flattenSuggestions(
-            Array.isArray(suggestions) ? suggestions : [],
-          );
+        for (const [propName, suggestions] of Object.entries(byProp)) {
+          const flat = flattenSuggestions(suggestions);
           if (flat.length > 0) {
             flattened[propName] = flat;
           }
@@ -97,6 +133,13 @@ export const contentTemplatesContextProvider: AgentsContextProvider = {
         if (!result.success || !result.result) continue;
         const { entityTypeId, bundle, componentId, suggestions } =
           result.result;
+        // A response in a form that this version does not know would give a
+        // file without suggestions: say so instead of writing it.
+        if (suggestions === null) {
+          throw new Error(
+            `Cannot read the prop source suggestions for ${componentId}: the response of Drupal Canvas has a form that this version of the CLI does not know. Update @drupal-canvas/cli and the Drupal Canvas module to versions that match.`,
+          );
+        }
         if (Object.keys(suggestions).length === 0) continue;
         propSources[entityTypeId] ??= {};
         propSources[entityTypeId][bundle] ??= {};
