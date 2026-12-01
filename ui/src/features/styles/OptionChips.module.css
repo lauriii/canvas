@@ -1,18 +1,9 @@
-/*
- * A track of chips, like the Style tab's segmented control, but several can
- * be on: an offered chip is raised, a withdrawn one sits flat and struck
- * through.
- */
+/* Offered options are soft filled tags; withdrawn ones are outlined and
+   struck through. */
 .chips {
   display: flex;
   flex-wrap: wrap;
-  box-sizing: border-box;
-  width: fit-content;
-  max-width: 100%;
-  padding: 2px;
-  border-radius: var(--radius-2);
-  background: var(--gray-a3);
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .chip,
@@ -20,10 +11,10 @@
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
-  height: 22px;
+  height: 24px;
   padding: 0 var(--space-2);
-  border: 0;
-  border-radius: max(var(--radius-1), var(--radius-full));
+  border: 1px solid transparent;
+  border-radius: max(var(--radius-2), var(--radius-full));
   font-family: inherit;
   font-size: var(--font-size-1);
   gap: 6px;
@@ -35,16 +26,18 @@
     background-color 100ms,
     color 100ms;
   color: var(--gray-12);
-  background: var(--color-background);
-  box-shadow:
-    0 0 0 1px var(--gray-a5),
-    0 1px 2px var(--gray-a3);
+  background: var(--gray-a3);
+}
+
+.chip:hover {
+  background: var(--gray-a4);
 }
 
 .chip[aria-pressed="false"] {
   color: var(--gray-10);
+  border-style: dashed;
+  border-color: var(--gray-a6);
   background: transparent;
-  box-shadow: none;
 }
 
 .chip[aria-pressed="false"] .label {
@@ -54,19 +47,21 @@
 
 .chip[aria-pressed="false"]:hover {
   color: var(--gray-12);
-  background: var(--gray-a3);
+  background: var(--gray-a2);
 }
 
 .chip:disabled {
   cursor: default;
 }
 
-/* Not offered on the site: can't be turned on here. */
-.chip[aria-pressed="false"]:disabled {
-  opacity: 0.55;
+.chip:disabled:hover {
+  background: var(--gray-a3);
 }
 
+/* Not offered on the site: can't be turned on here. */
+.chip[aria-pressed="false"]:disabled,
 .chip[aria-pressed="false"]:disabled:hover {
+  opacity: 0.55;
   color: var(--gray-10);
   background: transparent;
 }
@@ -79,8 +74,8 @@
 
 .rename {
   color: var(--gray-12);
+  border-color: var(--accent-8);
   background: var(--color-background);
-  box-shadow: 0 0 0 1px var(--accent-8);
 }
 
 .swatch {
