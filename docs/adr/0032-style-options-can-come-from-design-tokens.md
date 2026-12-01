@@ -14,7 +14,7 @@ Core style options are fixed strings, so a style that offers brand colors must r
 
 1. **A style can declare a token source** (`type: color`, optional `folders`, a `value` class, and a custom `property`) beside its fixed options. Its effective options include one per brand kit color.
 2. **Same storage as color props:** a selection stores `canvas-color:<uuid>`, which cannot collide with an option ID.
-3. **Rendering through a custom property:** the class from `value`, plus `{property}: var({color variable}, {color value})` built from the Color entity. The build knows the class; brand kit changes need no CSS rebuild.
+3. **Rendering through a custom property:** the class from `value`, plus `{property}: var({color variable}, {color value})` built from the Color entity. The build knows the class; brand kit changes need no CSS rebuild. An optional `on_dark` adds classes when the color is dark (white text contrasts more than black), so a surface brings readable text with it.
 4. **Each component picks its colors:** a component's accepted styles can limit a token-backed style to color folders or specific colors, by name so component metadata stays portable. The limit intersects with the style's folders and the brand kit's narrowing, and the same shape narrows fixed options.
 5. **Lifecycle shared with props:** the color audit, Find instances, delete protection, and config import validation include style usages.
 6. **Declared in Canvas' format until core has one:** style libraries accept it directly; themes use `{provider}.canvas.styles.yml`, because core's schema rejects unknown keys.

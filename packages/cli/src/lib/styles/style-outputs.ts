@@ -45,31 +45,8 @@ export function partStyleIds(part: StyleParts[string]): string[] {
   return Array.isArray(part.styles) ? part.styles : Object.keys(part.styles);
 }
 
-/**
- * Converts parts as the API stores them (`styles` list plus `limits`) to the
- * authored component.yml shape: a list, or a map of style ID to a limit when
- * any style has one.
- */
-export function authoredStyleParts(parts: StyleParts): StyleParts {
-  return Object.fromEntries(
-    Object.entries(parts).map(([id, part]) => {
-      const styles = partStyleIds(part);
-      const limits = part.limits ?? {};
-      return [
-        id,
-        {
-          label: part.label,
-          styles:
-            Array.isArray(part.styles) && Object.keys(limits).length > 0
-              ? Object.fromEntries(
-                  styles.map((style) => [style, limits[style] ?? null]),
-                )
-              : part.styles,
-        },
-      ];
-    }),
-  );
-}
+// Shared with the code editor, which sends parts back in the authored shape.
+export { authoredStyleParts } from '@drupal-canvas/ui/features/styles/authoredStyleParts';
 
 const CODE_COMPONENT_ATTRIBUTES = ['class', 'style'];
 const CUSTOM_PROPERTY_PATTERN = /^--[a-z0-9-]+$/;
@@ -157,6 +134,7 @@ function normalizeStyleTokens(
       ? tokens.folders.filter((f): f is string => typeof f === 'string')
       : [],
     value: tokens.value.trim(),
+    onDark: typeof tokens.on_dark === 'string' ? tokens.on_dark.trim() : '',
     property: tokens.property,
   };
 }

@@ -142,6 +142,7 @@ const TOKENS_KEYS: Record<string, KeyRule> = {
       ? null
       : 'must be a list of folder names',
   value: isClassValue,
+  on_dark: isClassValue,
   property: isCustomProperty,
 };
 

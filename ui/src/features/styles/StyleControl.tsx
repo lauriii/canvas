@@ -90,7 +90,7 @@ const Swatch = ({ color }: { color: string | null }) => (
 const TYPING_DELAY_MS = 250;
 
 /**
- * One row for styles that accept custom values, as in Framer: a slider when
+ * One row for styles that accept custom values: a slider when
  * the style has bounds, and a compact field. The field's menu holds the unit
  * and the style's options. Valid values apply as you type, drag, or press the
  * arrow keys (Shift for ten steps); rapid changes undo in one step.
@@ -200,7 +200,10 @@ const CustomValueControl = ({
             key={candidate.id}
             onFocus={() => hover.preview(candidate.id)}
             checked={candidate.id === value}
-            onSelect={() => onChange(candidate.id)}
+            onSelect={() => {
+              hover.keep();
+              onChange(candidate.id);
+            }}
           >
             {optionLabel(candidate)}
           </DropdownMenu.CheckboxItem>
@@ -211,7 +214,10 @@ const CustomValueControl = ({
             <DropdownMenu.Item
               className={styles.unsetItem}
               onFocus={() => hover.preview(undefined)}
-              onSelect={() => onChange(undefined)}
+              onSelect={() => {
+                hover.keep();
+                onChange(undefined);
+              }}
             >
               (Unset)
             </DropdownMenu.Item>
@@ -355,7 +361,10 @@ const StyleControl = ({
         size="1"
         value={value ?? ''}
         disabled={readOnly}
-        onValueChange={pick}
+        onValueChange={(next) => {
+          hover.keep();
+          pick(next);
+        }}
         onOpenChange={(open) => !open && hover.end()}
       >
         <Select.Trigger
@@ -468,7 +477,10 @@ const StyleControl = ({
         size="1"
         value={value ?? ''}
         disabled={readOnly}
-        onValueChange={pick}
+        onValueChange={(next) => {
+          hover.keep();
+          pick(next);
+        }}
         onOpenChange={(open) => !open && hover.end()}
       >
         <Select.Trigger
@@ -509,7 +521,7 @@ const StyleControl = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const canReset = isSet && !readOnly;
 
-  // As in Figma and Webflow, dragging a number's label sideways changes it.
+  // Dragging a number's label sideways changes it.
   // A click without movement still opens the label's menu.
   const scrubbable = offersCustom && Boolean(definition.custom);
   const scrubbed = useRef(false);
@@ -552,7 +564,7 @@ const StyleControl = ({
       data-style-set={isSet ? 'true' : 'false'}
     >
       <Flex align="center" gap="1" minWidth="0">
-        {/* As in Webflow: a set style's label is a chip, and the label opens
+        {/* A set style's label is a chip, and the label opens
             its details and Reset. Option-click resets directly. */}
         {!hasMenu ? (
           <span className={isSet ? styles.labelSet : styles.labelStatic}>

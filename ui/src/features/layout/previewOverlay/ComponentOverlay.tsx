@@ -115,8 +115,7 @@ const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
   function handleComponentClick(event: React.MouseEvent<HTMLElement>) {
     event.stopPropagation();
     if (isSelected && !event.metaKey && !event.shiftKey && event.detail > 0) {
-      // Clicking a named part opens its group in the Style tab, as drilling
-      // into a layer in Figma.
+      // Clicking a named part opens its group in the Style tab.
       const part = partAtPoint(
         componentsMap?.[component.uuid]?.elements ?? [],
         event.clientX,

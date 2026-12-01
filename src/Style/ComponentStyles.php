@@ -39,12 +39,12 @@ use Drupal\Core\Session\AccountInterface;
  * @see docs/adr/0031-per-site-style-options-live-in-the-brand-kit.md
  *
  * @phpstan-type StyleSelection array<string, string>
- * @phpstan-type StyleOptionArray array{id: string, label: string, originalLabel: string, description: string, value: string, attribute: string, status: string, icon: ?string, kind: 'option'|'token', swatch: ?string, cssVariable: ?string, folder: ?string}
- * @phpstan-type StyleDefinitionArray array{id: string, label: string, originalLabel: string, description: string, category: string, weight: int, status: string, provider: string, providerLabel: string, providerType: string, library: string, options: array<string, StyleOptionArray>, fallbacks: array<string, string>, notOffered: array<string, string>, tokens: ?array{type: string, folders: list<string>, value: string, property: string}, custom: ?\Drupal\canvas\Style\StyleValues::CustomSpec}
- * @phpstan-type StyleLimits array{folders?: list<string>, colors?: list<string>, options?: list<string>, custom?: bool}
+ * @phpstan-type StyleOptionArray array{id: string, label: string, originalLabel: string, description: string, value: string, attribute: string, status: string, icon: ?string, kind: 'option'|'token', swatch: ?string, dark?: bool, cssVariable: ?string, folder: ?string}
+ * @phpstan-type StyleDefinitionArray array{id: string, label: string, originalLabel: string, description: string, category: string, weight: int, status: string, provider: string, providerLabel: string, providerType: string, library: string, options: array<string, StyleOptionArray>, fallbacks: array<string, string>, notOffered: array<string, string>, tokens: ?array{type: string, folders: list<string>, value: string, onDark: string, property: string}, custom: ?\Drupal\canvas\Style\StyleValues::CustomSpec}
+ * @phpstan-type StyleLimits array{folders?: list<string>, colors?: list<string>, options?: list<string>, custom?: bool, visible_if?: string}
  * @phpstan-type BrandKitStyleEntry array{label?: string, options?: list<string>, labels?: array<string, string>, fallbacks?: array<string, string>, custom?: bool}
  * @phpstan-type ResolvedStyles array{className: ?string, style: ?array<string, string>, libraries: list<string>, attributes: list<array{attribute: string, value: string}>, parts?: array<string, array{className: ?string, style: ?array<string, string>, libraries: list<string>, attributes: list<array{attribute: string, value: string}>}>}
- * @phpstan-type StylePart array{label: string, styles: list<string>, limits: array<string, StyleLimits>}
+ * @phpstan-type StylePart array{label: string, styles: list<string>, limits: array<string, StyleLimits>, visible_if?: string}
  */
 final class ComponentStyles {
 
@@ -531,6 +531,7 @@ final class ComponentStyles {
         )),
         // Each part narrows its styles on its own.
         'limits' => StyleDeclaration::limits($component, $part),
+        ...(\is_string($definition['visible_if'] ?? NULL) ? ['visible_if' => $definition['visible_if']] : []),
       ];
     }
     return $parts;
@@ -864,6 +865,10 @@ final class ComponentStyles {
         }
         if (($option['kind'] ?? 'option') === 'token' && isset($definition['tokens'])) {
           [$attribute, $value] = ['class', $definition['tokens']['value']];
+          // A dark color brings the library's classes for readable text.
+          if (!empty($option['dark']) && $definition['tokens']['onDark'] !== '') {
+            $value .= ' ' . $definition['tokens']['onDark'];
+          }
           // Built from the brand kit color, never from the stored reference.
           // The color's value is the fallback where brand kit CSS is absent.
           $declarations[$definition['tokens']['property']] = \sprintf('var(%s, %s)', $option['cssVariable'], $option['swatch']);
@@ -1039,7 +1044,7 @@ final class ComponentStyles {
   /**
    * Normalizes a `tokens` declaration, or NULL when it is unusable.
    *
-   * @return array{type: string, folders: list<string>, value: string, property: string}|null
+   * @return array{type: string, folders: list<string>, value: string, onDark: string, property: string}|null
    */
   private static function normalizeTokens(mixed $tokens): ?array {
     if (!\is_array($tokens) || ($tokens['type'] ?? 'color') !== 'color') {
@@ -1054,6 +1059,7 @@ final class ComponentStyles {
       'type' => 'color',
       'folders' => \array_values(\array_map('strval', (array) ($tokens['folders'] ?? []))),
       'value' => $value,
+      'onDark' => trim((string) ($tokens['on_dark'] ?? '')),
       'property' => $property,
     ];
   }
@@ -1061,7 +1067,7 @@ final class ComponentStyles {
   /**
    * One option per brand kit color the token source allows.
    *
-   * @param array{type: string, folders: list<string>, value: string, property: string} $tokens
+   * @param array{type: string, folders: list<string>, value: string, onDark: string, property: string} $tokens
    *
    * @return array<string, StyleOptionArray>
    */
@@ -1090,11 +1096,35 @@ final class ComponentStyles {
         'icon' => NULL,
         'kind' => 'token',
         'swatch' => ColorResolver::computeCssColorValue($color->getValue()),
+        'dark' => self::isDark($color->getValue()),
         'cssVariable' => $color->getCssVariable(),
         'folder' => $folder,
       ];
     }
     return $options;
+  }
+
+  /**
+   * Whether white text contrasts more than black text on a color.
+   *
+   * Uses WCAG relative luminance. Transparency is ignored.
+   *
+   * @param array{colorSpace: string, components: list<float>, alpha: float|null, hex: string|null} $value
+   */
+  public static function isDark(array $value): bool {
+    [$a, $b, $c] = $value['components'] + [0.0, 0.0, 0.0];
+    $rgb = [$a, $b, $c];
+    if ($value['colorSpace'] === 'hsl') {
+      $s = $b / 100;
+      $l = $c / 100;
+      $k = static fn (int $n): float => fmod($n + $a / 30, 12);
+      $m = $s * min($l, 1 - $l);
+      $rgb = \array_map(static fn (int $n): float => $l - $m * max(-1, min($k($n) - 3, 9 - $k($n), 1)), [0, 8, 4]);
+    }
+    $linear = \array_map(static fn (float $v): float => $v <= 0.04045 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4, $rgb);
+    $luminance = 0.2126 * $linear[0] + 0.7152 * $linear[1] + 0.0722 * $linear[2];
+    // Contrast with white beats contrast with black below about 0.18.
+    return 1.05 / ($luminance + 0.05) > ($luminance + 0.05) / 0.05;
   }
 
   /**

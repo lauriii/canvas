@@ -20,6 +20,8 @@ export interface StyleOption {
   kind: 'option' | 'token';
   /** For brand kit colors: the color's CSS value. */
   swatch: string | null;
+  /** For brand kit colors: whether white text contrasts more than black. */
+  dark?: boolean;
   cssVariable: string | null;
   /** For brand kit colors: the color's folder name. */
   folder: string | null;
@@ -51,6 +53,8 @@ export interface StylePart {
   styles: string[];
   /** Per-style limits on this part, keyed by style ID. */
   limits: Record<string, StyleLimit>;
+  /** When the Style tab shows the part: a prop condition, JSON-encoded. */
+  visible_if?: string;
 }
 
 /** A component's limit on one style's choices. */
@@ -59,6 +63,11 @@ export interface StyleLimit {
   colors?: string[];
   options?: string[];
   custom?: boolean;
+  /**
+   * When the Style tab shows the style: a prop condition. The site returns it
+   * JSON-encoded; component.yml has it as a map.
+   */
+  visible_if?: string | Record<string, unknown>;
 }
 
 export interface StyleDefinition {
@@ -88,6 +97,8 @@ export interface StyleDefinition {
     type: string;
     folders: string[];
     value: string;
+    /** Classes added with `value` when the chosen color is dark. */
+    onDark: string;
     property: string;
   } | null;
   /** When editors may enter their own value: its rules. */

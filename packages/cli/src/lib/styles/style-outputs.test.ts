@@ -156,6 +156,7 @@ describe('.canvas style outputs', () => {
         type: 'color',
         folders: [],
         value: 'bg-(--fill)',
+        onDark: '',
         property: '--fill',
       },
     };
@@ -211,7 +212,12 @@ describe('.canvas style outputs', () => {
         styles: {
           fill: {
             label: 'Fill',
-            tokens: { type: 'color', value: 'bg-(--fill)', property: '--fill' },
+            tokens: {
+              type: 'color',
+              value: 'bg-(--fill)',
+              on_dark: 'dark',
+              property: '--fill',
+            },
             custom: {
               units: { px: { min: 0 } },
               value: 'p-(--fill-pad)',
@@ -223,6 +229,7 @@ describe('.canvas style outputs', () => {
       expect(local.options).toEqual([]);
       expect(collectOptionClasses([local])).toEqual([
         'bg-(--fill)',
+        'dark',
         'p-(--fill-pad)',
       ]);
     });
@@ -279,6 +286,12 @@ describe('.canvas style outputs', () => {
             limits: { fill: { folders: ['Brand'] } },
           },
           body: { label: 'Body', styles: ['text_size'] },
+          button: {
+            label: 'Button',
+            styles: ['radius'],
+            limits: { radius: { visible_if: '{"style":"solid"}' } },
+            visible_if: '{"showButton":true}',
+          },
         }),
       ).toEqual({
         heading: {
@@ -286,6 +299,12 @@ describe('.canvas style outputs', () => {
           styles: { fill: { folders: ['Brand'] }, text_size: null },
         },
         body: { label: 'Body', styles: ['text_size'] },
+        // Conditions arrive as JSON, and are written as maps.
+        button: {
+          label: 'Button',
+          visible_if: { showButton: true },
+          styles: { radius: { visible_if: { style: 'solid' } } },
+        },
       });
     });
   });

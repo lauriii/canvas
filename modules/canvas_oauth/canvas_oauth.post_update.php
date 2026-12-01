@@ -359,11 +359,32 @@ function canvas_oauth_post_update_0008_media_document_scopes(array &$sandbox): v
 
 /**
  * Install scope for Canvas style libraries (experimental).
+ *
+ * The Canvas CLI requests this scope together with `canvas:brand_kit`, so
+ * clients that may request the brand kit scope get this one too.
  */
 function canvas_oauth_post_update_0009_canvas_style_library_scope(array &$sandbox): void {
-  if (Oauth2Scope::load('canvas_style_library')) {
-    return;
+  if (!Oauth2Scope::load('canvas_style_library')) {
+    _canvas_oauth_create_style_library_scope();
   }
+  $consumer_storage = \Drupal::entityTypeManager()->getStorage('consumer');
+  $ids = $consumer_storage->getQuery()
+    ->accessCheck(FALSE)
+    ->condition('scopes.scope_id', 'canvas_brand_kit')
+    ->execute();
+  foreach ($consumer_storage->loadMultiple($ids) as $consumer) {
+    $scopes = array_column($consumer->get('scopes')->getValue(), 'scope_id');
+    if (!in_array('canvas_style_library', $scopes, TRUE)) {
+      $consumer->get('scopes')->appendItem(['scope_id' => 'canvas_style_library']);
+      $consumer->save();
+    }
+  }
+}
+
+/**
+ * Creates the style library scope.
+ */
+function _canvas_oauth_create_style_library_scope(): void {
   Oauth2Scope::create([
     'id' => 'canvas_style_library',
     'name' => 'canvas:style_library',
