@@ -649,13 +649,71 @@ see [Editor UI](#editor-ui).
 ## Editor UI
 
 In the content template editor, the prop picker (the link icon next to a prop
-label) lists adapter suggestions in a "Transform" submenu after all direct
-field matches. The bridging adapters' field candidates (an optional field
-needing a fallback, a date field needing a format) are listed inline with the
-direct matches, deduplicated; picking one opens the panel to collect only the
-adapter's remaining inputs. Fallback is listed for the fields whose value can
-be empty (`required` is not `true` on the candidate): a field that is never
-empty has no use for a default. Selecting a transform opens the transform
+label) is a menu of fields. It lists the fields that can populate the prop:
+the ones that fit it as they are, and the ones that fit through a
+conversion that the menu applies when the field is picked. A field is not
+picked by choosing a transform first.
+
+- **The fields that fit the prop come first**, in the order of the
+  suggestions. Then the fields that fit through a conversion
+  (`FIELD_CONVERSIONS` in `adapterSource.ts`), conversion by conversion:
+
+  | Conversion | For a prop that is | For the fields | On pick |
+  |---|---|---|---|
+  | Fallback | any | that can be empty (`required` is not `true`) | the panel opens for the `default` |
+  | Date conversion | a plain text | of its `date` input: dates, timestamps | applied, with the format `medium` |
+  | Format number | a plain text | of its `number` input | applied, with the default settings |
+  | Equals | a boolean | with options (list fields) | the panel opens with `then` true and `else` false, for the compared value |
+  | Is set | a boolean | that can be empty | applied |
+  | Mapping | a list of allowed values | with options, and checkboxes | the panel opens for the cases (a checkbox starts with Yes and No) |
+
+  The fields of a conversion are the candidates that the primary input of
+  its transform offers for the prop (`offeredCandidates()`): for a required
+  prop, Date conversion and Format number offer only the fields that are
+  never empty, which is why Fallback is the conversion for the other ones.
+  A conversion is only listed when the server suggests its transform for
+  the prop and the panel can configure it.
+- **A field is listed once.** A field that fits the prop as it is is not
+  listed with a conversion, and a field is listed with the first conversion
+  that applies. Fields are told apart by their labels. A list field is a
+  candidate twice, by the labels of its options and by its keys (see
+  [The suggestions response](#the-suggestions-response)). Is set lists it
+  by its labels, Equals and Mapping by its keys
+  (`Availability (key)`): a condition on a key keeps working when an
+  option label is edited.
+- **Each field shows what picking it does**: the icon of its kind of value
+  (text, number, checkbox, date, link, list, image), and, for a conversion,
+  the name of the transform on the right (`Is set`, `Date conversion`). An
+  ellipsis (`Fallback…`, `Mapping…`) says that the panel opens. A date
+  conversion shows a date icon also for a timestamp, which the server
+  describes as a number. The accessible name of an item holds both:
+  `Sponsor, Is set`.
+- **A conversion is stored as the transform that exists for it**, with the
+  field in its primary input: `{"sourceType": "adapter:is_set",
+  "adapterInputs": {"value": …}}`. Nothing is stored that the panel could
+  not have built. One that is applied at once and that the server rejects
+  opens the panel with the transform, which shows why.
+- **The fields of the bundle come first.** A field whose label is a path
+  (a field of a referenced entity, `Authored by → User → Name`, or a part
+  of a field, `Image → Alternative text`) is listed under "More fields",
+  in submenus by the parts of its path. When the bundle has no field of its
+  own that can be picked, the other ones are listed in their place.
+- **A search field** is shown from 8 fields on. It takes the focus when the
+  menu opens, filters by every word typed, in any case, and lists the
+  matching fields with their full paths, the fields of the bundle first.
+  The down arrow moves into the list.
+- **What the prop is linked to is checked**: the field it is linked to, or
+  the field of a conversion whose transform it holds with that field in
+  its primary input. Picking it again changes nothing. For a conversion it
+  opens the transform in the panel.
+- **Every transform stays available.** "Use a transform" lists the
+  transforms that are offered for the prop, and opens the panel with the
+  one that is picked. A prop that holds a transform that the panel can show
+  has "Edit transform" as the first item of the menu. A stored transform
+  that no field of the menu stands for (a chain, a Compose text) is edited
+  there.
+
+Selecting a transform, or a conversion that needs more, opens the transform
 configuration panel:
 
 - Each transform is a step, and the steps are an ordered list: one input of
@@ -951,9 +1009,28 @@ configuration panel:
   without any field part is fine. This does not apply when a later step
   handles the empty value (e.g. a Fallback, see above). The part that is
   never empty can be anywhere in the value: it is stored as `text_1`.
-- After applying, the prop's linked-field badge names the transform(s) and
-  the linked field, e.g. `Fallback: Alternative text`; its tooltip holds the
-  full label (`Fallback: Image / Alternative text`).
+- **The badge of a linked prop names the field**, with the icon of its
+  kind of value. For a transform it adds the transform as a hint:
+  `Sponsor` with `Is set`, not `Is set / not set: Sponsor`. A chain names
+  its transforms in the order in which they apply: `Sale price` with
+  `Format number, Fallback`. The hint gives way before the name of the
+  field when the badge is narrow. The tooltip holds the full label of the
+  source (`Fallback: Image / Alternative text`).
+  - The field and the transforms come from the label of the stored source
+    and the source (`linkedSourceBadge()`): the label of a transform is
+    the labels of its transforms, outermost first, and the label of the
+    field that its first input that reads the entity holds. A transform
+    that reads no field (a Compose text of literal text) shows its label.
+    Is set says `Is not set` when it is negated.
+  - The type icon is that of the field candidate with the same source in
+    the suggestions, else, for a field that is linked as it is, that of the
+    prop (`linkedFieldKind()`). A field that a date conversion reads shows
+    a date icon, like in the menu.
+  - Clicking the badge opens the menu of the prop, with the field checked
+    and "Edit transform" first. The badge and the link icon are rendered
+    apart: the badge sends an event that names its prop
+    (`OPEN_PROP_LINKER_EVENT`).
+  - The button that unlinks the prop is named `Unlink <prop>`.
 - A live preview shows the evaluated output for the currently selected
   preview entity while configuring, debounced, via
   `POST /canvas/api/v0/ui/content_template/prop-source-preview/{entity_type_id}/{entity}`
@@ -989,6 +1066,9 @@ The preview endpoint responds with:
 The panel closes only after the layout update succeeds. When the server
 rejects the update, the panel stays open with the configuration and shows the
 server's message. Closing the panel returns focus to the prop's link icon.
+Linking a prop, applying a transform and unlinking render the form element
+of the prop anew: its new link icon takes the focus
+(`focusPropLinkerWhenRendered()`), so that it does not drop to the page.
 A control that removes itself keeps the focus in the panel, where Backspace
 and Delete do not delete the selected component: "Use a transform" moves it
 to the box of the transform, removing that transform to the row of its
@@ -1242,8 +1322,9 @@ all an adapter can do: the Internal Page Cache does not honor it, see
     not among them, so "Save $70" still cannot be composed.
   - The panel shows the box of every transform pill of a step at once. A
     text with three pills is a long panel.
-  - The linked-field badge names the last step and its first field
-    (`Compose text: Employment type`), not the transforms of the pills.
+  - The linked-field badge names the first field of the last step and the
+    transforms on the way to it (`Employment type` with `Compose text`),
+    not the transforms of the pills.
   - A preview error does not say which pill failed.
   - Its literals are not translatable, like every literal of a transform
     (see below).
@@ -1255,11 +1336,36 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   it stores a part that is never empty as `text_1`. To correct such a
   source, preview an entity that has a value for the field and apply the
   transform in the panel.
-- The linked-field badge finds the transform name(s) by the `: ` that
-  `AdaptedPropSource::label()` puts after each adapter label. A translation of
-  that label without `: ` shows only the last path segment of a nested field,
-  and a nested field whose own first label contains `: ` keeps the text
-  before it. The tooltip always holds the full label.
+- The linked-field badge finds the field in the label of the source by the
+  `: ` that `AdaptedPropSource::label()` puts after each adapter label, one
+  for each transform on the way to the field. A translation of that label
+  without `: `, and a field label that contains `: `, give a badge that
+  names the wrong part. The tooltip always holds the full label.
+- The badge names a list field by the label that the server gives the
+  source: a Mapping of `Distinction (key)` shows `Distinction`, the label of
+  the field. The menu says `Distinction (key)`.
+- The field-first menu has these limits:
+  - It knows six conversions (see [Editor UI](#editor-ui)). Every other
+    transform is picked under "Use a transform" first, and its field in the
+    panel. A field is listed with one conversion: an optional list field on
+    a boolean prop is offered with Equals, and Is set on it is built under
+    "Use a transform".
+  - A conversion that is applied at once is not previewed first: the
+    server validates it when the layout is updated. Each one gives a valid
+    value by its construction (a boolean, or a text of a field that the
+    prop accepts), and a rejected one opens the panel.
+  - A date conversion starts with the format `medium`. Another format is
+    picked in the panel: the badge opens the menu, and "Edit transform" the
+    panel.
+  - Fields are told apart by their labels. Two candidates with the same
+    label (a created date as a date and as a number) are listed once.
+  - "More fields" is decided by the label: a field whose label is a path.
+    A field of the bundle that fits only by one of its parts
+    (`Image → Alternative text`) is listed there too.
+  - The search filters the labels of the fields, not the names of the
+    conversions or the transforms.
+  - Opened from the badge, the menu is placed at the link icon of the prop
+    and can cover the badge.
 - `format_number`, `plural` and `calculate` have a typed primary input (a
   number) and no input that mirrors the prop. As a later step of a chain
   that input receives the previous step's output, which has the type of the
@@ -1278,9 +1384,10 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   - The value for "no" (AND) or "yes" (OR) is typed again in every step.
   - The steps read from top to bottom, while the last step is the outer
     condition: it is tested first.
-  - The linked-field badge names the last step and the first field of that
-    step (`Equals: Breaking news`). It does not name the earlier steps when
-    the previous step is in a branch, nor a transform in a branch.
+  - The linked-field badge names the first field of the last step and the
+    transforms on the way to it (`Breaking news` with `Equals`). It does not
+    name the earlier steps when the previous step is in a branch, nor a
+    transform in a branch.
 - A transform in a branch of a step has these limits:
   - It is one transform, one level deep: not a list of steps, and without a
     transform in its own inputs. Deeper trees can be stored, and the panel

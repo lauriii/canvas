@@ -284,6 +284,46 @@ Build on the existing Adapter plugin system (adopt, not build):
       inside a pill was not built. An optional date with text of its own is
       therefore built as steps of the list.
 
+20. **The prop-link menu is field first.** Authors know the field they
+    want ("show this notice when Sponsor is set"); the menu asked for the
+    mechanism first ("Transform ›", then Is set, then the field). It now
+    lists the fields that can populate the prop, and the transform follows
+    from the field that is picked.
+    - A field that does not fit the prop as it is is listed with an implied
+      conversion: Fallback for an optional field, Date conversion and
+      Format number for a text prop, Equals (a list field) and Is set (any
+      field that can be empty) for a boolean prop, Mapping for a prop with
+      allowed values. The menu already did this for Fallback and Date
+      conversion; the other four extend the same mechanism, in one table
+      in the editor (`FIELD_CONVERSIONS`).
+    - A conversion is stored as the transform that exists for it. No
+      stored format and no server change: the fields of a conversion are
+      the candidates that the suggestions already send for the primary
+      input of its transform, with what decides between them (`required`,
+      `options`, `requiredCandidatesOnly`). A conversion that needs no
+      value from the author is applied at once, the other ones open the
+      panel with the field bound.
+    - A field is listed once, with the first conversion that applies. A
+      list field is offered by its keys for Equals and Mapping, which keep
+      working when an option label is edited, and by its labels for Is
+      set.
+    - The mechanism stays reachable: "Use a transform" lists every
+      transform, and "Edit transform" is the first item while the prop
+      holds one. A stored value that no field of the menu stands for is
+      edited there, unchanged.
+    - The badge of a linked prop names the field and gives the transform as
+      a hint. It is read from the label of the stored source, which names
+      the transforms on the way to the first field. A label of its own in
+      the response was not added: the label is already sent with the form.
+    - Menu hygiene follows the label: the fields of the bundle first, a
+      field with a path under "More fields", a search field from 8 fields
+      on. A relevance filter on the server can still drop fields that no
+      author needs.
+    - Not done in this step: the settings of a single-step transform shown
+      under the prop, field tokens inside a text prop, and one condition
+      row with an operator picker. They change where a transform is edited,
+      not what is stored.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already
@@ -336,9 +376,9 @@ Resolved design questions:
   prop; conditional then/else values; deployable transforms with zero schema
   work.
 - Suggestion noise: parametric adapters match every prop, and text-output
-  adapters match every plain-text prop. Mitigated by ranking direct field
-  matches first and grouping adapter suggestions behind a separate
-  "transform" affordance in the prop picker.
+  adapters match every plain-text prop. Mitigated by a field-first prop
+  picker (decision 20): it lists fields, the ones that fit the prop as they
+  are first, and puts the transforms behind one "Use a transform" item.
 - Suggestion responses grow with every adapter and every prop: each adapter
   suggestion describes its input slots. The slots refer to their field
   candidates and their literal templates, which are sent once (decision
