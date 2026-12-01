@@ -68,9 +68,10 @@ Build on the existing Adapter plugin system (adopt, not build):
 6. **The UI writes the nested `adapter:<id>` form uniformly**, even for
    single-input transforms that could use the flat `EntityFieldPropSource`
    `adapter` key (which remains read-supported). Multiple transforms on one
-   prop are presented as a linear list of steps and serialized as nested
+   prop are presented as a list of steps and serialized as nested
    `AdaptedPropSource`s; arbitrary graphs stay a data-model capability, not a
-   UI surface.
+   UI surface. Amended by decision 16: the list was strictly linear at
+   first, with the previous step always in the primary input of the next.
 7. **`AdaptedPropSource` implements `LinkablePropSourceInterface`**, so an
    adapted prop renders as a "linked" prop in the component instance form,
    with a label contextualized by its first linkable input (e.g. "Date
@@ -180,6 +181,35 @@ Build on the existing Adapter plugin system (adopt, not build):
       was not built: the editor would have to bind the inputs that mirror a
       prop itself, and to decide itself whether an adapter is offered. The
       type-awareness rules of decision 8 would then exist twice.
+
+16. **The previous step can feed a branch, and one rule says which nested
+    transform is the previous step.** Building five realistic templates
+    showed that a strictly linear list cannot combine two conditions, nor
+    give a Mapping a default that is itself a rule. Both are a transform in
+    `then`, `else` or `default`, which the stored model always allowed.
+    - No `all_of` or `any_of` adapter was added. AND is "if A then (previous
+      step) else no", OR is "if A then yes else (previous step)". The editor
+      lets the author put the previous step into any input that mirrors the
+      prop, instead of only the primary input. The primary input is then
+      bound to a field or a value. This needs no change on the server.
+    - The stored value does not say which nested transform is the previous
+      step, and the format was not extended with a marker:
+      `AdaptedPropSource` normalizes a source to its adapter and its inputs.
+      The order in which the inputs are stored was rejected as a marker too:
+      a JSON object has no order that every writer keeps. Instead the editor
+      reads by a fixed rule: the previous step is the nested transform in
+      the first input that holds one, the primary input before the inputs
+      that mirror the prop, those in declaration order, and the text inputs
+      of Compose text by number. Every other nested transform belongs to its
+      step.
+    - The editor only writes what the rule reads back the same way, so a
+      transform reopens with the steps it was built with. The price is an
+      asymmetry: the previous step in `else` excludes another transform in
+      `then`. The same tree is then built the other way round.
+    - A typed primary input (a number, a date) cannot take the output of a
+      previous step of another type. For an adapter that has an input that
+      mirrors the prop, the previous step starts in `then` there.
+    - See "The chain link rule" in `docs/prop-adapters.md`.
 
 Resolved design questions:
 

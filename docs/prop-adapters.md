@@ -102,8 +102,9 @@ Notes:
   An empty value or comparison selects `else` — an unknown stock is not a
   low stock — while `0` is a number. `comparison` can be a field too, for
   "the sale price is less than the price". There is no "between" operator. A
-  range needs two conditions: a second `compare` as the `then` or `else` of
-  the first. The stored model allows that, the editor does not build it yet.
+  range needs two conditions: a second `compare` as the `then` of the first.
+  The editor builds that as two steps, with the previous step in `then` (see
+  [Editor UI](#editor-ui)).
 - `if_set` is the conditional sibling of `is_set`: it outputs `then` or
   `else` instead of a boolean, so it also fits props that are not boolean
   (the label `Sale price` or `Price`, depending on whether a sale price
@@ -619,14 +620,13 @@ empty has no use for a default. Selecting a transform opens the transform
 configuration panel:
 
 - Each transform is a step, and the steps are an ordered list: one input of
-  step N holds the output of step N-1. The panel puts it into the primary
-  input of step N. A stored source can hold it in `then`, `else` or
-  `default`: the panel then shows the previous step in that input, see
-  [the chain link rule](#the-chain-link-rule). Composition is deliberately
-  a list of steps, not a free-form graph.
+  step N holds the output of step N-1. By default that is the primary input
+  of step N. Composition is deliberately a list of steps, not a free-form
+  graph.
 - Each input slot binds to a field (shape-matched candidates), a literal
-  value, or the previous step. A Field/Value switch chooses between the
-  field picker and the literal editor.
+  value, or the previous step. A switch chooses between the field picker
+  ("Field"), the literal editor ("Value") and, in a step after the first,
+  "Previous step".
   - A setting, such as Date conversion's `format` (the list of date
     formats) or the `operator` of Compare numbers, offers no field: it shows
     only its literal editor, without the switch.
@@ -637,6 +637,42 @@ configuration panel:
     place (`isConditionOperandSlot()`): a required input of an adapter with
     inputs that mirror the prop, that is neither the primary input nor one
     of those. Every other slot opens on the field picker.
+- **The previous step can feed `then`, `else` or `default`.** In a step
+  after the first, the primary input and every input that mirrors the prop
+  offer "Previous step": the `then` and `else` of a condition, the `default`
+  of Mapping and of Fallback. Exactly one input of the step holds the
+  previous step. When another input than the primary input does, the primary
+  input is bound like in a first step: to a field or a value.
+  - This is how conditions are combined. AND is "if A then (previous step)
+    else no": step 1 tests B, step 2 tests A and has the previous step as
+    its `then`. OR is "if A then yes else (previous step)". A third
+    condition is a third step.
+  - A Mapping can take its `default` from another rule: step 1 is that
+    rule, step 2 the Mapping with "Previous step" as its `default`. "Critical
+    when breaking, else the tone of the article type" is a Mapping of the
+    article type, then Equals with the previous step as its `else`.
+  - A step whose primary input holds a field offers the values of that
+    field to compare with, as in the first step (see below).
+  - Picking Field or Value for the input that holds the previous step takes
+    the previous step out of the step. The step says so, and Apply is
+    disabled until "Previous step" is picked for an input again. The binding
+    that an input had before it held the previous step is kept, and comes
+    back when the previous step moves on.
+  - An adapter with a single input for the previous step (Is set, Date
+    conversion, Format number) shows it as before: a "Previous step" label
+    without a choice.
+  - **A primary input of another type than the prop starts with the
+    previous step in `then`.** The output of the previous step has the shape
+    of the prop. The `value` of Compare numbers and the `date` of Compare
+    date with now cannot take the text of a text prop, and the `text` of
+    Contains cannot take a boolean. Such a step is a condition on a field
+    that selects between the previous step and another value: the previous
+    step starts in `then`, can be moved to `else`, and is not offered for
+    the primary input. The panel compares the type and the format of the
+    primary input with those of an input that mirrors the prop
+    (`defaultChainInputName()`). A plain text input also takes a number.
+  - Which nested transform of a stored source is the previous step is
+    decided by [the chain link rule](#the-chain-link-rule).
 - **The compared value of a checkbox or a list field is picked, not typed.**
   When the `value` of Equals is bound to a checkbox field, the `comparison`
   is a choice between Yes and No, with Yes preset. It stores the texts
@@ -651,9 +687,9 @@ configuration panel:
   - No is an unchecked checkbox. It is not a checkbox without a value,
     which matches neither Yes nor No, see
     [Known limitations](#known-limitations).
-  - Any other field is compared with free text. So is the previous step in
-    a later step of a chain, and a bound source that is not one of the
-    candidates ("Currently bound value").
+  - Any other field is compared with free text. So is the output of the
+    previous step, when that is what a later step compares, and a bound
+    source that is not one of the candidates ("Currently bound value").
   - A stored text that is none of the values stays a text field, and is
     written back as it is: Equals also matches a checkbox with `1` or
     `TRUE`, and an option can have been removed. Clearing the text brings
@@ -858,26 +894,27 @@ way. A transform therefore reopens with the steps it was built with.
 }
 ```
 
-This source opens as two steps: the Mapping, then Equals with the previous
-step in `else`. With a second transform in `then`, that one would be the
+This source opens as two steps: the Mapping, then Equals with "Previous
+step" in `else`. With a second transform in `then`, that one would be the
 previous step and the Mapping would be kept as "Currently bound value".
 
 What the editor writes never has a nested transform in an input that the
 rule reads before the one that holds the previous step:
 
-- The panel puts the previous step into the primary input, which the rule
-  reads first. Any other nested transform in a step was stored outside the
-  editor.
+- The panel only puts the previous step into an input. Any other nested
+  transform in a step was stored outside the editor.
+- "Previous step" is not offered for an input while an input that is read
+  before it holds such a transform. Replace that transform first.
 - In a Compose text, the pill of the previous step gets a lower number than
   every other pill that holds a transform. It trades numbers with that pill
   if needed.
 
-The rule is implemented by `chainInputNames()` and `chainLinkInputName()` in
-`adapterSource.ts`. Code that lets an author put a transform into another
-input of a step must keep to it: a nested transform in a branch can only go
-into an input that is read after the one that holds the previous step. The
-same tree can always be built the other way round: with the transform of the
-earlier input as the steps of the list.
+The rule is implemented by `chainInputNames()`, `chainLinkInputName()` and
+`chainInputBlockedBy()` in `adapterSource.ts`. Code that lets an author put
+a second transform into a step must keep to it: a nested transform in a
+branch can only go into an input that is read after the one that holds the
+previous step. The same tree can always be built the other way round: with
+the transform of the earlier input as the steps of the list.
 
 ## Adding an adapter
 
@@ -992,15 +1029,37 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   that label without `: ` shows only the last path segment of a nested field,
   and a nested field whose own first label contains `: ` keeps the text
   before it. The tooltip always holds the full label.
-- `compare`, `date_condition`, `format_number`, `plural` and `calculate` have
-  a typed primary input (a number, a date). As a later step of a chain that
-  input receives the previous step's output, which has the type of the prop.
-  For `compare`, `format_number`, `plural` and `calculate` the preview
-  reports an error unless that output is a number. `date_condition` reports
-  no error: a text that is not a date selects `else` for every entity, a
-  text that PHP reads as a date (`January 1, 2000`, `tomorrow`) is compared
-  as that date, and an integer is read as a UNIX timestamp. Use them as the
-  first step.
+- `format_number`, `plural` and `calculate` have a typed primary input (a
+  number) and no input that mirrors the prop. As a later step of a chain
+  that input receives the previous step's output, which has the type of the
+  prop, and the preview reports an error unless that output is a number.
+  Use them as the first step. `compare` and `date_condition` have a typed
+  primary input too, but they hold the previous step in `then` or `else`
+  (see [Editor UI](#editor-ui)). A source stored outside the editor can
+  still have a transform in their primary input. `compare` then reports an
+  error unless its output is a number. `date_condition` reports no error: a
+  text that is not a date selects `else` for every entity, a text that PHP
+  reads as a date (`January 1, 2000`, `tomorrow`) is compared as that date,
+  and an integer is read as a UNIX timestamp.
+- Combining conditions with the previous step in `then` or `else` has these
+  limits:
+  - Every condition after the first tests a field. A condition on the
+    output of a transform, with another transform in a branch, needs two
+    transforms in one step, which the panel does not build.
+  - The value for "no" (AND) or "yes" (OR) is typed again in every step.
+  - Every input of a transform is evaluated, also the branch that is not
+    selected. A branch that cannot be evaluated fails the prop, and the
+    max-age of a time-based result in a branch applies to the whole value.
+  - The steps read from top to bottom, while the last step is the outer
+    condition: it is tested first.
+  - The linked-field badge names the last step and the first field of that
+    step (`Equals: Breaking news`). It does not name the earlier steps when
+    the previous step is in a branch.
+- A step holds one transform that the panel can edit: the previous step. A
+  second nested transform in a step can be stored, but not built in the
+  panel, which shows it read-only. By
+  [the chain link rule](#the-chain-link-rule) a stored transform in `then`
+  is read as the previous step before one in `else`.
 - `format_number`, `plural` and `build_url` do not tolerate an empty primary
   input. For a required prop they need a required field, or a step after
   them that handles an empty value: Format number on an optional number,
@@ -1019,12 +1078,12 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   forms in every language. `plural` does not apply the plural rules of a
   language: a language without a separate singular needs the same text
   twice.
-- The panel lists the values of a list field or a checkbox only for the
-  field that the first step compares. In a later step of a chain, Equals
-  and Mapping compare the output of the previous step with typed text, and
-  a mistyped text selects `else` or `default` without an error. The options
-  are the ones of the moment the form was loaded, with their labels in the
-  language of the editor.
+- The panel lists the values of a list field or a checkbox only for a field
+  that a step compares itself. A later step whose primary input holds the
+  previous step compares that output with typed text in Equals and Mapping,
+  and a mistyped text selects `else` or `default` without an error. The
+  options are the ones of the moment the form was loaded, with their labels
+  in the language of the editor.
 - A checkbox field without a stored value matches neither Yes (`true`) nor
   No (`false`): Equals selects `else`, and a Mapping its `default`. A field
   has no value for an entity that was last saved before the field was added

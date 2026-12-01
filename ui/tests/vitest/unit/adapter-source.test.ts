@@ -8,6 +8,8 @@ import {
   candidateCanBeEmpty,
   candidateShortLabel,
   candidateValueChoices,
+  canHoldPreviousStep,
+  chainInputBlockedBy,
   chainInputNames,
   chainLinkInputName,
   COMBINE_MAX_PARTS,
@@ -22,6 +24,7 @@ import {
   createStep,
   createStepWithPrimaryField,
   defaultBindingForSlot,
+  defaultChainInputName,
   escapeCombinePatternText,
   expandPropSuggestions,
   getPrimaryInputName,
@@ -50,6 +53,7 @@ import {
   slotHoldsFieldThatCanBeEmpty,
   slotOnlyListsFieldsThatCanBeEmpty,
   sourceToSteps,
+  stepChainInputName,
   stepMustHaveValue,
   stepsToSource,
   supportsLiteralBinding,
@@ -1303,6 +1307,9 @@ describe('the values a condition compares with', () => {
     expect(comparedValueChoices({ ...step, chainInput: 'else' }, 1)).toEqual(
       yesNo,
     );
+    expect(comparedValueChoices({ ...step, chainInput: null }, 1)).toEqual(
+      yesNo,
+    );
     // Picking that field aligns the compared value, as in the first step.
     const later = {
       ...createStep(conditionEqualsSuggestion),
@@ -1967,6 +1974,11 @@ describe('stepsToSource', () => {
       ...stringStatic,
       value: 'unused',
     });
+    // A previous step that is in no input is not written.
+    const unplaced = { ...buildEqualsStep(), chainInput: null };
+    expect(stepsToSource([buildEqualsStep(), unplaced])).toEqual(
+      serializedEquals,
+    );
   });
 
   it('serializes a combine step from its pill-editor parts', () => {
@@ -2041,12 +2053,66 @@ describe('isChainComplete', () => {
     expect(isChainComplete([wrapper])).toBe(false);
   });
 
+  it('needs an input for the previous step in every later step', () => {
+    const first = buildEqualsStep();
+    // In `else`, the previous step completes the step like a value does, and
+    // the primary input is bound like in a first step.
+    const later = buildEqualsStep();
+    later.chainInput = 'else';
+    expect(isChainComplete([first, later])).toBe(true);
+    later.bindings.value = { mode: 'field', enabled: true };
+    expect(isChainComplete([first, later])).toBe(false);
+    // In `then`, the binding that `then` had does not count.
+    const inThen = createStep(equalsSuggestion);
+    inThen.chainInput = 'then';
+    inThen.bindings.value = buildEqualsStep().bindings.value;
+    inThen.bindings.comparison = { mode: 'literal', enabled: true, value: '0' };
+    expect(isChainComplete([first, inThen])).toBe(true);
+    expect(isChainComplete([inThen])).toBe(false);
+    // The author took the previous step out of its input and picked no other
+    // input yet.
+    expect(
+      isChainComplete([first, { ...buildEqualsStep(), chainInput: null }]),
+    ).toBe(false);
+    // The first step does not need one.
+    expect(isChainComplete([{ ...buildEqualsStep(), chainInput: null }])).toBe(
+      true,
+    );
+  });
+
   it('rejects an empty chain', () => {
     expect(isChainComplete([])).toBe(false);
   });
 });
 
 describe('the chain link', () => {
+  // Conditions with a typed primary input, for a prop of the given shape.
+  const condition = (
+    id: string,
+    primary: AdapterInputSlot,
+    propSchema: AdapterInputSlot['schema'],
+  ): AdapterSuggestion => ({
+    label: id,
+    adapter: {
+      id,
+      inputs: [
+        primary,
+        makeSlot('comparison', true),
+        makeSlot('then', true, { mirrorsOutput: true, schema: propSchema }),
+        makeSlot('else', false, { mirrorsOutput: true, schema: propSchema }),
+      ],
+    },
+  });
+  const text = { type: 'string' };
+  const number = makeSlot('value', true, { schema: { type: 'number' } });
+  const date = makeSlot('date', true, {
+    schema: { type: 'string', format: 'date-time' },
+  });
+  const plainText = makeSlot('text', true, { schema: text });
+  const formatNumber = {
+    id: 'format_number',
+    inputs: [makeSlot('number', true, { schema: { type: 'number' } })],
+  };
   const nested = (prefix: string) => ({
     sourceType: 'adapter:wrap',
     adapterInputs: {
@@ -2085,6 +2151,91 @@ describe('the chain link', () => {
         ],
       }),
     ).toEqual(['text_1', 'text_2', 'text_10']);
+  });
+
+  it('starts the previous step in the primary input, or in then when that input is of another type', () => {
+    const defaults = (suggestion: AdapterSuggestion) =>
+      defaultChainInputName(suggestion.adapter);
+    // An input that accepts any value, and one that mirrors the prop.
+    expect(defaults(equalsSuggestion)).toBe('value');
+    expect(defaults(mappingSuggestion)).toBe('value');
+    expect(defaults(fallbackSuggestion)).toBe('value');
+    // A number or a date cannot take the text of a text prop.
+    expect(defaults(condition('compare', number, text))).toBe('then');
+    expect(defaults(condition('date_condition', date, text))).toBe('then');
+    // A number can take the value of a number prop, and of an integer prop.
+    expect(defaults(condition('compare', number, { type: 'number' }))).toBe(
+      'value',
+    );
+    expect(defaults(condition('compare', number, { type: 'integer' }))).toBe(
+      'value',
+    );
+    // A plain text takes every text, also a URL or one of a list, and a
+    // number. It does not take a boolean.
+    expect(defaults(condition('contains', plainText, text))).toBe('text');
+    expect(
+      defaults(
+        condition('contains', plainText, {
+          type: 'string',
+          format: 'uri-reference',
+        }),
+      ),
+    ).toBe('text');
+    expect(
+      defaults(
+        condition('contains', plainText, { type: 'string', enum: ['a', 'b'] }),
+      ),
+    ).toBe('text');
+    expect(
+      defaults(condition('contains', plainText, { type: 'integer' })),
+    ).toBe('text');
+    expect(
+      defaults(condition('contains', plainText, { type: 'boolean' })),
+    ).toBe('then');
+    // An adapter without an input that mirrors the output has no other
+    // place.
+    expect(defaultChainInputName(formatNumber)).toBe('number');
+  });
+
+  it('knows the input of a step that holds the previous step', () => {
+    const step = createStep(condition('compare', number, text));
+    // The first step has none.
+    expect(stepChainInputName(step, 0)).toBeNull();
+    expect(stepChainInputName({ ...step, chainInput: 'else' }, 0)).toBeNull();
+    // A later step: the default, or what the author picked.
+    expect(stepChainInputName(step, 1)).toBe('then');
+    expect(stepChainInputName({ ...step, chainInput: 'else' }, 2)).toBe('else');
+    expect(stepChainInputName({ ...step, chainInput: null }, 1)).toBeNull();
+    // Compose text holds the previous step as a pill.
+    expect(stepChainInputName(createStep(combineSuggestion), 1)).toBeNull();
+  });
+
+  it('offers the previous step for the inputs that can take it', () => {
+    const offered = (step: AdapterStep, stepIndex: number) =>
+      step.adapter.inputs
+        .filter((slot) => canHoldPreviousStep(step, stepIndex, slot.name))
+        .map((slot) => slot.name);
+    const equals = createStep(equalsSuggestion);
+    expect(offered(equals, 0)).toEqual([]);
+    expect(offered(equals, 1)).toEqual(['value', 'then', 'else']);
+    // A primary input of another type than the prop is not offered: the
+    // previous step can only go into a branch.
+    expect(offered(createStep(condition('compare', number, text)), 1)).toEqual([
+      'then',
+      'else',
+    ]);
+    expect(
+      offered(createStep(condition('compare', number, { type: 'number' })), 1),
+    ).toEqual(['value', 'then', 'else']);
+    // Without a branch, the primary input is the only place.
+    expect(
+      offered(createStep({ label: 'Format number', adapter: formatNumber }), 1),
+    ).toEqual(['number']);
+    expect(offered(createStep(mappingSuggestion), 1)).toEqual([
+      'value',
+      'default',
+    ]);
+    expect(offered(createStep(combineSuggestion), 1)).toEqual([]);
   });
 
   it('reads the previous step from the first input that holds a transform', () => {
@@ -2140,6 +2291,54 @@ describe('the chain link', () => {
         combineSuggestion.adapter,
       ),
     ).toBe('text_2');
+  });
+
+  it('keeps the previous step out of an input after another nested transform', () => {
+    // Stored outside the editor: a transform in the tested value and one in
+    // `then`. The first is the previous step, the second is kept as it is.
+    const stored = {
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: serializedEquals,
+        comparison: { ...stringStatic, value: 'Free' },
+        then: nested('a'),
+      },
+    };
+    const steps = sourceToSteps(stored, allSuggestions)!;
+    const [, step] = steps;
+    expect(step.chainInput).toBe('value');
+    expect(step.bindings.then.source).toEqual(nested('a'));
+    // Moving the previous step to `else` would store a transform in `then`
+    // before it, which is read as the previous step.
+    expect(chainInputBlockedBy(step, 'else')).toBe('then');
+    expect(chainInputBlockedBy(step, 'then')).toBeUndefined();
+    expect(chainInputBlockedBy(step, 'value')).toBeUndefined();
+    const moved: AdapterStep = {
+      ...step,
+      chainInput: 'else',
+      bindings: {
+        ...step.bindings,
+        value: buildEqualsStep().bindings.value,
+      },
+    };
+    expect(isChainComplete([steps[0], moved])).toBe(false);
+    // Once `then` holds something else, `else` can take the previous step.
+    moved.bindings.then = { mode: 'literal', enabled: true, value: 'x' };
+    expect(chainInputBlockedBy(moved, 'else')).toBeUndefined();
+    expect(isChainComplete([steps[0], moved])).toBe(true);
+    // A binding that is not written does not count.
+    expect(
+      chainInputBlockedBy(
+        {
+          ...step,
+          bindings: {
+            ...step.bindings,
+            then: { ...step.bindings.then, enabled: false },
+          },
+        },
+        'else',
+      ),
+    ).toBeUndefined();
   });
 });
 

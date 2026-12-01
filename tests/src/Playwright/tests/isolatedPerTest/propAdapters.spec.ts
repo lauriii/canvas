@@ -139,6 +139,69 @@ test.describe('Prop adapters', () => {
       },
     );
 
+    // A second condition takes the first one as its `else`: "if the article
+    // is not published then Unpublished, else (the previous step)". In a
+    // later step the primary input and the inputs that mirror the prop
+    // offer the previous step, which starts in the primary input.
+    const editTransform = async () => {
+      await page.getByLabel('Link heading to an other field').click();
+      await page.getByTestId('edit-transform-heading').click();
+      await expect(panel).toBeVisible();
+    };
+    await editTransform();
+    await panel.getByTestId('adapter-add-step').click();
+    await page.getByRole('menuitem', { name: 'Equals', exact: true }).click();
+    const step2 = panel.getByTestId('adapter-step-1');
+    const step2Value = step2.getByTestId('adapter-input-value');
+    const step2Else = step2.getByTestId('adapter-input-else');
+    const previousStep = { name: 'Previous step' };
+    await expect(step2Value.getByRole('radio', previousStep)).toBeChecked();
+    // Picking a field for that input takes the previous step out of the
+    // step, which cannot be applied until another input holds it.
+    await step2Value.getByRole('radio', { name: 'Field' }).click();
+    await expect(step2.getByTestId('adapter-chain-unplaced')).toBeVisible();
+    await expect(page.getByTestId('adapter-apply')).toBeDisabled();
+    await step2Else.getByRole('radio', previousStep).click();
+    await expect(step2.getByTestId('adapter-chain-unplaced')).toHaveCount(0);
+    // The primary input is bound like in a first step: the value of a
+    // checkbox is picked.
+    await step2Value.getByTestId('adapter-field-trigger').click();
+    await page
+      .getByRole('menuitem', { name: 'Published', exact: true })
+      .click();
+    const step2Comparison = step2.getByRole('combobox', {
+      name: 'Comparison',
+      exact: true,
+    });
+    await expect(step2Comparison).toHaveText('Yes');
+    await step2Comparison.click();
+    await page.getByRole('option', { name: 'No', exact: true }).click();
+    await step2
+      .getByTestId('adapter-input-then')
+      .getByRole('radio', { name: 'Value' })
+      .click();
+    await step2
+      .getByRole('textbox', { name: 'Then', exact: true })
+      .fill('Unpublished');
+    // Article One is published: the previous step supplies the value.
+    await expect(panel.getByTestId('adapter-preview')).toContainText(
+      'Article One',
+    );
+    await page.getByTestId('adapter-apply').click();
+    await expect(panel).toBeHidden();
+    // The stored transform reopens with the steps it was built with.
+    await editTransform();
+    await expect(panel.locator('[data-testid^="adapter-step-"]')).toHaveCount(
+      2,
+    );
+    await expect(step2Else.getByRole('radio', previousStep)).toBeChecked();
+    await expect(step2Value.getByTestId('adapter-field-trigger')).toHaveText(
+      'Published',
+    );
+    await expect(step2Comparison).toHaveText('No');
+    await panel.getByRole('button', { name: 'Cancel' }).click();
+    await expect(panel).toBeHidden();
+
     await canvas.publishAllChanges();
 
     // The published article renders the transformed value.

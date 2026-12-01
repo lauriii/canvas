@@ -10,10 +10,10 @@ import type {
  * The adapter configuration panel edits an ordered list of steps. Each step
  * wraps the previous one when serialized: one input of step N holds step
  * N-1's serialized source, and the last step is the outermost object. That
- * input is the chain link of step N. The panel puts it into the primary input
- * (the first `required` input in declaration order). A stored source can hold
- * it in an input that mirrors the output (`then`, `else`, `default`); the
- * primary input is then bound like any other input.
+ * input is the chain link of step N. By default it is the primary input (the
+ * first `required` input in declaration order); the author can move it to an
+ * input that mirrors the output (`then`, `else`, `default`), and the primary
+ * input is then bound like any other input.
  *
  * The chain link rule
  * -------------------
@@ -38,10 +38,10 @@ import type {
  *    cannot show (no suggestion for its adapter, a Compose text without a
  *    literal pattern): that one is kept as it is too.
  *
- * What the editor writes must never have a nested transform in an input that
- * the rule reads before the chain link: see combinePartsToInputs() for the
- * numbers of the pills of Compose text. Code that lets an author put a
- * transform into another input of a step must keep to this.
+ * What the editor writes therefore never has a nested transform in an input
+ * that the rule reads before the chain link: see chainInputBlockedBy() and,
+ * for the numbers of the pills of Compose text, combinePartsToInputs(). Code
+ * that lets an author put a second transform into a step must keep to this.
  *
  * @see \Drupal\canvas\PropSource\AdaptedPropSource
  * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester
@@ -282,10 +282,13 @@ export interface AdapterStep {
   rows?: MappingRow[];
   // In a step after the first: the name of the input that holds the output of
   // the previous step (the chain link, see "The chain link rule" above).
-  // `undefined` is the primary input. The binding of that input is kept but
-  // unused. The first step and a Compose text step (whose chain link is its
-  // `previous` part) do not use it. Read it with stepChainInputName().
-  chainInput?: string;
+  // `undefined` is the input that takes it by default (see
+  // defaultChainInputName), `null` is no input: the author took the previous
+  // step out of its input and has not picked another one yet (see
+  // isStepComplete). The binding of that input is kept but unused. The first
+  // step and a Compose text step (whose chain link is its `previous` part) do
+  // not use it. Read it with stepChainInputName().
+  chainInput?: string | null;
 }
 
 const ADAPTER_SOURCE_TYPE_PREFIX = 'adapter:';
@@ -506,8 +509,8 @@ export const linkedSourceShortLabel = (label: string): string => {
 
 // The primary input holds the data that the adapter transforms: it is the
 // first `required` input in declaration order. In a later step of a chain it
-// holds the previous step's output, unless another input does (see
-// stepChainInputName).
+// holds the previous step's output, unless the author moved that to another
+// input (see stepChainInputName).
 export const getPrimaryInputName = (adapter: AdapterDefinition): string => {
   const required = adapter.inputs.find((input) => input.required);
   return (required ?? adapter.inputs[0])?.name ?? '';
@@ -547,10 +550,62 @@ export const chainInputNames = (adapter: AdapterDefinition): string[] => {
   ];
 };
 
+// Whether an input with the schema `inputSchema` takes a value of the shape
+// `shape`. Only the type and the format are compared, which is what the
+// server says about a value. A plain text input also takes a number.
+const schemaTakesShape = (
+  inputSchema: SlotSchema | null,
+  shape: SlotSchema | null,
+): boolean => {
+  if (
+    inputSchema === null ||
+    shape === null ||
+    inputSchema.type === undefined
+  ) {
+    return true;
+  }
+  const isNumber = shape.type === 'integer' || shape.type === 'number';
+  const typeFits =
+    inputSchema.type === shape.type ||
+    (inputSchema.type === 'number' && isNumber) ||
+    (inputSchema.type === 'string' &&
+      inputSchema.format === undefined &&
+      isNumber);
+  return (
+    typeFits &&
+    (inputSchema.format === undefined || inputSchema.format === shape.format)
+  );
+};
+
+// The input that holds the previous step's output when a step is added after
+// another one: the primary input. The output of the previous step has the
+// shape of the prop, so a primary input of another type cannot take it: the
+// `value` of Compare numbers or the `date` of Compare date with now for a
+// text prop, the `text` of Contains for a boolean prop. The previous step
+// then starts in the first input that mirrors the output (`then`): the step
+// tests a field and selects between the previous step and another value. An
+// adapter without such an input (Format number) has no other place for it.
+// The shape of the prop is read from an input that mirrors it.
+export const defaultChainInputName = (adapter: AdapterDefinition): string => {
+  const [primary = '', ...branches] = chainInputNames(adapter);
+  const slotOf = (name: string) =>
+    adapter.inputs.find((slot) => slot.name === name);
+  const primarySlot = slotOf(primary);
+  if (branches.length === 0 || !primarySlot || primarySlot.mirrorsOutput) {
+    return primary;
+  }
+  return schemaTakesShape(
+    primarySlot.schema,
+    slotOf(branches[0])?.schema ?? null,
+  )
+    ? primary
+    : branches[0];
+};
+
 // The name of the input of a step that holds the output of the previous step
-// (the chain link): the primary input, unless the step names another one.
-// `null` when no input does: in the first step, and in a Compose text step
-// (its `previous` part is the chain link).
+// (the chain link). `null` when no input does: in the first step, in a
+// Compose text step (its `previous` part is the chain link), and in a later
+// step whose author took the previous step out of its input.
 export const stepChainInputName = (
   step: AdapterStep,
   stepIndex: number,
@@ -558,7 +613,49 @@ export const stepChainInputName = (
   if (stepIndex === 0 || step.adapter.id === 'combine') {
     return null;
   }
-  return step.chainInput ?? getPrimaryInputName(step.adapter);
+  return step.chainInput === undefined
+    ? defaultChainInputName(step.adapter)
+    : step.chainInput;
+};
+
+// Whether an input of a step can be picked to hold the previous step: in a
+// later step, the inputs that the chain link rule reads (see
+// chainInputNames). A primary input of another type than the prop is not
+// among them when the previous step can go into an input that mirrors the
+// output instead (see defaultChainInputName): its value would be rejected.
+export const canHoldPreviousStep = (
+  step: AdapterStep,
+  stepIndex: number,
+  slotName: string,
+): boolean => {
+  if (stepIndex === 0 || step.adapter.id === 'combine') {
+    return false;
+  }
+  const names = chainInputNames(step.adapter);
+  return (
+    names.includes(slotName) &&
+    (slotName !== names[0] || defaultChainInputName(step.adapter) === names[0])
+  );
+};
+
+// The input that keeps `slotName` from holding the previous step: an input
+// that the chain link rule reads before it and that holds a nested transform
+// (one the panel keeps as it is stored). Reading the stored source would take
+// that transform for the previous step, and the panel would reopen with other
+// steps than the author built. `undefined` when there is none.
+export const chainInputBlockedBy = (
+  step: AdapterStep,
+  slotName: string,
+): string | undefined => {
+  const names = chainInputNames(step.adapter);
+  return names.slice(0, Math.max(names.indexOf(slotName), 0)).find((name) => {
+    const binding = step.bindings[name];
+    return (
+      binding?.enabled &&
+      binding.mode === 'field' &&
+      isAdaptedSource(binding.source)
+    );
+  });
 };
 
 // Whether a slot can be bound to a literal value. Slots without a static
@@ -1936,7 +2033,16 @@ export const isStepComplete = (
   if (step.adapter.id === 'mapping' && !mappingRowsComplete(step)) {
     return false;
   }
+  // A later step must hold the previous step in one of its inputs, and what
+  // is written must be read back with the same steps (see
+  // chainInputBlockedBy).
   const chainInput = stepChainInputName(step, stepIndex);
+  if (
+    stepIndex > 0 &&
+    (chainInput === null || chainInputBlockedBy(step, chainInput) !== undefined)
+  ) {
+    return false;
+  }
   return step.adapter.inputs.every((slot) => {
     // This input is fed by the previous step.
     if (slot.name === chainInput) {

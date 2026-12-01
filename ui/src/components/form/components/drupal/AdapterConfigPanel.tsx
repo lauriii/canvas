@@ -28,6 +28,9 @@ import { usePreviewPropSourceMutation } from '@/services/componentAndLayout';
 import {
   bindSlotToCandidate,
   candidateShortLabel,
+  canHoldPreviousStep,
+  chainInputBlockedBy,
+  chainInputNames,
   COMBINE_MAX_PARTS,
   combineHasContent,
   combineInputCount,
@@ -85,6 +88,10 @@ const DATE_FORMAT_OPTIONS = [
   { value: 'long', label: 'Long' },
 ];
 const DATE_FORMAT_CUSTOM = '__custom__';
+
+// The third source of an input, next to the two slot modes `field` and
+// `literal`: the output of the previous step.
+const PREVIOUS_STEP = 'previous';
 
 const formatPreviewValue = (value: unknown): string =>
   typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
@@ -603,10 +610,10 @@ export interface AdapterConfigPanelProps {
  *
  * Presents the transform chain as an ordered list of steps. Each step renders
  * one row per adapter input slot; slots are bound to a field candidate or a
- * literal value. In every step after the first, one input is locked to the
- * previous step's output: the primary input, or the input that mirrors the
- * output (`then`, `else`, `default`) in which the stored source holds it.
- * The primary input is then bound like any other input. Which nested
+ * literal value. In every step after the first, one input holds the previous
+ * step's output: the primary input by default, or an input that mirrors the
+ * output (`then`, `else`, `default`) when the author picks "Previous step"
+ * there. The primary input is then bound like any other input. Which nested
  * transform of a stored source is the previous step is decided by the chain
  * link rule (see adapterSource.ts).
  */
@@ -763,6 +770,17 @@ const AdapterConfigPanel = ({
 
   const addStep = (suggestion: AdapterSuggestion) => {
     setSteps((prev) => normalizeChainSteps([...prev, createStep(suggestion)]));
+  };
+
+  // Puts the previous step's output into an input of a later step, or takes
+  // it out of the input that holds it (`null`): the step is then incomplete
+  // until another input is picked.
+  const setChainInput = (stepIndex: number, chainInput: string | null) => {
+    setSteps((prev) =>
+      prev.map((step, index) =>
+        index === stepIndex ? { ...step, chainInput } : step,
+      ),
+    );
   };
 
   const changeMode = (
@@ -1056,15 +1074,32 @@ const AdapterConfigPanel = ({
     const binding = step.bindings[slot.name];
     const label = humanizeInputName(slot.name);
     const required = isSlotRequired(step, slot);
-    // The Field/Value switch is only there when the slot offers a field at
-    // this place in the chain. A setting, which offers none, only shows its
-    // literal editor. A slot that is on the field picker keeps the switch,
-    // so that a bound source that is no longer offered can be replaced.
+    // What the slot can be populated with. Object- and array-shaped slots
+    // (and slots without a static template) cannot take a literal. A field
+    // is only a choice when the slot offers one at this place in the chain:
+    // a setting, which offers none, only shows its literal editor. A slot
+    // that is on the field picker keeps that choice, so that a bound source
+    // that is no longer offered can be replaced. In a later step, the
+    // primary input and the inputs that mirror the output can hold the
+    // previous step (see canHoldPreviousStep). Not while an input that the
+    // chain link rule reads before this one holds a nested transform: that
+    // one would be read as the previous step (see chainInputBlockedBy).
+    const offersLiteral = supportsLiteralBinding(slot);
+    const offersField =
+      !offersLiteral ||
+      binding.mode === 'field' ||
+      offeredCandidates(slot, !stepMustHaveValue(steps, stepIndex)).length > 0;
+    const offersPrevious =
+      isChainInput ||
+      (canHoldPreviousStep(step, stepIndex, slot.name) &&
+        chainInputBlockedBy(step, slot.name) === undefined);
+    // An adapter with a single input for the previous step (Is set, Date
+    // conversion) has nowhere else to put it: no choice is shown.
+    const isLockedChainInput =
+      isChainInput && chainInputNames(step.adapter).length === 1;
     const hasSourceSwitch =
-      supportsLiteralBinding(slot) &&
-      (binding.mode === 'field' ||
-        offeredCandidates(slot, !stepMustHaveValue(steps, stepIndex)).length >
-          0);
+      !isLockedChainInput &&
+      [offersField, offersLiteral, offersPrevious].filter(Boolean).length > 1;
     return (
       <Flex
         key={slot.name}
@@ -1085,32 +1120,50 @@ const AdapterConfigPanel = ({
             )}
           </Text>
           <Flex align="center" gap="2">
-            {isChainInput ? (
+            {isLockedChainInput ? (
               <Badge color="gray">Previous step</Badge>
             ) : (
-              // Object- and array-shaped slots (and slots without a static
-              // template) cannot take a literal: field binding only.
               hasSourceSwitch && (
                 <SegmentedControl.Root
                   size="1"
                   aria-label={`${label} source`}
-                  value={binding.mode}
-                  onValueChange={(mode) =>
-                    changeMode(stepIndex, step, slot, mode as SlotMode)
-                  }
+                  value={isChainInput ? PREVIOUS_STEP : binding.mode}
+                  onValueChange={(source) => {
+                    if (source === PREVIOUS_STEP) {
+                      setChainInput(stepIndex, slot.name);
+                      return;
+                    }
+                    if (isChainInput) {
+                      // The input stays shown, also an optional one that
+                      // was not revealed before it held the previous step.
+                      setChainInput(stepIndex, null);
+                      updateBinding(stepIndex, slot.name, { enabled: true });
+                    }
+                    changeMode(stepIndex, step, slot, source as SlotMode);
+                  }}
                 >
-                  <SegmentedControl.Item value="field">
-                    Field
-                  </SegmentedControl.Item>
-                  <SegmentedControl.Item value="literal">
-                    Value
-                  </SegmentedControl.Item>
+                  {offersField && (
+                    <SegmentedControl.Item value="field">
+                      Field
+                    </SegmentedControl.Item>
+                  )}
+                  {offersLiteral && (
+                    <SegmentedControl.Item value="literal">
+                      Value
+                    </SegmentedControl.Item>
+                  )}
+                  {offersPrevious && (
+                    <SegmentedControl.Item value={PREVIOUS_STEP}>
+                      Previous step
+                    </SegmentedControl.Item>
+                  )}
                 </SegmentedControl.Root>
               )
             )}
             {/* An input that is always shown has nothing to clear: one the
                 panel requires, and one that shows its default. Nor has the
-                input that holds the previous step. */}
+                input that holds the previous step: another source is picked
+                for it instead. */}
             {!required &&
               !isChainInput &&
               slotDefaultValue(step, slot) === undefined && (
@@ -1297,6 +1350,14 @@ const AdapterConfigPanel = ({
               }
               return renderSlotRow(stepIndex, step, slot, isChainInput);
             })}
+        {stepIndex > 0 && !isCombine && chainInput === null && (
+          // The author took the previous step out of its input: Apply is
+          // disabled until an input holds it again (see isStepComplete).
+          <Text size="1" color="gray" data-testid="adapter-chain-unplaced">
+            Pick &#8220;Previous step&#8221; for one of the inputs to complete
+            this step
+          </Text>
+        )}
       </Box>
     );
   };
