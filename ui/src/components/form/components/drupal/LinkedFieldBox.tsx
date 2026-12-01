@@ -8,6 +8,7 @@ import {
   linkedFieldKind,
   linkedSourceBadge,
   propOutputSchema,
+  textTokenStep,
 } from '@/components/form/components/drupal/adapterSource';
 import FieldTypeIcon from '@/components/form/components/drupal/FieldTypeIcon';
 import InlineTransformSettings from '@/components/form/components/drupal/InlineTransformSettings';
@@ -17,6 +18,7 @@ import {
   OPEN_PROP_LINKER_EVENT,
 } from '@/components/form/components/drupal/PropLinker';
 import PropSourceSuggestionsContext from '@/components/form/components/drupal/PropSourceSuggestionsContext';
+import TokenTextField from '@/components/form/components/drupal/TokenTextField';
 import { isEvaluatedComponentModel } from '@/features/layout/layoutModelSlice';
 import useInputUIData from '@/hooks/useInputUIData';
 import { usePatchProp } from '@/services/preview';
@@ -43,6 +45,10 @@ const SLASH_SEPARATOR = ' / ';
  * the field is checked and "Edit transform" is the first item. Under the
  * badge of a transform are its settings (see InlineTransformSettings).
  *
+ * A text prop that holds a Compose text shows no badge: its input shows the
+ * text with its fields as tokens (see TokenTextField), when that input can
+ * show the stored value.
+ *
  * @see ui/src/components/form/components/drupal/PropLinker.tsx
  */
 const LinkedFieldBox = ({
@@ -68,6 +74,13 @@ const LinkedFieldBox = ({
       ? selectedModel.source?.[propName]
       : undefined;
   const propSourceSuggestions = useContext(PropSourceSuggestionsContext);
+  const adapterSuggestions = useMemo(
+    () =>
+      expandPropSuggestions(propSourceSuggestions, propName).filter(
+        (item): item is AdapterSuggestion => !!item.adapter,
+      ),
+    [propSourceSuggestions, propName],
+  );
   const badge = useMemo(
     () => linkedSourceBadge(title, storedSource),
     [title, storedSource],
@@ -79,16 +92,17 @@ const LinkedFieldBox = ({
           (item) => JSON.stringify(item.source) === key,
         )
       : undefined;
-    const adapterSuggestions = expandPropSuggestions(
-      propSourceSuggestions,
-      propName,
-    ).filter((item): item is AdapterSuggestion => !!item.adapter);
     return linkedFieldKind(
       badge,
       candidate,
       propOutputSchema(adapterSuggestions),
     );
-  }, [badge, propSourceSuggestions, propName]);
+  }, [badge, propSourceSuggestions, adapterSuggestions]);
+  // The text step that the input with field tokens shows, if it can.
+  const tokenStep = useMemo(
+    () => textTokenStep(storedSource, adapterSuggestions),
+    [storedSource, adapterSuggestions],
+  );
   const name = badge.field ?? title;
 
   const patchProp = usePatchProp();
@@ -138,50 +152,63 @@ const LinkedFieldBox = ({
         description={description}
         descriptionDisplay={descriptionDisplay}
       >
-        <Flex className={styles.wrapper} mb="2" title={fullLabel}>
-          <button
-            type="button"
-            className={styles.badgeButton}
-            aria-haspopup="menu"
-            aria-label={`${propName}: ${[badge.fieldPath ?? name, badge.hint]
-              .filter(Boolean)
-              .join(', ')}. Change the link`}
-            onClick={openLinker}
-          >
-            <span className={clsx(styles.linkIcon, styles.iconBox)}>
-              <FieldTypeIcon kind={kind} />
-            </span>
-            <span
-              data-testid={`linked-field-label-${propName}`}
-              className={styles.text}
-            >
-              {name}
-            </span>
-            {badge.hint && (
-              <span
-                data-testid={`linked-field-hint-${propName}`}
-                className={styles.hint}
-              >
-                {badge.hint}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            className={clsx(styles.iconBox, styles.closeIcon)}
-            aria-label={`Unlink ${propName}`}
-            onClick={unlinkField}
-          >
-            <Cross2Icon aria-hidden />
-          </button>
-        </Flex>
-        {badge.adapted && (
-          <InlineTransformSettings
+        {tokenStep ? (
+          <TokenTextField
             propName={propName}
-            fieldLabel={badge.field}
-            hint={badge.hint}
             storedSource={storedSource}
+            storedStep={tokenStep}
           />
+        ) : (
+          <>
+            <Flex className={styles.wrapper} mb="2" title={fullLabel}>
+              <button
+                type="button"
+                className={styles.badgeButton}
+                aria-haspopup="menu"
+                aria-label={`${propName}: ${[
+                  badge.fieldPath ?? name,
+                  badge.hint,
+                ]
+                  .filter(Boolean)
+                  .join(', ')}. Change the link`}
+                onClick={openLinker}
+              >
+                <span className={clsx(styles.linkIcon, styles.iconBox)}>
+                  <FieldTypeIcon kind={kind} />
+                </span>
+                <span
+                  data-testid={`linked-field-label-${propName}`}
+                  className={styles.text}
+                >
+                  {name}
+                </span>
+                {badge.hint && (
+                  <span
+                    data-testid={`linked-field-hint-${propName}`}
+                    className={styles.hint}
+                  >
+                    {badge.hint}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                className={clsx(styles.iconBox, styles.closeIcon)}
+                aria-label={`Unlink ${propName}`}
+                onClick={unlinkField}
+              >
+                <Cross2Icon aria-hidden />
+              </button>
+            </Flex>
+            {badge.adapted && (
+              <InlineTransformSettings
+                propName={propName}
+                fieldLabel={badge.field}
+                hint={badge.hint}
+                storedSource={storedSource}
+              />
+            )}
+          </>
         )}
       </InputDescription>
     </Box>

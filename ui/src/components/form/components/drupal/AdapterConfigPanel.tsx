@@ -79,6 +79,7 @@ import {
   stepMustHaveValue,
   stepsToSource,
   supportsLiteralBinding,
+  textTokenMustHaveValue,
   transformMenuItems,
   transformPillName,
   withCombineParts,
@@ -969,12 +970,17 @@ export interface AdapterStepsEditorProps {
   // `panel`: the list of steps, each with its header, and "Add step".
   // `inline`: the inputs of the one step, under the prop in the Settings
   // panel (see InlineTransformSettings).
-  variant: 'panel' | 'inline';
+  // `text`: the pill editor of the one text step of a text prop, which holds
+  // transform pills without a step before it (see TokenTextField and
+  // textTokensToSteps).
+  variant: 'panel' | 'inline' | 'text';
   // Inline: the input that the badge of the prop names, which is left out
   // (see inlineFieldInputName). A condition row then shows its operator
   // only, after "If" and `fieldLabel`.
   hiddenInput?: string | null;
   fieldLabel?: string | null;
+  // Text: the accessible name of the text runs of the pill editor.
+  textLabel?: string;
   // The element that takes the focus when the control that should take it
   // is gone.
   fallbackFocus: () => HTMLElement | null;
@@ -1010,6 +1016,7 @@ export const AdapterStepsEditor = ({
   variant,
   hiddenInput = null,
   fieldLabel = null,
+  textLabel,
   fallbackFocus,
 }: AdapterStepsEditorProps) => {
   // Incremented each time a transform pill is removed: the boxes of the
@@ -1866,7 +1873,10 @@ export const AdapterStepsEditor = ({
       at: { stepIndex: view.at.stepIndex, nestedPart: partIndex },
       step: part.step,
       chainIndex: 0,
-      mustHaveValue: false,
+      // In a text step, the pill that is stored as the previous step must
+      // have a value like that step (see textTokenMustHaveValue).
+      mustHaveValue:
+        variant === 'text' && textTokenMustHaveValue(view.step, partIndex),
     };
     return (
       <Box
@@ -1904,11 +1914,12 @@ export const AdapterStepsEditor = ({
       step.parts ?? [{ kind: 'text', text: '' }],
     );
     // A step of the list that has a previous step can hold transform pills
-    // (see combineCanHoldTransformPills).
-    const holdsTransformPills = combineCanHoldTransformPills(
-      chainIndex,
-      isNestedLocation(view.at),
-    );
+    // (see combineCanHoldTransformPills), and so can the text step of a text
+    // prop: it is stored with one of them as the step before it.
+    const holdsTransformPills =
+      variant === 'text'
+        ? !isNestedLocation(view.at)
+        : combineCanHoldTransformPills(chainIndex, isNestedLocation(view.at));
     const pillCount = combineTransformPillSteps(parts).length;
     let pillIndex = 0;
     return (
@@ -1926,11 +1937,15 @@ export const AdapterStepsEditor = ({
               : undefined
           }
           transformItems={holdsTransformPills ? menuItems : []}
+          textLabel={isNestedLocation(view.at) ? undefined : textLabel}
           needsNeverEmptyPart={
             chainIndex === 0 &&
             view.mustHaveValue &&
             combineInputCount(parts) > 0 &&
-            !combineHasContent(parts, step.adapter.inputs)
+            !combineHasContent(parts, step.adapter.inputs) &&
+            // A transform pill of a text step is stored as the previous
+            // step, which has a value of its own.
+            !(variant === 'text' && holdsTransformPills && pillCount > 0)
           }
           onChange={(next) => {
             if (combineTransformPillSteps(next).length < pillCount) {
@@ -2122,6 +2137,23 @@ export const AdapterStepsEditor = ({
       </Box>
     );
   };
+
+  if (variant === 'text') {
+    const [step] = steps;
+    if (!step) {
+      return null;
+    }
+    return (
+      <Box className={styles.inlineInputs}>
+        {renderCombineEditor({
+          at: { stepIndex: 0 },
+          step,
+          chainIndex: 0,
+          mustHaveValue: true,
+        })}
+      </Box>
+    );
+  }
 
   if (variant === 'inline') {
     const [step] = steps;
