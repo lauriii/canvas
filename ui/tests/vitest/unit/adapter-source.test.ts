@@ -28,6 +28,7 @@ import {
   conditionOperatorLabel,
   conditionOperatorOf,
   conditionRowOwnInputs,
+  conversionOpensPanel,
   convertConditionStep,
   createConditionStep,
   createConversionStep,
@@ -4495,6 +4496,17 @@ describe('the field-first menu', () => {
     schema: { type: 'string' },
     required: false,
   };
+  // A timestamp: the server describes it as a number.
+  const createdCandidate: SlotCandidate = {
+    id: 'candidate-created',
+    label: 'Authored on',
+    source: {
+      sourceType: 'entity-field',
+      expression: 'ℹ︎␜entity:node:article␝created␞␟value',
+    },
+    schema: { type: 'integer' },
+    required: true,
+  };
   const direct = (candidate: SlotCandidate) => ({
     id: candidate.id,
     label: candidate.label,
@@ -4586,7 +4598,7 @@ describe('the field-first menu', () => {
       ...isSet,
       conversion: isSet.conversion!,
     });
-    expect(isSet.conversion!.conversion.opensPanel).toBe(false);
+    expect(conversionOpensPanel(isSet.conversion!)).toBe(false);
     expect(isStepComplete(isSetStep, 0)).toBe(true);
     expect(stepsToSource([isSetStep])).toEqual({
       sourceType: 'adapter:is_set',
@@ -4601,7 +4613,7 @@ describe('the field-first menu', () => {
       ...equals,
       conversion: equals.conversion!,
     });
-    expect(equals.conversion!.conversion.opensPanel).toBe(true);
+    expect(conversionOpensPanel(equals.conversion!)).toBe(true);
     expect(equalsStep.bindings.then).toMatchObject({
       mode: 'literal',
       enabled: true,
@@ -4650,7 +4662,7 @@ describe('the field-first menu', () => {
         suggestion('format_date', 'Date conversion', [
           makeSlot('date', true, {
             schema: { type: 'string', format: 'date-time' },
-            candidates: [updatedCandidate],
+            candidates: [updatedCandidate, createdCandidate],
           }),
           makeSlot('format', true, { schema: textSchema, candidates: [] }),
         ]),
@@ -4672,7 +4684,10 @@ describe('the field-first menu', () => {
       ['Title', null],
       // A field that can be empty gets a default.
       ['Image → Alternative text', 'Fallback…'],
-      ['Updated', 'Date conversion'],
+      // A date text may be a date only: the panel opens to pick the format.
+      ['Updated', 'Date conversion…'],
+      // A timestamp always has a time of day: applied at once.
+      ['Authored on', 'Date conversion'],
       ['Reading time', 'Format number'],
     ]);
     const date = entries[2];
@@ -4689,8 +4704,10 @@ describe('the field-first menu', () => {
         format: { ...stringStatic, value: 'medium' },
       },
     });
-    expect(date.conversion!.conversion.opensPanel).toBe(false);
-    expect(entries[1].conversion!.conversion.opensPanel).toBe(true);
+    expect(conversionOpensPanel(date.conversion!)).toBe(true);
+    expect(conversionOpensPanel(entries[3].conversion!)).toBe(false);
+    expect(conversionOpensPanel(entries[4].conversion!)).toBe(false);
+    expect(conversionOpensPanel(entries[1].conversion!)).toBe(true);
   });
 
   it('offers only the fields that a slot offers for a required prop', () => {

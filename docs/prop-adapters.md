@@ -661,7 +661,7 @@ picked by choosing a transform first.
   | Conversion | For a prop that is | For the fields | On pick |
   |---|---|---|---|
   | Fallback | any | that can be empty (`required` is not `true`) | the panel opens for the `default` |
-  | Date conversion | a plain text | of its `date` input: dates, timestamps | applied, with the format `medium` |
+  | Date conversion | a plain text | of its `date` input: dates, timestamps | a timestamp: applied, with the format `medium`; a date text: the panel opens with the format `medium`, to pick the format |
   | Format number | a plain text | of its `number` input | applied, with the default settings |
   | Equals | a boolean | with options (list fields) | the panel opens with `then` true and `else` false, for the compared value |
   | Is set | a boolean | that can be empty | applied |
@@ -1622,8 +1622,13 @@ all an adapter can do: the Internal Page Cache does not honor it, see
     server validates it when the layout is updated. Each one gives a valid
     value by its construction (a boolean, or a text of a field that the
     prop accepts), and a rejected one opens the panel.
-  - A date conversion starts with the format `medium`. Another format is
-    picked under the prop (see
+  - A date conversion starts with the format `medium`, which has a time of
+    day. A date field that stores a date only would show `00:00`, and the
+    suggestions describe it as a date with a time (`format: date-time`), as
+    every date field. So the panel opens for a date text, with the preview,
+    for the author to pick the format; only a timestamp, which always has a
+    time of day, is applied at once (`conversionOpensPanel()`). Another
+    format is picked under the prop (see
     [Settings under the prop](#settings-under-the-prop)).
   - Fields are told apart by their labels. Two candidates with the same
     label (a created date as a date and as a number) are listed once.

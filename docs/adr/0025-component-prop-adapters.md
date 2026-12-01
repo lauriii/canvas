@@ -302,7 +302,9 @@ Build on the existing Adapter plugin system (adopt, not build):
       input of its transform, with what decides between them (`required`,
       `options`, `requiredCandidatesOnly`). A conversion that needs no
       value from the author is applied at once, the other ones open the
-      panel with the field bound.
+      panel with the field bound. A date conversion of a date text opens
+      the panel too: the field may store a date only, which the suggestions
+      do not say, and the default format would add a time of `00:00`.
     - A field is listed once, with the first conversion that applies. A
       list field is offered by its keys for Equals and Mapping, which keep
       working when an option label is edited, and by its labels for Is

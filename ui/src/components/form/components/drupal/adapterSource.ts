@@ -1783,9 +1783,10 @@ export interface FieldConversion {
   // Literal values of other inputs that the conversion sets.
   literals?: Record<string, LiteralEditorValue>;
   // Whether the conversion needs more from the author (Fallback's `default`,
-  // the cases of a Mapping): the transform panel then opens with the field
-  // bound. Otherwise the conversion is applied at once.
-  opensPanel: boolean;
+  // the cases of a Mapping), for every field or for the given one: the
+  // transform panel then opens with the field bound. Otherwise the
+  // conversion is applied at once (see conversionOpensPanel).
+  opensPanel: boolean | ((candidate: SlotCandidate) => boolean);
   // What the menu and the badge say it does, when it is not the label of the
   // transform.
   hint?: string;
@@ -1806,13 +1807,20 @@ export const FIELD_CONVERSIONS: FieldConversion[] = [
     offers: candidateCanBeEmpty,
     opensPanel: true,
   },
-  // A date or a timestamp into a text prop.
+  // A date or a timestamp into a text prop. A timestamp always has a time
+  // of day: it is applied at once. A date text may be a date only, which
+  // the suggestions do not tell apart from a date with a time (both are
+  // `format: date-time`), and the format `medium` would show a time of
+  // 00:00 that the field does not hold: the panel opens, with the preview,
+  // for the author to pick the format.
   {
     adapterId: 'format_date',
     forProp: isPlainTextSchema,
     offers: () => true,
     literals: { format: DEFAULT_DATE_FORMAT },
-    opensPanel: false,
+    opensPanel: (candidate) =>
+      candidate.schema?.type !== 'integer' &&
+      candidate.schema?.type !== 'number',
   },
   // A number into a text prop.
   {
@@ -1962,6 +1970,17 @@ export const fieldMenuEntries = (
   return entries;
 };
 
+// Whether picking an entry with a conversion opens the panel, rather than
+// applying the conversion at once.
+export const conversionOpensPanel = (
+  conversion: NonNullable<FieldMenuEntry['conversion']>,
+): boolean => {
+  const { opensPanel } = conversion.conversion;
+  return typeof opensPanel === 'function'
+    ? opensPanel(conversion.candidate)
+    : opensPanel;
+};
+
 // What the menu says an entry does, next to the field: nothing for a field
 // that fits the prop, else the conversion. An ellipsis says that the panel
 // opens.
@@ -1971,7 +1990,7 @@ export const fieldMenuEntryHint = (entry: FieldMenuEntry): string | null => {
   }
   const { conversion, suggestion } = entry.conversion;
   const hint = conversion.hint ?? suggestion.label;
-  return conversion.opensPanel ? `${hint}…` : hint;
+  return conversionOpensPanel(entry.conversion) ? `${hint}…` : hint;
 };
 
 // The field that a stored source reads: the source itself when it reads the

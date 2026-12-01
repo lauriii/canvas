@@ -23,6 +23,7 @@ import {
   buildCandidateTree,
   candidateShortLabel,
   combineTextCandidates,
+  conversionOpensPanel,
   createConversionStep,
   expandPropSuggestions,
   FIELD_MENU_SEARCH_MIN,
@@ -373,7 +374,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     });
     const source = stepsToSource([step]);
     if (
-      entry.conversion.conversion.opensPanel ||
+      conversionOpensPanel(entry.conversion) ||
       !source ||
       !isStepComplete(step, 0)
     ) {
