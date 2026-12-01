@@ -51,17 +51,21 @@
   color: var(--slate-11);
 }
 
+/* The label keeps its width, so that a fraction of a pixel taken for the
+   hint does not cut its last letters. A long label leaves room for a part
+   of the hint. */
 .entryLabel {
   overflow: hidden;
-  min-width: 0;
+  flex: 0 0 auto;
+  max-width: calc(100% - 96px);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .hint {
   overflow: hidden;
-  flex: 0 1000 auto;
-  min-width: 3em;
+  flex: 0 1 auto;
+  min-width: 0;
   margin-left: auto;
   padding-left: var(--space-3);
   white-space: nowrap;

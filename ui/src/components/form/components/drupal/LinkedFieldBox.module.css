@@ -1,19 +1,21 @@
+/* The name of the field keeps its width; it is cut only when it is wider
+   than the badge without its icon. Shrinking it by a fraction of a pixel
+   next to the hint would cut its last letters. */
 .text {
   overflow: hidden;
-  flex: 0 1 auto;
-  min-width: 2em;
+  flex: 0 0 auto;
+  max-width: calc(100% - 32px);
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: var(--font-size-2);
   line-height: 23px;
 }
 
-/* What is done with the field: it gives way before the name of the field
-   does. */
+/* What is done with the field: it gives way to the name of the field. */
 .hint {
   overflow: hidden;
-  flex: 0 1000 auto;
-  min-width: 3em;
+  flex: 0 1 auto;
+  min-width: 0;
   margin-left: var(--space-2);
   padding: 0 var(--space-1);
   white-space: nowrap;
