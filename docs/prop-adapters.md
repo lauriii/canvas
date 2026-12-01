@@ -860,7 +860,9 @@ configuration panel:
   each pill. A brace typed in a text run is doubled in the pattern.
   - A pill that was read from a stored source keeps the number of its text
     input. Adding or removing another pill does not change the placeholders
-    that stay. A new pill gets the lowest free number.
+    that stay. A new pill gets the lowest free number. The pill of the
+    previous step keeps its number when it is removed and inserted again,
+    also when its step is moved to the first place and back.
   - `text_1` is required. When its pill is removed, or is an optional field
     while the prop is required, the first pill that is never empty (else
     the first pill) becomes `text_1` and gives its own number to the pill
@@ -1071,9 +1073,12 @@ rule reads before the one that holds the previous step:
   cannot be applied.
 - In a Compose text, the pill of the previous step gets a lower number than
   every other pill that holds a transform: a transform pill, and one that
-  is kept as it is stored. It trades numbers with that pill if needed. The
-  position of a pill in the text is its placeholder in the pattern, so the
-  pills can be in any order.
+  is kept as it is stored. A new transform pill gets the lowest free
+  number above that of the previous step. The pill of the previous step
+  trades numbers with another pill only when no such number is free (the
+  previous step in `text_10`), or for a stored source that the editor did
+  not write. The position of a pill in the text is its placeholder in the
+  pattern, so the pills can be in any order.
 - Only a Compose text step that has a previous step gets a transform pill
   (`combineCanHoldTransformPills()`). A step whose transform pill is no
   longer after a previous step cannot be applied.

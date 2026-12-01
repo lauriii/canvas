@@ -69,6 +69,7 @@ import {
   stepsToSource,
   supportsLiteralBinding,
   transformPillLabel,
+  withCombineParts,
 } from './adapterSource';
 import CandidateTreeMenuItems from './CandidateTreeMenu';
 
@@ -1585,7 +1586,7 @@ const AdapterConfigPanel = ({
             if (combineTransformPillSteps(next).length < pillCount) {
               setPillKey((previous) => previous + 1);
             }
-            updateStep(view.at, (current) => ({ ...current, parts: next }));
+            updateStep(view.at, (current) => withCombineParts(current, next));
           }}
           onShowTransform={(partIndex) =>
             pillBoxes.current.get(`${view.at.stepIndex}:${partIndex}`)?.focus()

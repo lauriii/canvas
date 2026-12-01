@@ -333,6 +333,11 @@ export interface AdapterStep {
   // step and a Compose text step (whose chain link is its `previous` part) do
   // not use it. Read it with stepChainInputName().
   chainInput?: string | null;
+  // Only the combine adapter uses this: the number of the pill of the
+  // previous step while that pill is not among the parts (the author removed
+  // it to move it, or the step is the first one). The pill gets it back when
+  // it is inserted again, so it keeps its number (see withCombineParts).
+  previousSlot?: number;
 }
 
 const ADAPTER_SOURCE_TYPE_PREFIX = 'adapter:';
@@ -1180,16 +1185,45 @@ export const normalizeChainSteps = (steps: AdapterStep[]): AdapterStep[] =>
     const hasPrevious = parts.some((part) => part.kind === 'previous');
     if (index === 0 && hasPrevious) {
       const stripped = parts.filter((part) => part.kind !== 'previous');
-      return {
-        ...step,
-        parts: stripped.length > 0 ? stripped : [{ kind: 'text', text: '' }],
-      };
+      return withCombineParts(
+        step,
+        stripped.length > 0 ? stripped : [{ kind: 'text', text: '' }],
+      );
     }
     if (index > 0 && !hasPrevious) {
-      return { ...step, parts: [{ kind: 'previous' }, ...parts] };
+      return withCombineParts(step, [{ kind: 'previous' }, ...parts]);
     }
     return step;
   });
+
+// Changes the parts of a Compose text step. The pill of the previous step
+// keeps its number while it is not among the parts: a removed pill leaves
+// its number on the step (`previousSlot`), and a pill inserted again gets it
+// back. A transform pill read from a stored source then keeps its number too
+// (see combinePartsToInputs).
+export const withCombineParts = (
+  step: AdapterStep,
+  parts: CombinePart[],
+): AdapterStep => {
+  const { previousSlot, ...rest } = step;
+  const before = step.parts?.find((part) => part.kind === 'previous');
+  const after = parts.find((part) => part.kind === 'previous');
+  if (!after) {
+    const slot = before?.slot ?? previousSlot;
+    return slot === undefined
+      ? { ...rest, parts }
+      : { ...rest, parts, previousSlot: slot };
+  }
+  if (after.slot === undefined && previousSlot !== undefined) {
+    return {
+      ...rest,
+      parts: parts.map((part) =>
+        part === after ? { kind: 'previous', slot: previousSlot } : part,
+      ),
+    };
+  }
+  return { ...rest, parts };
+};
 
 // The static template shared by combine's text_1…text_10 inputs, used to write
 // literal text runs.
@@ -1345,11 +1379,14 @@ interface CombinePillInput {
 //   missing or is an optional field, the first pill that is never empty
 //   (else the first pill) takes number 1, and trades its own number for it.
 // - Every other pill gets the lowest free number, in order of appearance.
+//   A new pill that holds a transform gets the lowest free number above that
+//   of the pill of the previous step, so that no pill trades its number.
 // - The pill of the previous step gets a lower number than every other pill
 //   that holds a nested transform (a transform pill, or one kept as it is
 //   stored): the chain link rule reads the nested transform with the lowest
 //   number as the previous step (see the file header). It trades numbers
-//   with that pill if needed.
+//   with that pill only if needed: when no number above its own is free, or
+//   when it has no number (see withCombineParts).
 // - A transform pill is written as the source of its transform. Whether that
 //   transform is complete is not judged here: see isStepComplete.
 //
@@ -1457,22 +1494,39 @@ export const combinePartsToInputs = (
       }
     }
   }
-  let free = 1;
+  const lowestFree = (from: number): number => {
+    let free = from;
+    while (taken.has(free)) {
+      free++;
+    }
+    return free;
+  };
+  const assign = (pill: CombinePillInput, slot: number) => {
+    pill.slot = slot;
+    taken.set(slot, pill);
+  };
+  const previousPill = previousSource
+    ? pills.get(JSON.stringify(previousSource))
+    : undefined;
+  const linked = previousPill !== undefined && ordered.includes(previousPill);
+  // A new pill that holds a transform is numbered after the pill of the
+  // previous step has its number.
+  const afterPrevious = (pill: CombinePillInput): boolean =>
+    linked && pill !== previousPill && isAdaptedSource(pill.source);
+  ordered.forEach((pill) => {
+    if (pill.slot === undefined && !afterPrevious(pill)) {
+      assign(pill, lowestFree(1));
+    }
+  });
   ordered.forEach((pill) => {
     if (pill.slot === undefined) {
-      while (taken.has(free)) {
-        free++;
-      }
-      pill.slot = free;
-      taken.set(free, pill);
+      const above = lowestFree((previousPill?.slot ?? 0) + 1);
+      assign(pill, above <= COMBINE_MAX_PARTS ? above : lowestFree(1));
     }
   });
   // The chain link rule: the previous step is the nested transform with the
   // lowest number.
-  const previousPill = previousSource
-    ? pills.get(JSON.stringify(previousSource))
-    : undefined;
-  if (previousPill && ordered.includes(previousPill)) {
+  if (previousPill && linked) {
     const lowest = ordered
       .filter((pill) => isAdaptedSource(pill.source))
       .reduce((a, b) => ((a.slot ?? 0) <= (b.slot ?? 0) ? a : b), previousPill);

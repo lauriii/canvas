@@ -62,6 +62,7 @@ import {
   stepsToSource,
   supportsLiteralBinding,
   transformPillLabel,
+  withCombineParts,
 } from '@/components/form/components/drupal/adapterSource';
 
 import type {
@@ -3087,6 +3088,93 @@ describe('a transform pill', () => {
       pill(wrapStep('b'), 3),
       { kind: 'previous', slot: 2 },
     ]);
+  });
+
+  it('is added to a stored step with a gap without moving the previous step', () => {
+    // A stored text with a gap below the pill of the previous step.
+    const stored = combineSource({
+      pattern: textStatic('{1} {3}'),
+      text_1: titleCandidate.source,
+      text_3: wrapped('a'),
+    });
+    const read = sourceToSteps(stored, suggestions)!;
+    expect(read[1].parts).toEqual([
+      expect.objectContaining({ kind: 'field', slot: 1 }),
+      text(' '),
+      { kind: 'previous', slot: 3 },
+    ]);
+    // A new transform pill gets the lowest free number above that of the
+    // previous step: no pill trades its number.
+    const added = [
+      read[0],
+      { ...read[1], parts: [...read[1].parts!, pill(wrapStep('b'))] },
+    ];
+    expect(stepsToSource(added)?.adapterInputs).toEqual({
+      pattern: textStatic('{1} {3}{4}'),
+      text_1: titleCandidate.source,
+      text_3: wrapped('a'),
+      text_4: wrapped('b'),
+    });
+
+    // No number above that of the previous step is free: the new pill takes
+    // a lower one, and trades it with the previous step.
+    const top = combineSource({
+      pattern: textStatic('{1} {10}'),
+      text_1: titleCandidate.source,
+      text_10: wrapped('a'),
+    });
+    const readTop = sourceToSteps(top, suggestions)!;
+    const addedTop = [
+      readTop[0],
+      { ...readTop[1], parts: [...readTop[1].parts!, pill(wrapStep('b'))] },
+    ];
+    expect(stepsToSource(addedTop)?.adapterInputs).toEqual({
+      pattern: textStatic('{1} {2}{10}'),
+      text_1: titleCandidate.source,
+      text_2: wrapped('a'),
+      text_10: wrapped('b'),
+    });
+  });
+
+  it('keeps its number when the pill of the previous step is removed and inserted again', () => {
+    const stored = combineSource({
+      pattern: textStatic('{1} {2}'),
+      text_1: wrapped('a'),
+      text_2: wrapped('b'),
+    });
+    const [first, step] = sourceToSteps(stored, suggestions)!;
+    // The author removes the pill of the previous step, inserts a field, and
+    // inserts the pill of the previous step again.
+    const removed = withCombineParts(
+      step,
+      step.parts!.filter((part) => part.kind !== 'previous'),
+    );
+    expect(isChainComplete([first, removed])).toBe(false);
+    const titlePill: CombinePart = {
+      kind: 'field',
+      label: 'Title',
+      source: titleCandidate.source,
+      candidateId: titleCandidate.id,
+    };
+    const withField = withCombineParts(removed, [...removed.parts!, titlePill]);
+    const inserted = withCombineParts(withField, [
+      ...withField.parts!,
+      { kind: 'previous' },
+    ]);
+    expect(inserted.parts).toContainEqual({ kind: 'previous', slot: 1 });
+    expect(stepsToSource([first, inserted])?.adapterInputs).toEqual({
+      pattern: textStatic(' {2}{3}{1}'),
+      text_2: wrapped('b'),
+      text_3: titleCandidate.source,
+      text_1: wrapped('a'),
+    });
+    // So does a step that is moved to the first place and back.
+    const [moved] = normalizeChainSteps([step]);
+    const [, back] = normalizeChainSteps([first, moved]);
+    expect(back.parts).toContainEqual({ kind: 'previous', slot: 1 });
+    expect(JSON.stringify(stepsToSource([first, back]))).toBe(
+      JSON.stringify(stored),
+    );
   });
 
   it('holds any transform that is offered, with its own editor', () => {
