@@ -136,6 +136,31 @@ interface StepView {
 const viewTestId = (view: StepView, name: string): string =>
   isNestedLocation(view.at) ? `adapter-nested-${name}` : `adapter-${name}`;
 
+// A key for an element of the panel that receives the focus (see
+// focusTargets in AdapterConfigPanel): its kind, the location of its step,
+// and its input.
+const focusKey = (kind: string, at: StepLocation, name: string = ''): string =>
+  [kind, at.stepIndex, at.nestedIn ?? '', at.nestedPart ?? '', name].join(':');
+
+// The controls that the keyboard reaches. A control of a roving group (the
+// items of a segmented control) that is not its current item is not one.
+const TABBABLE =
+  'button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), [tabindex="0"]';
+
+// Moves the focus into an element: to the element itself when it takes the
+// focus (`tabIndex={-1}`), else to its first control that is not marked
+// `data-skip-focus` (a button that clears or removes what holds it).
+const focusInto = (element: HTMLElement) => {
+  if (element.hasAttribute('tabindex') || element.tabIndex >= 0) {
+    element.focus();
+    return;
+  }
+  const control = [...element.querySelectorAll<HTMLElement>(TABBABLE)].find(
+    (item) => !item.hasAttribute('data-skip-focus'),
+  );
+  (control ?? element).focus();
+};
+
 const formatPreviewValue = (value: unknown): string =>
   typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
 
@@ -443,15 +468,26 @@ const CombinePillEditor = ({
   // ArrowRight at the end) of a text run moves the caret to the text run on
   // the other side of the adjacent pill, so the row edits like one
   // continuous field. The two keys swap in a right-to-left layout.
-  const focusTextPart = (index: number, caret: 'start' | 'end') => {
+  const focusTextPart = (index: number, caret: 'start' | 'end' | number) => {
     const input = inputRefs.current.get(index);
     if (!input) {
       return;
     }
     input.focus();
-    const position = caret === 'end' ? input.value.length : 0;
+    const position =
+      caret === 'end' ? input.value.length : caret === 'start' ? 0 : caret;
     input.setSelectionRange(position, position);
   };
+  // The text run that takes the focus once the parts have rendered: a
+  // removed pill takes its remove button with it.
+  const pendingCaret = useRef<{ index: number; caret: number } | null>(null);
+  useEffect(() => {
+    const pending = pendingCaret.current;
+    if (pending) {
+      pendingCaret.current = null;
+      focusTextPart(pending.index, pending.caret);
+    }
+  });
   const onTextKeyDown = (
     index: number,
     event: React.KeyboardEvent<HTMLInputElement>,
@@ -500,11 +536,22 @@ const CombinePillEditor = ({
     }
   };
   const removePill = (index: number) => {
-    onChange(
-      ensureTrailingText(
-        mergeAdjacentText(parts.filter((_, i) => i !== index)),
-      ),
+    const next = ensureTrailingText(
+      mergeAdjacentText(parts.filter((_, i) => i !== index)),
     );
+    // The caret goes where the pill was: at the end of the text run before
+    // it, which the text run after it joins, else at the start of the next
+    // text run.
+    const before = parts[index - 1];
+    if (before?.kind === 'text') {
+      pendingCaret.current = { index: index - 1, caret: before.text.length };
+    } else {
+      const after = next.findIndex(
+        (part, i) => i >= index && part.kind === 'text',
+      );
+      pendingCaret.current = { index: after, caret: 0 };
+    }
+    onChange(next);
   };
   const insertField = (candidate: SlotCandidate) => {
     onChange(
@@ -759,9 +806,36 @@ const AdapterConfigPanel = ({
   // pills after it take its place, and must not inherit the local state of
   // its literal editors.
   const [pillKey, setPillKey] = useState(0);
-  // The boxes of the transform pills, by step and part: a pill moves the
-  // focus to its box.
-  const pillBoxes = useRef(new Map<string, HTMLElement | null>());
+  // The elements that receive the focus, by focusKey(): the box of a
+  // transform pill (a pill moves the focus there), the box of the transform
+  // in a branch, the row of an input, the button that reveals an optional
+  // input, and the panel itself.
+  const focusTargets = useRef(new Map<string, HTMLElement | null>());
+  // The key of the element that receives the focus once the panel has
+  // rendered a change. A control that removes itself (a remove button, a
+  // menu whose trigger goes) would leave the focus on the document body,
+  // where Backspace and Delete delete the selected component (see the
+  // onKeyDown handler of the panel).
+  const pendingFocus = useRef<string | null>(null);
+  const moveFocusAfterRender = (key: string) => {
+    pendingFocus.current = key;
+  };
+  useEffect(() => {
+    const key = pendingFocus.current;
+    if (key === null) {
+      return;
+    }
+    pendingFocus.current = null;
+    // A menu that closed gives the focus back to its trigger in a timeout
+    // of its own, which runs before this one.
+    setTimeout(() => {
+      const target =
+        focusTargets.current.get(key) ?? focusTargets.current.get('panel');
+      if (target?.isConnected) {
+        focusInto(target);
+      }
+    });
+  });
   const { entityType, previewEntityId } = useParams();
   const [previewPropSource, previewState] = usePreviewPropSourceMutation();
   const { selectedComponentType, version } = useInputUIData();
@@ -903,6 +977,8 @@ const AdapterConfigPanel = ({
 
   const removeStep = (index: number) => {
     setSteps((prev) => normalizeChainSteps(prev.filter((_, i) => i !== index)));
+    // The step goes with its remove button.
+    moveFocusAfterRender(focusKey('add-step', { stepIndex: 0 }));
   };
 
   const moveStep = (index: number, delta: number) => {
@@ -1243,6 +1319,14 @@ const AdapterConfigPanel = ({
     return (
       <>
         <Box
+          ref={(element: HTMLDivElement | null) => {
+            focusTargets.current.set(
+              focusKey('nested', view.at, slot.name),
+              element,
+            );
+          }}
+          // "Use a transform" moves the focus here.
+          tabIndex={-1}
           className={styles.nestedTransform}
           role="group"
           aria-label={`${label}: ${nested.label}`}
@@ -1256,9 +1340,9 @@ const AdapterConfigPanel = ({
               variant="ghost"
               size="1"
               aria-label={`Remove the transform of ${label}`}
-              onClick={() =>
+              onClick={() => {
                 // The slot goes back to the field or the value it held
-                // before.
+                // before, and the focus to its row.
                 updateBinding(view.at, slot.name, {
                   nested: undefined,
                   mode:
@@ -1267,8 +1351,9 @@ const AdapterConfigPanel = ({
                       : binding.value !== undefined && binding.value !== null
                         ? 'literal'
                         : defaults.mode,
-                })
-              }
+                });
+                moveFocusAfterRender(focusKey('row', view.at, slot.name));
+              }}
             >
               <Cross2Icon />
             </IconButton>
@@ -1347,6 +1432,9 @@ const AdapterConfigPanel = ({
         key={slot.name}
         direction="column"
         gap="1"
+        ref={(element: HTMLDivElement | null) => {
+          focusTargets.current.set(focusKey('row', at, slot.name), element);
+        }}
         className={styles.slotRow}
         data-testid={viewTestId(view, `input-${slot.name}`)}
         data-chain-input={isChainInput || undefined}
@@ -1413,7 +1501,12 @@ const AdapterConfigPanel = ({
                   variant="ghost"
                   size="1"
                   aria-label={`Clear ${label}`}
-                  onClick={() =>
+                  // The focus does not move to it from another control.
+                  data-skip-focus
+                  onClick={() => {
+                    // The row goes, and the button that reveals the input
+                    // again takes the focus.
+                    moveFocusAfterRender(focusKey('reveal', at, slot.name));
                     updateBinding(at, slot.name, {
                       enabled: false,
                       candidateId: undefined,
@@ -1426,8 +1519,8 @@ const AdapterConfigPanel = ({
                       mode: holdsTransform
                         ? defaultBindingForSlot(step.adapter, slot).mode
                         : binding.mode,
-                    })
-                  }
+                    });
+                  }}
                 >
                   <Cross2Icon />
                 </IconButton>
@@ -1459,13 +1552,16 @@ const AdapterConfigPanel = ({
                   <DropdownMenu.Item
                     key={suggestion.id ?? index}
                     data-transform-option={suggestion.adapter.id}
-                    onClick={() =>
+                    onClick={() => {
                       updateBinding(at, slot.name, {
                         mode: 'transform',
                         enabled: true,
                         nested: createStep(suggestion),
-                      })
-                    }
+                      });
+                      // The menu goes with its trigger: the focus moves to
+                      // the box of the transform.
+                      moveFocusAfterRender(focusKey('nested', at, slot.name));
+                    }}
                   >
                     {suggestion.label}
                   </DropdownMenu.Item>
@@ -1541,7 +1637,10 @@ const AdapterConfigPanel = ({
         // removed (see pillKey).
         key={`${pillKey}-${pillIndex}`}
         ref={(element: HTMLDivElement | null) => {
-          pillBoxes.current.set(`${view.at.stepIndex}:${partIndex}`, element);
+          focusTargets.current.set(
+            focusKey('pill', view.at, `${partIndex}`),
+            element,
+          );
         }}
         // The pill moves the focus here.
         tabIndex={-1}
@@ -1599,7 +1698,9 @@ const AdapterConfigPanel = ({
             updateStep(view.at, (current) => withCombineParts(current, next));
           }}
           onShowTransform={(partIndex) =>
-            pillBoxes.current.get(`${view.at.stepIndex}:${partIndex}`)?.focus()
+            focusTargets.current
+              .get(focusKey('pill', view.at, `${partIndex}`))
+              ?.focus()
           }
         />
         {parts.map((part, partIndex) =>
@@ -1664,9 +1765,19 @@ const AdapterConfigPanel = ({
         return (
           <Box key={slot.name} className={styles.slotRow}>
             <Button
+              ref={(element: HTMLButtonElement | null) => {
+                focusTargets.current.set(
+                  focusKey('reveal', at, slot.name),
+                  element,
+                );
+              }}
               size="1"
               variant="ghost"
-              onClick={() => updateBinding(at, slot.name, { enabled: true })}
+              onClick={() => {
+                updateBinding(at, slot.name, { enabled: true });
+                // The button goes: the row of the input takes the focus.
+                moveFocusAfterRender(focusKey('row', at, slot.name));
+              }}
             >
               <PlusIcon />
               {humanizeInputName(slot.name)}
@@ -1773,6 +1884,9 @@ const AdapterConfigPanel = ({
           popovers. */}
       <Popover.Anchor className={styles.anchor} />
       <Popover.Content
+        ref={(element: HTMLDivElement | null) => {
+          focusTargets.current.set('panel', element);
+        }}
         side="left"
         align="start"
         sideOffset={36}
@@ -1822,7 +1936,17 @@ const AdapterConfigPanel = ({
           <Box mt="2">
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
-                <Button size="1" variant="soft" data-testid="adapter-add-step">
+                <Button
+                  ref={(element: HTMLButtonElement | null) => {
+                    focusTargets.current.set(
+                      focusKey('add-step', { stepIndex: 0 }),
+                      element,
+                    );
+                  }}
+                  size="1"
+                  variant="soft"
+                  data-testid="adapter-add-step"
+                >
                   <PlusIcon />
                   Add step
                 </Button>

@@ -216,6 +216,23 @@ test.describe('Prop adapters', () => {
       .click();
     const nested = step2Else.getByTestId('adapter-nested-else');
     await expect(nested).toHaveAccessibleName('Else: Compose text');
+    // The menu went with its trigger: the focus moves to the box of the
+    // transform. It stays in the panel, where Backspace does not delete the
+    // selected component.
+    await expect(nested).toBeFocused();
+    await page.keyboard.press('Backspace');
+    await expect(nested).toBeVisible();
+    // Removing the transform moves the focus to the row of its input.
+    await nested
+      .getByRole('button', { name: 'Remove the transform of Else' })
+      .click();
+    await expect(nested).toHaveCount(0);
+    await expect(step2Else.locator(':focus')).toHaveCount(1);
+    await step2Else.getByTestId('adapter-use-transform').click();
+    await page
+      .getByRole('menuitem', { name: 'Compose text', exact: true })
+      .click();
+    await expect(nested).toBeFocused();
     // While `else` holds a transform, it does not offer the previous step.
     await expect(step2Else.getByRole('radio')).toHaveCount(0);
     // A transform in a branch must be complete too.
@@ -283,10 +300,17 @@ test.describe('Prop adapters', () => {
     await expect(pillBox.nth(1)).toHaveAccessibleName(
       'Transform pill: Compose text (2)',
     );
+    // Removing a pill moves the caret where the pill was.
     await step3
       .getByRole('button', { name: 'Remove Compose text (2)', exact: true })
       .click();
     await expect(pill).toHaveText('Compose text');
+    await expect(
+      step3
+        .getByTestId('combine-editor')
+        .first()
+        .getByRole('textbox', { name: 'Combined text 2', exact: true }),
+    ).toBeFocused();
     // A transform pill must be complete too, and holds no transform pill
     // itself.
     await expect(page.getByTestId('adapter-apply')).toBeDisabled();

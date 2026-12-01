@@ -989,6 +989,11 @@ The preview endpoint responds with:
 The panel closes only after the layout update succeeds. When the server
 rejects the update, the panel stays open with the configuration and shows the
 server's message. Closing the panel returns focus to the prop's link icon.
+A control that removes itself keeps the focus in the panel, where Backspace
+and Delete do not delete the selected component: "Use a transform" moves it
+to the box of the transform, removing that transform to the row of its
+input, removing a pill to the text where the pill was, clearing an input to
+the button that shows it again, and removing a step to "Add step".
 
 Applying writes an `AdaptedPropSource` into the component tree:
 
