@@ -8,7 +8,9 @@ import {
   isCustomValue,
   parseCustomValue,
   partOf,
+  styleIdOf,
 } from '@/features/styles/styleUtils';
+import { useComponentStyles } from '@/features/styles/useComponentStyles';
 
 import type { StyleDefinition } from '@/types/Styles';
 
@@ -121,6 +123,7 @@ export function islandPropsWith(
   from: Contribution | null,
   to: Contribution | null,
   candidate: string | undefined,
+  kept: Contribution[] = [],
 ): string {
   // Each prop value is JSON-encoded on its own.
   const props = JSON.parse(rawProps) as Record<string, string>;
@@ -143,6 +146,7 @@ export function islandPropsWith(
     for (const [contribution, add] of [
       [from, false],
       [to, true],
+      ...kept.map((other) => [other, true] as const),
     ] as const) {
       if (!contribution) continue;
       if (contribution.attribute === 'class' && contribution.value) {
@@ -252,6 +256,28 @@ export function useStyleElements(): (
   }, []);
 }
 
+/**
+ * What the element's other choices still add, besides the hovered choice:
+ * two styles can add the same class, and removing one choice must not remove
+ * it. The hovered choice wins where both set the same property or attribute.
+ */
+const keptBesides = (
+  to: Contribution | null,
+  others: Contribution[],
+): Contribution[] =>
+  others.map((other) => ({
+    attribute:
+      other.attribute !== 'class' && other.attribute === to?.attribute
+        ? undefined
+        : other.attribute,
+    value: other.value,
+    declarations: Object.fromEntries(
+      Object.entries(other.declarations).filter(
+        ([property]) => to?.declarations[property] === undefined,
+      ),
+    ),
+  }));
+
 const setProps = (island: HTMLElement, props: string) => {
   if (island.getAttribute('props') !== props) {
     island.setAttribute('props', props);
@@ -270,6 +296,7 @@ export function useStyleHoverPreview(
   current: string | undefined,
 ) {
   const elementsFor = useStyleElements();
+  const { definitions, selection } = useComponentStyles(uuid);
   // Every attribute of each touched element, to restore it exactly.
   const saved = useRef(new Map<HTMLElement, Array<[string, string]>>());
   // Each touched island's original props. Islands manage their other
@@ -299,13 +326,28 @@ export function useStyleHoverPreview(
       restoreElements();
       const from = contributionOf(definition, current);
       const to = contributionOf(definition, candidate);
+      // The other choices on the same element: the root, or the same part.
+      const others = Object.entries(selection)
+        .filter(
+          ([otherKey]) => otherKey !== key && partOf(otherKey) === partOf(key),
+        )
+        .map(([otherKey, value]) =>
+          definitions[styleIdOf(otherKey)]
+            ? contributionOf(definitions[styleIdOf(otherKey)], value)
+            : null,
+        )
+        .filter((contribution): contribution is Contribution => !!contribution);
+      const kept = keptBesides(to, others);
       // A code component renders again with the choice, parts included.
       for (const island of rootElements(uuid)) {
         if (island.tagName !== 'CANVAS-ISLAND') continue;
         const original =
           islands.current.get(island) ?? island.getAttribute('props') ?? '{}';
         islands.current.set(island, original);
-        setProps(island, islandPropsWith(original, key, from, to, candidate));
+        setProps(
+          island,
+          islandPropsWith(original, key, from, to, candidate, kept),
+        );
       }
       for (const element of elementsFor(uuid, key)) {
         if (element.tagName === 'CANVAS-ISLAND') continue;
@@ -317,9 +359,19 @@ export function useStyleHoverPreview(
         );
         if (from) apply(element, from, false);
         if (to) apply(element, to, true);
+        kept.forEach((other) => apply(element, other, true));
       }
     },
-    [uuid, key, definition, current, elementsFor, restoreElements],
+    [
+      uuid,
+      key,
+      definition,
+      current,
+      elementsFor,
+      restoreElements,
+      definitions,
+      selection,
+    ],
   );
 
   // On a pick, the hovered look is the coming one: keep it until the preview

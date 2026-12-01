@@ -79,4 +79,18 @@ describe('islandPropsWith', () => {
     );
     expect(next.style).toEqual({ rowGap: '4px' });
   });
+
+  it('keeps what another choice on the element still adds', () => {
+    const next = decode(
+      islandPropsWith(
+        encode({ className: 'bg-navy dark text-on-dark' }),
+        'surface',
+        { attribute: 'class', value: 'bg-navy dark', declarations: {} },
+        { attribute: 'class', value: 'bg-mist', declarations: {} },
+        'mist',
+        [{ attribute: 'class', value: 'text-on-dark dark', declarations: {} }],
+      ),
+    );
+    expect(next.className).toBe('text-on-dark bg-mist dark');
+  });
 });
