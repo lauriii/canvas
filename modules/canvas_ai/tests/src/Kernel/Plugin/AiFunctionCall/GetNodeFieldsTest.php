@@ -95,6 +95,8 @@ final class GetNodeFieldsTest extends CanvasKernelTestBase {
     ])->save();
 
     // Add body field to the article content type.
+    // Drupal 12 needs the entity schema before field storages are created.
+    $this->installEntitySchema('node');
     $field_storage = $this->entityTypeManager->getStorage('field_storage_config');
     $field_storage->create([
       'field_name' => 'body',

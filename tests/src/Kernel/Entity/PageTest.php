@@ -60,6 +60,8 @@ final class PageTest extends CanvasKernelTestBase {
   }
 
   public function testImageFieldDefinition(): void {
+    // Drupal 12 needs the entity schema before field storages are created.
+    $this->installEntitySchema('media');
     $image_media_type = $this->createMediaType('image');
     // Create a `file` media type to ensure that the field definition is
     // correctly filtered to only allow media types that use `image`.

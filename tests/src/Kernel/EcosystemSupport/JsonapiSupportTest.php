@@ -304,8 +304,7 @@ final class JsonapiSupportTest extends CanvasKernelTestBase {
     // type: canvas.content_template.*.*.*. That's why the return will be an
     // array, and not a CacheableNormalization object as the content entity
     // field normalization would return.
-    // @phpstan-ignore-next-line property.protected
-    $value = $this->container->get('jsonapi.serializer')->normalize($this->contentTemplate->component_tree, 'api_json', $context);
+    $value = $this->container->get('jsonapi.serializer')->normalize($this->contentTemplate->get('component_tree'), 'api_json', $context);
     // This is not a CacheableNormalization, but an array.
     $this->assertSame([
       '435d1d20-a697-4d36-9892-9d61c825c99c' => [
@@ -356,8 +355,7 @@ final class JsonapiSupportTest extends CanvasKernelTestBase {
     // type: canvas.page_region.*. That's why the return will be an
     // array, and not a CacheableNormalization object as the content entity
     // field normalization would return.
-    // @phpstan-ignore-next-line property.protected
-    $value = $this->container->get('jsonapi.serializer')->normalize($this->pageRegion->component_tree, 'api_json', $context);
+    $value = $this->container->get('jsonapi.serializer')->normalize($this->pageRegion->get('component_tree'), 'api_json', $context);
     // This is not a CacheableNormalization, but an array.
     $this->assertSame([
       'cd44b595-9f3f-47d2-ae7d-621dcec7f621' => [

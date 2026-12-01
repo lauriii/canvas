@@ -72,18 +72,19 @@ class PropShapeRepositoryTest extends CanvasKernelTestBase {
     'field',
   ];
 
-  protected static $configSchemaCheckerExclusions = [
-    // The "all-props" test-only SDC is used to assess also prop shapes that are
-    // not yet storable, and hence do not meet the requirements.
-    // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\SingleDirectoryComponentDiscovery::checkRequirements()
-    // @see /ui/tests/e2e/prop-types.cy.js
-    'canvas.' . ComponentEntity::ENTITY_TYPE_ID . '.' . SingleDirectoryComponent::SOURCE_PLUGIN_ID . '.sdc_test_all_props.all-props',
-  ];
-
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
+    // Set here, not as a property, so this works on Drupal 11 and 12. Drupal 12
+    // gives the parent property a type, and Drupal 11 doesn't.
+    static::$configSchemaCheckerExclusions = [
+      // The "all-props" test-only SDC is used to assess also prop shapes that
+      // are not yet storable, and hence do not meet the requirements.
+      // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\SingleDirectoryComponentDiscovery::checkRequirements()
+      // @see /ui/tests/e2e/prop-types.cy.js
+      'canvas.' . ComponentEntity::ENTITY_TYPE_ID . '.' . SingleDirectoryComponent::SOURCE_PLUGIN_ID . '.sdc_test_all_props.all-props',
+    ];
     parent::setUp();
     $this->installEntitySchema('path_alias');
     $this->container->get(ThemeInstallerInterface::class)->install([

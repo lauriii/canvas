@@ -87,17 +87,15 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
   /**
    * {@inheritdoc}
    */
-  protected static $configSchemaCheckerExclusions = [
-    // We need to create a component with invalid source-defined slot names in
-    // order to test that those slot names are validated in other contexts.
-    // @see ::testExposeInvalidSlotDefinedBySource()
-    'canvas.component.' . InvalidSlots::PLUGIN_ID . '.' . InvalidSlots::PLUGIN_ID,
-  ];
-
-  /**
-   * {@inheritdoc}
-   */
   protected function setUp(): void {
+    // Set here, not as a property, so this works on Drupal 11 and 12. Drupal 12
+    // gives the parent property a type, and Drupal 11 doesn't.
+    static::$configSchemaCheckerExclusions = [
+      // We need to create a component with invalid source-defined slot names in
+      // order to test that those slot names are validated in other contexts.
+      // @see ::testExposeInvalidSlotDefinedBySource()
+      'canvas.component.' . InvalidSlots::PLUGIN_ID . '.' . InvalidSlots::PLUGIN_ID,
+    ];
     parent::setUp();
 
     $this->installEntitySchema('node');

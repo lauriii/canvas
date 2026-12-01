@@ -183,18 +183,6 @@ final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $configSchemaCheckerExclusions = [
-    // @todo Core bug: this is missing config schema: `type: field.storage_settings.uri` does not exist! This is being fixed in https://www.drupal.org/project/drupal/issues/3324140.
-    'field.storage.entity_test.test_required__file_uri',
-    'field.storage.entity_test.test_optional__file_uri',
-    // @todo Core bug: this is missing config schema: `type: field.storage_settings.uuid` does not exist! This is being fixed in https://www.drupal.org/project/drupal/issues/3324140.
-    'field.storage.entity_test.test_required__uuid',
-    'field.storage.entity_test.test_optional__uuid',
-  ];
-
-  /**
-   * {@inheritdoc}
-   */
   protected static $modules = [
     // The module providing the sample SDC to test all JSON schema types.
     'sdc_test_all_props',
@@ -217,6 +205,23 @@ final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
     'filter',
     'media',
   ];
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    // Set here, not as a property, so this works on Drupal 11 and 12. Drupal 12
+    // gives the parent property a type, and Drupal 11 doesn't.
+    static::$configSchemaCheckerExclusions = [
+      // @todo Core bug: this is missing config schema: `type: field.storage_settings.uri` does not exist! This is being fixed in https://www.drupal.org/project/drupal/issues/3324140.
+      'field.storage.entity_test.test_required__file_uri',
+      'field.storage.entity_test.test_optional__file_uri',
+      // @todo Core bug: this is missing config schema: `type: field.storage_settings.uuid` does not exist! This is being fixed in https://www.drupal.org/project/drupal/issues/3324140.
+      'field.storage.entity_test.test_required__uuid',
+      'field.storage.entity_test.test_optional__uuid',
+    ];
+    parent::setUp();
+  }
 
   public function test(): void {
     // Assert that every module which provides >=1 field type is installed,

@@ -33,6 +33,8 @@ final class ImageMediaSourceFieldConfigDependenciesTest extends CanvasKernelTest
   protected function setUp(): void {
     parent::setUp();
     $this->installConfig(['canvas', 'field']);
+    // Drupal 12 needs the entity schema before field storages are created.
+    $this->installEntitySchema('media');
     $this->createMediaType('image', ['id' => 'image', 'label' => 'Image']);
   }
 

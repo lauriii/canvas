@@ -50,11 +50,6 @@ abstract class CanvasKernelTestBase extends KernelTestBase {
   use ConstraintViolationsTestTrait;
 
   /**
-   * {@inheritdoc}
-   */
-  protected $strictConfigSchema = TRUE;
-
-  /**
    * Minimal set of modules that must be installed for Canvas kernel tests.
    */
   public const CANVAS_KERNEL_TEST_MINIMAL_MODULES = [

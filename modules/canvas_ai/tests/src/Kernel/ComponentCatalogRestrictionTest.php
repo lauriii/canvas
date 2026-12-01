@@ -28,17 +28,6 @@ final class ComponentCatalogRestrictionTest extends CanvasKernelTestBase {
 
   /**
    * {@inheritdoc}
-   *
-   * These configs are provided by the ai_agents_test module
-   * and are excluded because they fail config schema validation.
-   */
-  protected static $configSchemaCheckerExclusions = [
-    'views.view.ai_agents_test_group_result',
-    'views.view.ai_agents_test_result',
-  ];
-
-  /**
-   * {@inheritdoc}
    */
   protected static $modules = [
     'ai',
@@ -50,6 +39,14 @@ final class ComponentCatalogRestrictionTest extends CanvasKernelTestBase {
    * {@inheritdoc}
    */
   protected function setUp(): void {
+    // Set here, not as a property, so this works on Drupal 11 and 12. Drupal 12
+    // gives the parent property a type, and Drupal 11 doesn't.
+    // The ai_agents_test module provides these views, and they fail config
+    // schema validation.
+    static::$configSchemaCheckerExclusions = [
+      'views.view.ai_agents_test_group_result',
+      'views.view.ai_agents_test_result',
+    ];
     parent::setUp();
     $this->installEntitySchema('user');
     $this->installEntitySchema('path_alias');
