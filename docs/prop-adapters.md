@@ -528,9 +528,13 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   before it. The tooltip always holds the full label.
 - `compare`, `date_condition`, `format_number`, `plural` and `calculate` have
   a typed primary input (a number, a date). As a later step of a chain that
-  input receives the previous step's output, which has the type of the prop:
-  the preview reports an error unless that output is a number or a date. Use
-  them as the first step.
+  input receives the previous step's output, which has the type of the prop.
+  For `compare`, `format_number`, `plural` and `calculate` the preview
+  reports an error unless that output is a number. `date_condition` reports
+  no error: a text that is not a date selects `else` for every entity, a
+  text that PHP reads as a date (`January 1, 2000`, `tomorrow`) is compared
+  as that date, and an integer is read as a UNIX timestamp. Use them as the
+  first step.
 - `format_number`, `plural` and `build_url` do not tolerate an empty primary
   input, and a `fallback` step does not offer number fields for a text prop.
   An optional number can therefore not be formatted for a required text

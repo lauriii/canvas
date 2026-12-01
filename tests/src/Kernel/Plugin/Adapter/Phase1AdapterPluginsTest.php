@@ -571,6 +571,35 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       $this->assertSame('no', $result->value);
       $this->assertSame(Cache::PERMANENT, $result->getCacheMaxAge());
     }
+
+    // As a later step of a chain, the date is the output of the previous
+    // step, which has the type of the prop: text. That is not an error. Text
+    // that is not a date selects the else branch, text that PHP reads as a
+    // date is compared as that date.
+    $previous_step = fn (string $output): array => [
+      'sourceType' => 'adapter:fallback',
+      'adapterInputs' => ['value' => self::staticString(''), 'default' => self::staticString($output)],
+    ];
+    $branches = ['then' => self::staticString('yes'), 'else' => self::staticString('no')];
+    foreach (['Low stock' => 'no', 'January 1, 2000' => 'yes'] as $text => $expected) {
+      $result = PropSource::parse([
+        'sourceType' => 'adapter:date_condition',
+        'adapterInputs' => ['date' => $previous_step($text), 'condition' => self::staticString('is_past')] + $branches,
+      ])->evaluate(NULL, is_required: FALSE);
+      $this->assertSame($expected, $result->value, $text);
+      $this->assertSame(Cache::PERMANENT, $result->getCacheMaxAge(), $text);
+    }
+    // A transform that reads a number does report text as an error.
+    try {
+      PropSource::parse([
+        'sourceType' => 'adapter:compare',
+        'adapterInputs' => ['value' => $previous_step('Low stock'), 'operator' => self::staticString('less_than'), 'comparison' => self::staticInteger(5)] + $branches,
+      ])->evaluate(NULL, is_required: FALSE);
+      $this->fail('Text was accepted as a number.');
+    }
+    catch (\LogicException $e) {
+      $this->assertSame('The `value` input must be a number.', $e->getMessage());
+    }
   }
 
   /**
