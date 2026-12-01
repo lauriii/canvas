@@ -52,6 +52,7 @@ import {
   normalizeChainSteps,
   offeredCandidates,
   parseCombinePattern,
+  previousPillName,
   serializeMappingRowOutput,
   slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
@@ -62,6 +63,7 @@ import {
   stepsToSource,
   supportsLiteralBinding,
   transformPillLabel,
+  transformPillName,
   withCombineParts,
 } from '@/components/form/components/drupal/adapterSource';
 
@@ -3387,6 +3389,28 @@ describe('a transform pill', () => {
     expect(transformPillLabel(step)).toBe('Wrap: Alternative text');
     // A Compose text has no single field.
     expect(transformPillLabel(composed([text('By ')]))).toBe('Combine');
+  });
+
+  it('is named apart from the previous step and from a pill of the same transform', () => {
+    const parts: CombinePart[] = [
+      { kind: 'previous' },
+      text(' – '),
+      pill(createStep(wrapSuggestion)),
+      text(' / '),
+      pill(wrapStep('b')),
+      pill(createStep(wrapSuggestion)),
+    ];
+    // Two pills with the same label are numbered in the order of the text.
+    // A pill with a label of its own needs no number.
+    expect(transformPillName(parts, 2)).toBe('Wrap (1)');
+    expect(transformPillName(parts, 4)).toBe('Wrap: Title');
+    expect(transformPillName(parts, 5)).toBe('Wrap (2)');
+    expect(transformPillName([pill(createStep(wrapSuggestion))], 0)).toBe(
+      'Wrap',
+    );
+    expect(transformPillName(parts, 1)).toBe('');
+    // The previous step can be the same transform.
+    expect(previousPillName('Wrap')).toBe('Wrap (previous step)');
   });
 });
 

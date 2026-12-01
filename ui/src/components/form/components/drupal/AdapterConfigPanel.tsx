@@ -61,6 +61,7 @@ import {
   nextMappingRowSlot,
   normalizeChainSteps,
   offeredCandidates,
+  previousPillName,
   slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
   slotOnlyListsFieldsThatCanBeEmpty,
@@ -68,7 +69,7 @@ import {
   stepMustHaveValue,
   stepsToSource,
   supportsLiteralBinding,
-  transformPillLabel,
+  transformPillName,
   withCombineParts,
 } from './adapterSource';
 import CandidateTreeMenuItems from './CandidateTreeMenu';
@@ -562,11 +563,15 @@ const CombinePillEditor = ({
               />
             );
           }
+          // The pill of the previous step says so: a transform pill can
+          // have the label of the previous step.
           const label =
             part.kind === 'previous'
-              ? (previousLabel ?? 'Previous step')
+              ? previousLabel !== undefined
+                ? previousPillName(previousLabel)
+                : 'Previous step'
               : part.kind === 'transform'
-                ? transformPillLabel(part.step)
+                ? transformPillName(parts, index)
                 : part.label;
           return (
             <span
@@ -597,7 +602,11 @@ const CombinePillEditor = ({
               <button
                 type="button"
                 className={styles.combinePillRemove}
-                aria-label={`Remove ${label}`}
+                aria-label={
+                  part.kind === 'previous' && previousLabel !== undefined
+                    ? `Remove the previous step (${previousLabel})`
+                    : `Remove ${label}`
+                }
                 onClick={() => removePill(index)}
               >
                 <Cross2Icon />
@@ -625,7 +634,7 @@ const CombinePillEditor = ({
                 data-testid="combine-insert-previous"
                 onClick={insertPrevious}
               >
-                {previousLabel} (previous step)
+                {previousPillName(previousLabel)}
               </DropdownMenu.Item>
             )}
             <CandidateTreeMenuItems
@@ -1514,6 +1523,7 @@ const AdapterConfigPanel = ({
   // evaluates every other text input as one that tolerates an empty value.
   const renderTransformPill = (
     view: StepView,
+    parts: CombinePart[],
     part: Extract<CombinePart, { kind: 'transform' }>,
     partIndex: number,
     // The position of the pill among the transform pills of the step.
@@ -1537,12 +1547,12 @@ const AdapterConfigPanel = ({
         tabIndex={-1}
         className={clsx(styles.nestedTransform, styles.transformPillBox)}
         role="group"
-        aria-label={`Transform pill: ${transformPillLabel(part.step)}`}
+        aria-label={`Transform pill: ${transformPillName(parts, partIndex)}`}
         data-testid="combine-transform"
       >
         <Box className={styles.stepHeader}>
           <Text size="1" weight="bold">
-            {transformPillLabel(part.step)}
+            {transformPillName(parts, partIndex)}
           </Text>
         </Box>
         {renderStepInputs(nestedView)}
@@ -1594,7 +1604,7 @@ const AdapterConfigPanel = ({
         />
         {parts.map((part, partIndex) =>
           part.kind === 'transform'
-            ? renderTransformPill(view, part, partIndex, pillIndex++)
+            ? renderTransformPill(view, parts, part, partIndex, pillIndex++)
             : null,
         )}
         {pillCount > 0 && !holdsTransformPills && (

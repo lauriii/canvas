@@ -1358,6 +1358,34 @@ export const transformPillLabel = (step: AdapterStep): string => {
     : step.label;
 };
 
+// The name of the transform pill at a position of the parts: its label (see
+// transformPillLabel) and, when another transform pill of the same parts has
+// that label too, its number among the pills with that label, in the order
+// of the text: "Format number (2)". Until their fields are picked, and
+// always for Compose text, two pills of the same transform have the same
+// label. The pill, its buttons and its box are named by it.
+export const transformPillName = (
+  parts: CombinePart[],
+  partIndex: number,
+): string => {
+  const part = parts[partIndex];
+  if (part?.kind !== 'transform') {
+    return '';
+  }
+  const label = transformPillLabel(part.step);
+  const same = parts.flatMap((item, index) =>
+    item.kind === 'transform' && transformPillLabel(item.step) === label
+      ? [index]
+      : [],
+  );
+  return same.length < 2 ? label : `${label} (${same.indexOf(partIndex) + 1})`;
+};
+
+// The name of the pill of the previous step, after the label of that step.
+// A transform pill can have the same label: the previous step is said.
+export const previousPillName = (previousLabel: string): string =>
+  `${previousLabel} (previous step)`;
+
 // One pill source of a combine step, as it is written to a `text_N` input.
 // Pills that hold the same source share one input.
 interface CombinePillInput {

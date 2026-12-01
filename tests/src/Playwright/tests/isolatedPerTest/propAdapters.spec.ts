@@ -255,7 +255,17 @@ test.describe('Prop adapters', () => {
       .getByRole('menuitem', { name: 'Compose text', exact: true })
       .click();
     const step3 = panel.getByTestId('adapter-step-2');
-    await expect(step3.getByTestId('combine-previous-pill')).toBeVisible();
+    // The pill of the previous step says so: a transform pill can have the
+    // same label.
+    await expect(step3.getByTestId('combine-previous-pill')).toHaveText(
+      'Equals (previous step)',
+    );
+    await expect(
+      step3.getByRole('button', {
+        name: 'Remove the previous step (Equals)',
+        exact: true,
+      }),
+    ).toBeVisible();
     await step3.getByTestId('combine-insert-transform').click();
     await page
       .getByRole('menuitem', { name: 'Compose text', exact: true })
@@ -264,6 +274,19 @@ test.describe('Prop adapters', () => {
     await expect(pill).toHaveText('Compose text');
     const pillBox = step3.getByTestId('combine-transform');
     await expect(pillBox).toHaveAccessibleName('Transform pill: Compose text');
+    // Two pills of the same transform are told apart by their position.
+    await step3.getByTestId('combine-insert-transform').click();
+    await page
+      .getByRole('menuitem', { name: 'Compose text', exact: true })
+      .click();
+    await expect(pill).toHaveText(['Compose text (1)', 'Compose text (2)']);
+    await expect(pillBox.nth(1)).toHaveAccessibleName(
+      'Transform pill: Compose text (2)',
+    );
+    await step3
+      .getByRole('button', { name: 'Remove Compose text (2)', exact: true })
+      .click();
+    await expect(pill).toHaveText('Compose text');
     // A transform pill must be complete too, and holds no transform pill
     // itself.
     await expect(page.getByTestId('adapter-apply')).toBeDisabled();

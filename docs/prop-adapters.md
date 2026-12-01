@@ -881,8 +881,9 @@ configuration panel:
 - In a Compose text step that follows another step, the previous step's
   output is a movable pill among the text runs and field pills — remove and
   re-insert it to decide where the value lands (e.g. `Authored by: [Name] on
-  [previous]`). The chain link is the text input with the lowest number that
-  holds a nested adapter source (see
+  [previous]`). That pill is named after the previous step, with "(previous
+  step)": `Format number (previous step)`. The chain link is the text input
+  with the lowest number that holds a nested adapter source (see
   [the chain link rule](#the-chain-link-rule)). Its placeholder in the
   pattern is the position.
 - **A Compose text step can hold transform pills.** A Compose text step
@@ -899,8 +900,12 @@ configuration panel:
     its inputs are bound to a field or a value, and a Compose text in a
     pill holds no transform pill.
   - A pill is named by its transform and, once its primary input is bound,
-    by that field: `Format number: Salary to`. The pill moves the focus to
-    its box. A pill is removed like a field pill, and its box goes with it.
+    by that field: `Format number: Salary to`. Two pills with the same name
+    (before their fields are picked, and always for Compose text) are
+    numbered in the order of the text: `Compose text (1)`, `Compose text
+    (2)`. The pill, its buttons and its box carry that
+    name. The pill moves the focus to its box. A pill is removed like a
+    field pill, and its box goes with it.
   - The first transform of a step is always the previous step. So a Compose
     text that is the first step of the list does not offer "Insert
     transform": add the first transform as a step before it, which gives
