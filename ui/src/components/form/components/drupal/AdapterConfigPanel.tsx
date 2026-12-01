@@ -184,8 +184,9 @@ const MappingRowsEditor = ({
             →
           </Text>
           {row.source !== undefined ? (
-            // An output that is not a literal (e.g. a field, written outside
-            // the editor) is kept as it is. To replace it, remove the row.
+            // An output the editor has no text for (e.g. a field, written
+            // outside the editor) is kept as it is. To replace it, remove
+            // the row.
             <Badge color="gray" aria-label={`Output ${index + 1}`}>
               Currently bound value
             </Badge>
@@ -936,6 +937,7 @@ const AdapterConfigPanel = ({
                     candidateId: undefined,
                     source: undefined,
                     value: undefined,
+                    originalValue: undefined,
                   })
                 }
               >

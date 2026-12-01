@@ -77,17 +77,22 @@ export interface MappingRow {
   key: string;
   // The output, as text: it is typed when the row is serialized.
   value: string;
-  // The typed output value this row was read from. Kept so an unedited row
-  // keeps its type when serialized again (the integer 1 must not become the
-  // text "1").
+  // The stored output value this row was read from. Kept so an unedited row
+  // is written back as it was stored: the integer 1 must not become the text
+  // "1". An edited row is written into the form of this value (see
+  // literalValueToStore).
   originalValue?: unknown;
-  // A stored output that is not a literal of the output slot (e.g. a field,
-  // written outside the editor). It is written back verbatim and shown
-  // read-only: `value` is unused.
+  // A stored output that the editor has no text for: one that is not a
+  // literal of the output slot (e.g. a field, written outside the editor), or
+  // a literal whose value is not text (see literalEditorValue). It is written
+  // back verbatim and shown read-only: `value` is unused.
   source?: PropSource;
 }
 
 export type SlotMode = 'field' | 'literal';
+
+// A literal value as the panel edits it.
+export type LiteralEditorValue = string | number | boolean | null;
 
 export interface SlotBinding {
   mode: SlotMode;
@@ -102,7 +107,12 @@ export interface SlotBinding {
   source?: PropSource;
   // Literal mode: the value written into a clone of the slot's static
   // template.
-  value?: string | number | boolean | null;
+  value?: LiteralEditorValue;
+  // Literal mode: the stored value the literal was read from, when the server
+  // stores it in another form than the text in `value` (see
+  // literalEditorValue). An unedited literal is written back as this value,
+  // an edited one into its form.
+  originalValue?: unknown;
 }
 
 // One part of the combine pill editor's ordered content: a literal text run,
@@ -327,14 +337,76 @@ export const getMirroredOutputType = (adapter: AdapterDefinition): string => {
   return mirrored?.schema?.type ?? 'string';
 };
 
+// The server stores a literal in the form of its field type, which is not
+// always the text the author typed: the URL of a link prop is stored as
+// `{uri: "https://…", options: []}`, the text of an HTML prop as
+// `{value: "…", format: "…"}`, and the file of an image URL prop as
+// `{target_id: …}`. These are the properties that hold the typed text, by
+// the source type of the literal.
+// @see \Drupal\canvas\PropSource\StaticPropSource::toArray()
+const LITERAL_TEXT_PROPERTIES: Record<string, string> = {
+  'static:field_item:link': 'uri',
+  'static:field_item:text': 'value',
+  'static:field_item:text_long': 'value',
+  'static:field_item:image': 'target_id',
+  'static:field_item:file': 'target_id',
+};
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+// The value of a stored literal as the panel edits it: the value itself when
+// it is a scalar, and the typed text of a value that is stored in the form of
+// its field type. `undefined` when the panel has no text for the value: it
+// must then be kept as it is, and never be shown or written as JSON text.
+export const literalEditorValue = (
+  sourceType: string,
+  value: unknown,
+): LiteralEditorValue | undefined => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value !== 'object') {
+    return value as LiteralEditorValue;
+  }
+  const property = LITERAL_TEXT_PROPERTIES[sourceType];
+  const text =
+    property !== undefined && isPlainObject(value)
+      ? value[property]
+      : undefined;
+  return typeof text === 'string' || typeof text === 'number'
+    ? String(text)
+    : undefined;
+};
+
+// The value to store for a literal that was edited in the panel. A literal
+// that was read from a value in the form of its field type is written into
+// that form: an unedited one as the stored value itself, an edited one with
+// only its text replaced, so the rest of the value (link options, a text
+// format) is kept. Any other literal is stored as the edited value: the
+// server gives a typed text the form of its field type.
+export const literalValueToStore = (
+  sourceType: string,
+  value: unknown,
+  originalValue: unknown,
+): unknown => {
+  const property = LITERAL_TEXT_PROPERTIES[sourceType];
+  if (
+    property === undefined ||
+    !isPlainObject(originalValue) ||
+    literalEditorValue(sourceType, originalValue) === undefined
+  ) {
+    return value;
+  }
+  return String(originalValue[property]) === String(value)
+    ? originalValue
+    : { ...originalValue, [property]: value };
+};
+
 // The text form of a mapping output, used both to populate the rows editor
 // and to detect whether a row has been edited.
-const outputToString = (value: unknown): string =>
-  value === null || value === undefined
-    ? ''
-    : typeof value === 'string'
-      ? value
-      : (JSON.stringify(value) ?? '');
+const outputToString = (value: LiteralEditorValue | undefined): string =>
+  value === null || value === undefined ? '' : String(value);
 
 const coerceByType = (value: string, type: string): unknown => {
   switch (type) {
@@ -399,10 +471,11 @@ export const mappingDuplicateRowSlots = (rows: MappingRow[]): Set<number> => {
 };
 
 // The prop source of one mapping row's output, or null when the row has none
-// yet. An unedited row keeps its original typed value; an edited or new row
-// is typed by the output slot, which mirrors the target prop. Only a text
-// prop without a list of allowed values accepts an empty output: the case
-// then maps to an empty text.
+// yet. An unedited row keeps its original stored value; an edited or new row
+// is typed by the output slot, which mirrors the target prop, and an edited
+// one is written into the form of its stored value (see
+// literalValueToStore). Only a text prop without a list of allowed values
+// accepts an empty output: the case then maps to an empty text.
 export const serializeMappingRowOutput = (
   row: MappingRow,
   outputSlot: AdapterInputSlot | undefined,
@@ -417,9 +490,11 @@ export const serializeMappingRowOutput = (
   ) {
     return null;
   }
+  const { sourceType } = outputSlot.static;
   if (
     row.originalValue !== undefined &&
-    outputToString(row.originalValue) === row.value
+    outputToString(literalEditorValue(sourceType, row.originalValue)) ===
+      row.value
   ) {
     return { ...outputSlot.static, value: row.originalValue };
   }
@@ -427,7 +502,14 @@ export const serializeMappingRowOutput = (
   if (row.value === '' && (type !== 'string' || outputSlot.schema?.enum)) {
     return null;
   }
-  return { ...outputSlot.static, value: coerceByType(row.value, type) };
+  return {
+    ...outputSlot.static,
+    value: literalValueToStore(
+      sourceType,
+      coerceByType(row.value, type),
+      row.originalValue,
+    ),
+  };
 };
 
 // The rows that are written: a row without a case text is not.
@@ -449,7 +531,9 @@ export const mappingRowsComplete = (step: AdapterStep): boolean => {
 
 // Reconstructs the rows of the rows editor from a stored mapping source, in
 // the order of the pair numbers: the order in which the server tests the
-// cases. A row keeps the number of its pair.
+// cases. A row keeps the number of its pair. An output is editable when it is
+// a literal of the output slot whose value the editor has a text for (see
+// literalEditorValue); any other output is kept as it is.
 export const mappingSourceToRows = (
   source: AdaptedPropSource,
   adapter: AdapterDefinition,
@@ -464,22 +548,26 @@ export const mappingSourceToRows = (
     }
     const row: MappingRow = {
       slot,
-      key: outputToString(caseInput.value),
+      key: outputToString(
+        literalEditorValue(caseInput.sourceType, caseInput.value),
+      ),
       value: '',
     };
     const expression =
       outputInput && 'expression' in outputInput
         ? outputInput.expression
         : undefined;
-    if (
+    const text =
       outputInput !== undefined &&
       outputSlot?.static &&
       supportsLiteralBinding(outputSlot) &&
       outputInput.sourceType === outputSlot.static.sourceType &&
       expression === outputSlot.static.expression
-    ) {
+        ? literalEditorValue(outputInput.sourceType, outputInput.value)
+        : undefined;
+    if (outputInput !== undefined && text !== undefined) {
       // A literal written from the output slot's own static template.
-      row.value = outputToString(outputInput.value);
+      row.value = outputToString(text);
       row.originalValue = outputInput.value ?? null;
     } else if (outputInput !== undefined) {
       row.source = outputInput;
@@ -994,7 +1082,14 @@ export const serializeSlot = (
   if (value === undefined || value === null || value === '') {
     return null;
   }
-  return { ...slot.static, value };
+  return {
+    ...slot.static,
+    value: literalValueToStore(
+      slot.static.sourceType,
+      value,
+      binding.originalValue,
+    ),
+  };
 };
 
 // Whether a combine step has content: its composed value is never empty.
@@ -1164,20 +1259,25 @@ const bindingFromSource = (
   // holding a static integer while the template is a string), writing the
   // value back would silently change its type.
   const expression = 'expression' in source ? source.expression : undefined;
-  if (
+  const value =
     slot.static !== null &&
     supportsLiteralBinding(slot) &&
     source.sourceType === slot.static.sourceType &&
     expression === slot.static.expression
-  ) {
-    return {
-      mode: 'literal',
-      enabled: true,
-      value: (source.value ?? null) as SlotBinding['value'],
-    };
+      ? literalEditorValue(source.sourceType, source.value)
+      : undefined;
+  if (value !== undefined) {
+    const binding: SlotBinding = { mode: 'literal', enabled: true, value };
+    // A value stored in the form of its field type (e.g. a link) is edited
+    // as its text.
+    if (isPlainObject(source.value)) {
+      binding.originalValue = source.value;
+    }
+    return binding;
   }
   // A bound source that matches no candidate (e.g. the candidate list changed
-  // since it was written): preserved verbatim so applying does not lose it.
+  // since it was written), or a literal whose value the panel has no text
+  // for: preserved verbatim so applying does not lose it.
   return { mode: 'field', enabled: true, source };
 };
 

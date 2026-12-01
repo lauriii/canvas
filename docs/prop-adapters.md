@@ -251,7 +251,8 @@ An output may be a field or another transform in a stored tree: it evaluates
 like `default` does. The suggestions offer no field for an output and the
 editor writes literal outputs only, because forty more slots would each
 repeat the fields of the targeted prop. The editor keeps an output that is
-not a literal as it is and shows it read-only. For an output from a field,
+not a literal, or whose stored value it has no text for, as it is and shows
+it read-only (see [Editor UI](#editor-ui)). For an output from a field,
 use `equals` (its `then` and `else` offer fields), or put the field in
 `default`.
 
@@ -478,6 +479,18 @@ configuration panel:
   literal editor when it has no field candidates and when it is a boolean;
   every other slot opens on the field picker. A setting, such as Date
   conversion's `format` (the list of date formats), has no field candidates.
+- A literal is edited as the text that was typed, also when the server
+  stores it in the form of its field type: the URL of a URL prop is stored
+  as `{"uri": "https://…", "options": []}`, the text of an HTML prop as
+  `{"value": "…", "format": "…"}`, and the file of an image URL prop as
+  `{"target_id": …}`. The panel shows the URL, the text or the file ID. A
+  literal that is not edited is written back as it was stored. An edit
+  replaces only that one property, so the rest of the stored value (link
+  options, the text format) is kept. A stored literal whose value has
+  another form is shown as "Currently bound value" and is kept as it is. This
+  holds for every literal slot and for the outputs of a Mapping.
+  `adapterSource.ts` lists the property per source type
+  (`LITERAL_TEXT_PROPERTIES`).
 - A transform is only offered when it can be completed in the panel: every
   required slot needs field candidates or a literal editor, and Mapping needs
   a prop whose values can be typed as text (not an object or array shape). An

@@ -61,6 +61,27 @@ const booleanStatic = {
   value: null,
 };
 
+// The literal template of a URL prop. The server stores the URL that was typed
+// in the form of the link field type: `{uri: "https://…", options: []}`.
+const linkStatic = {
+  sourceType: 'static:field_item:link',
+  expression: 'ℹ︎link␟url',
+  value: null,
+  sourceTypeSettings: { instance: { title: 0, link_type: 17 } },
+};
+const storedLink = (uri: string) => ({
+  ...linkStatic,
+  value: { uri, options: [] },
+});
+
+// The literal template of an HTML prop, stored as `{value: "…", format: "…"}`.
+const htmlStatic = {
+  sourceType: 'static:field_item:text_long',
+  expression: 'ℹ︎text_long␟processed',
+  value: null,
+  sourceTypeSettings: { instance: { allowed_formats: ['canvas_html_block'] } },
+};
+
 const titleCandidate = {
   id: 'candidate-title',
   label: 'Title',
@@ -174,6 +195,17 @@ const integerMappingSuggestion: AdapterSuggestion = {
       schema: { type: 'integer' },
       static: integerStatic,
     }),
+  },
+};
+
+// A mapping for a URL prop: the server stores its outputs as link values.
+const linkSchema = { type: 'string', format: 'uri-reference' };
+const linkMappingSuggestion: AdapterSuggestion = {
+  id: 'suggestion-mapping',
+  label: 'Mapping',
+  adapter: {
+    id: 'mapping',
+    inputs: makeMappingSlots({ schema: linkSchema, static: linkStatic }),
   },
 };
 
@@ -537,6 +569,110 @@ describe('sourceToSteps', () => {
     });
   });
 
+  it('edits a mapping output as the text that was typed, whatever its stored form', () => {
+    const source = {
+      sourceType: 'adapter:mapping',
+      adapterInputs: {
+        value: titleCandidate.source,
+        case_1: { ...stringStatic, value: 'Engineering' },
+        output_1: storedLink('https://example.com/careers/engineering'),
+        case_2: { ...stringStatic, value: 'Design' },
+        output_2: storedLink('https://example.com/careers/design'),
+        default: storedLink('https://example.com/careers'),
+      },
+    };
+    const steps = sourceToSteps(source, [linkMappingSuggestion]);
+    // The rows and the default show the URL, not the stored object.
+    expect(steps?.[0].rows).toEqual([
+      {
+        slot: 1,
+        key: 'Engineering',
+        value: 'https://example.com/careers/engineering',
+        originalValue: source.adapterInputs.output_1.value,
+      },
+      {
+        slot: 2,
+        key: 'Design',
+        value: 'https://example.com/careers/design',
+        originalValue: source.adapterInputs.output_2.value,
+      },
+    ]);
+    expect(steps?.[0].bindings.default).toEqual({
+      mode: 'literal',
+      enabled: true,
+      value: 'https://example.com/careers',
+      originalValue: source.adapterInputs.default.value,
+    });
+    // Unedited, every value is written back as it was stored.
+    expect(stepsToSource(steps!)).toEqual(source);
+
+    // An edit replaces the URL inside the stored value.
+    steps![0].rows![1].value = 'https://example.com/jobs/design';
+    steps![0].bindings.default.value = 'https://example.com/jobs';
+    // A new row has no stored form yet: the server gives it one.
+    steps![0].rows!.push({ slot: 3, key: 'Sales', value: '/careers/sales' });
+    const edited = stepsToSource(steps!)?.adapterInputs;
+    expect(edited?.output_1).toEqual(source.adapterInputs.output_1);
+    expect(edited?.output_2).toEqual(
+      storedLink('https://example.com/jobs/design'),
+    );
+    expect(edited?.default).toEqual(storedLink('https://example.com/jobs'));
+    expect(edited?.output_3).toEqual({
+      ...linkStatic,
+      value: '/careers/sales',
+    });
+  });
+
+  it('reads a stored literal of a single slot as the text that was typed', () => {
+    const then = makeSlot('then', true, {
+      mirrorsOutput: true,
+      schema: { type: 'string', contentMediaType: 'text/html' },
+      candidates: [],
+      static: htmlStatic,
+    });
+    const suggestion: AdapterSuggestion = {
+      label: 'Equals',
+      adapter: {
+        id: 'equals',
+        inputs: [
+          makeSlot('value', true),
+          makeSlot('comparison', true),
+          then,
+          { ...then, name: 'else', required: false },
+        ],
+      },
+    };
+    const html = (value: unknown) => ({ ...htmlStatic, value });
+    const source = {
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: titleCandidate.source,
+        comparison: { ...stringStatic, value: 'x' },
+        then: html({ value: '<p>Yes</p>', format: 'canvas_html_block' }),
+        // A value the editor has no text for: kept as it is.
+        else: html({ format: 'canvas_html_block' }),
+      },
+    };
+    const steps = sourceToSteps(source, [suggestion]);
+    expect(steps?.[0].bindings.then).toEqual({
+      mode: 'literal',
+      enabled: true,
+      value: '<p>Yes</p>',
+      originalValue: source.adapterInputs.then.value,
+    });
+    expect(steps?.[0].bindings.else).toEqual({
+      mode: 'field',
+      enabled: true,
+      source: source.adapterInputs.else,
+    });
+    expect(stepsToSource(steps!)).toEqual(source);
+    // An edit keeps the rest of the stored value: here the text format.
+    steps![0].bindings.then.value = '<p>No</p>';
+    expect(stepsToSource(steps!)?.adapterInputs.then).toEqual(
+      html({ value: '<p>No</p>', format: 'canvas_html_block' }),
+    );
+  });
+
   it('keeps a mapping output that is not a literal verbatim', () => {
     const source = {
       sourceType: 'adapter:mapping',
@@ -548,6 +684,9 @@ describe('sourceToSteps', () => {
         // A literal that was not written from the output slot's template.
         case_2: { ...stringStatic, value: 'red' },
         output_2: { ...integerStatic, value: 7 },
+        // A literal whose stored value the editor has no text for.
+        case_3: { ...stringStatic, value: 'green' },
+        output_3: { ...stringStatic, value: { text: 'success' } },
       },
     };
     const steps = sourceToSteps(source, allSuggestions);
@@ -558,6 +697,12 @@ describe('sourceToSteps', () => {
         key: 'red',
         value: '',
         source: { ...integerStatic, value: 7 },
+      },
+      {
+        slot: 3,
+        key: 'green',
+        value: '',
+        source: { ...stringStatic, value: { text: 'success' } },
       },
     ]);
     expect(isChainComplete(steps!)).toBe(true);
@@ -787,6 +932,75 @@ describe('mapping rows helpers', () => {
     expect(
       output({ value: '2', originalValue: 1 }, typedOutput('integer'))?.value,
     ).toBe(2);
+  });
+
+  it('writes an edited output into the form it was stored in', () => {
+    const linkOutput = makeSlot('output_1', false, {
+      mirrorsOutput: true,
+      schema: linkSchema,
+      candidates: [],
+      static: linkStatic,
+    });
+    const stored = {
+      uri: 'https://example.com/pre-order',
+      title: 'Pre-order',
+      options: { attributes: { rel: 'nofollow' } },
+    };
+    // Unedited: the stored value itself.
+    expect(
+      output({ value: stored.uri, originalValue: stored }, linkOutput)?.value,
+    ).toBe(stored);
+    // Edited: only the URL is replaced. The text of the stored value is never
+    // written as the URL.
+    expect(
+      output(
+        { value: 'https://example.com/preorder', originalValue: stored },
+        linkOutput,
+      ),
+    ).toEqual({
+      ...linkStatic,
+      value: { ...stored, uri: 'https://example.com/preorder' },
+    });
+    expect(output({ value: '', originalValue: stored }, linkOutput)).toEqual({
+      ...linkStatic,
+      value: { ...stored, uri: '' },
+    });
+
+    // The file of an image URL prop: its ID is a number in the stored value
+    // and text in the row.
+    const imageStatic = {
+      sourceType: 'static:field_item:image',
+      expression: 'ℹ︎image␟src_with_alternate_widths',
+      value: null,
+    };
+    const imageOutput = makeSlot('output_1', false, {
+      mirrorsOutput: true,
+      schema: linkSchema,
+      candidates: [],
+      static: imageStatic,
+    });
+    const [row] = mappingSourceToRows(
+      {
+        sourceType: 'adapter:mapping',
+        adapterInputs: {
+          case_1: { ...stringStatic, value: 'a' },
+          output_1: { ...imageStatic, value: { target_id: 6 } },
+        },
+      },
+      { id: 'mapping', inputs: [imageOutput] },
+    );
+    expect(row).toEqual({
+      slot: 1,
+      key: 'a',
+      value: '6',
+      originalValue: { target_id: 6 },
+    });
+    expect(serializeMappingRowOutput(row, imageOutput)?.value).toBe(
+      row.originalValue,
+    );
+    expect(
+      serializeMappingRowOutput({ ...row, value: '7' }, imageOutput)?.value,
+    ).toEqual({ target_id: '7' });
   });
 
   it('accepts an empty output for a text prop only', () => {
