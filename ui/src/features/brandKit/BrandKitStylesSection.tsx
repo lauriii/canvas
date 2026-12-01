@@ -304,7 +304,7 @@ const BrandKitStylesSection = () => {
                   </Text>
                   <Text
                     size="1"
-                    color={offeredCount === 0 ? 'amber' : undefined}
+                    color={offeredCount === 0 ? 'amber' : 'gray'}
                     className={styles.summary}
                   >
                     {summary(definition, entry, offeredCount)}
@@ -324,15 +324,16 @@ const BrandKitStylesSection = () => {
                       onChange={(next) => change(definition, next)}
                     />
                     {entry && (
-                      <Button
-                        size="1"
-                        variant="ghost"
-                        color="gray"
-                        className={styles.reset}
-                        onClick={() => reset(definition.id)}
-                      >
-                        Use every option as defined
-                      </Button>
+                      <div className={styles.reset}>
+                        <Button
+                          size="1"
+                          variant="ghost"
+                          color="gray"
+                          onClick={() => reset(definition.id)}
+                        >
+                          Use every option as defined
+                        </Button>
+                      </div>
                     )}
                   </>
                 )}

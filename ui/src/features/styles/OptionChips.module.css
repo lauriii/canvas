@@ -1,7 +1,18 @@
+/*
+ * A track of chips, like the Style tab's segmented control, but several can
+ * be on: an offered chip is raised, a withdrawn one sits flat and struck
+ * through.
+ */
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px;
+  border-radius: var(--radius-2);
+  background: var(--gray-a3);
+  gap: 2px;
 }
 
 .chip,
@@ -11,34 +22,34 @@
   box-sizing: border-box;
   height: 22px;
   padding: 0 var(--space-2);
-  border-radius: var(--radius-full);
+  border: 0;
+  border-radius: max(var(--radius-1), var(--radius-full));
   font-family: inherit;
   font-size: var(--font-size-1);
-  gap: var(--space-1);
+  gap: 6px;
 }
 
-/* Offered. */
 .chip {
   cursor: pointer;
-  color: var(--accent-11);
-  border: 1px solid var(--accent-a5);
-  background: var(--accent-a3);
+  transition:
+    background-color 100ms,
+    color 100ms;
+  color: var(--gray-12);
+  background: var(--color-background);
+  box-shadow:
+    0 0 0 1px var(--gray-a5),
+    0 1px 2px var(--gray-a3);
 }
 
-.chip:hover {
-  background: var(--accent-a4);
-}
-
-/* Withdrawn: quiet and struck through. */
 .chip[aria-pressed="false"] {
   color: var(--gray-10);
-  border-style: dashed;
-  border-color: var(--gray-a6);
   background: transparent;
+  box-shadow: none;
 }
 
 .chip[aria-pressed="false"] .label {
   text-decoration: line-through;
+  text-decoration-color: var(--gray-a8);
 }
 
 .chip[aria-pressed="false"]:hover {
@@ -48,7 +59,16 @@
 
 .chip:disabled {
   cursor: default;
-  opacity: 0.6;
+}
+
+/* Not offered on the site: can't be turned on here. */
+.chip[aria-pressed="false"]:disabled {
+  opacity: 0.55;
+}
+
+.chip[aria-pressed="false"]:disabled:hover {
+  color: var(--gray-10);
+  background: transparent;
 }
 
 .chip:focus-visible,
@@ -59,8 +79,8 @@
 
 .rename {
   color: var(--gray-12);
-  border: 1px solid var(--accent-8);
-  background: var(--color-surface);
+  background: var(--color-background);
+  box-shadow: 0 0 0 1px var(--accent-8);
 }
 
 .swatch {
@@ -73,4 +93,5 @@
 
 .note {
   color: var(--gray-10);
+  font-variant-numeric: tabular-nums;
 }

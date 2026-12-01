@@ -1,8 +1,10 @@
-/* The component and its parts, as a row of tabs. */
+/* The component and its parts, as a row of tabs over the list. */
 .elements {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--gray-a4);
   gap: var(--space-1);
 }
 
@@ -43,7 +45,28 @@
 .style {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 6px;
+}
+
+.styleHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 20px;
+  color: var(--gray-11);
+  gap: var(--space-2);
+}
+
+/* Remove shows on hover or focus, so the list reads as content. */
+@media (hover: hover) {
+  .remove {
+    opacity: 0;
+  }
+
+  .style:hover .remove,
+  .remove:focus-visible {
+    opacity: 1;
+  }
 }
 
 .snippet {

@@ -5,9 +5,9 @@ import {
   Callout,
   Checkbox,
   Code,
+  DropdownMenu,
   Flex,
   IconButton,
-  Select,
   Text,
   TextField,
 } from '@radix-ui/themes';
@@ -459,20 +459,21 @@ export default function Styles() {
               className={styles.style}
               data-testid={`canvas-code-editor-style-${definition.id}`}
             >
-              <Flex align="center" justify="between" gap="2">
-                <Text size="1" weight="medium" title={definition.description}>
+              <div className={styles.styleHeader}>
+                <Text size="1" title={definition.description}>
                   {definition.label}
                 </Text>
                 <IconButton
                   size="1"
                   variant="ghost"
                   color="gray"
+                  className={styles.remove}
                   aria-label={`Remove ${definition.label}`}
                   onClick={() => remove(definition.id)}
                 >
                   <Cross2Icon />
                 </IconButton>
-              </Flex>
+              </div>
               <OptionChips
                 label={`${definition.label} options`}
                 chips={limitChips(definition, limits[definition.id])}
@@ -498,36 +499,41 @@ export default function Styles() {
       )}
 
       {addable.length > 0 && (
-        <Select.Root size="1" value="" onValueChange={add}>
-          <Select.Trigger
-            variant="soft"
-            placeholder="Add style…"
-            aria-label="Add style"
-            data-testid="canvas-code-editor-style-add"
-          />
-          <Select.Content position="popper">
-            {addGroups.map(({ category, styles: group }) => (
-              <Select.Group key={category}>
-                <Select.Label>{category}</Select.Label>
-                {group.map((definition) => (
-                  <Select.Item key={definition.id} value={definition.id}>
-                    {definition.label}
-                  </Select.Item>
-                ))}
-              </Select.Group>
-            ))}
-            {needsCode.length > 0 && (
-              <Select.Group>
-                <Select.Label>Needs code</Select.Label>
-                {needsCode.map((definition) => (
-                  <Select.Item key={definition.id} value={definition.id}>
-                    {definition.label}
-                  </Select.Item>
-                ))}
-              </Select.Group>
-            )}
-          </Select.Content>
-        </Select.Root>
+        <div>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              <Button
+                size="1"
+                variant="ghost"
+                data-testid="canvas-code-editor-style-add"
+              >
+                <PlusIcon />
+                Add style
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content size="1" align="start">
+              {[
+                ...addGroups,
+                ...(needsCode.length > 0
+                  ? [{ category: 'Needs code', styles: needsCode }]
+                  : []),
+              ].map(({ category, styles: group }, index) => (
+                <DropdownMenu.Group key={category}>
+                  {index > 0 && <DropdownMenu.Separator />}
+                  <DropdownMenu.Label>{category}</DropdownMenu.Label>
+                  {group.map((definition) => (
+                    <DropdownMenu.Item
+                      key={definition.id}
+                      onSelect={() => add(definition.id)}
+                    >
+                      {definition.label}
+                    </DropdownMenu.Item>
+                  ))}
+                </DropdownMenu.Group>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        </div>
       )}
 
       {!part && (
