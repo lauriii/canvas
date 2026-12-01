@@ -29,6 +29,8 @@ use Drupal\Tests\canvas\Traits\ConstraintViolationsTestTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use Drupal\Tests\node\Traits\ContentTypeCreationTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\workspaces\Entity\Workspace;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -583,6 +585,64 @@ final class ContentTemplateTest extends CanvasKernelTestBase {
     ]);
 
     $this->assertSame($expected_id, $template->normalizeForClientSide()->values['suggestedPreviewEntityId']);
+  }
+
+  /**
+   * Tests that only entities published in the active workspace are suggested.
+   *
+   * Core saves an entity created in a workspace with an unpublished default
+   * revision, which Live and every other workspace resolve to.
+   *
+   * @see \Drupal\workspaces\Provider\WorkspaceProviderBase::entityPreSave()
+   */
+  public function testPreviewSuggestionsArePublishedInActiveWorkspace(): void {
+    $this->installEntitySchema('user');
+    $this->installEntitySchema('node');
+    // The account may view unpublished nodes, so access does not hide them.
+    $this->setUpCurrentUser(permissions: ['access content', 'bypass node access', 'view any workspace']);
+    Workspace::create(['id' => 'stage', 'label' => 'Stage'])->save();
+    Workspace::create(['id' => 'other', 'label' => 'Other'])->save();
+    $workspace_manager = $this->container->get(WorkspaceManagerInterface::class);
+
+    // The Live nodes changed in the past: core saves the workspace revision of
+    // the node created in Stage with the request time as its changed time.
+    $now = \time();
+    $live_published = Node::create(['type' => 'helpful', 'title' => 'Published in Live', 'status' => 1, 'changed' => $now - 2000]);
+    $live_published->save();
+    $live_unpublished = Node::create(['type' => 'helpful', 'title' => 'Unpublished in Live', 'status' => 0, 'changed' => $now - 1000]);
+    $live_unpublished->save();
+    $stage_published = $workspace_manager->executeInWorkspace('stage', static function (): Node {
+      $node = Node::create(['type' => 'helpful', 'title' => 'Published in Stage', 'status' => 1]);
+      $node->save();
+      return $node;
+    });
+
+    EntityViewMode::create([
+      'id' => 'node.canvas_test',
+      'label' => 'Canvas test',
+      'targetEntityType' => 'node',
+    ])->save();
+    $template = ContentTemplate::create([
+      'id' => 'node.helpful.canvas_test',
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'helpful',
+      'content_entity_type_view_mode' => 'canvas_test',
+      'component_tree' => [],
+    ]);
+    $suggestions = static function () use ($template): array {
+      $ids = ContentTemplate::getPreviewSuggestionQuery('node', 'helpful', 10)->execute();
+      \assert(\is_array($ids));
+      return [
+        'list' => \array_map(\intval(...), \array_values($ids)),
+        'default' => $template->normalizeForClientSide()->values['suggestedPreviewEntityId'],
+      ];
+    };
+    $live_id = (int) $live_published->id();
+    $stage_id = (int) $stage_published->id();
+
+    $this->assertSame(['list' => [$live_id], 'default' => $live_id], $suggestions());
+    $this->assertSame(['list' => [$live_id], 'default' => $live_id], $workspace_manager->executeInWorkspace('other', $suggestions));
+    $this->assertSame(['list' => [$stage_id, $live_id], 'default' => $stage_id], $workspace_manager->executeInWorkspace('stage', $suggestions));
   }
 
 }

@@ -815,7 +815,9 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     ];
     $this->assertSame($expected, $json);
 
-    // Test with unpublished content entities - they should also appear in the list.
+    // Unpublished content entities are not suggested, even though this user
+    // may view them.
+    // @see \Drupal\canvas\Entity\ContentTemplate::getPreviewSuggestionQuery()
     $entity_storage->create([
       'title' => 'Unpublished Entity 1',
       'type' => $bundle,
@@ -848,8 +850,19 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       'status' => 1,
       'changed' => \time() + 25000,
     ])->save();
+    $entity_storage->create([
+      'title' => 'New Entity 12',
+      'type' => $bundle,
+      'status' => 1,
+      'changed' => \time() + 30000,
+    ])->save();
+    $entity_storage->create([
+      'title' => 'New Entity 13',
+      'type' => $bundle,
+      'status' => 1,
+      'changed' => \time() + 35000,
+    ])->save();
 
-    // Unpublished entities should be included in the response.
     $json = $this->assertExpectedResponse(
       method: 'GET',
       url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/preview/$content_entity_type_id/$bundle"),
@@ -868,26 +881,26 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         $content_entity_type_id . ':1',
         $content_entity_type_id . ':10',
         $content_entity_type_id . ':11',
+        $content_entity_type_id . ':12',
+        $content_entity_type_id . ':13',
         $content_entity_type_id . ':2',
         $content_entity_type_id . ':3',
         $content_entity_type_id . ':4',
         $content_entity_type_id . ':6',
-        $content_entity_type_id . ':7',
-        $content_entity_type_id . ':8',
         $content_entity_type_id . ':9',
         $content_entity_type_id . '_list:' . $bundle,
       ],
       expected_page_cache: 'UNCACHEABLE (request policy)',
       expected_dynamic_page_cache: 'UNCACHEABLE (poor cacheability)',
     );
-    // Expected should now include the unpublished nodes and exclude
-    // the oldest ones to maintain the 10-entity limit.
+    // Expected should now exclude the unpublished nodes 7 and 8, and the
+    // oldest published one to maintain the 10-entity limit.
     $expected = [
+      13 => ['id' => '13', 'label' => 'New Entity 13', 'editUrl' => '/node/13/edit', 'canvasUrl' => NULL, 'manageFieldsUrl' => NULL],
+      12 => ['id' => '12', 'label' => 'New Entity 12', 'editUrl' => '/node/12/edit', 'canvasUrl' => NULL, 'manageFieldsUrl' => NULL],
       11 => ['id' => '11', 'label' => 'New Entity 11', 'editUrl' => '/node/11/edit', 'canvasUrl' => NULL, 'manageFieldsUrl' => NULL],
       10 => ['id' => '10', 'label' => 'New Entity 10', 'editUrl' => '/node/10/edit', 'canvasUrl' => NULL, 'manageFieldsUrl' => NULL],
       9 => ['id' => '9', 'label' => 'New Entity 9', 'editUrl' => '/node/9/edit', 'canvasUrl' => NULL, 'manageFieldsUrl' => NULL],
-      8 => ['id' => '8', 'label' => 'Unpublished Entity 2', 'editUrl' => '/node/8/edit', 'canvasUrl' => NULL, 'manageFieldsUrl' => NULL],
-      7 => ['id' => '7', 'label' => 'Unpublished Entity 1', 'editUrl' => '/node/7/edit', 'canvasUrl' => NULL, 'manageFieldsUrl' => NULL],
       3 => ['id' => '3', 'label' => 'Updated article', 'editUrl' => '/node/3/edit', 'canvasUrl' => NULL, 'manageFieldsUrl' => NULL],
       6 => ['id' => '6', 'label' => 'Entity LAST', 'editUrl' => '/node/6/edit', 'canvasUrl' => NULL, 'manageFieldsUrl' => NULL],
       1 => ['id' => '1', 'label' => 'Entity 1', 'editUrl' => '/node/1/edit', 'canvasUrl' => NULL, 'manageFieldsUrl' => NULL],
@@ -939,12 +952,12 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         $content_entity_type_id . ':1',
         $content_entity_type_id . ':10',
         $content_entity_type_id . ':11',
+        $content_entity_type_id . ':12',
+        $content_entity_type_id . ':13',
         $content_entity_type_id . ':2',
         $content_entity_type_id . ':3',
         $content_entity_type_id . ':4',
         $content_entity_type_id . ':6',
-        $content_entity_type_id . ':7',
-        $content_entity_type_id . ':8',
         $content_entity_type_id . ':9',
         $content_entity_type_id . '_list:' . $bundle,
       ],

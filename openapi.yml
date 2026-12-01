@@ -4143,7 +4143,7 @@ paths:
           description: Non-existent entity type or bundle, or invalid parent expression.
           $ref: '#/components/responses/ClientErrorResponse'
   /canvas/api/v0/ui/content_template/suggestions/preview/{entityTypeId}/{bundle}:
-    description: Provides content that can be used for previewing content template targeting the specified entity type and bundle.
+    description: "Provides content for previewing a content template targeting the specified entity type and bundle: of an entity type that can be published, only content published in the workspace of the request."
     get:
       summary: Provides content that can be used for previewing content template targeting the specified entity type and bundle.
       parameters:

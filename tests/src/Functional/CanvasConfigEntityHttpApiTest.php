@@ -3043,9 +3043,10 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $this->drupalLogin($this->httpApiUser);
     $this->assertExpectedResponse('DELETE', Url::fromUri('base:/canvas/api/v0/config/content_template/node.cat.full'), [], 204, NULL, NULL, NULL, NULL);
 
-    // The suggested preview entity is determined for the current user, not for
-    // the anonymous user: an unpublished node the current user owns and may
-    // view is a valid preview entity even though anonymous users cannot see it.
+    // An unpublished node is not suggested as the preview entity, even when
+    // the current user owns it and may view it. The published node stays
+    // suggested.
+    // @see \Drupal\canvas\Entity\ContentTemplate::getPreviewSuggestionQuery()
     \assert($this->loggedInUser instanceof UserInterface);
     $rid = $this->drupalCreateRole(['view own unpublished content']);
     \assert(\is_string($rid));
@@ -3059,7 +3060,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $unpublished_node->save();
     $body = \json_decode((string) $this->makeApiRequest('GET', $list_url, [])->getBody(), TRUE);
     self::assertIsArray($body);
-    self::assertSame((int) $unpublished_node->id(), $body['node']['bundles']['llama']['viewModes']['full']['suggestedPreviewEntityId']);
+    self::assertSame((int) $node->id(), $body['node']['bundles']['llama']['viewModes']['full']['suggestedPreviewEntityId']);
 
     // The suggested preview entity must be the most recently changed entity
     // that the current user can view, not just the most recently changed one.

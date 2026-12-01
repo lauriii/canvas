@@ -17,6 +17,7 @@ use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\ContentEntityTypeInterface;
 use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
 use Drupal\Core\Entity\EntityChangedInterface;
+use Drupal\Core\Entity\EntityPublishedInterface;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeBundleInfoInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
@@ -709,6 +710,22 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
     // Nothing to do.
   }
 
+  /**
+   * Builds the query for the entities to suggest for previewing a template.
+   *
+   * Suggests the most recently changed entities of the bundle. Of an entity
+   * type that can be published, only published entities are suggested.
+   *
+   * @param string $entity_type_id
+   *   The content entity type ID.
+   * @param string $bundle
+   *   The bundle.
+   * @param int $limit
+   *   The maximum number of entities.
+   *
+   * @return \Drupal\Core\Entity\Query\QueryInterface
+   *   The access-checked entity query.
+   */
   public static function getPreviewSuggestionQuery(string $entity_type_id, string $bundle, int $limit): QueryInterface {
     $entity_type_manager = \Drupal::entityTypeManager();
     $entity_definition = $entity_type_manager->getDefinition($entity_type_id);
@@ -722,6 +739,15 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
       $bundle_key = $entity_definition->getKey('bundle');
       \assert(\is_string($bundle_key));
       $entity_query->condition($bundle_key, $bundle);
+    }
+    if ($entity_definition->entityClassImplements(EntityPublishedInterface::class) && $entity_definition->hasKey('published')) {
+      $published_key = $entity_definition->getKey('published');
+      \assert(\is_string($published_key));
+      // The query runs in the active workspace: an entity created in another
+      // workspace has an unpublished default revision, which every workspace
+      // but its own resolves to, and it must not be offered there.
+      // @see \Drupal\workspaces\Provider\WorkspaceProviderBase::entityPreSave()
+      $entity_query->condition($published_key, TRUE);
     }
 
     // @todo Remove conditionality in https://www.drupal.org/i/3498525
@@ -749,9 +775,9 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
   /**
    * Suggests the most recently changed entity the current user can view.
    *
-   * The most recently changed entity is not necessarily viewable: for example,
-   * the anonymous user's profile never is, and an unpublished node may not be.
-   * Checks up to 10 candidates, like ::suggestPreviewContentEntities() lists.
+   * Checks up to 10 candidates, like ::suggestPreviewContentEntities() lists,
+   * because the most recently changed entity may not be viewable: for example,
+   * the anonymous user's profile never is.
    *
    * @param \Drupal\Core\Cache\CacheableMetadata $cacheability
    *   Receives the cacheability of the access checks performed.
