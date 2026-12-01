@@ -65,7 +65,9 @@ const booleanStatic = {
 };
 
 // The literal template of a URL prop. The server stores the URL that was typed
-// in the form of the link field type: `{uri: "https://…", options: []}`.
+// in the form of the link field type: `{uri: "https://…", options: []}`. It
+// sends the name of the property that holds the typed text with the template:
+// a slot holds it as `staticTextProperty`.
 const linkStatic = {
   sourceType: 'static:field_item:link',
   expression: 'ℹ︎link␟url',
@@ -114,6 +116,7 @@ const makeSlot = (
   schema: null,
   candidates: [titleCandidate, altCandidate],
   static: stringStatic,
+  staticTextProperty: null,
   ...overrides,
 });
 
@@ -208,7 +211,11 @@ const linkMappingSuggestion: AdapterSuggestion = {
   label: 'Mapping',
   adapter: {
     id: 'mapping',
-    inputs: makeMappingSlots({ schema: linkSchema, static: linkStatic }),
+    inputs: makeMappingSlots({
+      schema: linkSchema,
+      static: linkStatic,
+      staticTextProperty: 'uri',
+    }),
   },
 };
 
@@ -323,7 +330,7 @@ describe('expandPropSuggestions', () => {
     mirrorsOutput: false,
     schema: null,
     candidates,
-    static: stringStatic,
+    static: 'string',
     ...overrides,
   });
   const titleSuggestion = {
@@ -358,7 +365,7 @@ describe('expandPropSuggestions', () => {
               pooledSlot('negate', null, {
                 required: false,
                 schema: { type: 'boolean' },
-                static: booleanStatic,
+                static: 'boolean',
               }),
             ],
           },
@@ -368,9 +375,14 @@ describe('expandPropSuggestions', () => {
     },
     candidates: { [titleId]: pooledTitle, [altId]: pooledAlt },
     candidateSets: { all: [titleId, altId], title: [titleId] },
+    staticTemplates: {
+      string: { source: stringStatic, textProperty: null },
+      boolean: { source: booleanStatic, textProperty: null },
+      link: { source: linkStatic, textProperty: 'uri' },
+    },
   };
 
-  it('gives every input slot the candidates of its candidate set', () => {
+  it('gives every input slot the candidates and the literal template it refers to', () => {
     const [title, image, equals] = expandPropSuggestions(pooled, 'heading');
     // A field suggestion is used as it was sent.
     expect(title).toEqual(titleSuggestion);
@@ -524,6 +536,65 @@ describe('expandPropSuggestions', () => {
     ).toEqual([titleId, altId]);
   });
 
+  it('tells which property of a literal holds the typed text', () => {
+    const [fallback] = expandPropSuggestions(
+      {
+        ...pooled,
+        props: {
+          heading: [
+            {
+              id: 'suggestion-fallback',
+              label: 'Fallback',
+              adapter: {
+                id: 'fallback',
+                inputs: [
+                  pooledSlot('value', 'all', { mirrorsOutput: true }),
+                  pooledSlot('default', null, {
+                    mirrorsOutput: true,
+                    schema: linkSchema,
+                    static: 'link',
+                  }),
+                  // A shape that is not storable has no template.
+                  pooledSlot('other', 'all', { static: null }),
+                ],
+              },
+            },
+          ],
+        },
+      },
+      'heading',
+    ) as AdapterSuggestion[];
+    const [value, fallbackDefault, other] = fallback.adapter.inputs;
+    expect(value.static).toBe(stringStatic);
+    expect(value.staticTextProperty).toBeNull();
+    expect(fallbackDefault.static).toBe(linkStatic);
+    expect(fallbackDefault.staticTextProperty).toBe('uri');
+    expect(other.static).toBeNull();
+    expect(other.staticTextProperty).toBeNull();
+
+    // A stored URL is edited as the URL that was typed, and written back in
+    // the form it was stored in.
+    const source = {
+      sourceType: 'adapter:fallback',
+      adapterInputs: {
+        value: titleCandidate.source,
+        default: storedLink('https://example.com/tickets'),
+      },
+    };
+    const steps = sourceToSteps(source, [fallback])!;
+    expect(steps[0].bindings.default).toEqual({
+      mode: 'literal',
+      enabled: true,
+      value: 'https://example.com/tickets',
+      originalValue: { uri: 'https://example.com/tickets', options: [] },
+    });
+    expect(stepsToSource(steps)).toEqual(source);
+    steps[0].bindings.default.value = 'https://example.com/shop';
+    expect(stepsToSource(steps)?.adapterInputs.default).toEqual(
+      storedLink('https://example.com/shop'),
+    );
+  });
+
   it('has no suggestions for a prop or a form without any', () => {
     expect(expandPropSuggestions(pooled, 'visible')).toEqual([]);
     expect(expandPropSuggestions(pooled, 'unknown')).toEqual([]);
@@ -544,6 +615,13 @@ describe('expandPropSuggestions', () => {
     expect(value.candidates).toEqual([titleCandidate]);
     // An unknown set.
     expect(then.candidates).toEqual([]);
+    // An unknown template: the slot takes no literal.
+    const [first] = expandPropSuggestions(
+      { ...pooled, staticTemplates: {} },
+      'heading',
+    )[2].adapter!.inputs;
+    expect(first.static).toBeNull();
+    expect(supportsLiteralBinding(first)).toBe(false);
   });
 });
 
@@ -869,6 +947,7 @@ describe('sourceToSteps', () => {
       schema: { type: 'string', contentMediaType: 'text/html' },
       candidates: [],
       static: htmlStatic,
+      staticTextProperty: 'value',
     });
     const suggestion: AdapterSuggestion = {
       label: 'Equals',
@@ -1180,6 +1259,7 @@ describe('mapping rows helpers', () => {
       schema: linkSchema,
       candidates: [],
       static: linkStatic,
+      staticTextProperty: 'uri',
     });
     const stored = {
       uri: 'https://example.com/pre-order',
@@ -1218,6 +1298,7 @@ describe('mapping rows helpers', () => {
       schema: linkSchema,
       candidates: [],
       static: imageStatic,
+      staticTextProperty: 'target_id',
     });
     const [row] = mappingSourceToRows(
       {

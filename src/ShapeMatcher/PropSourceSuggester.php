@@ -59,7 +59,7 @@ use Drupal\file\Plugin\Field\FieldType\FileItem;
  * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::getComponentInputsForMetadata()
  * @internal
  *
- * @phpstan-type AdapterSuggestionInput array{name: string, required: bool, mirrorsOutput: bool, schema: array<string, mixed>|null, candidates: list<array{id: string, label: string, source: array<string, mixed>}>, static: array<string, mixed>|null}
+ * @phpstan-type AdapterSuggestionInput array{name: string, required: bool, mirrorsOutput: bool, schema: array<string, mixed>|null, candidates: list<array{id: string, label: string, source: array<string, mixed>}>, static: array<string, mixed>|null, staticTextProperty: string|null}
  * @phpstan-type AdapterSuggestion array{id: string, label: string, adapter: array{id: string, inputs: list<AdapterSuggestionInput>}}
  */
 final readonly class PropSourceSuggester {
@@ -443,7 +443,9 @@ final readonly class PropSourceSuggester {
    * configure the adapter: its ID and label, plus one entry per input slot
    * with the slot's schema, whether it is required, whether it mirrors the
    * output (parametric adapters), the field candidates that can populate it,
-   * and a template for populating it with a static (literal) value.
+   * and a template for populating it with a static (literal) value, with the
+   * name of the property that holds the typed text when that value is stored
+   * as several field properties.
    *
    * Type awareness:
    * - An adapter is only offered when its primary input (the first required
@@ -586,7 +588,10 @@ final readonly class PropSourceSuggester {
           // How the client should populate this slot with a literal value: a
           // StaticPropSource template whose `value` it fills in. For
           // "any"-shaped slots, literals are entered as text.
-          'static' => $static,
+          'static' => $static['source'] ?? NULL,
+          // The property of that value that holds the text a human types,
+          // when the value is stored as several field properties.
+          'staticTextProperty' => $static['textProperty'] ?? NULL,
         ];
       }
       if (!$offer) {
@@ -909,12 +914,17 @@ final readonly class PropSourceSuggester {
    *
    * @param array<string, mixed> $slot_memo
    *
-   * @return array<string, mixed>|null
-   *   The array representation of an empty StaticPropSource for the given
-   *   shape (the client fills in its `value`), or NULL if the shape is not
-   *   storable.
+   * @return array{source: array<string, mixed>, textProperty: string|null}|null
+   *   NULL if the shape is not storable. Otherwise:
+   *   - source: the array representation of an empty StaticPropSource for the
+   *     given shape (the client fills in its `value`)
+   *   - textProperty: the name of the property that holds the text a human
+   *     types, when the value is stored as several field properties: `uri`
+   *     for a URL, which is stored as a link. NULL when the value is stored
+   *     as it is typed.
    *
    * @see \Drupal\canvas\PropShape\PersistentPropShapeRepository::updateCache()
+   * @see \Drupal\canvas\PropSource\StaticPropSource::getMainPropertyNameOfMultiPropertyValue()
    */
   private function getStaticSourceTemplate(PropShape $shape, array &$slot_memo): ?array {
     $memo_key = 'static:' . $shape->uniquePropSchemaKey();
@@ -927,7 +937,11 @@ final readonly class PropSourceSuggester {
         // @see \Drupal\canvas\PropShape\PersistentPropShapeRepository::resolveCacheMiss()
         $storable = NULL;
       }
-      $slot_memo[$memo_key] = $storable?->toStaticPropSource()->toArray();
+      $static_source = $storable?->toStaticPropSource();
+      $slot_memo[$memo_key] = $static_source === NULL ? NULL : [
+        'source' => $static_source->toArray(),
+        'textProperty' => $static_source->getMainPropertyNameOfMultiPropertyValue(),
+      ];
     }
     return $slot_memo[$memo_key];
   }
@@ -1055,6 +1069,11 @@ final readonly class PropSourceSuggester {
    * - A slot holds the ID of its candidate set, or NULL when it offers no
    *   field.
    *
+   * The same goes for the template of a literal value: `staticTemplates`
+   * holds each distinct template once, with the name of the property that
+   * holds the typed text, and a slot holds the ID of its template, or NULL
+   * when no literal can populate it.
+   *
    * An adapter with a variable number of values declares a fixed number of
    * numbered inputs: the twenty case/output pairs of `mapping`, the ten text
    * inputs of `combine`. Such slots are alike, so they are described once,
@@ -1066,7 +1085,7 @@ final readonly class PropSourceSuggester {
    * @param array<string, array{required: bool, entity-field: array<string, \Drupal\canvas\PropSource\EntityFieldPropSource>, adapter: list<AdapterSuggestion>, host-entity-url: array<string, \Drupal\canvas\PropSource\HostEntityUrlPropSource>, host-entity: array<string, \Drupal\canvas\PropSource\HostEntityPropSource>}> $suggestions
    *   The suggestions, as returned by ::suggest().
    *
-   * @return array{props: array<string, list<array<string, mixed>>>, candidates: array<string, array{label: string, source: array<string, mixed>}>, candidateSets: array<string, list<string>>}
+   * @return array{props: array<string, list<array<string, mixed>>>, candidates: array<string, array{label: string, source: array<string, mixed>}>, candidateSets: array<string, list<string>>, staticTemplates: array<string, array{source: array<string, mixed>, textProperty: string|null}>}
    *   The suggestions per prop name, and what their adapter input slots refer
    *   to. Every value is an array: encode an empty one as a JSON object.
    *
@@ -1078,9 +1097,11 @@ final readonly class PropSourceSuggester {
     $flat_response_structure = self::structureSuggestionsForResponse($suggestions);
 
     $hierarchical_response = [];
-    $pool = ['candidates' => [], 'candidateSets' => []];
+    $pool = ['candidates' => [], 'candidateSets' => [], 'staticTemplates' => []];
     // The IDs of the candidate sets, by the IDs of their candidates.
     $candidate_set_ids = [];
+    // The IDs of the static templates, by their JSON representation.
+    $static_template_ids = [];
     foreach ($flat_response_structure as $prop_name => &$suggestions) {
       // 0. Set aside adapter suggestions: they have no hierarchy, and rank
       // after all direct matches.
@@ -1123,6 +1144,14 @@ final readonly class PropSourceSuggester {
         $inputs = [];
         foreach ($suggestion['adapter']['inputs'] as $input) {
           $input['candidates'] = self::poolCandidates($input['candidates'], $pool, $candidate_set_ids);
+          if ($input['static'] !== NULL) {
+            $static_template = ['source' => $input['static'], 'textProperty' => $input['staticTextProperty']];
+            $signature = \json_encode($static_template, JSON_THROW_ON_ERROR);
+            $static_template_ids[$signature] ??= 't' . (\count($static_template_ids) + 1);
+            $pool['staticTemplates'][$static_template_ids[$signature]] = $static_template;
+            $input['static'] = $static_template_ids[$signature];
+          }
+          unset($input['staticTextProperty']);
           $inputs[] = $input;
         }
         $hierarchical_response[$prop_name][] = [
@@ -1225,8 +1254,9 @@ final readonly class PropSourceSuggester {
    *
    * @param list<array{id: string, label: string, source: array<string, mixed>}> $candidates
    *   The candidates of the slot, in the order in which they are offered.
-   * @param array{candidates: array<string, array{label: string, source: array<string, mixed>}>, candidateSets: array<string, list<string>>} $pool
-   *   The candidates and the candidate sets of the response.
+   * @param array{candidates: array<string, array{label: string, source: array<string, mixed>}>, candidateSets: array<string, list<string>>, staticTemplates: array<string, array{source: array<string, mixed>, textProperty: string|null}>} $pool
+   *   What the input slots of the response refer to. The candidates and the
+   *   candidate sets are added to.
    * @param array<string, string> $candidate_set_ids
    *   The IDs of the candidate sets in the pool, by the IDs of their
    *   candidates.

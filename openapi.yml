@@ -4358,8 +4358,9 @@ paths:
                       element: []
                     candidates: {}
                     candidateSets: {}
+                    staticTemplates: {}
                 Suggestions with an adapter for the `text` prop of a 'canvas_test_sdc.heading' SDC component instance in the context of an article node:
-                  summary: "An adapter suggestion: two of its input slots refer to the same candidate set"
+                  summary: "An adapter suggestion: two of its input slots refer to the same candidate set and to the same template for a literal value"
                   value:
                     props:
                       text:
@@ -4382,10 +4383,7 @@ paths:
                                 schema:
                                   type: string
                                 candidates: s1
-                                static:
-                                  sourceType: "static:field_item:string"
-                                  value: null
-                                  expression: "ℹ︎string␟value"
+                                static: t1
                               -
                                 name: default
                                 required: true
@@ -4393,10 +4391,7 @@ paths:
                                 schema:
                                   type: string
                                 candidates: s1
-                                static:
-                                  sourceType: "static:field_item:string"
-                                  value: null
-                                  expression: "ℹ︎string␟value"
+                                static: t1
                     candidates:
                       256dc2b8dcec7355:
                         label: Title
@@ -4412,6 +4407,13 @@ paths:
                       s1:
                         - 256dc2b8dcec7355
                         - 41d0eef544f546ef
+                    staticTemplates:
+                      t1:
+                        source:
+                          sourceType: "static:field_item:string"
+                          value: null
+                          expression: "ℹ︎string␟value"
+                        textProperty: null
                 Suggestions for a 'canvas_test_sdc.video' SDC component instance in the context of an article node:
                   summary: "There may be no suggestions at all"
                   value:
@@ -4420,6 +4422,7 @@ paths:
                       display_width: []
                     candidates: {}
                     candidateSets: {}
+                    staticTemplates: {}
                 Suggestions for the `test_string_format_uri` prop in the 'sdc_test_all_props.all-props' SDC component instance in the context of an article node:
                   summary: "Edge case: several suggestions, but with each level in the hierarchy selectable"
                   description: "Edge case: several suggestions, but with each level in the hierarchy selectable (possible by matching a main property or one derived from the main property, following a reference and matching its main property, and matching a non-main property on that same reference)"
@@ -4448,6 +4451,7 @@ paths:
                                     expression: "ℹ︎␜entity:node:article␝field_required_image␞␟entity␜␜entity:file␝uri␞␟url"
                     candidates: {}
                     candidateSets: {}
+                    staticTemplates: {}
         # @todo fix in https://www.drupal.org/project/canvas/issues/3541366
         '401':
           description: Unauthorized (unauthenticated) response.
@@ -5932,6 +5936,7 @@ components:
         - props
         - candidates
         - candidateSets
+        - staticTemplates
       properties:
         props:
           type: object
@@ -5963,6 +5968,24 @@ components:
             minItems: 1
             items:
               type: string
+        staticTemplates:
+          type: object
+          description: The templates for populating an adapter input slot with a literal value, keyed by an identifier that has a meaning within this response only. Every template that an input slot refers to is present.
+          additionalProperties:
+            type: object
+            required:
+              - source
+              - textProperty
+            properties:
+              source:
+                type: object
+                description: The array representation of an empty StaticPropSource. The client fills in `value`.
+              textProperty:
+                type:
+                  - string
+                  - 'null'
+                description: The property of `value` that holds the text a human types, when the value is stored as an object of field properties (`uri` for a URL, which is stored as `{"uri":"https://…","options":[]}`). Null when the value is stored as it is typed.
+            additionalProperties: false
       additionalProperties: false
     SuggestedPropSources:
       title: A list of suggested prop sources (a level in the tree of hierarchical suggestions)
@@ -6089,9 +6112,9 @@ components:
           description: The identifier of the candidate set (see `candidateSets` of the response) that lists the entity field prop sources that can populate this input slot. Null for an input that only a literal value populates (a setting, or an output of the `mapping` adapter).
         static:
           type:
-            - object
+            - string
             - 'null'
-          description: A StaticPropSource template for populating this input with a literal value (the client fills in `value`); null if the shape is not storable.
+          description: The identifier of the template (see `staticTemplates` of the response) for populating this input with a literal value. Null if the shape is not storable.
       additionalProperties: false
     Error:
       type: object

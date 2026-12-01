@@ -476,8 +476,8 @@ the HTML only name their prop. `openapi.yml` describes the structure
     "heading": [
       {"id": "256dc2b8dcec7355", "label": "Title", "source": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:article␝title␞␟value"}},
       {"id": "1e0f4b1c7a0a4d6b", "label": "Fallback", "adapter": {"id": "fallback", "inputs": [
-        {"name": "value", "required": true, "mirrorsOutput": true, "schema": {"type": "string"}, "candidates": "s1", "static": {"sourceType": "static:field_item:string", "value": null, "expression": "ℹ︎string␟value"}},
-        {"name": "default", "required": true, "mirrorsOutput": true, "schema": {"type": "string"}, "candidates": "s1", "static": {"sourceType": "static:field_item:string", "value": null, "expression": "ℹ︎string␟value"}}
+        {"name": "value", "required": true, "mirrorsOutput": true, "schema": {"type": "string"}, "candidates": "s1", "static": "t1"},
+        {"name": "default", "required": true, "mirrorsOutput": true, "schema": {"type": "string"}, "candidates": "s1", "static": "t1"}
       ]}}
     ]
   },
@@ -487,6 +487,9 @@ the HTML only name their prop. `openapi.yml` describes the structure
   },
   "candidateSets": {
     "s1": ["256dc2b8dcec7355", "41d0eef544f546ef"]
+  },
+  "staticTemplates": {
+    "t1": {"source": {"sourceType": "static:field_item:string", "value": null, "expression": "ℹ︎string␟value"}, "textProperty": null}
   }
 }
 ```
@@ -503,6 +506,20 @@ the HTML only name their prop. `openapi.yml` describes the structure
   candidate set only has a meaning within one response.
 - **`candidates`** holds each distinct candidate once, by its ID: the label
   and the prop source to store when it is picked.
+- **Nor does an input slot carry the template of a literal value.** `static`
+  of a slot is the ID of a static template, or `null` when the shape of the
+  slot is not storable. **`staticTemplates`** holds each distinct template
+  once: `source` is the array representation of an empty `StaticPropSource`,
+  whose `value` the client fills in. Its ID only has a meaning within one
+  response too.
+- **`textProperty`** of a static template names the property that holds the
+  text a human types, for a value that is stored as an object of field
+  properties: `uri` for a URL (stored as a link, `{"uri": "https://…",
+  "options": []}`), `value` for HTML (`{"value": "…", "format": "…"}`),
+  `target_id` for a file. It is the main property of the field type
+  (`StaticPropSource::getMainPropertyNameOfMultiPropertyValue()`). It is
+  `null` for a value that is stored as it is typed: a text, a number, a
+  boolean.
 - **Input slots that repeat are described once.** An adapter with a
   variable number of values declares numbered inputs (see
   [Adding an adapter](#adding-an-adapter)). When a group of consecutive
@@ -526,8 +543,8 @@ the HTML only name their prop. `openapi.yml` describes the structure
 `PropSourceSuggester::structureSuggestionsForHierarchicalResponse()` builds
 this structure. The editor expands it in one place,
 `expandPropSuggestions()` in `adapterSource.ts`: every input slot is then
-listed and holds its candidates again, and the rest of the editor does not
-know the response.
+listed and holds its candidates and its literal template again, and the
+rest of the editor does not know the response.
 
 ## Editor UI
 
@@ -556,9 +573,9 @@ configuration panel:
   replaces only that one property, so the rest of the stored value (link
   options, the text format) is kept. A stored literal whose value has
   another form is shown as "Currently bound value" and is kept as it is. This
-  holds for every literal slot and for the outputs of a Mapping.
-  `adapterSource.ts` lists the property per source type
-  (`LITERAL_TEXT_PROPERTIES`).
+  holds for every literal slot and for the outputs of a Mapping. The server
+  names the property with the literal template of a slot (`textProperty`,
+  see [The suggestions response](#the-suggestions-response)).
 - A transform is only offered when it can be completed in the panel: every
   required slot needs field candidates or a literal editor, and Mapping needs
   a prop whose values can be typed as text (not an object or array shape). An

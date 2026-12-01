@@ -49,6 +49,12 @@ export interface AdapterInputSlot {
   // `null` when the slot's shape is not storable as a static value; only
   // field/step binding is offered then.
   static: StaticSlotTemplate | null;
+  // The property of a literal value of this slot that holds the text the
+  // author typed, when the server stores that value as an object of field
+  // properties: `uri` for the URL of a link prop, which is stored as
+  // `{uri: "https://…", options: []}`. `null` when the value is stored as it
+  // is typed.
+  staticTextProperty: string | null;
 }
 
 export interface AdapterDefinition {
@@ -77,14 +83,17 @@ export interface PropSuggestion {
   adapter?: AdapterDefinition;
 }
 
-// One input slot of an adapter, as the server sends it. It does not carry its
-// field candidates: `candidates` is the ID of a candidate set of the same
-// response, or `null` when the slot offers no field.
+// One input slot of an adapter, as the server sends it. It carries neither
+// its field candidates nor its literal template: `candidates` is the ID of a
+// candidate set of the same response, or `null` when the slot offers no
+// field; `static` is the ID of a static template of the same response, or
+// `null` when the slot's shape is not storable as a static value.
 export interface PooledAdapterInputSlot extends Omit<
   AdapterInputSlot,
-  'candidates'
+  'candidates' | 'static' | 'staticTextProperty'
 > {
   candidates: string | null;
+  static: string | null;
 }
 
 // Input slots that an adapter repeats, as the server sends them: it describes
@@ -112,8 +121,9 @@ export interface PooledPropSuggestion extends Omit<
 // the response of the suggestions endpoint, and once in every component
 // instance form of a content template. Many input slots offer the same field
 // candidates, so each candidate and each ordered list of candidates (a
-// candidate set) is sent once. The IDs of the candidate sets only have a
-// meaning within one response.
+// candidate set) is sent once, and so is each literal template. The IDs of
+// the candidate sets and of the static templates only have a meaning within
+// one response.
 // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::structureSuggestionsForHierarchicalResponse()
 export interface PropSourceSuggestions {
   // Keyed by prop name.
@@ -123,6 +133,12 @@ export interface PropSourceSuggestions {
   // The candidate IDs of each candidate set, in the order in which they are
   // offered.
   candidateSets: Record<string, string[]>;
+  // Keyed by static template ID: the template, and the property of a literal
+  // value that holds the typed text (see AdapterInputSlot.staticTextProperty).
+  staticTemplates: Record<
+    string,
+    { source: StaticSlotTemplate; textProperty: string | null }
+  >;
 }
 
 // One case/output row of the mapping rows editor. It is stored as the pair of
@@ -259,13 +275,13 @@ const expandRepeatedInputSlots = (
 // Expands the suggestions for one prop from the form in which the server
 // sends them into the form the editor uses: every input slot of an adapter
 // is listed, also the ones the server describes once because they repeat,
-// and gets the candidates of the candidate set it refers to. This is the
-// only place that reads the server's form.
+// and gets the candidates of the candidate set and the literal template it
+// refers to. This is the only place that reads the server's form.
 //
 // The slots that refer to the same candidate set share one array, and a
 // candidate is the same object wherever it is offered. A reference that the
-// response does not hold is left out: the slot then offers fewer fields, or
-// none.
+// response does not hold is left out: the slot then offers fewer fields or
+// none, or no literal.
 export const expandPropSuggestions = (
   suggestions: PropSourceSuggestions | undefined,
   propName: string,
@@ -303,12 +319,18 @@ export const expandPropSuggestions = (
       ...rest,
       adapter: {
         id: adapter.id,
-        inputs: adapter.inputs
-          .flatMap(expandRepeatedInputSlots)
-          .map((slot) => ({
+        inputs: adapter.inputs.flatMap(expandRepeatedInputSlots).map((slot) => {
+          const template =
+            slot.static === null
+              ? undefined
+              : suggestions.staticTemplates?.[slot.static];
+          return {
             ...slot,
             candidates: candidatesOfSet(slot.candidates),
-          })),
+            static: template?.source ?? null,
+            staticTextProperty: template?.textProperty ?? null,
+          };
+        }),
       },
     } as PropSuggestion;
   });
@@ -481,30 +503,24 @@ export const getMirroredOutputType = (adapter: AdapterDefinition): string => {
   return mirrored?.schema?.type ?? 'string';
 };
 
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 // The server stores a literal in the form of its field type, which is not
 // always the text the author typed: the URL of a link prop is stored as
 // `{uri: "https://…", options: []}`, the text of an HTML prop as
 // `{value: "…", format: "…"}`, and the file of an image URL prop as
-// `{target_id: …}`. These are the properties that hold the typed text, by
-// the source type of the literal.
-// @see \Drupal\canvas\PropSource\StaticPropSource::toArray()
-const LITERAL_TEXT_PROPERTIES: Record<string, string> = {
-  'static:field_item:link': 'uri',
-  'static:field_item:text': 'value',
-  'static:field_item:text_long': 'value',
-  'static:field_item:image': 'target_id',
-  'static:field_item:file': 'target_id',
-};
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
+// `{target_id: …}`. The literal template of a slot comes with the name of
+// the property that holds the typed text: `textProperty` here (see
+// AdapterInputSlot.staticTextProperty).
+// @see \Drupal\canvas\PropSource\StaticPropSource::getMainPropertyNameOfMultiPropertyValue()
+//
 // The value of a stored literal as the panel edits it: the value itself when
 // it is a scalar, and the typed text of a value that is stored in the form of
 // its field type. `undefined` when the panel has no text for the value: it
 // must then be kept as it is, and never be shown or written as JSON text.
 export const literalEditorValue = (
-  sourceType: string,
+  textProperty: string | null | undefined,
   value: unknown,
 ): LiteralEditorValue | undefined => {
   if (value === null || value === undefined) {
@@ -513,10 +529,9 @@ export const literalEditorValue = (
   if (typeof value !== 'object') {
     return value as LiteralEditorValue;
   }
-  const property = LITERAL_TEXT_PROPERTIES[sourceType];
   const text =
-    property !== undefined && isPlainObject(value)
-      ? value[property]
+    typeof textProperty === 'string' && isPlainObject(value)
+      ? value[textProperty]
       : undefined;
   return typeof text === 'string' || typeof text === 'number'
     ? String(text)
@@ -530,21 +545,20 @@ export const literalEditorValue = (
 // format) is kept. Any other literal is stored as the edited value: the
 // server gives a typed text the form of its field type.
 export const literalValueToStore = (
-  sourceType: string,
+  textProperty: string | null | undefined,
   value: unknown,
   originalValue: unknown,
 ): unknown => {
-  const property = LITERAL_TEXT_PROPERTIES[sourceType];
   if (
-    property === undefined ||
+    typeof textProperty !== 'string' ||
     !isPlainObject(originalValue) ||
-    literalEditorValue(sourceType, originalValue) === undefined
+    literalEditorValue(textProperty, originalValue) === undefined
   ) {
     return value;
   }
-  return String(originalValue[property]) === String(value)
+  return String(originalValue[textProperty]) === String(value)
     ? originalValue
-    : { ...originalValue, [property]: value };
+    : { ...originalValue, [textProperty]: value };
 };
 
 // The text form of a mapping output, used both to populate the rows editor
@@ -634,10 +648,10 @@ export const serializeMappingRowOutput = (
   ) {
     return null;
   }
-  const { sourceType } = outputSlot.static;
+  const textProperty = outputSlot.staticTextProperty;
   if (
     row.originalValue !== undefined &&
-    outputToString(literalEditorValue(sourceType, row.originalValue)) ===
+    outputToString(literalEditorValue(textProperty, row.originalValue)) ===
       row.value
   ) {
     return { ...outputSlot.static, value: row.originalValue };
@@ -649,7 +663,7 @@ export const serializeMappingRowOutput = (
   return {
     ...outputSlot.static,
     value: literalValueToStore(
-      sourceType,
+      textProperty,
       coerceByType(row.value, type),
       row.originalValue,
     ),
@@ -682,7 +696,7 @@ export const mappingSourceToRows = (
   source: AdaptedPropSource,
   adapter: AdapterDefinition,
 ): MappingRow[] => {
-  const { outputSlot } = mappingPairSlots(adapter);
+  const { caseSlot, outputSlot } = mappingPairSlots(adapter);
   const rows: MappingRow[] = [];
   for (let slot = 1; slot <= MAPPING_MAX_ROWS; slot++) {
     const caseInput = source.adapterInputs?.[`case_${slot}`];
@@ -693,7 +707,7 @@ export const mappingSourceToRows = (
     const row: MappingRow = {
       slot,
       key: outputToString(
-        literalEditorValue(caseInput.sourceType, caseInput.value),
+        literalEditorValue(caseSlot?.staticTextProperty, caseInput.value),
       ),
       value: '',
     };
@@ -707,7 +721,7 @@ export const mappingSourceToRows = (
       supportsLiteralBinding(outputSlot) &&
       outputInput.sourceType === outputSlot.static.sourceType &&
       expression === outputSlot.static.expression
-        ? literalEditorValue(outputInput.sourceType, outputInput.value)
+        ? literalEditorValue(outputSlot.staticTextProperty, outputInput.value)
         : undefined;
     if (outputInput !== undefined && text !== undefined) {
       // A literal written from the output slot's own static template.
@@ -1229,7 +1243,7 @@ export const serializeSlot = (
   return {
     ...slot.static,
     value: literalValueToStore(
-      slot.static.sourceType,
+      slot.staticTextProperty,
       value,
       binding.originalValue,
     ),
@@ -1408,7 +1422,7 @@ const bindingFromSource = (
     supportsLiteralBinding(slot) &&
     source.sourceType === slot.static.sourceType &&
     expression === slot.static.expression
-      ? literalEditorValue(source.sourceType, source.value)
+      ? literalEditorValue(slot.staticTextProperty, source.value)
       : undefined;
   if (value !== undefined) {
     const binding: SlotBinding = { mode: 'literal', enabled: true, value };

@@ -233,7 +233,7 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
         $this->assertSame(['id', 'label', 'adapter'], \array_keys($adapter_suggestion));
         $this->assertSame(['id', 'inputs'], \array_keys($adapter_suggestion['adapter']));
         foreach ($adapter_suggestion['adapter']['inputs'] as $input) {
-          $this->assertSame(['name', 'required', 'mirrorsOutput', 'schema', 'candidates', 'static'], \array_keys($input));
+          $this->assertSame(['name', 'required', 'mirrorsOutput', 'schema', 'candidates', 'static', 'staticTextProperty'], \array_keys($input));
         }
       }
       $this->assertSame(

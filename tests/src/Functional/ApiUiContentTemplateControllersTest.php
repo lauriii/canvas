@@ -184,7 +184,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     // The suggestions are keyed by prop name. Next to them is what the input
     // slots of the adapter suggestions refer to.
     self::assertIsArray($json);
-    self::assertSame(['props', 'candidates', 'candidateSets'], \array_keys($json));
+    self::assertSame(['props', 'candidates', 'candidateSets', 'staticTemplates'], \array_keys($json));
     self::assertPoolIsConsistent($json);
     $json = $json['props'];
     // Adapter suggestions are appended after all direct matches for every
@@ -211,16 +211,17 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
   /**
    * Asserts that the adapter input slots of a response refer to what it holds.
    *
-   * An input slot refers to a candidate set, and a candidate set to
-   * candidates. The response validation against `openapi.yml` cannot check
-   * that the response holds what is referred to, nor that it holds nothing
-   * else and nothing twice.
+   * An input slot refers to a candidate set and to a static template, and a
+   * candidate set to candidates. The response validation against
+   * `openapi.yml` cannot check that the response holds what is referred to,
+   * nor that it holds nothing else and nothing twice.
    *
    * @param array<string, mixed> $json
    *   The decoded response of the suggestions endpoint.
    */
   private static function assertPoolIsConsistent(array $json): void {
     $used_sets = [];
+    $used_templates = [];
     foreach ($json['props'] as $prop_name => $prop_suggestions) {
       foreach ($prop_suggestions as $suggestion) {
         // Input slots that repeat are described once, as a group.
@@ -233,8 +234,19 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
             self::assertArrayHasKey($input['candidates'], $json['candidateSets'], "$prop_name: {$suggestion['adapter']['id']}: {$input['name']}");
             $used_sets[$input['candidates']] = TRUE;
           }
+          if ($input['static'] !== NULL) {
+            self::assertArrayHasKey($input['static'], $json['staticTemplates'], "$prop_name: {$suggestion['adapter']['id']}: {$input['name']}");
+            $used_templates[$input['static']] = TRUE;
+          }
         }
       }
+    }
+    // Every static template is used, and no two are the same.
+    self::assertEqualsCanonicalizing(\array_keys($used_templates), \array_keys($json['staticTemplates']));
+    self::assertSame(\array_unique($json['staticTemplates'], SORT_REGULAR), $json['staticTemplates']);
+    foreach ($json['staticTemplates'] as $template_id => $template) {
+      self::assertSame(['source', 'textProperty'], \array_keys($template), $template_id);
+      self::assertNull($template['source']['value'], $template_id);
     }
     // Every candidate set is used, and no two list the same candidates.
     self::assertEqualsCanonicalizing(\array_keys($used_sets), \array_keys($json['candidateSets']));
@@ -271,6 +283,22 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       static fn (string $candidate_id): array => ['id' => $candidate_id] + $json['candidates'][$candidate_id],
       $input['candidates'] === NULL ? [] : $json['candidateSets'][$input['candidates']],
     );
+  }
+
+  /**
+   * Gets the static template of an adapter input slot of a response.
+   *
+   * @param array<string, mixed> $json
+   *   The decoded response of the suggestions endpoint.
+   * @param array<string, mixed> $input
+   *   An adapter input slot of that response.
+   *
+   * @return array{source: array<string, mixed>, textProperty: string|null}
+   *   The static template the slot refers to.
+   */
+  private static function staticTemplateOf(array $json, array $input): array {
+    self::assertIsString($input['static'], $input['name']);
+    return $json['staticTemplates'][$input['static']];
   }
 
   /**
@@ -352,8 +380,16 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     self::assertSame(['type' => 'boolean'], $inputs['negate']['schema']);
     // …but they do get candidates (the union of primitive-shaped fields) and
     // a (string) static template.
-    self::assertSame('static:field_item:string', $inputs['value']['static']['sourceType']);
-    self::assertSame('static:field_item:boolean', $inputs['negate']['static']['sourceType']);
+    // An input slot does not carry that template either: it refers to it.
+    // The compared values and the outputs of this text prop are typed as
+    // text, so they refer to the same template.
+    self::assertSame('static:field_item:string', self::staticTemplateOf($json, $inputs['value'])['source']['sourceType']);
+    self::assertSame('static:field_item:boolean', self::staticTemplateOf($json, $inputs['negate'])['source']['sourceType']);
+    self::assertSame($inputs['value']['static'], $inputs['then']['static']);
+    self::assertNotSame($inputs['value']['static'], $inputs['negate']['static']);
+    // The value of a text or of a boolean is stored as it is typed.
+    self::assertNull(self::staticTemplateOf($json, $inputs['value'])['textProperty']);
+    self::assertNull(self::staticTemplateOf($json, $inputs['negate'])['textProperty']);
     // An input slot does not carry its candidates: it refers to a candidate
     // set, which lists candidates. Both inputs of the compared values offer
     // the same fields, so they refer to the same set.
@@ -397,7 +433,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     // The format is a setting: it offers no field, only a literal.
     $format_input = \array_values(\array_filter($format_date['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'format'))[0];
     self::assertNull($format_input['candidates']);
-    self::assertSame('static:field_item:string', $format_input['static']['sourceType']);
+    self::assertSame('static:field_item:string', self::staticTemplateOf($json, $format_input)['source']['sourceType']);
     // The creation date of the author is a date too. The author is optional,
     // so it is offered where an empty date is handled (a condition), not for
     // the date this REQUIRED prop displays.
@@ -422,7 +458,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     [$case, $output] = $pairs['inputs'];
     self::assertNull($case['candidates']);
     self::assertFalse($case['mirrorsOutput']);
-    self::assertSame('static:field_item:string', $case['static']['sourceType']);
+    self::assertSame('static:field_item:string', self::staticTemplateOf($json, $case)['source']['sourceType']);
     self::assertNull($output['candidates']);
     self::assertTrue($output['mirrorsOutput']);
     self::assertFalse($output['required']);
@@ -436,6 +472,31 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     self::assertSame(['text_2'], \array_column($texts['inputs'], 'name'));
     self::assertFalse($texts['inputs'][0]['required']);
     self::assertContains('Authored by → User → Name', \array_column(self::candidatesOf($json, $texts['inputs'][0]), 'label'));
+
+    // A literal is stored in the form of its field type. A URL is stored as a
+    // link, with the URL as its `uri` property: the template says which
+    // property holds the text a human types.
+    $link_json = $this->assertExpectedResponse(
+      method: 'GET',
+      url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/prop-sources/node/article/js.canvas_test_code_components_with_link_prop"),
+      request_options: [],
+      expected_status: Response::HTTP_OK,
+      expected_cache_contexts: NULL,
+      expected_cache_tags: NULL,
+      expected_page_cache: 'UNCACHEABLE (request policy)',
+      expected_dynamic_page_cache: 'UNCACHEABLE (no cacheability)',
+    );
+    self::assertIsArray($link_json);
+    self::assertPoolIsConsistent($link_json);
+    $link_equals = \array_values(\array_filter($link_json['props']['link'], fn (array $s): bool => ($s['adapter']['id'] ?? NULL) === 'equals'))[0];
+    $link_then = \array_values(\array_filter($link_equals['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'then'))[0];
+    $link_template = self::staticTemplateOf($link_json, $link_then);
+    self::assertSame('static:field_item:link', $link_template['source']['sourceType']);
+    self::assertSame('uri', $link_template['textProperty']);
+    // The comparison of the same adapter is typed and stored as text.
+    $link_comparison = \array_values(\array_filter($link_equals['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'comparison'))[0];
+    self::assertSame(['sourceType' => 'static:field_item:string', 'value' => NULL, 'expression' => 'ℹ︎string␟value'], self::staticTemplateOf($link_json, $link_comparison)['source']);
+    self::assertNull(self::staticTemplateOf($link_json, $link_comparison)['textProperty']);
 
     // Even where no datetime fields exist — the `user` bundle — Date
     // conversion is offered: the always-populated created/changed timestamps

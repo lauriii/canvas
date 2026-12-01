@@ -467,16 +467,43 @@ final class StaticPropSource extends PropSourceBase {
    *  @see \Drupal\Core\Field\FieldInputValueNormalizerTrait::normalizeValue()
    */
   private function denormalizeValue(array $field_item_value): mixed {
-    $item_definition = $this->getFieldItemDefinition();
+    return match ($this->hasSingleStoredProperty()) {
+      TRUE => $field_item_value[$this->getFieldItemDefinition()->getMainPropertyName()] ?? NULL,
+      FALSE => $field_item_value,
+    };
+  }
+
+  /**
+   * Whether the field type of this static prop source stores one property.
+   */
+  private function hasSingleStoredProperty(): bool {
     // Only non-computed properties need to be denormalized.
     $stored_props = array_filter(
-      $item_definition->getPropertyDefinitions(),
+      $this->getFieldItemDefinition()->getPropertyDefinitions(),
       fn (DataDefinitionInterface $prop_definition) => !$prop_definition->isComputed(),
     );
-    return match (count($stored_props)) {
-      1 => $field_item_value[$this->getFieldItemDefinition()->getMainPropertyName()] ?? NULL,
-      default => $field_item_value,
-    };
+    return count($stored_props) === 1;
+  }
+
+  /**
+   * Gets the field property that holds the text of a multi-property value.
+   *
+   * The value of a field type with a single stored property is the value of
+   * that property. The value of any other field type has field property names
+   * as keys: a URL is stored as `['uri' => 'https://…', 'options' => []]`. A
+   * client that lets a human type such a value as text must know which
+   * property holds that text: the main property of the field type.
+   *
+   * @return string|null
+   *   The name of the main property, when a value of this static prop source
+   *   has field property names as keys. NULL when the value is the value of
+   *   the single stored property itself, or when the field type has no main
+   *   property.
+   *
+   * @see ::denormalizeValue()
+   */
+  public function getMainPropertyNameOfMultiPropertyValue(): ?string {
+    return $this->hasSingleStoredProperty() ? NULL : $this->getFieldItemDefinition()->getMainPropertyName();
   }
 
   public function getWidget(string $component_config_entity_id, ?string $component_config_entity_version, string $prop_name, string $sdc_prop_label, ?string $field_widget_plugin_id, ?string $sdc_prop_description = NULL, ?array $field_widget_settings = NULL): WidgetInterface {
