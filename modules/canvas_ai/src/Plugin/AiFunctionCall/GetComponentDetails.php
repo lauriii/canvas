@@ -21,8 +21,6 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * and slots so an agent can fetch full metadata only for the candidates it
  * shortlisted from the catalog returned by get_component_context.
  *
- * @todo This tool is intentionally not yet listed in any agent's tool list; wire it into canvas_page_builder_agent once its prompt is updated to use it. See https://git.drupalcode.org/project/canvas/-/work_items/3591777.
- *
  * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\GetComponentContext
  *
  * @internal

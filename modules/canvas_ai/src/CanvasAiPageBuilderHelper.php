@@ -86,11 +86,12 @@ class CanvasAiPageBuilderHelper {
    * Combines all canvas page entity field updates under a single key.
    *
    * @param array $response
-   *   The current response array from the orchestrator.
+   *   The current response array from the agent.
    *
    * @return array
    *   The modified response array.
    *
+   * @see ui/src/components/aiExtension/AiWizardDev.tsx
    * @see ui/src/components/aiExtension/AiWizard.tsx
    * @see \Drupal\canvas_ai_legacy\Plugin\AiFunctionCall\CreateFieldContent
    * @see \Drupal\canvas_ai_legacy\Plugin\AiFunctionCall\EditFieldContent

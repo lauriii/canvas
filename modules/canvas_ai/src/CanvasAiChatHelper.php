@@ -75,15 +75,11 @@ class CanvasAiChatHelper {
         $messages[] = new ChatMessage($message['role'], $message['text'], $images);
       }
       else {
-        // Only messages carrying a 'text' key are included in the chat history.
-        // This explicitly limits history to user input and the orchestrator
-        // agent's final response, both of which the front-end stores under
-        // 'text'. Sub-agent progress updates are stored under 'html' and are
-        // intentionally excluded: models such as Anthropic Claude produce
-        // verbose reasoning output inside sub-agent responses, and including
-        // that content in the history would rapidly exhaust the model's context
-        // window on longer conversations.
+        // Only messages carrying a 'text' key are included in the chat history:
+        // the user's input and the agent's final response. Progress messages,
+        // stored under 'html', are excluded.
         //
+        // @see ui/src/components/aiExtension/AiWizardDev.tsx
         // @see ui/src/components/aiExtension/AiWizard.tsx
         if (!empty($message['text'])) {
           $messages[] = new ChatMessage($message['role'] === 'user' ? 'user' : 'assistant', $message['text']);

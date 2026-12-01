@@ -707,12 +707,9 @@ final class CanvasBuilder extends ControllerBase {
   /**
    * Provides extra context about the canvas UI to the active agent.
    *
-   * Identical to generateVerboseContextForOrchestrator(), except it omits that
-   * method's instructions forcing the model to generate a title and
-   * description. Kept as a separate method so the orchestrator's existing use
-   * of that method stays unaffected.
-   *
-   * @todo Replace generateVerboseContextForOrchestrator() with this method once the orchestrator no longer forces title and description generation, see https://git.drupalcode.org/project/canvas/-/work_items/3591777
+   * Like generateVerboseContextForOrchestrator(), except it omits that method's
+   * instructions forcing the model to generate a title and description, and
+   * outside a canvas_page it adds that components cannot be placed or edited.
    *
    * @param array $prompt
    *   The decoded prompt.
