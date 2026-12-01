@@ -4,6 +4,9 @@ import {
   ArrowUpIcon,
   Cross2Icon,
   ExclamationTriangleIcon,
+  FontSizeIcon,
+  LineHeightIcon,
+  WidthIcon,
 } from '@radix-ui/react-icons';
 import {
   Flex,
@@ -113,9 +116,12 @@ export const FontSpecimen = ({
     >
       Aa Bb Cc 123
     </div>
-    <div className={styles.specimenSmall} style={{ fontFamily }}>
-      The quick brown fox jumps over the lazy dog.
-    </div>
+    {/* A type style's large line already shows its family. */}
+    {!font && (
+      <div className={styles.specimenSmall} style={{ fontFamily }}>
+        The quick brown fox jumps over the lazy dog.
+      </div>
+    )}
   </div>
 );
 
@@ -355,23 +361,64 @@ export const FontWeightEditor = ({
   );
 };
 
+/**
+ * A number field that also steps: ArrowUp and ArrowDown add or subtract
+ * `step` (Shift: ten steps), and dragging the icon left or right scrubs.
+ */
 export const NumberEditor = ({
   label,
   value,
   onChange,
   id,
+  step = 1,
+  min,
+  icon,
   children,
 }: {
   label: string;
   value: number;
   onChange: (value: number) => void;
   id?: string;
+  step?: number;
+  min?: number;
+  /** A drag handle inside the field, before the number. */
+  icon?: ReactNode;
   /** Content after the number, inside the field, such as a unit. */
   children?: ReactNode;
 }) => {
   const [input, setInput] = useState(String(value));
   useEffect(() => setInput(String(value)), [value]);
   const valid = parseNumberInput(input) !== null;
+  const commit = (next: number) => {
+    const rounded =
+      Math.round(Math.max(min ?? -Infinity, next) * 10_000) / 10_000;
+    setInput(String(rounded));
+    onChange(rounded);
+  };
+  const scrub = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    const start = parseNumberInput(input) ?? value;
+    // One step per 2px dragged.
+    const move = (event: PointerEvent) =>
+      commit(
+        start +
+          Math.round((event.clientX - startX) / 2) *
+            step *
+            (event.shiftKey ? 10 : 1),
+      );
+    const end = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  };
   return (
     <Flex direction="column" gap="1">
       <Flex align="center" gap="2">
@@ -383,6 +430,15 @@ export const NumberEditor = ({
           aria-invalid={!valid}
           value={input}
           style={{ flexGrow: 1, minWidth: 0 }}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+            e.preventDefault();
+            const by = (e.shiftKey ? 10 : 1) * step;
+            commit(
+              (parseNumberInput(input) ?? value) +
+                (e.key === 'ArrowUp' ? by : -by),
+            );
+          }}
           onChange={(e) => {
             setInput(e.target.value);
             const next = parseNumberInput(e.target.value);
@@ -390,7 +446,18 @@ export const NumberEditor = ({
               onChange(next);
             }
           }}
-        />
+        >
+          {icon && (
+            <TextField.Slot
+              className={styles.scrub}
+              onPointerDown={scrub}
+              title="Drag to change"
+              aria-hidden
+            >
+              {icon}
+            </TextField.Slot>
+          )}
+        </TextField.Root>
         {children}
       </Flex>
       {!valid && <FieldError>Enter a number.</FieldError>}
@@ -412,6 +479,8 @@ export const DimensionEditor = ({
   onChange,
   id,
   ruler = false,
+  min,
+  icon,
 }: {
   label: string;
   value: ThemeTokenDimension;
@@ -419,6 +488,8 @@ export const DimensionEditor = ({
   id?: string;
   /** Shows the size as a bar, up to the editor's width. */
   ruler?: boolean;
+  min?: number;
+  icon?: ReactNode;
 }) => {
   const px = value.unit === 'rem' ? value.value * PX_PER_REM : value.value;
   return (
@@ -427,6 +498,9 @@ export const DimensionEditor = ({
         id={id}
         label={`${label} value`}
         value={value.value}
+        step={value.unit === 'rem' ? 0.125 : 1}
+        min={min}
+        icon={icon ?? <WidthIcon />}
         onChange={(number) => onChange({ value: number, unit: value.unit })}
       >
         <SegmentedControl.Root
@@ -454,8 +528,8 @@ export const DimensionEditor = ({
 };
 
 /**
- * All five typography properties. Letter spacing is kept, read-only: core's
- * `font` shorthand does not output it.
+ * Typography properties. Letter spacing is not shown: core's `font` shorthand
+ * does not output it, and the declared value is kept as it is.
  */
 export const TypographyEditor = ({
   token,
@@ -528,6 +602,8 @@ export const TypographyEditor = ({
               label={`${token.name} size`}
               value={value.fontSize}
               onChange={(size) => set('fontSize', size)}
+              min={0}
+              icon={<FontSizeIcon />}
             />
           </Field>
         </div>
@@ -546,18 +622,10 @@ export const TypographyEditor = ({
             label={`${token.name} line height`}
             value={value.lineHeight}
             onChange={(lineHeight) => set('lineHeight', lineHeight)}
+            step={0.05}
+            min={0}
+            icon={<LineHeightIcon />}
           />
-        </Field>
-        <Field label="Letter spacing" htmlFor={`${id}-letter-spacing`}>
-          <TextField.Root
-            id={`${id}-letter-spacing`}
-            size="1"
-            disabled
-            value={tokenValueToCss('dimension', value.letterSpacing) ?? ''}
-          />
-          <Text size="1" color="gray">
-            Not output yet.
-          </Text>
         </Field>
       </div>
       <Text size="1" color="gray">

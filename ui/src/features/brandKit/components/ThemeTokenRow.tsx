@@ -147,7 +147,11 @@ const ThemeTokenRow = ({
         }}
       >
         <Leading token={token} value={effective} css={css} />
-        <Text size="1" className={styles.name}>
+        <Text
+          size="1"
+          className={styles.name}
+          style={css === null ? undefined : nameStyle(token.type, effective)}
+        >
           {token.name}
         </Text>
         {status && (
@@ -359,8 +363,23 @@ const ThemeTokenRow = ({
 const pxOf = (d: ThemeTokenDimension) =>
   d.unit === 'rem' ? d.value * PX_PER_REM : d.value;
 
+/** Font values show their name in their own font, as a specimen. */
+export const nameStyle = (type: string, value: unknown) => {
+  if (type === 'fontFamily') {
+    return { fontFamily: (value as string[]).join(', ') };
+  }
+  if (type === 'typography') {
+    const t = value as ThemeTokenTypography;
+    return { fontFamily: t.fontFamily.join(', '), fontWeight: t.fontWeight };
+  }
+  if (type === 'fontWeight') {
+    return { fontWeight: value as number };
+  }
+  return undefined;
+};
+
 /** The value at the end of the row: typography leaves out its family. */
-const summary = (type: string, value: unknown, css: string | null) => {
+export const summary = (type: string, value: unknown, css: string | null) => {
   if (css === null) {
     return 'No value';
   }
@@ -375,7 +394,7 @@ const summary = (type: string, value: unknown, css: string | null) => {
 };
 
 /** A 16px visual per type, in the place of the site color swatch. */
-const Leading = ({
+export const Leading = ({
   token,
   value,
   css,

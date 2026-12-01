@@ -67,6 +67,11 @@ final class CanvasDesignValueSelectWidget extends WidgetBase {
       '#empty_value' => '',
       '#default_value' => $stored,
       '#required' => $element['#required'] ?? FALSE,
+      // The UI shows each value's visual in place of the native select.
+      '#attributes' => [
+        'data-canvas-design-value' => $this->getSetting('type'),
+        'data-canvas-label' => $this->fieldDefinition->getLabel(),
+      ],
     ];
     return $element;
   }

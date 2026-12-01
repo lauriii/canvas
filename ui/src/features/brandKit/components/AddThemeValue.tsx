@@ -5,6 +5,7 @@ import {
   Button,
   Flex,
   IconButton,
+  SegmentedControl,
   Select,
   Text,
   TextField,
@@ -27,7 +28,7 @@ import styles from './ThemeTokens.module.css';
 export const ADDABLE_TYPES: Partial<Record<ThemeTokenType, string>> = {
   fontFamily: 'Font stack',
   typography: 'Type style',
-  fontWeight: 'Font weight',
+  fontWeight: 'Weight',
   dimension: 'Size',
   number: 'Number',
 };
@@ -39,6 +40,15 @@ const DEFAULT_GROUP: Partial<Record<ThemeTokenType, string>> = {
   fontWeight: 'font-weight',
   dimension: 'spacing',
   number: 'number',
+};
+
+/** An example name per type, for the Name field. */
+const PLACEHOLDER: Partial<Record<ThemeTokenType, string>> = {
+  fontFamily: 'Display',
+  typography: 'Body large',
+  fontWeight: 'Semibold',
+  dimension: 'xl',
+  number: 'Ratio',
 };
 
 const PX = (value: number) => ({ value, unit: 'px' as const });
@@ -111,6 +121,8 @@ const AddThemeValue = ({
   ];
   const groupPath = group && groups.includes(group) ? group : groups[0];
   const path = `${groupPath}.${segment(name)}`;
+  // Before a name is typed, the editor's usage hint shows the example name.
+  const examplePath = `${groupPath}.${segment(name) || segment(PLACEHOLDER[type] ?? '')}`;
   const cssVariable = `--${path.replace(/[._ ]/g, '-')}` as const;
 
   const reset = (next: ThemeTokenType = types[0]) => {
@@ -144,7 +156,7 @@ const AddThemeValue = ({
   const draft: BrandKitThemeToken = {
     path,
     reference: `{${path}}`,
-    cssVariable,
+    cssVariable: `--${examplePath.replace(/[._ ]/g, '-')}`,
     name: name.trim() || 'New value',
     description: null,
     provider: null,
@@ -187,6 +199,10 @@ const AddThemeValue = ({
           className={styles.popover}
           aria-label="Add a value"
           data-testid="canvas-theme-token-add"
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            document.getElementById('canvas-theme-token-add-name')?.focus();
+          }}
         >
           <form
             onSubmit={(e) => {
@@ -211,20 +227,18 @@ const AddThemeValue = ({
             <div className={styles.popoverBody}>
               {types.length > 1 && (
                 <Field label="Type">
-                  <Select.Root
+                  <SegmentedControl.Root
                     size="1"
                     value={type}
+                    aria-label="Type"
                     onValueChange={(next) => reset(next as ThemeTokenType)}
                   >
-                    <Select.Trigger aria-label="Type" />
-                    <Select.Content position="popper">
-                      {types.map((t) => (
-                        <Select.Item key={t} value={t}>
-                          {ADDABLE_TYPES[t]}
-                        </Select.Item>
-                      ))}
-                    </Select.Content>
-                  </Select.Root>
+                    {types.map((t) => (
+                      <SegmentedControl.Item key={t} value={t}>
+                        {ADDABLE_TYPES[t]}
+                      </SegmentedControl.Item>
+                    ))}
+                  </SegmentedControl.Root>
                 </Field>
               )}
               <div className={styles.fieldGrid}>
@@ -248,7 +262,7 @@ const AddThemeValue = ({
                   <TextField.Root
                     id="canvas-theme-token-add-name"
                     size="1"
-                    placeholder="xl"
+                    placeholder={PLACEHOLDER[type]}
                     value={name}
                     aria-invalid={!!errors.path}
                     onChange={(e) => {

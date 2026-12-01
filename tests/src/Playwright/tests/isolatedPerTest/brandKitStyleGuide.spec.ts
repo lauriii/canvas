@@ -257,12 +257,13 @@ test.describe('brand kit style guide', () => {
     await previewVariable('--spacing-md', '1.5rem');
     expect(await frontEndVariable(page, '--spacing-md')).toBe('');
 
-    // Typography is the `font` shorthand; letter spacing is kept, not output.
+    // Typography is the `font` shorthand. Arrow keys step number fields.
     await page.getByTestId('canvas-brand-kit-fonts-tab-select').click();
     const heading = page.locator(TYPE_HEADING);
     editor = await edit(page, TYPE_HEADING);
-    await expect(editor.getByLabel('Letter spacing')).toHaveValue('-0.5px');
-    await editor.getByLabel('Heading size value').fill('40');
+    await editor.getByLabel('Heading size value').fill('39');
+    await editor.getByLabel('Heading size value').press('ArrowUp');
+    await expect(editor.getByLabel('Heading size value')).toHaveValue('40');
     await editor.getByLabel('Heading line height').fill('1.3');
     await expect(heading).toContainText('Draft');
     await expect(heading).toContainText('700 · 40px/1.3');
@@ -336,7 +337,15 @@ test.describe('brand kit style guide', () => {
 
     // The prop stores a reference, and the template gets the CSS variable.
     await box('padding: var(--spacing-md);');
-    await canvas.editComponentProp('padding', '{spacing.xl}', 'select');
+    // The picker lists values with their visuals and values, drafts included.
+    const padding = page.getByRole('button', { name: /^Padding:/ });
+    await expect(padding).toContainText('md');
+    await padding.click();
+    await expect(
+      page.getByRole('menuitemradio', { name: /^md/ }),
+    ).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('menuitemradio', { name: /^xl/ }).click();
+    await expect(padding).toContainText('xl48px');
     await box('padding: var(--spacing-xl);');
     await canvas.testInPreviewFrame('[data-spaced-box]', async (element) => {
       expect(

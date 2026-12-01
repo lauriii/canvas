@@ -104,9 +104,11 @@ to **Reset**.
 - **Dimensions:** a number in px or rem, with a bar at its size. Switching
   the unit converts the number at 16px per rem, and a rem value shows its px
   size.
+- **Number fields** step with the Up and Down arrow keys (Shift for ten
+  steps). Drag the icon inside the field left or right to scrub the value.
 - **Numbers:** a number field.
 - **Typography:** the family, size, weight, and line height. Letter spacing is
-  shown but cannot be changed yet, because core does not output it. The family
+  kept as the theme declares it, because core does not output it yet. The family
   can start from one of the theme's font stacks; it is a copy, and does not
   follow later changes to that stack.
 
@@ -191,8 +193,9 @@ template receives `var(--spacing-md)`. Use it in CSS directly:
 `style="padding: {{ padding }}"`. A type style is a `font` shorthand:
 `style="font: {{ type_style }}"`.
 
-The prop form lists each value with its value as the preview shows it,
-drafts included, such as "Spacing / md · 1.5rem".
+The prop form shows a menu of the values of that type, grouped as in the
+Brand Kit, each with its preview and its value as the preview shows it,
+drafts included.
 
 The values are offered while the style guide is on. A stored reference keeps
 rendering while it is off: the variable then has the theme's own value, if
