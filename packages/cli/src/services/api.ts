@@ -923,11 +923,18 @@ export class ApiService {
     }
   }
 
+  /**
+   * Fetch the prop source suggestions for the props of a component, in the
+   * context of an entity type and bundle.
+   *
+   * The suggestions are in `props`, keyed by prop name. The other keys hold
+   * what the input slots of the suggested adapters refer to.
+   */
   async fetchPropSourceSuggestions(
     entityTypeId: string,
     bundle: string,
     componentId: string,
-  ): Promise<Record<string, unknown[]>> {
+  ): Promise<{ props: Record<string, unknown[]> }> {
     try {
       const response = await this.client.get(
         `/canvas/api/v0/ui/content_template/suggestions/prop-sources/${encodeURIComponent(entityTypeId)}/${encodeURIComponent(bundle)}/${encodeURIComponent(componentId)}`,

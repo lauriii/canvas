@@ -10,6 +10,7 @@ import { Text } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import EmptyStateCallout from '@/components/EmptyStateCallout';
+import PropSourceSuggestionsContext from '@/components/form/components/drupal/PropSourceSuggestionsContext';
 import { getPropsValues } from '@/components/form/react-hook-form/fields/componentFormData';
 import twigToJSXComponentMap from '@/components/form/twig-to-jsx-component-map';
 import FormSkeleton from '@/components/FormSkeleton';
@@ -107,9 +108,10 @@ const ComponentInstanceFormRenderer: React.FC<
     }
   }, [error, showBoundary]);
 
-  const { html, transforms } = currentData || {
+  const { html, transforms, propSourceSuggestions } = currentData || {
     html: false,
     transforms: false as const,
+    propSourceSuggestions: undefined,
   };
 
   const persistentTransforms = useRef<undefined | TransformConfig>(undefined);
@@ -166,16 +168,22 @@ const ComponentInstanceFormRenderer: React.FC<
         key={`${componentId}-${latestUndoRedoActionId}`}
         data-testid={`canvas-component-form-${componentId}`}
       >
-        {hyperscriptify(
-          template,
-          React.createElement,
-          React.Fragment,
-          twigToJSXComponentMap,
-          { propsify },
-        )}
+        {/* The form of a content template comes with the prop source
+            suggestions of its component: the prop linkers in the form look
+            up the suggestions of their prop. They are provided here, with
+            the HTML they arrived with. */}
+        <PropSourceSuggestionsContext.Provider value={propSourceSuggestions}>
+          {hyperscriptify(
+            template,
+            React.createElement,
+            React.Fragment,
+            twigToJSXComponentMap,
+            { propsify },
+          )}
+        </PropSourceSuggestionsContext.Provider>
       </div>,
     );
-  }, [html, originalArgs]);
+  }, [html, originalArgs, propSourceSuggestions]);
 
   // Listen for updates to form state from ajax.
   useEffect(() => {

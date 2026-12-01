@@ -82,7 +82,7 @@ export const contentTemplatesContextProvider: AgentsContextProvider = {
           job.componentId,
         );
         const flattened: Record<string, PropSourceSuggestion[]> = {};
-        for (const [propName, suggestions] of Object.entries(raw)) {
+        for (const [propName, suggestions] of Object.entries(raw.props ?? {})) {
           const flat = flattenSuggestions(
             Array.isArray(suggestions) ? suggestions : [],
           );

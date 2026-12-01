@@ -181,11 +181,16 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       expected_page_cache: 'UNCACHEABLE (request policy)',
       expected_dynamic_page_cache: 'UNCACHEABLE (no cacheability)',
     );
+    // The suggestions are keyed by prop name. Next to them is what the input
+    // slots of the adapter suggestions refer to.
+    self::assertIsArray($json);
+    self::assertSame(['props', 'candidates', 'candidateSets'], \array_keys($json));
+    self::assertPoolIsConsistent($json);
+    $json = $json['props'];
     // Adapter suggestions are appended after all direct matches for every
     // prop. Assert that invariant, then strip them: the direct-match
     // expectations below stay readable, and the adapter representations
     // themselves are covered by ::testAdapterSuggestions().
-    self::assertIsArray($json);
     foreach ($json as $prop_name => $prop_suggestions) {
       $is_adapter = \array_map(
         fn (array $suggestion): bool => \array_key_exists('adapter', $suggestion),
@@ -201,6 +206,66 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       ));
     }
     $this->assertSame($expected, $json);
+  }
+
+  /**
+   * Asserts that the adapter input slots of a response refer to what it holds.
+   *
+   * An input slot refers to a candidate set, and a candidate set to
+   * candidates. The response validation against `openapi.yml` cannot check
+   * that the response holds what is referred to, nor that it holds nothing
+   * else and nothing twice.
+   *
+   * @param array<string, mixed> $json
+   *   The decoded response of the suggestions endpoint.
+   */
+  private static function assertPoolIsConsistent(array $json): void {
+    $used_sets = [];
+    foreach ($json['props'] as $prop_name => $prop_suggestions) {
+      foreach ($prop_suggestions as $suggestion) {
+        foreach ($suggestion['adapter']['inputs'] ?? [] as $input) {
+          if ($input['candidates'] !== NULL) {
+            self::assertArrayHasKey($input['candidates'], $json['candidateSets'], "$prop_name: {$suggestion['adapter']['id']}: {$input['name']}");
+            $used_sets[$input['candidates']] = TRUE;
+          }
+        }
+      }
+    }
+    // Every candidate set is used, and no two list the same candidates.
+    self::assertEqualsCanonicalizing(\array_keys($used_sets), \array_keys($json['candidateSets']));
+    self::assertSame(\array_unique($json['candidateSets'], SORT_REGULAR), $json['candidateSets']);
+    $used_candidates = [];
+    foreach ($json['candidateSets'] as $set_id => $candidate_ids) {
+      self::assertNotSame([], $candidate_ids, $set_id);
+      self::assertSame(\array_unique($candidate_ids), $candidate_ids, $set_id);
+      foreach ($candidate_ids as $candidate_id) {
+        self::assertArrayHasKey($candidate_id, $json['candidates'], $set_id);
+        $used_candidates[$candidate_id] = TRUE;
+      }
+    }
+    // Every candidate is used, and no two have the same source.
+    self::assertEqualsCanonicalizing(\array_keys($used_candidates), \array_keys($json['candidates']));
+    $sources = \array_column($json['candidates'], 'source');
+    self::assertSame(\array_unique($sources, SORT_REGULAR), $sources);
+  }
+
+  /**
+   * Lists the candidates of an adapter input slot of a response.
+   *
+   * @param array<string, mixed> $json
+   *   The decoded response of the suggestions endpoint.
+   * @param array<string, mixed> $input
+   *   An adapter input slot of that response.
+   *
+   * @return list<array<string, mixed>>
+   *   The candidates of the candidate set the slot refers to, in the order in
+   *   which they are offered, each with its ID.
+   */
+  private static function candidatesOf(array $json, array $input): array {
+    return \array_map(
+      static fn (string $candidate_id): array => ['id' => $candidate_id] + $json['candidates'][$candidate_id],
+      $input['candidates'] === NULL ? [] : $json['candidateSets'][$input['candidates']],
+    );
   }
 
   /**
@@ -220,9 +285,10 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       expected_dynamic_page_cache: 'UNCACHEABLE (no cacheability)',
     );
     self::assertIsArray($json);
+    self::assertPoolIsConsistent($json);
 
     $adapters_for_prop = fn (string $prop_name): array => \array_values(\array_filter(
-      $json[$prop_name],
+      $json['props'][$prop_name],
       fn (array $suggestion): bool => \array_key_exists('adapter', $suggestion),
     ));
 
@@ -283,16 +349,26 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     // a (string) static template.
     self::assertSame('static:field_item:string', $inputs['value']['static']['sourceType']);
     self::assertSame('static:field_item:boolean', $inputs['negate']['static']['sourceType']);
-    $value_candidate_labels = \array_column($inputs['value']['candidates'], 'label');
+    // An input slot does not carry its candidates: it refers to a candidate
+    // set, which lists candidates. Both inputs of the compared values offer
+    // the same fields, so they refer to the same set.
+    self::assertIsString($inputs['value']['candidates']);
+    self::assertSame($inputs['value']['candidates'], $inputs['comparison']['candidates']);
+    self::assertNotSame($inputs['value']['candidates'], $inputs['then']['candidates']);
+    $value_candidates = self::candidatesOf($json, $inputs['value']);
+    $value_candidate_labels = \array_column($value_candidates, 'label');
     self::assertContains('Title', $value_candidate_labels);
-    $title_candidate = \array_values(\array_filter($inputs['value']['candidates'], fn (array $c): bool => $c['label'] === 'Title'))[0];
+    $title_candidate = \array_values(\array_filter($value_candidates, fn (array $c): bool => $c['label'] === 'Title'))[0];
     self::assertSame([
       'sourceType' => PropSource::EntityField->value,
       'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
     ], $title_candidate['source']);
-    foreach ($inputs['value']['candidates'] as $candidate) {
-      self::assertSame(['id', 'label', 'source'], \array_keys($candidate));
+    foreach ($json['candidates'] as $candidate) {
+      self::assertSame(['label', 'source'], \array_keys($candidate));
     }
+    // The same candidate is offered for the other prop too: it is sent once.
+    $style_value = \array_values(\array_filter($style_equals['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'value'))[0];
+    self::assertContains($title_candidate['id'], $json['candidateSets'][$style_value['candidates']]);
     // The author's name is offered. The fields of the author that an
     // anonymous visitor may not view are not, nor is the revision user.
     self::assertContains('Authored by → User → Name', $value_candidate_labels);
@@ -305,28 +381,29 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     // day.
     $format_date = \array_values(\array_filter($text_adapters, fn (array $s): bool => $s['adapter']['id'] === 'format_date'))[0];
     $date_input = \array_values(\array_filter($format_date['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'date'))[0];
-    self::assertContains('Event date', \array_column($date_input['candidates'], 'label'));
-    self::assertNotContains('Title', \array_column($date_input['candidates'], 'label'));
-    $authored_on = \array_values(\array_filter($date_input['candidates'], fn (array $c): bool => $c['label'] === 'Authored on'))[0];
+    $date_candidates = self::candidatesOf($json, $date_input);
+    self::assertContains('Event date', \array_column($date_candidates, 'label'));
+    self::assertNotContains('Title', \array_column($date_candidates, 'label'));
+    $authored_on = \array_values(\array_filter($date_candidates, fn (array $c): bool => $c['label'] === 'Authored on'))[0];
     self::assertSame([
       'sourceType' => PropSource::EntityField->value,
       'expression' => 'ℹ︎␜entity:node:article␝created␞␟value',
     ], $authored_on['source']);
     // The format is a setting: it offers no field, only a literal.
     $format_input = \array_values(\array_filter($format_date['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'format'))[0];
-    self::assertSame([], $format_input['candidates']);
+    self::assertNull($format_input['candidates']);
     self::assertSame('static:field_item:string', $format_input['static']['sourceType']);
     // The creation date of the author is a date too. The author is optional,
     // so it is offered where an empty date is handled (a condition), not for
     // the date this REQUIRED prop displays.
     $date_condition = \array_values(\array_filter($text_adapters, fn (array $s): bool => $s['adapter']['id'] === 'date_condition'))[0];
     $condition_date_input = \array_values(\array_filter($date_condition['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'date'))[0];
-    $author_created = \array_values(\array_filter($condition_date_input['candidates'], fn (array $c): bool => $c['label'] === 'Authored by → User → Created'))[0];
+    $author_created = \array_values(\array_filter(self::candidatesOf($json, $condition_date_input), fn (array $c): bool => $c['label'] === 'Authored by → User → Created'))[0];
     self::assertSame([
       'sourceType' => PropSource::EntityField->value,
       'expression' => 'ℹ︎␜entity:node:article␝uid␞␟entity␜␜entity:user␝created␞␟value',
     ], $author_created['source']);
-    self::assertNotContains('Authored by → User → Created', \array_column($date_input['candidates'], 'label'));
+    self::assertNotContains('Authored by → User → Created', \array_column($date_candidates, 'label'));
 
     // Even where no datetime fields exist — the `user` bundle — Date
     // conversion is offered: the always-populated created/changed timestamps
@@ -344,18 +421,20 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       expected_dynamic_page_cache: 'UNCACHEABLE (no cacheability)',
     );
     self::assertIsArray($user_json);
-    $user_text_adapters = \array_values(\array_filter($user_json['text'], fn (array $s): bool => \array_key_exists('adapter', $s)));
+    self::assertPoolIsConsistent($user_json);
+    $user_text_adapters = \array_values(\array_filter($user_json['props']['text'], fn (array $s): bool => \array_key_exists('adapter', $s)));
     $user_text_adapter_labels = \array_column($user_text_adapters, 'label');
     self::assertContains('Date conversion', $user_text_adapter_labels);
     self::assertContains('Equals', $user_text_adapter_labels);
     $user_format_date = \array_values(\array_filter($user_text_adapters, fn (array $s): bool => $s['adapter']['id'] === 'format_date'))[0];
     $user_date_input = \array_values(\array_filter($user_format_date['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'date'))[0];
-    $user_date_candidate_labels = \array_column($user_date_input['candidates'], 'label');
+    $user_date_candidates = self::candidatesOf($user_json, $user_date_input);
+    $user_date_candidate_labels = \array_column($user_date_candidates, 'label');
     self::assertContains('Created', $user_date_candidate_labels);
     self::assertContains('Changed', $user_date_candidate_labels);
     self::assertNotContains('Last access', $user_date_candidate_labels);
     self::assertNotContains('Last login', $user_date_candidate_labels);
-    foreach ($user_date_input['candidates'] as $candidate) {
+    foreach ($user_date_candidates as $candidate) {
       self::assertArrayNotHasKey('adapter', $candidate['source']);
     }
     // Nor does any other input offer a field of the account that an anonymous
@@ -364,7 +443,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $user_value_input = \array_values(\array_filter($user_equals['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'value'))[0];
     self::assertSame(
       ['Name', 'Picture → Alternative text', 'Picture → Title', 'Picture → URI → Root-relative file URL', 'Picture → URI', 'Picture', 'Created', 'Changed'],
-      \array_column($user_value_input['candidates'], 'label'),
+      \array_column(self::candidatesOf($user_json, $user_value_input), 'label'),
     );
   }
 

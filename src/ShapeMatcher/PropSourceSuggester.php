@@ -1040,10 +1040,42 @@ final readonly class PropSourceSuggester {
     }
   }
 
+  /**
+   * Structures the suggestions for the response the client reads.
+   *
+   * The direct matches of a prop form a hierarchy, by the parts of their
+   * labels. The adapter suggestions follow them. An adapter suggestion lists
+   * the input slots of the adapter, and many slots offer the same field
+   * candidates: for every adapter, for every prop. So a slot does not carry
+   * its candidates. It refers to a candidate set, and a candidate set refers
+   * to candidates:
+   * - `candidates` holds each distinct candidate once, keyed by its ID.
+   * - `candidateSets` holds each distinct ordered list of candidate IDs once,
+   *   keyed by an ID that only has a meaning within this response.
+   * - A slot holds the ID of its candidate set, or NULL when it offers no
+   *   field.
+   *
+   * The same structure is the response of the suggestions endpoint and is
+   * attached once to a component instance form of a content template.
+   *
+   * @param array<string, array{required: bool, entity-field: array<string, \Drupal\canvas\PropSource\EntityFieldPropSource>, adapter: list<AdapterSuggestion>, host-entity-url: array<string, \Drupal\canvas\PropSource\HostEntityUrlPropSource>, host-entity: array<string, \Drupal\canvas\PropSource\HostEntityPropSource>}> $suggestions
+   *   The suggestions, as returned by ::suggest().
+   *
+   * @return array{props: array<string, list<array<string, mixed>>>, candidates: array<string, array{label: string, source: array<string, mixed>}>, candidateSets: array<string, list<string>>}
+   *   The suggestions per prop name, and what their adapter input slots refer
+   *   to. Every value is an array: encode an empty one as a JSON object.
+   *
+   * @see \Drupal\canvas\Controller\ApiUiContentTemplateControllers::suggestPropSources()
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::buildComponentInstanceForm()
+   * @see ui/src/components/form/components/drupal/adapterSource.ts
+   */
   public static function structureSuggestionsForHierarchicalResponse(array $suggestions): array {
     $flat_response_structure = self::structureSuggestionsForResponse($suggestions);
 
     $hierarchical_response = [];
+    $pool = ['candidates' => [], 'candidateSets' => []];
+    // The IDs of the candidate sets, by the IDs of their candidates.
+    $candidate_set_ids = [];
     foreach ($flat_response_structure as $prop_name => &$suggestions) {
       // 0. Set aside adapter suggestions: they have no hierarchy, and rank
       // after all direct matches.
@@ -1079,18 +1111,58 @@ final readonly class PropSourceSuggester {
       // on leaf nodes!
       self::walkAndPopulateHierarchicalSuggestions($hierarchical_suggestions);
 
-      // 4. Append the adapter suggestions, after all direct matches.
-      $hierarchical_response[$prop_name] = [
-        ...$hierarchical_suggestions,
-        ...\array_map(
-          fn (string $opaque_id, array $suggestion): array => ['id' => $opaque_id, ...$suggestion],
-          \array_keys($adapter_suggestions),
-          \array_values($adapter_suggestions),
-        ),
-      ];
+      // 4. Append the adapter suggestions, after all direct matches. Their
+      // input slots refer to the candidates instead of carrying them.
+      $hierarchical_response[$prop_name] = $hierarchical_suggestions;
+      foreach ($adapter_suggestions as $opaque_id => $suggestion) {
+        $inputs = [];
+        foreach ($suggestion['adapter']['inputs'] as $input) {
+          $input['candidates'] = self::poolCandidates($input['candidates'], $pool, $candidate_set_ids);
+          $inputs[] = $input;
+        }
+        $hierarchical_response[$prop_name][] = [
+          'id' => $opaque_id,
+          'label' => $suggestion['label'],
+          'adapter' => [
+            'id' => $suggestion['adapter']['id'],
+            'inputs' => $inputs,
+          ],
+        ];
+      }
     }
 
-    return $hierarchical_response;
+    return ['props' => $hierarchical_response] + $pool;
+  }
+
+  /**
+   * Adds the candidates of an adapter input slot to the pool of a response.
+   *
+   * @param list<array{id: string, label: string, source: array<string, mixed>}> $candidates
+   *   The candidates of the slot, in the order in which they are offered.
+   * @param array{candidates: array<string, array{label: string, source: array<string, mixed>}>, candidateSets: array<string, list<string>>} $pool
+   *   The candidates and the candidate sets of the response.
+   * @param array<string, string> $candidate_set_ids
+   *   The IDs of the candidate sets in the pool, by the IDs of their
+   *   candidates.
+   *
+   * @return string|null
+   *   The ID of the candidate set that holds these candidates, or NULL when
+   *   there are none.
+   */
+  private static function poolCandidates(array $candidates, array &$pool, array &$candidate_set_ids): ?string {
+    if ($candidates === []) {
+      return NULL;
+    }
+    $candidate_ids = \array_column($candidates, 'id');
+    $signature = \implode(',', $candidate_ids);
+    if (!\array_key_exists($signature, $candidate_set_ids)) {
+      $candidate_set_ids[$signature] = 's' . (\count($candidate_set_ids) + 1);
+      $pool['candidateSets'][$candidate_set_ids[$signature]] = $candidate_ids;
+      foreach ($candidates as $candidate) {
+        $pool['candidates'][$candidate['id']] ??= \array_diff_key($candidate, ['id' => TRUE]);
+      }
+    }
+    return $candidate_set_ids[$signature];
   }
 
 }

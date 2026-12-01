@@ -14,6 +14,7 @@ import {
   createStep,
   createStepWithPrimaryField,
   escapeCombinePatternText,
+  expandPropSuggestions,
   getPrimaryInputName,
   humanizeEnumValue,
   humanizeInputName,
@@ -40,6 +41,8 @@ import type {
   AdapterSuggestion,
   CombinePart,
   MappingRow,
+  PooledAdapterInputSlot,
+  PropSourceSuggestions,
   SlotCandidate,
 } from '@/components/form/components/drupal/adapterSource';
 
@@ -304,6 +307,132 @@ describe('getPrimaryInputName', () => {
   it('returns the first required input in declaration order', () => {
     expect(getPrimaryInputName(equalsSuggestion.adapter)).toBe('value');
     expect(getPrimaryInputName(combineSuggestion.adapter)).toBe('text_1');
+  });
+});
+
+describe('expandPropSuggestions', () => {
+  const { id: titleId, ...pooledTitle } = titleCandidate;
+  const { id: altId, ...pooledAlt } = altCandidate;
+  const pooledSlot = (
+    name: string,
+    candidates: string | null,
+    overrides: Partial<PooledAdapterInputSlot> = {},
+  ): PooledAdapterInputSlot => ({
+    name,
+    required: true,
+    mirrorsOutput: false,
+    schema: null,
+    candidates,
+    static: stringStatic,
+    ...overrides,
+  });
+  const titleSuggestion = {
+    id: 'suggestion-title',
+    label: 'Title',
+    source: titleCandidate.source,
+  };
+  const imageSuggestion = {
+    label: 'Image',
+    items: [
+      {
+        id: 'suggestion-alt',
+        label: 'Alternative text',
+        source: altCandidate.source,
+      },
+    ],
+  };
+  const pooled: PropSourceSuggestions = {
+    props: {
+      heading: [
+        titleSuggestion,
+        imageSuggestion,
+        {
+          id: 'suggestion-equals',
+          label: 'Equals',
+          adapter: {
+            id: 'equals',
+            inputs: [
+              pooledSlot('value', 'all'),
+              pooledSlot('comparison', 'all'),
+              pooledSlot('then', 'title', { mirrorsOutput: true }),
+              pooledSlot('negate', null, {
+                required: false,
+                schema: { type: 'boolean' },
+                static: booleanStatic,
+              }),
+            ],
+          },
+        },
+      ],
+      visible: [],
+    },
+    candidates: { [titleId]: pooledTitle, [altId]: pooledAlt },
+    candidateSets: { all: [titleId, altId], title: [titleId] },
+  };
+
+  it('gives every input slot the candidates of its candidate set', () => {
+    const [title, image, equals] = expandPropSuggestions(pooled, 'heading');
+    // A field suggestion is used as it was sent.
+    expect(title).toEqual(titleSuggestion);
+    expect(image).toEqual(imageSuggestion);
+    expect(equals).toEqual({
+      id: 'suggestion-equals',
+      label: 'Equals',
+      adapter: {
+        id: 'equals',
+        inputs: [
+          makeSlot('value', true),
+          makeSlot('comparison', true),
+          makeSlot('then', true, {
+            mirrorsOutput: true,
+            candidates: [titleCandidate],
+          }),
+          // No candidate set: the slot offers no field.
+          makeSlot('negate', false, {
+            schema: { type: 'boolean' },
+            candidates: [],
+            static: booleanStatic,
+          }),
+        ],
+      },
+    });
+    // The expanded suggestion is what the editor works with.
+    const step = createStep(equals as AdapterSuggestion);
+    expect(Object.keys(step.bindings)).toEqual([
+      'value',
+      'comparison',
+      'then',
+      'negate',
+    ]);
+  });
+
+  it('shares the candidates between the slots that offer them', () => {
+    const [, , equals] = expandPropSuggestions(pooled, 'heading');
+    const [value, comparison, then] = equals.adapter!.inputs;
+    expect(comparison.candidates).toBe(value.candidates);
+    expect(then.candidates[0]).toBe(value.candidates[0]);
+  });
+
+  it('has no suggestions for a prop or a form without any', () => {
+    expect(expandPropSuggestions(pooled, 'visible')).toEqual([]);
+    expect(expandPropSuggestions(pooled, 'unknown')).toEqual([]);
+    expect(expandPropSuggestions(undefined, 'heading')).toEqual([]);
+  });
+
+  it('leaves out a reference the response does not hold', () => {
+    const [, , equals] = expandPropSuggestions(
+      {
+        ...pooled,
+        candidates: { [titleId]: pooledTitle },
+        candidateSets: { all: [titleId, altId] },
+      },
+      'heading',
+    );
+    const [value, , then] = equals.adapter!.inputs;
+    // An unknown candidate of a known set.
+    expect(value.candidates).toEqual([titleCandidate]);
+    // An unknown set.
+    expect(then.candidates).toEqual([]);
   });
 });
 

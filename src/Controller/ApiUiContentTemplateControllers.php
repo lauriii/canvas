@@ -81,7 +81,11 @@ final class ApiUiContentTemplateControllers extends ApiControllerBase {
 
     return new JsonResponse(
       status: Response::HTTP_OK,
-      data: PropSourceSuggester::structureSuggestionsForHierarchicalResponse($suggestions),
+      // Every part of the response is a map: an empty one is a JSON object.
+      data: \array_map(
+        static fn (array $map): array|\stdClass => $map === [] ? new \stdClass() : $map,
+        PropSourceSuggester::structureSuggestionsForHierarchicalResponse($suggestions),
+      ),
     );
   }
 

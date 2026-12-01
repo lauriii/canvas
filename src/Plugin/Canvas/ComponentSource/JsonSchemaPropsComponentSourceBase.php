@@ -978,7 +978,9 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     // Component config entity being created!)
 
     // Get suggested non-static prop sources for component instances on
-    // content templates.
+    // content templates. They are attached once to the form, not to every
+    // prop: the suggestions of the props refer to the same field candidates.
+    // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::structureSuggestionsForHierarchicalResponse()
     $suggestions = NULL;
     if ($entity instanceof ContentTemplate) {
       $suggestions = PropSourceSuggester::structureSuggestionsForHierarchicalResponse($this->propSourceSuggester->suggest(
@@ -1060,7 +1062,7 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
       $form[$sdc_prop_name]['#disabled'] = $disabled;
 
       if ($entity instanceof ContentTemplate) {
-        $could_use_dynamic_prop_source = !empty($suggestions[$sdc_prop_name]);
+        $could_use_dynamic_prop_source = !empty($suggestions['props'][$sdc_prop_name]);
 
         // If the prop is already linked, replace the widget entirely. The
         // replacement will show the linker by the field label, and replace the
@@ -1074,19 +1076,19 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
             '#sdc_prop_label' => $label,
             '#prop_source' => $linkable_prop_source,
             '#entity_data_definition' => $entity->getTargetEntityDataDefinition(),
-            '#field_link_suggestions' => $suggestions[$sdc_prop_name],
             '#description' => $component_schema['properties'][$sdc_prop_name]['description'] ?? NULL,
             '#is_required' => $is_required,
           ];
         }
         // If the prop can be linked, but isn't yet, add attributes that will
-        // result in the prop linker appearing next to the field label.
+        // result in the prop linker appearing next to the field label. The
+        // prop linker finds the suggestions of its prop in the suggestions
+        // attached to the form.
         elseif ($could_use_dynamic_prop_source) {
           $form[$sdc_prop_name]['widget']['#prop_link_data'] = [
             'linked' => FALSE,
             'prop_name' => $form[$sdc_prop_name]['widget']['#field_name'],
             'description' => $component_schema['properties'][$sdc_prop_name]['description'] ?? NULL,
-            'suggestions' => $suggestions[$sdc_prop_name],
           ];
         }
       }
@@ -1113,6 +1115,8 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     }
     $form['#attached']['canvas-transforms'] = $transforms;
     if ($entity instanceof ContentTemplate) {
+      // @see \Drupal\canvas\Render\MainContent\CanvasTemplateRenderer::renderResponse()
+      $form['#attached']['canvas-prop-source-suggestions'] = $suggestions;
       $form['#after_build'][] = [static::class, 'moveSuggestionsToLabel'];
     }
     return $form;

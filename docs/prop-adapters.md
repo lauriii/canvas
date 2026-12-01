@@ -461,6 +461,54 @@ A malformed source is rejected at write time:
 A malformed stored tree that bypassed validation fails loudly when rendered,
 instead of silently emptying a required prop.
 
+## The suggestions response
+
+`GET /canvas/api/v0/ui/content_template/suggestions/prop-sources/{entity_type_id}/{bundle}/{component_id}`
+responds with the suggestions for every prop of a component. A component
+instance form of a content template carries the same structure once, as
+`propSourceSuggestions` next to `html` and `transforms`: the prop linkers in
+the HTML only name their prop. `openapi.yml` describes the structure
+(`PropSourceSuggestions`).
+
+```json
+{
+  "props": {
+    "heading": [
+      {"id": "256dc2b8dcec7355", "label": "Title", "source": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:article␝title␞␟value"}},
+      {"id": "1e0f4b1c7a0a4d6b", "label": "Fallback", "adapter": {"id": "fallback", "inputs": [
+        {"name": "value", "required": true, "mirrorsOutput": true, "schema": {"type": "string"}, "candidates": "s1", "static": {"sourceType": "static:field_item:string", "value": null, "expression": "ℹ︎string␟value"}},
+        {"name": "default", "required": true, "mirrorsOutput": true, "schema": {"type": "string"}, "candidates": "s1", "static": {"sourceType": "static:field_item:string", "value": null, "expression": "ℹ︎string␟value"}}
+      ]}}
+    ]
+  },
+  "candidates": {
+    "256dc2b8dcec7355": {"label": "Title", "source": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:article␝title␞␟value"}},
+    "41d0eef544f546ef": {"label": "Image → Alternative text", "source": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:article␝field_image␞␟alt"}}
+  },
+  "candidateSets": {
+    "s1": ["256dc2b8dcec7355", "41d0eef544f546ef"]
+  }
+}
+```
+
+- **`props`** holds the suggestions by prop name: first the direct field
+  matches, as a hierarchy by the parts of their labels, then one item for
+  every adapter that is offered. An adapter item lists the input slots of the
+  adapter, in the order in which the adapter declares them.
+- **An input slot does not carry its field candidates.** Many slots offer
+  the same fields: for every adapter, for every prop. `candidates` of a slot
+  is the ID of a candidate set, or `null` when the slot offers no field.
+- **`candidateSets`** holds each distinct list of candidates once: the IDs
+  of the candidates, in the order in which they are offered. The ID of a
+  candidate set only has a meaning within one response.
+- **`candidates`** holds each distinct candidate once, by its ID: the label
+  and the prop source to store when it is picked.
+
+`PropSourceSuggester::structureSuggestionsForHierarchicalResponse()` builds
+this structure. The editor expands it in one place,
+`expandPropSuggestions()` in `adapterSource.ts`: an input slot then holds its
+candidates again, and the rest of the editor does not know the response.
+
 ## Editor UI
 
 In the content template editor, the prop picker (the link icon next to a prop

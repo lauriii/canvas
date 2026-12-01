@@ -17,6 +17,7 @@ use Drupal\canvas\PropExpressions\StructuredData\Evaluator;
 use Drupal\canvas\PropExpressions\StructuredData\NegotiatedLanguage;
 use Drupal\canvas\PropExpressions\StructuredData\StructuredDataPropExpression;
 use Drupal\canvas\PropShape\PropShapeRepositoryInterface;
+use Drupal\canvas\PropSource\PropSource;
 use Drupal\Core\Block\BlockManagerInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
@@ -349,7 +350,8 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
 
     $component_id = 'sdc.canvas_test_sdc.my-hero';
     $this->setUpCurrentUser(permissions: ['administer content templates', 'edit any article content']);
-    $fieldSuggestions = self::decodeResponse($this->parentRequest(Request::create("canvas/api/v0/ui/content_template/suggestions/prop-sources/node/article/$component_id")));
+    $suggestions_response = self::decodeResponse($this->parentRequest(Request::create("canvas/api/v0/ui/content_template/suggestions/prop-sources/node/article/$component_id")));
+    $fieldSuggestions = $suggestions_response['props'];
 
     $form_canvas_props = $this->getFormCanvasPropsForComponent($component_id);
     $component_entity = Component::load($component_id);
@@ -371,7 +373,15 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
       ],
     )->toString();
 
-    $crawler = $this->getCrawlerForFormRequest($form_url, $component_entity, $form_canvas_props);
+    // The form of a content template carries the suggestions for the props of
+    // its component once, the same as the suggestions endpoint responds with.
+    // The prop linkers in the HTML only name their prop.
+    $form_response = $this->getFormResponse($form_url, $component_entity, $form_canvas_props);
+    self::assertNotSame([], $suggestions_response['candidateSets']);
+    self::assertSame($suggestions_response, $form_response['propSourceSuggestions']);
+    self::assertStringContainsString('prop_link_data', $form_response['html']);
+    self::assertStringNotContainsString(PropSource::EntityField->value, $form_response['html']);
+    $crawler = new Crawler($form_response['html']);
     // Confirm the `heading` and `subheading` props are not yet linked to EntityFieldPropSources.
     self::assertCount(0, $crawler->filter('.canvas-linked-prop-wrapper[data-drupal-selector*="-heading-"]'));
     self::assertCount(0, $crawler->filter('.canvas-linked-prop-wrapper[data-drupal-selector*="-subheading-"]'));
@@ -563,6 +573,8 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
       ],
     )));
 
+    // Only the form of a content template carries prop source suggestions.
+    self::assertArrayNotHasKey('propSourceSuggestions', $json);
     self::assertArrayHasKey('transforms', $json);
     self::assertSame([
       'caption' => [
@@ -586,6 +598,16 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
   }
 
   private function getCrawlerForFormRequest(string $form_url, ComponentInterface $component_entity, ?array $form_canvas_props): Crawler {
+    return new Crawler($this->getFormResponse($form_url, $component_entity, $form_canvas_props)['html']);
+  }
+
+  /**
+   * Requests a component instance form.
+   *
+   * @return array<string, mixed>
+   *   The decoded response: the HTML of the form and what is attached to it.
+   */
+  private function getFormResponse(string $form_url, ComponentInterface $component_entity, ?array $form_canvas_props): array {
     // `$form_canvas_props` is nullable, so we can simulate the request having
     // `undefined` as value, which happens when the inputs are empty on a
     // missing component.
@@ -601,7 +623,7 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
       'form_canvas_selected' => '5f18db31-fa2f-4f4e-a377-dc0c6a0b7dc4',
     ])));
     self::assertArrayHasKey('html', $json);
-    return new Crawler($json['html']);
+    return $json;
   }
 
   protected function getFormCanvasPropsForComponent(string $component_id): array {

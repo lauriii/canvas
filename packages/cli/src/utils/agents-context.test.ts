@@ -55,8 +55,16 @@ describe('pullAgentsContext', () => {
   });
 
   it('reports generated context file paths relative to the project root', async () => {
+    const titleSource = {
+      sourceType: 'entity-field',
+      expression: 'ℹ︎␜entity:node:article␝title␞␟value',
+    };
+    const altSource = {
+      sourceType: 'entity-field',
+      expression: 'ℹ︎␜entity:node:article␝field_image␞␟alt',
+    };
     const apiService = {
-      listComponents: vi.fn(async () => ({})),
+      listComponents: vi.fn(async () => ({ hero: {} })),
       listViewModes: vi.fn(async () => ({
         node: {
           article: {
@@ -66,6 +74,41 @@ describe('pullAgentsContext', () => {
             },
           },
         },
+      })),
+      // The suggestions are in `props`. An adapter suggestion has no source:
+      // its input slots refer to the candidates in the rest of the response.
+      fetchPropSourceSuggestions: vi.fn(async () => ({
+        props: {
+          title: [
+            { id: 'a', label: 'Title', source: titleSource },
+            {
+              label: 'Image',
+              items: [
+                { id: 'b', label: 'Alternative text', source: altSource },
+              ],
+            },
+            {
+              id: 'c',
+              label: 'Fallback',
+              adapter: {
+                id: 'fallback',
+                inputs: [
+                  {
+                    name: 'value',
+                    required: true,
+                    mirrorsOutput: true,
+                    schema: { type: 'string' },
+                    candidates: 's1',
+                    static: null,
+                  },
+                ],
+              },
+            },
+          ],
+          image: [],
+        },
+        candidates: { a: { label: 'Title', source: titleSource } },
+        candidateSets: { s1: ['a'] },
       })),
     } as unknown as ApiService;
     const messages: string[] = [];
@@ -79,11 +122,30 @@ describe('pullAgentsContext', () => {
       'Saved prop source suggestions for content template component props to .agents/drupal-canvas/prop-sources.json.',
       'Saved content template entity view modes to .agents/drupal-canvas/view-modes.json.',
     ]);
-    await expect(
-      fs.stat(
-        path.join(tmpDir, '.agents', 'drupal-canvas', 'prop-sources.json'),
+    expect(apiService.fetchPropSourceSuggestions).toHaveBeenCalledWith(
+      'node',
+      'article',
+      'js.hero',
+    );
+    expect(
+      JSON.parse(
+        await fs.readFile(
+          path.join(tmpDir, '.agents', 'drupal-canvas', 'prop-sources.json'),
+          'utf8',
+        ),
       ),
-    ).resolves.toBeTruthy();
+    ).toEqual({
+      node: {
+        article: {
+          'js.hero': {
+            title: [
+              { label: 'Title', source: titleSource },
+              { label: 'Alternative text', source: altSource },
+            ],
+          },
+        },
+      },
+    });
     await expect(
       fs.stat(path.join(tmpDir, '.agents', 'drupal-canvas', 'view-modes.json')),
     ).resolves.toBeTruthy();

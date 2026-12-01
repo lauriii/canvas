@@ -25,7 +25,6 @@ class LinkedProp extends RenderElementBase {
    * - #entity_data_definition: The EntityDataDefinitionInterface for the host
    *   entity type and bundle (required for EntityFieldPropSource to generate
    *   hierarchical labels).
-   * - #field_link_suggestions: An array of field name suggestions for linking.
    * - #is_required: Whether the prop is required.
    *
    * @see \Drupal\canvas\PropSource\LinkablePropSourceInterface
@@ -41,7 +40,6 @@ class LinkedProp extends RenderElementBase {
       '#sdc_prop_label' => NULL,
       '#prop_source' => NULL,
       '#entity_data_definition' => NULL,
-      '#field_link_suggestions' => [],
       '#is_required' => FALSE,
       '#attributes' => [
         'class' => ['canvas-linked-prop-wrapper'],
@@ -60,8 +58,6 @@ class LinkedProp extends RenderElementBase {
     $prop_source = $element['#prop_source'];
     \assert($prop_source instanceof LinkablePropSourceInterface);
     $entity_data_definition = $element['#entity_data_definition'];
-    $field_link_suggestions = $element['#field_link_suggestions'] ?? [];
-    \assert(\is_array($field_link_suggestions));
     $is_required = $element['#is_required'] ?? FALSE;
 
     \assert($entity_data_definition instanceof EntityDataDefinitionInterface);
@@ -79,11 +75,11 @@ class LinkedProp extends RenderElementBase {
       ],
       'post_label' => [
         // @see ui/src/components/form/components/drupal/PropLinker.tsx, the
-        // template that renders `prop_linker`.
+        // template that renders `prop_linker`. It finds the suggestions of
+        // the prop in the suggestions attached to the form.
         '#theme' => 'prop_linker',
         '#linked' => TRUE,
         '#prop_name' => $sdc_prop_name,
-        '#suggestions' => $field_link_suggestions,
       ],
     ];
 

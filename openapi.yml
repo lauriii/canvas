@@ -4321,74 +4321,133 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                # There may be 0 props for this component.
-                minProperties: 0
-                additionalProperties:
-                  $ref: '#/components/schemas/SuggestedPropSources'
+                $ref: '#/components/schemas/PropSourceSuggestions'
               examples:
                 Suggestions for a 'canvas_test_sdc.heading' SDC component instance in the context of an article node:
                   summary: "Typical example: several suggestions, some with non-selectable choices in the middle of the hierarchy"
                   value:
-                    text:
-                      -
-                        label: "Canonical absolute URL"
-                        id: 7ec753fd20670823
+                    props:
+                      text:
+                        -
+                          label: "Canonical absolute URL"
+                          id: 7ec753fd20670823
+                          source:
+                            sourceType: "host-entity-url"
+                        -
+                          label: "This Article's Title"
+                          id: 256dc2b8dcec7355
+                          source:
+                            sourceType: "dynamic"
+                            expression: "ℹ︎␜entity:node:article␝title␞␟value"
+                        -
+                          label: Image
+                          items:
+                            -
+                              label: Alternative text
+                              id: 41d0eef544f546ef
+                              source:
+                                sourceType: "dynamic"
+                                expression: "ℹ︎␜entity:node:article␝field_image␞␟alt"
+                            -
+                              label: Title
+                              id: 64b16de61768ca7b
+                              source:
+                                sourceType: "dynamic"
+                                expression: "ℹ︎␜entity:node:article␝field_image␞␟title"
+                      style: []
+                      element: []
+                    candidates: {}
+                    candidateSets: {}
+                Suggestions with an adapter for the `text` prop of a 'canvas_test_sdc.heading' SDC component instance in the context of an article node:
+                  summary: "An adapter suggestion: two of its input slots refer to the same candidate set"
+                  value:
+                    props:
+                      text:
+                        -
+                          label: Title
+                          id: 256dc2b8dcec7355
+                          source:
+                            sourceType: "entity-field"
+                            expression: "ℹ︎␜entity:node:article␝title␞␟value"
+                        -
+                          label: Fallback
+                          id: 1e0f4b1c7a0a4d6b
+                          adapter:
+                            id: fallback
+                            inputs:
+                              -
+                                name: value
+                                required: true
+                                mirrorsOutput: true
+                                schema:
+                                  type: string
+                                candidates: s1
+                                static:
+                                  sourceType: "static:field_item:string"
+                                  value: null
+                                  expression: "ℹ︎string␟value"
+                              -
+                                name: default
+                                required: true
+                                mirrorsOutput: true
+                                schema:
+                                  type: string
+                                candidates: s1
+                                static:
+                                  sourceType: "static:field_item:string"
+                                  value: null
+                                  expression: "ℹ︎string␟value"
+                    candidates:
+                      256dc2b8dcec7355:
+                        label: Title
                         source:
-                          sourceType: "host-entity-url"
-                      -
-                        label: "This Article's Title"
-                        id: 256dc2b8dcec7355
-                        source:
-                          sourceType: "dynamic"
+                          sourceType: "entity-field"
                           expression: "ℹ︎␜entity:node:article␝title␞␟value"
-                      -
-                        label: Image
-                        items:
-                          -
-                            label: Alternative text
-                            id: 41d0eef544f546ef
-                            source:
-                              sourceType: "dynamic"
-                              expression: "ℹ︎␜entity:node:article␝field_image␞␟alt"
-                          -
-                            label: Title
-                            id: 64b16de61768ca7b
-                            source:
-                              sourceType: "dynamic"
-                              expression: "ℹ︎␜entity:node:article␝field_image␞␟title"
-                    style: []
-                    element: []
+                      41d0eef544f546ef:
+                        label: "Image → Alternative text"
+                        source:
+                          sourceType: "entity-field"
+                          expression: "ℹ︎␜entity:node:article␝field_image␞␟alt"
+                    candidateSets:
+                      s1:
+                        - 256dc2b8dcec7355
+                        - 41d0eef544f546ef
                 Suggestions for a 'canvas_test_sdc.video' SDC component instance in the context of an article node:
                   summary: "There may be no suggestions at all"
                   value:
-                    video: []
-                    display_width: []
+                    props:
+                      video: []
+                      display_width: []
+                    candidates: {}
+                    candidateSets: {}
                 Suggestions for the `test_string_format_uri` prop in the 'sdc_test_all_props.all-props' SDC component instance in the context of an article node:
                   summary: "Edge case: several suggestions, but with each level in the hierarchy selectable"
                   description: "Edge case: several suggestions, but with each level in the hierarchy selectable (possible by matching a main property or one derived from the main property, following a reference and matching its main property, and matching a non-main property on that same reference)"
                   value:
-                    test_string_format_uri:
-                      -
-                        label: image
-                        id: d9ab0f948b35e1f7
-                        source:
-                          sourceType: "dynamic"
-                          expression: "ℹ︎␜entity:node:article␝field_required_image␞␟src_with_alternate_widths"
-                        items:
-                          -
-                            label: URI
-                            id: 33a61863a57daac8
-                            source:
-                              sourceType: "dynamic"
-                              expression: "ℹ︎␜entity:node:article␝field_required_image␞␟entity␜␜entity:file␝uri␞␟value"
-                            items:
-                              -
-                                label: Root-relative file URL
-                                id: 2eda83e7aa37d2ba
-                                source:
-                                  sourceType: "dynamic"
-                                  expression: "ℹ︎␜entity:node:article␝field_required_image␞␟entity␜␜entity:file␝uri␞␟url"
+                    props:
+                      test_string_format_uri:
+                        -
+                          label: image
+                          id: d9ab0f948b35e1f7
+                          source:
+                            sourceType: "dynamic"
+                            expression: "ℹ︎␜entity:node:article␝field_required_image␞␟src_with_alternate_widths"
+                          items:
+                            -
+                              label: URI
+                              id: 33a61863a57daac8
+                              source:
+                                sourceType: "dynamic"
+                                expression: "ℹ︎␜entity:node:article␝field_required_image␞␟entity␜␜entity:file␝uri␞␟value"
+                              items:
+                                -
+                                  label: Root-relative file URL
+                                  id: 2eda83e7aa37d2ba
+                                  source:
+                                    sourceType: "dynamic"
+                                    expression: "ℹ︎␜entity:node:article␝field_required_image␞␟entity␜␜entity:file␝uri␞␟url"
+                    candidates: {}
+                    candidateSets: {}
         # @todo fix in https://www.drupal.org/project/canvas/issues/3541366
         '401':
           description: Unauthorized (unauthenticated) response.
@@ -5865,6 +5924,46 @@ components:
             - string
             - 'null'
           description: The machine name of the page variant that renders pages without an explicit selection; null means no default (pages render through core block layout).
+    PropSourceSuggestions:
+      title: Suggested prop sources for the props of a component, in the context of an entity type and bundle
+      description: The input slots of the suggested adapters refer to their field candidates, so that every candidate and every list of candidates is sent once.
+      type: object
+      required:
+        - props
+        - candidates
+        - candidateSets
+      properties:
+        props:
+          type: object
+          description: The suggested prop sources, keyed by prop name. There may be 0 props for this component.
+          additionalProperties:
+            $ref: '#/components/schemas/SuggestedPropSources'
+        candidates:
+          type: object
+          description: The entity field prop sources that populate an adapter input slot, keyed by an opaque identifier. Every candidate that a candidate set lists is present.
+          additionalProperties:
+            type: object
+            required:
+              - label
+              - source
+            properties:
+              label:
+                type: string
+                description: Human-readable label
+              source:
+                type: object
+                description: The array representation of the prop source to use verbatim as the value of an input.
+            additionalProperties: false
+        candidateSets:
+          type: object
+          description: The lists of candidates that the adapter input slots offer, keyed by an identifier that has a meaning within this response only. Every candidate set that an input slot refers to is present.
+          additionalProperties:
+            type: array
+            description: The identifiers of the candidates, in the order in which they are offered.
+            minItems: 1
+            items:
+              type: string
+      additionalProperties: false
     SuggestedPropSources:
       title: A list of suggested prop sources (a level in the tree of hierarchical suggestions)
       type: array
@@ -5958,25 +6057,10 @@ components:
                       - 'null'
                     description: The JSON schema values for this input must conform to; null means any shape is accepted.
                   candidates:
-                    type: array
-                    description: Entity field prop sources that can populate this input slot. Empty for an input that only a literal value populates (a setting, or an output of the `mapping` adapter).
-                    items:
-                      type: object
-                      required:
-                        - id
-                        - label
-                        - source
-                      properties:
-                        id:
-                          type: string
-                          description: Opaque identifier
-                        label:
-                          type: string
-                          description: Human-readable label
-                        source:
-                          type: object
-                          description: The array representation of the prop source to use verbatim as this input's value.
-                      additionalProperties: false
+                    type:
+                      - string
+                      - 'null'
+                    description: The identifier of the candidate set (see `candidateSets` of the response) that lists the entity field prop sources that can populate this input slot. Null for an input that only a literal value populates (a setting, or an output of the `mapping` adapter).
                   static:
                     type:
                       - object
@@ -6850,6 +6934,9 @@ components:
                 additionalProperties: true
               transforms:
                 $ref: '#/components/schemas/ClientSideTransforms'
+              propSourceSuggestions:
+                description: Only for a component instance of a content template. The suggested prop sources for the props of the component, the same as the suggestions endpoint responds with.
+                $ref: '#/components/schemas/PropSourceSuggestions'
     ClientErrorResponse:
       description: Errors in response to the client's request.
       content:

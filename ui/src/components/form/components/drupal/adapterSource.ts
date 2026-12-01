@@ -65,6 +65,54 @@ export interface AdapterSuggestion {
   adapter: AdapterDefinition;
 }
 
+// A suggestion for a prop, as the editor uses it: a field to link the prop to
+// (`source`), a label that only holds other fields (`items`), or an adapter.
+export interface PropSuggestion {
+  id?: string;
+  label: string;
+  source?: any;
+  items?: PropSuggestion[];
+  // Present on transform suggestions produced by the adapter suggester; such
+  // items have no `source`.
+  adapter?: AdapterDefinition;
+}
+
+// One input slot of an adapter, as the server sends it. It does not carry its
+// field candidates: `candidates` is the ID of a candidate set of the same
+// response, or `null` when the slot offers no field.
+export interface PooledAdapterInputSlot extends Omit<
+  AdapterInputSlot,
+  'candidates'
+> {
+  candidates: string | null;
+}
+
+// A suggestion for a prop, as the server sends it.
+export interface PooledPropSuggestion extends Omit<
+  PropSuggestion,
+  'items' | 'adapter'
+> {
+  items?: PooledPropSuggestion[];
+  adapter?: { id: string; inputs: PooledAdapterInputSlot[] };
+}
+
+// The suggestions for the props of a component, as the server sends them: in
+// the response of the suggestions endpoint, and once in every component
+// instance form of a content template. Many input slots offer the same field
+// candidates, so each candidate and each ordered list of candidates (a
+// candidate set) is sent once. The IDs of the candidate sets only have a
+// meaning within one response.
+// @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::structureSuggestionsForHierarchicalResponse()
+export interface PropSourceSuggestions {
+  // Keyed by prop name.
+  props: Record<string, PooledPropSuggestion[]>;
+  // Keyed by candidate ID.
+  candidates: Record<string, Omit<SlotCandidate, 'id'>>;
+  // The candidate IDs of each candidate set, in the order in which they are
+  // offered.
+  candidateSets: Record<string, string[]>;
+}
+
 // One case/output row of the mapping rows editor. It is stored as the pair of
 // inputs `case_N` and `output_N`.
 export interface MappingRow {
@@ -169,6 +217,61 @@ const COMBINE_TEXT_SLOT_PATTERN = /^text_\d+$/;
 export const MAPPING_MAX_ROWS = 20;
 
 const MAPPING_PAIR_SLOT_PATTERN = /^(?:case|output)_\d+$/;
+
+// Expands the suggestions for one prop from the form in which the server
+// sends them into the form the editor uses: every input slot of an adapter
+// gets the candidates of the candidate set it refers to. This is the only
+// place that reads the server's form.
+//
+// The slots that refer to the same candidate set share one array, and a
+// candidate is the same object wherever it is offered. A reference that the
+// response does not hold is left out: the slot then offers fewer fields, or
+// none.
+export const expandPropSuggestions = (
+  suggestions: PropSourceSuggestions | undefined,
+  propName: string,
+): PropSuggestion[] => {
+  if (!suggestions) {
+    return [];
+  }
+  const candidates = new Map<string, SlotCandidate>();
+  const candidateOfId = (id: string): SlotCandidate | undefined => {
+    if (!candidates.has(id) && suggestions.candidates?.[id]) {
+      candidates.set(id, { id, ...suggestions.candidates[id] });
+    }
+    return candidates.get(id);
+  };
+  const candidateSets = new Map<string, SlotCandidate[]>();
+  const candidatesOfSet = (setId: string | null): SlotCandidate[] => {
+    if (setId === null) {
+      return [];
+    }
+    let set = candidateSets.get(setId);
+    if (!set) {
+      set = (suggestions.candidateSets?.[setId] ?? [])
+        .map(candidateOfId)
+        .filter((candidate) => candidate !== undefined);
+      candidateSets.set(setId, set);
+    }
+    return set;
+  };
+  return (suggestions.props?.[propName] ?? []).map((suggestion) => {
+    const { adapter, ...rest } = suggestion;
+    if (!adapter) {
+      return rest as PropSuggestion;
+    }
+    return {
+      ...rest,
+      adapter: {
+        id: adapter.id,
+        inputs: adapter.inputs.map((slot) => ({
+          ...slot,
+          candidates: candidatesOfSet(slot.candidates),
+        })),
+      },
+    } as PropSuggestion;
+  });
+};
 
 export const isAdaptedSource = (
   source: unknown,

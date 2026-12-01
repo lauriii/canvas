@@ -97,6 +97,9 @@ final class CanvasTemplateRenderer implements MainContentRendererInterface {
   public function renderResponse(array $main_content, Request $request, RouteMatchInterface $route_match): Response {
     $html = $this->renderer->renderRoot($main_content);
     $transforms = NestedArray::getValue($main_content, ['#attached', 'canvas-transforms']) ?? [];
+    // Only the component instance form of a content template has these.
+    // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::buildComponentInstanceForm()
+    $prop_source_suggestions = NestedArray::getValue($main_content, ['#attached', 'canvas-prop-source-suggestions']);
 
     // Wrap this in `<template hyperscriptify>`, which targets it (and its
     // children - JSX or Twig) for React rendering via `hyperscriptify()`).
@@ -204,6 +207,14 @@ final class CanvasTemplateRenderer implements MainContentRendererInterface {
       'settings' => $settings,
     ];
     $data['transforms'] = \count($transforms) > 0 ? $transforms : new \stdClass();
+    if (\is_array($prop_source_suggestions)) {
+      // Every part of the suggestions is a map: an empty one is a JSON object.
+      // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::structureSuggestionsForHierarchicalResponse()
+      $data['propSourceSuggestions'] = \array_map(
+        static fn (array $map): array|\stdClass => $map === [] ? new \stdClass() : $map,
+        $prop_source_suggestions,
+      );
+    }
 
     return new JsonResponse($data);
   }

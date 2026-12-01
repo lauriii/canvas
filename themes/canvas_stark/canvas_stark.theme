@@ -159,7 +159,6 @@ function canvas_stark_theme(array $existing, string $type, string $theme, string
       'variables' => [
         'linked' => FALSE,
         'prop_name' => NULL,
-        'suggestions' => [],
       ],
       'template' => 'form/prop-linker',
     ],
@@ -214,7 +213,6 @@ function canvas_stark_preprocess_field_multiple_value_form(array &$variables): v
         '#theme' => 'prop_linker',
         '#linked' => $variables['element']['#prop_link_data']['linked'],
         '#prop_name' => $variables['element']['#prop_link_data']['prop_name'],
-        '#suggestions' => $variables['element']['#prop_link_data']['suggestions'],
       ],
     ];
   }
