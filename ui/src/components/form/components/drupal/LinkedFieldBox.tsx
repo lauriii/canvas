@@ -105,7 +105,7 @@ const LinkedFieldBox = ({
     }
     const default_values: DefaultValues = propData?.default_values || {};
     // The badge goes away with the button that has the focus.
-    focusPropLinkerWhenRendered(propName);
+    focusPropLinkerWhenRendered(selectedComponent, propName);
     patchProp(
       inputUIData,
       propName,

@@ -69,10 +69,19 @@ export const OPEN_PROP_LINKER_EVENT = 'canvas:open-prop-linker';
 // Linking or unlinking a prop renders its form element anew, with a new link
 // icon: the element that had the focus is gone, and the focus would drop to
 // the page, where Backspace deletes the selected component. The prop that
-// was (un)linked last is kept here, and its new link icon takes the focus.
-let pendingFocus: { propName: string; until: number } | null = null;
-export const focusPropLinkerWhenRendered = (propName: string) => {
-  pendingFocus = { propName, until: Date.now() + 10000 };
+// was (un)linked last is kept here, with its component, and its new link
+// icon takes the focus. The link icon of a prop of another component, or one
+// rendered later than the form is, does not.
+let pendingFocus: {
+  componentId: string;
+  propName: string;
+  until: number;
+} | null = null;
+export const focusPropLinkerWhenRendered = (
+  componentId: string,
+  propName: string,
+) => {
+  pendingFocus = { componentId, propName, until: Date.now() + 10000 };
 };
 
 /**
@@ -182,18 +191,19 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   useEffect(() => {
     if (
       pendingFocus?.propName === propName &&
+      pendingFocus.componentId === selectedComponentId &&
       pendingFocus.until > Date.now()
     ) {
       pendingFocus = null;
       linkerRef.current?.focus();
     }
-  }, [propName, linked]);
+  }, [selectedComponentId, propName, linked]);
 
   if (!selectedModel) {
     return null;
   }
   const linkSource = async (newSource: PropSource) => {
-    focusPropLinkerWhenRendered(propName);
+    focusPropLinkerWhenRendered(selectedComponentId, propName);
     return dispatch(
       _linkPropToEntityValue({
         componentToUpdateId: selectedComponentId,
