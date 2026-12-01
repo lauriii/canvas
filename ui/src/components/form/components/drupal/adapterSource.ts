@@ -2729,6 +2729,29 @@ const readConditionSetting = (
   return { value: binding.value ?? CONDITION_SETTING_DEFAULTS[input] };
 };
 
+// The candidate of a slot that stands for a field: the candidate itself, or
+// the one candidate of the slot with the same label. The server can describe
+// one field in two shapes, each in the slots that take it: a created date is
+// a date in an input that takes any value, and a number (a timestamp) in the
+// date input of Compare date with now. A condition tests the field, in the
+// shape that its transform takes.
+const conditionFieldIn = (
+  slot: AdapterInputSlot | undefined,
+  candidate: SlotCandidate,
+): SlotCandidate | undefined => {
+  if (!slot) {
+    return undefined;
+  }
+  const same = slot.candidates.find((item) => item.id === candidate.id);
+  if (same) {
+    return same;
+  }
+  const twins = slot.candidates.filter(
+    (item) => item.label === candidate.label,
+  );
+  return twins.length === 1 ? twins[0] : undefined;
+};
+
 // What a condition step tests: the previous step (in its primary input), a
 // field, no field yet, or a bound source that is none of the candidates.
 type ConditionSubject =
@@ -2774,7 +2797,7 @@ export const conditionFieldKind = (
       dateCondition.adapter,
       getPrimaryInputName(dateCondition.adapter),
     );
-  if (dateSlot?.candidates.some((item) => item.id === candidate.id)) {
+  if (conditionFieldIn(dateSlot, candidate)) {
     return 'date';
   }
   return fieldValueKind(candidate.schema, candidate.options);
@@ -2983,12 +3006,13 @@ export const convertConditionStep = (
     ? { kind: 'field', candidate: field }
     : conditionSubject(step, stepIndex);
   const chainInput = stepChainInputName(step, stepIndex);
+  const fieldInTarget =
+    subject.kind === 'field'
+      ? conditionFieldIn(inputSlot(to, toPrimary), subject.candidate)
+      : undefined;
   if (
     (subject.kind === 'previous' && defaultChainInputName(to) !== toPrimary) ||
-    (subject.kind === 'field' &&
-      !inputSlot(to, toPrimary)?.candidates.some(
-        (candidate) => candidate.id === subject.candidate.id,
-      )) ||
+    (subject.kind === 'field' && !fieldInTarget) ||
     (subject.kind === 'other' && to.id !== from.id) ||
     (chainInput !== null &&
       chainInput !== fromPrimary &&
@@ -3024,14 +3048,14 @@ export const convertConditionStep = (
     });
     carryConditionOperand(step, next);
   }
-  if (subject.kind === 'field' && (field || to.id !== from.id)) {
+  if (fieldInTarget && (field || to.id !== from.id)) {
     next.bindings[toPrimary] = {
       ...next.bindings[toPrimary],
       mode: 'field',
       enabled: true,
     };
     // Aligns what a checkbox or a list field is compared with.
-    next = bindSlotToCandidate(next, stepIndex, toPrimary, subject.candidate);
+    next = bindSlotToCandidate(next, stepIndex, toPrimary, fieldInTarget);
   }
   CONDITION_SETTING_INPUTS[to.id].forEach((input) => {
     const slot = inputSlot(to, input);
@@ -3093,7 +3117,9 @@ export const conditionOperatorLabel = (operator: ConditionOperator): string =>
   conditionOperator(operator).label;
 
 // The fields that a condition can test: the ones that the transforms of the
-// condition row offer for their primary input, each once.
+// condition row offer for their primary input, each once. A field that the
+// server describes in two shapes is listed once, by its label (see
+// conditionFieldIn).
 export const conditionFieldCandidates = (
   context: ConditionContext,
   emptyAllowed: boolean = false,
@@ -3107,8 +3133,8 @@ export const conditionFieldCandidates = (
       suggestion &&
       inputSlot(suggestion.adapter, getPrimaryInputName(suggestion.adapter));
     (slot ? offeredCandidates(slot, emptyAllowed) : []).forEach((candidate) => {
-      if (!candidates.has(candidate.id)) {
-        candidates.set(candidate.id, candidate);
+      if (!candidates.has(candidate.label)) {
+        candidates.set(candidate.label, candidate);
       }
     });
   });
@@ -3127,11 +3153,8 @@ export const pickConditionField = (
   context: ConditionContext,
 ): AdapterStep => {
   const primary = getPrimaryInputName(step.adapter);
-  if (
-    inputSlot(step.adapter, primary)?.candidates.some(
-      (item) => item.id === candidate.id,
-    )
-  ) {
+  const offered = conditionFieldIn(inputSlot(step.adapter, primary), candidate);
+  if (offered) {
     return bindSlotToCandidate(
       {
         ...step,
@@ -3146,7 +3169,7 @@ export const pickConditionField = (
       },
       stepIndex,
       primary,
-      candidate,
+      offered,
     );
   }
   for (const operator of CONDITION_OPERATORS_BY_KIND[

@@ -6652,6 +6652,70 @@ describe('one condition row', () => {
     );
   });
 
+  it('tests a field that the server describes in two shapes as one field', () => {
+    // The created date is a date where any value is taken, and a timestamp
+    // in the date input of Compare date with now.
+    const createdAsDate = field(
+      'created_date',
+      'Authored on',
+      { type: 'string', format: 'date' },
+      {
+        source: {
+          sourceType: 'entity-field',
+          expression: 'ℹ︎␜entity:node:article␝created␞␟value␟date',
+        },
+      },
+    );
+    const twins: ConditionContext = {
+      ...textProp,
+      suggestions: textProp.suggestions.map((suggestion) => ({
+        ...suggestion,
+        adapter: {
+          ...suggestion.adapter,
+          inputs: suggestion.adapter.inputs.map((slot) =>
+            slot.candidates.includes(created) &&
+            suggestion.adapter.id !== 'date_condition' &&
+            suggestion.adapter.id !== 'compare'
+              ? {
+                  ...slot,
+                  candidates: slot.candidates.map((item) =>
+                    item === created ? createdAsDate : item,
+                  ),
+                }
+              : slot,
+          ),
+        },
+      })),
+    };
+    const labels = conditionFieldCandidates(twins).map((item) => item.label);
+    expect(labels.filter((label) => label === 'Authored on')).toHaveLength(1);
+    const step = pickConditionField(
+      createConditionStep(twins)!,
+      0,
+      createdAsDate,
+      twins,
+    );
+    expect(step.bindings.value.candidateId).toBe(createdAsDate.id);
+    expect(conditionOperatorChoices(step, 0, twins)).toEqual([
+      'is_set',
+      'is_not_set',
+      'is_past',
+      'is_future',
+      'within_next',
+      'within_last',
+    ]);
+    // Each transform tests the field in the shape that it takes.
+    const past = convertConditionStep(step, 0, 'is_past', twins)!;
+    expect(past.bindings.date.candidateId).toBe(created.id);
+    const set = convertConditionStep(past, 0, 'is_set', twins)!;
+    expect(set.bindings.value.candidateId).toBe(createdAsDate.id);
+    // Picked in the other shape, it is the same field.
+    expect(
+      pickConditionField(past, 0, createdAsDate, twins).bindings.date
+        .candidateId,
+    ).toBe(created.id);
+  });
+
   it('tests the previous step by the shape of the prop', () => {
     const steps = sourceToSteps(
       {
