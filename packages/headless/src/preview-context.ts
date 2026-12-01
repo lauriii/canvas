@@ -3,10 +3,17 @@ export interface PreviewContext {
   language?: string;
   viewMode?: string;
   pageVariant?: string;
+  /** The pattern rendered on its own, as in the pattern editor. */
+  pattern?: string;
   excludeAutoSave?: boolean;
 }
 
-const stringContextKeys = ['language', 'viewMode', 'pageVariant'] as const;
+const stringContextKeys = [
+  'language',
+  'viewMode',
+  'pageVariant',
+  'pattern',
+] as const;
 
 /** Reserves Canvas's prefix without changing the context key. */
 function queryName(key: keyof PreviewContext): string {

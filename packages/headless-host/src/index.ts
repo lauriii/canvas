@@ -61,6 +61,7 @@
 import {
   CANVAS_COMPONENT_PREVIEW_PATH,
   CANVAS_COMPONENT_PREVIEW_QUERY,
+  CANVAS_PATTERN_PREVIEW_QUERY,
   HEADLESS_ASSERTION_MESSAGE,
   HEADLESS_GEOMETRY_MESSAGE,
   HEADLESS_GEOMETRY_REQUEST_MESSAGE,
@@ -90,6 +91,7 @@ export type { PreviewContext } from '@drupal-canvas/headless';
 export {
   CANVAS_COMPONENT_PREVIEW_PATH,
   CANVAS_COMPONENT_PREVIEW_QUERY,
+  CANVAS_PATTERN_PREVIEW_QUERY,
   HEADLESS_ASSERTION_MESSAGE,
   HEADLESS_GEOMETRY_MESSAGE,
   HEADLESS_GEOMETRY_REQUEST_MESSAGE,
@@ -369,7 +371,8 @@ export function createHeadlessPreviewHost(
     const retainedParameterNames = [
       'view_mode',
       'language',
-      ...(params.entity_type === 'page_variant'
+      ...(params.entity_type === 'page_variant' ||
+      params.entity_type === 'pattern'
         ? ['entity_type', 'entity']
         : []),
     ];

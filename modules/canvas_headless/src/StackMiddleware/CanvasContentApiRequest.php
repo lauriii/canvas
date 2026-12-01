@@ -43,10 +43,13 @@ final class CanvasContentApiRequest implements HttpKernelInterface {
 
   public const COMPONENT_PREVIEW_QUERY = 'componentId';
 
+  public const PATTERN_PREVIEW_QUERY = 'pattern';
+
   private const SUPPORTED_API_QUERY_PARAMETERS = [
     self::PREVIEW_VIEW_MODE_QUERY,
     self::PAGE_VARIANT_PREVIEW_QUERY,
     self::COMPONENT_PREVIEW_QUERY,
+    self::PATTERN_PREVIEW_QUERY,
     self::PREVIEW_LANGUAGE_QUERY,
     self::EXCLUDE_AUTO_SAVE_QUERY,
   ];
@@ -93,6 +96,7 @@ final class CanvasContentApiRequest implements HttpKernelInterface {
     $target_query_string = http_build_query($target_query);
     $is_detached_preview =
       isset($api_query_parameters[self::COMPONENT_PREVIEW_QUERY]) ||
+      isset($api_query_parameters[self::PATTERN_PREVIEW_QUERY]) ||
       isset($api_query_parameters[self::PAGE_VARIANT_PREVIEW_QUERY]);
     $target_path = (string) parse_url($request_uri, PHP_URL_PATH);
     $target_request_uri = $request->getBaseUrl() . $target_path;

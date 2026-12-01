@@ -822,6 +822,7 @@ describe('fetchPage', () => {
     ['language', '_canvas_language', 'en', 'pl'],
     ['viewMode', '_canvas_viewMode', 'full', 'teaser'],
     ['pageVariant', '_canvas_pageVariant', 'variant_a', 'variant_b'],
+    ['pattern', '_canvas_pattern', 'pattern_a', 'pattern_b'],
   ])(
     'keeps %s local when two tabs share authentication',
     async (field, query, first, second) => {
@@ -1117,6 +1118,26 @@ describe('fetchPage', () => {
       });
     },
   );
+
+  it('fetches a saved pattern using only request language', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(Response.json(page));
+    const { server, seedSession } = makeServer(
+      fetchImpl as unknown as typeof fetch,
+    );
+    seedSession(liveDraftData({ path: '/?_canvas_pattern=edited' }));
+
+    await server.fetchPatternPreview(
+      'cards',
+      '/api/canvas/component-preview?_canvas_language=pl&_canvas_pattern=edited&_canvas_viewMode=teaser',
+    );
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      new URL(
+        'https://drupal.example/canvas/content-api?requestUri=%2F&excludeAutoSave=true&language=pl&pattern=cards',
+      ),
+      expect.any(Object),
+    );
+  });
 
   it.each([
     [undefined, true],

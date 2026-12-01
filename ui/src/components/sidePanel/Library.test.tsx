@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import Library from '@/components/sidePanel/Library';
 import { getCanvasSettings } from '@/utils/drupal-globals';
@@ -12,7 +12,15 @@ vi.mock('@/components/list/ComponentList', () => ({
 }));
 
 vi.mock('@/components/list/PatternList', () => ({
-  default: () => <div>Pattern list</div>,
+  default: ({
+    frontendComponentsOnly,
+  }: {
+    frontendComponentsOnly?: boolean;
+  }) => (
+    <div data-testid="pattern-list">
+      {frontendComponentsOnly ? 'frontend-components-only' : 'all-patterns'}
+    </div>
+  ),
 }));
 
 vi.mock('@/components/sidePanel/LibraryToolbar', () => ({
@@ -85,7 +93,7 @@ describe('Library', () => {
     expect(screen.getByText('New menu available')).toBeInTheDocument();
   });
 
-  it('only exposes external components when a headless frontend is configured', () => {
+  it('only exposes external components and patterns when a headless frontend is configured', () => {
     getCanvasSettings().canAccessHeadlessPreview = true;
     getCanvasSettings().headless = {
       frontendUrl: 'https://frontend.example',
@@ -100,9 +108,13 @@ describe('Library', () => {
     expect(screen.getByTestId('component-list')).toHaveTextContent(
       'external-only',
     );
-    expect(
-      screen.queryByTestId('canvas-library-patterns-tab-select'),
-    ).not.toBeInTheDocument();
     expect(screen.getByText('New menu unavailable')).toBeInTheDocument();
+
+    fireEvent.mouseDown(
+      screen.getByTestId('canvas-library-patterns-tab-select'),
+    );
+    expect(screen.getByTestId('pattern-list')).toHaveTextContent(
+      'frontend-components-only',
+    );
   });
 });

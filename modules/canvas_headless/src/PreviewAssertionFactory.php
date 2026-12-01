@@ -146,7 +146,7 @@ class PreviewAssertionFactory implements PreviewAssertionFactoryInterface {
    *
    * @param string $path
    *   The validated entry path.
-   * @param array{viewMode?: string, pageVariant?: string, language?: string, excludeAutoSave?: bool} $preview_context
+   * @param array{viewMode?: string, pageVariant?: string, pattern?: string, language?: string, excludeAutoSave?: bool} $preview_context
    *   Explicit choices from the preview host.
    *
    * @return string
@@ -157,7 +157,7 @@ class PreviewAssertionFactory implements PreviewAssertionFactoryInterface {
       return $path;
     }
     $markers = [];
-    foreach (['language', 'viewMode', 'pageVariant', 'excludeAutoSave'] as $name) {
+    foreach (['language', 'viewMode', 'pageVariant', 'pattern', 'excludeAutoSave'] as $name) {
       if (isset($preview_context[$name])) {
         $value = $preview_context[$name];
         $markers['_canvas_' . $name] = \is_bool($value) ? ($value ? 'true' : 'false') : $value;

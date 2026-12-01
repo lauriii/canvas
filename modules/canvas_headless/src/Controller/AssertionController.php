@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas_headless\Controller;
 
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas_headless\PreviewUrlGeneratorInterface;
 use Drupal\Component\Plugin\Exception\InvalidPluginDefinitionException;
 use Drupal\Component\Plugin\Exception\PluginNotFoundException;
@@ -138,10 +139,10 @@ class AssertionController extends ControllerBase {
     if (!$entity->access('view')) {
       throw new AccessDeniedHttpException('The entity may not be viewed.');
     }
-    // Page variants are config entities without a canonical URL. Their
-    // headless editor preview enters the frontend at its root path and carries
-    // the edited variant in the signed entry path's query string instead.
-    if ($entity instanceof PageVariant) {
+    // Page variants and patterns are config entities without a canonical URL.
+    // Their headless editor preview enters the frontend at its root path and
+    // carries the edited entity in the signed entry path's query string.
+    if ($entity instanceof PageVariant || $entity instanceof Pattern) {
       return '/';
     }
     try {
@@ -180,7 +181,7 @@ class AssertionController extends ControllerBase {
   /**
    * Reads optional rendering context without changing preview authorization.
    *
-   * @return array{viewMode?: string, pageVariant?: string, language?: string, excludeAutoSave?: bool}
+   * @return array{viewMode?: string, pageVariant?: string, pattern?: string, language?: string, excludeAutoSave?: bool}
    *   The rendering choices added to the signed entry path's query string.
    */
   protected function previewContext(Request $request): array {
@@ -202,11 +203,13 @@ class AssertionController extends ControllerBase {
       }
       $context['viewMode'] = $view_mode;
     }
-    if ((string) $request->query->get('entity_type', '') === PageVariant::ENTITY_TYPE_ID) {
-      $page_variant = (string) $request->query->get('entity', '');
-      if ($page_variant !== '') {
-        $context['pageVariant'] = $page_variant;
-      }
+    $entity_type = (string) $request->query->get('entity_type', '');
+    $entity_id = (string) $request->query->get('entity', '');
+    if ($entity_type === PageVariant::ENTITY_TYPE_ID && $entity_id !== '') {
+      $context['pageVariant'] = $entity_id;
+    }
+    if ($entity_type === Pattern::ENTITY_TYPE_ID && $entity_id !== '') {
+      $context['pattern'] = $entity_id;
     }
     return $context;
   }

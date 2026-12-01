@@ -304,6 +304,40 @@ describe('request-local preview context', () => {
     });
   });
 
+  it('renders the saved pattern for pattern previews in the requested language', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(Response.json(page));
+    await fetchPage(
+      withPreviewContext('/page/1', { ...context, pattern: 'edited' }),
+      {
+        baseUrl: 'https://drupal.example',
+        draftData,
+        patternPreviewId: 'cards',
+        fetchImpl,
+      },
+    );
+    const [url] = fetchImpl.mock.calls[0];
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      requestUri: '/page/1',
+      pattern: 'cards',
+      excludeAutoSave: 'true',
+      language: 'fr',
+    });
+  });
+
+  it('forwards the edited pattern from the request context', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(Response.json(page));
+    await fetchPage('/?_canvas_pattern=cards', {
+      baseUrl: 'https://drupal.example',
+      draftData,
+      fetchImpl,
+    });
+    const [url] = fetchImpl.mock.calls[0];
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      requestUri: '/',
+      pattern: 'cards',
+    });
+  });
+
   it.each([
     [false, true, undefined, context],
     [true, true, undefined, undefined],

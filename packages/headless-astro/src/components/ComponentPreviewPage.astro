@@ -1,19 +1,29 @@
 ---
-import { CANVAS_COMPONENT_PREVIEW_QUERY } from '@drupal-canvas/headless';
+import {
+  CANVAS_COMPONENT_PREVIEW_QUERY,
+  CANVAS_PATTERN_PREVIEW_QUERY,
+} from '@drupal-canvas/headless';
 import { isPageRedirect } from '@drupal-canvas/headless/server';
 import 'virtual:@drupal-canvas/headless/global.css';
 import CanvasComponentTree from './CanvasComponentTree.astro';
 import DraftSession from './DraftSession.astro';
-import { fetchComponentPreview, getDraftData } from '../server';
+import {
+  fetchComponentPreview,
+  fetchPatternPreview,
+  getDraftData,
+} from '../server';
 
 export const prerender = false;
 
 const draftData = await getDraftData(Astro);
 const componentId = Astro.url.searchParams.get(CANVAS_COMPONENT_PREVIEW_QUERY);
-if (!draftData || !componentId) {
+const patternId = Astro.url.searchParams.get(CANVAS_PATTERN_PREVIEW_QUERY);
+if (!draftData || (!componentId && !patternId)) {
   return Astro.redirect('/');
 }
-const page = await fetchComponentPreview(Astro, componentId);
+const page = componentId
+  ? await fetchComponentPreview(Astro, componentId)
+  : await fetchPatternPreview(Astro, patternId!);
 if (!page || isPageRedirect(page)) {
   return Astro.redirect('/');
 }

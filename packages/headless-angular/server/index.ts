@@ -1,6 +1,7 @@
 import {
   CANVAS_COMPONENT_PREVIEW_PATH,
   CANVAS_COMPONENT_PREVIEW_QUERY,
+  CANVAS_PATTERN_PREVIEW_QUERY,
   getDraftEditorOrigin,
   isDraftSessionExpired,
   isPageRedirect,
@@ -86,16 +87,22 @@ export function createCanvasRequest(
   const loadPage = async (path: string): Promise<CanvasPageData> => {
     assertCanvasPath(path);
     const url = new URL(path, request.url);
-    const component =
-      url.pathname === CANVAS_COMPONENT_PREVIEW_PATH
-        ? url.searchParams.get(CANVAS_COMPONENT_PREVIEW_QUERY)
-        : null;
-    return {
-      page: component
-        ? await server.fetchComponentPreview(component, path)
-        : await server.fetchPage(path),
-      session: await session(),
-    };
+    const isLibraryPreview = url.pathname === CANVAS_COMPONENT_PREVIEW_PATH;
+    const component = isLibraryPreview
+      ? url.searchParams.get(CANVAS_COMPONENT_PREVIEW_QUERY)
+      : null;
+    const pattern = isLibraryPreview
+      ? url.searchParams.get(CANVAS_PATTERN_PREVIEW_QUERY)
+      : null;
+    let page: CanvasPageData['page'];
+    if (component) {
+      page = await server.fetchComponentPreview(component, path);
+    } else if (pattern) {
+      page = await server.fetchPatternPreview(pattern, path);
+    } else {
+      page = await server.fetchPage(path);
+    }
+    return { page, session: await session() };
   };
   const finalize = async (response: Response): Promise<Response> => {
     const headers = new Headers(response.headers);

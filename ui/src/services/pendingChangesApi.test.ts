@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeStore } from '@/app/store';
 import { initialState as configurationInitialState } from '@/features/configuration/configurationSlice';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
+import { patternApi } from '@/services/patterns';
 import {
   applyConflictStateFromResponse,
   CONFLICT_CODE,
@@ -182,5 +183,98 @@ describe('publishAllPendingChanges', () => {
     expect(await countTemplateListFetchesAfterPublishing(pendingChange)).toBe(
       0,
     );
+  });
+
+  // Publishes `published` while a pattern listing is subscribed. The listing
+  // first returns version A, then version B, of the same pattern.
+  const publishWithPatternListing = async (
+    published: PendingChange,
+    publishStatus = 200,
+  ) => {
+    let patternVersion = 'A';
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith('session/token')) {
+        return new Response('token');
+      }
+      if (url.endsWith('canvas/api/v0/config/pattern')) {
+        const body = {
+          cards: { id: 'cards', name: `Cards ${patternVersion}` },
+        };
+        return Response.json(body);
+      }
+      if (url.endsWith('canvas/api/v0/auto-saves/publish')) {
+        // The server publishes the pattern: later listings return B.
+        if (publishStatus === 200) {
+          patternVersion = 'B';
+        }
+        return Response.json({}, { status: publishStatus });
+      }
+      return Response.json({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const countPatternListFetches = () =>
+      fetchMock.mock.calls.filter(([input]) =>
+        String(input instanceof Request ? input.url : input).endsWith(
+          'canvas/api/v0/config/pattern',
+        ),
+      ).length;
+    const store = makeStore({
+      configuration: { ...configurationInitialState, baseUrl: 'http://test/' },
+    });
+    const subscription = store.dispatch(
+      patternApi.endpoints.getPatterns.initiate(),
+    );
+    await subscription;
+    expect(countPatternListFetches()).toBe(1);
+    await store.dispatch(
+      pendingChangesApi.endpoints.publishAllPendingChanges.initiate({
+        key: published,
+      }),
+    );
+    // Let a refetch triggered by tag invalidation complete.
+    await vi.waitFor(() =>
+      expect(
+        patternApi.endpoints.getPatterns.select()(store.getState()).status,
+      ).not.toBe('pending'),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const result = {
+      listingFetches: countPatternListFetches() - 1,
+      name: patternApi.endpoints.getPatterns.select()(store.getState()).data
+        ?.cards?.name,
+    };
+    subscription.unsubscribe();
+    return result;
+  };
+
+  const publishedPattern: PendingChange = {
+    ...pendingChange,
+    entity_type: 'pattern',
+    entity_id: 'cards',
+    label: 'Cards',
+  };
+
+  it('fetches the pattern listing again after publishing a pattern', async () => {
+    // Inserting a pattern copies it from the listing, so the listing must
+    // hold the published version, not the one before publishing.
+    expect(await publishWithPatternListing(publishedPattern)).toEqual({
+      listingFetches: 1,
+      name: 'Cards B',
+    });
+  });
+
+  it('keeps the pattern listing when publishing other entities', async () => {
+    expect(await publishWithPatternListing(pendingChange)).toEqual({
+      listingFetches: 0,
+      name: 'Cards A',
+    });
+  });
+
+  it('keeps the pattern listing when publishing a pattern fails', async () => {
+    expect(await publishWithPatternListing(publishedPattern, 500)).toEqual({
+      listingFetches: 0,
+      name: 'Cards A',
+    });
   });
 });

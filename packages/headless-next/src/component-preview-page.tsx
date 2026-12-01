@@ -1,9 +1,16 @@
-import { CANVAS_COMPONENT_PREVIEW_QUERY } from '@drupal-canvas/headless';
+import {
+  CANVAS_COMPONENT_PREVIEW_QUERY,
+  CANVAS_PATTERN_PREVIEW_QUERY,
+} from '@drupal-canvas/headless';
 import { isPageRedirect } from '@drupal-canvas/headless/server';
 
 import { CanvasComponentTree } from './canvas-component-tree';
 import { CanvasRuntime } from './canvas-runtime';
-import { fetchComponentPreview, getDraftData } from './server';
+import {
+  fetchComponentPreview,
+  fetchPatternPreview,
+  getDraftData,
+} from './server';
 
 interface ComponentPreviewPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -11,21 +18,26 @@ interface ComponentPreviewPageProps {
 
 /**
  * The isolated App Router page that reuses the current Canvas draft session
- * for component-library thumbnails.
+ * for component and pattern library thumbnails.
  * Mount it at app/api/canvas/component-preview/page.tsx.
  */
 export async function ComponentPreviewPage({
   searchParams,
 }: ComponentPreviewPageProps) {
-  const rawComponentId = (await searchParams)[CANVAS_COMPONENT_PREVIEW_QUERY];
+  const query = await searchParams;
+  const rawComponentId = query[CANVAS_COMPONENT_PREVIEW_QUERY];
   const componentId =
     typeof rawComponentId === 'string' ? rawComponentId : null;
+  const rawPatternId = query[CANVAS_PATTERN_PREVIEW_QUERY];
+  const patternId = typeof rawPatternId === 'string' ? rawPatternId : null;
   const draftData = await getDraftData();
-  if (!draftData || !componentId) {
+  if (!draftData || (!componentId && !patternId)) {
     return null;
   }
 
-  const page = await fetchComponentPreview(componentId);
+  const page = componentId
+    ? await fetchComponentPreview(componentId)
+    : await fetchPatternPreview(patternId!);
   if (!page || isPageRedirect(page)) {
     return null;
   }

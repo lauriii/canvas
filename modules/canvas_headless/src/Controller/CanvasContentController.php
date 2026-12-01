@@ -8,6 +8,7 @@ use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasClientCapabilities;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas_headless\Cache\HeadlessContentFormatCacheContext;
 use Drupal\canvas_headless\CanvasContentContextBuilder;
@@ -18,8 +19,10 @@ use Drupal\canvas_headless\CanvasContentTranslationLinks;
 use Drupal\canvas_headless\PreviewTokenInspector;
 use Drupal\canvas_headless\Routing\CanvasContentRoute;
 use Drupal\canvas_headless\StackMiddleware\CanvasContentApiRequest;
+use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Cache\CacheableMetadata;
+use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException;
@@ -98,6 +101,8 @@ final class CanvasContentController {
     \assert($component_preview_id === NULL || \is_string($component_preview_id));
     $page_variant_preview_id = $api_query_parameters[CanvasContentApiRequest::PAGE_VARIANT_PREVIEW_QUERY] ?? NULL;
     \assert($page_variant_preview_id === NULL || \is_string($page_variant_preview_id));
+    $pattern_preview_id = $api_query_parameters[CanvasContentApiRequest::PATTERN_PREVIEW_QUERY] ?? NULL;
+    \assert($pattern_preview_id === NULL || \is_string($pattern_preview_id));
     if ($is_preview && $component_preview_id !== NULL) {
       [$build, $render_cacheability] = $this->renderComponentPreview($component_preview_id);
       if ($entity instanceof ContentEntityInterface) {
@@ -107,6 +112,13 @@ final class CanvasContentController {
       else {
         $head_result = $this->headBuilder->buildFromRoute($request, $route_match);
       }
+      $cacheability = (new BubbleableMetadata())
+        ->addCacheableDependency($render_cacheability)
+        ->addCacheableDependency($head_result['cacheability']);
+    }
+    elseif ($is_preview && $pattern_preview_id !== NULL) {
+      [$build, $render_cacheability] = $this->renderPatternPreview($pattern_preview_id, $preview_language, $use_auto_save);
+      $head_result = $this->headBuilder->buildFromRoute($request, $route_match);
       $cacheability = (new BubbleableMetadata())
         ->addCacheableDependency($render_cacheability)
         ->addCacheableDependency($head_result['cacheability']);
@@ -204,35 +216,7 @@ final class CanvasContentController {
     if (!$variant instanceof PageVariant) {
       throw new NotFoundHttpException('The page variant does not exist.');
     }
-    $preview_account = $this->currentUser->getAccount();
-    \assert($preview_account instanceof TokenAuthUserInterface);
-    // Preview tokens intentionally exclude administrative permissions. Check
-    // this read against the user bound to the token, whose access was also
-    // checked before Drupal minted the page variant preview assertion. The
-    // account switch is required because the token and subject share a user
-    // ID while varying by OAuth scope in the permission cache.
-    $access_handler = $this->entityTypeManager
-      ->getAccessControlHandler(PageVariant::ENTITY_TYPE_ID);
-    $access_handler->resetCache();
-    $this->accountSwitcher->switchTo($preview_account->getSubject());
-    try {
-      $access = $access_handler->access(
-        $variant,
-        'view',
-        $preview_account->getSubject(),
-        TRUE,
-      );
-    }
-    finally {
-      $this->accountSwitcher->switchBack();
-    }
-    if (!$access->isAllowed()) {
-      $cacheability = (new CacheableMetadata())
-        ->addCacheableDependency($variant)
-        ->addCacheableDependency($access)
-        ->addCacheContexts(['oauth2_scopes']);
-      throw new CacheableAccessDeniedHttpException($cacheability, 'The page variant may not be viewed.');
-    }
+    $access = $this->previewSubjectViewAccess($variant, 'The page variant may not be viewed.');
 
     $result = $this->entityRenderer->buildPageVariantPreview($variant, $preview_language, $use_auto_save);
     $build = $result['build'];
@@ -248,6 +232,76 @@ final class CanvasContentController {
         ->applyTo($build);
     }
     return [$build, $cacheability];
+  }
+
+  /**
+   * Builds the selected pattern on its own, optionally from its auto-save.
+   *
+   * @return array{array, \Drupal\Core\Cache\CacheableMetadata}
+   *   The pattern render array and its cacheability.
+   */
+  private function renderPatternPreview(string $pattern_id, ?string $preview_language = NULL, bool $use_auto_save = TRUE): array {
+    $pattern = $this->entityTypeManager
+      ->getStorage(Pattern::ENTITY_TYPE_ID)
+      ->load($pattern_id);
+    if (!$pattern instanceof Pattern) {
+      throw new NotFoundHttpException('The pattern does not exist.');
+    }
+    $access = $this->previewSubjectViewAccess($pattern, 'The pattern may not be viewed.');
+
+    $result = $this->entityRenderer->buildPatternPreview($pattern, $preview_language, $use_auto_save);
+    $build = $result['build'];
+    $cacheability = $result['cacheability']
+      ->addCacheableDependency($access)
+      ->addCacheContexts([
+        'oauth2_scopes',
+        'url.query_args:' . CanvasContentApiRequest::API_QUERY_PARAMETERS_KEY,
+      ]);
+    $cacheability
+      ->addCacheableDependency(CacheableMetadata::createFromRenderArray($build))
+      ->applyTo($build);
+    return [$build, $cacheability];
+  }
+
+  /**
+   * Checks view access to a config entity as the preview token's subject.
+   *
+   * Preview tokens intentionally exclude administrative permissions. Check
+   * this read against the user bound to the token, whose access was also
+   * checked before Drupal minted the preview assertion. The account switch is
+   * required because the token and subject share a user ID while varying by
+   * OAuth scope in the permission cache.
+   *
+   * @throws \Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException
+   *   When the subject may not view the entity.
+   */
+  private function previewSubjectViewAccess(ConfigEntityInterface $entity, string $denied_message): AccessResultInterface {
+    $preview_account = $this->currentUser->getAccount();
+    \assert($preview_account instanceof TokenAuthUserInterface);
+    $access_handler = $this->entityTypeManager
+      ->getAccessControlHandler($entity->getEntityTypeId());
+    $access_handler->resetCache();
+    $this->accountSwitcher->switchTo($preview_account->getSubject());
+    try {
+      $access = $access_handler->access(
+        $entity,
+        'view',
+        $preview_account->getSubject(),
+        TRUE,
+      );
+    }
+    finally {
+      $this->accountSwitcher->switchBack();
+    }
+    \assert($access instanceof AccessResultInterface);
+    if (!$access->isAllowed()) {
+      $cacheability = (new CacheableMetadata())
+        ->addCacheableDependency($entity)
+        ->addCacheableDependency($access)
+        ->addCacheContexts(['oauth2_scopes']);
+      throw new CacheableAccessDeniedHttpException($cacheability, $denied_message);
+    }
+    return $access;
   }
 
   /**

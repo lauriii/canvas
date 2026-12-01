@@ -258,8 +258,16 @@ const HeadlessPreview: React.FC<HeadlessPreviewProps> = ({
 }) => {
   const viewportWidth = useAppSelector(selectViewportWidth);
   const viewportMinHeight = useAppSelector(selectViewportMinHeight);
-  const { entityId, entityType, previewEntityId, viewMode } = useParams();
-  const contentEntityId = entityId ?? previewEntityId;
+  const {
+    entityId,
+    entityType: routeEntityType,
+    previewEntityId,
+    viewMode,
+    patternId,
+  } = useParams();
+  // The pattern editor routes by pattern ID alone.
+  const entityType = routeEntityType ?? (patternId ? 'pattern' : undefined);
+  const contentEntityId = entityId ?? previewEntityId ?? patternId;
   const autoSavesHashRef = useRef(autoSavesHash);
   autoSavesHashRef.current = autoSavesHash;
   const currentFrame = useMemo<PreviewFrameDescriptor | null>(() => {

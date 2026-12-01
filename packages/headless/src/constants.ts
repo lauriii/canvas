@@ -25,6 +25,9 @@ export const CANVAS_HEADLESS_CLIENT_ID = 'canvas_headless';
 /** Query parameter selecting a one-component library preview. */
 export const CANVAS_COMPONENT_PREVIEW_QUERY = 'componentId';
 
+/** Query parameter selecting a saved pattern's library preview. */
+export const CANVAS_PATTERN_PREVIEW_QUERY = 'patternId';
+
 /** App route reserved for the isolated one-component preview document. */
 export const CANVAS_COMPONENT_PREVIEW_PATH = '/api/canvas/component-preview';
 

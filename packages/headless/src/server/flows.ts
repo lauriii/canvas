@@ -266,6 +266,14 @@ export interface DraftServer {
     componentId: string,
     previewUri?: string,
   ): Promise<PageResult | null>;
+  /**
+   * Fetches one saved pattern's library preview through the current draft
+   * session without changing that session's entry path.
+   */
+  fetchPatternPreview(
+    patternId: string,
+    previewUri?: string,
+  ): Promise<PageResult | null>;
 }
 
 /**
@@ -543,6 +551,23 @@ export function createDraftServer(options: DraftServerOptions): DraftServer {
         baseUrl: getConfig().baseUrl,
         draftData,
         componentPreviewId: componentId,
+        previewContext: await getPreviewContext(previewUri ?? '/'),
+        fetchImpl,
+      });
+    },
+
+    async fetchPatternPreview(
+      patternId: string,
+      previewUri?: string,
+    ): Promise<PageResult | null> {
+      const draftData = await getDraftData();
+      if (!draftData || patternId === '') {
+        return null;
+      }
+      return fetchPage('/', {
+        baseUrl: getConfig().baseUrl,
+        draftData,
+        patternPreviewId: patternId,
         previewContext: await getPreviewContext(previewUri ?? '/'),
         fetchImpl,
       });

@@ -8,6 +8,7 @@ import {
 import {
   CANVAS_COMPONENT_PREVIEW_PATH,
   CANVAS_COMPONENT_PREVIEW_QUERY,
+  CANVAS_PATTERN_PREVIEW_QUERY,
   createHeadlessPreviewHost,
 } from '@drupal-canvas/headless-host';
 
@@ -39,6 +40,8 @@ export interface HeadlessPreviewContext {
   language?: string;
   viewMode?: string;
   componentPreviewId?: string;
+  /** A saved pattern to render in the Library preview document. */
+  patternPreviewId?: string;
 }
 
 const WAITING_TEXT = 'Waiting for the preview to report its draft session…';
@@ -133,7 +136,9 @@ export function useHeadlessDraftSession(
 ): HeadlessDraftSession {
   const { frontendUrl, frontendOrigin, draftUrl, assertionUrl } = settings;
   const mainPreviewOwnerRef = useRef(Symbol('canvas-headless-main-preview'));
-  const isComponentPreview = Boolean(previewContext?.componentPreviewId);
+  const isComponentPreview = Boolean(
+    previewContext?.componentPreviewId || previewContext?.patternPreviewId,
+  );
   const subscribeToCurrentMainPreview = useCallback(
     (listener: () => void) => subscribeToMainPreview(draftUrl, listener),
     [draftUrl],
@@ -157,6 +162,7 @@ export function useHeadlessDraftSession(
     previewContext?.viewMode,
     previewContext?.language,
     previewContext?.componentPreviewId,
+    previewContext?.patternPreviewId,
   ]);
   const [statusText, setStatusText] = useState(WAITING_TEXT);
   const [geometry, setGeometry] = useState<CanvasGeometry[]>([]);
@@ -264,14 +270,22 @@ export function useHeadlessDraftSession(
     if (viewportHeightRef.current !== undefined) {
       host.setViewportHeight(viewportHeightRef.current);
     }
-    if (previewContext?.componentPreviewId) {
+    if (isComponentPreview) {
+      // Components and patterns share the frontend's preview document.
       const previewUrl = new URL(
         `${frontendUrl}${CANVAS_COMPONENT_PREVIEW_PATH}`,
       );
-      previewUrl.searchParams.set(
-        CANVAS_COMPONENT_PREVIEW_QUERY,
-        previewContext.componentPreviewId,
-      );
+      if (previewContext?.componentPreviewId) {
+        previewUrl.searchParams.set(
+          CANVAS_COMPONENT_PREVIEW_QUERY,
+          previewContext.componentPreviewId,
+        );
+      } else if (previewContext?.patternPreviewId) {
+        previewUrl.searchParams.set(
+          CANVAS_PATTERN_PREVIEW_QUERY,
+          previewContext.patternPreviewId,
+        );
+      }
       host.attach(previewUrl.toString());
     } else {
       void host.activate({
@@ -307,6 +321,7 @@ export function useHeadlessDraftSession(
     previewContext?.viewMode,
     previewContext?.language,
     previewContext?.componentPreviewId,
+    previewContext?.patternPreviewId,
     sessionKey,
   ]);
 
