@@ -1,0 +1,72 @@
+/* The settings of the transform of a linked prop, under its badge. They
+   hang from the badge by a line at their start, like the rows of a
+   condition hang from its field. */
+.settings {
+  min-width: 0;
+  margin-block-start: calc(-1 * var(--space-1));
+  margin-inline-start: var(--space-2);
+  padding-inline-start: var(--space-2);
+  border-inline-start: 2px solid var(--gray-5);
+}
+
+/* The one line that says what the settings are. It opens and closes them. */
+.toggle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1) 0;
+  cursor: pointer;
+  text-align: start;
+  color: var(--gray-11);
+  border: 0;
+  border-radius: var(--radius-2);
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-1);
+  gap: var(--space-1);
+
+  &:hover .summary {
+    color: var(--gray-12);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--blue-8);
+    outline-offset: 1px;
+  }
+}
+
+.chevron {
+  flex: none;
+}
+
+.summary {
+  overflow: hidden;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Says that the settings were edited and not applied yet. */
+.unapplied {
+  flex: none;
+  padding: 0 var(--space-1);
+  color: var(--amber-11);
+  border-radius: var(--radius-1);
+  background-color: var(--amber-3);
+}
+
+.body {
+  padding-block: var(--space-1) var(--space-2);
+}
+
+.advanced {
+  margin-inline-start: 0;
+}
+
+.error {
+  display: block;
+  margin-block-start: var(--space-2);
+  overflow-wrap: anywhere;
+}

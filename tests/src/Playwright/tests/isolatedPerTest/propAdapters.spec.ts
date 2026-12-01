@@ -66,6 +66,34 @@ test.describe('Prop adapters', () => {
       'Date conversion',
     );
 
+    // The settings of a single transform are under the prop: one line that
+    // says what they are, expanded on click, without the field that the
+    // badge names.
+    const settings = page.getByTestId('inline-transform-heading');
+    const settingsToggle = page.getByTestId('inline-transform-toggle-heading');
+    await expect(settingsToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(settingsToggle).toContainText('Format: Medium');
+    await settingsToggle.click();
+    await expect(settingsToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(settings.getByTestId('adapter-input-date')).toHaveCount(0);
+    const format = settings.getByRole('combobox', { name: 'Format' });
+    await expect(format).toHaveText('Medium');
+    // An edit is applied like in the panel: once its preview succeeded.
+    await format.click();
+    await page.getByRole('option', { name: 'Short', exact: true }).click();
+    await expect(settingsToggle).toContainText('Not applied');
+    const settingsApply = page.getByTestId('inline-transform-apply-heading');
+    await expect(settingsApply).toBeEnabled();
+    await settingsApply.click();
+    await expect(settingsApply).toHaveCount(0);
+    // The settings stay expanded, show the stored format, and their line
+    // takes the focus from the Apply button that is gone.
+    await expect(settings.getByRole('combobox', { name: 'Format' })).toHaveText(
+      'Short',
+    );
+    await expect(settingsToggle).toBeFocused();
+    await settingsToggle.click();
+
     // Every transform stays available: the transforms that test a value are
     // one "Condition" entry in the "Use a transform" submenu.
     await page.getByLabel('Link heading to an other field').click();

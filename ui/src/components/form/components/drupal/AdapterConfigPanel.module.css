@@ -214,3 +214,11 @@
 .previewValue {
   overflow-wrap: anywhere;
 }
+
+/* The inputs of the one step under a prop in the Settings panel (see
+   InlineTransformSettings): no box of a step around them. */
+.inlineInputs {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
