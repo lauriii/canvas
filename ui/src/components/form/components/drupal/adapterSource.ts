@@ -108,9 +108,16 @@ export interface SlotBinding {
 // One part of the combine pill editor's ordered content: a literal text run,
 // an inline field reference (pill), or — in a later chain step — the movable
 // pill holding the previous step's output.
+//
+// A pill is stored as one of the inputs `text_1`…`text_10`, and the pattern
+// refers to it by that number (`{2}`). `slot` is the number a pill was read
+// from: the pill keeps it when the value is written again, so the
+// placeholders of a stored pattern do not change when another pill is added
+// or removed. A pill inserted in the panel has none yet and gets a free
+// number when the value is written (see combinePartsToInputs).
 export type CombinePart =
   | { kind: 'text'; text: string }
-  | { kind: 'previous' }
+  | { kind: 'previous'; slot?: number }
   | {
       kind: 'field';
       // Display label for the pill (short field name).
@@ -120,6 +127,7 @@ export type CombinePart =
       // The matching candidate id, when the source corresponds to one of the
       // slot's candidates.
       candidateId?: string;
+      slot?: number;
     };
 
 // One step of the transform chain as edited in the panel.
@@ -131,12 +139,6 @@ export interface AdapterStep {
   // the pill editor. When present it is the source of truth for the step's
   // serialization (its `bindings` are unused).
   parts?: CombinePart[];
-  // Only the combine adapter uses this: the `separator` input of a step read
-  // from a stored source, written back verbatim because the pill editor
-  // neither shows nor edits it. `null` when the stored source has none (the
-  // server default, a single space, applies). Left unset on a step created
-  // in the panel, which writes an empty separator.
-  separator?: PropSource | null;
   // Only the mapping adapter uses this: the case/output rows edited in the
   // rows editor. They are the source of truth for the step's `case_N` and
   // `output_N` inputs (the `bindings` of those inputs are unused).
@@ -145,8 +147,9 @@ export interface AdapterStep {
 
 const ADAPTER_SOURCE_TYPE_PREFIX = 'adapter:';
 
-// combine exposes text_1…text_10, so a combined value can hold at most 10
-// parts.
+// combine exposes text_1…text_10, and each holds one pill: a combined value
+// can hold at most 10 different pills. Text runs are not counted: they are
+// all stored in the pattern.
 export const COMBINE_MAX_PARTS = 10;
 
 const COMBINE_TEXT_SLOT_PATTERN = /^text_\d+$/;
@@ -565,61 +568,246 @@ const combineTextStatic = (
   slots.find((slot) => COMBINE_TEXT_SLOT_PATTERN.test(slot.name))?.static ??
   null;
 
-// Maps the ordered pill-editor parts to combine's text_1…text_10 inputs plus
-// an empty separator (so the parts concatenate directly). Empty text runs are
-// skipped, and no more than the 10 available slots are emitted. When
-// `previousSource` is provided (combine used as a later step in a chain), it
-// is written at the position of the `previous` part — the author decides
-// where the previous step's output lands. A missing `previous` part falls
-// back to the leading position so the chain link is never dropped. When
-// `separator` is given (a step read from a stored source, see
-// AdapterStep.separator), it replaces the empty separator: a source is
-// written back verbatim, `null` writes none.
+// The static template of combine's `pattern` input. It is the same plain text
+// template as that of the text inputs.
+const combinePatternStatic = (
+  slots: AdapterInputSlot[],
+): StaticSlotTemplate | null =>
+  slots.find((slot) => slot.name === 'pattern')?.static ??
+  combineTextStatic(slots);
+
+const isStaticSource = (source: PropSource | undefined): boolean =>
+  typeof source?.sourceType === 'string' &&
+  source.sourceType.startsWith('static:');
+
+// Merges consecutive text parts, so a removed pill does not leave two adjacent
+// editable runs.
+export const mergeAdjacentText = (parts: CombinePart[]): CombinePart[] =>
+  parts.reduce<CombinePart[]>((acc, part) => {
+    const last = acc[acc.length - 1];
+    if (part.kind === 'text' && last && last.kind === 'text') {
+      acc[acc.length - 1] = { kind: 'text', text: last.text + part.text };
+    } else {
+      acc.push(part);
+    }
+    return acc;
+  }, []);
+
+// Writes literal text into a combine pattern: a brace is doubled, because a
+// single one starts or ends a placeholder.
+// @see \Drupal\canvas\Plugin\Adapter\CombineAdapter::parsePattern()
+export const escapeCombinePatternText = (text: string): string =>
+  text.replace(/[{}]/g, '$&$&');
+
+// Splits a combine pattern into its literal text (strings) and the numbers of
+// its placeholders `{1}`…`{10}`, in the order of the pattern. `{{` and `}}`
+// are literal braces. The pattern is read from left to right, exactly like
+// the server does. The server rejects a single brace that is not part of a
+// placeholder, so a stored pattern has none; here it is kept as text.
+// @see \Drupal\canvas\Plugin\Adapter\CombineAdapter::parsePattern()
+export const parseCombinePattern = (
+  pattern: string,
+): Array<string | number> => {
+  const segments: Array<string | number> = [];
+  let text = '';
+  (pattern.match(/\{\{|\}\}|\{(?:10|[1-9])\}|[{}]|[^{}]+/g) ?? []).forEach(
+    (token) => {
+      if (token.length > 2 && token.startsWith('{') && token.endsWith('}')) {
+        if (text !== '') {
+          segments.push(text);
+          text = '';
+        }
+        segments.push(Number(token.slice(1, -1)));
+        return;
+      }
+      text += token === '{{' ? '{' : token === '}}' ? '}' : token;
+    },
+  );
+  if (text !== '') {
+    segments.push(text);
+  }
+  return segments;
+};
+
+// The ids of the field candidates known to be optional fields: offered by a
+// later text slot but not by text_1, whose candidates the suggester restricts
+// to required fields when the targeted prop is required. For an optional prop
+// every text slot offers the same fields, so there are none.
+// @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+const combineOptionalCandidateIds = (
+  slots: AdapterInputSlot[],
+): Set<string> => {
+  const neverEmptyIds = new Set(
+    slots
+      .find((slot) => slot.name === 'text_1')
+      ?.candidates.map((candidate) => candidate.id),
+  );
+  return new Set(
+    combineTextCandidates(slots)
+      .map((candidate) => candidate.id)
+      .filter((id) => !neverEmptyIds.has(id)),
+  );
+};
+
+// Whether a pill always has a value. Every pill counts as never empty (a
+// later chain step always holds the previous step's output), except a field
+// known to be optional.
+const isNeverEmptyPill = (
+  part: CombinePart,
+  optionalIds: Set<string>,
+): boolean =>
+  part.kind !== 'field' ||
+  part.candidateId === undefined ||
+  !optionalIds.has(part.candidateId);
+
+// One pill source of a combine step, as it is written to a `text_N` input.
+// Pills that hold the same source share one input.
+interface CombinePillInput {
+  source: PropSource;
+  neverEmpty: boolean;
+  // The number N of the input: first the number the pill was read from.
+  slot?: number;
+}
+
+// Maps the ordered pill-editor parts to combine's inputs: one `pattern` that
+// holds the text runs (braces doubled) with a placeholder `{N}` at the
+// position of every pill, and the pill sources as `text_N`. The inputs are
+// written in the order in which the pills first appear, after the pattern.
+//
+// The number of a pill is not its position:
+// - A pill read from a stored source keeps its number (`CombinePart.slot`).
+// - `text_1` is the required input, which the server evaluates as required
+//   when the targeted prop is required. So when the pill of `text_1` is
+//   missing or is an optional field, the first pill that is never empty
+//   (else the first pill) takes number 1, and trades its own number for it.
+// - Every other pill gets the lowest free number, in order of appearance.
+//
+// When `previousSource` is provided (combine used as a later step in a
+// chain), it is the source of the `previous` part — the author decides where
+// the previous step's output lands. A missing `previous` part falls back to
+// the leading position so the chain link is never dropped. Pills beyond the
+// 10 available inputs are not written (see isStepComplete).
+//
+// Text without any pill has no input to refer to, while `text_1` is required:
+// it is written as the literal value of `text_1`, with the pattern `{1}`.
 export const combinePartsToInputs = (
   parts: CombinePart[],
   slots: AdapterInputSlot[],
   previousSource?: PropSource,
-  separator?: PropSource | null,
 ): Record<string, PropSource> => {
   const textStatic = combineTextStatic(slots);
-  const ordered: PropSource[] = [];
+  const patternStatic = combinePatternStatic(slots);
+  if (patternStatic === null) {
+    return {};
+  }
+  const optionalIds = combineOptionalCandidateIds(slots);
+  const pills = new Map<string, CombinePillInput>();
+  // The pattern in the making: text, and the pills by the key of their source.
+  const sequence: Array<{ text: string } | { pill: string }> = [];
+  const addPill = (part: CombinePart, source: PropSource) => {
+    const key = JSON.stringify(source);
+    const slot = 'slot' in part ? part.slot : undefined;
+    const pill = pills.get(key);
+    if (!pill) {
+      pills.set(key, {
+        source,
+        neverEmpty: isNeverEmptyPill(part, optionalIds),
+        slot,
+      });
+    } else {
+      pill.slot ??= slot;
+    }
+    sequence.push({ pill: key });
+  };
   if (previousSource && !parts.some((part) => part.kind === 'previous')) {
-    ordered.push(previousSource);
+    addPill({ kind: 'previous' }, previousSource);
   }
   parts.forEach((part) => {
-    if (part.kind === 'previous') {
-      if (previousSource) {
-        ordered.push(previousSource);
-      }
-      return;
-    }
     if (part.kind === 'text') {
-      if (part.text === '' || textStatic === null) {
-        return;
-      }
-      ordered.push({ ...textStatic, value: part.text });
+      sequence.push({ text: part.text });
+    } else if (part.kind === 'field') {
+      addPill(part, part.source);
+    } else if (previousSource) {
+      addPill(part, previousSource);
+    }
+  });
+
+  const text = sequence
+    .map((item) => ('text' in item ? item.text : ''))
+    .join('');
+  if (pills.size === 0) {
+    if (text === '' || textStatic === null) {
+      return {};
+    }
+    return {
+      pattern: { ...patternStatic, value: '{1}' },
+      text_1: { ...textStatic, value: text },
+    };
+  }
+
+  // Number the pills.
+  const ordered = [...pills.values()].slice(0, COMBINE_MAX_PARTS);
+  const taken = new Map<number, CombinePillInput>();
+  ordered.forEach((pill) => {
+    if (
+      pill.slot !== undefined &&
+      Number.isInteger(pill.slot) &&
+      pill.slot >= 1 &&
+      pill.slot <= COMBINE_MAX_PARTS &&
+      !taken.has(pill.slot)
+    ) {
+      taken.set(pill.slot, pill);
     } else {
-      ordered.push(part.source);
+      pill.slot = undefined;
     }
   });
-  const inputs: Record<string, PropSource> = {};
-  ordered.slice(0, COMBINE_MAX_PARTS).forEach((source, index) => {
-    inputs[`text_${index + 1}`] = source;
-  });
-  if (separator !== undefined) {
-    if (separator !== null) {
-      inputs.separator = separator;
+  const first = taken.get(1);
+  if (!first?.neverEmpty) {
+    const anchor =
+      ordered.find((pill) => pill.neverEmpty) ??
+      (first ? undefined : ordered[0]);
+    if (anchor && anchor !== first) {
+      const freed = anchor.slot;
+      if (freed !== undefined) {
+        taken.delete(freed);
+      }
+      anchor.slot = 1;
+      taken.set(1, anchor);
+      if (first) {
+        first.slot = freed;
+        if (freed !== undefined) {
+          taken.set(freed, first);
+        }
+      }
     }
-    return inputs;
   }
-  // An explicit empty separator so the parts concatenate directly (the server
-  // default would otherwise insert a single space).
-  const separatorStatic = slots.find(
-    (slot) => slot.name === 'separator',
-  )?.static;
-  if (separatorStatic) {
-    inputs.separator = { ...separatorStatic, value: '' };
-  }
+  let free = 1;
+  ordered.forEach((pill) => {
+    if (pill.slot === undefined) {
+      while (taken.has(free)) {
+        free++;
+      }
+      pill.slot = free;
+      taken.set(free, pill);
+    }
+  });
+
+  const written = new Set(ordered);
+  const pattern = sequence
+    .map((item) => {
+      if ('text' in item) {
+        return escapeCombinePatternText(item.text);
+      }
+      const pill = pills.get(item.pill);
+      return pill && written.has(pill) ? `{${pill.slot}}` : '';
+    })
+    .join('');
+  const inputs: Record<string, PropSource> = {
+    pattern: { ...patternStatic, value: pattern },
+  };
+  ordered.forEach((pill) => {
+    inputs[`text_${pill.slot}`] = pill.source;
+  });
   return inputs;
 };
 
@@ -657,48 +845,103 @@ export const combineChainInputName = (
   return null;
 };
 
-// Reconstructs the ordered pill-editor parts from a stored combine source:
-// text_1…text_10 read in order, a static input becomes a literal text run and
-// any other source becomes a field pill (its label resolved from the text
-// slots' combined candidates, falling back to a generic label while
-// preserving the source). When `chainInputName` is given (combine used as a
-// later chain step), that input holds the previous step's output and becomes
-// the movable `previous` part.
+// Whether the pill editor can show a stored combine source. It cannot when
+// the pattern or the separator is not a literal (the server rejects such a
+// pattern; a separator from a field can only be written outside the editor):
+// the text between the parts is then not known.
+export const isCombineSourceEditable = (source: AdaptedPropSource): boolean =>
+  (['pattern', 'separator'] as const).every((name) => {
+    const input = source.adapterInputs?.[name];
+    return input === undefined || isStaticSource(input);
+  });
+
+// Reconstructs the ordered pill-editor parts from a stored combine source.
+//
+// With a pattern: the text of the pattern becomes text runs, and each
+// placeholder `{N}` the pill of `text_N`, which keeps its number N. A literal
+// in `text_N` is text too: it joins the text runs around it.
+//
+// Without a pattern (a source written outside the editor): text_1…text_10 are
+// read in order, the same way, and the separator (a single space when the
+// source has none) becomes literal text between them. Empty literals are left
+// out, as the server skips them along with their separator. The pills get no
+// number: writing the parts stores them as a pattern, numbered anew. That
+// pattern cannot leave out the separator next to an empty field, which the
+// stored source did.
+//
+// The label of a field pill is resolved from the text slots' combined
+// candidates, falling back to a generic label while preserving the source.
+// When `chainInputName` is given (combine used as a later chain step), that
+// input holds the previous step's output and becomes the movable `previous`
+// part.
 export const combineSourceToParts = (
   source: AdaptedPropSource,
   slots: AdapterInputSlot[],
   chainInputName: string | null = null,
 ): CombinePart[] => {
   const candidates = combineTextCandidates(slots);
-  const parts: CombinePart[] = [];
-  for (let index = 1; index <= COMBINE_MAX_PARTS; index++) {
+  const partOfInput = (
+    index: number,
+    slot: number | undefined,
+  ): CombinePart | null => {
     const inputName = `text_${index}`;
     const input = source.adapterInputs?.[inputName];
     if (input === undefined) {
-      continue;
+      return null;
     }
     if (inputName === chainInputName) {
-      parts.push({ kind: 'previous' });
+      return { kind: 'previous', slot };
+    }
+    if (isStaticSource(input)) {
+      return { kind: 'text', text: String(input.value ?? '') };
+    }
+    const inputJson = JSON.stringify(input);
+    const candidate = candidates.find(
+      (item) => JSON.stringify(item.source) === inputJson,
+    );
+    return {
+      kind: 'field',
+      label: candidate ? candidateShortLabel(candidate.label) : 'Field',
+      source: input,
+      candidateId: candidate?.id,
+      slot,
+    };
+  };
+  const withoutEmptyText = (parts: CombinePart[]): CombinePart[] =>
+    mergeAdjacentText(parts).filter(
+      (part) => part.kind !== 'text' || part.text !== '',
+    );
+
+  const pattern = source.adapterInputs?.pattern;
+  if (pattern !== undefined) {
+    const parts: CombinePart[] = [];
+    parseCombinePattern(String(pattern.value ?? '')).forEach((segment) => {
+      const part =
+        typeof segment === 'string'
+          ? ({ kind: 'text', text: segment } as const)
+          : partOfInput(segment, segment);
+      if (part !== null) {
+        parts.push(part);
+      }
+    });
+    return withoutEmptyText(parts);
+  }
+
+  const separator = source.adapterInputs?.separator;
+  const separatorText =
+    separator === undefined ? ' ' : String(separator.value ?? '');
+  const parts: CombinePart[] = [];
+  for (let index = 1; index <= COMBINE_MAX_PARTS; index++) {
+    const part = partOfInput(index, undefined);
+    if (part === null || (part.kind === 'text' && part.text === '')) {
       continue;
     }
-    const sourceType =
-      typeof input.sourceType === 'string' ? input.sourceType : '';
-    if (sourceType.startsWith('static:')) {
-      parts.push({ kind: 'text', text: String(input.value ?? '') });
-    } else {
-      const inputJson = JSON.stringify(input);
-      const candidate = candidates.find(
-        (item) => JSON.stringify(item.source) === inputJson,
-      );
-      parts.push({
-        kind: 'field',
-        label: candidate ? candidateShortLabel(candidate.label) : 'Field',
-        source: input,
-        candidateId: candidate?.id,
-      });
+    if (parts.length > 0) {
+      parts.push({ kind: 'text', text: separatorText });
     }
+    parts.push(part);
   }
-  return parts;
+  return withoutEmptyText(parts);
 };
 
 // The curated set of adapters offered inline as transform-enabled field
@@ -732,8 +975,8 @@ export const createStepWithPrimaryField = (
 
 // Serializes one configured slot, or null when it is not (completely) bound.
 // Optional inputs that are not configured are omitted from the serialized
-// source entirely, so the server defaults apply (e.g. combine's separator
-// defaults to a single space).
+// source entirely, so the server defaults apply (e.g. format_date's
+// granularity defaults to 1).
 export const serializeSlot = (
   slot: AdapterInputSlot,
   binding: SlotBinding | undefined,
@@ -758,44 +1001,38 @@ export const serializeSlot = (
 // Literal text only decorates the pills: when every pill is empty the value
 // is empty too, whatever text surrounds them. So with pills, at least one
 // must be never empty; without pills, a non-empty text run is the content.
-// Every pill counts as never empty (a later chain step always holds the
-// previous step's output), except one known to be an optional field: a field
-// offered by a later text slot but not by text_1, whose candidates the
-// suggester restricts to required fields when the targeted prop is required.
-// For an optional prop every text slot offers the same fields, so every pill
-// counts.
-// @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+// Every pill counts as never empty, except one known to be an optional field
+// (see combineOptionalCandidateIds).
 // @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
 export const combineHasContent = (
   parts: CombinePart[],
   slots: AdapterInputSlot[] = [],
 ): boolean => {
-  const neverEmptyIds = new Set(
-    slots
-      .find((slot) => slot.name === 'text_1')
-      ?.candidates.map((candidate) => candidate.id),
-  );
-  const optionalIds = new Set(
-    combineTextCandidates(slots)
-      .map((candidate) => candidate.id)
-      .filter((id) => !neverEmptyIds.has(id)),
-  );
+  const optionalIds = combineOptionalCandidateIds(slots);
   const pills = parts.filter((part) => part.kind !== 'text');
   if (pills.length === 0) {
     return parts.some((part) => part.kind === 'text' && part.text !== '');
   }
-  return pills.some(
-    (part) =>
-      part.kind !== 'field' ||
-      part.candidateId === undefined ||
-      !optionalIds.has(part.candidateId),
-  );
+  return pills.some((part) => isNeverEmptyPill(part, optionalIds));
 };
 
-// The number of parts that serialize to a slot (pills and non-empty text
-// runs). Empty text runs are skipped and do not count toward the cap.
-export const combineEmittedPartCount = (parts: CombinePart[]): number =>
-  parts.filter((part) => part.kind !== 'text' || part.text !== '').length;
+// The number of `text_N` inputs the parts are written to: one for each
+// different pill (a field used twice is stored once), or one for text
+// without any pill. Text runs next to pills are stored in the pattern and do
+// not count toward the cap.
+export const combineInputCount = (parts: CombinePart[]): number => {
+  const pills = new Set(
+    parts
+      .filter((part) => part.kind !== 'text')
+      .map((part) =>
+        part.kind === 'field' ? JSON.stringify(part.source) : 'previous',
+      ),
+  );
+  if (pills.size > 0) {
+    return pills.size;
+  }
+  return parts.some((part) => part.kind === 'text' && part.text !== '') ? 1 : 0;
+};
 
 export const isStepComplete = (
   step: AdapterStep,
@@ -808,11 +1045,11 @@ export const isStepComplete = (
     // A later chain step must place the previous step's output somewhere
     // (the pill can be moved, but removing it breaks the chain); the first
     // step needs at least one part, which must be one that is never empty
-    // when no step follows. Parts beyond the available slots would be dropped
+    // when no step follows. Pills beyond the available slots would be dropped
     // on serialization — possibly the chain link itself — so exceeding the
     // cap is incomplete too.
     const parts = step.parts ?? [];
-    if (combineEmittedPartCount(parts) > COMBINE_MAX_PARTS) {
+    if (combineInputCount(parts) > COMBINE_MAX_PARTS) {
       return false;
     }
     return stepIndex > 0
@@ -864,7 +1101,6 @@ export const stepsToSource = (
         step.parts ?? [],
         step.adapter.inputs,
         previousSource,
-        step.separator,
       );
     } else {
       adapterInputs = {};
@@ -948,9 +1184,10 @@ const bindingFromSource = (
 // Unwraps an adapter source (chain) back into an ordered step list, innermost
 // step first. Unwrapping follows each step's primary input while it holds a
 // nested adapter source with a matching suggestion; anything else — including
-// an adapter without a matching suggestion — is treated as an opaque bound
-// value. Returns null when the source is not an adapter source or when the
-// outermost adapter has no matching suggestion (it cannot be edited then).
+// an adapter without a matching suggestion, and a combine source the pill
+// editor cannot show (see isCombineSourceEditable) — is treated as an opaque
+// bound value. Returns null when the source is not an adapter source or when
+// the outermost adapter is such a source (it cannot be edited then).
 export const sourceToSteps = (
   source: unknown,
   suggestions: AdapterSuggestion[],
@@ -972,7 +1209,10 @@ export const sourceToSteps = (
     const suggestion = suggestions.find(
       (item) => item.adapter.id === adapterId,
     );
-    if (!suggestion) {
+    if (
+      !suggestion ||
+      (adapterId === 'combine' && !isCombineSourceEditable(current))
+    ) {
       break;
     }
     layers.push({ suggestion, source: current });
@@ -1000,7 +1240,6 @@ export const sourceToSteps = (
         suggestion.adapter.inputs,
         index > 0 ? combineChainInputName(layerSource) : null,
       );
-      step.separator = layerSource.adapterInputs?.separator ?? null;
       return step;
     }
     // Mapping reconstructs its rows from the pairs rather than per-slot

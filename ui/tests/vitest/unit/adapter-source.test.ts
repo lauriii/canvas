@@ -7,16 +7,19 @@ import {
   COMBINE_MAX_PARTS,
   combineChainInputName,
   combineHasContent,
+  combineInputCount,
   combinePartsToInputs,
   combineSourceToParts,
   combineTextCandidates,
   createStep,
   createStepWithPrimaryField,
+  escapeCombinePatternText,
   getPrimaryInputName,
   humanizeEnumValue,
   humanizeInputName,
   isAdapterConfigurable,
   isChainComplete,
+  isCombineSourceEditable,
   isStepComplete,
   linkedSourceShortLabel,
   MAPPING_MAX_ROWS,
@@ -24,6 +27,7 @@ import {
   mappingSourceToRows,
   nextMappingRowSlot,
   normalizeChainSteps,
+  parseCombinePattern,
   serializeMappingRowOutput,
   sourceToSteps,
   stepsToSource,
@@ -200,6 +204,7 @@ const combineSuggestion: AdapterSuggestion = {
       makeSlot('text_3', false),
       makeSlot('text_4', false),
       makeSlot('separator', false, { candidates: [] }),
+      makeSlot('pattern', false, { candidates: [] }),
     ],
   },
 };
@@ -385,14 +390,14 @@ describe('stepsToSource', () => {
         candidateId: altCandidate.id,
       },
     ];
-    // An explicit empty separator is emitted so the parts concatenate directly.
+    // The text is one pattern, with a placeholder at the position of each
+    // pill.
     expect(stepsToSource([step])).toEqual({
       sourceType: 'adapter:combine',
       adapterInputs: {
+        pattern: { ...stringStatic, value: '{1}and{2}' },
         text_1: titleCandidate.source,
-        text_2: { ...stringStatic, value: 'and' },
-        text_3: altCandidate.source,
-        separator: { ...stringStatic, value: '' },
+        text_2: altCandidate.source,
       },
     });
   });
@@ -582,72 +587,131 @@ describe('sourceToSteps', () => {
   });
 
   it('round-trips combine through pill-editor parts', () => {
+    // The number of a placeholder is not its position.
     const source = {
       sourceType: 'adapter:combine',
       adapterInputs: {
-        text_1: titleCandidate.source,
-        text_2: { ...stringStatic, value: 'and' },
-        text_3: altCandidate.source,
-        separator: { ...stringStatic, value: '' },
+        pattern: { ...stringStatic, value: '{2} and {1}' },
+        text_2: titleCandidate.source,
+        text_1: altCandidate.source,
       },
     };
     const steps = sourceToSteps(source, allSuggestions);
     // Combine reconstructs pill-editor parts rather than per-slot bindings.
+    // A pill keeps the number of its input.
     expect(steps?.[0].parts).toEqual([
       {
         kind: 'field',
         label: 'Title',
         source: titleCandidate.source,
         candidateId: titleCandidate.id,
+        slot: 2,
       },
-      { kind: 'text', text: 'and' },
+      { kind: 'text', text: ' and ' },
       {
         kind: 'field',
         label: 'Alternative text',
         source: altCandidate.source,
         candidateId: altCandidate.id,
+        slot: 1,
       },
     ]);
-    expect(stepsToSource(steps!)).toEqual(source);
+    const written = stepsToSource(steps!);
+    expect(written).toEqual(source);
+    expect(Object.keys(written!.adapterInputs)).toEqual([
+      'pattern',
+      'text_2',
+      'text_1',
+    ]);
   });
 
-  it('writes the separator of a stored combine source back unchanged', () => {
-    // The panel only authors an empty separator, but a stored source (config
-    // import, API client) can hold any separator, or none: the server then
-    // joins the parts with a single space.
-    const withSeparator = {
-      sourceType: 'adapter:combine',
-      adapterInputs: {
+  it('converts a stored combine source without a pattern to a pattern', () => {
+    // The panel always writes a pattern, but a stored source (config import,
+    // API client) can join its parts with a separator, or with none: the
+    // server then joins them with a single space. The separator becomes
+    // literal text between the parts.
+    const text = (value: string) => ({ ...stringStatic, value });
+    const convert = (adapterInputs: Record<string, unknown>) =>
+      stepsToSource(
+        sourceToSteps(
+          { sourceType: 'adapter:combine', adapterInputs },
+          allSuggestions,
+        )!,
+      )?.adapterInputs;
+    expect(
+      convert({
         text_1: titleCandidate.source,
         text_2: altCandidate.source,
-        separator: { ...stringStatic, value: ' | ' },
-      },
-    };
-    const withoutSeparator = {
-      sourceType: 'adapter:combine',
-      adapterInputs: {
-        text_1: titleCandidate.source,
-        text_2: altCandidate.source,
-      },
-    };
-    [withSeparator, withoutSeparator].forEach((source) => {
-      const steps = sourceToSteps(source, allSuggestions);
-      expect(stepsToSource(steps!)).toEqual(source);
-      // Editing the parts keeps the stored separator.
-      steps![0].parts = [...steps![0].parts!, { kind: 'text', text: '!' }];
-      expect(stepsToSource(steps!)?.adapterInputs).toEqual({
-        ...source.adapterInputs,
-        text_3: { ...stringStatic, value: '!' },
-      });
+        separator: text(' | '),
+      }),
+    ).toEqual({
+      pattern: text('{1} | {2}'),
+      text_1: titleCandidate.source,
+      text_2: altCandidate.source,
     });
+    expect(
+      convert({ text_1: titleCandidate.source, text_2: altCandidate.source }),
+    ).toEqual({
+      pattern: text('{1} {2}'),
+      text_1: titleCandidate.source,
+      text_2: altCandidate.source,
+    });
+    // What the panel wrote before it wrote patterns: literal parts and an
+    // empty separator. The pills are numbered anew.
+    expect(
+      convert({
+        text_1: text('By '),
+        text_2: titleCandidate.source,
+        text_3: text(' {draft}'),
+        separator: text(''),
+      }),
+    ).toEqual({
+      pattern: text('By {1} {{draft}}'),
+      text_1: titleCandidate.source,
+    });
+    // The server skips an empty literal part along with its separator.
+    expect(
+      convert({
+        text_1: text('A'),
+        text_2: text(''),
+        text_3: titleCandidate.source,
+        separator: text('-'),
+      }),
+    ).toEqual({ pattern: text('A-{1}'), text_1: titleCandidate.source });
     // As a later chain step too.
-    const chained = {
+    expect(
+      convert({ text_1: serializedEquals, text_2: altCandidate.source }),
+    ).toEqual({
+      pattern: text('{1} {2}'),
+      text_1: serializedEquals,
+      text_2: altCandidate.source,
+    });
+  });
+
+  it('does not edit a combine source whose separator is not a literal', () => {
+    // Only a source written outside the editor: the text between the parts
+    // is not known, so the pill editor cannot show it.
+    const source = {
       sourceType: 'adapter:combine',
-      adapterInputs: { text_1: serializedEquals, text_2: altCandidate.source },
+      adapterInputs: {
+        text_1: titleCandidate.source,
+        text_2: altCandidate.source,
+        separator: titleCandidate.source,
+      },
     };
-    expect(stepsToSource(sourceToSteps(chained, allSuggestions)!)).toEqual(
-      chained,
-    );
+    expect(isCombineSourceEditable(source)).toBe(false);
+    expect(sourceToSteps(source, allSuggestions)).toBeNull();
+    // Nested, it is an opaque bound value that is written back verbatim.
+    const wrapped = {
+      sourceType: 'adapter:wrap',
+      adapterInputs: {
+        value: source,
+        prefix: { ...stringStatic, value: '$' },
+      },
+    };
+    const steps = sourceToSteps(wrapped, allSuggestions);
+    expect(steps).toHaveLength(1);
+    expect(stepsToSource(steps!)).toEqual(wrapped);
   });
 
   it('returns null for non-adapter sources', () => {
@@ -1131,6 +1195,14 @@ describe('buildCandidateTree', () => {
 
 describe('combine pill editor helpers', () => {
   const combineSlots = combineSuggestion.adapter.inputs;
+  // For a required prop the suggester restricts text_1 to required fields,
+  // while the later slots (and so the pill editor) also offer optional ones.
+  const requiredPropSlots = [
+    makeSlot('text_1', true, { candidates: [titleCandidate] }),
+    makeSlot('text_2', false),
+    makeSlot('separator', false, { candidates: [] }),
+    makeSlot('pattern', false, { candidates: [] }),
+  ];
   const textStatic = (value: string) => ({ ...stringStatic, value });
   const titlePill: CombinePart = {
     kind: 'field',
@@ -1144,34 +1216,93 @@ describe('combine pill editor helpers', () => {
     source: altCandidate.source,
     candidateId: altCandidate.id,
   };
+  // A pill of a field of its own, matching no candidate.
+  const fieldSource = (name: string) => ({
+    sourceType: 'entity-field',
+    expression: `ℹ︎␜entity:node:article␝${name}␞␟value`,
+  });
+  const fieldPill = (
+    name: string,
+  ): Extract<CombinePart, { kind: 'field' }> => ({
+    kind: 'field',
+    label: name,
+    source: fieldSource(name),
+  });
+  const inputNames = (inputs: Record<string, unknown>) => Object.keys(inputs);
+
+  describe('the pattern', () => {
+    it('doubles the braces of literal text', () => {
+      expect(escapeCombinePatternText('From $ {now}')).toBe('From $ {{now}}');
+      expect(escapeCombinePatternText('}{1}')).toBe('}}{{1}}');
+      expect(escapeCombinePatternText('No braces')).toBe('No braces');
+    });
+
+    it('splits a pattern into text and placeholder numbers', () => {
+      expect(parseCombinePattern('From {1} per {10}')).toEqual([
+        'From ',
+        1,
+        ' per ',
+        10,
+      ]);
+      expect(parseCombinePattern('{2}{1}')).toEqual([2, 1]);
+      expect(parseCombinePattern('')).toEqual([]);
+      expect(parseCombinePattern('Zürich · €')).toEqual(['Zürich · €']);
+    });
+
+    it('reads doubled braces as literal braces, from left to right', () => {
+      expect(parseCombinePattern('{{1}}')).toEqual(['{1}']);
+      expect(parseCombinePattern('{{{1}}}')).toEqual(['{', 1, '}']);
+      expect(parseCombinePattern('{1}}}')).toEqual([1, '}']);
+      expect(parseCombinePattern('}}{{')).toEqual(['}{']);
+    });
+
+    it('reads back any text it escaped', () => {
+      ['{', '}', '{1}', '{{1}}', '}{', 'a{b}c{{d}}', '{10}{0}{}'].forEach(
+        (text) => {
+          expect(parseCombinePattern(escapeCombinePatternText(text))).toEqual([
+            text,
+          ]);
+        },
+      );
+    });
+
+    it('keeps what is not a placeholder as text', () => {
+      // The server rejects these: a stored pattern does not have them.
+      expect(parseCombinePattern('{0} {11} {a} { 1 }')).toEqual([
+        '{0} {11} {a} { 1 }',
+      ]);
+    });
+  });
 
   describe('combinePartsToInputs', () => {
-    it('maps text plus one pill and skips the empty trailing run', () => {
+    it('writes text plus one pill and ignores the empty trailing run', () => {
       const parts: CombinePart[] = [
         { kind: 'text', text: 'Hello ' },
         titlePill,
         { kind: 'text', text: '' },
       ];
-      expect(combinePartsToInputs(parts, combineSlots)).toEqual({
-        text_1: textStatic('Hello '),
-        text_2: titleCandidate.source,
-        // Empty separator so the parts concatenate directly.
-        separator: textStatic(''),
+      const inputs = combinePartsToInputs(parts, combineSlots);
+      expect(inputs).toEqual({
+        pattern: textStatic('Hello {1}'),
+        text_1: titleCandidate.source,
       });
+      // No separator: the pattern holds the text between the parts.
+      expect(inputNames(inputs)).toEqual(['pattern', 'text_1']);
     });
 
-    it('maps multiple pills with text between them', () => {
+    it('numbers new pills in the order in which they appear', () => {
       const parts: CombinePart[] = [
         titlePill,
         { kind: 'text', text: ' and ' },
         altPill,
       ];
-      expect(combinePartsToInputs(parts, combineSlots)).toEqual({
+      const inputs = combinePartsToInputs(parts, combineSlots);
+      expect(inputs).toEqual({
+        pattern: textStatic('{1} and {2}'),
         text_1: titleCandidate.source,
-        text_2: textStatic(' and '),
-        text_3: altCandidate.source,
-        separator: textStatic(''),
+        text_2: altCandidate.source,
       });
+      expect(inputNames(inputs)).toEqual(['pattern', 'text_1', 'text_2']);
     });
 
     it('keeps leading and trailing text runs', () => {
@@ -1180,33 +1311,196 @@ describe('combine pill editor helpers', () => {
         titlePill,
         { kind: 'text', text: 'B' },
       ];
-      const inputs = combinePartsToInputs(parts, combineSlots);
-      expect(inputs.text_1).toEqual(textStatic('A'));
-      expect(inputs.text_2).toEqual(titleCandidate.source);
-      expect(inputs.text_3).toEqual(textStatic('B'));
+      expect(combinePartsToInputs(parts, combineSlots).pattern).toEqual(
+        textStatic('A{1}B'),
+      );
     });
 
-    it('skips empty text runs entirely', () => {
+    it('doubles the braces of the text runs', () => {
+      const parts: CombinePart[] = [
+        { kind: 'text', text: 'Save {now} on ' },
+        titlePill,
+        { kind: 'text', text: ' {1}' },
+      ];
+      const inputs = combinePartsToInputs(parts, combineSlots);
+      expect(inputs.pattern).toEqual(textStatic('Save {{now}} on {1} {{1}}'));
+      // And reads them back as typed.
+      expect(
+        combineSourceToParts(
+          { sourceType: 'adapter:combine', adapterInputs: inputs },
+          combineSlots,
+        ),
+      ).toEqual([
+        { kind: 'text', text: 'Save {now} on ' },
+        { ...titlePill, slot: 1 },
+        { kind: 'text', text: ' {1}' },
+      ]);
+    });
+
+    it('writes a pill without any text', () => {
       const parts: CombinePart[] = [
         { kind: 'text', text: '' },
         titlePill,
         { kind: 'text', text: '' },
       ];
       expect(combinePartsToInputs(parts, combineSlots)).toEqual({
+        pattern: textStatic('{1}'),
         text_1: titleCandidate.source,
-        separator: textStatic(''),
       });
     });
 
-    it('caps the emitted parts at text_1…text_10', () => {
-      const parts: CombinePart[] = Array.from({ length: 12 }, () => titlePill);
-      const inputs = combinePartsToInputs(parts, combineSlots);
-      const textKeys = Object.keys(inputs).filter((key) =>
-        key.startsWith('text_'),
+    it('writes text without any pill as the literal of text_1', () => {
+      // `text_1` is required, and a pattern needs an input to refer to. The
+      // text is not a pattern there: its braces stay as they are.
+      const parts: CombinePart[] = [
+        { kind: 'text', text: 'All {sizes}' },
+        { kind: 'text', text: '!' },
+      ];
+      expect(combinePartsToInputs(parts, combineSlots)).toEqual({
+        pattern: textStatic('{1}'),
+        text_1: textStatic('All {sizes}!'),
+      });
+      // Nothing at all is nothing to write.
+      expect(
+        combinePartsToInputs([{ kind: 'text', text: '' }], combineSlots),
+      ).toEqual({});
+    });
+
+    it('stores a field that is used twice once', () => {
+      const parts: CombinePart[] = [
+        titlePill,
+        { kind: 'text', text: ' = ' },
+        titlePill,
+        altPill,
+      ];
+      expect(combinePartsToInputs(parts, combineSlots)).toEqual({
+        pattern: textStatic('{1} = {1}{2}'),
+        text_1: titleCandidate.source,
+        text_2: altCandidate.source,
+      });
+    });
+
+    it('caps the pills at text_1…text_10', () => {
+      const parts: CombinePart[] = Array.from({ length: 12 }, (_, index) =>
+        fieldPill(`field_${index + 1}`),
       );
-      expect(textKeys).toHaveLength(COMBINE_MAX_PARTS);
-      expect(inputs.text_10).toEqual(titleCandidate.source);
+      const inputs = combinePartsToInputs(parts, combineSlots);
+      expect(
+        inputNames(inputs).filter((key) => key.startsWith('text_')),
+      ).toHaveLength(COMBINE_MAX_PARTS);
+      expect(inputs.text_10).toEqual(fieldSource('field_10'));
       expect(inputs.text_11).toBeUndefined();
+      // The pattern refers to the pills that are written only.
+      expect(inputs.pattern.value).toBe('{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}');
+    });
+
+    it('keeps the number of a pill that was read from a stored source', () => {
+      // `{3} {1}` was stored; a pill is added at the end.
+      const parts: CombinePart[] = [
+        { ...altPill, slot: 3 },
+        { kind: 'text', text: ' ' },
+        { ...titlePill, slot: 1 },
+        fieldPill('field_new'),
+      ];
+      const inputs = combinePartsToInputs(parts, combineSlots);
+      // The new pill gets the lowest free number.
+      expect(inputs).toEqual({
+        pattern: textStatic('{3} {1}{2}'),
+        text_3: altCandidate.source,
+        text_1: titleCandidate.source,
+        text_2: fieldSource('field_new'),
+      });
+      // The inputs are written in the order in which the pills appear.
+      expect(inputNames(inputs)).toEqual([
+        'pattern',
+        'text_3',
+        'text_1',
+        'text_2',
+      ]);
+      // Removing a pill does not renumber the others.
+      expect(combinePartsToInputs(parts.slice(2), combineSlots)).toEqual({
+        pattern: textStatic('{1}{2}'),
+        text_1: titleCandidate.source,
+        text_2: fieldSource('field_new'),
+      });
+    });
+
+    it('moves the first pill to text_1 when its pill was removed', () => {
+      // `{1}, {3}, {2}` was stored; the pill of the required text_1 is
+      // removed. The other pill keeps its number.
+      const parts: CombinePart[] = [
+        { ...altPill, slot: 3 },
+        { kind: 'text', text: ', ' },
+        { ...fieldPill('field_other'), slot: 2 },
+      ];
+      expect(combinePartsToInputs(parts, combineSlots)).toEqual({
+        pattern: textStatic('{1}, {2}'),
+        text_1: altCandidate.source,
+        text_2: fieldSource('field_other'),
+      });
+    });
+
+    it('gives two stored pills that claim one number different numbers', () => {
+      const parts: CombinePart[] = [
+        { ...titlePill, slot: 1 },
+        { ...altPill, slot: 1 },
+      ];
+      expect(combinePartsToInputs(parts, combineSlots)).toEqual({
+        pattern: textStatic('{1}{2}'),
+        text_1: titleCandidate.source,
+        text_2: altCandidate.source,
+      });
+    });
+
+    it('puts a pill that is never empty in text_1 for a required prop', () => {
+      // The server evaluates text_1 as a required input: an optional field
+      // there fails for an entity that has no value for it.
+      const optionalFirst: CombinePart[] = [
+        altPill,
+        { kind: 'text', text: ' – ' },
+        titlePill,
+      ];
+      const inputs = combinePartsToInputs(optionalFirst, requiredPropSlots);
+      expect(inputs).toEqual({
+        pattern: textStatic('{2} – {1}'),
+        text_2: altCandidate.source,
+        text_1: titleCandidate.source,
+      });
+      expect(inputNames(inputs)).toEqual(['pattern', 'text_2', 'text_1']);
+      // Also when a stored source has the optional field in text_1: the two
+      // pills trade their numbers.
+      expect(
+        combinePartsToInputs(
+          [
+            { ...altPill, slot: 1 },
+            { kind: 'text', text: ' – ' },
+            { ...titlePill, slot: 4 },
+          ],
+          requiredPropSlots,
+        ),
+      ).toEqual({
+        pattern: textStatic('{4} – {1}'),
+        text_4: altCandidate.source,
+        text_1: titleCandidate.source,
+      });
+      // For an optional prop every pill counts as never empty: the pills
+      // keep the order in which they appear.
+      expect(combinePartsToInputs(optionalFirst, combineSlots)).toEqual({
+        pattern: textStatic('{1} – {2}'),
+        text_1: altCandidate.source,
+        text_2: titleCandidate.source,
+      });
+      // Optional fields only (a step that follows handles the empty value):
+      // the first pill is the one of text_1.
+      expect(
+        combinePartsToInputs(
+          [{ kind: 'text', text: 'Photo: ' }, altPill],
+          requiredPropSlots,
+        ),
+      ).toEqual({
+        pattern: textStatic('Photo: {1}'),
+        text_1: altCandidate.source,
+      });
     });
 
     it('places the previous source at its part position when chained', () => {
@@ -1217,10 +1511,21 @@ describe('combine pill editor helpers', () => {
         { kind: 'text', text: '!' },
       ];
       expect(combinePartsToInputs(parts, combineSlots, previous)).toEqual({
-        text_1: textStatic('on '),
-        text_2: previous,
-        text_3: textStatic('!'),
-        separator: textStatic(''),
+        pattern: textStatic('on {1}!'),
+        text_1: previous,
+      });
+      // The previous step always has a value: for a required prop it is the
+      // pill of text_1, wherever it is placed.
+      expect(
+        combinePartsToInputs(
+          [altPill, { kind: 'text', text: ' on ' }, { kind: 'previous' }],
+          requiredPropSlots,
+          previous,
+        ),
+      ).toEqual({
+        pattern: textStatic('{2} on {1}'),
+        text_2: altCandidate.source,
+        text_1: previous,
       });
     });
 
@@ -1228,9 +1533,8 @@ describe('combine pill editor helpers', () => {
       const previous = { sourceType: 'adapter:equals', adapterInputs: {} };
       const parts: CombinePart[] = [{ kind: 'text', text: '!' }];
       expect(combinePartsToInputs(parts, combineSlots, previous)).toEqual({
+        pattern: textStatic('{1}!'),
         text_1: previous,
-        text_2: textStatic('!'),
-        separator: textStatic(''),
       });
     });
   });
@@ -1240,11 +1544,12 @@ describe('combine pill editor helpers', () => {
       const source = {
         sourceType: 'adapter:combine',
         adapterInputs: {
-          text_1: textStatic('on '),
-          text_2: { sourceType: 'adapter:equals', adapterInputs: {} },
+          pattern: textStatic('{2} on {1}'),
+          text_2: titleCandidate.source,
+          text_1: { sourceType: 'adapter:equals', adapterInputs: {} },
         },
       };
-      expect(combineChainInputName(source)).toBe('text_2');
+      expect(combineChainInputName(source)).toBe('text_1');
     });
 
     it('returns null when no text input holds an adapter source', () => {
@@ -1280,14 +1585,7 @@ describe('combine pill editor helpers', () => {
     it('unions candidates across all text slots, deduplicated by id', () => {
       // text_1 is restricted (required fields only) while text_2 offers the
       // full set including followed references; the union offers both.
-      const slots = [
-        makeSlot('text_1', true, { candidates: [titleCandidate] }),
-        makeSlot('text_2', false, {
-          candidates: [titleCandidate, altCandidate],
-        }),
-        makeSlot('separator', false, { candidates: [] }),
-      ];
-      expect(combineTextCandidates(slots)).toEqual([
+      expect(combineTextCandidates(requiredPropSlots)).toEqual([
         titleCandidate,
         altCandidate,
       ]);
@@ -1299,27 +1597,81 @@ describe('combine pill editor helpers', () => {
       const source = {
         sourceType: 'adapter:combine',
         adapterInputs: {
-          text_1: textStatic('Hello '),
-          text_2: titleCandidate.source,
-          separator: textStatic(''),
+          pattern: textStatic('Hello {1}, {{{2}}}'),
+          text_1: titleCandidate.source,
+          text_2: altCandidate.source,
         },
       };
       expect(combineSourceToParts(source, combineSlots)).toEqual([
         { kind: 'text', text: 'Hello ' },
-        {
-          kind: 'field',
-          label: 'Title',
-          source: titleCandidate.source,
-          candidateId: titleCandidate.id,
-        },
+        { ...titlePill, slot: 1 },
+        { kind: 'text', text: ', {' },
+        { ...altPill, slot: 2 },
+        { kind: 'text', text: '}' },
       ]);
+    });
+
+    it('shows a field that is used twice as two pills', () => {
+      const source = {
+        sourceType: 'adapter:combine',
+        adapterInputs: {
+          pattern: textStatic('{1} = {1}'),
+          text_1: titleCandidate.source,
+        },
+      };
+      const parts = combineSourceToParts(source, combineSlots);
+      expect(parts).toEqual([
+        { ...titlePill, slot: 1 },
+        { kind: 'text', text: ' = ' },
+        { ...titlePill, slot: 1 },
+      ]);
+      expect(combinePartsToInputs(parts, combineSlots)).toEqual(
+        source.adapterInputs,
+      );
+    });
+
+    it('reads a literal in a text input as text', () => {
+      // Text without any pill, as the panel writes it.
+      expect(
+        combineSourceToParts(
+          {
+            sourceType: 'adapter:combine',
+            adapterInputs: {
+              pattern: textStatic('{1}'),
+              text_1: textStatic('All {sizes}'),
+            },
+          },
+          combineSlots,
+        ),
+      ).toEqual([{ kind: 'text', text: 'All {sizes}' }]);
+      // A source written outside the editor: the literal joins the text
+      // around it, and writing the parts folds it into the pattern.
+      const parts = combineSourceToParts(
+        {
+          sourceType: 'adapter:combine',
+          adapterInputs: {
+            pattern: textStatic('{2}: {1} now'),
+            text_1: textStatic('{only}'),
+            text_2: titleCandidate.source,
+          },
+        },
+        combineSlots,
+      );
+      expect(parts).toEqual([
+        { ...titlePill, slot: 2 },
+        { kind: 'text', text: ': {only} now' },
+      ]);
+      expect(combinePartsToInputs(parts, combineSlots)).toEqual({
+        pattern: textStatic('{1}: {{only}} now'),
+        text_1: titleCandidate.source,
+      });
     });
 
     it('shows a generic pill for a source matching no candidate', () => {
       const opaque = { sourceType: 'entity-field', expression: 'unknown' };
       const source = {
         sourceType: 'adapter:combine',
-        adapterInputs: { text_1: opaque },
+        adapterInputs: { pattern: textStatic('{1}'), text_1: opaque },
       };
       expect(combineSourceToParts(source, combineSlots)).toEqual([
         {
@@ -1327,6 +1679,7 @@ describe('combine pill editor helpers', () => {
           label: 'Field',
           source: opaque,
           candidateId: undefined,
+          slot: 1,
         },
       ]);
     });
@@ -1335,29 +1688,85 @@ describe('combine pill editor helpers', () => {
       const source = {
         sourceType: 'adapter:combine',
         adapterInputs: {
-          text_1: textStatic('on '),
+          pattern: textStatic('on {2}!'),
+          text_1: titleCandidate.source,
           text_2: { sourceType: 'adapter:equals', adapterInputs: {} },
-          text_3: textStatic('!'),
         },
       };
+      // The input is the chain link: it is not shown where the pattern does
+      // not place it.
       expect(combineSourceToParts(source, combineSlots, 'text_2')).toEqual([
         { kind: 'text', text: 'on ' },
-        { kind: 'previous' },
+        { kind: 'previous', slot: 2 },
         { kind: 'text', text: '!' },
       ]);
+    });
+
+    it('reads a source without a pattern in the order of its inputs', () => {
+      const source = {
+        sourceType: 'adapter:combine',
+        adapterInputs: {
+          text_1: textStatic('Hello '),
+          text_2: titleCandidate.source,
+          text_4: { sourceType: 'adapter:equals', adapterInputs: {} },
+          separator: textStatic(''),
+        },
+      };
+      // The pills carry no number: they are numbered anew when written.
+      expect(combineSourceToParts(source, combineSlots, 'text_4')).toEqual([
+        { kind: 'text', text: 'Hello ' },
+        titlePill,
+        { kind: 'previous' },
+      ]);
+      // The separator is text between the parts; without one it is a space.
+      expect(
+        combineSourceToParts(
+          {
+            sourceType: 'adapter:combine',
+            adapterInputs: {
+              text_1: titleCandidate.source,
+              text_2: altCandidate.source,
+            },
+          },
+          combineSlots,
+        ),
+      ).toEqual([titlePill, { kind: 'text', text: ' ' }, altPill]);
     });
 
     it('round-trips stored → parts → stored', () => {
       const parts: CombinePart[] = [
         { kind: 'text', text: 'Price: ' },
         titlePill,
-        { kind: 'text', text: ' now' },
+        { kind: 'text', text: ' {now}' },
         altPill,
       ];
       const stored = combinePartsToInputs(parts, combineSlots);
       const source = { sourceType: 'adapter:combine', adapterInputs: stored };
       const reconstructed = combineSourceToParts(source, combineSlots);
-      expect(combinePartsToInputs(reconstructed, combineSlots)).toEqual(stored);
+      const written = combinePartsToInputs(reconstructed, combineSlots);
+      expect(written).toEqual(stored);
+      expect(inputNames(written)).toEqual(inputNames(stored));
+    });
+
+    it('writes a stored pattern back as it is', () => {
+      // Whatever numbers a source written outside the editor uses.
+      const stored = {
+        pattern: textStatic('{7}: {{{3}}} {7} {1}'),
+        text_7: titleCandidate.source,
+        text_3: altCandidate.source,
+        text_1: fieldSource('field_first'),
+      };
+      [stored, { ...stored, pattern: textStatic('{3}{1}{7}') }].forEach(
+        (adapterInputs) => {
+          const source = { sourceType: 'adapter:combine', adapterInputs };
+          expect(
+            combinePartsToInputs(
+              combineSourceToParts(source, combineSlots),
+              combineSlots,
+            ),
+          ).toEqual(adapterInputs);
+        },
+      );
     });
   });
 
@@ -1380,19 +1789,9 @@ describe('combine pill editor helpers', () => {
     });
 
     it('needs a part that is never empty when the prop is required', () => {
-      // For a required prop the suggester restricts text_1 to required
-      // fields, while the later slots (and so the pill editor) also offer
-      // optional ones.
       const step = createStep({
         ...combineSuggestion,
-        adapter: {
-          id: 'combine',
-          inputs: [
-            makeSlot('text_1', true, { candidates: [titleCandidate] }),
-            makeSlot('text_2', false),
-            makeSlot('separator', false, { candidates: [] }),
-          ],
-        },
+        adapter: { id: 'combine', inputs: requiredPropSlots },
       });
       // Only optional fields: empty for an entity that has none of them.
       step.parts = [altPill, { kind: 'text', text: '' }, altPill];
@@ -1432,23 +1831,47 @@ describe('combine pill editor helpers', () => {
       expect(isStepComplete(step, 1)).toBe(true);
     });
 
+    it('counts the inputs that the parts are written to', () => {
+      expect(combineInputCount([{ kind: 'text', text: '' }])).toBe(0);
+      // Text without any pill is the literal of text_1.
+      expect(combineInputCount([{ kind: 'text', text: 'Hi' }])).toBe(1);
+      // Text next to pills is stored in the pattern.
+      expect(
+        combineInputCount([
+          { kind: 'text', text: 'By ' },
+          titlePill,
+          { kind: 'text', text: ', ' },
+          altPill,
+          { kind: 'previous' },
+        ]),
+      ).toBe(3);
+      // A field that is used twice is stored once.
+      expect(combineInputCount([titlePill, altPill, titlePill])).toBe(2);
+    });
+
     it('is incomplete beyond the 10 available slots', () => {
       const step = createStep(combineSuggestion);
-      // Ten pills fill every slot; empty text runs do not count.
+      const tenPills = Array.from({ length: 10 }, (_, index) =>
+        fieldPill(`field_${index + 1}`),
+      );
+      // Ten different pills fill every slot. Text runs do not count: they
+      // are stored in the pattern.
       step.parts = [
-        { kind: 'text', text: '' },
-        ...Array.from({ length: 10 }, () => titlePill),
+        { kind: 'text', text: 'Re: ' },
+        ...tenPills.flatMap((pill): CombinePart[] => [
+          pill,
+          { kind: 'text', text: ', ' },
+        ]),
       ];
       expect(isStepComplete(step, 0)).toBe(true);
-      // Typing into the empty run makes an 11th part, which serialization
-      // would drop silently.
-      step.parts = [{ kind: 'text', text: 'Re: ' }, ...step.parts.slice(1)];
+      // Nor does a pill that repeats another one.
+      step.parts = [...step.parts, tenPills[0]];
+      expect(isStepComplete(step, 0)).toBe(true);
+      // An 11th pill would be dropped silently when serialized.
+      step.parts = [...tenPills, titlePill];
       expect(isStepComplete(step, 0)).toBe(false);
-      // In a later chain step the dropped part could be the chain link.
-      step.parts = [
-        ...Array.from({ length: 10 }, () => titlePill),
-        { kind: 'previous' },
-      ];
+      // In a later chain step the dropped pill could be the chain link.
+      step.parts = [...tenPills, { kind: 'previous' }];
       expect(isStepComplete(step, 1)).toBe(false);
     });
 
@@ -1458,9 +1881,8 @@ describe('combine pill editor helpers', () => {
       expect(stepsToSource([step])).toEqual({
         sourceType: 'adapter:combine',
         adapterInputs: {
-          text_1: textStatic('Hello '),
-          text_2: titleCandidate.source,
-          separator: textStatic(''),
+          pattern: textStatic('Hello {1}'),
+          text_1: titleCandidate.source,
         },
       });
     });
@@ -1471,17 +1893,23 @@ describe('combine pill editor helpers', () => {
         { kind: 'text', text: 'on ' },
         { kind: 'previous' },
         { kind: 'text', text: '!' },
+        titlePill,
       ];
       const source = stepsToSource([buildEqualsStep(), combine]);
       expect(source?.adapterInputs).toEqual({
-        text_1: textStatic('on '),
-        text_2: serializedEquals,
-        text_3: textStatic('!'),
-        separator: textStatic(''),
+        pattern: textStatic('on {1}!{2}'),
+        text_1: serializedEquals,
+        text_2: titleCandidate.source,
       });
       const steps = sourceToSteps(source, allSuggestions);
       expect(steps).toHaveLength(2);
-      expect(steps?.[1].parts).toEqual(combine.parts);
+      expect(steps?.[1].parts).toEqual([
+        { kind: 'text', text: 'on ' },
+        { kind: 'previous', slot: 1 },
+        { kind: 'text', text: '!' },
+        { ...titlePill, slot: 2 },
+      ]);
+      expect(stepsToSource(steps!)).toEqual(source);
     });
   });
 });

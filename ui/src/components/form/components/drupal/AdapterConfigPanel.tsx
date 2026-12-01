@@ -28,8 +28,8 @@ import { usePreviewPropSourceMutation } from '@/services/componentAndLayout';
 import {
   candidateShortLabel,
   COMBINE_MAX_PARTS,
-  combineEmittedPartCount,
   combineHasContent,
+  combineInputCount,
   combineTextCandidates,
   createStep,
   getMirroredOutputType,
@@ -43,6 +43,7 @@ import {
   MAPPING_MAX_ROWS,
   mappingDuplicateRowSlots,
   mappingPairSlots,
+  mergeAdjacentText,
   nextMappingRowSlot,
   normalizeChainSteps,
   stepsToSource,
@@ -264,19 +265,6 @@ const MappingRowsEditor = ({
 const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 const LTR_LETTER = /(?![\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF])\p{L}/u;
 
-// Merges consecutive text parts so a removed pill does not leave two adjacent
-// editable runs.
-const mergeAdjacentText = (parts: CombinePart[]): CombinePart[] =>
-  parts.reduce<CombinePart[]>((acc, part) => {
-    const last = acc[acc.length - 1];
-    if (part.kind === 'text' && last && last.kind === 'text') {
-      acc[acc.length - 1] = { kind: 'text', text: last.text + part.text };
-    } else {
-      acc.push(part);
-    }
-    return acc;
-  }, []);
-
 // Ensures the parts end with a text run so there is always an input to type
 // into after the last pill.
 const ensureTrailingText = (parts: CombinePart[]): CombinePart[] =>
@@ -287,9 +275,11 @@ const ensureTrailingText = (parts: CombinePart[]): CombinePart[] =>
 /**
  * Token/pill editor for the combine adapter: the author writes free text and
  * inserts field references as inline pills. The ordered parts serialize to
- * combine's text_1…text_10 inputs (see combinePartsToInputs). In a later
- * chain step, the previous step's output is a movable pill too — remove it
- * and re-insert it to place it anywhere among the text and fields.
+ * combine's `pattern` input, which holds the text with a placeholder for
+ * every pill, and to one of the text_1…text_10 inputs per pill (see
+ * combinePartsToInputs). In a later chain step, the previous step's output is
+ * a movable pill too — remove it and re-insert it to place it anywhere among
+ * the text and fields.
  */
 const CombinePillEditor = ({
   parts,
@@ -308,8 +298,8 @@ const CombinePillEditor = ({
   previousLabel?: string;
   onChange: (parts: CombinePart[]) => void;
 }) => {
-  const partCount = combineEmittedPartCount(parts);
-  const atCap = partCount >= COMBINE_MAX_PARTS;
+  const inputCount = combineInputCount(parts);
+  const atCap = inputCount >= COMBINE_MAX_PARTS;
   const hasPrevious = parts.some((part) => part.kind === 'previous');
   const inputRefs = useRef(new Map<number, HTMLInputElement | null>());
 
@@ -488,10 +478,14 @@ const CombinePillEditor = ({
           </DropdownMenu.Content>
         </DropdownMenu.Root>
         {atCap && (
-          // Typing into an empty text run can still exceed the cap: Apply is
-          // disabled until a part is removed (see isStepComplete).
-          <Text size="1" color={partCount > COMBINE_MAX_PARTS ? 'red' : 'gray'}>
-            A combined value can hold at most {COMBINE_MAX_PARTS} parts
+          // A step that became a later chain step gains the pill of the
+          // previous step, which can exceed the cap: Apply is disabled until
+          // a field is removed (see isStepComplete).
+          <Text
+            size="1"
+            color={inputCount > COMBINE_MAX_PARTS ? 'red' : 'gray'}
+          >
+            A combined value can hold at most {COMBINE_MAX_PARTS} fields
           </Text>
         )}
         {previousLabel !== undefined && !hasPrevious && (
@@ -1005,7 +999,7 @@ const AdapterConfigPanel = ({
         needsNeverEmptyPart={
           stepIndex === 0 &&
           steps.length === 1 &&
-          combineEmittedPartCount(parts) > 0 &&
+          combineInputCount(parts) > 0 &&
           !combineHasContent(parts, step.adapter.inputs)
         }
         onChange={(next) => updateCombineParts(stepIndex, next)}
