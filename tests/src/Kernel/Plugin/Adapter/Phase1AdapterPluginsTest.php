@@ -31,6 +31,7 @@ use Drupal\Component\Datetime\Time;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Datetime\Entity\DateFormat;
+use Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
@@ -799,7 +800,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   public function testFieldInputs(): void {
     $this->installEntitySchema('user');
     $this->installEntitySchema('path_alias');
-    $this->setUpCurrentUser(permissions: ['access user profiles', 'administer users']);
+    $editor = $this->setUpCurrentUser(permissions: ['access user profiles', 'administer users']);
     $fields = [
       'field_rating' => ['float', []],
       'field_stock' => ['integer', []],
@@ -987,6 +988,26 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // A slot that needs a date string gets it converted, to the date in UTC.
     $manager_created_date = $manager_created + ['adapter' => 'unix_to_date'];
     $this->assertSame('2024-05-06', $evaluate('fallback', ['value' => $manager_created_date, 'default' => self::staticDate('2000-01-01')], TRUE));
+    // Reading it needs view access to the referenced entity. A denied date
+    // is not an empty date: neither `else` nor a default replaces it. The
+    // prop gets no value where the component is rendered. An account may
+    // view itself, but not another account.
+    // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::getExplicitInput()
+    $this->setCurrentUser($user);
+    $denied = [
+      ['date_condition', ['date' => $manager_created, 'condition' => self::staticString('is_past')] + $branches],
+      ['fallback', ['value' => $manager_created_date, 'default' => self::staticDate('2000-01-01')]],
+    ];
+    foreach ($denied as [$adapter_id, $adapter_inputs]) {
+      try {
+        $evaluate($adapter_id, $adapter_inputs, TRUE);
+        $this->fail("Not denied: $adapter_id");
+      }
+      catch (CacheableAccessDeniedHttpException $e) {
+        $this->assertStringContainsString("The 'access user profiles' permission is required", $e->getMessage());
+      }
+    }
+    $this->setCurrentUser($editor);
     // Without a referenced entity there is no date.
     $user->set('field_manager', NULL)->save();
     $this->assertSame('2000-01-01', $evaluate('fallback', ['value' => $manager_created_date, 'default' => self::staticDate('2000-01-01')], TRUE));

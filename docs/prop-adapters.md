@@ -274,7 +274,10 @@ the fields that match its own schema. The suggester
   reference can be empty. For a required prop the date is therefore only
   offered where the adapter handles an empty date (`date_condition`), or
   when the reference field is required. An input that accepts any value does
-  not offer it.
+  not offer it. Reading the date needs view access to the referenced entity,
+  which the suggester cannot ask without an entity. A new site does not let
+  anonymous visitors view a user account, so `Authored by → User → Created`
+  gets no value for them, see below.
 - **Fields a transform does not need.** An input never offers:
   - the revision user and the revision creation time, of the host entity and
     of a referenced entity (the author and the created and changed dates
@@ -292,13 +295,16 @@ the fields that match its own schema. The suggester
   directly, and a stored transform that uses one keeps evaluating: the panel
   lists it as "Currently bound value".
 
-A field of a referenced user (a byline: the author's name or picture) needs
-more than field access: the visitor must be allowed to view the user entity,
-which is the "View user information" permission for anonymous visitors.
-Without it, evaluating the prop is denied. The prop then gets no value, a
-warning is logged, and a component whose required prop is left without a
-value is not rendered. A `fallback` step does not help: a denied value is not
-an empty value. The live preview does not show this, because it evaluates as
+A field of a referenced user (a byline: the author's name or picture, the
+date the account was created) needs more than field access: the visitor must
+be allowed to view the user entity, which is the "View user information"
+permission for anonymous visitors. The Standard installation profile does
+not grant it. Without it, evaluating the prop is denied. The prop then gets
+no value, a warning is logged, and a component whose required prop is left
+without a value is not rendered. No step handles this, because a denied
+value is not an empty value: a `fallback` step does not supply its default,
+and `date_condition` does not select `else`, although both are offered for a
+required prop. The live preview does not show this, because it evaluates as
 the editor. Check a page with such a transform as an anonymous visitor.
 
 Independently of the editor, `AdaptedPropSource::parse()` validates the
@@ -538,6 +544,15 @@ the current time from `TimeInterface`, never from the system clock.
   required prop unless the reference field is required. Displaying only the
   year needs a date format with the pattern `Y`, which becomes a config
   dependency of the template.
+- A value read from a referenced entity (the author's name, picture or
+  account creation date) is offered whether or not visitors may view that
+  entity. A visitor who may not gets no value for the prop, and a component
+  whose required prop has no value is not rendered. On a site installed with
+  the Standard profile this is every anonymous visitor, until the anonymous
+  role gets the "View user information" permission. Neither `fallback` nor
+  the `else` of a condition applies, and the live preview shows the value
+  the editor may view. See
+  [Which fields an input offers](#which-fields-an-input-offers).
 - The inputs of a transform offer fewer fields than the prop itself: a
   number prop can be linked directly to the width of an image, but
   `fallback` does not offer that width for the same prop. Text inputs still
