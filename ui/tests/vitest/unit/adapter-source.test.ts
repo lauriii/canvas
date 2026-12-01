@@ -14,12 +14,14 @@ import {
   chainInputNames,
   chainLinkInputName,
   COMBINE_MAX_PARTS,
+  combineCanHoldTransformPills,
   combineChainInputName,
   combineHasContent,
   combineInputCount,
   combinePartsToInputs,
   combineSourceToParts,
   combineTextCandidates,
+  combineTransformPillSteps,
   comparedCandidate,
   comparedValueChoices,
   createStep,
@@ -59,6 +61,7 @@ import {
   stepMustHaveValue,
   stepsToSource,
   supportsLiteralBinding,
+  transformPillLabel,
 } from '@/components/form/components/drupal/adapterSource';
 
 import type {
@@ -1234,6 +1237,46 @@ describe('fields that can be empty', () => {
     const handled = [formatStep(), condition(formatStep()), fallbackStep()];
     expect(stepMustHaveValue(handled, 1)).toBe(false);
     expect(isChainComplete(handled)).toBe(true);
+  });
+
+  it('lets a transform pill be empty, also for a required prop', () => {
+    // The server evaluates `text_1` of a required prop as required, and
+    // every other text input as one that tolerates an empty value. The pill
+    // of the previous step is never empty, so it is stored as `text_1`.
+    const composed = (pill: AdapterStep) => {
+      const step = createStep(requiredCombineSuggestion);
+      step.parts = [
+        { kind: 'previous' },
+        { kind: 'text', text: ' – ' },
+        { kind: 'transform', step: pill },
+      ];
+      return step;
+    };
+    // Format number of a field that can be empty: not as the step of a
+    // required prop, but as a transform pill.
+    expect(isChainComplete([formatStep()])).toBe(false);
+    const steps = [formatStep(priceCandidate), composed(formatStep())];
+    expect(isChainComplete(steps)).toBe(true);
+    expect(stepsToSource(steps)?.adapterInputs).toEqual({
+      pattern: { ...stringStatic, value: '{1} – {2}' },
+      text_1: {
+        sourceType: 'adapter:format_number',
+        adapterInputs: { number: priceCandidate.source },
+      },
+      text_2: {
+        sourceType: 'adapter:format_number',
+        adapterInputs: { number: salePriceCandidate.source },
+      },
+    });
+    // The previous step must still have a value: it can be `text_1`.
+    expect(isChainComplete([formatStep(), composed(formatStep())])).toBe(false);
+    // A transform pill is not a part that is never empty.
+    expect(
+      combineHasContent(
+        [{ kind: 'transform', step: formatStep(priceCandidate) }],
+        requiredCombineSuggestion.adapter.inputs,
+      ),
+    ).toBe(false);
   });
 
   it('bridges with Fallback only the fields that can be empty', () => {
@@ -2900,6 +2943,365 @@ describe('a transform in a branch', () => {
   });
 });
 
+describe('a transform pill', () => {
+  const textStatic = (value: string) => ({ ...stringStatic, value });
+  const wrapped = (prefix: string) => ({
+    sourceType: 'adapter:wrap',
+    adapterInputs: {
+      value: titleCandidate.source,
+      prefix: { ...stringStatic, value: prefix },
+    },
+  });
+  // The step "Wrap" as the panel creates and fills it.
+  const wrapStep = (prefix: string): AdapterStep => {
+    const step = createStep(wrapSuggestion);
+    step.bindings.value = {
+      mode: 'field',
+      enabled: true,
+      candidateId: titleCandidate.id,
+      source: titleCandidate.source,
+    };
+    step.bindings.prefix = { mode: 'literal', enabled: true, value: prefix };
+    return step;
+  };
+  const pill = (step: AdapterStep, slot?: number): CombinePart =>
+    slot === undefined
+      ? { kind: 'transform', step }
+      : { kind: 'transform', step, slot };
+  const text = (value: string): CombinePart => ({ kind: 'text', text: value });
+  // Compose text as a later step, with these parts.
+  const composed = (parts: CombinePart[]): AdapterStep => ({
+    ...createStep(combineSuggestion),
+    parts,
+  });
+  const combineSource = (adapterInputs: Record<string, unknown>) => ({
+    sourceType: 'adapter:combine',
+    adapterInputs,
+  });
+  const unknown = { sourceType: 'adapter:unknown', adapterInputs: {} };
+  const suggestions = [...allSuggestions, fallbackSuggestion];
+
+  it('is held by a step of the list that has a previous step', () => {
+    expect(combineCanHoldTransformPills(1)).toBe(true);
+    expect(combineCanHoldTransformPills(2)).toBe(true);
+    // The first step: the chain link rule would read the transform pill
+    // with the lowest number as the previous step.
+    expect(combineCanHoldTransformPills(0)).toBe(false);
+    // A Compose text that is the transform of a branch or of a pill.
+    expect(combineCanHoldTransformPills(1, true)).toBe(false);
+  });
+
+  it('is written into a text input and read back as it was built', () => {
+    // "Posted (previous step) · Apply by (a transform of its own)".
+    const steps = [
+      wrapStep('a'),
+      composed([
+        text('Posted '),
+        { kind: 'previous' },
+        text(' · Apply by '),
+        pill(wrapStep('b')),
+      ]),
+    ];
+    expect(isChainComplete(steps)).toBe(true);
+    const stored = combineSource({
+      pattern: textStatic('Posted {1} · Apply by {2}'),
+      text_1: wrapped('a'),
+      text_2: wrapped('b'),
+    });
+    expect(JSON.stringify(stepsToSource(steps))).toBe(JSON.stringify(stored));
+
+    // The text input with the lowest number that holds a transform is the
+    // previous step. The other one is the transform pill: it is read like a
+    // first step.
+    const read = sourceToSteps(stored, suggestions)!;
+    expect(read.map((step) => step.adapter.id)).toEqual(['wrap', 'combine']);
+    expect(read[1].parts).toEqual([
+      text('Posted '),
+      { kind: 'previous', slot: 1 },
+      text(' · Apply by '),
+      pill(wrapStep('b'), 2),
+    ]);
+    expect(combineTransformPillSteps(read[1].parts!)).toEqual([wrapStep('b')]);
+    expect(isChainComplete(read)).toBe(true);
+    expect(JSON.stringify(stepsToSource(read))).toBe(JSON.stringify(stored));
+  });
+
+  it('gets a higher number than the previous step, wherever the pills are in the text', () => {
+    // Two transform pills before the pill of the previous step. The chain
+    // link rule reads the nested transform with the lowest number as the
+    // previous step, so that pill is `text_1`.
+    const steps = [
+      wrapStep('a'),
+      composed([
+        pill(wrapStep('b')),
+        text(', '),
+        pill(wrapStep('c')),
+        text(' and '),
+        { kind: 'previous' },
+      ]),
+    ];
+    const stored = combineSource({
+      pattern: textStatic('{2}, {3} and {1}'),
+      text_2: wrapped('b'),
+      text_3: wrapped('c'),
+      text_1: wrapped('a'),
+    });
+    expect(JSON.stringify(stepsToSource(steps))).toBe(JSON.stringify(stored));
+    const read = sourceToSteps(stored, suggestions)!;
+    expect(read).toHaveLength(2);
+    expect(read[0]).toEqual(wrapStep('a'));
+    expect(read[1].parts).toEqual([
+      pill(wrapStep('b'), 2),
+      text(', '),
+      pill(wrapStep('c'), 3),
+      text(' and '),
+      { kind: 'previous', slot: 1 },
+    ]);
+    expect(JSON.stringify(stepsToSource(read))).toBe(JSON.stringify(stored));
+
+    // The pill of the previous step was removed and inserted again, so it
+    // has no number, and the lowest free one is above that of a transform
+    // pill: the two trade numbers. A field keeps its number.
+    const titlePill: CombinePart = {
+      kind: 'field',
+      label: 'Title',
+      source: titleCandidate.source,
+      candidateId: titleCandidate.id,
+      slot: 1,
+    };
+    const moved = [
+      wrapStep('a'),
+      composed([titlePill, pill(wrapStep('b'), 2), { kind: 'previous' }]),
+    ];
+    const written = stepsToSource(moved)!;
+    expect(written.adapterInputs).toEqual({
+      pattern: textStatic('{1}{3}{2}'),
+      text_1: titleCandidate.source,
+      text_3: wrapped('b'),
+      text_2: wrapped('a'),
+    });
+    const reread = sourceToSteps(written, suggestions)!;
+    expect(reread[0]).toEqual(wrapStep('a'));
+    expect(reread[1].parts).toEqual([
+      titlePill,
+      pill(wrapStep('b'), 3),
+      { kind: 'previous', slot: 2 },
+    ]);
+  });
+
+  it('holds any transform that is offered, with its own editor', () => {
+    const mapping = {
+      sourceType: 'adapter:mapping',
+      adapterInputs: {
+        value: altCandidate.source,
+        case_1: { ...stringStatic, value: 'blue' },
+        output_1: { ...stringStatic, value: 'sky' },
+      },
+    };
+    const inner = combineSource({
+      pattern: textStatic(' · by {1}'),
+      text_1: altCandidate.source,
+    });
+    const stored = combineSource({
+      pattern: textStatic('{1}{2}{3}'),
+      text_1: wrapped('a'),
+      text_2: mapping,
+      text_3: inner,
+    });
+    const steps = sourceToSteps(stored, suggestions)!;
+    expect(steps.map((step) => step.adapter.id)).toEqual(['wrap', 'combine']);
+    const [mappingPill, combinePill] = combineTransformPillSteps(
+      steps[1].parts!,
+    );
+    expect(mappingPill.rows).toEqual([
+      { slot: 1, key: 'blue', value: 'sky', originalValue: 'sky' },
+    ]);
+    expect(mappingPill.bindings.value.candidateId).toBe(altCandidate.id);
+    // A Compose text in a pill holds its text with the field: when the
+    // field is empty, so is the pill. It has no previous step.
+    expect(combinePill.parts).toEqual([
+      text(' · by '),
+      {
+        kind: 'field',
+        label: 'Alternative text',
+        source: altCandidate.source,
+        candidateId: altCandidate.id,
+        slot: 1,
+      },
+    ]);
+    expect(isChainComplete(steps)).toBe(true);
+    expect(JSON.stringify(stepsToSource(steps))).toBe(JSON.stringify(stored));
+  });
+
+  it('shows the same transform twice as two pills, and stores it once', () => {
+    const stored = combineSource({
+      pattern: textStatic('{2}{1} – {2}'),
+      text_2: wrapped('b'),
+      text_1: wrapped('a'),
+    });
+    const steps = sourceToSteps(stored, suggestions)!;
+    expect(steps[1].parts).toEqual([
+      pill(wrapStep('b'), 2),
+      { kind: 'previous', slot: 1 },
+      text(' – '),
+      pill(wrapStep('b'), 2),
+    ]);
+    expect(combineInputCount(steps[1].parts!)).toBe(2);
+    expect(JSON.stringify(stepsToSource(steps))).toBe(JSON.stringify(stored));
+    // Each pill is edited by itself. Once they differ, the second one gets
+    // a number of its own.
+    const parts = [...steps[1].parts!];
+    parts[3] = pill(wrapStep('c'), 2);
+    expect(combineInputCount(parts)).toBe(3);
+    expect(
+      stepsToSource([steps[0], { ...steps[1], parts }])?.adapterInputs,
+    ).toEqual({
+      pattern: textStatic('{2}{1} – {3}'),
+      text_2: wrapped('b'),
+      text_1: wrapped('a'),
+      text_3: wrapped('c'),
+    });
+  });
+
+  it('is one level deep, and what the panel cannot show is kept as it is stored', () => {
+    // A transform that is not offered for the prop, and a Compose text in a
+    // pill that holds a transform itself.
+    const deep = combineSource({
+      pattern: textStatic('{1}!'),
+      text_1: wrapped('c'),
+    });
+    const stored = combineSource({
+      pattern: textStatic('{1}{2}{3}'),
+      text_1: wrapped('a'),
+      text_2: unknown,
+      text_3: deep,
+    });
+    const steps = sourceToSteps(stored, suggestions)!;
+    expect(steps.map((step) => step.adapter.id)).toEqual(['wrap', 'combine']);
+    const [, kept, shown] = steps[1].parts!;
+    expect(kept).toEqual({
+      kind: 'field',
+      label: 'Field',
+      source: unknown,
+      candidateId: undefined,
+      slot: 2,
+    });
+    // The transform inside the pill is not a transform pill itself, and is
+    // not read as a previous step: it is a pill that is kept as it is.
+    expect(shown.kind === 'transform' && shown.step.parts).toEqual([
+      {
+        kind: 'field',
+        label: 'Field',
+        source: wrapped('c'),
+        candidateId: undefined,
+        slot: 1,
+      },
+      text('!'),
+    ]);
+    expect(isChainComplete(steps)).toBe(true);
+    expect(JSON.stringify(stepsToSource(steps))).toBe(JSON.stringify(stored));
+
+    // A first step has no previous step: the list ends at a transform that
+    // the panel cannot show, and no transform in a later text input is read
+    // as a transform pill.
+    const first = combineSource({
+      pattern: textStatic('{1}{2}'),
+      text_1: unknown,
+      text_2: wrapped('b'),
+    });
+    const firstSteps = sourceToSteps(first, suggestions)!;
+    expect(firstSteps).toHaveLength(1);
+    expect(firstSteps[0].parts?.map((part) => part.kind)).toEqual([
+      'field',
+      'field',
+    ]);
+    expect(JSON.stringify(stepsToSource(firstSteps))).toBe(
+      JSON.stringify(first),
+    );
+  });
+
+  it('must be complete, and in a step that has a previous step', () => {
+    const withPill = (step: AdapterStep) =>
+      composed([{ kind: 'previous' }, text(' / '), pill(step)]);
+    // An incomplete transform in a pill: its primary input is not bound.
+    expect(
+      isChainComplete([wrapStep('a'), withPill(createStep(wrapSuggestion))]),
+    ).toBe(false);
+    const step = withPill(wrapStep('b'));
+    expect(isChainComplete([wrapStep('a'), step])).toBe(true);
+
+    // The step became the first one: it loses the pill of the previous
+    // step, and its transform pill would be read as the previous step.
+    const [first] = normalizeChainSteps([step]);
+    expect(first.parts).toEqual([text(' / '), pill(wrapStep('b'))]);
+    expect(isChainComplete([first])).toBe(false);
+    // As a later step again it gets the pill of the previous step back.
+    expect(isChainComplete(normalizeChainSteps([wrapStep('a'), first]))).toBe(
+      true,
+    );
+    // The pill of the previous step was removed to move it.
+    expect(
+      isChainComplete([wrapStep('a'), composed([pill(wrapStep('b'))])]),
+    ).toBe(false);
+
+    // A Compose text in a branch or in a pill holds no transform pill.
+    const condition: AdapterStep = {
+      ...buildEqualsStep(),
+      chainInput: 'value',
+    };
+    condition.bindings.else = {
+      mode: 'transform',
+      enabled: true,
+      nested: composed([text('By '), pill(wrapStep('c'))]),
+    };
+    expect(isChainComplete([wrapStep('a'), condition])).toBe(false);
+    expect(
+      isChainComplete([
+        wrapStep('a'),
+        withPill(composed([text('By '), pill(wrapStep('c'))])),
+      ]),
+    ).toBe(false);
+  });
+
+  it('counts as one of the ten text inputs', () => {
+    const fields = Array.from({ length: 8 }, (_, index): CombinePart => ({
+      kind: 'field',
+      label: `Field ${index}`,
+      source: {
+        sourceType: 'entity-field',
+        expression: `ℹ︎␜entity:node:article␝field_${index}␞␟value`,
+      },
+    }));
+    const parts: CombinePart[] = [
+      ...fields,
+      { kind: 'previous' },
+      pill(wrapStep('b')),
+    ];
+    expect(combineInputCount(parts)).toBe(COMBINE_MAX_PARTS);
+    expect(isChainComplete([wrapStep('a'), composed(parts)])).toBe(true);
+    // An eleventh pill would not be written.
+    const tooMany = [...parts, pill(wrapStep('c'))];
+    expect(combineInputCount(tooMany)).toBe(COMBINE_MAX_PARTS + 1);
+    expect(isChainComplete([wrapStep('a'), composed(tooMany)])).toBe(false);
+  });
+
+  it('is labelled by its transform and the field it reads', () => {
+    expect(transformPillLabel(createStep(wrapSuggestion))).toBe('Wrap');
+    expect(transformPillLabel(wrapStep('b'))).toBe('Wrap: Title');
+    // The last segment of the path of the field.
+    const step = createStep(wrapSuggestion);
+    step.bindings.value = {
+      mode: 'field',
+      enabled: true,
+      candidateId: altCandidate.id,
+      source: altCandidate.source,
+    };
+    expect(transformPillLabel(step)).toBe('Wrap: Alternative text');
+    // A Compose text has no single field.
+    expect(transformPillLabel(composed([text('By ')]))).toBe('Combine');
+  });
+});
+
 describe('sourceToSteps', () => {
   it('round-trips a single step', () => {
     const steps = sourceToSteps(serializedEquals, allSuggestions);
@@ -3401,7 +3803,7 @@ describe('sourceToSteps', () => {
     });
   });
 
-  it('reads one nested transform of a Compose text as the previous step and keeps the others', () => {
+  it('reads one nested transform of a Compose text as the previous step and the others as pills', () => {
     const wrapped = {
       sourceType: 'adapter:wrap',
       adapterInputs: {
@@ -3409,13 +3811,15 @@ describe('sourceToSteps', () => {
         prefix: { ...stringStatic, value: '$' },
       },
     };
-    // Stored outside the editor: two text inputs hold a transform.
+    const unknown = { sourceType: 'adapter:unknown', adapterInputs: {} };
+    // Three text inputs hold a transform.
     const source = {
       sourceType: 'adapter:combine',
       adapterInputs: {
-        pattern: { ...stringStatic, value: '{3} by {1}' },
+        pattern: { ...stringStatic, value: '{3} by {1}{2}' },
         text_3: serializedEquals,
         text_1: wrapped,
+        text_2: unknown,
       },
     };
     const steps = sourceToSteps(source, allSuggestions)!;
@@ -3423,16 +3827,18 @@ describe('sourceToSteps', () => {
     // pattern places it.
     expect(steps.map((step) => step.adapter.id)).toEqual(['wrap', 'combine']);
     expect(steps[1].parts).toEqual([
-      // The other one is a pill that is kept as it is stored.
+      // One that the panel can show is a transform pill.
+      { kind: 'transform', step: buildEqualsStep(), slot: 3 },
+      { kind: 'text', text: ' by ' },
+      { kind: 'previous', slot: 1 },
+      // One that it cannot show is a pill that is kept as it is stored.
       {
         kind: 'field',
         label: 'Field',
-        source: serializedEquals,
+        source: unknown,
         candidateId: undefined,
-        slot: 3,
+        slot: 2,
       },
-      { kind: 'text', text: ' by ' },
-      { kind: 'previous', slot: 1 },
     ]);
     expect(JSON.stringify(stepsToSource(steps))).toBe(JSON.stringify(source));
   });

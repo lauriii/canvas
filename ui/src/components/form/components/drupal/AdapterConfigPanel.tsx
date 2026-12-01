@@ -33,9 +33,11 @@ import {
   chainInputBlockedBy,
   chainInputNames,
   COMBINE_MAX_PARTS,
+  combineCanHoldTransformPills,
   combineHasContent,
   combineInputCount,
   combineTextCandidates,
+  combineTransformPillSteps,
   comparedValueChoices,
   createStep,
   defaultBindingForSlot,
@@ -66,6 +68,7 @@ import {
   stepMustHaveValue,
   stepsToSource,
   supportsLiteralBinding,
+  transformPillLabel,
 } from './adapterSource';
 import CandidateTreeMenuItems from './CandidateTreeMenu';
 
@@ -96,21 +99,29 @@ const DATE_FORMAT_CUSTOM = '__custom__';
 // output of the previous step.
 const PREVIOUS_STEP = 'previous';
 
-// Where a step that the panel shows is: a step of the list, or the transform
-// in a branch of one.
+// Where a step that the panel shows is: a step of the list, the transform in
+// a branch of one, or the transform of a pill of one.
 interface StepLocation {
   // The position of the step in the list.
   stepIndex: number;
   // For the transform in a branch: the input of that step which holds it.
   nestedIn?: string;
+  // For the transform of a pill of a Compose text step: the position of that
+  // pill among the parts of the step.
+  nestedPart?: number;
 }
+
+// Whether a location is that of a transform inside a step of the list: it
+// holds no transform of its own.
+const isNestedLocation = (at: StepLocation): boolean =>
+  at.nestedIn !== undefined || at.nestedPart !== undefined;
 
 // A step as the panel shows it.
 interface StepView {
   at: StepLocation;
   step: AdapterStep;
   // The position at which the step is read: its position in the list, and 0
-  // for the transform in a branch, which has no previous step.
+  // for the transform in a branch or of a pill, which has no previous step.
   chainIndex: number;
   // Whether the output of the step must never be empty (see
   // stepMustHaveValue, nestedTransformMustHaveValue).
@@ -118,10 +129,10 @@ interface StepView {
 }
 
 // The test ID of an element of a step. The elements of the transform in a
-// branch have IDs of their own: the same inputs can repeat in the step that
-// holds it.
+// branch or of a pill have IDs of their own: the same inputs can repeat in
+// the step that holds it.
 const viewTestId = (view: StepView, name: string): string =>
-  view.at.nestedIn === undefined ? `adapter-${name}` : `adapter-nested-${name}`;
+  isNestedLocation(view.at) ? `adapter-nested-${name}` : `adapter-${name}`;
 
 const formatPreviewValue = (value: unknown): string =>
   typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
@@ -388,17 +399,26 @@ const ensureTrailingText = (parts: CombinePart[]): CombinePart[] =>
  * every pill, and to one of the text_1…text_10 inputs per pill (see
  * combinePartsToInputs). In a later chain step, the previous step's output is
  * a movable pill too — remove it and re-insert it to place it anywhere among
- * the text and fields.
+ * the text and fields. Such a step can also hold transform pills: each holds
+ * a transform of its own, which the panel shows in a box under this editor
+ * (see renderTransformPill).
  */
 const CombinePillEditor = ({
   parts,
   candidates,
   previousLabel,
+  transformSuggestions = [],
   needsNeverEmptyPart,
   onChange,
+  onShowTransform,
 }: {
   parts: CombinePart[];
   candidates: SlotCandidate[];
+  // The transforms that can be inserted as a pill. Empty when the step can
+  // hold no transform pill (see combineCanHoldTransformPills).
+  transformSuggestions?: AdapterSuggestion[];
+  // Moves to the box that holds the transform of a pill.
+  onShowTransform?: (partIndex: number) => void;
   // Set when the value holds optional fields only: for a required prop it
   // needs a part that is never empty (see combineHasContent).
   needsNeverEmptyPart?: boolean;
@@ -500,6 +520,14 @@ const CombinePillEditor = ({
   const insertPrevious = () => {
     onChange(ensureTrailingText([...parts, { kind: 'previous' }]));
   };
+  const insertTransform = (suggestion: AdapterSuggestion) => {
+    onChange(
+      ensureTrailingText([
+        ...parts,
+        { kind: 'transform', step: createStep(suggestion) },
+      ]),
+    );
+  };
 
   const onlyEmpty =
     parts.length === 1 && parts[0].kind === 'text' && parts[0].text === '';
@@ -536,16 +564,35 @@ const CombinePillEditor = ({
           const label =
             part.kind === 'previous'
               ? (previousLabel ?? 'Previous step')
-              : part.label;
+              : part.kind === 'transform'
+                ? transformPillLabel(part.step)
+                : part.label;
           return (
             <span
               key={index}
               className={styles.combinePill}
               data-testid={
-                part.kind === 'previous' ? 'combine-previous-pill' : undefined
+                part.kind === 'previous'
+                  ? 'combine-previous-pill'
+                  : part.kind === 'transform'
+                    ? 'combine-transform-pill'
+                    : undefined
               }
             >
-              <span className={styles.combinePillLabel}>{label}</span>
+              {part.kind === 'transform' ? (
+                // The transform of the pill is edited in a box under the
+                // editor: the pill leads there.
+                <button
+                  type="button"
+                  className={styles.combinePillLink}
+                  aria-label={`Show the settings of ${label}`}
+                  onClick={() => onShowTransform?.(index)}
+                >
+                  {label}
+                </button>
+              ) : (
+                <span className={styles.combinePillLabel}>{label}</span>
+              )}
               <button
                 type="button"
                 className={styles.combinePillRemove}
@@ -586,6 +633,32 @@ const CombinePillEditor = ({
             />
           </DropdownMenu.Content>
         </DropdownMenu.Root>
+        {transformSuggestions.length > 0 && (
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              <Button
+                size="1"
+                variant="soft"
+                disabled={atCap}
+                data-testid="combine-insert-transform"
+              >
+                <PlusIcon />
+                Insert transform
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Content>
+              {transformSuggestions.map((suggestion, index) => (
+                <DropdownMenu.Item
+                  key={suggestion.id ?? index}
+                  data-transform-option={suggestion.adapter.id}
+                  onClick={() => insertTransform(suggestion)}
+                >
+                  {suggestion.label}
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
+        )}
         {atCap && (
           // A step that became a later chain step gains the pill of the
           // previous step, which can exceed the cap: Apply is disabled until
@@ -594,7 +667,8 @@ const CombinePillEditor = ({
             size="1"
             color={inputCount > COMBINE_MAX_PARTS ? 'red' : 'gray'}
           >
-            A combined value can hold at most {COMBINE_MAX_PARTS} fields
+            A combined value can hold at most {COMBINE_MAX_PARTS} fields and
+            transforms
           </Text>
         )}
         {previousLabel !== undefined && !hasPrevious && (
@@ -650,7 +724,10 @@ export interface AdapterConfigPanelProps {
  * A branch (`then`, `else`, `default`) that comes after the input with the
  * previous step can hold a transform of its own. It is edited in place, in a
  * box inside the row of its input, with the same controls as a step: see
- * renderNestedTransform(). It is one transform, one level deep.
+ * renderNestedTransform(). It is one transform, one level deep. A Compose
+ * text step that has a previous step can hold transform pills, each with a
+ * transform of the same kind in a box under the pill editor: see
+ * renderTransformPill().
  */
 const AdapterConfigPanel = ({
   open,
@@ -668,6 +745,13 @@ const AdapterConfigPanel = ({
   // literal editor components with local state (e.g. DateFormatSelect's
   // custom mode) remount instead of leaking state between transforms.
   const [seedKey, setSeedKey] = useState(0);
+  // Incremented each time a transform pill is removed: the boxes of the
+  // pills after it take its place, and must not inherit the local state of
+  // its literal editors.
+  const [pillKey, setPillKey] = useState(0);
+  // The boxes of the transform pills, by step and part: a pill moves the
+  // focus to its box.
+  const pillBoxes = useRef(new Map<string, HTMLElement | null>());
   const { entityType, previewEntityId } = useParams();
   const [previewPropSource, previewState] = usePreviewPropSourceMutation();
   const { selectedComponentType, version } = useInputUIData();
@@ -751,8 +835,8 @@ const AdapterConfigPanel = ({
     (previewState.isSuccess &&
       JSON.stringify(previewState.originalArgs?.source) === serializedJson);
 
-  // Changes a step that the panel shows: a step of the list, or the transform
-  // in a branch of one.
+  // Changes a step that the panel shows: a step of the list, the transform in
+  // a branch of one, or the transform of a pill of one.
   const updateStep = (
     at: StepLocation,
     update: (step: AdapterStep) => AdapterStep,
@@ -761,6 +845,20 @@ const AdapterConfigPanel = ({
       prev.map((step, index) => {
         if (index !== at.stepIndex) {
           return step;
+        }
+        if (at.nestedPart !== undefined) {
+          const { nestedPart } = at;
+          const part = step.parts?.[nestedPart];
+          return part?.kind === 'transform'
+            ? {
+                ...step,
+                parts: step.parts?.map((item, partIndex) =>
+                  partIndex === nestedPart
+                    ? { ...part, step: update(part.step) }
+                    : item,
+                ),
+              }
+            : step;
         }
         if (at.nestedIn === undefined) {
           return update(step);
@@ -837,8 +935,9 @@ const AdapterConfigPanel = ({
     updateBinding(view.at, slot.name, patch);
   };
 
-  // The transforms that can be added: as a step, and as the transform in a
-  // branch, which has the shape of the prop.
+  // The transforms that can be added: as a step, as the transform in a
+  // branch, which has the shape of the prop, and as a transform pill of a
+  // Compose text, which is only offered for a text prop.
   const configurableSuggestions = adapterSuggestions.filter((item) =>
     isAdapterConfigurable(item.adapter),
   );
@@ -1225,10 +1324,10 @@ const AdapterConfigPanel = ({
       !holdsTransform &&
       [offersField, offersLiteral, offersPrevious].filter(Boolean).length > 1;
     // A branch that comes after the previous step can hold a transform of
-    // its own (see canHoldNestedTransform). Not the transform in a branch
-    // itself: it is one level deep.
+    // its own (see canHoldNestedTransform). Not the transform in a branch or
+    // of a pill itself: it is one level deep.
     const offersTransform =
-      at.nestedIn === undefined &&
+      !isNestedLocation(at) &&
       !isChainInput &&
       !holdsTransform &&
       configurableSuggestions.length > 0 &&
@@ -1406,6 +1505,50 @@ const AdapterConfigPanel = ({
     );
   };
 
+  // The transform of a pill of a Compose text step, edited in place: a box
+  // under the pill editor with the inputs of that one transform. Like the
+  // transform in a branch it has no previous step and no steps of its own,
+  // and none of its inputs holds a transform that the panel edits. Its
+  // output may be empty: it is never stored as `text_1`, and the server
+  // evaluates every other text input as one that tolerates an empty value.
+  const renderTransformPill = (
+    view: StepView,
+    part: Extract<CombinePart, { kind: 'transform' }>,
+    partIndex: number,
+    // The position of the pill among the transform pills of the step.
+    pillIndex: number,
+  ) => {
+    const nestedView: StepView = {
+      at: { stepIndex: view.at.stepIndex, nestedPart: partIndex },
+      step: part.step,
+      chainIndex: 0,
+      mustHaveValue: false,
+    };
+    return (
+      <Box
+        // The pill key remounts the boxes when a pill before them was
+        // removed (see pillKey).
+        key={`${pillKey}-${pillIndex}`}
+        ref={(element: HTMLDivElement | null) => {
+          pillBoxes.current.set(`${view.at.stepIndex}:${partIndex}`, element);
+        }}
+        // The pill moves the focus here.
+        tabIndex={-1}
+        className={clsx(styles.nestedTransform, styles.transformPillBox)}
+        role="group"
+        aria-label={`Transform pill: ${transformPillLabel(part.step)}`}
+        data-testid="combine-transform"
+      >
+        <Box className={styles.stepHeader}>
+          <Text size="1" weight="bold">
+            {transformPillLabel(part.step)}
+          </Text>
+        </Box>
+        {renderStepInputs(nestedView)}
+      </Box>
+    );
+  };
+
   const renderCombineEditor = (view: StepView) => {
     const { step, chainIndex } = view;
     // A later chain step holds the previous step's output as a movable pill
@@ -1413,21 +1556,62 @@ const AdapterConfigPanel = ({
     const parts = ensureTrailingText(
       step.parts ?? [{ kind: 'text', text: '' }],
     );
+    // A step of the list that has a previous step can hold transform pills
+    // (see combineCanHoldTransformPills).
+    const holdsTransformPills = combineCanHoldTransformPills(
+      chainIndex,
+      isNestedLocation(view.at),
+    );
+    const pillCount = combineTransformPillSteps(parts).length;
+    let pillIndex = 0;
     return (
-      <CombinePillEditor
-        parts={parts}
-        candidates={combineTextCandidates(step.adapter.inputs)}
-        previousLabel={chainIndex > 0 ? steps[chainIndex - 1].label : undefined}
-        needsNeverEmptyPart={
-          chainIndex === 0 &&
-          view.mustHaveValue &&
-          combineInputCount(parts) > 0 &&
-          !combineHasContent(parts, step.adapter.inputs)
-        }
-        onChange={(next) =>
-          updateStep(view.at, (current) => ({ ...current, parts: next }))
-        }
-      />
+      <>
+        <CombinePillEditor
+          parts={parts}
+          candidates={combineTextCandidates(step.adapter.inputs)}
+          previousLabel={
+            chainIndex > 0 ? steps[chainIndex - 1].label : undefined
+          }
+          transformSuggestions={
+            holdsTransformPills ? configurableSuggestions : []
+          }
+          needsNeverEmptyPart={
+            chainIndex === 0 &&
+            view.mustHaveValue &&
+            combineInputCount(parts) > 0 &&
+            !combineHasContent(parts, step.adapter.inputs)
+          }
+          onChange={(next) => {
+            if (combineTransformPillSteps(next).length < pillCount) {
+              setPillKey((previous) => previous + 1);
+            }
+            updateStep(view.at, (current) => ({ ...current, parts: next }));
+          }}
+          onShowTransform={(partIndex) =>
+            pillBoxes.current.get(`${view.at.stepIndex}:${partIndex}`)?.focus()
+          }
+        />
+        {parts.map((part, partIndex) =>
+          part.kind === 'transform'
+            ? renderTransformPill(view, part, partIndex, pillIndex++)
+            : null,
+        )}
+        {pillCount > 0 && !holdsTransformPills && (
+          // The step was moved to the first place: its transform pill would
+          // be read as the previous step. Apply is disabled (see
+          // isStepComplete).
+          <Text
+            as="p"
+            size="1"
+            color="red"
+            mt="1"
+            data-testid="combine-transform-misplaced"
+          >
+            The first step cannot hold a transform pill. Add its transform as a
+            step before this one, or remove the pill.
+          </Text>
+        )}
+      </>
     );
   };
 

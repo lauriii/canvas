@@ -54,6 +54,20 @@ import type {
  * the panel edits. A stored transform that is nested deeper, or in any other
  * input, is kept as it is stored and shown read-only.
  *
+ * A transform pill
+ * ----------------
+ * A Compose text step has no branch: its text inputs hold pills. Next to the
+ * pill of the previous step it can hold transform pills (`CombinePart` of the
+ * kind `transform`): each is a single transform that is edited in place, by
+ * the rules of a transform in a branch, and its output is placed in the text.
+ * The chain link rule reads the nested transform in the text input with the
+ * lowest number as the previous step. So only a step that has a previous
+ * step holds transform pills, and the pill of the previous step is written
+ * with a lower number than every one of them: see combineCanHoldTransformPills()
+ * and combinePartsToInputs(). In a first step, and in a Compose text that is
+ * itself the transform of a branch or of a pill, a stored transform in a text
+ * input is kept as it is stored (a pill named "Field").
+ *
  * @see \Drupal\canvas\PropSource\AdaptedPropSource
  * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester
  */
@@ -263,7 +277,8 @@ export interface SlotBinding {
 
 // One part of the combine pill editor's ordered content: a literal text run,
 // an inline field reference (pill), or — in a later chain step — the movable
-// pill holding the previous step's output.
+// pill holding the previous step's output, and pills that each hold a
+// transform of their own (see "A transform pill" in the file header).
 //
 // A pill is stored as one of the inputs `text_1`…`text_10`, and the pattern
 // refers to it by that number (`{2}`). `slot` is the number a pill was read
@@ -283,6 +298,16 @@ export type CombinePart =
       // The matching candidate id, when the source corresponds to one of the
       // slot's candidates.
       candidateId?: string;
+      slot?: number;
+    }
+  | {
+      kind: 'transform';
+      // The transform whose output is placed in the text. Like the transform
+      // in a branch (see SlotBinding.nested) it is a single transform, not a
+      // chain: it is written and read as a first step, none of its own slots
+      // is in transform mode, and when it is a Compose text it holds no
+      // transform pill.
+      step: AdapterStep;
       slot?: number;
     };
 
@@ -1254,16 +1279,50 @@ const combineOptionalCandidateIds = (
   );
 };
 
-// Whether a pill always has a value. Every pill counts as never empty (a
-// later chain step always holds the previous step's output), except a field
-// whose value can be empty (see combineOptionalCandidateIds).
+// Whether a pill always has a value. The pill of the previous step counts as
+// never empty (a later chain step always holds the previous step's output),
+// and so does a field, except one whose value can be empty (see
+// combineOptionalCandidateIds). A transform pill does not: the fields that
+// its transform reads can be empty (see isStepComplete), and its output is
+// then empty too.
 const isNeverEmptyPill = (
   part: CombinePart,
   optionalIds: Set<string>,
 ): boolean =>
-  part.kind !== 'field' ||
-  part.candidateId === undefined ||
-  !optionalIds.has(part.candidateId);
+  part.kind === 'previous' ||
+  (part.kind === 'field' &&
+    (part.candidateId === undefined || !optionalIds.has(part.candidateId)));
+
+// Whether a Compose text step can hold transform pills: a step of the list
+// that has a previous step. The chain link rule reads the nested transform in
+// the text input with the lowest number as the previous step (see the file
+// header), so a transform pill needs the pill of the previous step, which is
+// written with a lower number (see combinePartsToInputs). In a first step a
+// transform pill would reopen as a step of the list. The same text is built
+// the other way round: with that transform as the step before. A Compose text
+// that is the transform of a branch or of a pill holds none: it is one level
+// deep.
+export const combineCanHoldTransformPills = (
+  stepIndex: number,
+  isNested: boolean = false,
+): boolean => stepIndex > 0 && !isNested;
+
+// The transforms of the transform pills of a Compose text step, in the order
+// of the parts.
+export const combineTransformPillSteps = (
+  parts: CombinePart[],
+): AdapterStep[] =>
+  parts.flatMap((part) => (part.kind === 'transform' ? [part.step] : []));
+
+// The label of a transform pill: the label of its transform and, once its
+// primary input is bound to a field, the name of that field. Two pills of the
+// same transform can then be told apart: "Format number: Salary to".
+export const transformPillLabel = (step: AdapterStep): string => {
+  const candidate = comparedCandidate(step, 0);
+  return candidate
+    ? `${step.label}: ${candidateShortLabel(candidate.label)}`
+    : step.label;
+};
 
 // One pill source of a combine step, as it is written to a `text_N` input.
 // Pills that hold the same source share one input.
@@ -1287,9 +1346,12 @@ interface CombinePillInput {
 //   (else the first pill) takes number 1, and trades its own number for it.
 // - Every other pill gets the lowest free number, in order of appearance.
 // - The pill of the previous step gets a lower number than every other pill
-//   that holds a nested transform (one kept as it is stored): the chain link
-//   rule reads the nested transform with the lowest number as the previous
-//   step (see the file header). It trades numbers with that pill if needed.
+//   that holds a nested transform (a transform pill, or one kept as it is
+//   stored): the chain link rule reads the nested transform with the lowest
+//   number as the previous step (see the file header). It trades numbers
+//   with that pill if needed.
+// - A transform pill is written as the source of its transform. Whether that
+//   transform is complete is not judged here: see isStepComplete.
 //
 // When `previousSource` is provided (combine used as a later step in a
 // chain), it is the source of the `previous` part — the author decides where
@@ -1336,6 +1398,11 @@ export const combinePartsToInputs = (
       sequence.push({ text: part.text });
     } else if (part.kind === 'field') {
       addPill(part, part.source);
+    } else if (part.kind === 'transform') {
+      const source = stepsToSource([part.step]);
+      if (source) {
+        addPill(part, source);
+      }
     } else if (previousSource) {
       addPill(part, previousSource);
     }
@@ -1497,10 +1564,19 @@ export const isCombineSourceEditable = (source: AdaptedPropSource): boolean =>
 // When `chainInputName` is given (combine used as a later chain step), that
 // input holds the previous step's output and becomes the movable `previous`
 // part.
+//
+// When `nestedSuggestions` is given too (the step is a step of the list),
+// every other text input that holds a transform which the panel can show
+// becomes a transform pill: it is read like the transform in a branch (see
+// stepFromSource). The chain link is the text input with the lowest number
+// that holds a transform, so such an input has a higher number. Without a
+// chain link, and when the panel cannot show the transform, it stays a field
+// pill that keeps its source as it is stored.
 export const combineSourceToParts = (
   source: AdaptedPropSource,
   slots: AdapterInputSlot[],
   chainInputName: string | null = null,
+  nestedSuggestions: AdapterSuggestion[] | null = null,
 ): CombinePart[] => {
   const candidates = combineTextCandidates(slots);
   const partOfInput = (
@@ -1517,6 +1593,20 @@ export const combineSourceToParts = (
     }
     if (isStaticSource(input)) {
       return { kind: 'text', text: String(input.value ?? '') };
+    }
+    if (
+      chainInputName !== null &&
+      nestedSuggestions !== null &&
+      isAdaptedSource(input)
+    ) {
+      const suggestion = suggestionForSource(input, nestedSuggestions);
+      if (suggestion) {
+        return {
+          kind: 'transform',
+          step: stepFromSource(suggestion, input, null, null),
+          slot,
+        };
+      }
     }
     const inputJson = JSON.stringify(input);
     const candidate = candidates.find(
@@ -1974,8 +2064,9 @@ export const serializeSlot = (
 // Literal text only decorates the pills: when every pill is empty the value
 // is empty too, whatever text surrounds them. So with pills, at least one
 // must be never empty; without pills, a non-empty text run is the content.
-// Every pill counts as never empty, except a field whose value can be empty
-// (see combineOptionalCandidateIds).
+// A pill counts as never empty, except a field whose value can be empty
+// (see combineOptionalCandidateIds) and a transform pill (see
+// isNeverEmptyPill).
 // @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
 export const combineHasContent = (
   parts: CombinePart[],
@@ -1990,15 +2081,20 @@ export const combineHasContent = (
 };
 
 // The number of `text_N` inputs the parts are written to: one for each
-// different pill (a field used twice is stored once), or one for text
-// without any pill. Text runs next to pills are stored in the pattern and do
-// not count toward the cap.
+// different pill (a field used twice is stored once, and so are two
+// transform pills that are configured alike), or one for text without any
+// pill. Text runs next to pills are stored in the pattern and do not count
+// toward the cap.
 export const combineInputCount = (parts: CombinePart[]): number => {
   const pills = new Set(
     parts
       .filter((part) => part.kind !== 'text')
       .map((part) =>
-        part.kind === 'field' ? JSON.stringify(part.source) : 'previous',
+        part.kind === 'field'
+          ? JSON.stringify(part.source)
+          : part.kind === 'transform'
+            ? JSON.stringify(stepsToSource([part.step]))
+            : 'previous',
       ),
   );
   if (pills.size > 0) {
@@ -2088,7 +2184,8 @@ export const isStepComplete = (
   // Fallback) handles an empty value.
   mustHaveValue: boolean = true,
   // Whether the step is the transform in a branch of another step (see
-  // SlotBinding.nested): it holds no transform in a branch itself.
+  // SlotBinding.nested) or the transform of a pill (see CombinePart): it
+  // holds no transform in a branch and no transform pill itself.
   isNested: boolean = false,
 ): boolean => {
   if (step.adapter.id === 'combine') {
@@ -2100,6 +2197,20 @@ export const isStepComplete = (
     // so exceeding the cap is incomplete too.
     const parts = step.parts ?? [];
     if (combineInputCount(parts) > COMBINE_MAX_PARTS) {
+      return false;
+    }
+    // A transform pill must be complete itself, and what is written must be
+    // read back the same way (see combineCanHoldTransformPills). Its output
+    // may be empty: it is never stored as `text_1`, and the other text
+    // inputs tolerate an empty value.
+    const transformPills = combineTransformPillSteps(parts);
+    if (
+      transformPills.length > 0 &&
+      (!combineCanHoldTransformPills(stepIndex, isNested) ||
+        !transformPills.every((nested) =>
+          isStepComplete(nested, 0, false, true),
+        ))
+    ) {
       return false;
     }
     return stepIndex > 0
@@ -2315,9 +2426,11 @@ const suggestionForSource = (
 //   read as the transform of that branch, when the panel can show it. Such an
 //   input is read after the one that holds the first transform, which the
 //   chain link rule names (see chainLinkInputName): the previous step, or in
-//   a first step a transform that the panel cannot show. Without it (the
-//   step is the transform of a branch itself) every nested transform is kept
-//   as it is stored.
+//   a first step a transform that the panel cannot show. For Compose text
+//   these are its transform pills, which only a step with a previous step
+//   holds (see combineSourceToParts). Without it (the step is the transform
+//   of a branch or of a pill itself) every nested transform is kept as it is
+//   stored.
 const stepFromSource = (
   suggestion: AdapterSuggestion,
   source: AdaptedPropSource,
@@ -2327,12 +2440,14 @@ const stepFromSource = (
   const step = createStep(suggestion);
   // Combine reconstructs its pill-editor parts rather than per-slot
   // bindings. As a later chain step, the input holding the previous step's
-  // output becomes the movable `previous` part.
+  // output becomes the movable `previous` part, and the other transforms in
+  // its text inputs become transform pills.
   if (suggestion.adapter.id === 'combine') {
     step.parts = combineSourceToParts(
       source,
       suggestion.adapter.inputs,
       chainInput,
+      nestedSuggestions,
     );
     return step;
   }
@@ -2387,7 +2502,8 @@ const stepFromSource = (
 // step first. Unwrapping follows the chain link of each step (see
 // chainLinkInputName) while the nested adapter source it holds has a matching
 // suggestion. A transform in another branch of a step is read as the
-// transform of that branch (see stepFromSource). Anything else — including
+// transform of that branch, and a transform in another text input of a
+// Compose text step as a transform pill (see stepFromSource). Anything else — including
 // an adapter without a matching suggestion, a combine source the pill editor
 // cannot show (see isCombineSourceEditable), and a nested adapter source in
 // any other input or nested deeper — is treated as an opaque bound value.

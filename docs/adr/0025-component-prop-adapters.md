@@ -70,9 +70,9 @@ Build on the existing Adapter plugin system (adopt, not build):
    `adapter` key (which remains read-supported). Multiple transforms on one
    prop are presented as a list of steps and serialized as nested
    `AdaptedPropSource`s; arbitrary graphs stay a data-model capability, not a
-   UI surface. Amended by decisions 16 and 18: the list was strictly linear
-   at first, with the previous step always in the primary input of the next
-   and no other transform in a step.
+   UI surface. Amended by decisions 16, 18 and 19: the list was strictly
+   linear at first, with the previous step always in the primary input of
+   the next and no other transform in a step.
 7. **`AdaptedPropSource` implements `LinkablePropSourceInterface`**, so an
    adapted prop renders as a "linked" prop in the component instance form,
    with a label contextualized by its first linkable input (e.g. "Date
@@ -255,6 +255,34 @@ Build on the existing Adapter plugin system (adopt, not build):
       picks "Previous step" in the branch, which stores the same tree. A
       marker in the stored value was rejected again: only two editor forms
       of one tree would need it.
+19. **A Compose text step can hold transforms as pills.** A text with two
+    formatted values (`€68,000 – €85,000`, two dates, two counts with their
+    singular or plural) needs two transforms in one Compose text. The
+    stored model allowed it: a text input holds any prop source.
+    - A transform pill is a transform in a text input, shown as a pill in
+      the text and edited in a box under the pill editor. It is one
+      transform, one level deep, by the rules of decision 18. The
+      transforms offered for the prop are offered for it: Compose text only
+      targets a text prop.
+    - The chain link rule of decision 16 stays as it is: the nested
+      transform in the text input with the lowest number is the previous
+      step. A rule by count ("a Compose text with more than one nested
+      transform shows all of them as pills") was rejected: removing one
+      pill would turn the other one into a step. So only a Compose text
+      that has a previous step holds transform pills, and the first
+      transform of a text is added as a step before it. The number of a
+      text input is not its position in the text, so the pills can be in
+      any order.
+    - No server change. The server evaluates only `text_1` as required,
+      which the editor gives to a part that is never empty, so a transform
+      pill may read a field that can be empty. `plural`, `format_number`
+      and `format_date` output nothing for an empty input.
+    - The text around an empty pill stays: the rule that literal text only
+      decorates applies to the whole value. Text that must go with a value
+      is put into the transform (the prefix of Format number, the texts of
+      Singular or plural, a Compose text as the pill). A list of steps
+      inside a pill was not built. An optional date with text of its own is
+      therefore built as steps of the list.
 
 Resolved design questions:
 

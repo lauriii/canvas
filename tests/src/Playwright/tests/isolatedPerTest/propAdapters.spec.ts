@@ -246,6 +246,68 @@ test.describe('Prop adapters', () => {
     await expect(step2Then.getByRole('radio', previousStep)).toBeChecked();
     await expect(nestedText).toHaveValue('Draft: ');
     await expect(nested.getByText('Title', { exact: true })).toBeVisible();
+
+    // A Compose text step that follows another step holds the previous step
+    // as a pill, and can hold transforms of its own as pills: each is edited
+    // in a box under the pill editor.
+    await panel.getByTestId('adapter-add-step').click();
+    await page
+      .getByRole('menuitem', { name: 'Compose text', exact: true })
+      .click();
+    const step3 = panel.getByTestId('adapter-step-2');
+    await expect(step3.getByTestId('combine-previous-pill')).toBeVisible();
+    await step3.getByTestId('combine-insert-transform').click();
+    await page
+      .getByRole('menuitem', { name: 'Compose text', exact: true })
+      .click();
+    const pill = step3.getByTestId('combine-transform-pill');
+    await expect(pill).toHaveText('Compose text');
+    const pillBox = step3.getByTestId('combine-transform');
+    await expect(pillBox).toHaveAccessibleName('Transform pill: Compose text');
+    // A transform pill must be complete too, and holds no transform pill
+    // itself.
+    await expect(page.getByTestId('adapter-apply')).toBeDisabled();
+    await expect(pillBox.getByTestId('combine-insert-transform')).toHaveCount(
+      0,
+    );
+    const pillText = pillBox.getByRole('textbox', {
+      name: 'Combined text 1',
+      exact: true,
+    });
+    await pillText.fill(' | ');
+    await pillBox.getByTestId('combine-insert-field').click();
+    await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
+    await expect(panel.getByTestId('adapter-preview')).toContainText(
+      'Article One | Article One',
+    );
+    // The pill leads to its box.
+    await pill.getByRole('button', { name: /^Show the settings of/ }).click();
+    await expect(pillBox).toBeFocused();
+    const pillUpdate = page.waitForRequest(
+      (request) =>
+        request.method() === 'PATCH' &&
+        /\/canvas\/api\/v0\/layout-content-template\//.test(request.url()),
+    );
+    await page.getByTestId('adapter-apply').click();
+    // The previous step and the transform pill are one text input each.
+    expect((await pillUpdate).postData() ?? '').toContain('{1}{2}');
+    await expect(panel).toBeHidden();
+    // It reopens as it was built: three steps, and the transform pill.
+    await editTransform();
+    await expect(panel.locator('[data-testid^="adapter-step-"]')).toHaveCount(
+      3,
+    );
+    await expect(step3.getByTestId('combine-previous-pill')).toBeVisible();
+    await expect(pill).toHaveCount(1);
+    await expect(pillText).toHaveValue(' | ');
+    // As the first step, a Compose text cannot hold the pill: its transform
+    // would be read as the previous step.
+    await panel.getByRole('button', { name: 'Move step 3 up' }).click();
+    await panel.getByRole('button', { name: 'Move step 2 up' }).click();
+    await expect(
+      panel.getByTestId('combine-transform-misplaced'),
+    ).toBeVisible();
+    await expect(page.getByTestId('adapter-apply')).toBeDisabled();
     await panel.getByRole('button', { name: 'Cancel' }).click();
     await expect(panel).toBeHidden();
 
@@ -253,7 +315,9 @@ test.describe('Prop adapters', () => {
 
     // The published article renders the transformed value.
     await page.goto('/article-one');
-    await expect(page.locator('h1.my-hero__heading')).toHaveText('Article One');
+    await expect(page.locator('h1.my-hero__heading')).toHaveText(
+      'Article One | Article One',
+    );
   });
 
   test('Configure a Combine transform with the pill editor', async ({
@@ -294,6 +358,9 @@ test.describe('Prop adapters', () => {
     // literal prefix, then insert the Title field as a pill.
     const editor = panel.getByTestId('combine-editor');
     await expect(editor).toBeVisible();
+    // The first step holds no transform pill: the first transform of a step
+    // is its previous step.
+    await expect(editor.getByTestId('combine-insert-transform')).toHaveCount(0);
     await editor
       .getByRole('textbox', { name: 'Combined text 1', exact: true })
       .fill('Re: ');

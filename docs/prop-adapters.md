@@ -287,8 +287,9 @@ pills among text runs. A source has one of two forms.
   of the value, as one sentence. `{1}` … `{10}` are placeholders: each is
   replaced by the value of `text_1` … `text_10`.
 - **The text inputs** hold what the pattern refers to: fields and nested
-  transforms (in the editor: the previous step). A value is inserted as it
-  is: a brace in a value is text, not a placeholder.
+  transforms (in the editor: the previous step and the transform pills). A
+  value is inserted as it is: a brace in a value is text, not a
+  placeholder.
 - **A literal brace is doubled**: `{{` is `{`, and `}}` is `}`. The pattern
   is read from left to right: `{{1}}` is the text `{1}`, and `{{{1}}}` is
   the value of `text_1` between braces. Any other brace is rejected: a
@@ -661,7 +662,8 @@ configuration panel:
   step N holds the output of step N-1. By default that is the primary input
   of step N. Composition is deliberately a list of steps, not a free-form
   graph. A step can hold one more transform in each of its branches, one
-  level deep (see below).
+  level deep, and a Compose text step can hold transforms as pills (see
+  below).
 - Each input slot binds to a field (shape-matched candidates), a literal
   value, or the previous step. A switch chooses between the field picker
   ("Field"), the literal editor ("Value") and, in a step after the first,
@@ -881,6 +883,59 @@ configuration panel:
   holds a nested adapter source (see
   [the chain link rule](#the-chain-link-rule)). Its placeholder in the
   pattern is the position.
+- **A Compose text step can hold transform pills.** A Compose text step
+  that follows another step shows "Insert transform" next to "Insert
+  field". It lists the transforms that are offered for the prop: Compose
+  text is only offered for a text prop, so these are the transforms that
+  output text. The picked transform becomes a pill among the text runs, and
+  its output is placed in the text there. Its inputs are edited in a box
+  under the pill editor, with the same controls as a step. One text can
+  hold several: `€68,000 – €85,000` is two Format number pills,
+  `Sleeps 4 · 2 bedrooms · 1 bath` two Singular or plural pills.
+  - The transform of a pill is a single one, one level deep, like the
+    transform in a branch. It has no previous step and no steps of its own,
+    its inputs are bound to a field or a value, and a Compose text in a
+    pill holds no transform pill.
+  - A pill is named by its transform and, once its primary input is bound,
+    by that field: `Format number: Salary to`. The pill moves the focus to
+    its box. A pill is removed like a field pill, and its box goes with it.
+  - The first transform of a step is always the previous step. So a Compose
+    text that is the first step of the list does not offer "Insert
+    transform": add the first transform as a step before it, which gives
+    the Compose text its pill, and insert the other ones as transform
+    pills. The pill of the previous step and the transform pills can be in
+    any order in the text. This is what
+    [the chain link rule](#the-chain-link-rule) requires for a transform to
+    reopen as it was built.
+  - When a Compose text step with a transform pill is moved to the first
+    place, or the step before it is removed, the step says that it cannot
+    hold the pill, and Apply is disabled until it is a later step again or
+    the pill is removed.
+  - The output of a transform pill may be empty, also for a required prop:
+    its inputs offer every field of their candidate sets. The server
+    evaluates only `text_1` as a required input, and the editor never
+    stores a transform pill there: the pill of the previous step is never
+    empty. A transform pill is therefore not a part that is never empty
+    (see below).
+  - **An empty pill leaves nothing behind, but the text next to it stays.**
+    `{1} · Apply by {2}` with an empty second pill ends with ` · Apply by `.
+    Put that text into the pill, so that it is empty with its field: the
+    `prefix` and `suffix` of Format number (` – €`), the texts of Singular
+    or plural (` · @count review`, ` · @count reviews`: an empty count
+    gives no text), or a Compose text as the pill (` · {1}` with one
+    field). Date conversion has no such input. For an optional date, make
+    the date with its text the steps of the list (Date conversion, then
+    Compose text ` · Apply by [previous]`, which is empty without a date),
+    and add a last Compose text step that takes it as its previous step
+    and holds the other date as a transform pill.
+  - Two transform pills that are configured alike are stored as one text
+    input with two placeholders, like a field that is used twice. They
+    reopen as two pills, and each is edited by itself.
+  - A pill counts as one of the 10 text inputs of the value.
+  - A stored transform in a text input that the panel cannot show, one in a
+    Compose text that is the first step, and one inside the transform of a
+    pill or of a branch, is kept as it is stored and shown as a pill named
+    "Field".
 - A Compose text step for a required prop needs at least one field part
   that is never empty — a field whose candidate has `required`, or the
   previous step's output — before it can be applied. Optional fields are
@@ -907,7 +962,8 @@ configuration panel:
   the preview entity evaluates to: a literal that is not a valid URL for a
   URL prop is reported even when the preview entity uses the other branch or
   matches another case. This includes the literals of a transform in a
-  branch. A branch that the preview entity does not take is not evaluated,
+  branch. The output of a transform pill is part of a text, so it is only
+  checked as part of that text. A branch that the preview entity does not take is not evaluated,
   so a field or a transform in it is only checked for an entity that takes
   it. Apply is enabled only once the preview of the current configuration
   succeeded.
@@ -970,9 +1026,16 @@ way. A transform therefore reopens with the steps it was built with.
      and the panel shows it in a box, edited in place. It is necessarily
      read after the input with the first transform. A transform inside it is
      kept as it is stored.
+   - In a text input of a Compose text step that has a previous step it is
+     a transform pill, and the panel shows it in a box under the pill
+     editor, edited in place. Its text input has a higher number than the
+     one with the previous step. A transform inside it is kept as it is
+     stored.
    - Anywhere else, and when the panel cannot show it, the panel keeps it as
      it is stored and shows it read-only: "Currently bound value" in an
      input slot or a Mapping row, a pill named "Field" in a Compose text.
+     A Compose text that is the first step has no previous step: every
+     transform in its text inputs is such a pill.
 4. **The list ends at a transform that the panel cannot show**: an adapter
    that is not offered for the prop, or a Compose text whose pattern or
    separator is not a literal. That transform is kept as it is too, and no
@@ -1007,12 +1070,32 @@ rule reads before the one that holds the previous step:
 - A step whose transform in a branch is no longer after another transform
   cannot be applied.
 - In a Compose text, the pill of the previous step gets a lower number than
-  every other pill that holds a transform. It trades numbers with that pill
-  if needed.
+  every other pill that holds a transform: a transform pill, and one that
+  is kept as it is stored. It trades numbers with that pill if needed. The
+  position of a pill in the text is its placeholder in the pattern, so the
+  pills can be in any order.
+- Only a Compose text step that has a previous step gets a transform pill
+  (`combineCanHoldTransformPills()`). A step whose transform pill is no
+  longer after a previous step cannot be applied.
+
+```json
+{
+  "sourceType": "adapter:combine",
+  "adapterInputs": {
+    "pattern": {"sourceType": "static:field_item:string", "expression": "ℹ︎string␟value", "value": "{2} – {1}"},
+    "text_2": {"sourceType": "adapter:format_number", "adapterInputs": {"…": "…"}},
+    "text_1": {"sourceType": "adapter:format_number", "adapterInputs": {"…": "…"}}
+  }
+}
+```
+
+This source opens as two steps: the Format number of `text_1`, then a
+Compose text whose text is a transform pill (`text_2`), ` – ` and the pill
+of the previous step.
 
 The rule is implemented by `chainInputNames()`, `chainLinkInputName()`,
-`chainInputBlockedBy()` and `canHoldNestedTransform()` in
-`adapterSource.ts`. Code that lets an author put another transform into a
+`chainInputBlockedBy()`, `canHoldNestedTransform()` and
+`combineCanHoldTransformPills()` in `adapterSource.ts`. Code that lets an author put another transform into a
 step must keep to it. The same tree can always be built the other way
 round: with the transform of the earlier input as the steps of the list.
 
@@ -1122,11 +1205,32 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   get their pages from the Dynamic Page Cache, which honors the max-age.
 - A Compose text built in the editor cannot leave out the text next to an
   empty field: `{1} · {2}` with an empty second field ends with ` · `. Give
-  such a field a value with a Fallback step first, or keep it out of the
-  text. Only a source without a pattern skips an empty part with its
-  separator, and the editor does not write that form: applying such a
-  source in the panel converts it to a pattern.
-- A Compose text holds at most 10 different fields.
+  such a field a value with a Fallback step first, keep it out of the
+  text, or put the field with its text into a transform pill, which is
+  empty when the field is (see [Editor UI](#editor-ui)). Only a source
+  without a pattern skips an empty part with its separator, and the editor
+  does not write that form: applying such a source in the panel converts it
+  to a pattern.
+- A Compose text holds at most 10 different fields and transforms.
+- A transform pill of a Compose text has these limits:
+  - It is one transform, one level deep: not a list of steps, and without a
+    transform in its own inputs. "Posted 3 days ago · Apply by December 21"
+    with an optional deadline needs the text ` · Apply by ` to go with the
+    date, and Date conversion has no input for such text. The date with its
+    text is then built as steps of the list, and the other date as the
+    pill (see [Editor UI](#editor-ui)): three steps for one line.
+  - A Compose text that is the first step of the list holds none: by
+    [the chain link rule](#the-chain-link-rule) the first transform of a
+    step is its previous step. Add the first transform as a step before.
+  - The transforms offered are the ones of the text prop. `calculate` is
+    not among them, so "Save $70" still cannot be composed.
+  - The panel shows the box of every transform pill of a step at once. A
+    text with three pills is a long panel.
+  - The linked-field badge names the last step and its first field
+    (`Compose text: Employment type`), not the transforms of the pills.
+  - A preview error does not say which pill failed.
+  - Its literals are not translatable, like every literal of a transform
+    (see below).
 - For a required prop, `text_1` of a Compose text is evaluated as a required
   input. A source written outside the editor whose `text_1` is an optional
   field does not evaluate for an entity that has that field empty, even if
@@ -1144,7 +1248,8 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   number) and no input that mirrors the prop. As a later step of a chain
   that input receives the previous step's output, which has the type of the
   prop, and the preview reports an error unless that output is a number.
-  Use them as the first step. `compare` and `date_condition` have a typed
+  Use them as the first step, or as a transform pill of a Compose text.
+  `compare` and `date_condition` have a typed
   primary input too, but they hold the previous step in `then` or `else`
   (see [Editor UI](#editor-ui)). A source stored outside the editor can
   still have a transform in their primary input. `compare` then reports an
@@ -1173,8 +1278,8 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   - The output of the previous step can go into one input of a step. "If
     the tone of the type is neutral then … else the tone of the type" needs
     it twice, and is built with the rule for the tone repeated in a branch.
-  - The outputs of a Mapping hold no transform that the panel edits, and a
-    Compose text holds only the previous step as a pill.
+  - The outputs of a Mapping hold no transform that the panel edits. A
+    Compose text has no branch: it holds transforms as pills (see above).
   - A preview error does not say which transform of the tree failed.
   - Its literals are not translatable, like every literal of a transform
     (see below).
@@ -1186,8 +1291,10 @@ all an adapter can do: the Internal Page Cache does not honor it, see
 - `format_number`, `plural` and `build_url` do not tolerate an empty primary
   input. For a required prop they need a required field, or a step after
   them that handles an empty value: Format number on an optional number,
-  then Fallback. A `fallback` step by itself does not offer number fields
-  for a text prop.
+  then Fallback. As a transform pill of a Compose text, `format_number` and
+  `plural` offer every number field: an empty pill leaves nothing in the
+  text. A `fallback` step by itself does not offer number fields for a text
+  prop.
 - The panel lets the same character be picked for both separators of Format
   number, as the adapter does when both are stored: `68,000,00`.
 - `calculate` is offered for props whose shape is exactly `type: number`. It
