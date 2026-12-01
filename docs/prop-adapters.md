@@ -30,7 +30,7 @@ shapes in general.
 | Compare numbers | `compare` | `value` (number), `operator` (`greater_than`/`at_least`/`less_than`/`at_most`), `comparison` (number), `then`, `else` (mirror the prop shape) | `then` when the comparison holds, `else` otherwise |
 | Contains | `contains` | `text`, `needle` (strings), `position` (`contains`/`starts_with`/`ends_with`), `negate` (boolean), `then`, `else` (mirror the prop shape) | `then` when the text matches, `else` otherwise |
 | Mapping | `mapping` | `value` (any), `case_1` … `case_20` (strings), `output_1` … `output_20`, `default` (mirror the prop shape) | the output of the first case that matches the value, or the default |
-| Compose text | `combine` | `text_1` … `text_10` (strings, only `text_1` is required), `separator` (string, defaults to a space) | text: the non-empty inputs joined by the separator |
+| Compose text | `combine` | `text_1` … `text_10` (strings, only `text_1` is required), and either `pattern` (string) or `separator` (string, defaults to a space) | text: the pattern with `{1}` … `{10}` replaced by the inputs. Without a pattern: the non-empty inputs joined by the separator |
 | Format number | `format_number` | `number` (number), `decimals` (integer 0–6), `thousands_separator` (`comma`/`period`/`space`/`apostrophe`/`none`), `decimal_separator` (`period`/`comma`), `prefix`, `suffix` (strings) | text: the formatted number |
 | Singular or plural | `plural` | `count` (integer), `singular`, `plural` (strings) | text: the singular text for 1, the plural text otherwise |
 | Calculate | `calculate` | `a` (number), `operation` (`add`/`subtract`/`multiply`/`divide`/`minimum`/`maximum`/`percent_difference`), `b` (number) | number: the result |
@@ -40,7 +40,8 @@ Some inputs are settings: only a literal value populates them, and no field
 is offered for them. These are `format_date`'s `format` and `granularity`,
 `date_condition`'s `condition` and `days`, `compare`'s `operator`,
 `contains`' `position`, `mapping`'s cases (`case_1` … `case_20`),
-`combine`'s `separator`, everything but the `number` of `format_number`,
+`combine`'s `pattern` and `separator`, everything but the `number` of
+`format_number`,
 `plural`'s `singular` and `plural`, `calculate`'s `operation`, and
 `build_url`'s `prefix` and `suffix`. No field is offered for the outputs of
 `mapping` (`output_1` … `output_20`) either, see
@@ -174,10 +175,10 @@ Notes:
     empty text when false, ignoring case; it equals no other text
   - two texts are equal only when identical (`"00123"` does not equal
     `"123"`)
-- `combine` skips empty inputs together with their separator, so combining a
-  first name with an empty last name does not leave a dangling separator.
-  Literal text runs mixed with the inputs cover prefix/suffix wrapping, so
-  there is no separate prefix/suffix adapter.
+- `combine` stores its literal text as one pattern with placeholders, or
+  joins its inputs with a separator, see [Compose text](#compose-text).
+  Literal text around the inputs covers prefix/suffix wrapping, so there is
+  no separate prefix/suffix adapter.
 - Literal text in `combine` only decorates the fields it surrounds: when
   every part that is a field or the previous step is empty, the composed
   value is empty too. `From $` + an empty price is nothing, not `From $`, and
@@ -253,6 +254,72 @@ repeat the fields of the targeted prop. The editor keeps an output that is
 not a literal as it is and shows it read-only. For an output from a field,
 use `equals` (its `then` and `else` offer fields), or put the field in
 `default`.
+
+## Compose text
+
+`combine` puts up to ten values into one text. Adapter inputs are a fixed,
+declared dictionary, so the values are ten optional inputs, `text_1` …
+`text_10`, of which `text_1` is required. The editor UI presents them as
+pills among text runs. A source has one of two forms.
+
+### With a pattern
+
+```json
+{
+  "sourceType": "adapter:combine",
+  "adapterInputs": {
+    "pattern": {"sourceType": "static:field_item:string", "value": "{2} · from ${1} per night", "expression": "ℹ︎string␟value"},
+    "text_2": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:stay␝field_location␞␟value"},
+    "text_1": {"sourceType": "entity-field", "expression": "ℹ︎␜entity:node:stay␝field_price␞␟value"}
+  }
+}
+```
+
+- **The pattern** is a setting: literal text. It holds all the literal text
+  of the value, as one sentence. `{1}` … `{10}` are placeholders: each is
+  replaced by the value of `text_1` … `text_10`.
+- **The text inputs** hold what the pattern refers to: fields and nested
+  transforms (in the editor: the previous step). A value is inserted as it
+  is: a brace in a value is text, not a placeholder.
+- **A literal brace is doubled**: `{{` is `{`, and `}}` is `}`. The pattern
+  is read from left to right: `{{1}}` is the text `{1}`, and `{{{1}}}` is
+  the value of `text_1` between braces. Any other brace is rejected: a
+  single `{` or `}`, and `{0}`, `{11}`, `{01}`, `{ 1 }` or `{name}`.
+- **The number of a placeholder is not its position.** `{2} · {1}` is valid,
+  a placeholder can occur more than once, and the numbers in use can have
+  gaps (`text_1` and `text_4`). `text_1` stays required. When the targeted
+  prop is required, `text_1` is evaluated as a required input, so it holds a
+  value that is never empty, wherever its placeholder is.
+- **An empty value is replaced by nothing.** The text around its placeholder
+  stays: `{1} ({2})` with an empty `text_2` is `John ()`. Nothing is left
+  out, unlike with a separator. When every value is empty, the output is
+  empty: the text of the pattern only decorates the values.
+- **There is no separator.** The pattern holds the text between the values.
+
+`AdaptedPropSource::parse()` rejects a pattern that is not a literal text, a
+pattern with a brace that is neither doubled nor part of a placeholder, a
+placeholder whose text input is not configured, a configured text input that
+the pattern does not reference, and a pattern together with a `separator`
+(`CombineAdapter::validateConfiguredInputs()`).
+
+A text input of a pattern can hold a literal too. The editor stores text
+without any pill that way, because `text_1` is required: the pattern is
+`{1}` and the text is the literal of `text_1`, where braces are not doubled.
+
+### Without a pattern
+
+The non-empty inputs are joined in the order of their numbers, with the
+`separator` between them: a literal, a single space when it is not
+configured. An empty input is skipped together with its separator, so a
+first name with an empty last name does not leave a dangling separator.
+Literal text is an input like any other, so with a separator it is a part
+too: `From $` and a price joined by ` · ` read `From $ · 14.50`.
+
+This form is for sources written outside the editor (an API client, a config
+import): a list of fields in which an empty field leaves no separator behind
+(`Department · Location`), which a pattern cannot express. The editor does
+not write it, and converts it when it is applied, see
+[Editor UI](#editor-ui).
 
 ## Parametric adapters
 
@@ -380,6 +447,8 @@ validates how its inputs are configured
   `granularity: 7`, `decimals: 9`).
 - `build_url` rejects an unsafe prefix or suffix, and a prefix or suffix
   that is not a literal.
+- `mapping` and `combine` check the rules across their numbered inputs, see
+  [Mapping](#mapping) and [Compose text](#compose-text).
 
 A malformed source is rejected at write time:
 
@@ -421,18 +490,42 @@ configuration panel:
   text. A case can be listed only once. Removing a row does not renumber the
   rows after it (see [Mapping](#mapping)), and a mapping holds at most 20
   rows.
+- A Compose text step is edited as text runs and pills, in order, and is
+  stored as a pattern (see [Compose text](#compose-text)): the text runs
+  with a placeholder at the position of each pill, and one text input for
+  each pill. A brace typed in a text run is doubled in the pattern.
+  - A pill that was read from a stored source keeps the number of its text
+    input. Adding or removing another pill does not change the placeholders
+    that stay. A new pill gets the lowest free number.
+  - `text_1` is required. When its pill is removed, or is an optional field
+    while the prop is required, the first pill that is never empty (else
+    the first pill) becomes `text_1` and gives its own number to the pill
+    that held `text_1`.
+  - A field that is used twice is stored once, with two placeholders. A
+    value holds at most 10 different pills. Text runs do not count.
+  - The text inputs are written in the order in which the pills appear,
+    after the pattern.
+  - A stored source without a pattern opens with its separator as text
+    between the parts. Apply stores it as a pattern and numbers the pills
+    anew. The pattern keeps the separator next to a field that is empty,
+    which the stored source left out. Opening without Apply changes
+    nothing. A literal in a text input of a stored pattern becomes part of
+    the pattern on Apply. A source whose separator is not a literal cannot
+    be edited in the panel.
 - In a Compose text step that follows another step, the previous step's
   output is a movable pill among the text runs and field pills — remove and
   re-insert it to decide where the value lands (e.g. `Authored by: [Name] on
-  [previous]`). Stored trees keep the position: the chain link is whichever
-  text input holds the nested adapter source.
+  [previous]`). The chain link is the text input with the lowest number that
+  holds a nested adapter source. Its placeholder in the pattern is the
+  position.
 - A Compose text step for a required prop needs at least one field part
   that is never empty — a required field, or the previous step's output —
   before it can be applied. Optional fields are offered as pills, but a value
   made of optional fields only is empty for an entity that has none of them,
   whatever literal text surrounds them. Text without any field part is fine.
   This does not apply when another step follows (e.g. a Fallback), which
-  handles the empty value.
+  handles the empty value. The part that is never empty can be anywhere in
+  the value: it is stored as `text_1`.
 - After applying, the prop's linked-field badge names the transform(s) and
   the linked field, e.g. `Fallback: Alternative text`; its tooltip holds the
   full label (`Fallback: Image / Alternative text`).
@@ -579,18 +672,21 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   the pages it renders when a time-based result goes stale; that is the
   planned fix. Without the Internal Page Cache module, anonymous visitors
   get their pages from the Dynamic Page Cache, which honors the max-age.
-- The Compose text pill editor neither shows nor edits the `separator` input.
-  A step created in the panel writes an empty separator, so the parts
-  concatenate directly. The separator of a stored source the panel did not
-  author (a config import, an API client) is written back unchanged on Apply —
-  a missing one keeps meaning the default single space — but the pill editor
-  still displays the parts as adjacent. The live preview shows the real
-  output.
-- For a required prop, a Compose text whose first part (`text_1`) is an
-  optional field cannot be applied while the previewed entity has that field
-  empty, even if another part makes the value non-empty: `text_1` is evaluated
-  as a required input when the layout is updated. Start the value with literal
-  text or a required field instead.
+- A Compose text built in the editor cannot leave out the text next to an
+  empty field: `{1} · {2}` with an empty second field ends with ` · `. Give
+  such a field a value with a Fallback step first, or keep it out of the
+  text. Only a source without a pattern skips an empty part with its
+  separator, and the editor does not write that form: applying such a
+  source in the panel converts it to a pattern.
+- A Compose text holds at most 10 different fields.
+- For a required prop, `text_1` of a Compose text is evaluated as a required
+  input. A source written outside the editor whose `text_1` is an optional
+  field does not evaluate for an entity that has that field empty, even if
+  another part makes the value non-empty: the form of the component does
+  not load while such an entity is previewed. The editor never writes this:
+  it stores a part that is never empty as `text_1`. To correct such a
+  source, preview an entity that has a value for the field and apply the
+  transform in the panel.
 - The linked-field badge finds the transform name(s) by the `: ` that
   `AdaptedPropSource::label()` puts after each adapter label. A translation of
   that label without `: ` shows only the last path segment of a nested field,
@@ -664,8 +760,8 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   drops `translatable` for every prop whose top-level source is not static.
   A prop populated by an adapter is therefore not translatable as a whole,
   including the literals nested in its inputs: `equals`/`contains`
-  `then`/`else`, `fallback`'s `default`, `combine`'s literal text runs and
-  separator, and the outputs of `mapping`. Such text renders identically in
+  `then`/`else`, `fallback`'s `default`, `combine`'s pattern, and the
+  outputs of `mapping`. Such text renders identically in
   every language. Values that come from entity fields are still translated
   at their source.
 - Write-time validation of an adapted prop source in a content template

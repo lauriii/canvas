@@ -40,9 +40,9 @@ Build on the existing Adapter plugin system (adopt, not build):
    `fallback`, `equals`, `contains`, `mapping`, `combine`.
    `equals`/`contains` model if/then/else (their `then`/`else` inputs are prop
    sources themselves); `mapping` is the multi-case switch; `combine`
-   ("Compose text") joins up to ten text inputs, skipping empty ones — its
-   literal runs also cover prefix/suffix wrapping, so no separate
-   prefix/suffix adapter exists.
+   ("Compose text") puts up to ten text inputs into one text — its literal
+   text also covers prefix/suffix wrapping, so no separate prefix/suffix
+   adapter exists.
 2. **Parametric output schemas instead of plugin derivers**: an adapter may
    declare `outputMirrorsInputs: ['then', 'else']` (instead of `output`) in
    its `Adapter` attribute, meaning its output shape mirrors those inputs.
@@ -155,7 +155,21 @@ Resolved design questions:
   max-age). An optional `granularity` input (1 to 3) adds units. A date
   without a time of day is counted in days up to 13 days ("in 13 days", not
   "in 1 week").
-- `combine` skips empty inputs together with their separator.
+- `combine` ("Compose text") stores its literal text as one `pattern`, in
+  which `{1}` … `{10}` stand for the values of `text_1` … `text_10`; a
+  literal brace is doubled. The editor always writes this form, so a
+  sentence is one string (`From {1} per night`) that can become translatable
+  as a whole. The form built first, text runs as separate literal inputs
+  between the fields, was rejected before release: a translation would
+  have received the sentence in fragments, in a fixed order. The number of a
+  placeholder is not its position, so the required `text_1` can hold the
+  value that is never empty, and a pill keeps its number when another one is
+  added or removed. A placeholder whose value is empty is replaced by
+  nothing. A pattern must reference exactly the configured text inputs,
+  which is checked when parsing. Without a pattern the adapter still joins
+  its inputs with `separator` and skips empty ones together with their
+  separator: that form stays for sources written outside the editor, which
+  converts it to a pattern on Apply.
 - The preview evaluates against the preview entity already selected in the
   content template editor (the same entity used for the canvas preview).
 - The `mapping` adapter's variable-length case/output table is stored as
@@ -195,7 +209,7 @@ Resolved design questions:
   adapter inputs (it previously threw once adapted sources were "actually
   used").
 - Literal text inside adapter inputs (`equals`/`contains` `then`/`else`,
-  `fallback`'s `default`, `combine`'s text runs and separator, the outputs
+  `fallback`'s `default`, `combine`'s pattern, the outputs
   of `mapping`) is not translatable: config translation and TMGMT
   only expose a prop populated directly by a static prop source. Such text
   renders identically in every language. See "Known limitations" in
