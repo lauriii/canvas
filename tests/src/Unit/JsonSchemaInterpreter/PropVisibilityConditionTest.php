@@ -95,4 +95,27 @@ final class PropVisibilityConditionTest extends UnitTestCase {
     self::assertSame([], PropVisibilityCondition::validateProps($props));
   }
 
+  public function testValidateStyles(): void {
+    $props = [
+      'show' => ['type' => 'boolean'],
+      'layout' => ['type' => 'string', 'enum' => ['stack', 'split']],
+    ];
+    // Stored as JSON, or authored as maps: both are checked.
+    $settings = [
+      'style_limits' => ['fill' => ['visible_if' => '{"layout":"split"}']],
+      'style_parts' => [
+        'button' => [
+          'label' => 'Button',
+          'styles' => ['radius'],
+          'visible_if' => '{"show":"yes"}',
+          'limits' => ['radius' => ['visible_if' => ['nope' => TRUE]]],
+        ],
+      ],
+    ];
+    self::assertSame([
+      'Part "button": `visible_if`.show compares the true/false prop "show" with "yes". Use true or false.',
+      'Style "button.radius": `visible_if` refers to "nope", which is not a prop of this component.',
+    ], PropVisibilityCondition::validateStyles($settings, $props));
+  }
+
 }

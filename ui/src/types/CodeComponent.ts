@@ -1,6 +1,6 @@
 import type { TranslatableString } from '@drupal-canvas/translatable-strings';
 import type derivedPropTypes from '@/features/code-editor/component-data/derivedPropTypes';
-import type { BrandKitStyles } from '@/types/Styles';
+import type { BrandKitStyles, StyleLimit } from '@/types/Styles';
 import type { VisibilityCondition } from '@/utils/propVisibility';
 
 export interface DataFetch {
@@ -41,9 +41,13 @@ export interface CodeComponent {
     string,
     {
       label: string;
-      styles:
-        string[] | Record<string, import('@/types/Styles').StyleLimit | null>;
-      limits?: Record<string, import('@/types/Styles').StyleLimit>;
+      styles: string[] | Record<string, StyleLimit | null>;
+      limits?: Record<string, StyleLimit>;
+      /**
+       * When the Style tab shows the part: a prop condition. The site returns
+       * it JSON-encoded; component.yml has it as a map.
+       */
+      visible_if?: string | VisibilityCondition;
     }
   >;
 }

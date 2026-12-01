@@ -1018,6 +1018,7 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
     catch (ComponentDoesNotMeetRequirementsException $e) {
       $messages = $e->getMessages();
     }
+    array_push($messages, ...PropVisibilityCondition::validateStyles(['style_parts' => $this->getStyleParts()], $metadata->schema['properties'] ?? []));
 
     // Per-prop checks specific to code components.
     foreach ($metadata->schema['properties'] ?? [] as $prop_name => $prop) {

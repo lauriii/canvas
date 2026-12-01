@@ -4941,6 +4941,9 @@ components:
               limits:
                 type: object
                 description: Per-style limits on this part, keyed by style ID.
+              visible_if:
+                type: string
+                description: When the Style tab shows the part, as an `x-canvas-visible-if` condition on the component's props, JSON-encoded.
         styleLimits:
           type: object
           description: Experimental. Per-style limits on the choices this component offers, keyed by style ID. Present only when set.
@@ -4962,6 +4965,9 @@ components:
                   type: string
               custom:
                 type: boolean
+              visible_if:
+                type: string
+                description: When the Style tab shows the style, as an `x-canvas-visible-if` condition on the component's props, JSON-encoded.
         library:
           type: string
           description: Library ID
@@ -5100,6 +5106,11 @@ components:
                   - type: object
               limits:
                 type: object
+              visible_if:
+                description: When the Style tab shows the part, as an `x-canvas-visible-if` condition on the component's props. Stored JSON-encoded.
+                oneOf:
+                  - type: object
+                  - type: string
         name:
           type: string
           description: Human-readable code component label

@@ -38,6 +38,25 @@ final class StyleDeclarationTest extends UnitTestCase {
         ],
       ],
     ], $stored);
+    // Conditions are stored as JSON, as config requires.
+    self::assertSame([
+      'style_parts' => [
+        'button' => [
+          'label' => 'Button',
+          'styles' => ['radius'],
+          'limits' => ['radius' => ['visible_if' => '{"style":["solid","outline"]}']],
+          'visible_if' => '{"show_button":true}',
+        ],
+      ],
+    ], StyleDeclaration::fromAuthored([
+      'style_parts' => [
+        'button' => [
+          'label' => 'Button',
+          'visible_if' => ['show_button' => TRUE],
+          'styles' => ['radius' => ['visible_if' => ['style' => ['solid', 'outline']]]],
+        ],
+      ],
+    ]));
     // Plain lists store exactly as before, so version hashes don't change.
     self::assertSame(['styles' => ['palette', 'fill']], StyleDeclaration::fromAuthored(['styles' => ['palette', 'fill']]));
     self::assertSame(['styles' => ['*']], StyleDeclaration::fromAuthored(['styles' => '*']));

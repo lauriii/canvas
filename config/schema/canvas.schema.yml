@@ -1931,6 +1931,9 @@ canvas.style_parts:
         type: canvas.style_limits
         label: 'Per-style limits on this part'
         requiredKey: false
+      visible_if:
+        type: canvas.style_visible_if
+        requiredKey: false
 
 canvas.style_limits:
   type: sequence
@@ -1965,6 +1968,16 @@ canvas.style_limits:
         type: boolean
         label: 'Whether custom values are allowed'
         requiredKey: false
+      visible_if:
+        type: canvas.style_visible_if
+        requiredKey: false
+
+# When a style or part shows in the Style tab, as JSON: config schema cannot
+# type the values of a condition.
+# @see \Drupal\canvas\JsonSchemaInterpreter\PropVisibilityCondition
+canvas.style_visible_if:
+  type: string
+  label: 'Shown when the props of the component match this condition (JSON)'
 
 canvas.style_library_option:
   type: mapping

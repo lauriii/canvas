@@ -53,6 +53,8 @@ export interface StylePart {
   styles: string[];
   /** Per-style limits on this part, keyed by style ID. */
   limits: Record<string, StyleLimit>;
+  /** When the Style tab shows the part: a prop condition, JSON-encoded. */
+  visible_if?: string;
 }
 
 /** A component's limit on one style's choices. */
@@ -61,6 +63,11 @@ export interface StyleLimit {
   colors?: string[];
   options?: string[];
   custom?: boolean;
+  /**
+   * When the Style tab shows the style: a prop condition. The site returns it
+   * JSON-encoded; component.yml has it as a map.
+   */
+  visible_if?: string | Record<string, unknown>;
 }
 
 export interface StyleDefinition {

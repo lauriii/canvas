@@ -51,6 +51,11 @@ export function partStyleIds(part: StyleParts[string]): string[] {
  * any style has one.
  */
 export function authoredStyleParts(parts: StyleParts): StyleParts {
+  // The site stores conditions as JSON; component.yml has them as maps.
+  const withCondition = <T extends { visible_if?: unknown }>(item: T): T =>
+    typeof item.visible_if === 'string'
+      ? { ...item, visible_if: JSON.parse(item.visible_if) }
+      : item;
   return Object.fromEntries(
     Object.entries(parts).map(([id, part]) => {
       const styles = partStyleIds(part);
@@ -59,10 +64,16 @@ export function authoredStyleParts(parts: StyleParts): StyleParts {
         id,
         {
           label: part.label,
+          ...(part.visible_if === undefined
+            ? {}
+            : { visible_if: withCondition(part).visible_if }),
           styles:
             Array.isArray(part.styles) && Object.keys(limits).length > 0
               ? Object.fromEntries(
-                  styles.map((style) => [style, limits[style] ?? null]),
+                  styles.map((style) => [
+                    style,
+                    limits[style] ? withCondition(limits[style]) : null,
+                  ]),
                 )
               : part.styles,
         },

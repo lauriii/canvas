@@ -88,6 +88,40 @@ final class PropVisibilityCondition {
   }
 
   /**
+   * Validates the `visible_if` conditions of a component's styles and parts.
+   *
+   * @param array $style_settings
+   *   Stored style settings: `style_limits` and `style_parts`.
+   * @param array<string, array<string, mixed>> $props
+   *   The props of the component, keyed by prop name.
+   *
+   * @return string[]
+   *   Error messages. Empty if all conditions are valid.
+   *
+   * @see \Drupal\canvas\Style\StyleDeclaration
+   */
+  public static function validateStyles(array $style_settings, array $props): array {
+    $conditions = [];
+    foreach ((array) ($style_settings['style_limits'] ?? []) as $style_id => $limit) {
+      $conditions[\sprintf('Style "%s"', $style_id)] = $limit['visible_if'] ?? NULL;
+    }
+    foreach ((array) ($style_settings['style_parts'] ?? []) as $part => $definition) {
+      $conditions[\sprintf('Part "%s"', $part)] = $definition['visible_if'] ?? NULL;
+      foreach ((array) ($definition['limits'] ?? []) as $style_id => $limit) {
+        $conditions[\sprintf('Style "%s.%s"', $part, $style_id)] = $limit['visible_if'] ?? NULL;
+      }
+    }
+    $messages = [];
+    foreach (\array_filter($conditions, static fn (mixed $condition): bool => $condition !== NULL) as $subject => $condition) {
+      $condition = \is_string($condition) ? \json_decode($condition, TRUE) : $condition;
+      foreach (self::validateCondition($condition, $props, '', '') as $error) {
+        $messages[] = \sprintf('%s: `visible_if`%s', $subject, $error);
+      }
+    }
+    return $messages;
+  }
+
+  /**
    * @param mixed $condition
    * @param array<string, array<string, mixed>> $props
    * @param string $own_prop_name

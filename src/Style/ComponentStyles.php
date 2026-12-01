@@ -41,10 +41,10 @@ use Drupal\Core\Session\AccountInterface;
  * @phpstan-type StyleSelection array<string, string>
  * @phpstan-type StyleOptionArray array{id: string, label: string, originalLabel: string, description: string, value: string, attribute: string, status: string, icon: ?string, kind: 'option'|'token', swatch: ?string, dark?: bool, cssVariable: ?string, folder: ?string}
  * @phpstan-type StyleDefinitionArray array{id: string, label: string, originalLabel: string, description: string, category: string, weight: int, status: string, provider: string, providerLabel: string, providerType: string, library: string, options: array<string, StyleOptionArray>, fallbacks: array<string, string>, notOffered: array<string, string>, tokens: ?array{type: string, folders: list<string>, value: string, onDark: string, property: string}, custom: ?\Drupal\canvas\Style\StyleValues::CustomSpec}
- * @phpstan-type StyleLimits array{folders?: list<string>, colors?: list<string>, options?: list<string>, custom?: bool}
+ * @phpstan-type StyleLimits array{folders?: list<string>, colors?: list<string>, options?: list<string>, custom?: bool, visible_if?: string}
  * @phpstan-type BrandKitStyleEntry array{label?: string, options?: list<string>, labels?: array<string, string>, fallbacks?: array<string, string>, custom?: bool}
  * @phpstan-type ResolvedStyles array{className: ?string, style: ?array<string, string>, libraries: list<string>, attributes: list<array{attribute: string, value: string}>, parts?: array<string, array{className: ?string, style: ?array<string, string>, libraries: list<string>, attributes: list<array{attribute: string, value: string}>}>}
- * @phpstan-type StylePart array{label: string, styles: list<string>, limits: array<string, StyleLimits>}
+ * @phpstan-type StylePart array{label: string, styles: list<string>, limits: array<string, StyleLimits>, visible_if?: string}
  */
 final class ComponentStyles {
 
@@ -531,6 +531,7 @@ final class ComponentStyles {
         )),
         // Each part narrows its styles on its own.
         'limits' => StyleDeclaration::limits($component, $part),
+        ...(\is_string($definition['visible_if'] ?? NULL) ? ['visible_if' => $definition['visible_if']] : []),
       ];
     }
     return $parts;
