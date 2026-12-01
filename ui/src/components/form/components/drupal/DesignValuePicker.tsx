@@ -6,11 +6,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { useFieldContext } from '@/components/form/contexts/FieldContext';
 import { useSafeFormContext } from '@/components/form/contexts/FormContext';
 import { dispatchFieldValue } from '@/components/form/react-hook-form/utils';
-import {
-  Leading,
-  nameStyle,
-  summary,
-} from '@/features/brandKit/components/ThemeTokenRow';
+import { Leading, summary } from '@/features/brandKit/components/ThemeTokenRow';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import {
   draftEffectiveValue,
@@ -37,12 +33,7 @@ const TokenLabel = ({ token }: { token: BrandKitThemeToken }) => {
   return (
     <>
       <Leading token={token} value={value} css={css} />
-      <span
-        className={styles.name}
-        style={css === null ? undefined : nameStyle(token.type, value)}
-      >
-        {token.name}
-      </span>
+      <span className={styles.name}>{token.name}</span>
       <span className={styles.value}>{summary(token.type, value, css)}</span>
     </>
   );

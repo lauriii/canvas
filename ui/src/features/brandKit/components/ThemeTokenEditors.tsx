@@ -9,6 +9,8 @@ import {
   WidthIcon,
 } from '@radix-ui/react-icons';
 import {
+  Button,
+  DropdownMenu,
   Flex,
   IconButton,
   SegmentedControl,
@@ -319,7 +321,12 @@ export const FontWeightEditor = ({
           onChange(Number(next));
         }}
       >
-        <Select.Trigger aria-label={`${label} weight`} />
+        {/* The items show each weight as a specimen; the trigger is a label. */}
+        <Select.Trigger aria-label={`${label} weight`}>
+          {custom
+            ? 'Custom'
+            : `${value} ${FONT_WEIGHTS.find((w) => w.value === value)?.label ?? ''}`}
+        </Select.Trigger>
         <Select.Content position="popper">
           {FONT_WEIGHTS.map((weight) => (
             <Select.Item key={weight.value} value={String(weight.value)}>
@@ -561,39 +568,51 @@ export const TypographyEditor = ({
             : value.fontSize.value
         }
       />
-      <Field label="Font stack">
-        {fontStacks.length > 0 && (
-          <Select.Root
-            size="1"
-            value=""
-            onValueChange={(path) => {
-              const preset = fontStacks.find((p) => p.path === path);
-              const stack = preset?.draft?.value ?? preset?.value;
-              if (Array.isArray(stack)) {
-                set('fontFamily', stack as string[]);
-              }
-            }}
-          >
-            <Select.Trigger
-              placeholder="Copy a theme font stack…"
-              aria-label={`Use a theme font stack for ${token.name}`}
-            />
-            <Select.Content position="popper">
-              {fontStacks.map((preset) => (
-                <Select.Item key={preset.path} value={preset.path}>
-                  {preset.name}
-                </Select.Item>
-              ))}
-            </Select.Content>
-          </Select.Root>
-        )}
+      <Flex direction="column" gap="1">
+        <Flex align="center" justify="between">
+          <span className={styles.fieldLabel}>Font stack</span>
+          {fontStacks.length > 0 && (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                <Button
+                  size="1"
+                  variant="ghost"
+                  color="gray"
+                  aria-label={`Use a theme font stack for ${token.name}`}
+                >
+                  Use a theme stack
+                  <DropdownMenu.TriggerIcon />
+                </Button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content size="1" align="end">
+                {fontStacks.map((preset) => {
+                  const stack = (preset.draft?.value ??
+                    preset.value) as string[];
+                  return (
+                    <DropdownMenu.Item
+                      key={preset.path}
+                      onSelect={() => set('fontFamily', stack)}
+                    >
+                      <span style={{ fontFamily: stack.join(', ') }}>
+                        {preset.name}
+                      </span>
+                      <span className={styles.menuHint}>
+                        {stack.join(', ')}
+                      </span>
+                    </DropdownMenu.Item>
+                  );
+                })}
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          )}
+        </Flex>
         <FontStackEditor
           label={`${token.name} family`}
           value={value.fontFamily}
           onChange={(families) => set('fontFamily', families)}
           suggestions={[...new Set((fonts ?? []).map((f) => f.family))]}
         />
-      </Field>
+      </Flex>
       <div className={styles.fieldGrid}>
         <div className={styles.fullWidth}>
           <Field label="Size" htmlFor={`${id}-size`}>

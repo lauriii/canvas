@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Cross2Icon, PlusIcon } from '@radix-ui/react-icons';
 import * as Popover from '@radix-ui/react-popover';
 import {
@@ -94,6 +94,14 @@ const AddThemeValue = ({
   tokens: BrandKitThemeToken[];
 }) => {
   const [open, setOpen] = useState(false);
+  // The form opens at the panel's edge, as the value editors do.
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const anchor = useRef({
+    getBoundingClientRect: () =>
+      (
+        triggerRef.current?.closest('section') ?? triggerRef.current
+      )?.getBoundingClientRect() ?? new DOMRect(),
+  });
   const [type, setType] = useState(types[0]);
   const [group, setGroup] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -177,6 +185,7 @@ const AddThemeValue = ({
       <Tooltip content="Add a value">
         <Popover.Trigger asChild>
           <IconButton
+            ref={triggerRef}
             size="1"
             variant="ghost"
             color="gray"
@@ -186,6 +195,7 @@ const AddThemeValue = ({
           </IconButton>
         </Popover.Trigger>
       </Tooltip>
+      <Popover.Anchor virtualRef={anchor} />
       <Popover.Portal
         container={
           document.querySelector<HTMLElement>('.radix-themes') ?? document.body
@@ -219,7 +229,12 @@ const AddThemeValue = ({
                 Add a value
               </Text>
               <Popover.Close asChild>
-                <IconButton variant="ghost" size="1" aria-label="Close">
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  size="1"
+                  aria-label="Close"
+                >
                   <Cross2Icon />
                 </IconButton>
               </Popover.Close>

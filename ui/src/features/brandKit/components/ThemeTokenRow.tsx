@@ -147,11 +147,7 @@ const ThemeTokenRow = ({
         }}
       >
         <Leading token={token} value={effective} css={css} />
-        <Text
-          size="1"
-          className={styles.name}
-          style={css === null ? undefined : nameStyle(token.type, effective)}
-        >
+        <Text size="1" className={styles.name}>
           {token.name}
         </Text>
         {status && (
@@ -275,7 +271,12 @@ const ThemeTokenRow = ({
                   )}
                 </Flex>
                 <Popover.Close asChild>
-                  <IconButton variant="ghost" size="1" aria-label="Close">
+                  <IconButton
+                    variant="ghost"
+                    color="gray"
+                    size="1"
+                    aria-label="Close"
+                  >
                     <Cross2Icon />
                   </IconButton>
                 </Popover.Close>
@@ -362,21 +363,6 @@ const ThemeTokenRow = ({
 
 const pxOf = (d: ThemeTokenDimension) =>
   d.unit === 'rem' ? d.value * PX_PER_REM : d.value;
-
-/** Font values show their name in their own font, as a specimen. */
-export const nameStyle = (type: string, value: unknown) => {
-  if (type === 'fontFamily') {
-    return { fontFamily: (value as string[]).join(', ') };
-  }
-  if (type === 'typography') {
-    const t = value as ThemeTokenTypography;
-    return { fontFamily: t.fontFamily.join(', '), fontWeight: t.fontWeight };
-  }
-  if (type === 'fontWeight') {
-    return { fontWeight: value as number };
-  }
-  return undefined;
-};
 
 /** The value at the end of the row: typography leaves out its family. */
 export const summary = (type: string, value: unknown, css: string | null) => {

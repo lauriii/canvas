@@ -234,10 +234,28 @@
   overflow-y: auto;
   width: 280px;
   max-height: min(calc(100vh - 16px), var(--radix-popover-content-available-height, 100vh));
+  transform-origin: var(--radix-popover-content-transform-origin);
   border: 1px solid var(--gray-4);
   border-radius: 8px;
   background-color: var(--color-panel-solid);
   box-shadow: 4px 4px 60px 0 rgb(34, 34, 34, 0.15);
+}
+
+.popover[data-state="open"] {
+  animation: popover-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes popover-in {
+  from {
+    transform: translateX(-4px) scale(0.98);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .popover[data-state="open"] {
+    animation: none;
+  }
 }
 
 .popoverHeader {
@@ -385,4 +403,11 @@
 
 .scrub:hover {
   color: var(--gray-12);
+}
+
+/* Secondary text in a menu item, such as a font stack's families. */
+.menuHint {
+  margin-left: auto;
+  padding-left: var(--space-4);
+  color: var(--gray-10);
 }
