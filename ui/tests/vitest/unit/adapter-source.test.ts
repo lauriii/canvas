@@ -52,6 +52,7 @@ import {
   inlineFieldInputName,
   inlineSettingsSummary,
   inlineTransformStep,
+  insertCombinePart,
   isAdapterConfigurable,
   isChainComplete,
   isCombineSourceEditable,
@@ -5140,6 +5141,41 @@ describe('combine pill editor helpers', () => {
     source: fieldSource(name),
   });
   const inputNames = (inputs: Record<string, unknown>) => Object.keys(inputs);
+
+  describe('inserting a pill', () => {
+    it('inserts a pill where the caret was in the text', () => {
+      const text = (value: string): CombinePart => ({
+        kind: 'text',
+        text: value,
+      });
+      const parts = [text('From '), titlePill, text(' to ')];
+      // In the middle of a text run, in place of the selection: the run is
+      // split.
+      expect(
+        insertCombinePart(parts, altPill, { index: 2, start: 1, end: 3 }),
+      ).toEqual({
+        parts: [text('From '), titlePill, text(' '), altPill, text(' ')],
+        textIndex: 4,
+      });
+      // Without a caret, at the end, followed by a text run.
+      expect(insertCombinePart(parts, altPill, null)).toEqual({
+        parts: [...parts, altPill, text('')],
+        textIndex: 4,
+      });
+      // A caret that is not in a text run any more.
+      expect(
+        insertCombinePart(parts, altPill, { index: 1, start: 0, end: 0 }),
+      ).toEqual({ parts: [...parts, altPill, text('')], textIndex: 4 });
+      // A caret beyond the text of its run is at its end.
+      expect(
+        insertCombinePart([text('By')], altPill, {
+          index: 0,
+          start: 5,
+          end: 9,
+        }),
+      ).toEqual({ parts: [text('By'), altPill, text('')], textIndex: 2 });
+    });
+  });
 
   describe('the pattern', () => {
     it('doubles the braces of literal text', () => {

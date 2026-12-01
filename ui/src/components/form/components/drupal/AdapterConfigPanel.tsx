@@ -50,6 +50,7 @@ import {
   getMirroredOutputType,
   humanizeEnumValue,
   humanizeInputName,
+  insertCombinePart,
   isAdapterConfigurable,
   isChainComplete,
   isComparedValueSlot,
@@ -89,6 +90,7 @@ import type {
   AdapterInputSlot,
   AdapterStep,
   AdapterSuggestion,
+  CombineCaret,
   CombinePart,
   ConditionContext,
   ConditionOperator,
@@ -442,6 +444,11 @@ const ensureTrailingText = (parts: CombinePart[]): CombinePart[] =>
  * the text and fields. Such a step can also hold transform pills: each holds
  * a transform of its own, which the panel shows in a box under this editor
  * (see renderTransformPill).
+ *
+ * A pill is inserted where the caret was last in the text (see
+ * insertCombinePart), else at the end, and the caret then goes after it.
+ * The same editor is the input of a text prop that holds fields (see
+ * TokenTextField).
  */
 const CombinePillEditor = ({
   parts,
@@ -449,6 +456,7 @@ const CombinePillEditor = ({
   previousLabel,
   transformItems = [],
   needsNeverEmptyPart,
+  textLabel = 'Combined text',
   onChange,
   onShowTransform,
 }: {
@@ -466,6 +474,8 @@ const CombinePillEditor = ({
   // Set when this step follows another: the label of the previous step,
   // shown on its pill (which can be removed and inserted again to move it).
   previousLabel?: string;
+  // The accessible name of the text runs, numbered: "Combined text 1".
+  textLabel?: string;
   onChange: (parts: CombinePart[]) => void;
 }) => {
   const inputCount = combineInputCount(parts);
@@ -491,17 +501,56 @@ const CombinePillEditor = ({
     const position =
       caret === 'end' ? input.value.length : caret === 'start' ? 0 : caret;
     input.setSelectionRange(position, position);
+    if (position === 0) {
+      input.scrollLeft = 0;
+    }
   };
   // The text run that takes the focus once the parts have rendered: a
-  // removed pill takes its remove button with it.
-  const pendingCaret = useRef<{ index: number; caret: number } | null>(null);
+  // removed pill takes its remove button with it, and the caret follows an
+  // inserted pill. `deferred` waits for the menu that inserted it to close.
+  const pendingCaret = useRef<{
+    index: number;
+    caret: number;
+    deferred?: boolean;
+  } | null>(null);
+  // The transform pill whose box takes the focus once it has rendered.
+  const pendingTransform = useRef<number | null>(null);
+  // Set while a menu that inserted a pill closes: the focus goes to the
+  // text after the pill or to the box of the transform pill, not back to
+  // the menu's trigger.
+  const inserted = useRef(false);
+  const onMenuCloseAutoFocus = (event: Event) => {
+    if (inserted.current) {
+      inserted.current = false;
+      event.preventDefault();
+    }
+  };
   useEffect(() => {
     const pending = pendingCaret.current;
     if (pending) {
       pendingCaret.current = null;
-      focusTextPart(pending.index, pending.caret);
+      if (pending.deferred) {
+        setTimeout(() => focusTextPart(pending.index, pending.caret));
+      } else {
+        focusTextPart(pending.index, pending.caret);
+      }
+    }
+    const transformIndex = pendingTransform.current;
+    if (transformIndex !== null) {
+      pendingTransform.current = null;
+      setTimeout(() => onShowTransform?.(transformIndex));
     }
   });
+  // Where the caret was last in the text: a pill is inserted there. A text run
+  // keeps its selection when it loses the focus to "Insert field".
+  const lastCaret = useRef<CombineCaret | null>(null);
+  const keepCaret = (index: number, input: HTMLInputElement) => {
+    lastCaret.current = {
+      index,
+      start: input.selectionStart ?? input.value.length,
+      end: input.selectionEnd ?? input.value.length,
+    };
+  };
   const onTextKeyDown = (
     index: number,
     event: React.KeyboardEvent<HTMLInputElement>,
@@ -565,31 +614,41 @@ const CombinePillEditor = ({
       );
       pendingCaret.current = { index: after, caret: 0 };
     }
+    // The text runs after the pill moved.
+    lastCaret.current = null;
+    onChange(next);
+  };
+  // Inserts a pill where the caret was last (see insertCombinePart). The
+  // caret goes after a field, and a transform pill leads to its box.
+  const insertPart = (part: CombinePart) => {
+    const result = insertCombinePart(parts, part, lastCaret.current);
+    const next = ensureTrailingText(result.parts);
+    lastCaret.current = { index: result.textIndex, start: 0, end: 0 };
+    inserted.current = true;
+    if (part.kind === 'transform') {
+      pendingTransform.current = result.textIndex - 1;
+    } else {
+      pendingCaret.current = {
+        index: result.textIndex,
+        caret: 0,
+        deferred: true,
+      };
+    }
     onChange(next);
   };
   const insertField = (candidate: SlotCandidate) => {
-    onChange(
-      ensureTrailingText([
-        ...parts,
-        {
-          kind: 'field',
-          label: candidateShortLabel(candidate.label),
-          source: candidate.source,
-          candidateId: candidate.id,
-        },
-      ]),
-    );
+    insertPart({
+      kind: 'field',
+      label: candidateShortLabel(candidate.label),
+      source: candidate.source,
+      candidateId: candidate.id,
+    });
   };
   const insertPrevious = () => {
-    onChange(ensureTrailingText([...parts, { kind: 'previous' }]));
+    insertPart({ kind: 'previous' });
   };
   const insertTransform = (item: TransformMenuItem) => {
-    onChange(
-      ensureTrailingText([
-        ...parts,
-        { kind: 'transform', step: item.create() },
-      ]),
-    );
+    insertPart({ kind: 'transform', step: item.create() });
   };
 
   const onlyEmpty =
@@ -618,9 +677,11 @@ const CombinePillEditor = ({
                 placeholder={
                   onlyEmpty ? 'Type text or insert a field…' : undefined
                 }
-                aria-label={`Combined text ${textNumber}`}
+                aria-label={`${textLabel} ${textNumber}`}
+                data-combine-text={textNumber}
                 onChange={(event) => updateText(index, event.target.value)}
                 onKeyDown={(event) => onTextKeyDown(index, event)}
+                onBlur={(event) => keepCaret(index, event.currentTarget)}
               />
             );
           }
@@ -676,7 +737,8 @@ const CombinePillEditor = ({
           );
         })}
       </Flex>
-      <Flex align="center" gap="2" mt="1">
+      {/* The buttons wrap in a narrow Settings panel. */}
+      <Flex align="center" gap="2" mt="1" wrap="wrap">
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
             <Button
@@ -689,7 +751,7 @@ const CombinePillEditor = ({
               Insert field
             </Button>
           </DropdownMenu.Trigger>
-          <DropdownMenu.Content>
+          <DropdownMenu.Content onCloseAutoFocus={onMenuCloseAutoFocus}>
             {previousLabel !== undefined && !hasPrevious && (
               <DropdownMenu.Item
                 data-testid="combine-insert-previous"
@@ -717,7 +779,7 @@ const CombinePillEditor = ({
                 Insert transform
               </Button>
             </DropdownMenu.Trigger>
-            <DropdownMenu.Content>
+            <DropdownMenu.Content onCloseAutoFocus={onMenuCloseAutoFocus}>
               {transformItems.map((item) => (
                 <DropdownMenu.Item
                   key={item.id}

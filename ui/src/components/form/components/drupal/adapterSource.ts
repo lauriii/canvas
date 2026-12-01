@@ -4159,3 +4159,41 @@ export const inlineSettingsSummary = (
     .filter((part): part is string => part !== null);
   return parts.length > 0 ? parts.join(', ') : 'Default settings';
 };
+
+// Where a token is inserted into the parts of a text: in the text run at
+// `index`, in place of its text from `start` to `end` (the selection, or
+// the caret when they are the same).
+export interface CombineCaret {
+  index: number;
+  start: number;
+  end: number;
+}
+
+// Inserts a pill into the parts of a Compose text at a caret, which splits
+// its text run in two. Without a caret, or with one that is no longer in a
+// text run, the pill is added at the end. The parts end with a text run, and
+// `textIndex` is the position of the text run after the pill: the caret goes
+// there.
+export const insertCombinePart = (
+  parts: CombinePart[],
+  part: CombinePart,
+  caret: CombineCaret | null,
+): { parts: CombinePart[]; textIndex: number } => {
+  const run = caret ? parts[caret.index] : undefined;
+  if (caret && run?.kind === 'text') {
+    const start = Math.max(0, Math.min(caret.start, run.text.length));
+    const end = Math.max(start, Math.min(caret.end, run.text.length));
+    return {
+      parts: [
+        ...parts.slice(0, caret.index),
+        { kind: 'text', text: run.text.slice(0, start) },
+        part,
+        { kind: 'text', text: run.text.slice(end) },
+        ...parts.slice(caret.index + 1),
+      ],
+      textIndex: caret.index + 2,
+    };
+  }
+  const next: CombinePart[] = [...parts, part, { kind: 'text', text: '' }];
+  return { parts: next, textIndex: next.length - 1 };
+};
