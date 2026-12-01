@@ -49,6 +49,7 @@ import {
   MAPPING_MAX_ROWS,
   mappingDuplicateRowSlots,
   mappingPairSlots,
+  mappingRowSlotsWithoutCase,
   mergeAdjacentText,
   nextMappingRowSlot,
   normalizeChainSteps,
@@ -144,6 +145,11 @@ const DateFormatSelect = ({
   );
 };
 
+// Identifies a list of choices: a select is tied to the choices it was
+// mounted with.
+const choicesKey = (choices: ValueChoice[]): string =>
+  JSON.stringify(choices.map((choice) => choice.value));
+
 // Case/output rows editor for the mapping adapter. Each row is stored as the
 // pair of inputs `case_N` and `output_N`, where N is the row's own number: a
 // row keeps it when another row is removed (see MappingRow.slot).
@@ -173,6 +179,11 @@ const MappingRowsEditor = ({
     );
   };
   const duplicates = mappingDuplicateRowSlots(rows);
+  // An output without a case: the case was none of the values of the field
+  // that was picked to compare, or it was not filled in yet.
+  const withoutCase = mappingRowSlotsWithoutCase(rows);
+  const invalidCase = (row: MappingRow) =>
+    duplicates.has(row.slot) || withoutCase.has(row.slot);
   const nextSlot = nextMappingRowSlot(rows);
   return (
     <Flex direction="column" gap="1">
@@ -188,15 +199,21 @@ const MappingRowsEditor = ({
         >
           {caseChoices && isValueAmongChoices(caseChoices, row.key) ? (
             <Select.Root
+              // Another compared field brings other choices, and a case
+              // that was carried over to them: a new select. One that gets
+              // a new value together with new items reports an empty value.
+              key={choicesKey(caseChoices)}
               size="1"
               value={row.key}
-              onValueChange={(key) => updateRow(row.slot, { key })}
+              onValueChange={(key) =>
+                key !== '' && updateRow(row.slot, { key })
+              }
             >
               <Select.Trigger
                 placeholder="Case"
                 aria-label={`Case ${index + 1}`}
-                aria-invalid={duplicates.has(row.slot) || undefined}
-                color={duplicates.has(row.slot) ? 'red' : undefined}
+                aria-invalid={invalidCase(row) || undefined}
+                color={invalidCase(row) ? 'red' : undefined}
               />
               <Select.Content>
                 {caseChoices.map((choice) => (
@@ -219,8 +236,8 @@ const MappingRowsEditor = ({
               size="1"
               placeholder="Case"
               aria-label={`Case ${index + 1}`}
-              aria-invalid={duplicates.has(row.slot) || undefined}
-              color={duplicates.has(row.slot) ? 'red' : undefined}
+              aria-invalid={invalidCase(row) || undefined}
+              color={invalidCase(row) ? 'red' : undefined}
               value={row.key}
               onChange={(event) =>
                 updateRow(row.slot, { key: event.target.value })
@@ -283,6 +300,13 @@ const MappingRowsEditor = ({
       {duplicates.size > 0 && (
         <Text size="1" color="red">
           A case can be listed only once
+        </Text>
+      )}
+      {withoutCase.size > 0 && (
+        <Text size="1" color="red" data-testid="mapping-output-without-case">
+          {caseChoices
+            ? 'Pick a case for every output, or remove its row'
+            : 'Enter a case for every output, or remove its row'}
         </Text>
       )}
       <Flex align="center" gap="2">
@@ -894,10 +918,12 @@ const AdapterConfigPanel = ({
     if (choices && isValueAmongChoices(choices, binding.value)) {
       return (
         <Select.Root
+          // See the case select of MappingRowsEditor.
+          key={choicesKey(choices)}
           size="1"
           value={typeof binding.value === 'string' ? binding.value : ''}
           onValueChange={(value) =>
-            updateBinding(stepIndex, slot.name, { value })
+            value !== '' && updateBinding(stepIndex, slot.name, { value })
           }
         >
           <Select.Trigger placeholder="Select a value" aria-label={label} />

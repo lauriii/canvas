@@ -765,14 +765,30 @@ export const serializeMappingRowOutput = (
 const populatedMappingRows = (rows: MappingRow[]): MappingRow[] =>
   rows.filter((row) => row.key !== '');
 
+// Whether a row holds an output.
+const mappingRowHasOutput = (row: MappingRow): boolean =>
+  row.value !== '' || row.source !== undefined;
+
+// The numbers of the rows that hold an output without a case. Such a row is
+// not written, so its output would be lost without a word. A row loses its
+// case when another field is picked to compare, and the case is none of the
+// values of that field (see bindSlotToCandidate).
+export const mappingRowSlotsWithoutCase = (rows: MappingRow[]): Set<number> =>
+  new Set(
+    rows
+      .filter((row) => row.key === '' && mappingRowHasOutput(row))
+      .map((row) => row.slot),
+  );
+
 // Whether the rows of a mapping step can be written: at least one case, an
-// output for every case, and no case listed twice.
+// output for every case, a case for every output, and no case listed twice.
 export const mappingRowsComplete = (step: AdapterStep): boolean => {
   const rows = populatedMappingRows(step.rows ?? []);
   const { caseSlot, outputSlot } = mappingPairSlots(step.adapter);
   return (
     rows.length > 0 &&
     !!caseSlot?.static &&
+    mappingRowSlotsWithoutCase(step.rows ?? []).size === 0 &&
     mappingDuplicateRowSlots(rows).size === 0 &&
     rows.every((row) => serializeMappingRowOutput(row, outputSlot) !== null)
   );
@@ -1429,15 +1445,62 @@ export const isValueAmongChoices = (
   value === '' ||
   choices.some((choice) => choice.value === value);
 
+// The texts that Equals and Mapping match a checkbox field with, next to
+// the ones the panel stores (see BOOLEAN_VALUE_CHOICES).
+// @see \Drupal\canvas\Plugin\Adapter\EqualsAdapter::valuesAreEqual()
+const BOOLEAN_VALUE_SYNONYMS: Record<string, string> = {
+  '1': 'true',
+  true: 'true',
+  '0': 'false',
+  false: 'false',
+};
+
+// The value among `choices` that a compared value stands for, after another
+// field was picked to compare. `undefined` when there is none: the author
+// then picks one.
+// - A value that is one of the choices stays.
+// - A value is carried over by the label that the author saw for it: the
+//   label of its choice for the field that was compared before, else the
+//   text itself. `Availability` and `Availability (key)` share the labels
+//   of their options, so `Sold out` becomes `sold_out` and the other way
+//   round. A label that several choices share stands for none of them.
+// - For a checkbox field, the other texts that the adapters match it with
+//   are carried over too: `1` is Yes, `0` is No.
+const alignValueWithChoices = (
+  value: string,
+  previousChoices: ValueChoice[] | null,
+  choices: ValueChoice[],
+): string | undefined => {
+  if (choices.some((choice) => choice.value === value)) {
+    return value;
+  }
+  if (choices === BOOLEAN_VALUE_CHOICES) {
+    const synonym = BOOLEAN_VALUE_SYNONYMS[value.toLowerCase()];
+    if (synonym !== undefined) {
+      return synonym;
+    }
+  }
+  const label =
+    previousChoices?.find((choice) => choice.value === value)?.label ?? value;
+  const matches = choices.filter((choice) => choice.label === label);
+  return matches.length === 1 ? matches[0].value : undefined;
+};
+
 // Binds an input slot of a step to a field candidate.
 //
 // Picking the field that the step compares (see comparedCandidate) also
 // aligns what it is compared with, when the values of that field are known
-// (see comparedValueChoices):
-// - A typed compared value (see isComparedValueSlot) that is none of the
-//   choices is replaced: by `true` for a checkbox field, and by no value for
-//   a list field, so the author picks one.
-// - A Mapping without any case yet gets the two cases of a checkbox field.
+// (see comparedValueChoices). A text that fits no value of the field would
+// never match, and nothing would say so.
+// - A typed compared value (see isComparedValueSlot) is carried over to the
+//   value of the field that it stands for (see alignValueWithChoices). One
+//   that stands for none is replaced: by `true` for a checkbox field, and by
+//   no value for a list field, so the author picks one.
+// - The cases of a Mapping are carried over the same way. A case that stands
+//   for no value of the field is cleared and keeps its output: Apply waits
+//   for a case to be picked (see mappingRowSlotsWithoutCase). A row that is
+//   left without case and output is dropped.
+// - A Mapping without any case gets the two cases of a checkbox field.
 export const bindSlotToCandidate = (
   step: AdapterStep,
   stepIndex: number,
@@ -1462,32 +1525,50 @@ export const bindSlotToCandidate = (
   if (choices === null) {
     return next;
   }
+  // The values of the field that was compared until now.
+  const previousChoices = comparedValueChoices(step, stepIndex);
   const isBoolean = choices === BOOLEAN_VALUE_CHOICES;
   step.adapter.inputs.forEach((slot) => {
     const binding = next.bindings[slot.name];
     if (
       !isComparedValueSlot(step.adapter, slot) ||
-      binding?.mode !== 'literal' ||
-      choices.some((choice) => choice.value === binding.value)
+      binding?.mode !== 'literal'
     ) {
       return;
     }
-    next.bindings[slot.name] = {
-      ...binding,
-      value: isBoolean ? 'true' : undefined,
-      originalValue: undefined,
-    };
+    const value =
+      (typeof binding.value === 'string' && binding.value !== ''
+        ? alignValueWithChoices(binding.value, previousChoices, choices)
+        : undefined) ?? (isBoolean ? 'true' : undefined);
+    if (value !== binding.value) {
+      next.bindings[slot.name] = {
+        ...binding,
+        value,
+        originalValue: undefined,
+      };
+    }
   });
-  if (
-    isBoolean &&
-    next.rows &&
-    next.rows.every((row) => row.key === '' && row.value === '' && !row.source)
-  ) {
-    next.rows = choices.map((choice, index) => ({
-      slot: index + 1,
-      key: choice.value,
-      value: '',
-    }));
+  if (next.rows) {
+    const rows = next.rows
+      .map((row) => {
+        const key =
+          row.key === ''
+            ? ''
+            : (alignValueWithChoices(row.key, previousChoices, choices) ?? '');
+        return key === row.key ? row : { ...row, key };
+      })
+      .filter((row) => row.key !== '' || mappingRowHasOutput(row));
+    if (rows.length > 0) {
+      next.rows = rows;
+    } else if (isBoolean) {
+      next.rows = choices.map((choice, index) => ({
+        slot: index + 1,
+        key: choice.value,
+        value: '',
+      }));
+    } else {
+      next.rows = [{ slot: 1, key: '', value: '' }];
+    }
   }
   return next;
 };

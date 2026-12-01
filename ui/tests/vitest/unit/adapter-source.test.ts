@@ -37,6 +37,7 @@ import {
   linkedSourceShortLabel,
   MAPPING_MAX_ROWS,
   mappingDuplicateRowSlots,
+  mappingRowSlotsWithoutCase,
   mappingSourceToRows,
   nextMappingRowSlot,
   normalizeChainSteps,
@@ -166,6 +167,21 @@ const availabilityKeyCandidate = {
     { value: 'sold_out', label: 'Sold out' },
   ],
 };
+// Another list field, by its key.
+const sizeCandidate = {
+  id: 'candidate-size-key',
+  label: 'Size (key)',
+  source: {
+    sourceType: 'entity-field',
+    expression: 'ℹ︎␜entity:node:article␝field_size␞␟value',
+  },
+  schema: { type: 'string' },
+  required: false,
+  options: [
+    { value: 'small', label: 'Small' },
+    { value: 'large', label: 'Large' },
+  ],
+};
 // What a condition compares: any of the fields above.
 const comparableCandidates = [
   titleCandidate,
@@ -173,6 +189,7 @@ const comparableCandidates = [
   promotedCandidate,
   availabilityLabelCandidate,
   availabilityKeyCandidate,
+  sizeCandidate,
 ];
 
 const makeSlot = (
@@ -1354,15 +1371,57 @@ describe('the values a condition compares with', () => {
       source: availabilityLabelCandidate.source,
     });
     expect(byLabel.bindings.comparison.value).toBe('Sold out');
-    // Not one of its keys: the author picks one.
+    // The same field by its key: the key of the option with that label.
     const byKey = bindSlotToCandidate(
       byLabel,
       0,
       'value',
       availabilityKeyCandidate,
     );
-    expect(byKey.bindings.comparison.value).toBeUndefined();
-    expect(isChainComplete([byKey])).toBe(false);
+    expect(byKey.bindings.comparison.value).toBe('sold_out');
+    // And back: the label that the key was shown with.
+    expect(
+      bindSlotToCandidate(byKey, 0, 'value', availabilityLabelCandidate)
+        .bindings.comparison.value,
+    ).toBe('Sold out');
+    // A typed label is the key of its option too.
+    expect(
+      bindSlotToCandidate(typed, 0, 'value', availabilityKeyCandidate).bindings
+        .comparison.value,
+    ).toBe('sold_out');
+    // Not one of the options of another list field: the author picks one.
+    const otherList = bindSlotToCandidate(byKey, 0, 'value', sizeCandidate);
+    expect(otherList.bindings.comparison.value).toBeUndefined();
+    expect(isChainComplete([otherList])).toBe(false);
+    // Two options with one label: the label stands for neither.
+    expect(
+      bindSlotToCandidate(
+        { ...typed, bindings: { ...typed.bindings } },
+        0,
+        'value',
+        {
+          ...availabilityKeyCandidate,
+          options: [
+            { value: 'sold_out', label: 'Sold out' },
+            { value: 'gone', label: 'Sold out' },
+          ],
+        },
+      ).bindings.comparison.value,
+    ).toBeUndefined();
+    // A checkbox: the other texts that Equals matches it with are the
+    // choices Yes and No. Any other text becomes Yes.
+    const checkbox = (value: string) => {
+      const step = createStep(conditionEqualsSuggestion);
+      step.bindings.comparison = { mode: 'literal', enabled: true, value };
+      return bindSlotToCandidate(step, 0, 'value', promotedCandidate).bindings
+        .comparison.value;
+    };
+    expect(checkbox('false')).toBe('false');
+    expect(checkbox('0')).toBe('false');
+    expect(checkbox('FALSE')).toBe('false');
+    expect(checkbox('1')).toBe('true');
+    expect(checkbox('No')).toBe('false');
+    expect(checkbox('Sold out')).toBe('true');
     // Free text stays for a field without known values.
     expect(
       bindSlotToCandidate(typed, 0, 'value', titleCandidate).bindings.comparison
@@ -1418,12 +1477,13 @@ describe('the values a condition compares with', () => {
         output_2: { ...stringStatic, value: 'Regular' },
       },
     });
-    // Rows that the author started are kept, and a list field presets none.
+    // Rows that the author started are kept, with the case that the typed
+    // text stands for. A list field presets none.
     const started = createStep(conditionMappingSuggestion);
     started.rows = [{ slot: 1, key: '1', value: 'Featured' }];
     expect(
       bindSlotToCandidate(started, 0, 'value', promotedCandidate).rows,
-    ).toEqual(started.rows);
+    ).toEqual([{ slot: 1, key: 'true', value: 'Featured' }]);
     const list = bindSlotToCandidate(
       createStep(conditionMappingSuggestion),
       0,
@@ -1434,6 +1494,102 @@ describe('the values a condition compares with', () => {
     expect(comparedValueChoices(list, 0)).toEqual(
       availabilityKeyCandidate.options,
     );
+  });
+
+  it('aligns the cases of a mapping with the field that is picked', () => {
+    const byLabel = bindSlotToCandidate(
+      createStep(conditionMappingSuggestion),
+      0,
+      'value',
+      availabilityLabelCandidate,
+    );
+    byLabel.rows = [
+      { slot: 1, key: 'In stock', value: 'Ships today' },
+      { slot: 3, key: 'Sold out', value: 'Join the waiting list' },
+    ];
+    expect(isChainComplete([byLabel])).toBe(true);
+    // The same field by its key: every case becomes the key of its option.
+    // A row keeps its number and its output.
+    const byKey = bindSlotToCandidate(
+      byLabel,
+      0,
+      'value',
+      availabilityKeyCandidate,
+    );
+    expect(byKey.rows).toEqual([
+      { slot: 1, key: 'in_stock', value: 'Ships today' },
+      { slot: 3, key: 'sold_out', value: 'Join the waiting list' },
+    ]);
+    expect(isChainComplete([byKey])).toBe(true);
+    expect(stepsToSource([byKey])?.adapterInputs).toEqual({
+      value: availabilityKeyCandidate.source,
+      case_1: { ...stringStatic, value: 'in_stock' },
+      output_1: { ...stringStatic, value: 'Ships today' },
+      case_3: { ...stringStatic, value: 'sold_out' },
+      output_3: { ...stringStatic, value: 'Join the waiting list' },
+    });
+    // And back to the labels.
+    expect(
+      bindSlotToCandidate(byKey, 0, 'value', availabilityLabelCandidate).rows,
+    ).toEqual(byLabel.rows);
+    // The step that was passed is not changed.
+    expect(byLabel.rows[0].key).toBe('In stock');
+
+    // A field with other values: a case that is none of them would never
+    // match. It is cleared and keeps its output, and Apply waits for a case.
+    byKey.rows = [
+      ...byKey.rows!,
+      { slot: 4, key: 'small', value: 'Only small sizes' },
+    ];
+    const bySize = bindSlotToCandidate(byKey, 0, 'value', sizeCandidate);
+    expect(bySize.rows).toEqual([
+      { slot: 1, key: '', value: 'Ships today' },
+      { slot: 3, key: '', value: 'Join the waiting list' },
+      { slot: 4, key: 'small', value: 'Only small sizes' },
+    ]);
+    expect(mappingRowSlotsWithoutCase(bySize.rows!)).toEqual(new Set([1, 3]));
+    expect(isChainComplete([bySize])).toBe(false);
+    // Picking a case for an output, or removing its row, completes it.
+    bySize.rows![0].key = 'large';
+    bySize.rows = bySize.rows!.filter((row) => row.slot !== 3);
+    expect(mappingRowSlotsWithoutCase(bySize.rows)).toEqual(new Set());
+    expect(isChainComplete([bySize])).toBe(true);
+
+    // A field whose values are not known compares with the cases as typed.
+    expect(bindSlotToCandidate(byKey, 0, 'value', titleCandidate).rows).toEqual(
+      byKey.rows,
+    );
+
+    // The two cases that a checkbox field preset are dropped when a list
+    // field is picked before an output was typed.
+    const preset = bindSlotToCandidate(
+      createStep(conditionMappingSuggestion),
+      0,
+      'value',
+      promotedCandidate,
+    );
+    expect(
+      bindSlotToCandidate(preset, 0, 'value', availabilityKeyCandidate).rows,
+    ).toEqual([{ slot: 1, key: '', value: '' }]);
+    // One with an output stays, without its case.
+    preset.rows![1].value = 'Regular';
+    expect(
+      bindSlotToCandidate(preset, 0, 'value', availabilityKeyCandidate).rows,
+    ).toEqual([{ slot: 2, key: '', value: 'Regular' }]);
+    // The cases of a list field make way for the two cases of a checkbox.
+    const picked = bindSlotToCandidate(
+      createStep(conditionMappingSuggestion),
+      0,
+      'value',
+      availabilityKeyCandidate,
+    );
+    picked.rows = [{ slot: 2, key: 'sold_out', value: '' }];
+    expect(
+      bindSlotToCandidate(picked, 0, 'value', promotedCandidate).rows,
+    ).toEqual([
+      { slot: 1, key: 'true', value: '' },
+      { slot: 2, key: 'false', value: '' },
+    ]);
   });
 });
 
@@ -2453,6 +2609,29 @@ describe('mapping step completeness', () => {
     expect(
       isStepComplete(buildMappingStep(rows, integerMappingSuggestion), 0),
     ).toBe(false);
+  });
+
+  it('needs a case for every output', () => {
+    const step = buildMappingStep([
+      { slot: 1, key: 'a', value: 'x' },
+      // A row without case and output is not written: it does not count.
+      { slot: 2, key: '', value: '' },
+    ]);
+    expect(isStepComplete(step, 0)).toBe(true);
+    // An output without a case would be lost.
+    step.rows![1].value = 'y';
+    expect(mappingRowSlotsWithoutCase(step.rows!)).toEqual(new Set([2]));
+    expect(isStepComplete(step, 0)).toBe(false);
+    step.rows![1].key = 'b';
+    expect(isStepComplete(step, 0)).toBe(true);
+    // So would a kept output that is not a literal.
+    step.rows![1] = {
+      slot: 2,
+      key: '',
+      value: '',
+      source: titleCandidate.source,
+    };
+    expect(isStepComplete(step, 0)).toBe(false);
   });
 
   it('does not accept a case that is listed twice', () => {

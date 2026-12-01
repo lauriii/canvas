@@ -649,10 +649,22 @@ configuration panel:
     written back as it is: Equals also matches a checkbox with `1` or
     `TRUE`, and an option can have been removed. Clearing the text brings
     the choice back.
-  - Picking a checkbox or a list field for `value` keeps a typed
-    `comparison` that is one of its values. Any other text is replaced: by
-    Yes for a checkbox, and by no value for a list field, so one is picked.
-    Picking a field of another kind keeps the text.
+  - Picking a checkbox or a list field for `value` carries the `comparison`
+    of Equals and the cases of a Mapping over to the values of that field.
+    A text that fits none of them would never match, without an error.
+    - A text that is one of the values stays.
+    - A text is carried over by the label it was shown with. `Availability`
+      and `Availability (key)` share the labels of their options, so
+      switching between them turns `Sold out` into `sold_out` and back. A
+      label that two options share stands for neither.
+    - For a checkbox, `1` becomes Yes and `0` becomes No.
+    - Any other `comparison` is replaced: by Yes for a checkbox, and by no
+      value for a list field, so one is picked.
+    - Any other case of a Mapping is cleared and keeps its output. Apply is
+      disabled until a case is picked for it or its row is removed. A row
+      that is left without case and output is removed.
+
+    Picking a field of another kind keeps the texts.
 - **A field whose value can be empty is offered where an empty value is
   handled.** An input slot that only offers the fields that are never empty
   (`requiredCandidatesOnly`) offers every field of its candidate set when a
@@ -701,7 +713,8 @@ configuration panel:
 - A Mapping step shows its pairs as case/output rows instead of one row per
   input. An output is typed by the prop: a list of the allowed values for an
   enum prop, true or false for a boolean prop, a number input for a number
-  prop. A row without a case text is not stored. A case needs an output,
+  prop. A row without case and output is not stored. An output needs a
+  case: a row with an output only disables Apply. A case needs an output,
   except for a text prop, where an empty output maps the case to an empty
   text. A case can be listed only once. Removing a row does not renumber the
   rows after it (see [Mapping](#mapping)), and a mapping holds at most 20
