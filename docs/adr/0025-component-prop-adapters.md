@@ -174,7 +174,7 @@ Build on the existing Adapter plugin system (adopt, not build):
       their candidates.
     - The first format repeated the full candidate list in every slot of
       every adapter of every prop. The suggestions of a 54-prop component
-      were 2.6 MB of JSON, and are 288 KB now.
+      were 2.6 MB of JSON, and are 290 KB now.
     - The adapters still come per prop (decision 4). A catalog of adapters,
       detached from the props, would remove the rest of the repetition. It
       was not built: the editor would have to bind the inputs that mirror a

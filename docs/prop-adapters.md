@@ -1014,8 +1014,8 @@ all an adapter can do: the Internal Page Cache does not honor it, see
 
   | Component | JSON | Compressed (gzip) |
   |---|---|---|
-  | `js.hero`, 5 props | 39 KB | 2.9 KB |
-  | `sdc.sdc_test_all_props.all-props`, 54 props | 288 KB | 10.8 KB |
+  | `js.hero`, 5 props | 42 KB | 3.1 KB |
+  | `sdc.sdc_test_all_props.all-props`, 54 props | 290 KB | 10.9 KB |
 
   A component instance form of a content template carries the same
   structure once. Before each candidate, each list of candidates and each
