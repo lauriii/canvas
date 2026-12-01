@@ -49,6 +49,9 @@ import {
   getPrimaryInputName,
   humanizeEnumValue,
   humanizeInputName,
+  inlineFieldInputName,
+  inlineSettingsSummary,
+  inlineTransformStep,
   isAdapterConfigurable,
   isChainComplete,
   isCombineSourceEditable,
@@ -72,6 +75,7 @@ import {
   pickConditionField,
   previousPillName,
   propOutputSchema,
+  sameSource,
   serializeMappingRowOutput,
   slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
@@ -6821,6 +6825,262 @@ describe('one condition row', () => {
     );
     expect(stepDisplayLabel(createStep(wrapSuggestion), 0, undefined)).toBe(
       'Wrap',
+    );
+  });
+
+  it('says what a condition is in one line', () => {
+    const summary = (step: AdapterStep, context: ConditionContext = textProp) =>
+      inlineSettingsSummary(step, context.propSchema);
+    // For a boolean prop the operator says it all.
+    const isSet = conditionOn(text, booleanProp);
+    expect(isSet.adapter.id).toBe('is_set');
+    expect(summary(isSet, booleanProp)).toBe('is set');
+    const isOn = convertConditionStep(
+      conditionOn(checkbox, booleanProp),
+      0,
+      'is_on',
+      booleanProp,
+    )!;
+    expect(summary(isOn, booleanProp)).toBe('is on');
+    // What a text is compared with is quoted, and the branches follow.
+    const startsWith = convertConditionStep(
+      conditionOn(text),
+      0,
+      'starts_with',
+      textProp,
+    )!;
+    startsWith.bindings.needle = {
+      mode: 'literal',
+      enabled: true,
+      value: 'Remote',
+    };
+    startsWith.bindings.then = { mode: 'literal', enabled: true, value: 'Yes' };
+    expect(summary(startsWith)).toBe('starts with “Remote”, then “Yes”');
+    // An option of a list field is named by its label.
+    const equals = convertConditionStep(
+      conditionOn(list),
+      0,
+      'equals',
+      textProp,
+    )!;
+    equals.bindings.comparison = {
+      mode: 'literal',
+      enabled: true,
+      value: 'opinion',
+    };
+    expect(summary(equals)).toBe('equals Opinion');
+    // The days of a date condition take the place of the ellipsis.
+    const within = convertConditionStep(
+      conditionOn(deadline),
+      0,
+      'within_next',
+      textProp,
+    )!;
+    within.bindings.days = { mode: 'literal', enabled: true, value: 30 };
+    within.bindings.then = { mode: 'literal', enabled: true, value: 'Soon' };
+    within.bindings.else = { mode: 'literal', enabled: true, value: 'Later' };
+    expect(summary(within)).toBe(
+      'is within the next 30 days, then “Soon”, else “Later”',
+    );
+    // A branch that holds a field is named by the field.
+    within.bindings.else = {
+      mode: 'field',
+      enabled: true,
+      candidateId: text.id,
+      source: text.source,
+    };
+    expect(summary(within)).toBe(
+      'is within the next 30 days, then “Soon”, else Sponsor',
+    );
+  });
+});
+
+describe('settings under the prop', () => {
+  it('shows a single transform that is written back as it is stored', () => {
+    const step = inlineTransformStep(serializedEquals, allSuggestions);
+    expect(step?.adapter.id).toBe('equals');
+    expect(stepsToSource([step!])).toEqual(serializedEquals);
+    // The order of the keys does not matter.
+    const reordered = {
+      adapterInputs: Object.fromEntries(
+        Object.entries(serializedEquals.adapterInputs).reverse(),
+      ),
+      sourceType: serializedEquals.sourceType,
+    };
+    expect(inlineTransformStep(reordered, allSuggestions)).not.toBeNull();
+  });
+
+  it('leaves everything else to the transform panel', () => {
+    // No transform.
+    expect(
+      inlineTransformStep(titleCandidate.source, allSuggestions),
+    ).toBeNull();
+    expect(inlineTransformStep(undefined, allSuggestions)).toBeNull();
+    // A transform that no suggestion describes.
+    expect(
+      inlineTransformStep(
+        { ...serializedEquals, sourceType: 'adapter:unknown' },
+        allSuggestions,
+      ),
+    ).toBeNull();
+    // A chain of two steps.
+    const wrap = createStep(wrapSuggestion);
+    wrap.bindings.prefix = { mode: 'literal', enabled: true, value: '€' };
+    const chain = stepsToSource([buildEqualsStep(), wrap]);
+    expect(sourceToSteps(chain, allSuggestions)).toHaveLength(2);
+    expect(inlineTransformStep(chain, allSuggestions)).toBeNull();
+    // A Compose text.
+    const combine = stepsToSource([
+      withCombineParts(createStep(combineSuggestion), [
+        { kind: 'text', text: 'By ' },
+        {
+          kind: 'field',
+          label: 'Title',
+          source: titleCandidate.source,
+          candidateId: titleCandidate.id,
+        },
+      ]),
+    ]);
+    expect(sourceToSteps(combine, allSuggestions)).toHaveLength(1);
+    expect(inlineTransformStep(combine, allSuggestions)).toBeNull();
+    // A step that holds a transform as a stored value.
+    const holdingTransform = {
+      ...serializedEquals,
+      adapterInputs: {
+        ...serializedEquals.adapterInputs,
+        else: { sourceType: 'adapter:unknown', adapterInputs: {} },
+      },
+    };
+    expect(sourceToSteps(holdingTransform, allSuggestions)).toHaveLength(1);
+    expect(inlineTransformStep(holdingTransform, allSuggestions)).toBeNull();
+    // A stored value that would be written otherwise: an input that the
+    // transform does not have is dropped.
+    const extraInput = {
+      ...serializedEquals,
+      adapterInputs: {
+        ...serializedEquals.adapterInputs,
+        extra: { ...stringStatic, value: 'x' },
+      },
+    };
+    expect(sourceToSteps(extraInput, allSuggestions)).toHaveLength(1);
+    expect(inlineTransformStep(extraInput, allSuggestions)).toBeNull();
+  });
+
+  it('compares sources whatever the order of their keys', () => {
+    expect(
+      sameSource({ a: 1, b: { c: 2, d: 3 } }, { b: { d: 3, c: 2 }, a: 1 }),
+    ).toBe(true);
+    expect(sameSource({ a: 1 }, { a: 2 })).toBe(false);
+    expect(sameSource(null, undefined)).toBe(true);
+    expect(sameSource([1, 2], [2, 1])).toBe(false);
+  });
+
+  it('leaves out the field that the badge names', () => {
+    expect(inlineFieldInputName(buildEqualsStep())).toBe('value');
+    const literalValue = buildEqualsStep();
+    literalValue.bindings.value = {
+      mode: 'literal',
+      enabled: true,
+      value: 'x',
+    };
+    expect(inlineFieldInputName(literalValue)).toBeNull();
+    expect(inlineFieldInputName(createStep(equalsSuggestion))).toBeNull();
+  });
+
+  it('says what a mapping is in one line', () => {
+    const step = buildMappingStep([
+      { slot: 1, key: 'news', value: 'News desk' },
+      { slot: 3, key: 'opinion', value: '' },
+      // A row without a case is not stored.
+      { slot: 2, key: '', value: 'Lost' },
+    ]);
+    expect(inlineSettingsSummary(step, { type: 'string' })).toBe(
+      '“news” → “News desk”, “opinion” → “”',
+    );
+    step.bindings.default = { mode: 'literal', enabled: true, value: 'Other' };
+    expect(inlineSettingsSummary(step, { type: 'string' })).toBe(
+      '“news” → “News desk”, “opinion” → “”, otherwise “Other”',
+    );
+    // The cases of a list field by their labels, allowed values humanized.
+    const enumMapping: AdapterSuggestion = {
+      ...mappingSuggestion,
+      adapter: {
+        ...mappingSuggestion.adapter,
+        inputs: makeMappingSlots({
+          schema: { type: 'string', enum: ['neutral', 'accent_color'] },
+        }),
+      },
+    };
+    const listCase = buildMappingStep(
+      [{ slot: 1, key: 'sold_out', value: 'accent_color' }],
+      enumMapping,
+    );
+    listCase.adapter.inputs[0] = {
+      ...listCase.adapter.inputs[0],
+      candidates: [availabilityKeyCandidate],
+    };
+    listCase.bindings.value = {
+      mode: 'field',
+      enabled: true,
+      candidateId: availabilityKeyCandidate.id,
+      source: availabilityKeyCandidate.source,
+    };
+    listCase.bindings.default = {
+      mode: 'literal',
+      enabled: true,
+      value: 'neutral',
+    };
+    expect(inlineSettingsSummary(listCase, undefined)).toBe(
+      'Sold out → Accent color, otherwise Neutral',
+    );
+  });
+
+  it('names every other stored setting', () => {
+    const fallback = createStepWithPrimaryField(
+      fallbackSuggestion,
+      titleCandidate,
+    );
+    expect(inlineSettingsSummary(fallback, undefined)).toBe('Default settings');
+    fallback.bindings.default = {
+      mode: 'literal',
+      enabled: true,
+      value: 'Untitled',
+    };
+    expect(inlineSettingsSummary(fallback, undefined)).toBe(
+      'Default: “Untitled”',
+    );
+    const wrap = createStepWithPrimaryField(wrapSuggestion, titleCandidate);
+    wrap.bindings.prefix = { mode: 'literal', enabled: true, value: '€' };
+    wrap.bindings.suffix = {
+      mode: 'field',
+      enabled: true,
+      candidateId: altCandidate.id,
+      source: altCandidate.source,
+    };
+    expect(inlineSettingsSummary(wrap, undefined)).toBe(
+      `Prefix: “€”, Suffix: ${candidateShortLabel(altCandidate.label)}`,
+    );
+    // A date format is named by the words of its ID.
+    const formatDate = createStepWithPrimaryField(
+      {
+        id: 'suggestion-format-date',
+        label: 'Date conversion',
+        adapter: {
+          id: 'format_date',
+          inputs: [
+            makeSlot('date', true, { schema: { type: 'string' } }),
+            makeSlot('format', true, {
+              schema: { type: 'string' },
+              candidates: [],
+            }),
+          ],
+        },
+      },
+      titleCandidate,
+    );
+    formatDate.bindings.format.value = 'story_date';
+    expect(inlineSettingsSummary(formatDate, undefined)).toBe(
+      'Format: Story date',
     );
   });
 });
