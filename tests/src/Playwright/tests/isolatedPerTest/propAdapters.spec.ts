@@ -508,14 +508,54 @@ test.describe('Prop adapters', () => {
     await page.getByTestId('adapter-apply').click();
     await expect(panel).toBeHidden();
 
-    await expect(page.getByTestId('linked-field-label-heading')).toHaveText(
-      'Title',
-    );
-    await expect(page.getByTestId('linked-field-hint-heading')).toHaveText(
-      'Compose text',
-    );
+    // A Compose text is shown in the input of the prop, with its field as a
+    // token, instead of a badge.
+    await expect(page.getByTestId('linked-field-label-heading')).toHaveCount(0);
+    const tokenText = page.getByTestId('token-text-heading');
+    const textRun = (number: number) =>
+      tokenText.getByRole('textbox', {
+        name: `Heading: text ${number}`,
+        exact: true,
+      });
+    await expect(textRun(1)).toHaveValue('Re: ');
+    await expect(tokenText.getByText('Title', { exact: true })).toBeVisible();
     // The editor preview re-renders with the combined value. (The full
     // publish-and-render pipeline is already covered by the Equals test.)
+    await canvas.testInPreviewFrame(
+      '[data-component-id="canvas_test_sdc:my-hero"] h1',
+      async (h1) => {
+        await expect(h1).toContainText('Re: Article One');
+      },
+    );
+
+    // Removing the last token turns the value back into the plain text of
+    // the prop, once it is applied. The link icon takes the focus.
+    await tokenText
+      .getByRole('button', { name: 'Remove Title', exact: true })
+      .click();
+    await expect(textRun(1)).toBeFocused();
+    await page.getByTestId('token-text-apply-heading').click();
+    await expect(tokenText).toHaveCount(0);
+    await expect(
+      page.getByLabel('Link heading to an other field'),
+    ).toBeFocused();
+    const headingInput = page.getByLabel('Heading', { exact: true });
+    await expect(headingInput).toHaveValue('Re: ');
+
+    // The plain text takes a field token at its caret: it is stored as a
+    // Compose text at once, and the caret goes after the token.
+    await headingInput.focus();
+    await headingInput.press('End');
+    const tokenUpdate = page.waitForRequest(
+      (request) =>
+        request.method() === 'PATCH' &&
+        /\/canvas\/api\/v0\/layout-content-template\//.test(request.url()),
+    );
+    await page.getByLabel('Insert a field into heading').click();
+    await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
+    expect((await tokenUpdate).postData() ?? '').toContain('Re: {1}');
+    await expect(textRun(2)).toBeFocused();
+    await expect(textRun(1)).toHaveValue('Re: ');
     await canvas.testInPreviewFrame(
       '[data-component-id="canvas_test_sdc:my-hero"] h1',
       async (h1) => {
