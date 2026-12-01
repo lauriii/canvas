@@ -26,11 +26,13 @@ import useInputUIData from '@/hooks/useInputUIData';
 import { usePreviewPropSourceMutation } from '@/services/componentAndLayout';
 
 import {
+  bindSlotToCandidate,
   candidateShortLabel,
   COMBINE_MAX_PARTS,
   combineHasContent,
   combineInputCount,
   combineTextCandidates,
+  comparedValueChoices,
   createStep,
   getMirroredOutputType,
   getPrimaryInputName,
@@ -38,8 +40,10 @@ import {
   humanizeInputName,
   isAdapterConfigurable,
   isChainComplete,
+  isComparedValueSlot,
   isMappingPairSlot,
   isSlotBindable,
+  isValueAmongChoices,
   MAPPING_MAX_ROWS,
   mappingDuplicateRowSlots,
   mappingPairSlots,
@@ -64,6 +68,7 @@ import type {
   SlotBinding,
   SlotCandidate,
   SlotMode,
+  ValueChoice,
 } from './adapterSource';
 
 import styles from './AdapterConfigPanel.module.css';
@@ -140,11 +145,16 @@ const DateFormatSelect = ({
 // row keeps it when another row is removed (see MappingRow.slot).
 const MappingRowsEditor = ({
   rows,
+  caseChoices,
   outputOptions,
   numericOutputs,
   onChange,
 }: {
   rows: MappingRow[];
+  // The values of the mapped field, when they are known (a checkbox or a
+  // list field): a case is then picked from them. A stored case that is none
+  // of them stays a text field (see isValueAmongChoices).
+  caseChoices?: ValueChoice[] | null;
   // Whether the targeted prop is an integer or a number: text outputs would
   // make the component invalid.
   numericOutputs?: boolean;
@@ -172,17 +182,47 @@ const MappingRowsEditor = ({
           data-testid="mapping-row"
           data-mapping-row-slot={row.slot}
         >
-          <TextField.Root
-            size="1"
-            placeholder="Case"
-            aria-label={`Case ${index + 1}`}
-            aria-invalid={duplicates.has(row.slot) || undefined}
-            color={duplicates.has(row.slot) ? 'red' : undefined}
-            value={row.key}
-            onChange={(event) =>
-              updateRow(row.slot, { key: event.target.value })
-            }
-          />
+          {caseChoices && isValueAmongChoices(caseChoices, row.key) ? (
+            <Select.Root
+              size="1"
+              value={row.key}
+              onValueChange={(key) => updateRow(row.slot, { key })}
+            >
+              <Select.Trigger
+                placeholder="Case"
+                aria-label={`Case ${index + 1}`}
+                aria-invalid={duplicates.has(row.slot) || undefined}
+                color={duplicates.has(row.slot) ? 'red' : undefined}
+              />
+              <Select.Content>
+                {caseChoices.map((choice) => (
+                  <Select.Item
+                    key={choice.value}
+                    value={choice.value}
+                    // A case can be listed only once.
+                    disabled={rows.some(
+                      (other) =>
+                        other.slot !== row.slot && other.key === choice.value,
+                    )}
+                  >
+                    {choice.label}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select.Root>
+          ) : (
+            <TextField.Root
+              size="1"
+              placeholder="Case"
+              aria-label={`Case ${index + 1}`}
+              aria-invalid={duplicates.has(row.slot) || undefined}
+              color={duplicates.has(row.slot) ? 'red' : undefined}
+              value={row.key}
+              onChange={(event) =>
+                updateRow(row.slot, { key: event.target.value })
+              }
+            />
+          )}
           <Text size="1" color="gray" aria-hidden>
             →
           </Text>
@@ -753,10 +793,13 @@ const AdapterConfigPanel = ({
     const label = humanizeInputName(slot.name);
 
     const selectCandidate = (candidate: SlotCandidate) => {
-      updateBinding(stepIndex, slot.name, {
-        candidateId: candidate.id,
-        source: candidate.source,
-      });
+      setSteps((prev) =>
+        prev.map((step, index) =>
+          index === stepIndex
+            ? bindSlotToCandidate(step, stepIndex, slot.name, candidate)
+            : step,
+        ),
+      );
     };
 
     const picker = (
@@ -824,6 +867,31 @@ const AdapterConfigPanel = ({
         />
       );
     }
+    // What a checkbox or a list field is compared with is picked from the
+    // values of that field.
+    const choices = isComparedValueSlot(step.adapter, slot)
+      ? comparedValueChoices(step, stepIndex)
+      : null;
+    if (choices && isValueAmongChoices(choices, binding.value)) {
+      return (
+        <Select.Root
+          size="1"
+          value={typeof binding.value === 'string' ? binding.value : ''}
+          onValueChange={(value) =>
+            updateBinding(stepIndex, slot.name, { value })
+          }
+        >
+          <Select.Trigger placeholder="Select a value" aria-label={label} />
+          <Select.Content>
+            {choices.map((choice) => (
+              <Select.Item key={choice.value} value={choice.value}>
+                {choice.label}
+              </Select.Item>
+            ))}
+          </Select.Content>
+        </Select.Root>
+      );
+    }
     if (slot.schema?.type === 'boolean') {
       return (
         <Switch
@@ -885,7 +953,7 @@ const AdapterConfigPanel = ({
         />
       );
     }
-    return (
+    const textField = (
       <TextField.Root
         size="1"
         placeholder="Enter a value"
@@ -895,6 +963,19 @@ const AdapterConfigPanel = ({
           updateBinding(stepIndex, slot.name, { value: event.target.value })
         }
       />
+    );
+    if (!choices) {
+      return textField;
+    }
+    // A stored text that is none of the values of the compared field is kept
+    // as it is typed.
+    return (
+      <Flex direction="column" gap="1">
+        {textField}
+        <Text size="1" color="gray">
+          Clear this text to pick one of the values of the field.
+        </Text>
+      </Flex>
     );
   };
 
@@ -1007,6 +1088,7 @@ const AdapterConfigPanel = ({
         </Text>
         <MappingRowsEditor
           rows={step.rows ?? [{ slot: 1, key: '', value: '' }]}
+          caseChoices={comparedValueChoices(step, stepIndex)}
           outputOptions={
             outputSchema?.enum ??
             (outputType === 'boolean' ? ['true', 'false'] : undefined)

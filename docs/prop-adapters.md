@@ -109,7 +109,8 @@ Notes:
   (the label `Sale price` or `Price`, depending on whether a sale price
   exists). Both use the same test: a value is set unless it is absent, an
   empty text or an empty list. An unchecked checkbox and the number `0` are
-  set. To test a checkbox, use `equals` with the comparison `true`.
+  set. To test a checkbox, use `equals` with the comparison `true`: the
+  editor offers Yes and No for it (see [Editor UI](#editor-ui)).
 - `format_number` formats with explicit separators, which are settings of
   the template. They do not follow the language of the page.
   - Without `decimals`, a whole number gets none and any other number keeps
@@ -592,8 +593,8 @@ listed and holds the candidates of its candidate set and its literal
 template again, and the rest of the editor does not know the response. A
 slot keeps `requiredCandidatesOnly`: which candidates it offers depends on
 the place of its step in the chain (`offeredCandidates()`). The transform
-panel reads `required` of a candidate, see [Editor UI](#editor-ui). It does
-not use `schema` and `options` yet.
+panel reads `required`, a `boolean` `schema` and `options` of a candidate,
+see [Editor UI](#editor-ui).
 
 ## Editor UI
 
@@ -623,6 +624,28 @@ configuration panel:
     place (`isConditionOperandSlot()`): a required input of an adapter with
     inputs that mirror the prop, that is neither the primary input nor one
     of those. Every other slot opens on the field picker.
+- **The compared value of a checkbox or a list field is picked, not typed.**
+  When the `value` of Equals is bound to a checkbox field, the `comparison`
+  is a choice between Yes and No, with Yes preset. It stores the texts
+  `true` and `false`, which Equals compares with a boolean. When it is bound
+  to a list field, the `comparison` lists the options of that field by
+  their labels. It stores the label for `Availability`, and the key
+  (`sold_out`) for `Availability (key)`. The cases of a Mapping are picked
+  the same way, and an option that another case uses cannot be picked
+  again. A Mapping of a checkbox field starts with the two cases Yes and No.
+  - The values come from the candidate: a `boolean` `schema`, or `options`
+    (see [The suggestions response](#the-suggestions-response)).
+  - Any other field is compared with free text. So is the previous step in
+    a later step of a chain, and a bound source that is not one of the
+    candidates ("Currently bound value").
+  - A stored text that is none of the values stays a text field, and is
+    written back as it is: Equals also matches a checkbox with `1` or
+    `TRUE`, and an option can have been removed. Clearing the text brings
+    the choice back.
+  - Picking a checkbox or a list field for `value` keeps a typed
+    `comparison` that is one of its values. Any other text is replaced: by
+    Yes for a checkbox, and by no value for a list field, so one is picked.
+    Picking a field of another kind keeps the text.
 - **A field whose value can be empty is offered where an empty value is
   handled.** An input slot that only offers the fields that are never empty
   (`requiredCandidatesOnly`) offers every field of its candidate set when a
@@ -886,14 +909,17 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   forms in every language. `plural` does not apply the plural rules of a
   language: a language without a separate singular needs the same text
   twice.
-- A condition on the key of a list field (`Availability (key)`) needs the
-  key typed by hand: the panel does not list the allowed values, and the
-  content form shows only their labels. A mistyped key selects `else`
-  without an error. After Apply, the linked-field badge reads the same for
-  the key and for the label (`Equals: Availability`). A list field of a
+- The panel lists the values of a list field or a checkbox only for the
+  field that the first step compares. In a later step of a chain, Equals
+  and Mapping compare the output of the previous step with typed text, and
+  a mistyped text selects `else` or `default` without an error. The options
+  are the ones of the moment the form was loaded, with their labels in the
+  language of the editor.
+- After Apply, the linked-field badge reads the same for the key and for
+  the label of a list field (`Equals: Availability`). A list field of a
   referenced entity, and a multi-value list field, are offered by label
   only. A condition on the label (`Sold out`) breaks when the label is
-  edited or translated.
+  edited or translated: compare the key.
 - Decimal fields are only offered where a transform reads text. They are
   not offered for number props (the shape matcher does not match them, see
   [shape-matching](shape-matching.md)), nor for the number inputs of

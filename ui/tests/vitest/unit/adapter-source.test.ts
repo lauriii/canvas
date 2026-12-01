@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  bindSlotToCandidate,
   BRIDGING_ADAPTER_IDS,
   bridgingFieldCandidates,
   buildCandidateTree,
   candidateCanBeEmpty,
   candidateShortLabel,
+  candidateValueChoices,
   COMBINE_MAX_PARTS,
   combineChainInputName,
   combineHasContent,
@@ -13,6 +15,8 @@ import {
   combinePartsToInputs,
   combineSourceToParts,
   combineTextCandidates,
+  comparedCandidate,
+  comparedValueChoices,
   createStep,
   createStepWithPrimaryField,
   defaultBindingForSlot,
@@ -24,8 +28,10 @@ import {
   isAdapterConfigurable,
   isChainComplete,
   isCombineSourceEditable,
+  isComparedValueSlot,
   isConditionOperandSlot,
   isStepComplete,
+  isValueAmongChoices,
   linkedSourceShortLabel,
   MAPPING_MAX_ROWS,
   mappingDuplicateRowSlots,
@@ -117,6 +123,53 @@ const altCandidate = {
   schema: { type: 'string' },
   required: false,
 };
+
+// A checkbox field, and a list field by the label of its option and by its
+// stored key.
+const promotedCandidate = {
+  id: 'candidate-promoted',
+  label: 'Promoted',
+  source: {
+    sourceType: 'entity-field',
+    expression: 'ℹ︎␜entity:node:article␝promote␞␟value',
+  },
+  schema: { type: 'boolean' },
+  required: false,
+};
+const availabilitySource = (property: string) => ({
+  sourceType: 'entity-field',
+  expression: `ℹ︎␜entity:node:article␝field_availability␞␟${property}`,
+});
+const availabilityLabelCandidate = {
+  id: 'candidate-availability',
+  label: 'Availability',
+  source: availabilitySource('label'),
+  schema: { type: 'string' },
+  required: true,
+  options: [
+    { value: 'In stock', label: 'In stock' },
+    { value: 'Sold out', label: 'Sold out' },
+  ],
+};
+const availabilityKeyCandidate = {
+  id: 'candidate-availability-key',
+  label: 'Availability (key)',
+  source: availabilitySource('value'),
+  schema: { type: 'string' },
+  required: true,
+  options: [
+    { value: 'in_stock', label: 'In stock' },
+    { value: 'sold_out', label: 'Sold out' },
+  ],
+};
+// What a condition compares: any of the fields above.
+const comparableCandidates = [
+  titleCandidate,
+  altCandidate,
+  promotedCandidate,
+  availabilityLabelCandidate,
+  availabilityKeyCandidate,
+];
 
 const makeSlot = (
   name: string,
@@ -998,8 +1051,8 @@ describe('the values a condition compares with', () => {
     adapter: {
       id: 'equals',
       inputs: [
-        makeSlot('value', true),
-        makeSlot('comparison', true),
+        makeSlot('value', true, { candidates: comparableCandidates }),
+        makeSlot('comparison', true, { candidates: comparableCandidates }),
         makeSlot('then', true, mirror),
         makeSlot('else', false, mirror),
         makeSlot('negate', false, {
@@ -1040,6 +1093,23 @@ describe('the values a condition compares with', () => {
       ],
     },
   };
+  const conditionMappingSuggestion: AdapterSuggestion = {
+    ...mappingSuggestion,
+    adapter: {
+      id: 'mapping',
+      inputs: mappingSuggestion.adapter.inputs.map((slot) =>
+        slot.name === 'value'
+          ? { ...slot, candidates: comparableCandidates }
+          : slot,
+      ),
+    },
+  };
+  const slotOf = (suggestion: AdapterSuggestion, name: string) =>
+    suggestion.adapter.inputs.find((slot) => slot.name === name)!;
+  const yesNo = [
+    { value: 'true', label: 'Yes' },
+    { value: 'false', label: 'No' },
+  ];
 
   it('opens what a condition tests against on the literal editor', () => {
     const modes = (suggestion: AdapterSuggestion) =>
@@ -1081,6 +1151,222 @@ describe('the values a condition compares with', () => {
     );
     // Fallback selects between outputs, but its inputs are those outputs.
     expect(createStep(fallbackSuggestion).bindings.default.mode).toBe('field');
+  });
+
+  it('knows which input must equal the primary input', () => {
+    const { adapter } = conditionEqualsSuggestion;
+    expect(
+      adapter.inputs
+        .filter((slot) => isComparedValueSlot(adapter, slot))
+        .map((slot) => slot.name),
+    ).toEqual(['comparison']);
+    // A number to compare with and a part of a text are no such values.
+    expect(
+      isComparedValueSlot(
+        compareSuggestion.adapter,
+        slotOf(compareSuggestion, 'comparison'),
+      ),
+    ).toBe(false);
+    expect(
+      isComparedValueSlot(
+        containsSuggestion.adapter,
+        slotOf(containsSuggestion, 'needle'),
+      ),
+    ).toBe(false);
+  });
+
+  it('knows the values of a checkbox and of a list field', () => {
+    expect(candidateValueChoices(promotedCandidate)).toEqual(yesNo);
+    // A list field by its label compares with the labels, by its key with
+    // the stored keys: both are shown by the label.
+    expect(candidateValueChoices(availabilityLabelCandidate)).toEqual([
+      { value: 'In stock', label: 'In stock' },
+      { value: 'Sold out', label: 'Sold out' },
+    ]);
+    expect(candidateValueChoices(availabilityKeyCandidate)).toEqual([
+      { value: 'in_stock', label: 'In stock' },
+      { value: 'sold_out', label: 'Sold out' },
+    ]);
+    // Any other field is compared with free text.
+    expect(candidateValueChoices(titleCandidate)).toBeNull();
+    expect(candidateValueChoices(undefined)).toBeNull();
+    expect(
+      candidateValueChoices({ ...titleCandidate, options: [] }),
+    ).toBeNull();
+  });
+
+  it('offers the values of the field that the step compares', () => {
+    const step = createStep(conditionEqualsSuggestion);
+    // No field yet.
+    expect(comparedValueChoices(step, 0)).toBeNull();
+    step.bindings.value = {
+      mode: 'field',
+      enabled: true,
+      candidateId: promotedCandidate.id,
+      source: promotedCandidate.source,
+    };
+    expect(comparedCandidate(step, 0)).toBe(promotedCandidate);
+    expect(comparedValueChoices(step, 0)).toEqual(yesNo);
+    // In a later chain step the compared value is the previous step's.
+    expect(comparedValueChoices(step, 1)).toBeNull();
+    // A bound source that is not one of the candidates has no known values.
+    step.bindings.value = {
+      mode: 'field',
+      enabled: true,
+      source: promotedCandidate.source,
+    };
+    expect(comparedValueChoices(step, 0)).toBeNull();
+    // Nor has a literal.
+    step.bindings.value = { mode: 'literal', enabled: true, value: 'x' };
+    expect(comparedValueChoices(step, 0)).toBeNull();
+  });
+
+  it('keeps a stored text that is none of the values as text', () => {
+    expect(isValueAmongChoices(yesNo, 'true')).toBe(true);
+    expect(isValueAmongChoices(yesNo, '')).toBe(true);
+    expect(isValueAmongChoices(yesNo, undefined)).toBe(true);
+    expect(isValueAmongChoices(yesNo, null)).toBe(true);
+    // Equals also matches a checked checkbox with these texts.
+    expect(isValueAmongChoices(yesNo, '1')).toBe(false);
+    expect(isValueAmongChoices(yesNo, 'TRUE')).toBe(false);
+  });
+
+  it('stores the text that the adapters compare a checkbox with', () => {
+    const step = bindSlotToCandidate(
+      createStep(conditionEqualsSuggestion),
+      0,
+      'value',
+      promotedCandidate,
+    );
+    // Picking a checkbox field presets "Yes".
+    expect(step.bindings.comparison).toEqual({
+      mode: 'literal',
+      enabled: true,
+      value: 'true',
+    });
+    step.bindings.then = { mode: 'literal', enabled: true, value: 'Promoted' };
+    expect(stepsToSource([step])).toEqual({
+      sourceType: 'adapter:equals',
+      adapterInputs: {
+        value: promotedCandidate.source,
+        comparison: { ...stringStatic, value: 'true' },
+        then: { ...stringStatic, value: 'Promoted' },
+      },
+    });
+    // Reading it back gives the same choice.
+    const [read] = sourceToSteps(stepsToSource([step]), [
+      conditionEqualsSuggestion,
+    ])!;
+    expect(read.bindings.comparison.value).toBe('true');
+    expect(
+      isValueAmongChoices(
+        comparedValueChoices(read, 0)!,
+        read.bindings.comparison.value,
+      ),
+    ).toBe(true);
+  });
+
+  it('aligns the compared value with the field that is picked', () => {
+    const typed = createStep(conditionEqualsSuggestion);
+    typed.bindings.comparison = {
+      mode: 'literal',
+      enabled: true,
+      value: 'Sold out',
+    };
+    // One of the labels of the list field: kept.
+    const byLabel = bindSlotToCandidate(
+      typed,
+      0,
+      'value',
+      availabilityLabelCandidate,
+    );
+    expect(byLabel.bindings.value).toEqual({
+      mode: 'field',
+      enabled: true,
+      candidateId: availabilityLabelCandidate.id,
+      source: availabilityLabelCandidate.source,
+    });
+    expect(byLabel.bindings.comparison.value).toBe('Sold out');
+    // Not one of its keys: the author picks one.
+    const byKey = bindSlotToCandidate(
+      byLabel,
+      0,
+      'value',
+      availabilityKeyCandidate,
+    );
+    expect(byKey.bindings.comparison.value).toBeUndefined();
+    expect(isChainComplete([byKey])).toBe(false);
+    // Free text stays for a field without known values.
+    expect(
+      bindSlotToCandidate(typed, 0, 'value', titleCandidate).bindings.comparison
+        .value,
+    ).toBe('Sold out');
+    // A comparison that is read from a field is left alone.
+    const fromField = createStep(conditionEqualsSuggestion);
+    fromField.bindings.comparison = {
+      mode: 'field',
+      enabled: true,
+      candidateId: titleCandidate.id,
+      source: titleCandidate.source,
+    };
+    expect(
+      bindSlotToCandidate(fromField, 0, 'value', promotedCandidate).bindings
+        .comparison,
+    ).toEqual(fromField.bindings.comparison);
+    // Only the compared field aligns: not another input, and not the
+    // primary input of a later step.
+    expect(
+      bindSlotToCandidate(typed, 0, 'then', promotedCandidate).bindings
+        .comparison.value,
+    ).toBe('Sold out');
+    expect(
+      bindSlotToCandidate(typed, 1, 'value', promotedCandidate).bindings
+        .comparison.value,
+    ).toBe('Sold out');
+    // The step that was passed is not changed.
+    expect(typed.bindings.value.candidateId).toBeUndefined();
+  });
+
+  it('gives a mapping of a checkbox field its two cases', () => {
+    const step = bindSlotToCandidate(
+      createStep(conditionMappingSuggestion),
+      0,
+      'value',
+      promotedCandidate,
+    );
+    expect(step.rows).toEqual([
+      { slot: 1, key: 'true', value: '' },
+      { slot: 2, key: 'false', value: '' },
+    ]);
+    expect(comparedValueChoices(step, 0)).toEqual(yesNo);
+    step.rows![0].value = 'Featured';
+    step.rows![1].value = 'Regular';
+    expect(stepsToSource([step])).toEqual({
+      sourceType: 'adapter:mapping',
+      adapterInputs: {
+        value: promotedCandidate.source,
+        case_1: { ...stringStatic, value: 'true' },
+        output_1: { ...stringStatic, value: 'Featured' },
+        case_2: { ...stringStatic, value: 'false' },
+        output_2: { ...stringStatic, value: 'Regular' },
+      },
+    });
+    // Rows that the author started are kept, and a list field presets none.
+    const started = createStep(conditionMappingSuggestion);
+    started.rows = [{ slot: 1, key: '1', value: 'Featured' }];
+    expect(
+      bindSlotToCandidate(started, 0, 'value', promotedCandidate).rows,
+    ).toEqual(started.rows);
+    const list = bindSlotToCandidate(
+      createStep(conditionMappingSuggestion),
+      0,
+      'value',
+      availabilityKeyCandidate,
+    );
+    expect(list.rows).toEqual([{ slot: 1, key: '', value: '' }]);
+    expect(comparedValueChoices(list, 0)).toEqual(
+      availabilityKeyCandidate.options,
+    );
   });
 });
 

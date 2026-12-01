@@ -162,7 +162,8 @@ Build on the existing Adapter plugin system (adopt, not build):
       client can then also offer the optional fields, where a later step
       of a chain handles an empty value. The editor does: it applies the
       rule by which `AdaptedPropSource::evaluate()` hands "required" down a
-      chain.
+      chain. It also offers the values of a checkbox or a list field to
+      compare with, in place of typed text.
     - A static template names the property that holds the typed text of a
       value that is stored as several field properties. The editor has no
       table of field types.

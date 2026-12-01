@@ -1316,6 +1316,166 @@ export const createStepWithPrimaryField = (
   return step;
 };
 
+// One of the values that a compared value can be picked from.
+export interface ValueChoice {
+  // The text that is stored.
+  value: string;
+  // What the author sees.
+  label: string;
+}
+
+// A checkbox field is compared with these texts: Equals and Mapping both
+// match `true` with a checked and `false` with an unchecked field.
+// @see \Drupal\canvas\Plugin\Adapter\EqualsAdapter::valuesAreEqual()
+// @see \Drupal\canvas\Plugin\Adapter\MappingAdapter::adapt()
+const BOOLEAN_VALUE_CHOICES: ValueChoice[] = [
+  { value: 'true', label: 'Yes' },
+  { value: 'false', label: 'No' },
+];
+
+// The values that a field candidate can evaluate to, when they are known:
+// Yes and No for a checkbox field, and the options of a list field (its
+// labels, or its stored keys, each shown by the label of its option). `null`
+// for any other field: its value is free text.
+export const candidateValueChoices = (
+  candidate: SlotCandidate | undefined,
+): ValueChoice[] | null => {
+  if (!candidate) {
+    return null;
+  }
+  // A choice needs a value: an empty one cannot be picked.
+  const options = (candidate.options ?? []).filter(
+    (option) => option.value !== '',
+  );
+  if (options.length > 0) {
+    return options;
+  }
+  return candidate.schema?.type === 'boolean' ? BOOLEAN_VALUE_CHOICES : null;
+};
+
+// The field candidate that a step compares: the one its primary input is
+// bound to. None in a later chain step, whose primary input holds the output
+// of the previous step, and none for a bound source that is not one of the
+// candidates (it is shown as "Currently bound value").
+export const comparedCandidate = (
+  step: AdapterStep,
+  stepIndex: number,
+): SlotCandidate | undefined => {
+  if (stepIndex > 0) {
+    return undefined;
+  }
+  const primary = getPrimaryInputName(step.adapter);
+  const binding = step.bindings[primary];
+  if (
+    !binding ||
+    binding.mode !== 'field' ||
+    binding.candidateId === undefined
+  ) {
+    return undefined;
+  }
+  return step.adapter.inputs
+    .find((slot) => slot.name === primary)
+    ?.candidates.find((candidate) => candidate.id === binding.candidateId);
+};
+
+// The values to pick what a step compares its field with from (see
+// candidateValueChoices), or `null` when that is free text. They apply to the
+// case texts of a Mapping and to the slots for which
+// isComparedValueSlot() holds.
+export const comparedValueChoices = (
+  step: AdapterStep,
+  stepIndex: number,
+): ValueChoice[] | null =>
+  candidateValueChoices(comparedCandidate(step, stepIndex));
+
+// Whether an input holds a value that the primary input must equal: the
+// `comparison` of Equals. It is what a condition tests against (see
+// isConditionOperandSlot), and like the primary input it accepts any value.
+// The operand of another kind of test is not such a value: the `needle` of
+// Contains is a part of a text, the `comparison` of Compare numbers a
+// number.
+export const isComparedValueSlot = (
+  adapter: AdapterDefinition,
+  slot: AdapterInputSlot,
+): boolean => slot.schema === null && isConditionOperandSlot(adapter, slot);
+
+// Whether a compared value is edited as one of the choices. A stored text
+// that is none of them is not: Equals also matches a checkbox with `1` or
+// `TRUE`, and an option of a list field can have been removed. Such a text
+// stays a text field, so it is not rewritten. Clearing it brings the choices
+// back.
+export const isValueAmongChoices = (
+  choices: ValueChoice[],
+  value: unknown,
+): boolean =>
+  value === undefined ||
+  value === null ||
+  value === '' ||
+  choices.some((choice) => choice.value === value);
+
+// Binds an input slot of a step to a field candidate.
+//
+// Picking the field that the step compares (see comparedCandidate) also
+// aligns what it is compared with, when the values of that field are known
+// (see comparedValueChoices):
+// - A typed compared value (see isComparedValueSlot) that is none of the
+//   choices is replaced: by `true` for a checkbox field, and by no value for
+//   a list field, so the author picks one.
+// - A Mapping without any case yet gets the two cases of a checkbox field.
+export const bindSlotToCandidate = (
+  step: AdapterStep,
+  stepIndex: number,
+  slotName: string,
+  candidate: SlotCandidate,
+): AdapterStep => {
+  const next: AdapterStep = {
+    ...step,
+    bindings: {
+      ...step.bindings,
+      [slotName]: {
+        ...step.bindings[slotName],
+        candidateId: candidate.id,
+        source: candidate.source,
+      },
+    },
+  };
+  if (stepIndex > 0 || slotName !== getPrimaryInputName(step.adapter)) {
+    return next;
+  }
+  const choices = candidateValueChoices(candidate);
+  if (choices === null) {
+    return next;
+  }
+  const isBoolean = choices === BOOLEAN_VALUE_CHOICES;
+  step.adapter.inputs.forEach((slot) => {
+    const binding = next.bindings[slot.name];
+    if (
+      !isComparedValueSlot(step.adapter, slot) ||
+      binding?.mode !== 'literal' ||
+      choices.some((choice) => choice.value === binding.value)
+    ) {
+      return;
+    }
+    next.bindings[slot.name] = {
+      ...binding,
+      value: isBoolean ? 'true' : undefined,
+      originalValue: undefined,
+    };
+  });
+  if (
+    isBoolean &&
+    next.rows &&
+    next.rows.every((row) => row.key === '' && row.value === '' && !row.source)
+  ) {
+    next.rows = choices.map((choice, index) => ({
+      slot: index + 1,
+      key: choice.value,
+      value: '',
+    }));
+  }
+  return next;
+};
+
 // Serializes one configured slot, or null when it is not (completely) bound.
 // Optional inputs that are not configured are omitted from the serialized
 // source entirely, so the server defaults apply (e.g. format_date's
