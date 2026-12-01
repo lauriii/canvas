@@ -898,8 +898,18 @@ export function deserializeCodeComponent(
       }
     }
   }
+  // Responses list styles; a map of limits, as component.yml has it, splits.
+  const { styles } = codeComponent;
+  const authoredMap =
+    styles !== undefined && styles !== '*' && !Array.isArray(styles);
   return {
     ...codeComponent,
+    styles: authoredMap ? Object.keys(styles) : styles,
+    ...(authoredMap && {
+      styleLimits: Object.fromEntries(
+        Object.entries(styles).filter(([, limit]) => limit !== null),
+      ) as CodeComponent['styleLimits'],
+    }),
     type: codeComponent.type ?? 'react',
     props,
     required: deserializeRequired(props, codeComponent.required),

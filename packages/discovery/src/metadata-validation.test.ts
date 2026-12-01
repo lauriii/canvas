@@ -18,7 +18,9 @@ describe('styleParts in component metadata', () => {
       [
         'name: Card',
         'machineName: card',
-        'styles: [surface]',
+        'styles:',
+        '  surface: { options: [paper, navy] }',
+        '  gap: ~',
         'styleParts:',
         '  heading:',
         '    label: Heading',
@@ -31,6 +33,10 @@ describe('styleParts in component metadata', () => {
       ].join('\n'),
     );
     expect(validateComponentMetadataEnvelope(metadata)).toEqual([]);
+    expect(normalizeComponentMetadata(metadata.value).styles).toEqual({
+      surface: { options: ['paper', 'navy'] },
+      gap: null,
+    });
     expect(normalizeComponentMetadata(metadata.value).styleParts).toEqual({
       heading: { label: 'Heading', styles: ['text_size'] },
       call_to_action: {

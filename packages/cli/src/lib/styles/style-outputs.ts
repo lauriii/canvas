@@ -34,41 +34,29 @@ export type StyleDefinitionSummary = Pick<StyleDefinition, 'id'> &
     >;
   };
 
-/** What a component accepts: `'*'`, a list of style IDs, or nothing. */
-export type AcceptedStyles = '*' | string[] | undefined;
+/**
+ * What a component accepts: `'*'`, a list of style IDs, a map of style ID to
+ * limit, or nothing.
+ */
+export type AcceptedStyles = Component['styles'];
 
 /** Named parts as component.yml or the API expresses them. */
 export type StyleParts = NonNullable<Component['styleParts']>;
 
 /** The style IDs a part accepts, from a list or a map of limits. */
 export function partStyleIds(part: StyleParts[string]): string[] {
-  return Array.isArray(part.styles) ? part.styles : Object.keys(part.styles);
+  return styleIds(part.styles);
 }
 
-/**
- * Converts parts as the API stores them (`styles` list plus `limits`) to the
- * authored component.yml shape: a list, or a map of style ID to a limit when
- * any style has one.
- */
-export function authoredStyleParts(parts: StyleParts): StyleParts {
-  return Object.fromEntries(
-    Object.entries(parts).map(([id, part]) => {
-      const styles = partStyleIds(part);
-      const limits = part.limits ?? {};
-      return [
-        id,
-        {
-          label: part.label,
-          styles:
-            Array.isArray(part.styles) && Object.keys(limits).length > 0
-              ? Object.fromEntries(
-                  styles.map((style) => [style, limits[style] ?? null]),
-                )
-              : part.styles,
-        },
-      ];
-    }),
-  );
+// Shared with the code editor, which sends styles back in the authored shape.
+export {
+  authoredStyleParts,
+  authoredStyles,
+} from '@drupal-canvas/ui/features/styles/authoredStyles';
+
+/** The style IDs an element accepts, from a list or a map of limits. */
+export function styleIds(styles: string[] | Record<string, unknown>): string[] {
+  return Array.isArray(styles) ? styles : Object.keys(styles);
 }
 
 const CODE_COMPONENT_ATTRIBUTES = ['class', 'style'];
@@ -235,11 +223,11 @@ export function acceptedStyleDefinitions(
   if (accepted === '*') {
     return definitions.filter(onlySetsClassOrStyle);
   }
-  if (!Array.isArray(accepted)) {
+  if (!accepted) {
     return [];
   }
   const byId = new Map(definitions.map((d) => [d.id, d]));
-  return accepted
+  return styleIds(accepted)
     .map((id) => byId.get(id))
     .filter((definition): definition is StyleDefinitionSummary =>
       Boolean(definition),

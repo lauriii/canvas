@@ -1,6 +1,7 @@
 import type { TranslatableString } from '@drupal-canvas/translatable-strings';
 import type derivedPropTypes from '@/features/code-editor/component-data/derivedPropTypes';
-import type { BrandKitStyles } from '@/types/Styles';
+import type { AuthoredStyles } from '@/features/styles/authoredStyles';
+import type { BrandKitStyles, StyleLimit } from '@/types/Styles';
 
 export interface DataFetch {
   id: string;
@@ -35,14 +36,15 @@ export interface CodeComponent {
    * @see \Drupal\canvas\Entity\JavaScriptComponent::$styles
    */
   styles?: '*' | string[];
+  /** Limits on the choices of accepted styles, keyed by style ID. */
+  styleLimits?: Record<string, StyleLimit>;
   /** Named parts that take styles of their own, keyed by part ID. */
   styleParts?: Record<
     string,
     {
       label: string;
-      styles:
-        string[] | Record<string, import('@/types/Styles').StyleLimit | null>;
-      limits?: Record<string, import('@/types/Styles').StyleLimit>;
+      styles: string[] | Record<string, StyleLimit | null>;
+      limits?: Record<string, StyleLimit>;
     }
   >;
 }
@@ -55,6 +57,7 @@ export interface DataDependencies {
 
 export interface CodeComponentSerialized extends Omit<
   CodeComponent,
+  | 'styles'
   | 'props'
   | 'slots'
   | 'dataFetches'
@@ -65,6 +68,11 @@ export interface CodeComponentSerialized extends Omit<
   | 'compiledCss'
   | 'importedJsComponents'
 > {
+  /**
+   * As component.yml has them: limits are in a map of style ID to limit.
+   * Responses list style IDs, with limits in `styleLimits`.
+   */
+  styles?: AuthoredStyles;
   props: Record<string, CodeComponentPropSerialized>;
   slots: Record<string, CodeComponentSlotSerialized>;
   dataDependencies: DataDependencies;

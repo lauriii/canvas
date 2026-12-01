@@ -31,6 +31,7 @@ import {
 } from '../lib/styles/style-library';
 import {
   authoredStyleParts,
+  authoredStyles,
   writeCanvasStyleOutputs,
 } from '../lib/styles/style-outputs';
 import { createApiService, ensureAuthConfig } from '../services/api';
@@ -352,7 +353,7 @@ export function createComponentsPullTask(
       // change component.yml files for components that accept none.
       ...(component.styles === '*' ||
       (Array.isArray(component.styles) && component.styles.length > 0)
-        ? { styles: component.styles }
+        ? { styles: authoredStyles(component.styles, component.styleLimits) }
         : {}),
       ...(component.styleParts && Object.keys(component.styleParts).length > 0
         ? { styleParts: authoredStyleParts(component.styleParts) }

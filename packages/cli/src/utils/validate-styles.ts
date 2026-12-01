@@ -12,6 +12,7 @@ import {
   mergeStyleDefinitions,
   partStyleIds,
   readStylesSnapshot,
+  styleIds,
 } from '../lib/styles/style-outputs';
 import { getGlobalCss } from './build-tailwind';
 import { readComponentMetadata } from './process-component-files';
@@ -188,13 +189,14 @@ export async function validateStyles(
     const accepted = metadata.styles;
     const parts = Object.values(metadata.styleParts ?? {});
     const rootAcceptsStyles =
-      accepted === '*' || (Array.isArray(accepted) && accepted.length > 0);
+      accepted === '*' ||
+      (accepted !== undefined && styleIds(accepted).length > 0);
     const acceptsStyles =
       rootAcceptsStyles || parts.some((part) => partStyleIds(part).length > 0);
     const props = metadata.props?.properties ?? {};
 
     const listed = [
-      ...(Array.isArray(accepted) ? accepted : []),
+      ...(accepted && accepted !== '*' ? styleIds(accepted) : []),
       ...parts.flatMap(partStyleIds),
     ];
     if (listed.length > 0) {

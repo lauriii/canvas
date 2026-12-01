@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   acceptedStyleDefinitions,
   authoredStyleParts,
+  authoredStyles,
   collectOptionClasses,
   definitionsFromStyleLibrary,
   generateStylesCss,
@@ -294,6 +295,12 @@ describe('.canvas style outputs', () => {
         },
         body: { label: 'Body', styles: ['text_size'] },
       });
+      // Root styles, which the API stores as a list plus `styleLimits`.
+      expect(
+        authoredStyles(['fill', 'gap'], { fill: { options: ['a'] } }),
+      ).toEqual({ fill: { options: ['a'] }, gap: null });
+      expect(authoredStyles(['gap'], {})).toEqual(['gap']);
+      expect(authoredStyles('*')).toBe('*');
     });
   });
 });
