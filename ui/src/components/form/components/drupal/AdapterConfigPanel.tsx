@@ -39,7 +39,13 @@ import {
   combineTextCandidates,
   combineTransformPillSteps,
   comparedValueChoices,
-  createStep,
+  conditionFieldCandidates,
+  conditionInputLabel,
+  conditionOperatorChoices,
+  conditionOperatorLabel,
+  conditionOperatorOf,
+  conditionRowOwnInputs,
+  convertConditionStep,
   defaultBindingForSlot,
   getMirroredOutputType,
   humanizeEnumValue,
@@ -61,14 +67,18 @@ import {
   nextMappingRowSlot,
   normalizeChainSteps,
   offeredCandidates,
+  pickConditionField,
   previousPillName,
+  propOutputSchema,
   slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
   slotOnlyListsFieldsThatCanBeEmpty,
   stepChainInputName,
+  stepDisplayLabel,
   stepMustHaveValue,
   stepsToSource,
   supportsLiteralBinding,
+  transformMenuItems,
   transformPillName,
   withCombineParts,
 } from './adapterSource';
@@ -80,10 +90,13 @@ import type {
   AdapterStep,
   AdapterSuggestion,
   CombinePart,
+  ConditionContext,
+  ConditionOperator,
   MappingRow,
   SlotBinding,
   SlotCandidate,
   SlotMode,
+  TransformMenuItem,
   ValueChoice,
 } from './adapterSource';
 
@@ -434,16 +447,17 @@ const CombinePillEditor = ({
   parts,
   candidates,
   previousLabel,
-  transformSuggestions = [],
+  transformItems = [],
   needsNeverEmptyPart,
   onChange,
   onShowTransform,
 }: {
   parts: CombinePart[];
   candidates: SlotCandidate[];
-  // The transforms that can be inserted as a pill. Empty when the step can
-  // hold no transform pill (see combineCanHoldTransformPills).
-  transformSuggestions?: AdapterSuggestion[];
+  // The transforms that can be inserted as a pill (see transformMenuItems).
+  // Empty when the step can hold no transform pill (see
+  // combineCanHoldTransformPills).
+  transformItems?: TransformMenuItem[];
   // Moves to the box that holds the transform of a pill.
   onShowTransform?: (partIndex: number) => void;
   // Set when the value holds optional fields only: for a required prop it
@@ -569,11 +583,11 @@ const CombinePillEditor = ({
   const insertPrevious = () => {
     onChange(ensureTrailingText([...parts, { kind: 'previous' }]));
   };
-  const insertTransform = (suggestion: AdapterSuggestion) => {
+  const insertTransform = (item: TransformMenuItem) => {
     onChange(
       ensureTrailingText([
         ...parts,
-        { kind: 'transform', step: createStep(suggestion) },
+        { kind: 'transform', step: item.create() },
       ]),
     );
   };
@@ -690,7 +704,7 @@ const CombinePillEditor = ({
             />
           </DropdownMenu.Content>
         </DropdownMenu.Root>
-        {transformSuggestions.length > 0 && (
+        {transformItems.length > 0 && (
           <DropdownMenu.Root>
             <DropdownMenu.Trigger>
               <Button
@@ -704,13 +718,13 @@ const CombinePillEditor = ({
               </Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Content>
-              {transformSuggestions.map((suggestion, index) => (
+              {transformItems.map((item) => (
                 <DropdownMenu.Item
-                  key={suggestion.id ?? index}
-                  data-transform-option={suggestion.adapter.id}
-                  onClick={() => insertTransform(suggestion)}
+                  key={item.id}
+                  data-transform-option={item.id}
+                  onClick={() => insertTransform(item)}
                 >
-                  {suggestion.label}
+                  {item.label}
                 </DropdownMenu.Item>
               ))}
             </DropdownMenu.Content>
@@ -993,8 +1007,8 @@ const AdapterConfigPanel = ({
     });
   };
 
-  const addStep = (suggestion: AdapterSuggestion) => {
-    setSteps((prev) => normalizeChainSteps([...prev, createStep(suggestion)]));
+  const addStep = (item: TransformMenuItem) => {
+    setSteps((prev) => normalizeChainSteps([...prev, item.create()]));
   };
 
   // Puts the previous step's output into an input of a later step, or takes
@@ -1027,16 +1041,38 @@ const AdapterConfigPanel = ({
   const configurableSuggestions = adapterSuggestions.filter((item) =>
     isAdapterConfigurable(item.adapter),
   );
+  // The transforms that test a value are shown as one condition row, and
+  // listed as one "Condition" entry (see transformMenuItems).
+  const propSchema = propOutputSchema(adapterSuggestions);
+  const conditionContext: ConditionContext = {
+    suggestions: configurableSuggestions,
+    propSchema,
+  };
+  const menuItems = transformMenuItems(conditionContext);
+  // The operator of a step that the condition row shows, else `null`.
+  const conditionOf = (view: StepView): ConditionOperator | null =>
+    conditionOperatorOf(view.step, view.chainIndex, propSchema);
+  // The label of an input: the condition row names the field "If" and what
+  // it is compared with "Value".
+  const slotLabel = (view: StepView, slot: AdapterInputSlot): string =>
+    (conditionOf(view) !== null && conditionInputLabel(view.step, slot.name)) ||
+    humanizeInputName(slot.name);
 
   const renderFieldControl = (
     view: StepView,
     slot: AdapterInputSlot,
     binding: SlotBinding,
+    // Whether this is the field of a condition row: it lists every field
+    // that a condition can test, and picking one that the transform of the
+    // step does not offer changes the transform (see pickConditionField).
+    asCondition: boolean = false,
   ) => {
     // A slot that only offers fields that are never empty also offers the
     // other ones when a later step handles an empty value.
     const { mustHaveValue } = view;
-    const candidates = offeredCandidates(slot, !mustHaveValue);
+    const candidates = asCondition
+      ? conditionFieldCandidates(conditionContext, !mustHaveValue)
+      : offeredCandidates(slot, !mustHaveValue);
     if (candidates.length === 0 && !binding.source) {
       const noFields = (
         <Button
@@ -1044,7 +1080,7 @@ const AdapterConfigPanel = ({
           variant="surface"
           color="gray"
           disabled
-          aria-label={`${humanizeInputName(slot.name)}: No matching fields available`}
+          aria-label={`${slotLabel(view, slot)}: No matching fields available`}
           className={styles.fieldTrigger}
         >
           <span className={styles.fieldTriggerText}>
@@ -1086,11 +1122,18 @@ const AdapterConfigPanel = ({
         ? 'Currently bound value'
         : 'Select a field';
 
-    const label = humanizeInputName(slot.name);
+    const label = slotLabel(view, slot);
 
     const selectCandidate = (candidate: SlotCandidate) => {
       updateStep(view.at, (step) =>
-        bindSlotToCandidate(step, view.chainIndex, slot.name, candidate),
+        asCondition
+          ? pickConditionField(
+              step,
+              view.chainIndex,
+              candidate,
+              conditionContext,
+            )
+          : bindSlotToCandidate(step, view.chainIndex, slot.name, candidate),
       );
     };
 
@@ -1153,7 +1196,7 @@ const AdapterConfigPanel = ({
     binding: SlotBinding,
   ) => {
     const { step, at } = view;
-    const label = humanizeInputName(slot.name);
+    const label = slotLabel(view, slot);
     if (step.adapter.id === 'format_date' && slot.name === 'format') {
       return (
         <DateFormatSelect
@@ -1304,11 +1347,12 @@ const AdapterConfigPanel = ({
     slot: AdapterInputSlot,
     binding: SlotBinding,
   ) => {
-    const label = humanizeInputName(slot.name);
+    const label = slotLabel(view, slot);
     const nested = binding.nested;
     if (!nested) {
       return null;
     }
+    const nestedLabel = stepDisplayLabel(nested, 0, propSchema);
     const nestedView: StepView = {
       at: { stepIndex: view.at.stepIndex, nestedIn: slot.name },
       step: nested,
@@ -1329,12 +1373,12 @@ const AdapterConfigPanel = ({
           tabIndex={-1}
           className={styles.nestedTransform}
           role="group"
-          aria-label={`${label}: ${nested.label}`}
+          aria-label={`${label}: ${nestedLabel}`}
           data-testid={`adapter-nested-${slot.name}`}
         >
           <Flex align="center" justify="between" className={styles.stepHeader}>
             <Text size="1" weight="bold">
-              {nested.label}
+              {nestedLabel}
             </Text>
             <IconButton
               variant="ghost"
@@ -1374,15 +1418,67 @@ const AdapterConfigPanel = ({
     );
   };
 
+  // The operator of a condition row: picking another one stores the
+  // condition as the transform that has it (see convertConditionStep).
+  const renderConditionOperator = (
+    view: StepView,
+    operator: ConditionOperator,
+  ) => (
+    <Select.Root
+      size="1"
+      value={operator}
+      onValueChange={(next) => {
+        if (next === operator || next === '') {
+          return;
+        }
+        updateStep(
+          view.at,
+          (step) =>
+            convertConditionStep(
+              step,
+              view.chainIndex,
+              next as ConditionOperator,
+              conditionContext,
+            ) ?? step,
+        );
+        // Another transform has other inputs: the focus stays on the
+        // operator.
+        moveFocusAfterRender(focusKey('operator', view.at));
+      }}
+    >
+      <Select.Trigger
+        ref={(element: HTMLButtonElement | null) => {
+          focusTargets.current.set(focusKey('operator', view.at), element);
+        }}
+        aria-label="Operator"
+        data-testid={viewTestId(view, 'condition-operator')}
+      />
+      <Select.Content>
+        {conditionOperatorChoices(
+          view.step,
+          view.chainIndex,
+          conditionContext,
+        ).map((choice) => (
+          <Select.Item key={choice} value={choice}>
+            {conditionOperatorLabel(choice)}
+          </Select.Item>
+        ))}
+      </Select.Content>
+    </Select.Root>
+  );
+
   const renderSlotRow = (
     view: StepView,
     slot: AdapterInputSlot,
     // Whether this input holds the previous step's output.
     isChainInput: boolean,
+    // For the field of a condition row: its operator, which the row shows
+    // next to the field (or the previous step).
+    conditionOperator?: ConditionOperator,
   ) => {
     const { step, at } = view;
     const binding = step.bindings[slot.name];
-    const label = humanizeInputName(slot.name);
+    const label = slotLabel(view, slot);
     const required = isSlotRequired(step, slot);
     // Whether a transform of its own populates the input (see
     // renderNestedTransform). The choice of another source comes back when
@@ -1401,7 +1497,10 @@ const AdapterConfigPanel = ({
     // previous step (see canHoldPreviousStep). Not while an input that the
     // chain link rule reads before this one holds a nested transform: that
     // one would be read as the previous step (see chainInputBlockedBy).
-    const offersLiteral = supportsLiteralBinding(slot);
+    // The field of a condition row is a field or the previous step: a value
+    // that is typed would always test the same.
+    const offersLiteral =
+      conditionOperator === undefined && supportsLiteralBinding(slot);
     const offersField =
       !offersLiteral ||
       binding.mode === 'field' ||
@@ -1425,11 +1524,13 @@ const AdapterConfigPanel = ({
       !isNestedLocation(at) &&
       !isChainInput &&
       !holdsTransform &&
-      configurableSuggestions.length > 0 &&
+      menuItems.length > 0 &&
       canHoldNestedTransform(step, view.chainIndex, slot.name);
     return (
       <Flex
-        key={slot.name}
+        // The field of a condition row keeps its place when another operator
+        // changes the transform, and with it the name of the input.
+        key={conditionOperator === undefined ? slot.name : 'condition'}
         direction="column"
         gap="1"
         ref={(element: HTMLDivElement | null) => {
@@ -1438,6 +1539,7 @@ const AdapterConfigPanel = ({
         className={styles.slotRow}
         data-testid={viewTestId(view, `input-${slot.name}`)}
         data-chain-input={isChainInput || undefined}
+        data-condition-row={conditionOperator !== undefined || undefined}
       >
         <Flex align="center" justify="between" gap="2">
           <Text size="1" weight="medium">
@@ -1527,12 +1629,25 @@ const AdapterConfigPanel = ({
               )}
           </Flex>
         </Flex>
-        {!isChainInput &&
+        {conditionOperator !== undefined ? (
+          <Flex wrap="wrap" gap="1">
+            {!isChainInput && (
+              <Box className={styles.conditionField}>
+                {renderFieldControl(view, slot, binding, true)}
+              </Box>
+            )}
+            <Box className={styles.conditionOperator}>
+              {renderConditionOperator(view, conditionOperator)}
+            </Box>
+          </Flex>
+        ) : (
+          !isChainInput &&
           (holdsTransform
             ? renderNestedTransform(view, slot, binding)
             : binding.mode === 'field'
               ? renderFieldControl(view, slot, binding)
-              : renderLiteralControl(view, slot, binding))}
+              : renderLiteralControl(view, slot, binding))
+        )}
         {offersTransform && (
           <Box>
             <DropdownMenu.Root>
@@ -1548,22 +1663,22 @@ const AdapterConfigPanel = ({
                 </Button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Content>
-                {configurableSuggestions.map((suggestion, index) => (
+                {menuItems.map((item) => (
                   <DropdownMenu.Item
-                    key={suggestion.id ?? index}
-                    data-transform-option={suggestion.adapter.id}
+                    key={item.id}
+                    data-transform-option={item.id}
                     onClick={() => {
                       updateBinding(at, slot.name, {
                         mode: 'transform',
                         enabled: true,
-                        nested: createStep(suggestion),
+                        nested: item.create(),
                       });
                       // The menu goes with its trigger: the focus moves to
                       // the box of the transform.
                       moveFocusAfterRender(focusKey('nested', at, slot.name));
                     }}
                   >
-                    {suggestion.label}
+                    {item.label}
                   </DropdownMenu.Item>
                 ))}
               </DropdownMenu.Content>
@@ -1680,11 +1795,15 @@ const AdapterConfigPanel = ({
           parts={parts}
           candidates={combineTextCandidates(step.adapter.inputs)}
           previousLabel={
-            chainIndex > 0 ? steps[chainIndex - 1].label : undefined
+            chainIndex > 0
+              ? stepDisplayLabel(
+                  steps[chainIndex - 1],
+                  chainIndex - 1,
+                  propSchema,
+                )
+              : undefined
           }
-          transformSuggestions={
-            holdsTransformPills ? configurableSuggestions : []
-          }
+          transformItems={holdsTransformPills ? menuItems : []}
           needsNeverEmptyPart={
             chainIndex === 0 &&
             view.mustHaveValue &&
@@ -1740,7 +1859,22 @@ const AdapterConfigPanel = ({
     const firstPairSlotName = step.adapter.inputs.find((slot) =>
       isMappingPairSlot(step.adapter.id, slot.name),
     )?.name;
-    return step.adapter.inputs.map((slot) => {
+    // A condition shows its field and its operator in one row, in place of
+    // the field and the settings that the operator decides. What the field
+    // is compared with, `then` and `else` follow as rows of their own.
+    const operator = conditionOf(view);
+    const conditionOwnInputs =
+      operator === null ? [] : conditionRowOwnInputs(step, operator);
+    const conditionField =
+      operator === null
+        ? undefined
+        : step.adapter.inputs.find(
+            (slot) => slot.name === conditionOwnInputs[0],
+          );
+    const inputRows = step.adapter.inputs.map((slot) => {
+      if (conditionOwnInputs.includes(slot.name)) {
+        return null;
+      }
       if (isMappingPairSlot(step.adapter.id, slot.name)) {
         return slot.name === firstPairSlotName ? renderMappingRows(view) : null;
       }
@@ -1787,6 +1921,17 @@ const AdapterConfigPanel = ({
       }
       return renderSlotRow(view, slot, isChainInput);
     });
+    return conditionField && operator !== null
+      ? [
+          renderSlotRow(
+            view,
+            conditionField,
+            conditionField.name === chainInput,
+            operator,
+          ),
+          ...inputRows,
+        ]
+      : inputRows;
   };
 
   const renderStep = (step: AdapterStep, stepIndex: number) => {
@@ -1796,6 +1941,7 @@ const AdapterConfigPanel = ({
       chainIndex: stepIndex,
       mustHaveValue: stepMustHaveValue(steps, stepIndex),
     };
+    const label = stepDisplayLabel(step, stepIndex, propSchema);
     return (
       <Box
         // The seed key remounts the step subtree when the panel is reseeded,
@@ -1805,13 +1951,13 @@ const AdapterConfigPanel = ({
         // Names the step for assistive technology: the same input names
         // repeat across the steps of a chain.
         role="group"
-        aria-label={`Step ${stepIndex + 1}: ${step.label}`}
+        aria-label={`Step ${stepIndex + 1}: ${label}`}
         data-testid={`adapter-step-${stepIndex}`}
       >
         <Flex align="center" justify="between" className={styles.stepHeader}>
           <Text size="1" weight="bold">
             {steps.length > 1 ? `Step ${stepIndex + 1}: ` : ''}
-            {step.label}
+            {label}
           </Text>
           <Flex align="center" gap="2">
             <IconButton
@@ -1952,13 +2098,13 @@ const AdapterConfigPanel = ({
                 </Button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Content>
-                {configurableSuggestions.map((suggestion, index) => (
+                {menuItems.map((item) => (
                   <DropdownMenu.Item
-                    key={suggestion.id ?? index}
-                    data-transform-option={suggestion.adapter.id}
-                    onClick={() => addStep(suggestion)}
+                    key={item.id}
+                    data-transform-option={item.id}
+                    onClick={() => addStep(item)}
                   >
-                    {suggestion.label}
+                    {item.label}
                   </DropdownMenu.Item>
                 ))}
               </DropdownMenu.Content>

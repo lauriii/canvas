@@ -66,55 +66,66 @@ test.describe('Prop adapters', () => {
       'Date conversion',
     );
 
-    // Every transform stays available: pick "Equals" from the "Use a
-    // transform" submenu of the dropdown.
+    // Every transform stays available: the transforms that test a value are
+    // one "Condition" entry in the "Use a transform" submenu.
     await page.getByLabel('Link heading to an other field').click();
     await page.locator('[data-transform-menu="heading"]').click();
-    await page.locator('[data-transform-option="equals"]').click();
+    await expect(page.locator('[data-transform-option="equals"]')).toHaveCount(
+      0,
+    );
+    await page.locator('[data-transform-option="condition"]').click();
 
     const panel = page.getByTestId('adapter-config-panel');
     await expect(panel).toBeVisible();
 
-    // What a condition tests against is usually typed, so the comparison
-    // opens on the literal editor although fields are offered for it.
-    const valueRow = panel.getByTestId('adapter-input-value');
+    // A condition is one row: the field, then an operator. A new one tests
+    // whether the field is set, which needs no value to compare with.
+    const conditionRow = panel.locator('[data-condition-row]');
+    const operator = panel.getByTestId('adapter-condition-operator');
+    await expect(operator).toHaveText('is set');
+    await expect(panel.getByTestId('adapter-input-comparison')).toHaveCount(0);
+
+    // Bind the field → the Published checkbox. The field picker is a nested
+    // dropdown: open its trigger, then pick a top-level leaf. A checkbox is
+    // on or off.
+    await conditionRow.getByTestId('adapter-field-trigger').click();
+    await page
+      .getByRole('menuitem', { name: 'Published', exact: true })
+      .click();
+    await operator.click();
+    await expect(page.getByRole('option')).toHaveText([
+      'is on',
+      'is off',
+      'is set',
+      'is not set',
+      'does not equal',
+    ]);
+    await page.getByRole('option', { name: 'is off', exact: true }).click();
+    // "is off" is Equals with the text that No stores: nothing to type.
+    await expect(operator).toHaveText('is off');
+    // The operator keeps the focus. It stays in the panel, where Backspace
+    // does not delete the selected component.
+    await expect(operator).toBeFocused();
+    await expect(panel.getByTestId('adapter-input-comparison')).toHaveCount(0);
+
+    // Bind the field → the Title field. Equals offers it: the condition
+    // stays Equals, and the value to compare with is typed. It holds the
+    // text that No stores. What a condition tests against is usually typed,
+    // so it opens on the literal editor although fields are offered for it.
+    await conditionRow.getByTestId('adapter-field-trigger').click();
+    await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
+    await expect(operator).toHaveText('equals');
     const comparisonRow = panel.getByTestId('adapter-input-comparison');
     await expect(
       comparisonRow.getByRole('radio', { name: 'Value' }),
     ).toBeChecked();
-    // Each slot control is named after its slot.
     const comparisonText = panel.getByRole('textbox', {
-      name: 'Comparison',
+      name: 'Value',
       exact: true,
     });
-    const comparisonChoice = panel.getByRole('combobox', {
-      name: 'Comparison',
-      exact: true,
-    });
-    await expect(comparisonText).toBeVisible();
-
-    // Bind value → the Published checkbox. The field picker is a nested
-    // dropdown: open its trigger, then pick a top-level leaf. What a checkbox
-    // is compared with is picked, not typed: Yes is preset.
-    await valueRow.getByTestId('adapter-field-trigger').click();
-    await page
-      .getByRole('menuitem', { name: 'Published', exact: true })
-      .click();
-    await expect(comparisonText).toHaveCount(0);
-    await expect(comparisonChoice).toHaveText('Yes');
-    await comparisonChoice.click();
-    await expect(page.getByRole('option')).toHaveText(['Yes', 'No']);
-    await page.getByRole('option', { name: 'No', exact: true }).click();
-    await expect(comparisonChoice).toHaveText('No');
-
-    // Bind value → the Title field. Its values are not known, so the
-    // comparison is typed again. It holds the text that No stores.
-    await valueRow.getByTestId('adapter-field-trigger').click();
-    await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
-    await expect(comparisonChoice).toHaveCount(0);
     await expect(comparisonText).toHaveValue('false');
 
-    // Bind comparison → the literal "x".
+    // Bind the value to compare with → the literal "x".
     await comparisonText.fill('x');
 
     // Bind then → the literal "Free".
@@ -176,7 +187,9 @@ test.describe('Prop adapters', () => {
     };
     await editTransform();
     await panel.getByTestId('adapter-add-step').click();
-    await page.getByRole('menuitem', { name: 'Equals', exact: true }).click();
+    await page
+      .getByRole('menuitem', { name: 'Condition', exact: true })
+      .click();
     const step2 = panel.getByTestId('adapter-step-1');
     const step2Value = step2.getByTestId('adapter-input-value');
     const step2Else = step2.getByTestId('adapter-input-else');
@@ -189,19 +202,16 @@ test.describe('Prop adapters', () => {
     await expect(page.getByTestId('adapter-apply')).toBeDisabled();
     await step2Else.getByRole('radio', previousStep).click();
     await expect(step2.getByTestId('adapter-chain-unplaced')).toHaveCount(0);
-    // The primary input is bound like in a first step: the value of a
-    // checkbox is picked.
+    // The primary input is bound like in a first step: a checkbox is on or
+    // off. The previous step stays in `else`.
     await step2Value.getByTestId('adapter-field-trigger').click();
     await page
       .getByRole('menuitem', { name: 'Published', exact: true })
       .click();
-    const step2Comparison = step2.getByRole('combobox', {
-      name: 'Comparison',
-      exact: true,
-    });
-    await expect(step2Comparison).toHaveText('Yes');
-    await step2Comparison.click();
-    await page.getByRole('option', { name: 'No', exact: true }).click();
+    const step2Operator = step2.getByTestId('adapter-condition-operator');
+    await step2Operator.click();
+    await page.getByRole('option', { name: 'is off', exact: true }).click();
+    await expect(step2Else.getByRole('radio', previousStep)).toBeChecked();
     await step2
       .getByTestId('adapter-input-then')
       .getByRole('radio', { name: 'Value' })
@@ -224,7 +234,7 @@ test.describe('Prop adapters', () => {
     await expect(step2Value.getByTestId('adapter-field-trigger')).toHaveText(
       'Published',
     );
-    await expect(step2Comparison).toHaveText('No');
+    await expect(step2Operator).toHaveText('is off');
 
     // A branch after the input with the previous step can hold a transform
     // of its own, which is edited in place. Not `then` while the previous
@@ -233,8 +243,8 @@ test.describe('Prop adapters', () => {
     await expect(step2Then.getByTestId('adapter-use-transform')).toHaveCount(0);
     // "If the article is published then (the previous step), else the title
     // with a prefix".
-    await step2Comparison.click();
-    await page.getByRole('option', { name: 'Yes', exact: true }).click();
+    await step2Operator.click();
+    await page.getByRole('option', { name: 'is on', exact: true }).click();
     await step2Then.getByRole('radio', previousStep).click();
     await step2Else.getByTestId('adapter-use-transform').click();
     await page
@@ -301,11 +311,11 @@ test.describe('Prop adapters', () => {
     // The pill of the previous step says so: a transform pill can have the
     // same label.
     await expect(step3.getByTestId('combine-previous-pill')).toHaveText(
-      'Equals (previous step)',
+      'Condition (previous step)',
     );
     await expect(
       step3.getByRole('button', {
-        name: 'Remove the previous step (Equals)',
+        name: 'Remove the previous step (Condition)',
         exact: true,
       }),
     ).toBeVisible();
@@ -572,20 +582,37 @@ test.describe('Prop adapters', () => {
     await panel.getByRole('button', { name: 'Cancel' }).click();
     await expect(panel).toBeHidden();
 
-    // Compare date with now: the number of days is only asked for the
-    // conditions that count days.
-    await openTransform('date_condition');
-    const days = panel.getByTestId('adapter-input-days');
-    const condition = panel.getByRole('combobox', {
-      name: 'Condition',
+    // A condition on a date: the operators of a date, and the number of
+    // days is only asked for the operators that count days.
+    await openTransform('condition');
+    await panel
+      .locator('[data-condition-row]')
+      .getByTestId('adapter-field-trigger')
+      .click();
+    await page
+      .getByRole('menuitem', { name: 'Authored on', exact: true })
+      .click();
+    const operator = panel.getByRole('combobox', {
+      name: 'Operator',
       exact: true,
     });
+    await operator.click();
+    await expect(page.getByRole('option')).toHaveText([
+      'is set',
+      'is not set',
+      'is in the past',
+      'is in the future',
+      'is within the next … days',
+      'was within the last … days',
+    ]);
+    await page.keyboard.press('Escape');
+    const days = panel.getByTestId('adapter-input-days');
     await expect(days).toHaveCount(0);
-    await pickOption(condition, 'Within next');
+    await pickOption(operator, 'is within the next … days');
     await expect(
       days.getByRole('spinbutton', { name: 'Days', exact: true }),
     ).toBeVisible();
-    await pickOption(condition, 'Is past');
+    await pickOption(operator, 'is in the past');
     await expect(days).toHaveCount(0);
     await panel.getByRole('button', { name: 'Cancel' }).click();
     await expect(panel).toBeHidden();

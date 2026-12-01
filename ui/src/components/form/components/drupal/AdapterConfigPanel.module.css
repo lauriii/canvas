@@ -78,6 +78,29 @@
   }
 }
 
+/* The first line of a condition: the field and the operator side by side.
+   The field takes the room that the operator leaves. In a narrow panel the
+   operator wraps under the field. */
+.conditionField {
+  flex: 1 1 10em;
+  min-width: 0;
+
+  & .fieldTrigger {
+    justify-content: space-between;
+    width: 100%;
+  }
+}
+
+.conditionOperator {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+
+  & > button {
+    max-width: 100%;
+  }
+}
+
 .requiredIndicator {
   color: var(--red-9);
 }
