@@ -278,12 +278,16 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertSame('{spacing.md}', $definitions['padding']['default_value'][0]['value']);
     self::assertSame('canvas_design_value_select', $definitions['type_style']['field_widget']);
 
-    // Each prop picks values of its type.
+    // Each prop picks values of its type, labeled with the value the preview
+    // shows: a draft, else the published value.
+    $this->tokens->setRootValue('spacing.md', ['value' => 1.5, 'unit' => 'rem']);
+    $this->stage('spacing.sm', 'dimension', ['value' => 12, 'unit' => 'px']);
     self::assertSame([
-      '{spacing.sm}' => 'Spacing / sm (--spacing-sm)',
-      '{spacing.md}' => 'Spacing / md (--spacing-md)',
+      '{spacing.sm}' => 'Spacing / sm · 12px',
+      '{spacing.md}' => 'Spacing / md · 1.5rem',
     ], $this->tokens->designValueOptions('dimension'));
-    self::assertSame(['{type.heading}' => 'Type / Heading (--type-heading)'], $this->tokens->designValueOptions('typography'));
+    self::assertSame(['{type.heading}' => 'Type / Heading · 700 · 32px/1.2'], $this->tokens->designValueOptions('typography'));
+    self::assertSame(['{font.heading}' => 'Font / Heading · Georgia, serif', '{font.body}' => 'Font / Body · Font 3, serif'], $this->tokens->designValueOptions('fontFamily'));
 
     // Templates get the CSS that uses the value, so drafts and published
     // values apply through the brand kit stylesheet.

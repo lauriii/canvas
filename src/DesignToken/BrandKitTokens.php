@@ -1028,21 +1028,44 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
    * Design values of a type that props can pick, while the feature is on.
    *
    * @return array<string, string>
-   *   Labels, such as "Spacing / md (--spacing-md)", keyed by `{path}`.
+   *   Labels with the value the preview shows, such as
+   *   "Spacing / md · 1.5rem", keyed by `{path}`.
    */
   public function designValueOptions(string $type): array {
     if (!$this->isEnabled()) {
       return [];
     }
     $options = [];
+    $drafts = $this->stagedValues();
     foreach ($this->listedDefinitions() as $path => $definition) {
       if ($definition->getType() !== $type || !self::isStorablePath($path)) {
         continue;
       }
       $label = \implode(' / ', \array_map(self::displayName(...), \explode('.', $path)));
-      $options['{' . $path . '}'] = \sprintf('%s (%s)', $label, self::cssVariable($path));
+      // The value the preview shows: a draft, else the published value. A
+      // staged reset is the declared value.
+      $declared = self::normalize($type, $definition->value->toDtcg());
+      $value = \array_key_exists($path, $drafts)
+        ? ($drafts[$path]['value'] === NULL ? $declared : self::normalize($type, $drafts[$path]['value']))
+        : ($this->publishedValue($path) ?? $declared);
+      $summary = self::summary($type, $value);
+      $options['{' . $path . '}'] = $summary === NULL ? $label : "$label · $summary";
     }
     return $options;
+  }
+
+  /**
+   * A short value for option labels, as the Brand Kit rows show it.
+   */
+  private static function summary(string $type, mixed $value): ?string {
+    $dimension = static fn (mixed $d): ?string => \is_array($d) && isset($d['value'], $d['unit']) ? ((float) $d['value']) . $d['unit'] : NULL;
+    return match (TRUE) {
+      $type === 'dimension' => $dimension($value),
+      $type === 'fontFamily' && \is_array($value) => \implode(', ', $value),
+      $type === 'fontWeight' && \is_scalar($value) => (string) $value,
+      $type === 'typography' && \is_array($value) => \sprintf('%s · %s/%s', $value['fontWeight'] ?? '', $dimension($value['fontSize'] ?? NULL) ?? '', $value['lineHeight'] ?? ''),
+      default => NULL,
+    };
   }
 
   /**

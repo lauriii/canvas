@@ -423,8 +423,9 @@ const Leading = ({
     }
     case 'dimension': {
       const px = pxOf(value as ThemeTokenDimension);
-      // ponytail: linear up to 16px, then capped; a log scale if themes declare wide scales.
-      const width = Math.max(2, Math.min(16, px / 2));
+      // A square-root scale keeps steps of a wide scale apart: 8px, 24px and
+      // 48px get 6, 10 and 14 of 16px. ponytail: capped at 64px.
+      const width = Math.max(2, Math.min(16, 2 * Math.sqrt(px)));
       return (
         <span className={styles.bar} aria-hidden>
           <span className={styles.barFill} style={{ width }} />

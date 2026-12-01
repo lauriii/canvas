@@ -215,12 +215,12 @@ const BrandKitColorsSection = () => {
       </Flex>
 
       {themeColors.length > 0 && !(noSiteColors && searchTerm) && (
-        <Text size="1" weight="medium" color="gray">
+        <Text size="1" weight="medium" color="gray" mt="2">
           Site colors
         </Text>
       )}
       {themeColors.length > 0 && noSiteColors && !searchTerm && (
-        <Text size="1" color="gray">
+        <Text size="1" color="gray" mt="2">
           None yet. Add your own with New.
         </Text>
       )}

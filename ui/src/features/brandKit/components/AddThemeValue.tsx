@@ -13,7 +13,11 @@ import {
 
 import { Field } from '@/features/brandKit/components/ThemeTokenEditors';
 import { TokenEditor } from '@/features/brandKit/components/ThemeTokenRow';
-import { useAddSiteTokenMutation } from '@/services/brandKit';
+import { BRAND_KIT_ID } from '@/features/brandKit/constants';
+import {
+  useAddSiteTokenMutation,
+  useGetBrandKitQuery,
+} from '@/services/brandKit';
 
 import type { BrandKitThemeToken, ThemeTokenType } from '@/types/CodeComponent';
 
@@ -86,6 +90,15 @@ const AddThemeValue = ({
   const [value, setValue] = useState<unknown>(INITIAL_VALUE[types[0]]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [addSiteToken, { isLoading }] = useAddSiteTokenMutation();
+  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
+  // A group's name from the theme, or its last segment for a new group.
+  const groupName = (g: string) => {
+    const theme = brandKit?.themeTokenGroups?.find(
+      (group) => group.path.join('.') === g,
+    );
+    const last = g.split('.').pop() ?? g;
+    return theme?.name ?? last.charAt(0).toUpperCase() + last.slice(1);
+  };
 
   // Groups that hold this type first, then the type's default group.
   const groups = [
@@ -225,7 +238,7 @@ const AddThemeValue = ({
                     <Select.Content position="popper">
                       {groups.map((g) => (
                         <Select.Item key={g} value={g}>
-                          {g}
+                          {groupName(g)}
                         </Select.Item>
                       ))}
                     </Select.Content>
