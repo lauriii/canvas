@@ -40,7 +40,7 @@
 
 /* The items start where the search field does: the icon of an item lines
    up with the icon of the search field, not 4 px further in. */
-.menu:global(.rt-BaseMenuContent) {
+.fieldMenu:global(.rt-BaseMenuContent) {
   --base-menu-item-padding-left: var(--space-2);
 }
 

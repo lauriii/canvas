@@ -626,7 +626,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
           >
             {node.label}
           </DropdownMenu.SubTrigger>
-          <DropdownMenu.SubContent className={styles.menu}>
+          <DropdownMenu.SubContent
+            className={clsx(styles.menu, styles.fieldMenu)}
+          >
             {node.candidate && (
               <>
                 {renderEntry(node.candidate, node.label, 'myself', `${key}-0`)}
@@ -725,7 +727,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         <DropdownMenu.Content
           align="end"
           side="bottom"
-          className={styles.menu}
+          className={clsx(styles.menu, styles.fieldMenu)}
           aria-label={`Fields for ${propName}`}
           onKeyDown={stopDeleteKeys}
         >
@@ -800,7 +802,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
               <DropdownMenu.SubTrigger data-more-fields={propName}>
                 More fields
               </DropdownMenu.SubTrigger>
-              <DropdownMenu.SubContent className={styles.menu}>
+              <DropdownMenu.SubContent
+                className={clsx(styles.menu, styles.fieldMenu)}
+              >
                 {renderTree(buildCandidateTree(sections.more), 'more', 'more')}
               </DropdownMenu.SubContent>
             </DropdownMenu.Sub>
@@ -812,7 +816,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
                 <DropdownMenu.SubTrigger data-transform-menu={propName}>
                   Use a transform
                 </DropdownMenu.SubTrigger>
-                <DropdownMenu.SubContent className={styles.menu}>
+                <DropdownMenu.SubContent
+                  className={clsx(styles.menu, styles.fieldMenu)}
+                >
                   {transformItems.map((item) => (
                     <DropdownMenu.Item
                       key={item.id}
