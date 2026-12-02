@@ -386,6 +386,7 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::describeAdaptedPropSource()
    * @see \Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement
+   * @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps()
    */
   public function testTranslatableLiterals(): void {
     $this->enableModules(['language', 'config_translation']);
@@ -632,6 +633,37 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     self::assertStringNotContainsString('for free', $html);
     self::assertStringNotContainsString('Read more', $html);
     $language_manager->setConfigOverrideLanguage($en);
+    $template = ContentTemplate::load('node.article.full');
+    \assert($template instanceof ContentTemplate);
+
+    // The default translation changes the transforms in a draft: `else` is a
+    // field now, the third Mapping row is removed, and the button text is
+    // plain text. The translations of what the transforms no longer have are
+    // neither merged nor validated, and core removes them once it is saved.
+    $edited_inputs = $inputs;
+    $edited_inputs['subheading']['adapterInputs']['else'] = $title_field;
+    unset($edited_inputs['heading']['adapterInputs']['case_3'], $edited_inputs['heading']['adapterInputs']['output_3']);
+    $edited_inputs['cta2'] = 'Read more';
+    $tree = $template->get('component_tree');
+    $tree[$uuid]['inputs'] = $edited_inputs;
+    $template->set('component_tree', \array_values($tree));
+    $this->assertEntityIsValid($template);
+    $translated_inputs = $template->getTranslatedComponentTree('fr')->getValue()[0]['inputs'];
+    self::assertSame($title_field, $translated_inputs['subheading']['adapterInputs']['else']);
+    self::assertSame(['value', 'case_1', 'output_1', 'default'], \array_keys($translated_inputs['heading']['adapterInputs']));
+    self::assertSame('GRATUIT !', $translated_inputs['heading']['adapterInputs']['output_1']['value']);
+    self::assertSame('Read more', $translated_inputs['cta2']);
+    $template->save();
+    self::assertSame([
+      'component_tree' => [
+        $uuid => [
+          'inputs' => [
+            'heading' => ['adapterInputs' => ['output_1' => ['value' => 'GRATUIT !']]],
+            'subheading' => ['adapterInputs' => ['then' => ['adapterInputs' => ['pattern' => ['value' => '{1} gratuit']]]]],
+          ],
+        ],
+      ],
+    ], $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
   }
 
 }

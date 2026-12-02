@@ -94,7 +94,11 @@ final class CanvasConfigEntityTranslationsAreValidConstraintValidator extends Co
       // @see \Drupal\canvas\ComponentSource\ComponentSourceManager::updateComponentInstances()
       // @todo Refactor away the ComponentTreeConfigEntityBase checks in the future by checking for the presence of `type: canvas.component_tree` in the given config entity's config schema
       if ($value instanceof ComponentTreeConfigEntityBase) {
-        $override_data = $value->getTranslation($langcode)->getData();
+        // A draft can have changed a transform whose literals are translated.
+        // Core drops what the transform no longer has from the translation
+        // once the draft is saved, so do not validate it.
+        // @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps()
+        $override_data = ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps($base_data['component_tree'], $value->getTranslation($langcode)->getData());
       }
       else {
         $override = $this->languageManager->getLanguageConfigOverride($langcode, $name);
