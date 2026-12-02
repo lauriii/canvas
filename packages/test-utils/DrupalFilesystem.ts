@@ -70,6 +70,7 @@ export const getModuleDir = async (): Promise<string | null> => {
   return `${composerRoot}/${modulePath}`;
 };
 
+// @todo Drush is no longer a dev dependency, so this returns false unless Drush is installed separately. Remove it in https://www.drupal.org/i/3592468, which sets up the CLI integration test sites without Drush.
 export const hasDrush = async (): Promise<boolean> => {
   const vendorDir = await getVendorDir();
   return existsSync(`${vendorDir}/bin/drush`);
