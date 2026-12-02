@@ -463,7 +463,9 @@ Build on the existing Adapter plugin system (adopt, not build):
       literals as the adapter validates its inputs (the placeholders of a
       pattern), and no translation that the adapter rejects is stored.
     - Translations of nested keys must not outlive the transform. A
-      component version update keeps exactly the translated literals, and
+      component version update keeps exactly the translated literals that
+      were merged (not a rejected one, whose merged value is the default
+      text), and
       Canvas leaves out the translation of a key that a draft no longer has
       wherever it merges a translation into a draft (the preview, the
       validation before publishing), as core does when the draft is

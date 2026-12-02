@@ -405,6 +405,8 @@ final class ComponentSourceManager extends DefaultPluginManager {
 
     // Rebuild the full V1 translated tree and run the updater on it.
     $full = $entity->getTranslatedComponentTree($langcode);
+    // The translated literals of the transforms that were merged into it.
+    $merged_translation = $entity->getMergedTranslation($langcode)['component_tree'] ?? [];
     if (!$this->runUpdatersOnComponentTreeItemList($full)) {
       return FALSE;
     }
@@ -434,13 +436,18 @@ final class ComponentSourceManager extends DefaultPluginManager {
       $item_inputs = $item->getInputs() ?? [];
       $new = \array_intersect_key($item_inputs, $translatable, $prior_inputs);
       // The translation of a prop populated by an adapted prop source holds
-      // only its literals, at their nested keys. Keep exactly those: the rest
-      // of the merged source (its fields, its comparisons) is not translated,
-      // and copying it would hide later edits of the default translation.
+      // only its literals, at their nested keys. Keep exactly the ones that
+      // were merged: the rest of the merged source (its fields, its
+      // comparisons) is not translated, and neither is a literal that was left
+      // out of the merge (rejected by its transform, or a translation of the
+      // prop as a whole). Their merged value is the default translation's, and
+      // copying it would hide later edits of the default translation.
       // @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
+      // @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps()
       foreach ($new as $prop_name => $value) {
-        if (\is_array($value) && \is_array($prior_inputs[$prop_name]) && \str_starts_with((string) ($value['sourceType'] ?? ''), PropSource::Adapter->value . PropSourceBase::SOURCE_TYPE_PREFIX_SEPARATOR)) {
-          $new[$prop_name] = self::intersectKeysRecursively($value, $prior_inputs[$prop_name]);
+        if (\is_array($value) && \str_starts_with((string) ($value['sourceType'] ?? ''), PropSource::Adapter->value . PropSourceBase::SOURCE_TYPE_PREFIX_SEPARATOR)) {
+          $merged_literals = $merged_translation[$uuid]['inputs'][$prop_name] ?? NULL;
+          $new[$prop_name] = \is_array($merged_literals) ? self::intersectKeysRecursively($value, $merged_literals) : [];
           if ($new[$prop_name] === []) {
             unset($new[$prop_name]);
           }

@@ -580,11 +580,35 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
     $base['component_tree'] = self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence(
       \array_values($base['component_tree'] ?? []),
     );
-    $override = self::filterTranslationOfAdaptedProps($base['component_tree'], $this->getTranslation($langcode)->getData(), $this->getStoredComponentTree());
-    $merged = NestedArray::mergeDeepArray([$base, $override], TRUE);
+    $merged = NestedArray::mergeDeepArray([$base, $this->getMergedTranslation($langcode, $base['component_tree'])], TRUE);
     $tree = $this->createDanglingComponentTreeItemList($this);
     $tree->setValue(\array_values($merged['component_tree'] ?? []));
     return $tree;
+  }
+
+  /**
+   * Gets the part of a translation that is merged into the component tree.
+   *
+   * That is the translation without what the transforms of the component tree
+   * do not have or do not accept.
+   *
+   * @param string $langcode
+   *   The non-default language code of the translation.
+   * @param array<string, ComponentTreeItemArray>|null $base_component_tree
+   *   The component tree of this entity keyed by UUID, if already computed.
+   *
+   * @return array<string, mixed>
+   *   The sparse translation that ::getTranslatedComponentTree() merges.
+   *
+   * @see ::filterTranslationOfAdaptedProps()
+   *
+   * @internal
+   */
+  public function getMergedTranslation(string $langcode, ?array $base_component_tree = NULL): array {
+    $base_component_tree ??= self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence(
+      \array_values($this->toArray()['component_tree'] ?? []),
+    );
+    return self::filterTranslationOfAdaptedProps($base_component_tree, $this->getTranslation($langcode)->getData(), $this->getStoredComponentTree());
   }
 
   /**

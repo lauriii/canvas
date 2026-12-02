@@ -1627,9 +1627,12 @@ shown in the language of the default translation until it is translated
 again.
 
 A component version update rewrites the translation of a component instance.
-For a prop populated by a transform it keeps exactly the translated literals,
-not the merged transform
-(`ComponentSourceManager::updateConfigEntityTranslation()`).
+For a prop populated by a transform it keeps exactly the translated literals
+that were merged, not the merged transform
+(`ComponentSourceManager::updateConfigEntityTranslation()`). A translated
+literal that its transform rejects, and a translation of the prop as a whole,
+are left out of the rewritten translation: their merged value is the text of
+the default language, which must not be published as a translation.
 
 ## Pages with time-based results
 
