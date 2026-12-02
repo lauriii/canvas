@@ -121,8 +121,8 @@ const StyleOptionsEditor = ({
   return (
     <Flex direction="column" gap="2" className={styles.editor}>
       {canRename && (
-        <Flex align="center" gap="2">
-          <Text size="1" color="gray" className={styles.fieldLabel}>
+        <Flex direction="column" gap="1">
+          <Text size="1" color="gray">
             Name
           </Text>
           <LabelField

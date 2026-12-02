@@ -99,14 +99,8 @@ export default function BrandKitStyleForm({
       }}
     >
       <Flex direction="column" gap="3">
-        <Flex align="center" gap="2">
-          <Text
-            as="label"
-            size="1"
-            color="gray"
-            className={styles.fieldLabel}
-            htmlFor={`${listId}-name`}
-          >
+        <Flex direction="column" gap="1">
+          <Text as="label" size="1" color="gray" htmlFor={`${listId}-name`}>
             Name
           </Text>
           <TextField.Root
@@ -119,14 +113,8 @@ export default function BrandKitStyleForm({
             onChange={(event) => setLabel(event.target.value)}
           />
         </Flex>
-        <Flex align="center" gap="2">
-          <Text
-            as="label"
-            size="1"
-            color="gray"
-            className={styles.fieldLabel}
-            htmlFor={`${listId}-category`}
-          >
+        <Flex direction="column" gap="1">
+          <Text as="label" size="1" color="gray" htmlFor={`${listId}-category`}>
             Group
           </Text>
           <TextField.Root

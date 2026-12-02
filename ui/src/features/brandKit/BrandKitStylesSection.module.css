@@ -1,5 +1,18 @@
-.style {
+/*
+ * Rows line up with the group titles; their hover and open backgrounds
+ * extend into the panel's gutter.
+ */
+.style,
+.styleForm {
+  margin-inline: calc(var(--space-2) * -1);
   border-radius: var(--radius-2);
+}
+
+/* Doubled to beat the panel's `max-width: 100%` on every element, which
+   loads later. */
+.style.style,
+.styleForm.styleForm {
+  max-width: none;
 }
 
 .style:has(> [aria-expanded="true"]) {
@@ -42,12 +55,7 @@
 }
 
 .editor {
-  padding: var(--space-1) var(--space-2) 0 var(--space-5);
-}
-
-.fieldLabel {
-  flex: none;
-  width: 2.5rem;
+  padding: var(--space-1) var(--space-2) 0;
 }
 
 .labelField {
@@ -72,12 +80,12 @@
 
 /* Ghost buttons pull out by their padding: line the text up with the editor. */
 .reset {
-  padding: var(--space-3) var(--space-2) 0 var(--space-5);
+  padding: var(--space-3) var(--space-2) 0;
 }
 
 /* Defining a style: a panel like an open style. */
 .styleForm {
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-2);
   border-radius: var(--radius-2);
   background: var(--gray-2);
 }
