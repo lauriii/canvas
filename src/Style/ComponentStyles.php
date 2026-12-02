@@ -956,10 +956,17 @@ final class ComponentStyles {
    * @return list<string>
    */
   public function cacheTags(array $filtered): array {
+    // Part keys (`part.style_id`) use the same library as the style.
+    $used = \array_flip(\array_map(static fn (string|int $key): string => self::splitKey((string) $key)[1], \array_keys($filtered)));
+    // Brand kit colors and their folders only matter to token-backed styles:
+    // without one, editing a color must not invalidate this output.
+    $available = $this->availableDefinitions();
+    $uses_tokens = \array_filter(\array_keys($used), static fn (string $style_id): bool => ($available[$style_id]['tokens'] ?? NULL) !== NULL) !== [];
     // Whether stored styles render depends on the experimental setting, the
     // installed extensions, and the default theme, even when none render now.
+    $color_tags = ['config:color_list', 'config:folder_list'];
     $tags = [
-      ...$this->definitionsCacheability()['tags'],
+      ...\array_diff($this->definitionsCacheability()['tags'], $uses_tokens ? [] : $color_tags),
       'config:canvas.settings',
       'config:core.extension',
       'config:system.theme',
@@ -968,8 +975,6 @@ final class ComponentStyles {
     if ($this->preview) {
       $tags[] = AutoSaveManager::CACHE_TAG;
     }
-    // Part keys (`part.style_id`) use the same library as the style.
-    $used = \array_flip(\array_map(static fn (string|int $key): string => self::splitKey((string) $key)[1], \array_keys($filtered)));
     foreach ($this->sourceDefinitions() as $style_id => $definition) {
       if (isset($used[$style_id]) && $definition['canvas_library'] !== NULL) {
         $tags[] = 'config:' . StyleLibrary::CONFIG_PREFIX . $definition['canvas_library'];

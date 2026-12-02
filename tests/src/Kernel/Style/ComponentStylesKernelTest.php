@@ -372,6 +372,10 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertStringContainsString('<h2 class="bg-token on-dark teaser__title" style="--bg: var(--color-lagoon, rgb(26, 102, 128))">', $html);
     // Editing any color reaches the render through the color list tag.
     self::assertContains('config:color_list', $build['#cache']['tags']);
+    // Output without a token-backed style doesn't depend on colors.
+    self::assertNotContains('config:color_list', $this->styles->cacheTags(['spacing' => 'small']));
+    self::assertNotContains('config:folder_list', $this->styles->cacheTags(['spacing' => 'small']));
+    self::assertContains('config:color_list', $this->styles->cacheTags(['title.background_color' => $lagoon_ref]));
   }
 
   public function testBrandKitStyleOptions(): void {
