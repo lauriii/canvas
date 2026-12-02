@@ -25,13 +25,15 @@ final class ColorResolver {
    * Extracts the token path from a `{path}` theme color reference.
    *
    * Checks syntax only: a reference that no longer resolves stays valid, so
-   * unrelated saves and config imports never fail.
+   * unrelated saves and config imports never fail. The path may only hold
+   * characters that are safe inside `var()`: word characters, `-`, `.` and
+   * single spaces. This is the one parser for `{path}` references.
    *
    * @return string|null
    *   The DTCG path, or NULL if this is not a theme token reference.
    */
   public static function parseTokenPath(string $stored_value): ?string {
-    return \preg_match('/^\{([^{}\s][^{}]*)\}$/', $stored_value, $matches) ? $matches[1] : NULL;
+    return \preg_match('/^\{([\w\-.]+(?: [\w\-.]+)*)\}$/', $stored_value, $matches) ? $matches[1] : NULL;
   }
 
   /**

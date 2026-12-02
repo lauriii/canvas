@@ -143,7 +143,7 @@ export const cssVariableSnippet = (token: BrandKitThemeToken): string =>
 
 /** Parses a `{path}` theme color reference. */
 export const parseTokenReference = (value: string): string | null => {
-  const match = /^\{([^{}\s][^{}]*)\}$/.exec(value);
+  const match = /^\{([\w\-.]+(?: [\w\-.]+)*)\}$/.exec(value);
   return match ? match[1] : null;
 };
 

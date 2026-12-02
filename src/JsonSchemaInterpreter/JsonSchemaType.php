@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\JsonSchemaInterpreter;
 
+use Drupal\canvas\DesignToken\BrandKitTokens;
 use Drupal\canvas\Plugin\Validation\Constraint\StringSemanticsConstraint;
 use Drupal\canvas\PropExpressions\StructuredData\FieldPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\FieldTypeObjectPropsExpression;
@@ -15,6 +16,7 @@ use Drupal\canvas\PropShape\StorablePropShape;
 use Drupal\canvas\ShapeMatcher\DataTypeShapeRequirement;
 use Drupal\canvas\ShapeMatcher\DataTypeShapeRequirements;
 use Drupal\canvas\TypedData\BetterEntityDataDefinition;
+use Drupal\canvas\Utility\ColorResolver;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
 
 /**
@@ -92,10 +94,8 @@ enum JsonSchemaType: string {
    * @see \Drupal\canvas\DesignToken\BrandKitTokens::cssVariable()
    */
   public static function designValueCss(string $value): ?string {
-    if (!\preg_match('/^\{([^{}]+)\}$/', $value, $matches)) {
-      return NULL;
-    }
-    return 'var(--' . \strtr($matches[1], ['_' => '-', ' ' => '-', '.' => '-']) . ')';
+    $path = ColorResolver::parseTokenPath($value);
+    return $path === NULL ? NULL : 'var(' . BrandKitTokens::cssVariable($path) . ')';
   }
 
   case String = 'string';

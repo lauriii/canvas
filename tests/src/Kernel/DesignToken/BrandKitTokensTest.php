@@ -15,6 +15,7 @@ use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\StagedConfigUpdate;
 use Drupal\canvas\Exception\ConstraintViolationException;
+use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
 use Drupal\canvas\Plugin\ConfigAction\DesignTokenValue;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
@@ -143,6 +144,13 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
       'fontWeight' => 700,
       'letterSpacing' => ['value' => 0, 'unit' => 'px'],
     ]));
+    // Core's `font` shorthand has no letter spacing: it may be left out.
+    self::assertSame([], $errors('typography', [
+      'fontFamily' => ['Inter'],
+      'fontSize' => ['value' => 32, 'unit' => 'px'],
+      'fontWeight' => 700,
+      'lineHeight' => 1.2,
+    ]));
     self::assertSame(0.3, BrandKitTokens::validateValue('number', 0.1 + 0.2)[0]);
     self::assertTrue(BrandKitTokens::sameValue('number', 1, 1.0));
 
@@ -266,6 +274,11 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertSame([], $this->tokens->stagedValues());
     self::assertStringNotContainsString('--spacing-xl', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
     self::assertStringContainsString('--layout-gutter:24px;', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
+
+    // Deleting the declarations, as a config import may, undeclares them.
+    self::assertSame('dimension', $this->tokens->listedType('layout.gutter'));
+    $this->config('canvas.site_design_tokens')->delete();
+    self::assertNull($this->tokens->listedType('layout.gutter'));
   }
 
   public function testDesignValueProps(): void {
@@ -331,6 +344,10 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertNull($resolver->resolve('{color.gone}')[0]);
     self::assertSame('color.gone', ColorResolver::parseTokenPath('{color.gone}'));
     self::assertNull(ColorResolver::parseTokenPath('{}'));
+    // Only characters that are safe inside `var()`.
+    self::assertNull(ColorResolver::parseTokenPath('{x);background:url(//e);--y(}'));
+    self::assertSame('var(--spacing-md)', JsonSchemaType::designValueCss('{spacing.md}'));
+    self::assertNull(JsonSchemaType::designValueCss('{a;b}'));
   }
 
   public function testDraftsArePublishedFromReviewChanges(): void {

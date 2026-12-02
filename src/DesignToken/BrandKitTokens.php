@@ -649,9 +649,11 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
           'lineHeight' => 'number',
         ];
         if (!\is_array($value)) {
-          $errors[$at] = 'Enter all five typography properties.';
+          $errors[$at] = 'Enter the typography properties.';
           return $value;
         }
+        // Core's `font` shorthand leaves letter spacing out, so it is optional.
+        $value += ['letterSpacing' => ['value' => 0, 'unit' => 'px']];
         $result = [];
         foreach ($properties as $property => $property_type) {
           if (!\array_key_exists($property, $value)) {
@@ -1079,7 +1081,33 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
    * {@inheritdoc}
    */
   public static function getSubscribedEvents(): array {
-    return [ConfigEvents::SAVE => 'onConfigSave'];
+    return [
+      ConfigEvents::SAVE => 'onConfigSave',
+      ConfigEvents::DELETE => 'onConfigDelete',
+    ];
+  }
+
+  /**
+   * Deleting the site's declarations (config import, uninstall) drops them.
+   */
+  public function onConfigDelete(ConfigCrudEvent $event): void {
+    if ($event->getConfig()->getName() === self::SITE_CONFIG) {
+      $this->onSiteDeclarationsChange();
+    }
+  }
+
+  /**
+   * Site-defined declarations are design token definitions.
+   */
+  private function onSiteDeclarationsChange(): void {
+    if ($this->container->has('plugin.manager.design_token')) {
+      $manager = $this->container->get('plugin.manager.design_token');
+      \assert($manager instanceof PluginManagerInterface);
+      if (\method_exists($manager, 'clearCachedDefinitions')) {
+        $manager->clearCachedDefinitions();
+      }
+    }
+    $this->resetIndex();
   }
 
   /**
@@ -1090,15 +1118,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
    */
   public function onConfigSave(ConfigCrudEvent $event): void {
     if ($event->getConfig()->getName() === self::SITE_CONFIG) {
-      // Site-defined declarations are design token definitions.
-      if ($this->container->has('plugin.manager.design_token')) {
-        $manager = $this->container->get('plugin.manager.design_token');
-        \assert($manager instanceof PluginManagerInterface);
-        if (\method_exists($manager, 'clearCachedDefinitions')) {
-          $manager->clearCachedDefinitions();
-        }
-      }
-      $this->resetIndex();
+      $this->onSiteDeclarationsChange();
       return;
     }
     if ($event->getConfig()->getName() !== 'canvas.settings' || !$event->isChanged(self::SETTING)) {

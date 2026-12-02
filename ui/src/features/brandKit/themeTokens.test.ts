@@ -141,6 +141,7 @@ describe('helpers', () => {
       'color.semantic.primary',
     );
     expect(parseTokenReference('canvas-color:abc')).toBeNull();
+    expect(parseTokenReference('{x);color:red;--y(}')).toBeNull();
     expect(cssVariableSnippet(token({ type: 'typography' }))).toBe(
       'font: var(--color-semantic-primary)',
     );

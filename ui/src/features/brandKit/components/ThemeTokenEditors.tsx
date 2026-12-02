@@ -359,7 +359,7 @@ const FamilyAdd = ({
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const rowRef = useRef<HTMLFormElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const q = query.trim().toLowerCase();
   const shown = groups
@@ -385,14 +385,8 @@ const FamilyAdd = ({
   return (
     <Popover.Root open={expanded} onOpenChange={setOpen}>
       <Popover.Anchor asChild>
-        <form
-          ref={rowRef}
-          className={styles.familyAdd}
-          onSubmit={(e) => {
-            e.preventDefault();
-            add(expanded ? options[active] : query);
-          }}
-        >
+        {/* Not a form: it sits inside the add-value form. */}
+        <div ref={rowRef} className={styles.familyAdd}>
           <PlusIcon className={styles.familyAddIcon} aria-hidden />
           <input
             className={styles.familyInput}
@@ -412,6 +406,11 @@ const FamilyAdd = ({
               setOpen(true);
             }}
             onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                add(expanded ? options[active] : query);
+                return;
+              }
               if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
               e.preventDefault();
               setOpen(true);
@@ -422,7 +421,7 @@ const FamilyAdd = ({
             }}
           />
           {addon}
-        </form>
+        </div>
       </Popover.Anchor>
       <Popover.Portal
         container={
@@ -598,7 +597,12 @@ export const NumberEditor = ({
   children?: ReactNode;
 }) => {
   const [input, setInput] = useState(String(value));
-  useEffect(() => setInput(String(value)), [value]);
+  // Resync only to a value the field doesn't already say, so "1." stays.
+  useEffect(() => {
+    setInput((current) =>
+      parseNumberInput(current) === value ? current : String(value),
+    );
+  }, [value]);
   const parsed = parseNumberInput(input);
   const message =
     parsed === null ? 'Enter a number.' : (error?.(parsed) ?? null);
