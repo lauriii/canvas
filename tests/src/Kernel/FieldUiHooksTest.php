@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Hook\FieldUiHooks;
+use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\Component\Render\MarkupInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
@@ -15,6 +16,8 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Messenger\MessengerInterface;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\TranslationInterface;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\Tests\node\Traits\ContentTypeCreationTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -217,6 +220,71 @@ final class FieldUiHooksTest extends CanvasKernelTestBase {
         'bundle' => 'article',
         'view_mode' => 'default',
       ],
+    ];
+  }
+
+  /**
+   * Tests that the label of slot fields is locked in Manage fields.
+   *
+   * @param string $field_name
+   *   The name of the field being edited.
+   * @param string $field_type
+   *   The type of the field being edited.
+   * @param bool $expect_disabled
+   *   Whether the label element is expected to be disabled.
+   */
+  #[DataProvider('fieldConfigEditFormAlterDataProvider')]
+  public function testFieldConfigEditFormAlter(string $field_name, string $field_type, bool $expect_disabled): void {
+    $this->createContentType(['type' => 'article']);
+    FieldStorageConfig::create([
+      'field_name' => $field_name,
+      'entity_type' => 'node',
+      'type' => $field_type,
+    ])->save();
+    $field = FieldConfig::create([
+      'field_name' => $field_name,
+      'entity_type' => 'node',
+      'bundle' => 'article',
+      'label' => 'Slot 001',
+    ]);
+    $field->save();
+
+    $form = ['label' => ['#type' => 'textfield']];
+    $form_object = $this->createMock(EntityFormInterface::class);
+    $form_object->method('getEntity')->willReturn($field);
+    $form_state = $this->createMock(FormStateInterface::class);
+    $form_state->method('getFormObject')->willReturn($form_object);
+
+    $field_ui_hooks = new FieldUiHooks(
+      $this->createMock(MessengerInterface::class),
+      $this->entityTypeManager,
+      $this->container->get(TranslationInterface::class),
+    );
+    $field_ui_hooks->formFieldConfigEditFormAlter($form, $form_state);
+
+    if ($expect_disabled) {
+      self::assertTrue($form['label']['#disabled']);
+      self::assertInstanceOf(MarkupInterface::class, $form['label']['#description']);
+      self::assertStringContainsString('Canvas', (string) $form['label']['#description']);
+    }
+    else {
+      self::assertSame(['#type' => 'textfield'], $form['label']);
+    }
+  }
+
+  /**
+   * Data provider for testFieldConfigEditFormAlter.
+   *
+   * @return array<string, array{string, string, bool}>
+   *   Test cases with the field name, the field type and whether the label must
+   *   be disabled.
+   */
+  public static function fieldConfigEditFormAlterDataProvider(): array {
+    return [
+      'slot field' => ['canvas_slot_001', ComponentTreeItem::PLUGIN_ID, TRUE],
+      'component tree field without the slot field prefix' => ['field_canvas_body', ComponentTreeItem::PLUGIN_ID, FALSE],
+      'prefixed field of another type' => ['canvas_slot_001', 'string', FALSE],
+      'regular field' => ['field_body_text', 'string', FALSE],
     ];
   }
 
