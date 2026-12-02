@@ -50,7 +50,7 @@ final class AddPageControllerTest extends CanvasKernelTestBase {
   }
 
   public function testWithoutCsrf(): void {
-    $this->createUser([Page::CREATE_PERMISSION]);
+    $this->setUpCurrentUser([], [Page::CREATE_PERMISSION]);
 
     $url = Url::fromRoute('entity.canvas_page.add_page');
 
