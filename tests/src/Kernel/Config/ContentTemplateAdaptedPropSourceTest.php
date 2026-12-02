@@ -749,6 +749,58 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     \assert($template instanceof ContentTemplate);
     $template->save();
     self::assertSame($only_default, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
+
+    // Editing a literal keeps the translations: here the comparison of the
+    // Contains and the default of the Mapping.
+    $translated_override = [
+      'component_tree' => [
+        $uuid => [
+          'inputs' => [
+            'heading' => ['adapterInputs' => ['output_1' => ['value' => 'Un autre'], 'default' => ['value' => 'Continuer']]],
+            'subheading' => ['adapterInputs' => ['then' => ['adapterInputs' => ['pattern' => ['value' => '{1} gratuit']]]]],
+          ],
+        ],
+      ],
+    ];
+    $language_manager->getLanguageConfigOverride('fr', $config_name)->setData($translated_override)->save();
+    $edited_literals = $reused_inputs;
+    $edited_literals['heading']['adapterInputs']['default'] = $static_string('Keep reading');
+    $edited_literals['subheading']['adapterInputs']['needle'] = $static_string('free');
+    $template = ContentTemplate::load('node.article.full');
+    \assert($template instanceof ContentTemplate);
+    $tree = $template->get('component_tree');
+    $tree[$uuid]['inputs'] = $edited_literals;
+    $template->set('component_tree', \array_values($tree));
+    $this->assertEntityIsValid($template);
+    $translated_inputs = $template->getTranslatedComponentTree('fr')->getValue()[0]['inputs'];
+    self::assertSame('Un autre', $translated_inputs['heading']['adapterInputs']['output_1']['value']);
+    self::assertSame('Continuer', $translated_inputs['heading']['adapterInputs']['default']['value']);
+    self::assertSame('{1} gratuit', $translated_inputs['subheading']['adapterInputs']['then']['adapterInputs']['pattern']['value']);
+    $template->save();
+    self::assertSame($translated_override, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
+
+    // Changing only the field that a transform reads gives its literals
+    // another meaning: the Mapping looks up another field, the Compose text
+    // inserts another field. The transforms, the inputs and their labels stay
+    // the same. Their translations are neither merged into a draft nor
+    // validated, and they are removed once it is saved.
+    $other_field = [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:article␝uuid␞␟value',
+    ];
+    $other_reads = $edited_literals;
+    $other_reads['heading']['adapterInputs']['value'] = $other_field;
+    $other_reads['subheading']['adapterInputs']['then']['adapterInputs']['text_1'] = $other_field;
+    $tree = $template->get('component_tree');
+    $tree[$uuid]['inputs'] = $other_reads;
+    $template->set('component_tree', \array_values($tree));
+    $this->assertEntityIsValid($template);
+    $translated_inputs = $template->getTranslatedComponentTree('fr')->getValue()[0]['inputs'];
+    self::assertSame('Another one', $translated_inputs['heading']['adapterInputs']['output_1']['value']);
+    self::assertSame('Keep reading', $translated_inputs['heading']['adapterInputs']['default']['value']);
+    self::assertSame('{1} for free', $translated_inputs['subheading']['adapterInputs']['then']['adapterInputs']['pattern']['value']);
+    $template->save();
+    self::assertSame([], $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
   }
 
 }
