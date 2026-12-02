@@ -30,10 +30,19 @@
   display: flex;
   align-items: center;
   padding: var(--space-1);
-  color: #FFF;
+  transition: background-color 120ms;
+  color: #fff;
   border-radius: 4px;
-  background-color: #0090FF;
+  background-color: #0090ff;
   box-shadow: 0 0 0 1px rgb(0, 9, 50, 0.12) inset;
+  /* The whole badge is the control that opens the menu: it darkens as one
+     surface, like a button. */
+  &:has(.badgeButton:hover) {
+    background-color: #0588f0;
+  }
+  &:has(.badgeButton:active) {
+    background-color: #0d74ce;
+  }
 }
 
 /* The field and what is done with it: opens the menu of the prop. */
@@ -51,9 +60,6 @@
   border-radius: var(--radius-2);
   background: none;
   font: inherit;
-  &:hover .text {
-    text-decoration: underline;
-  }
   &:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 1px;
