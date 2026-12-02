@@ -71,13 +71,22 @@ test.describe('Prop adapters', () => {
     // item.
     const panel = page.getByTestId('adapter-config-panel');
     const linkIcon = page.getByLabel('Link heading to an other field');
+    // The form of the component can be rendered anew a moment after an undo,
+    // which closes a menu that was just opened: the menu is opened again.
     const editTransform = async () => {
-      await page
-        .getByTestId('linked-field-box-heading')
-        .getByRole('button', { name: /Change the link/ })
-        .click();
-      await page.getByTestId('edit-transform-heading').click();
-      await expect(panel).toBeVisible();
+      await expect(async () => {
+        if (await page.getByRole('menu').count()) {
+          await page.keyboard.press('Escape');
+        }
+        await page
+          .getByTestId('linked-field-box-heading')
+          .getByRole('button', { name: /Change the link/ })
+          .click({ timeout: 5000 });
+        await page
+          .getByTestId('edit-transform-heading')
+          .click({ timeout: 5000 });
+        await expect(panel).toBeVisible({ timeout: 5000 });
+      }).toPass({ timeout: 60_000 });
     };
     await editTransform();
     const format = panel.getByRole('combobox', { name: 'Format' });
@@ -90,9 +99,22 @@ test.describe('Prop adapters', () => {
     await expect(panel).toBeHidden();
     // The link icon of the prop takes the focus from the panel that is gone.
     await expect(linkIcon).toBeFocused();
-    // An undo with the focus on the prop keeps the focus there, not on the
-    // page, where Backspace would delete the component.
+    // An undo with the focus on the prop keeps the focus there, also once the
+    // form of the component is rendered anew, not on the page, where
+    // Backspace would delete the component.
+    const formUpdate = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' &&
+        response.url().includes('/canvas/api/v0/form/component-instance/'),
+    );
     await page.keyboard.press('ControlOrMeta+z');
+    await formUpdate;
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
     await expect(linkIcon).toBeFocused();
     await page.keyboard.press('Backspace');
     // Backspace and Delete on the badge do not delete the component.
