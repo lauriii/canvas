@@ -15,6 +15,7 @@ import {
   degradedEntries,
   describeSkipped,
   groupByCategory,
+  machineNameFor,
   matchesFilter,
   parseCustomValue,
   pasteStyles,
@@ -464,5 +465,14 @@ describe('shared custom value cases', () => {
       .normalized as unknown as StyleCustom;
     const parsed = parseCustomValue(value, normalized);
     expect(parsed ? `${parsed.number}${parsed.unit}` : null).toBe(css);
+  });
+});
+
+describe('machineNameFor', () => {
+  it('derives a machine name, numbering taken ones', () => {
+    expect(machineNameFor('Small print', [])).toBe('small_print');
+    expect(machineNameFor('2 Columns!', [])).toBe('columns');
+    expect(machineNameFor('Pill', ['pill', 'pill_2'])).toBe('pill_3');
+    expect(machineNameFor('***', [])).toBe('item');
   });
 });

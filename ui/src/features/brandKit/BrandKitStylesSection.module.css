@@ -74,3 +74,23 @@
 .reset {
   padding: var(--space-3) var(--space-2) 0 var(--space-5);
 }
+
+/* Defining a style: a panel like an open style. */
+.styleForm {
+  padding: var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--gray-2);
+}
+
+/* An option: its name, and its classes underneath. */
+.optionRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-bottom: var(--space-2);
+  gap: var(--space-1) var(--space-2);
+}
+
+.optionValue {
+  font-family: var(--code-font-family);
+}

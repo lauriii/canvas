@@ -189,6 +189,21 @@ export function matchesFilter(
   ].some((text) => text.toLowerCase().includes(needle));
 }
 
+/**
+ * A machine name from a label: "Small print" is `small_print`. Taken names
+ * get a number.
+ */
+export const machineNameFor = (label: string, taken: string[]) => {
+  const base =
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^[^a-z]+|_+$/g, '') || 'item';
+  let id = base;
+  for (let n = 2; taken.includes(id); n++) id = `${base}_${n}`;
+  return id;
+};
+
 export const OTHER_CATEGORY = 'Other';
 
 /**

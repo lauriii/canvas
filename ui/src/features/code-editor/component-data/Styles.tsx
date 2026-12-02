@@ -18,7 +18,7 @@ import {
   setCodeComponentProperty,
 } from '@/features/code-editor/codeEditorSlice';
 import OptionChips from '@/features/styles/OptionChips';
-import { groupByCategory } from '@/features/styles/styleUtils';
+import { groupByCategory, machineNameFor } from '@/features/styles/styleUtils';
 import { useStyleDefinitions } from '@/features/styles/useComponentStyles';
 
 import type { OptionChip } from '@/features/styles/OptionChips';
@@ -53,18 +53,6 @@ const storedPart = (part: Part) =>
           Object.entries(part.styles).filter(([, limit]) => limit !== null),
         ) as Record<string, StyleLimit>,
       };
-
-/** "Small print" is the part `small_print`; taken IDs get a number. */
-const partIdFor = (label: string, taken: string[]) => {
-  const base =
-    label
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^[^a-z]+|_+$/g, '') || 'part';
-  let id = base;
-  for (let n = 2; taken.includes(id); n++) id = `${base}_${n}`;
-  return id;
-};
 
 /**
  * Checks or unchecks one choice in a limit: a fixed option, a brand kit
@@ -326,7 +314,7 @@ export default function Styles() {
             event.preventDefault();
             const label = newPart.trim();
             if (!label) return;
-            const id = partIdFor(label, Object.keys(parts));
+            const id = machineNameFor(label, Object.keys(parts));
             setParts({ ...parts, [id]: { label, styles: [], limits: {} } });
             setElement(id);
             setNewPart(null);

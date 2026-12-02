@@ -1,5 +1,9 @@
 import { useState } from 'react';
-import { ChevronDownIcon, ChevronRightIcon } from '@radix-ui/react-icons';
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  PlusIcon,
+} from '@radix-ui/react-icons';
 import {
   Button,
   Callout,
@@ -11,6 +15,7 @@ import {
   TextField,
 } from '@radix-ui/themes';
 
+import BrandKitStyleForm from '@/features/brandKit/BrandKitStyleForm';
 import {
   fixedOptions,
   offeredOptions,
@@ -19,22 +24,35 @@ import {
 } from '@/features/brandKit/brandKitStyles';
 import { useBrandKitStyles } from '@/features/brandKit/hooks/useBrandKitStyles';
 import OptionChips from '@/features/styles/OptionChips';
-import { groupByCategory } from '@/features/styles/styleUtils';
+import { groupByCategory, machineNameFor } from '@/features/styles/styleUtils';
+import { useRebuildGlobalCss } from '@/features/styles/useRebuildGlobalCss';
 import {
+  useGetStyleLibrariesQuery,
   useGetStyleUsageQuery,
   useGetUnbrandedStylesQuery,
+  useSaveStyleLibraryMutation,
 } from '@/services/styles';
+import { getOptionalQueryErrorMessage } from '@/utils/error-handling';
 
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import type {
   BrandKitStyleEntry,
   BrandKitStyles,
+  LibraryStyle,
   StyleDefinition,
+  StyleLibrary,
   StyleOption,
 } from '@/types/Styles';
 
 import styles from './BrandKitStylesSection.module.css';
 
 const NO_FALLBACK = '__none__';
+
+/**
+ * Styles defined in the brand kit live in this site style library, so
+ * `canvas pull` writes them to `styles/brand_kit.utilities.yml`.
+ */
+const OWN_LIBRARY = { id: 'brand_kit', label: 'Brand kit' };
 
 /**
  * A text field that saves on blur or Enter, so typing a label does not write
@@ -79,11 +97,14 @@ const StyleOptionsEditor = ({
   definition,
   entry,
   usage,
+  canRename,
   onChange,
 }: {
   definition: StyleDefinition;
   entry: BrandKitStyleEntry | undefined;
   usage: Record<string, number>;
+  /** False for styles the brand kit defines: Edit style renames those. */
+  canRename: boolean;
   onChange: (entry: BrandKitStyleEntry) => void;
 }) => {
   const offered = offeredOptions(definition, entry);
@@ -98,17 +119,19 @@ const StyleOptionsEditor = ({
   );
   return (
     <Flex direction="column" gap="2" className={styles.editor}>
-      <Flex align="center" gap="2">
-        <Text size="1" color="gray" className={styles.fieldLabel}>
-          Name
-        </Text>
-        <LabelField
-          value={entry?.label || definition.originalLabel}
-          placeholder={definition.originalLabel}
-          label={`Name for ${definition.originalLabel}`}
-          onCommit={(label) => onChange({ ...entry, label })}
-        />
-      </Flex>
+      {canRename && (
+        <Flex align="center" gap="2">
+          <Text size="1" color="gray" className={styles.fieldLabel}>
+            Name
+          </Text>
+          <LabelField
+            value={entry?.label || definition.originalLabel}
+            placeholder={definition.originalLabel}
+            label={`Name for ${definition.originalLabel}`}
+            onCommit={(label) => onChange({ ...entry, label })}
+          />
+        </Flex>
+      )}
       {fixedOptions(definition).length > 0 && (
         <OptionChips
           label={`${definition.originalLabel} options`}
@@ -121,11 +144,14 @@ const StyleOptionsEditor = ({
           onToggle={(id, on) =>
             onChange(toggleOption(definition, entry, id, on, usage[id] ?? 0))
           }
-          onRename={(id, label) =>
-            onChange({
-              ...entry,
-              labels: { ...(entry?.labels ?? {}), [id]: label },
-            })
+          onRename={
+            canRename
+              ? (id, label) =>
+                  onChange({
+                    ...entry,
+                    labels: { ...(entry?.labels ?? {}), [id]: label },
+                  })
+              : undefined
           }
         />
       )}
@@ -229,6 +255,12 @@ const BrandKitStylesSection = () => {
   const { data: usageData } = useGetStyleUsageQuery();
   const { styles: brandStyles, save, errorMessage } = useBrandKitStyles();
   const [open, setOpen] = useState<string | null>(null);
+  // The style being defined: 'new', or a brand kit style's ID.
+  const [defining, setDefining] = useState<string | null>(null);
+  const [cssWarning, setCssWarning] = useState<string | null>(null);
+  const { data: libraries } = useGetStyleLibrariesQuery();
+  const [saveLibrary, saveLibraryState] = useSaveStyleLibraryMutation();
+  const rebuildGlobalCss = useRebuildGlobalCss();
 
   if (isLoading) {
     return <Spinner />;
@@ -252,6 +284,83 @@ const BrandKitStylesSection = () => {
   );
   const change = (definition: StyleDefinition, entry: BrandKitStyleEntry) =>
     save(withEntry(brandStyles, definition, entry));
+  const own = libraries?.[OWN_LIBRARY.id];
+  const usedCount = (styleId: string) =>
+    Object.values(usage[styleId] ?? {}).reduce((sum, count) => sum + count, 0);
+  // Saves a style to the brand kit's library, or deletes it, then builds CSS
+  // for its classes.
+  const define = async (styleId: string, style: LibraryStyle | null) => {
+    const library: StyleLibrary = own ?? { ...OWN_LIBRARY, styles: {} };
+    const next = { ...library, styles: { ...library.styles } };
+    if (style) next.styles[styleId] = style;
+    else delete next.styles[styleId];
+    try {
+      await saveLibrary({ library: next, isNew: !own }).unwrap();
+    } catch {
+      return;
+    }
+    setDefining(null);
+    setOpen(style ? styleId : null);
+    setCssWarning(null);
+    try {
+      await rebuildGlobalCss([
+        ...Object.values(libraries ?? {}).filter(({ id }) => id !== next.id),
+        next,
+      ]);
+    } catch (error) {
+      setCssWarning(
+        `The style is saved, but its CSS could not be built: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  };
+  const form = (styleId: string | null) => (
+    <BrandKitStyleForm
+      key={styleId ?? 'new'}
+      style={styleId ? own?.styles[styleId] : undefined}
+      categories={[...new Set(data.styles.map(({ category }) => category))]}
+      isSaving={saveLibraryState.isLoading}
+      error={
+        getOptionalQueryErrorMessage(
+          saveLibraryState.error as FetchBaseQueryError | undefined,
+        ) ?? undefined
+      }
+      deleteBlockedBy={
+        styleId && usedCount(styleId) > 0
+          ? `Content uses this style ${usedCount(styleId)}×`
+          : undefined
+      }
+      onSave={(style) =>
+        define(
+          styleId ??
+            machineNameFor(
+              style.label,
+              data.styles.map(({ id }) => id),
+            ),
+          style,
+        )
+      }
+      onDelete={
+        styleId
+          ? () => {
+              // Usage counts published content only: drafts may use it.
+              if (
+                window.confirm(
+                  `Delete ${own?.styles[styleId]?.label ?? styleId}? Content that uses it keeps the value, but it stops applying.`,
+                )
+              ) {
+                define(styleId, null);
+              }
+            }
+          : undefined
+      }
+      onCancel={() => {
+        saveLibraryState.reset();
+        setDefining(null);
+      }}
+    />
+  );
   const reset = (styleId: string) => {
     const next: BrandKitStyles = { ...brandStyles };
     delete next[styleId];
@@ -270,6 +379,30 @@ const BrandKitStylesSection = () => {
           <Callout.Text>{errorMessage}</Callout.Text>
         </Callout.Root>
       )}
+      {cssWarning && (
+        <Callout.Root size="1" color="amber">
+          <Callout.Text>{cssWarning}</Callout.Text>
+        </Callout.Root>
+      )}
+      {data.permissions.administer &&
+        (defining === 'new' ? (
+          form(null)
+        ) : (
+          <div>
+            <Button
+              size="1"
+              variant="soft"
+              data-testid="canvas-brand-kit-new-style"
+              onClick={() => {
+                saveLibraryState.reset();
+                setDefining('new');
+              }}
+            >
+              <PlusIcon />
+              New style
+            </Button>
+          </div>
+        ))}
       {groupByCategory(data.styles).map(({ category, styles: group }) => (
         <Flex key={category} direction="column" gap="1">
           <Text size="1" weight="bold">
@@ -278,10 +411,8 @@ const BrandKitStylesSection = () => {
           {group.map((definition) => {
             const entry = brandStyles[definition.id];
             const offeredCount = offeredOptions(definition, entry).length;
-            const used = Object.values(usage[definition.id] ?? {}).reduce(
-              (sum, count) => sum + count,
-              0,
-            );
+            const used = usedCount(definition.id);
+            const isOwn = own?.styles[definition.id] !== undefined;
             const isOpen = open === definition.id;
             return (
               <div
@@ -315,25 +446,41 @@ const BrandKitStylesSection = () => {
                     </Text>
                   )}
                 </button>
-                {isOpen && (
+                {isOpen && defining === definition.id && form(definition.id)}
+                {isOpen && defining !== definition.id && (
                   <>
                     <StyleOptionsEditor
                       definition={definition}
                       entry={entry}
                       usage={usage[definition.id] ?? {}}
+                      canRename={!isOwn}
                       onChange={(next) => change(definition, next)}
                     />
-                    {entry && (
-                      <div className={styles.reset}>
-                        <Button
-                          size="1"
-                          variant="ghost"
-                          color="gray"
-                          onClick={() => reset(definition.id)}
-                        >
-                          Use every option as defined
-                        </Button>
-                      </div>
+                    {(entry || (isOwn && data.permissions.administer)) && (
+                      <Flex gap="4" className={styles.reset}>
+                        {isOwn && data.permissions.administer && (
+                          <Button
+                            size="1"
+                            variant="ghost"
+                            onClick={() => {
+                              saveLibraryState.reset();
+                              setDefining(definition.id);
+                            }}
+                          >
+                            Edit style
+                          </Button>
+                        )}
+                        {entry && (
+                          <Button
+                            size="1"
+                            variant="ghost"
+                            color="gray"
+                            onClick={() => reset(definition.id)}
+                          >
+                            Use every option as defined
+                          </Button>
+                        )}
+                      </Flex>
                     )}
                   </>
                 )}

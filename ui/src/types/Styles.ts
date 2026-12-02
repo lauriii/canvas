@@ -130,3 +130,29 @@ export interface StyleUsage {
 
 /** A selection: style ID to option ID. Unset styles have no entry. */
 export type StyleSelection = Record<string, string>;
+
+/** A style in a site style library, in core's utilities format. */
+export interface LibraryStyle {
+  label: string;
+  category?: string;
+  description?: string;
+  weight?: number;
+  attribute?: string;
+  options?: Record<
+    string,
+    { label: string; value: string; attribute?: string }
+  >;
+  tokens?: { value?: string; on_dark?: string } & Record<string, unknown>;
+  custom?: { value?: string } & Record<string, unknown>;
+}
+
+/**
+ * A site style library, as the config entity API exchanges it.
+ *
+ * @see \Drupal\canvas\Entity\StyleLibrary
+ */
+export interface StyleLibrary {
+  id: string;
+  label: string;
+  styles: Record<string, LibraryStyle>;
+}

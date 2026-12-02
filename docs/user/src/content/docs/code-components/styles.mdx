@@ -32,6 +32,13 @@ gets a **Style** tab in the editor.
 - **A site style library**, for sites without a custom theme, such as Acquia
   Source. Libraries live in your codebase as `styles/{library}.utilities.yml`
   and are pushed with the Canvas CLI.
+- **The brand kit.** Brand kit > Styles > New style defines a style with a
+  name, a group, and options that each add classes. It needs the _Administer
+  style libraries_ permission. Styles are saved to the `brand_kit` site library,
+  so `canvas pull` writes them to `styles/brand_kit.utilities.yml`. Saving also
+  rebuilds the global CSS draft with the in-browser Tailwind build the code
+  editor uses, so option classes get CSS. Publish the global CSS with the pages
+  that use the style.
 
 ```yaml
 # styles/brand.utilities.yml
