@@ -50,8 +50,9 @@ its base themes, and enabled modules.
 
 - Declare literal values. Aliases such as `{color.palette.blue}` are not
   supported yet, and core drops those values.
-- Declare all five typography properties: `fontFamily`, `fontSize`,
-  `fontWeight`, `letterSpacing`, and `lineHeight`.
+- Declare `fontFamily`, `fontSize`, `fontWeight`, and `lineHeight` for
+  typography. `letterSpacing` is optional: core's `font` shorthand leaves it
+  out.
 - Use lowercase paths. Canvas lists paths with uppercase letters, but cannot
   save new values for them.
 - Write font family names as CSS identifiers, such as `Noto Sans JP` or
@@ -159,8 +160,23 @@ Anything that uses its CSS variable then loses the value. A value never
 published is removed at once.
 
 Canvas stores the values you added in the `canvas.site_design_tokens`
-configuration, and each current value as a core `design_token` entity, so both
-deploy with configuration.
+configuration, and each current value as a core `design_token` entity. Whether
+the style guide is on is the `experimental_design_tokens` setting in
+`canvas.settings`.
+
+## Deploy and switch themes
+
+- All three are configuration. A configuration import replaces them with the
+  exported ones: values published on the live site since the last export are
+  lost, and props that use a value the import removes lose it. If people edit
+  design values on the live site, export them before each deploy, or exclude
+  `canvas.site_design_tokens` and `core.design_token.*` from the import with
+  a configuration-ignore module.
+- A draft whose value a deploy changed is not published: Review changes says
+  it was changed elsewhere.
+- Values set in Canvas stay when the default theme changes. Those the new
+  theme declares too keep applying to it. The others are listed under **Other
+  values**: they still set their CSS variables until you reset them there.
 
 ## Use design values
 
@@ -211,4 +227,14 @@ drafts included.
 The values are offered while the style guide is on. A stored reference keeps
 rendering while it is off: the variable then has the theme's own value, if
 the theme sets one.
+
+- Only Canvas turns `{spacing.md}` into `var(--spacing-md)`. A template that
+  includes or embeds the component itself, and the component's `examples`
+  outside Canvas, pass the reference as it is: pass `var(--spacing-md)` there.
+- The variables are declared by the Brand Kit stylesheet that Drupal pages
+  load. Another front end, such as a decoupled app, must load that stylesheet,
+  or the variables are undefined.
+- Color props get the published color, resolved on the server. A color draft
+  shows in the editor preview through CSS variables, but a component that
+  prints the color prop's value shows it once it is published.
 
