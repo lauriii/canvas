@@ -21,6 +21,7 @@ use Drupal\canvas\Plugin\Field\FieldTypeOverride\StringLongItemOverride;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\TextItemOverride;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\TextLongItemOverride;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\TextWithSummaryItemOverride;
+use Drupal\canvas\Plugin\Field\FieldTypeOverride\TextWithSummaryModuleItemOverride;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\UriItemOverride;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\UuidItemOverride;
 use Drupal\canvas\Plugin\Validation\Constraint\StringSemanticsConstraint;
@@ -107,7 +108,14 @@ class ShapeMatchingHooks {
       'string_long' => StringLongItemOverride::class,
       'text' => TextItemOverride::class,
       'text_long' => TextLongItemOverride::class,
-      'text_with_summary' => TextWithSummaryItemOverride::class,
+      // Drupal 11.5 added the text_with_summary module with its own class for
+      // this field type, and Drupal 12 moved that module to contrib and removed
+      // the text module's class. Override the class of whichever module
+      // provides the field type.
+      // @see https://www.drupal.org/node/3223395#s-text-with-summary-field
+      'text_with_summary' => ($info['text_with_summary']['provider'] ?? NULL) === 'text_with_summary'
+        ? TextWithSummaryModuleItemOverride::class
+        : TextWithSummaryItemOverride::class,
       'uuid' => UuidItemOverride::class,
       'uri' => UriItemOverride::class,
       'entity_reference' => EntityReferenceItemOverride::class,

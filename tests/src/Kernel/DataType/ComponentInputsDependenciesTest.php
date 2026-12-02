@@ -23,6 +23,7 @@ use Drupal\node\Entity\NodeType;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Traits\ConstraintViolationsTestTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
+use Drupal\Tests\canvas\Traits\TextWithSummaryModuleTrait;
 use Drupal\Tests\image\Kernel\ImageFieldCreationTrait;
 use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
@@ -47,6 +48,7 @@ class ComponentInputsDependenciesTest extends CanvasKernelTestBase {
   use GenerateComponentConfigTrait;
   use ImageFieldCreationTrait;
   use MediaTypeCreationTrait;
+  use TextWithSummaryModuleTrait;
   use UserCreationTrait;
 
   private const string TEST_IMAGE_UUID = 'd650b614-3219-4842-9a1f-f9976bdc20be';
@@ -64,6 +66,8 @@ class ComponentInputsDependenciesTest extends CanvasKernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    // @todo Stop installing the text_with_summary module once Canvas requires Drupal 12.
+    $this->enableModules(self::textWithSummaryModules());
     $this->installConfig('filter');
     $this->installEntitySchema('user');
     $this->installEntitySchema('node_type');

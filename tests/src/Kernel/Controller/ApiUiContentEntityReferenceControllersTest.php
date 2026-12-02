@@ -25,6 +25,7 @@ use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
+use Drupal\Tests\canvas\Traits\TextWithSummaryModuleTrait;
 use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -47,6 +48,7 @@ class ApiUiContentEntityReferenceControllersTest extends CanvasKernelTestBase {
   use UserCreationTrait;
   use RequestTrait;
   use MediaTypeCreationTrait;
+  use TextWithSummaryModuleTrait;
 
   private const string URL_TYPES = '/canvas/api/v0/ui/content-entity-reference';
   private const string URL_FIELDS = '/canvas/api/v0/ui/content-entity-reference/%s/%s';
@@ -77,6 +79,8 @@ class ApiUiContentEntityReferenceControllersTest extends CanvasKernelTestBase {
 
   protected function setUp(): void {
     parent::setUp();
+    // @todo Stop installing the text_with_summary module once Canvas requires Drupal 12.
+    $this->enableModules(self::textWithSummaryModules());
     // Install schemas for every content entity type the controller iterates;
     // their access handlers query the schema (e.g., FileAccessControlHandler
     // calls file_get_file_references()).

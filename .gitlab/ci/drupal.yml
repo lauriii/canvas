@@ -41,6 +41,12 @@
   # Only 11.4: avoid Twig 3.30; 11.3 requires ~3.26.0.
   - |
     if [ "${DRUPAL_CORE#11.4.}" != "$DRUPAL_CORE" ]; then composer require twig/twig:3.29.0 --no-update; fi
+  # Drupal 12 moved the text_with_summary and telephone modules to contrib.
+  # Canvas's tests use their field types.
+  # @see https://www.drupal.org/node/3223395
+  # @todo Stop installing the text_with_summary and telephone modules once Canvas requires Drupal 12.
+  - |
+    if [ "${DRUPAL_CORE%%.*}" -ge 12 ]; then composer require drupal/text_with_summary drupal/telephone --dev --no-update; fi
   - composer require "drupal/core-dev:$DRUPAL_CORE" "drupal/$CI_PARENT_PROJECT_NAME @dev" --with-all-dependencies --no-install
 
 .drupal-restore-git: &drupal-restore-git

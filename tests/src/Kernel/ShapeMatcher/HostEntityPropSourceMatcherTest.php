@@ -11,6 +11,7 @@ use Drupal\canvas\ShapeMatcher\HostEntityPropSourceMatcher;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Recipe\Recipe;
 use Drupal\Core\Recipe\RecipeRunner;
+use Drupal\Tests\canvas\Traits\TextWithSummaryModuleTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -21,6 +22,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[Group('canvas')]
 #[Group('canvas_shape_matching')]
 class HostEntityPropSourceMatcherTest extends PropSourceMatcherTestBase {
+
+  use TextWithSummaryModuleTrait;
 
   /**
    * {@inheritdoc}
@@ -65,6 +68,8 @@ class HostEntityPropSourceMatcherTest extends PropSourceMatcherTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    // @todo Stop installing the text_with_summary module once Canvas requires Drupal 12.
+    $this->enableModules(self::textWithSummaryModules());
     $this->installEntitySchema('user');
     $this->installEntitySchema('node');
     // The user_picture field and node.body storage the module depends on come
