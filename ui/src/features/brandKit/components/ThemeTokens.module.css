@@ -329,7 +329,7 @@
   flex-shrink: 0;
 }
 
-/* The font stack: its families and the add field, in one filled box. */
+/* The font family: its families and the add field, in one filled box. */
 .familyList {
   overflow: hidden;
   border-radius: var(--radius-2);
@@ -485,7 +485,7 @@
   color: var(--gray-12);
 }
 
-/* Secondary text in a menu item, such as a font stack's families. */
+/* Secondary text in a menu item, such as a font family's families. */
 .menuHint {
   margin-left: auto;
   padding-left: var(--space-4);

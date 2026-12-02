@@ -1,7 +1,7 @@
 '$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
 name: Spaced box
 status: stable
-description: A test component whose padding and type style are design values.
+description: A test component whose padding and text style are design values.
 group: Other
 props:
   type: object
@@ -14,5 +14,5 @@ props:
         - '{spacing.md}'
     type_style:
       type: string
-      title: Type style
+      title: Text style
       $ref: 'json-schema-definitions://canvas.module/typography'

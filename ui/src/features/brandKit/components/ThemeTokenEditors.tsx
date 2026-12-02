@@ -118,7 +118,7 @@ export const Field = ({
   </Flex>
 );
 
-/** Sample text in a font stack or a `font` shorthand. */
+/** Sample text in a font family or a `font` shorthand. */
 export const FontSpecimen = ({
   fontFamily,
   font,
@@ -143,7 +143,7 @@ export const FontSpecimen = ({
     >
       Aa Bb Cc 123
     </div>
-    {/* A type style's large line already shows its family. */}
+    {/* A text style's large line already shows its family. */}
     {!font && (
       <div className={styles.specimenSmall} style={{ fontFamily }}>
         The quick brown fox jumps over the lazy dog.
@@ -243,7 +243,7 @@ export const FontStackEditor = ({
             items={families}
             strategy={verticalListSortingStrategy}
           >
-            <ol className={styles.families} aria-label={`${label} font stack`}>
+            <ol className={styles.families} aria-label={`${label} font family`}>
               {families.map((family) => (
                 <FamilyRow
                   key={family}
@@ -785,13 +785,13 @@ export const TypographyEditor = ({
           addon={
             fontStacks.length > 0 && (
               <DropdownMenu.Root>
-                <Tooltip content="Use a theme font stack">
+                <Tooltip content="Use a theme font family">
                   <DropdownMenu.Trigger>
                     <IconButton
                       size="1"
                       variant="ghost"
                       color="gray"
-                      aria-label={`Use a theme font stack for ${token.name}`}
+                      aria-label={`Use a theme font family for ${token.name}`}
                     >
                       <StackIcon />
                     </IconButton>

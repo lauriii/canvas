@@ -80,6 +80,12 @@ interface TokenGroup {
   other: boolean;
 }
 
+const KIND_TITLES: Record<string, string> = {
+  fontFamily: 'Font families',
+  typography: 'Text styles',
+  fontWeight: 'Font weights',
+};
+
 /**
  * Groups follow the theme's tokens.yml: one per group path. A first level
  * that every group in the tab shares, such as `color`, is left out of the
@@ -137,6 +143,20 @@ const groupTokens = (
     result.get(key)!.tokens.push(token);
   }
   const list = [...result.values()];
+  // A group of one font kind is named for that kind: theme keys such as
+  // `font` and `type` don't say which holds families and which text styles.
+  const kindOf = (group: TokenGroup) => {
+    const types = new Set(group.tokens.map((t) => t.type));
+    return types.size === 1 ? KIND_TITLES[group.tokens[0].type] : undefined;
+  };
+  const kinds = list.map(kindOf);
+  list.forEach((group, i) => {
+    const kind = kinds[i];
+    // ponytail: two groups of one kind keep the theme's names.
+    if (!group.other && kind && kinds.filter((k) => k === kind).length === 1) {
+      group.title = kind;
+    }
+  });
   if (list.length === 1 && !list[0].other) {
     list[0].title = null;
   }
@@ -271,7 +291,7 @@ const TurnOnCard = ({
       <Text size="1" color="gray">
         {theme
           ? `${theme} defines ${listed.length} design values. Turn them on to change them here, add your own, and use theme colors in components.`
-          : 'Turn them on to add your own font stacks, type styles, and spacing as CSS variables.'}
+          : 'Turn them on to add your own font families, text styles, and spacing as CSS variables.'}
       </Text>
       <AlertDialog.Root>
         <AlertDialog.Trigger>

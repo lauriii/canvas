@@ -195,7 +195,7 @@ test.describe('brand kit style guide', () => {
     }).toPass();
   });
 
-  test('a font stack Canvas cannot save, and discarding a draft', async ({
+  test('a font family Canvas cannot save, and discarding a draft', async ({
     page,
     canvas,
   }) => {

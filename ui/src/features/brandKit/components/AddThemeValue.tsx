@@ -26,8 +26,8 @@ import styles from './ThemeTokens.module.css';
 
 /** The types a site can add, as the form names them. */
 export const ADDABLE_TYPES: Partial<Record<ThemeTokenType, string>> = {
-  fontFamily: 'Font stack',
-  typography: 'Type style',
+  fontFamily: 'Font family',
+  typography: 'Text style',
   fontWeight: 'Weight',
   dimension: 'Size',
   number: 'Number',

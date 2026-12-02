@@ -3,7 +3,7 @@ title: Theme style guide
 ---
 
 The theme style guide lists the design values a theme declares, such as its
-colors and font stacks, next to the Brand Kit's own colors and fonts. Site
+colors and font families, next to the Brand Kit's own colors and fonts. Site
 builders change them in the Brand Kit, preview the changes, and publish them
 from Review changes. The theme's CSS, its
 components, and Code Components then use the new values.
@@ -65,14 +65,15 @@ The Brand Kit lists the theme's values in the tab for their type, even while
 the style guide is off:
 
 - **Colors:** theme colors, after the site colors.
-- **Fonts:** font stacks, font weights, and typography, after the font files.
+- **Fonts:** font families, font weights, and text styles, after the font files.
 - **Spacing:** dimensions and numbers. The tab is shown when the theme
   declares any, or once the style guide is on.
 
 Within a tab, the theme's groups are listed under headings. A tab with a
-single group lists its values without a heading. Font stacks and type styles
-show their name in their own font, and sizes show a bar at their size, up to
-48px.
+single group lists its values without a heading. A group that holds one kind
+of font value is named for it: Font families, Text styles, or Font weights,
+each with its own icon. Font families and text styles show their name in their
+own font, and sizes show a bar at their size, up to 48px.
 
 To change the values, select **Turn on** in **Edit theme values**, in any of
 these tabs, and confirm.
@@ -97,7 +98,7 @@ editor. A changed value also shows the theme's default at the bottom, next
 to **Reset**.
 
 - **Colors:** the site color picker.
-- **Font stacks:** an ordered list of families, with a sample of the stack.
+- **Font families:** an ordered list of families, with a sample of the stack.
   The add field opens a menu of uploaded Brand Kit fonts, common system
   fonts, and generic families, each in its own face; Enter adds the
   highlighted family, or the name you typed. Drag a family by its handle to
@@ -114,7 +115,7 @@ to **Reset**.
 - **Numbers:** a number field.
 - **Typography:** the family, size, weight, and line height. Letter spacing is
   kept as the theme declares it, because core does not output it yet. The
-  button at the end of the family list copies one of the theme's font stacks;
+  button at the end of the family list copies one of the theme's font families;
   the copy does not follow later changes to that stack.
 
 Invalid input stays in its field with an error, and is not saved.
@@ -136,7 +137,7 @@ configuration is ignored.
 ## Add your own values
 
 In the **Fonts** and **Spacing** tabs, select **+** next to the heading to add
-a value: a font stack, a type style, a font weight, a size, or a number.
+a value: a font family, a text style, a font weight, a size, or a number.
 
 - Choose a group and a name. The form shows the CSS variable you get, such as
   `--spacing-xl`. A group the theme declares adds the value to the theme's
@@ -160,7 +161,7 @@ deploy with configuration.
 
 - Color props in the component form offer the theme colors under **Theme
   colors**. A picked theme color follows the value set in the style guide.
-- Size, font stack, font weight, and type style props offer the values of
+- Size, font family, font weight, and text style props offer the values of
   their type, from the theme and the ones you added. The component gets the
   CSS variable, such as `var(--spacing-md)`, so it follows the value set in
   the style guide, drafts included in the editor preview.
@@ -177,9 +178,9 @@ one of these `$ref`s, on a `string` prop:
 | `$ref` | Picks |
 | --- | --- |
 | `json-schema-definitions://canvas.module/dimension` | Sizes, such as a spacing step |
-| `json-schema-definitions://canvas.module/font-family` | Font stacks |
+| `json-schema-definitions://canvas.module/font-family` | Font families |
 | `json-schema-definitions://canvas.module/font-weight` | Font weights |
-| `json-schema-definitions://canvas.module/typography` | Type styles |
+| `json-schema-definitions://canvas.module/typography` | Text styles |
 
 ```yaml
 props:
@@ -195,7 +196,7 @@ props:
 
 The prop stores the value's reference, such as `{spacing.md}`, and the
 template receives `var(--spacing-md)`. Use it in CSS directly:
-`style="padding: {{ padding }}"`. A type style is a `font` shorthand:
+`style="padding: {{ padding }}"`. A text style is a `font` shorthand:
 `style="font: {{ type_style }}"`.
 
 The prop form shows a menu of the values of that type, grouped as in the

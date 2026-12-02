@@ -4,8 +4,11 @@ import {
   CopyIcon,
   Cross2Icon,
   DotsHorizontalIcon,
+  FontBoldIcon,
+  FontFamilyIcon,
   LockClosedIcon,
   ResetIcon,
+  TextIcon,
 } from '@radix-ui/react-icons';
 import * as Popover from '@radix-ui/react-popover';
 import {
@@ -420,10 +423,23 @@ export const Leading = ({
       </span>
     );
   }
-  return null;
+  // Font kinds look alike by name: an icon tells families, styles and
+  // weights apart.
+  const Icon = KIND_ICONS[token.type];
+  return Icon ? (
+    <span className={styles.glyph} aria-hidden>
+      <Icon color="var(--gray-10)" />
+    </span>
+  ) : null;
 };
 
-/** Fonts, weights and type styles show their name in their own face. */
+const KIND_ICONS: Record<string, typeof TextIcon> = {
+  fontFamily: FontFamilyIcon,
+  typography: TextIcon,
+  fontWeight: FontBoldIcon,
+};
+
+/** Fonts, weights and text styles show their name in their own face. */
 export const nameStyle = (
   type: string,
   value: unknown,
