@@ -1808,8 +1808,9 @@ that time. Canvas expires the pages that show the result, see
   source: a Mapping of `Distinction (key)` shows `Distinction`, the label of
   the field. The menu says `Distinction (key)`.
 - The Undo and Redo buttons of the editor apply while the transform panel
-  is open, unlike undo and redo pressed in the panel. The panel keeps the
-  edit it shows, made from the value before the undo, and Apply stores it.
+  is open, unlike undo and redo pressed in the panel. The edit in the panel
+  is not made anew from the undone value: it is lost when the form of the
+  component is rendered anew, or Apply stores it over the undone value.
 - The field-first menu has these limits:
   - It knows six conversions (see [Editor UI](#editor-ui)). Every other
     transform is picked under "Use a transform" first, and its field in the
