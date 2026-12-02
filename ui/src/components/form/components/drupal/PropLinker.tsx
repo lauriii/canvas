@@ -201,17 +201,6 @@ export const keepFocusInProp = (propName: string) => {
   window.setTimeout(restore, 0);
 };
 
-// The editor's global hotkeys listen on the document and only skip form
-// fields (input, textarea, select): Backspace or Delete on a button of a
-// prop (its link icon, "Insert a field", its badge, its field tokens)
-// would delete the selected component. The controls of a prop stop them.
-// @see ui/src/features/editorFrame/EditorFrame.tsx
-export const stopDeleteKeys = (event: React.KeyboardEvent) => {
-  if (event.key === 'Backspace' || event.key === 'Delete') {
-    event.stopPropagation();
-  }
-};
-
 // The text run of a prop that takes the focus once it is rendered, once.
 export const takeTokenTextFocus = (
   componentId: string,
@@ -875,7 +864,6 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
             side="bottom"
             className={clsx(styles.menu, styles.fieldMenu)}
             aria-label={`Fields for ${propName}`}
-            onKeyDown={stopDeleteKeys}
           >
             {renderFieldMenu({ current, inPanel: true })}
           </DropdownMenu.Content>
@@ -894,7 +882,6 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
               className={styles.linker}
               aria-label={`Insert a field into ${propName}`}
               title="Insert a field into the text"
-              onKeyDown={stopDeleteKeys}
               data-testid={`insert-token-${propName}`}
             >
               <PlusIcon className={styles.default} aria-hidden />
@@ -905,7 +892,6 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
             side="bottom"
             className={styles.menu}
             aria-label={`Fields to insert into ${propName}`}
-            onKeyDown={stopDeleteKeys}
           >
             <CandidateTreeMenuItems
               candidates={tokenCandidates}
@@ -956,7 +942,6 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
               [styles.linkerOpen]: linkerOpen,
             })}
             aria-label={`Link ${propName} to an other field`}
-            onKeyDown={stopDeleteKeys}
             data-prop-linker={propName}
             data-canvas-link-suggestions={JSON.stringify(flatSuggestions)}
           >
@@ -969,7 +954,6 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
           side="bottom"
           className={clsx(styles.menu, styles.fieldMenu)}
           aria-label={`Fields for ${propName}`}
-          onKeyDown={stopDeleteKeys}
         >
           {renderFieldMenu({ current: storedSource, inPanel: false })}
         </DropdownMenu.Content>

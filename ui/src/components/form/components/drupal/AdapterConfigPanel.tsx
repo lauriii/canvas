@@ -1027,8 +1027,7 @@ export const AdapterStepsEditor = ({
   // The key of the element that receives the focus once the panel has
   // rendered a change. A control that removes itself (a remove button, a
   // menu whose trigger goes) would leave the focus on the document body,
-  // where Backspace and Delete delete the selected component (see the
-  // onKeyDown handler of the panel).
+  // where Backspace and Delete delete the selected component.
   const pendingFocus = useRef<string | null>(null);
   const moveFocusAfterRender = (key: string) => {
     pendingFocus.current = key;
@@ -2311,20 +2310,12 @@ const AdapterConfigPanel = ({
           event.preventDefault();
           returnFocusRef.current?.focus();
         }}
-        // The editor's global hotkeys listen on the document and only skip
-        // form fields: without this, Backspace/Delete pressed on a button or
-        // pill in this panel deletes the selected component, and undo/redo
-        // reverts canvas changes (which discards this panel's state).
-        onKeyDown={(event) => {
-          if (
-            event.key === 'Backspace' ||
-            event.key === 'Delete' ||
-            ((event.metaKey || event.ctrlKey) &&
-              ['z', 'y'].includes(event.key.toLowerCase()))
-          ) {
-            event.stopPropagation();
-          }
-        }}
+        // The panel holds an edit that is not applied: undo and redo would
+        // change the layout under it, or render the prop anew and close the
+        // panel with it. Backspace and Delete do not delete the selected
+        // component in a dialog either.
+        // @see ui/src/utils/editorShortcuts.ts
+        data-canvas-unapplied-draft
         aria-label={`Transform ${humanizeInputName(propName)}`}
         data-testid="adapter-config-panel"
       >

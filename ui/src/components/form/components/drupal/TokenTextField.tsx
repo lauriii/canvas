@@ -250,29 +250,15 @@ const TokenTextField = ({
       }),
     );
   };
-  // The editor's global hotkeys listen on the document and only skip form
-  // fields: Backspace and Delete on a pill or a button here would delete the
-  // selected component. Undo and redo would drop the text that is not
-  // applied yet.
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (
-      event.key === 'Backspace' ||
-      event.key === 'Delete' ||
-      (dirty &&
-        (event.metaKey || event.ctrlKey) &&
-        ['z', 'y'].includes(event.key.toLowerCase()))
-    ) {
-      event.stopPropagation();
-    }
-  };
-
   return (
     <div
       ref={containerRef}
       role="group"
       aria-label={`Text of ${label}`}
       className={styles.field}
-      onKeyDown={onKeyDown}
+      // Undo and redo would drop the text that is not applied yet.
+      // @see ui/src/utils/editorShortcuts.ts
+      data-canvas-unapplied-draft={dirty || undefined}
       data-testid={`token-text-${propName}`}
     >
       <AdapterStepsEditor

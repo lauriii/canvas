@@ -1118,11 +1118,15 @@ and Delete do not delete the selected component: "Use a transform" moves it
 to the box of the transform, removing that transform to the row of its
 input, removing a pill to the text where the pill was, clearing an input to
 the button that shows it again, and removing a step to "Add step".
-Backspace and Delete on the controls of a prop in the Settings panel (its
-link icon, "Insert a field", the items of its menus, its badge and the
-unlink button, the input with field tokens) do not reach the
-editor's shortcuts either (`stopDeleteKeys()`): the editor only skips form
-fields, and a focused button would delete the selected component.
+The editor's shortcuts that act on the selected component (delete, copy,
+paste) skip a key pressed in the Settings panel, in a dialog such as the
+panel, and in a menu (`ui/src/utils/editorShortcuts.ts`, ADR 0025 decision
+27): Backspace and Delete on the link icon of a prop, "Insert a field", the
+items of its menus, its badge, the unlink button or a pill do not delete
+the component. Undo and redo skip the panel, which holds an edit that is not
+applied (`data-canvas-unapplied-draft`): an undo would change the layout
+under the edit, or render the prop anew and close the panel. A text input
+of the panel keeps the browser's own undo.
 
 Applying writes an `AdaptedPropSource` into the component tree:
 
@@ -1290,8 +1294,8 @@ stored as the transforms that exist, and nothing else
   too. "Advanced…" opens the transform panel with the text as it is
   edited, as two steps when it holds a transform token.
 - **Focus and keys.** Backspace and Delete in the input do not reach the
-  editor's shortcuts, and neither do undo and redo while an edit is not
-  applied. An undo or a redo with the focus in the input renders it anew:
+  editor's shortcuts, as nowhere in the Settings panel, and neither do
+  undo and redo while an edit is not applied (`data-canvas-unapplied-draft`). An undo or a redo with the focus in the input renders it anew:
   its last text run takes the focus, or the link icon of the prop when the
   stored value is no text with tokens any more, such as the plain text
   (`keepFocusInProp()`). The input is a group named `Text of <prop>`, its
@@ -1803,6 +1807,9 @@ that time. Canvas expires the pages that show the result, see
 - The badge names a list field by the label that the server gives the
   source: a Mapping of `Distinction (key)` shows `Distinction`, the label of
   the field. The menu says `Distinction (key)`.
+- The Undo and Redo buttons of the editor apply while the transform panel
+  is open, unlike undo and redo pressed in the panel. The panel keeps the
+  edit it shows, made from the value before the undo, and Apply stores it.
 - The field-first menu has these limits:
   - It knows six conversions (see [Editor UI](#editor-ui)). Every other
     transform is picked under "Use a transform" first, and its field in the
