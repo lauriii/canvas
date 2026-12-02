@@ -294,7 +294,7 @@ const BrandKitFontsSection = () => {
       )}
 
       {listsValues && !(groupedFonts.length === 0 && searchTerm) && (
-        <div className={tokenStyles.heading}>Font files</div>
+        <h3 className={tokenStyles.heading}>Font files</h3>
       )}
       {listsValues && groupedFonts.length === 0 && !searchTerm && (
         <Text size="1" className={tokenStyles.empty}>

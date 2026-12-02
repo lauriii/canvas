@@ -8,20 +8,30 @@ import {
   Flex,
   IconButton,
   Text,
+  Tooltip,
 } from '@radix-ui/themes';
 
 import AddThemeValue from '@/features/brandKit/components/AddThemeValue';
-import ThemeTokenRow from '@/features/brandKit/components/ThemeTokenRow';
+import ThemeTokenRow, {
+  STATUS_HELP,
+} from '@/features/brandKit/components/ThemeTokenRow';
+import { pxOf } from '@/features/brandKit/components/tokenDisplay';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
+import {
+  draftEffectiveValue,
+  groupTokens,
+  tokenStatus,
+} from '@/features/brandKit/themeTokens';
 import {
   useGetBrandKitQuery,
   useSetDesignTokensEnabledMutation,
 } from '@/services/brandKit';
 
 import type { ReactNode } from 'react';
+import type { TokenGroup } from '@/features/brandKit/themeTokens';
 import type {
   BrandKitThemeToken,
-  BrandKitThemeTokenGroup,
+  ThemeTokenDimension,
   ThemeTokenType,
 } from '@/types/CodeComponent';
 
@@ -71,98 +81,6 @@ export const useListsDesignValues = (tokens: BrandKitThemeToken[]) => {
   return tokens.length > 0 || !!brandKit?.designTokens?.available;
 };
 
-interface TokenGroup {
-  key: string;
-  title: string | null;
-  description: string | null;
-  tokens: BrandKitThemeToken[];
-  /** Values no theme or module declares: "Other values". */
-  other: boolean;
-}
-
-const KIND_TITLES: Record<string, string> = {
-  fontFamily: 'Font families',
-  typography: 'Text styles',
-  fontWeight: 'Font weights',
-};
-
-/**
- * Groups follow the theme's tokens.yml: one per group path. A first level
- * that every group in the tab shares, such as `color`, is left out of the
- * titles, and a lone group needs no folder: the section heading names it.
- */
-const groupTokens = (
-  tokens: BrandKitThemeToken[],
-  groups: BrandKitThemeTokenGroup[],
-): TokenGroup[] => {
-  const listed = tokens.filter((t) => t.provider !== null);
-  const defaultProvider = listed[0]?.provider?.name;
-  const firstLevels = new Set(listed.map((t) => t.groupPath[0] ?? ''));
-  const shared =
-    firstLevels.size === 1 && listed.every((t) => t.groupPath.length > 1)
-      ? 1
-      : 0;
-  const groupName = (provider: string, path: string[]) =>
-    groups.find(
-      (g) => g.provider === provider && g.path.join('.') === path.join('.'),
-    );
-
-  const result = new Map<string, TokenGroup>();
-  for (const token of tokens) {
-    const provider = token.provider;
-    const key = provider
-      ? `${provider.name}:${token.groupPath.join('.')}`
-      : 'other';
-    if (!result.has(key)) {
-      let title: string | null = 'Other values';
-      let description: string | null = null;
-      if (provider) {
-        const names = token.groupPath
-          .slice(shared)
-          .map(
-            (_, i) =>
-              groupName(provider.name, token.groupPath.slice(0, shared + i + 1))
-                ?.name,
-          )
-          .filter(Boolean);
-        title = names.length ? names.join(' / ') : 'General';
-        if (provider.name !== defaultProvider) {
-          title = `${provider.label} / ${title}`;
-        }
-        description =
-          groupName(provider.name, token.groupPath)?.description ?? null;
-      }
-      result.set(key, {
-        key,
-        title,
-        description,
-        tokens: [],
-        other: !provider,
-      });
-    }
-    result.get(key)!.tokens.push(token);
-  }
-  const list = [...result.values()];
-  // A group of one font kind is named for that kind: theme keys such as
-  // `font` and `type` don't say which holds families and which text styles.
-  const kindOf = (group: TokenGroup) => {
-    const types = new Set(group.tokens.map((t) => t.type));
-    return types.size === 1 ? KIND_TITLES[group.tokens[0].type] : undefined;
-  };
-  const kinds = list.map(kindOf);
-  list.forEach((group, i) => {
-    const kind = kinds[i];
-    // ponytail: two groups of one kind keep the theme's names.
-    if (!group.other && kind && kinds.filter((k) => k === kind).length === 1) {
-      group.title = kind;
-    }
-  });
-  if (list.length === 1 && !list[0].other) {
-    list[0].title = null;
-  }
-  return list;
-};
-
 /**
  * The design values in a brand kit tab, after the site's own colors or
  * fonts, in the same rows and groups: the theme's, and those site builders
@@ -198,6 +116,15 @@ export const ThemeTokensSection = ({
     return null;
   }
   const enabled = designTokens.enabled;
+  // Size bars are drawn against the largest size in the tab.
+  const scaleMax = Math.max(
+    1,
+    ...tokens
+      .filter((t) => t.type === 'dimension')
+      .map((t) =>
+        pxOf((draftEffectiveValue(t) ?? t.value) as ThemeTokenDimension),
+      ),
+  );
 
   return (
     <section
@@ -206,7 +133,7 @@ export const ThemeTokensSection = ({
       data-testid="canvas-theme-tokens"
     >
       <div className={styles.heading}>
-        {title}
+        <h3 className={styles.headingTitle}>{title}</h3>
         {enabled && (
           <Flex align="center" gap="3">
             {addTypes.length > 0 && (
@@ -229,7 +156,12 @@ export const ThemeTokensSection = ({
       )}
       {groups.map((group) => {
         const rows = group.tokens.map((token) => (
-          <ThemeTokenRow key={token.path} token={token} enabled={enabled} />
+          <ThemeTokenRow
+            key={token.path}
+            token={token}
+            enabled={enabled}
+            scaleMax={scaleMax}
+          />
         ));
         return group.title ? (
           <TokenGroupFolder key={group.key} group={group}>
@@ -241,6 +173,7 @@ export const ThemeTokensSection = ({
           </Flex>
         );
       })}
+      <StatusLegend tokens={tokens} />
     </section>
   );
 };
@@ -254,17 +187,45 @@ const TokenGroupFolder = ({
   children: ReactNode;
 }) => (
   <div role="group" aria-label={group.title ?? undefined}>
-    <Text
-      as="div"
-      size="1"
-      className={styles.groupName}
-      title={group.description ?? undefined}
-    >
-      {group.title}
-    </Text>
+    {group.description ? (
+      <Tooltip content={group.description}>
+        {/* Focusable, so keyboard users reach the description too. */}
+        <Text
+          as="div"
+          size="1"
+          className={styles.groupName}
+          tabIndex={0}
+          aria-description={group.description}
+        >
+          {group.title}
+        </Text>
+      </Tooltip>
+    ) : (
+      <Text as="div" size="1" className={styles.groupName}>
+        {group.title}
+      </Text>
+    )}
     {children}
   </div>
 );
+
+/** The status dots in this list, with what each means. */
+const StatusLegend = ({ tokens }: { tokens: BrandKitThemeToken[] }) => {
+  const shown = new Set(tokens.map(tokenStatus));
+  const statuses = (['New', 'Draft', 'Customized', 'Deleted'] as const).filter(
+    (s) => shown.has(s),
+  );
+  return statuses.length ? (
+    <div className={styles.legend} aria-hidden>
+      {statuses.map((s) => (
+        <span key={s} title={STATUS_HELP[s]}>
+          <span className={styles.status} data-status={s} />
+          {s}
+        </span>
+      ))}
+    </div>
+  ) : null;
+};
 
 /** Offers to turn theme values on, where they are listed. */
 const TurnOnCard = ({

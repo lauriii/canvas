@@ -5,6 +5,7 @@ import {
   convertDimension,
   cssVariableSnippet,
   draftEffectiveValue,
+  groupTokens,
   hasUploadedWeight,
   hexToColorValue,
   isValidFontFamily,
@@ -195,5 +196,45 @@ describe('editor values', () => {
     expect(hasUploadedWeight(fonts, 'Recursive', 850)).toBe(true);
     // Not an uploaded family: nothing to flag.
     expect(hasUploadedWeight(fonts, 'Georgia', 600)).toBeNull();
+  });
+});
+
+describe('groupTokens', () => {
+  const at = (path: string, type: BrandKitThemeToken['type']) =>
+    token({ path, type, groupPath: path.split('.').slice(0, -1) });
+
+  it('names a group of one font kind for it, and a lone group not at all', () => {
+    const groups = groupTokens(
+      [at('font.heading', 'fontFamily'), at('type.heading', 'typography')],
+      [],
+    );
+    expect(groups.map((g) => g.title)).toEqual([
+      'Font families',
+      'Text styles',
+    ]);
+    expect(
+      groupTokens([at('spacing.md', 'dimension')], [])[0].title,
+    ).toBeNull();
+  });
+
+  it("keeps the theme's names for two groups of one kind", () => {
+    const groups = groupTokens(
+      [at('type.a.x', 'typography'), at('type.b.y', 'typography')],
+      [
+        {
+          provider: 'olivero',
+          path: ['type', 'a'],
+          name: 'Display',
+          description: null,
+        },
+        {
+          provider: 'olivero',
+          path: ['type', 'b'],
+          name: 'Body',
+          description: null,
+        },
+      ],
+    );
+    expect(groups.map((g) => g.title)).toEqual(['Display', 'Body']);
   });
 });

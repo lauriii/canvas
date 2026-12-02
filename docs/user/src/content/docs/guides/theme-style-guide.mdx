@@ -73,7 +73,7 @@ Within a tab, the theme's groups are listed under headings. A tab with a
 single group lists its values without a heading. A group that holds one kind
 of font value is named for it: Font families, Text styles, or Font weights,
 each with its own icon. Font families and text styles show their name in their
-own font, and sizes show a bar at their size, up to 48px.
+own font, and sizes show a bar against the largest size in the tab.
 
 To change the values, select **Turn on** in **Edit theme values**, in any of
 these tabs, and confirm.
@@ -83,7 +83,8 @@ the theme's CSS, so values set in Canvas, and site colors that use the same
 CSS variables as the theme, win over the theme's defaults.
 
 A theme without a `tokens.yml` can use the style guide too: select **Turn on**
-in **Add design values**, in the **Fonts** tab, and add values of your own.
+in **Add design values**, in the **Fonts** or **Spacing** tab, and add values
+of your own.
 
 To turn it off, open the menu next to the theme's heading in a tab, such as
 **Theme colors**, and select **Turn off theme values**. Changed values return
@@ -120,10 +121,12 @@ to **Reset**.
 
 Invalid input stays in its field with an error, and is not saved.
 
-- Every change is a draft, marked with a dot in the list. The editor preview
-  shows it at once. The live site
-  changes only when the draft is published from **Review changes**, where
-  drafts are listed under **Style guide**.
+- Every change is a draft, marked with a dot at the end of its row. The editor
+  preview shows it at once. The live site changes only when the draft is
+  published from **Review changes**, where drafts are listed under **Style
+  guide**. A legend under the list says what each mark means: a filled dot for
+  **New** and **Draft**, a ring for **Customized**, and a dash for
+  **Deleted**.
 - **Reset** restores the theme's value, as a draft too.
 - Discarding a draft in Review changes removes it.
 - When a value was changed elsewhere after a draft was created, for example by

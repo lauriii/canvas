@@ -22,6 +22,7 @@
   align-items: center;
   justify-content: space-between;
   min-height: var(--space-6);
+  margin: 0;
   padding: 0 var(--space-1) 0 var(--space-2);
   color: var(--gray-12);
   font-size: var(--font-size-1);
@@ -45,9 +46,30 @@
   gap: var(--space-2);
 }
 
-.row:focus-visible {
+.rowButton:focus-visible {
   outline: 2px solid var(--blue-8);
   outline-offset: -2px;
+}
+
+.headingTitle {
+  margin: 0;
+  font: inherit;
+}
+
+/* Each dot has a shape as well as a color: filled, ring, or struck. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-2) 0;
+  color: var(--gray-10);
+  font-size: var(--font-size-1);
+  gap: var(--space-3);
+}
+
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 /* A theme group: a quiet label, at the rows' indent. */
@@ -60,19 +82,38 @@
   display: flex;
   align-items: center;
   min-height: var(--space-6);
-  padding: 0 var(--space-2);
+  border-radius: var(--radius-2);
+}
+
+/* Leading visual | name | (size bar) | value, then the status slot. */
+.rowButton {
+  all: unset;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  align-self: stretch;
+  box-sizing: border-box;
+  min-width: 0;
+  padding-left: var(--space-2);
   cursor: pointer;
   border-radius: var(--radius-2);
   gap: var(--space-2);
 }
 
+.trailing {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  margin: 0 var(--space-1);
+}
+
 .row:hover,
 .row[data-popover-open] {
   background-color: var(--blue-3);
-}
-
-.row[data-readonly] {
-  cursor: default;
 }
 
 .name {
@@ -104,15 +145,15 @@
 
 .dots {
   all: unset;
+  position: absolute;
   display: flex;
-  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  padding: 2px;
   cursor: pointer;
   opacity: 0;
   color: var(--slate-12);
   border-radius: var(--radius-1);
+  inset: 0;
 }
 
 .row:hover .dots,
@@ -122,6 +163,13 @@
   opacity: 1;
 }
 
+/* The options take the status dot's place while shown. */
+.row:hover .trailing .status,
+.row[data-popover-open] .trailing .status,
+.trailing:focus-within .status {
+  opacity: 0;
+}
+
 .dots:hover {
   background-color: var(--blue-5);
 }
@@ -129,8 +177,8 @@
 /* Draft and Customized: a dot, with the word for screen readers and tests. */
 .status {
   flex-shrink: 0;
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
 }
 
@@ -140,10 +188,12 @@
 }
 
 .status[data-status="Customized"] {
-  background: var(--blue-9);
+  box-shadow: inset 0 0 0 1.5px var(--blue-9);
 }
 
 .status[data-status="Deleted"] {
+  height: 2px;
+  border-radius: 1px;
   background: var(--red-9);
 }
 
@@ -186,13 +236,23 @@
   line-height: 1;
 }
 
+.glyph[data-kind] {
+  color: var(--gray-10);
+}
+
 /* A size at its real width, left-aligned so the rows read as a scale. */
+/* A size's bar, between name and value, against the largest in the list. */
 .scale {
   display: flex;
-  flex-shrink: 0;
+  flex: 1 1 0;
   align-items: center;
-  width: 48px;
+  min-width: 0;
   height: 16px;
+}
+
+/* Names in a column, so the bars start together. */
+.row[data-type="dimension"] .name {
+  flex: 0 0 30%;
 }
 
 .scale > span {
@@ -293,16 +353,6 @@
   line-height: 24px;
 }
 
-.fieldGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-}
-
-.fullWidth {
-  grid-column: 1 / -1;
-}
-
 .specimen {
   overflow: hidden;
   padding: var(--space-3);
@@ -369,6 +419,11 @@
 
 .family[data-invalid] {
   background: var(--red-a3);
+}
+
+/* The theme's mistake, not the user's: quieter. */
+.family[data-invalid="theme"] {
+  background: var(--amber-a3);
 }
 
 .familyAdd {

@@ -204,10 +204,11 @@ test.describe('brand kit style guide', () => {
     await turnOn(page);
     const row = page.locator(BODY_FONT);
 
-    // The theme declares "Font 3", which core would emit unquoted.
+    // The theme declares "Font 3", which core would emit unquoted: the
+    // theme's to fix, or the site builder's to remove.
     const editor = await edit(page, BODY_FONT);
     await expect(editor).toContainText(
-      'Not supported yet: punctuation, or a word that starts with a digit.',
+      "From the theme, and browsers can't read this name.",
     );
     await expect(row).not.toContainText('Draft');
 

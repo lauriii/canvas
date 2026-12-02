@@ -39,6 +39,7 @@ import {
 } from '@/features/ui/uiSlice';
 import { assetLibraryApi } from '@/services/assetLibrary';
 import { brandKitApi } from '@/services/brandKit';
+import { brandKitDraftsListener } from '@/services/brandKitDraftsListener';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { componentInstanceFormApi } from '@/services/componentInstanceForm';
 import { contentApi } from '@/services/content';
@@ -277,6 +278,7 @@ export const makeStore = (preloadedState?: Partial<RootState>) => {
         notificationsApi.middleware,
         undoRedoActionIdMiddleware,
         optimisticPreviewListener.middleware,
+        brandKitDraftsListener.middleware,
         pendingChangesApi.middleware,
         contentApi.middleware,
         contentEntityReferenceApi.middleware,

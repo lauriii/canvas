@@ -1,19 +1,21 @@
 import { useRef, useState } from 'react';
-import { Cross2Icon, PlusIcon } from '@radix-ui/react-icons';
+import { ChevronDownIcon, Cross2Icon, PlusIcon } from '@radix-ui/react-icons';
 import * as Popover from '@radix-ui/react-popover';
 import {
   Button,
+  DropdownMenu,
   Flex,
   IconButton,
   SegmentedControl,
-  Select,
   Text,
   TextField,
   Tooltip,
 } from '@radix-ui/themes';
 
-import { Field } from '@/features/brandKit/components/ThemeTokenEditors';
-import { TokenEditor } from '@/features/brandKit/components/ThemeTokenRow';
+import {
+  Field,
+  TokenEditor,
+} from '@/features/brandKit/components/ThemeTokenEditors';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import {
   useAddSiteTokenMutation,
@@ -257,53 +259,25 @@ const AddThemeValue = ({
                   </SegmentedControl.Root>
                 </Field>
               )}
-              <div className={styles.fieldGrid}>
-                <Field label="Group">
-                  <Select.Root
-                    size="1"
-                    value={groupPath}
-                    onValueChange={setGroup}
-                  >
-                    <Select.Trigger
-                      variant="soft"
-                      color="gray"
-                      aria-label="Group"
-                    />
-                    <Select.Content position="popper">
-                      {groups.map((g) => (
-                        <Select.Item key={g} value={g}>
-                          {groupName(g)}
-                        </Select.Item>
-                      ))}
-                    </Select.Content>
-                  </Select.Root>
-                </Field>
-                <Field label="Name" htmlFor="canvas-theme-token-add-name">
-                  <TextField.Root
-                    variant="soft"
-                    color="gray"
-                    id="canvas-theme-token-add-name"
-                    size="1"
-                    placeholder={PLACEHOLDER[type]}
-                    value={name}
-                    aria-invalid={!!errors.path}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      setErrors({});
-                    }}
-                  />
-                </Field>
-              </div>
-              {errors.path ? (
+              <Field label="Name" htmlFor="canvas-theme-token-add-name">
+                <TextField.Root
+                  variant="soft"
+                  color="gray"
+                  id="canvas-theme-token-add-name"
+                  size="1"
+                  placeholder={PLACEHOLDER[type]}
+                  value={name}
+                  aria-invalid={!!errors.path}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setErrors({});
+                  }}
+                />
+              </Field>
+              {errors.path && (
                 <Text size="1" color="red" role="alert">
                   {errors.path}
                 </Text>
-              ) : (
-                segment(name) && (
-                  <Text size="1" className={styles.variable}>
-                    {cssVariable}
-                  </Text>
-                )
               )}
               <Field label="Value">
                 <TokenEditor
@@ -320,6 +294,38 @@ const AddThemeValue = ({
                   {errors.value ?? errors.type ?? errors.form}
                 </Text>
               )}
+              {/* Where it goes, for developers: quiet, after what matters. */}
+              <Flex align="center" justify="between" gap="2">
+                <Text size="1" className={styles.variable}>
+                  {segment(name) ? cssVariable : ''}
+                </Text>
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger>
+                    <Button
+                      type="button"
+                      size="1"
+                      variant="ghost"
+                      color="gray"
+                      aria-label={`Group: ${groupName(groupPath)}`}
+                    >
+                      In {groupName(groupPath)}
+                      <ChevronDownIcon />
+                    </Button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Content size="1" align="end">
+                    <DropdownMenu.RadioGroup
+                      value={groupPath}
+                      onValueChange={setGroup}
+                    >
+                      {groups.map((g) => (
+                        <DropdownMenu.RadioItem key={g} value={g}>
+                          {groupName(g)}
+                        </DropdownMenu.RadioItem>
+                      ))}
+                    </DropdownMenu.RadioGroup>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Root>
+              </Flex>
             </div>
             <Flex justify="end" gap="2" className={styles.popoverFooter}>
               <Button

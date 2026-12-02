@@ -217,7 +217,7 @@ const BrandKitColorsSection = () => {
       </Flex>
 
       {themeColors.length > 0 && !(noSiteColors && searchTerm) && (
-        <div className={tokenStyles.heading}>Site colors</div>
+        <h3 className={tokenStyles.heading}>Site colors</h3>
       )}
       {themeColors.length > 0 && noSiteColors && !searchTerm && (
         <Text size="1" className={tokenStyles.empty}>

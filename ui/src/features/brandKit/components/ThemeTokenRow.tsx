@@ -4,11 +4,7 @@ import {
   CopyIcon,
   Cross2Icon,
   DotsHorizontalIcon,
-  FontBoldIcon,
-  FontFamilyIcon,
-  LockClosedIcon,
   ResetIcon,
-  TextIcon,
 } from '@radix-ui/react-icons';
 import * as Popover from '@radix-ui/react-popover';
 import {
@@ -23,34 +19,32 @@ import {
 
 import UnifiedMenu from '@/components/UnifiedMenu';
 import {
-  ColorEditor,
-  DimensionEditor,
-  FontSpecimen,
-  FontStackEditor,
-  FontWeightEditor,
-  NumberEditor,
-  SizeRuler,
-  TypographyEditor,
+  ReadOnlyValue,
+  TokenEditor,
 } from '@/features/brandKit/components/ThemeTokenEditors';
-import { BRAND_KIT_ID } from '@/features/brandKit/constants';
+import {
+  Leading,
+  nameStyle,
+  pxOf,
+  summary,
+} from '@/features/brandKit/components/tokenDisplay';
 import {
   cssVariableSnippet,
   draftEffectiveValue,
   EDITABLE_TYPES,
-  PX_PER_REM,
+  tokenStatus,
   tokenValueToCss,
 } from '@/features/brandKit/themeTokens';
 import {
   useDeleteSiteTokenMutation,
-  useGetBrandKitQuery,
   useGetSiteTokenUsageQuery,
   useStageThemeTokenMutation,
 } from '@/services/brandKit';
 
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { Measurable } from '@radix-ui/rect';
+import type { TokenStatus } from '@/features/brandKit/themeTokens';
 import type {
-  BrandKitColorValue,
   BrandKitThemeToken,
   ThemeTokenDimension,
   ThemeTokenTypography,
@@ -60,7 +54,7 @@ import styles from './ThemeTokens.module.css';
 
 const DEBOUNCE_MS = 400;
 
-const STATUS_HELP = {
+export const STATUS_HELP: Record<TokenStatus, string> = {
   Draft: 'Draft: publish it from Review changes.',
   Customized: 'Customized: differs from the theme.',
   Deleted: 'Deleted when you publish from Review changes.',
@@ -76,29 +70,23 @@ const STATUS_HELP = {
 const ThemeTokenRow = ({
   token,
   enabled,
+  scaleMax,
 }: {
   token: BrandKitThemeToken;
   enabled: boolean;
+  /** For sizes: the largest in the list, in px, which a full bar shows. */
+  scaleMax?: number;
 }) => {
   const [stageMutation] = useStageThemeTokenMutation();
   const [deleteSiteToken] = useDeleteSiteTokenMutation();
   const [open, setOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const canDelete = enabled && token.siteDefined;
-  const rowRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLButtonElement>(null);
   const canEdit =
     enabled && token.editable && EDITABLE_TYPES.includes(token.type);
-  // A site-defined value has no default: a staged reset deletes it.
-  const deleted = token.siteDefined && token.draft?.value === null;
-  const status = deleted
-    ? 'Deleted'
-    : token.isNew
-      ? 'New'
-      : token.draft !== null
-        ? 'Draft'
-        : token.overridden
-          ? 'Customized'
-          : null;
+  const status = tokenStatus(token);
+  const deleted = status === 'Deleted';
   // A site-defined value has no default; it is deleted instead.
   const canReset =
     enabled &&
@@ -106,10 +94,18 @@ const ThemeTokenRow = ({
     (token.draft?.value != null || (token.resettable && token.draft === null));
 
   // Pending edits are debounced per row: a reset cancels them, and closing
-  // the panel saves them.
-  const { stage, cancel, isPending } = useDebouncedStage((value: unknown) =>
-    stageMutation({ token, value }),
+  // the editor or the panel saves them.
+  const { stage, cancel, flush, isPending } = useDebouncedStage(
+    (value: unknown) => stageMutation({ token, value }),
   );
+  // Closing the editor stages a pending edit at once, so a publish right
+  // after it includes the edit.
+  const openEditor = (next: boolean) => {
+    if (!next) {
+      flush();
+    }
+    setOpen(next);
+  };
   // The latest local edit, until the draft it stages comes back: edits to
   // several fields within the debounce must not undo each other, and the
   // reply to an earlier edit must not undo a pending one.
@@ -145,88 +141,101 @@ const ThemeTokenRow = ({
   // closed it: that click moves focus itself.
   const closedByPointer = useRef(false);
   const css = tokenValueToCss(token.type, effective);
+  // Sizes draw a bar between name and value, against the largest in the list.
+  const scale =
+    token.type === 'dimension' && scaleMax && effective !== null ? (
+      <span className={styles.scale} aria-hidden>
+        <span
+          style={{
+            width: `${Math.max(2, (100 * pxOf(effective as ThemeTokenDimension)) / scaleMax)}%`,
+          }}
+        />
+      </span>
+    ) : null;
 
   return (
     <>
+      {/* The row opens the editor; its options are a separate button. */}
       <div
-        ref={rowRef}
-        role="button"
-        tabIndex={0}
-        aria-haspopup="dialog"
-        aria-expanded={open}
         className={styles.row}
         data-type={token.type}
         data-popover-open={open ? true : undefined}
         data-deleted={deleted || undefined}
         data-testid="canvas-style-guide-row"
         data-token-path={token.path}
-        onClick={() => setOpen(true)}
-        onKeyDown={(e) => {
-          if (e.target === e.currentTarget && [' ', 'Enter'].includes(e.key)) {
-            e.preventDefault();
-            setOpen(true);
-          }
-        }}
       >
-        <Leading token={token} value={effective} css={css} />
-        <Text
-          size="1"
-          className={styles.name}
-          style={nameStyle(token.type, effective, css)}
+        <button
+          ref={rowRef}
+          type="button"
+          className={styles.rowButton}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => openEditor(true)}
         >
-          {token.name}
-        </Text>
-        {status && (
-          <Tooltip content={STATUS_HELP[status]}>
-            <span
-              className={styles.status}
-              data-status={status}
-              data-testid="canvas-style-guide-status"
-            >
-              <span className={styles.visuallyHidden}>{status}</span>
-            </span>
-          </Tooltip>
-        )}
-        <Text size="1" className={styles.value}>
-          {summary(token.type, effective, css)}
-        </Text>
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger>
-            <button
-              className={styles.dots}
-              aria-label={`${token.name} options`}
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-            >
-              <DotsHorizontalIcon />
-            </button>
-          </DropdownMenu.Trigger>
-          <UnifiedMenu.Content menuType="dropdown">
-            {canReset && (
-              <UnifiedMenu.Item onClick={reset}>
-                Reset to default
-              </UnifiedMenu.Item>
-            )}
-            <UnifiedMenu.Item onClick={copy}>
-              Copy CSS variable
-            </UnifiedMenu.Item>
-            {canDelete && deleted && (
-              <UnifiedMenu.Item
-                onClick={() => stageMutation({ token, value: token.value })}
+          <Leading token={token} value={effective} css={css} />
+          <Text
+            size="1"
+            className={styles.name}
+            style={nameStyle(token.type, effective, css)}
+          >
+            {token.name}
+          </Text>
+          {scale}
+          <Text size="1" className={styles.value}>
+            {summary(token.type, effective, css)}
+          </Text>
+          {status && <span className={styles.visuallyHidden}>{status}</span>}
+        </button>
+        {/* The status dot and the options share a fixed slot, so dots line
+            up whatever the value's width. */}
+        <span className={styles.trailing}>
+          {status && (
+            <Tooltip content={STATUS_HELP[status]}>
+              <span
+                className={styles.status}
+                data-status={status}
+                data-testid="canvas-style-guide-status"
+                aria-hidden
+              />
+            </Tooltip>
+          )}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              <button
+                type="button"
+                className={styles.dots}
+                aria-label={`${token.name} options`}
               >
-                Undo delete
+                <DotsHorizontalIcon />
+              </button>
+            </DropdownMenu.Trigger>
+            <UnifiedMenu.Content menuType="dropdown">
+              {canReset && (
+                <UnifiedMenu.Item onClick={reset}>
+                  Reset to default
+                </UnifiedMenu.Item>
+              )}
+              <UnifiedMenu.Item onClick={copy}>
+                Copy CSS variable
               </UnifiedMenu.Item>
-            )}
-            {canDelete && !deleted && (
-              <UnifiedMenu.Item
-                color="red"
-                onClick={() => setConfirmDelete(true)}
-              >
-                Delete
-              </UnifiedMenu.Item>
-            )}
-          </UnifiedMenu.Content>
-        </DropdownMenu.Root>
+              {canDelete && deleted && (
+                <UnifiedMenu.Item
+                  onClick={() => stageMutation({ token, value: token.value })}
+                >
+                  Undo delete
+                </UnifiedMenu.Item>
+              )}
+              {canDelete && !deleted && (
+                <UnifiedMenu.Item
+                  color="red"
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  Delete
+                </UnifiedMenu.Item>
+              )}
+            </UnifiedMenu.Content>
+          </DropdownMenu.Root>
+        </span>
       </div>
 
       <AlertDialog.Root open={confirmDelete} onOpenChange={setConfirmDelete}>
@@ -246,7 +255,7 @@ const ThemeTokenRow = ({
                 color="red"
                 onClick={() => {
                   cancel();
-                  setOpen(false);
+                  openEditor(false);
                   deleteSiteToken(token.path);
                 }}
               >
@@ -257,7 +266,7 @@ const ThemeTokenRow = ({
         </AlertDialog.Content>
       </AlertDialog.Root>
 
-      <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Root open={open} onOpenChange={openEditor}>
         <Popover.Anchor virtualRef={rowRef as React.RefObject<Measurable>} />
         <Popover.Portal
           container={
@@ -292,12 +301,19 @@ const ThemeTokenRow = ({
                   <Text size="2" weight="medium" truncate>
                     {token.name}
                   </Text>
-                  {status && (
-                    <Text size="1" className={styles.headerStatus}>
-                      <span className={styles.status} data-status={status} />
-                      {status}
-                    </Text>
-                  )}
+                  {[
+                    status,
+                    status === 'Draft' && token.overridden
+                      ? 'Customized'
+                      : null,
+                  ]
+                    .filter((s): s is NonNullable<typeof status> => !!s)
+                    .map((s) => (
+                      <Text key={s} size="1" className={styles.headerStatus}>
+                        <span className={styles.status} data-status={s} />
+                        {s}
+                      </Text>
+                    ))}
                 </Flex>
                 <Popover.Close asChild>
                   <IconButton
@@ -379,7 +395,7 @@ const ThemeTokenRow = ({
               </Flex>
             )}
             {canEdit && status && !token.siteDefined && (
-              <ThemeDefault token={token}>
+              <ThemeDefault token={token} value={effective}>
                 {canReset && (
                   <Button
                     size="1"
@@ -401,73 +417,6 @@ const ThemeTokenRow = ({
   );
 };
 
-const pxOf = (d: ThemeTokenDimension) =>
-  d.unit === 'rem' ? d.value * PX_PER_REM : d.value;
-
-/** The value at the end of the row: typography leaves out its family. */
-export const summary = (type: string, value: unknown, css: string | null) => {
-  if (css === null) {
-    return 'No value';
-  }
-  if (type === 'color') {
-    return css.toUpperCase();
-  }
-  if (type === 'typography') {
-    const t = value as ThemeTokenTypography;
-    return `${t.fontWeight} · ${tokenValueToCss('dimension', t.fontSize)}/${t.lineHeight}`;
-  }
-  return css;
-};
-
-/**
- * A leading visual where the name cannot show the value: a color swatch, a
- * size bar, or a lock for a value Canvas cannot edit.
- */
-export const Leading = ({
-  token,
-  value,
-  css,
-}: {
-  token: BrandKitThemeToken;
-  value: unknown;
-  css: string | null;
-}) => {
-  if (css === null || !EDITABLE_TYPES.includes(token.type)) {
-    return (
-      <span className={styles.glyph}>
-        <LockClosedIcon color="var(--gray-9)" />
-      </span>
-    );
-  }
-  if (token.type === 'color') {
-    return <span className={styles.swatch} style={{ background: css }} />;
-  }
-  if (token.type === 'dimension') {
-    // The size at its real width, so the rows read as a scale.
-    // ponytail: capped at 48px.
-    const px = pxOf(value as ThemeTokenDimension);
-    return (
-      <span className={styles.scale} aria-hidden>
-        <span style={{ width: Math.max(2, Math.min(48, px)) }} />
-      </span>
-    );
-  }
-  // Font kinds look alike by name: an icon tells families, styles and
-  // weights apart.
-  const Icon = KIND_ICONS[token.type];
-  return Icon ? (
-    <span className={styles.glyph} aria-hidden>
-      <Icon color="var(--gray-10)" />
-    </span>
-  ) : null;
-};
-
-const KIND_ICONS: Record<string, typeof TextIcon> = {
-  fontFamily: FontFamilyIcon,
-  typography: TextIcon,
-  fontWeight: FontBoldIcon,
-};
-
 /** What deleting a site-defined value does, and what uses it. */
 const DeleteImpact = ({ token }: { token: BrandKitThemeToken }) => {
   const { data } = useGetSiteTokenUsageQuery(token.path);
@@ -486,37 +435,28 @@ const DeleteImpact = ({ token }: { token: BrandKitThemeToken }) => {
   );
 };
 
-/** Fonts, weights and text styles show their name in their own face. */
-export const nameStyle = (
-  type: string,
-  value: unknown,
-  css: string | null,
-): CSSProperties | undefined => {
-  if (css === null) {
-    return undefined;
-  }
-  if (type === 'fontFamily') {
-    return { fontFamily: css };
-  }
-  if (type === 'fontWeight') {
-    return { fontWeight: css };
-  }
-  if (type === 'typography') {
-    const t = value as ThemeTokenTypography;
-    return { fontFamily: t.fontFamily.join(', '), fontWeight: t.fontWeight };
-  }
-  return undefined;
-};
-
 /** What a changed value returns to, next to the action that does it. */
 const ThemeDefault = ({
   token,
+  value,
   children,
 }: {
   token: BrandKitThemeToken;
+  value: unknown;
   children: ReactNode;
 }) => {
   const css = tokenValueToCss(token.type, token.declaredValue);
+  // A text style's summary leaves out its family: show the theme's when the
+  // value's differs, so Reset never looks like it does nothing.
+  const declaredFamily = (token.declaredValue as ThemeTokenTypography | null)
+    ?.fontFamily;
+  const family =
+    token.type === 'typography' &&
+    declaredFamily &&
+    declaredFamily.join() !==
+      (value as ThemeTokenTypography | null)?.fontFamily?.join()
+      ? ` · ${declaredFamily.join(', ')}`
+      : '';
   return (
     <Flex
       align="center"
@@ -530,128 +470,10 @@ const ThemeDefault = ({
         </Text>
         <Text size="1" truncate>
           {summary(token.type, token.declaredValue, css)}
+          {family}
         </Text>
       </Flex>
       {children}
-    </Flex>
-  );
-};
-
-export const TokenEditor = ({
-  token,
-  value,
-  onChange,
-}: {
-  token: BrandKitThemeToken;
-  value: unknown;
-  onChange: (value: unknown) => void;
-}) => {
-  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
-  const fonts = brandKit?.fonts;
-  const uploadedFamilies = [...new Set((fonts ?? []).map((f) => f.family))];
-  switch (token.type) {
-    case 'color':
-      return (
-        <ColorEditor value={value as BrandKitColorValue} onChange={onChange} />
-      );
-    case 'fontFamily':
-      return (
-        <>
-          <FontSpecimen fontFamily={(value as string[]).join(', ')} />
-          <FontStackEditor
-            label={token.name}
-            value={value as string[]}
-            onChange={onChange}
-            suggestions={uploadedFamilies}
-          />
-        </>
-      );
-    case 'fontWeight':
-      return (
-        <FontWeightEditor
-          label={token.name}
-          value={value as number}
-          onChange={onChange}
-        />
-      );
-    case 'dimension':
-      return (
-        <DimensionEditor
-          label={token.name}
-          value={value as ThemeTokenDimension}
-          onChange={onChange}
-        />
-      );
-    case 'number':
-      return (
-        <NumberEditor
-          label={token.name}
-          value={value as number}
-          onChange={onChange}
-        />
-      );
-    case 'typography':
-      return (
-        <TypographyEditor
-          token={token}
-          value={value as ThemeTokenTypography}
-          onChange={onChange}
-          fontStacks={(brandKit?.themeTokens ?? []).filter(
-            (t) =>
-              t.type === 'fontFamily' &&
-              t.provider !== null &&
-              t.path !== token.path,
-          )}
-          fonts={fonts}
-        />
-      );
-    default:
-      return null;
-  }
-};
-
-const ReadOnlyValue = ({
-  token,
-  enabled,
-  css,
-}: {
-  token: BrandKitThemeToken;
-  enabled: boolean;
-  css: string | null;
-}) => {
-  const note = !enabled
-    ? 'Turn on theme values to change this.'
-    : (token.reason ??
-      (EDITABLE_TYPES.includes(token.type)
-        ? null
-        : "Can't be edited in this version of Canvas."));
-  const value = draftEffectiveValue(token);
-  return (
-    <Flex direction="column" gap="2">
-      {css && token.type === 'fontFamily' && <FontSpecimen fontFamily={css} />}
-      {css && token.type === 'typography' && (
-        <FontSpecimen
-          font={css}
-          fontFamily={(value as ThemeTokenTypography).fontFamily.join(', ')}
-          size={pxOf((value as ThemeTokenTypography).fontSize)}
-        />
-      )}
-      {css && token.type === 'dimension' && (
-        <SizeRuler px={pxOf(value as ThemeTokenDimension)} />
-      )}
-      <div className={styles.readOnly}>
-        {token.type === 'color' && css && (
-          <span className={styles.swatch} style={{ background: css }} />
-        )}
-        <Text size="1" data-testid="canvas-style-guide-value">
-          {summary(token.type, value, css)}
-        </Text>
-      </div>
-      {note && (
-        <Text size="1" color="gray">
-          {note}
-        </Text>
-      )}
     </Flex>
   );
 };
@@ -686,6 +508,7 @@ const useDebouncedStage = <T,>(onChange: (value: T) => void) => {
       clearTimeout(timer.current);
       pending.current = null;
     },
+    flush,
     isPending: () => pending.current !== null,
   };
 };

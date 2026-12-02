@@ -14,9 +14,10 @@ import styles from './BrandKitPanel.module.css';
 const BrandKitPanel = () => {
   // Theme values that are neither colors nor fonts, such as a spacing scale.
   const spacing = useThemeTokens('spacing');
-  // Once on, the site can add spacing even when the theme declares none.
+  // Shown wherever design values are available: while off, it offers to
+  // turn them on, so the starting point is where spacing is.
   const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
-  const showSpacing = spacing.length > 0 || !!brandKit?.designTokens?.enabled;
+  const showSpacing = spacing.length > 0 || !!brandKit?.designTokens?.available;
   return (
     <Tabs.Root defaultValue="colors">
       <Tabs.List justify="start" mt="-2" size="1">

@@ -4,6 +4,7 @@ import type {
   BrandKitColorValue,
   BrandKitFont,
   BrandKitThemeToken,
+  BrandKitThemeTokenGroup,
   ThemeTokenDimension,
   ThemeTokenType,
   ThemeTokenTypography,
@@ -32,7 +33,7 @@ export const isKnownTokenType = (type: string): type is ThemeTokenType =>
 const FONT_FAMILY = /^-?[A-Za-z_][A-Za-z0-9_-]*( -?[A-Za-z_][A-Za-z0-9_-]*)*$/;
 
 export const FONT_FAMILY_ERROR =
-  'Not supported yet: punctuation, or a word that starts with a digit.';
+  'Use letters, digits, spaces and hyphens, and start each word with a letter.';
 
 export const isValidFontFamily = (family: string): boolean =>
   FONT_FAMILY.test(family);
@@ -241,3 +242,109 @@ export const hasUploadedWeight = (
     return weight >= min && weight <= max;
   });
 };
+
+export interface TokenGroup {
+  key: string;
+  title: string | null;
+  description: string | null;
+  tokens: BrandKitThemeToken[];
+  /** Values no theme or module declares: "Other values". */
+  other: boolean;
+}
+
+const KIND_TITLES: Record<string, string> = {
+  fontFamily: 'Font families',
+  typography: 'Text styles',
+  fontWeight: 'Font weights',
+};
+
+/**
+ * Groups follow the theme's tokens.yml: one per group path. A first level
+ * that every group in the tab shares, such as `color`, is left out of the
+ * titles, and a lone group needs no folder: the section heading names it.
+ */
+export const groupTokens = (
+  tokens: BrandKitThemeToken[],
+  groups: BrandKitThemeTokenGroup[],
+): TokenGroup[] => {
+  const listed = tokens.filter((t) => t.provider !== null);
+  const defaultProvider = listed[0]?.provider?.name;
+  const firstLevels = new Set(listed.map((t) => t.groupPath[0] ?? ''));
+  const shared =
+    firstLevels.size === 1 && listed.every((t) => t.groupPath.length > 1)
+      ? 1
+      : 0;
+  const groupName = (provider: string, path: string[]) =>
+    groups.find(
+      (g) => g.provider === provider && g.path.join('.') === path.join('.'),
+    );
+
+  const result = new Map<string, TokenGroup>();
+  for (const token of tokens) {
+    const provider = token.provider;
+    const key = provider
+      ? `${provider.name}:${token.groupPath.join('.')}`
+      : 'other';
+    if (!result.has(key)) {
+      let title: string | null = 'Other values';
+      let description: string | null = null;
+      if (provider) {
+        const names = token.groupPath
+          .slice(shared)
+          .map(
+            (_, i) =>
+              groupName(provider.name, token.groupPath.slice(0, shared + i + 1))
+                ?.name,
+          )
+          .filter(Boolean);
+        title = names.length ? names.join(' / ') : 'General';
+        if (provider.name !== defaultProvider) {
+          title = `${provider.label} / ${title}`;
+        }
+        description =
+          groupName(provider.name, token.groupPath)?.description ?? null;
+      }
+      result.set(key, {
+        key,
+        title,
+        description,
+        tokens: [],
+        other: !provider,
+      });
+    }
+    result.get(key)!.tokens.push(token);
+  }
+  const list = [...result.values()];
+  // A group of one font kind is named for that kind: theme keys such as
+  // `font` and `type` don't say which holds families and which text styles.
+  const kindOf = (group: TokenGroup) => {
+    const types = new Set(group.tokens.map((t) => t.type));
+    return types.size === 1 ? KIND_TITLES[group.tokens[0].type] : undefined;
+  };
+  const kinds = list.map(kindOf);
+  list.forEach((group, i) => {
+    const kind = kinds[i];
+    // ponytail: two groups of one kind keep the theme's names.
+    if (!group.other && kind && kinds.filter((k) => k === kind).length === 1) {
+      group.title = kind;
+    }
+  });
+  if (list.length === 1 && !list[0].other) {
+    list[0].title = null;
+  }
+  return list;
+};
+
+export type TokenStatus = 'Deleted' | 'New' | 'Draft' | 'Customized';
+
+/** What a value's dot says. A site-defined value's staged reset deletes it. */
+export const tokenStatus = (token: BrandKitThemeToken): TokenStatus | null =>
+  token.siteDefined && token.draft?.value === null
+    ? 'Deleted'
+    : token.isNew
+      ? 'New'
+      : token.draft !== null
+        ? 'Draft'
+        : token.overridden
+          ? 'Customized'
+          : null;

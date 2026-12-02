@@ -10,10 +10,11 @@ import {
   Leading,
   nameStyle,
   summary,
-} from '@/features/brandKit/components/ThemeTokenRow';
+} from '@/features/brandKit/components/tokenDisplay';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import {
   draftEffectiveValue,
+  groupTokens,
   tokenValueToCss,
 } from '@/features/brandKit/themeTokens';
 import { setActivePanel } from '@/features/ui/primaryPanelSlice';
@@ -79,28 +80,30 @@ const DesignValuePicker = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, formContext?.formId, fieldName]);
 
+  // Grouped as the Brand Kit groups them; an option without a token last.
   const groups = useMemo(() => {
     const byReference = new Map(
       (brandKit?.themeTokens ?? []).map((t) => [t.reference as string, t]),
     );
-    const groupName = (path: string[]) =>
-      brandKit?.themeTokenGroups?.find(
-        (g) => g.path.join('.') === path.join('.'),
-      )?.name ?? null;
+    const listed = options.filter((o) => byReference.has(o.value));
     const result: {
       name: string | null;
       items: { option: Option; token?: BrandKitThemeToken }[];
-    }[] = [];
-    for (const option of options) {
-      if (option.value === '') continue;
-      const token = byReference.get(option.value);
-      const name = token ? groupName(token.groupPath) : null;
-      const group = result.find((g) => g.name === name);
-      if (group) {
-        group.items.push({ option, token });
-      } else {
-        result.push({ name, items: [{ option, token }] });
-      }
+    }[] = groupTokens(
+      listed.map((o) => byReference.get(o.value)!),
+      brandKit?.themeTokenGroups ?? [],
+    ).map((group) => ({
+      name: group.title,
+      items: group.tokens.map((token) => ({
+        option: listed.find((o) => o.value === token.reference)!,
+        token,
+      })),
+    }));
+    const rest = options.filter(
+      (o) => o.value !== '' && !byReference.has(o.value),
+    );
+    if (rest.length) {
+      result.push({ name: null, items: rest.map((option) => ({ option })) });
     }
     return result;
   }, [options, brandKit?.themeTokens, brandKit?.themeTokenGroups]);
