@@ -468,6 +468,34 @@ describe('CanvasComponentTree', () => {
     },
   );
 
+  it('passes styles as className, style and styleParts props', () => {
+    const tree = spec({ element: 'Hero' });
+    Object.assign(tree.elements[tree.root], {
+      styles: { spacing: 'large', 'heading.tone': 'dark' },
+      attributes: { class: 'p-8', style: { '--gap': '1rem' } },
+      partAttributes: { heading: { class: 'text-white' } },
+    });
+    const received: Record<string, unknown>[] = [];
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderToStaticMarkup(
+      <CanvasComponentTree
+        tree={tree}
+        components={{
+          Hero: (props: Record<string, unknown>) => {
+            received.push(props);
+            return null;
+          },
+        }}
+      />,
+    );
+
+    expect(received[0]).toMatchObject({
+      className: 'p-8',
+      style: { '--gap': '1rem' },
+      styleParts: { heading: { className: 'text-white' } },
+    });
+  });
+
   it('renders registered non-Canvas components without editor markers', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const html = renderToStaticMarkup(

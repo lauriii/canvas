@@ -518,6 +518,9 @@ export const selectCodeComponentSerialized = createSelector(
       codeComponent.props,
       codeComponent.dataDependencies,
     ),
+    // Unknown (a draft saved before styles existed) is left out, so the
+    // server keeps what the component accepts.
+    ...(codeComponent.styles !== undefined && { styles: codeComponent.styles }),
     ...getTranslatableStringsPayload(codeComponent.sourceCodeJs),
   }),
 );
