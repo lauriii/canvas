@@ -37,11 +37,6 @@
   font-weight: var(--font-weight-medium);
 }
 
-.groupDescription {
-  padding: 0 var(--space-2) var(--space-1);
-  color: var(--gray-10);
-}
-
 .loneDescription {
   padding: 0 var(--space-2) var(--space-1);
   color: var(--gray-11);

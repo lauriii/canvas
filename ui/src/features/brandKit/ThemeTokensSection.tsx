@@ -219,11 +219,6 @@ export const ThemeTokensSection = ({
           </TokenGroupFolder>
         ) : (
           <Flex key={group.key} direction="column">
-            {group.description && (
-              <Text as="div" size="1" className={styles.loneDescription}>
-                {group.description}
-              </Text>
-            )}
             {rows}
           </Flex>
         );
@@ -232,7 +227,7 @@ export const ThemeTokensSection = ({
   );
 };
 
-/** A theme group: a quiet label over its rows, at the rows' indent. */
+/** A theme group: a quiet label over its rows; its description is the label's tooltip. */
 const TokenGroupFolder = ({
   group,
   children,
@@ -241,14 +236,14 @@ const TokenGroupFolder = ({
   children: ReactNode;
 }) => (
   <div role="group" aria-label={group.title ?? undefined}>
-    <Text as="div" size="1" className={styles.groupName}>
+    <Text
+      as="div"
+      size="1"
+      className={styles.groupName}
+      title={group.description ?? undefined}
+    >
       {group.title}
     </Text>
-    {group.description && (
-      <Text as="div" size="1" className={styles.groupDescription}>
-        {group.description}
-      </Text>
-    )}
     {children}
   </div>
 );

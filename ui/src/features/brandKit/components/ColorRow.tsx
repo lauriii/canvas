@@ -239,7 +239,7 @@ const ColorRow = ({ color }: ColorRowProps) => {
       />
 
       {/* Name or rename input */}
-      <Flex flexGrow="1" px="2" overflow="hidden" direction="column">
+      <Flex flexGrow="1" pr="2" overflow="hidden" direction="column">
         {isRenaming ? (
           <>
             <TextField.Root
