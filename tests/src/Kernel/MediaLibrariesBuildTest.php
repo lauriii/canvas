@@ -112,8 +112,24 @@ final class MediaLibrariesBuildTest extends CanvasKernelTestBase {
       $grouped_items = NestedArray::mergeDeep($grouped_items, $parsed['variables']['css']);
     }
 
+    // Core's library parser keys the CSS files of a library by path. A file
+    // that is listed under several groups is in the library once: at the
+    // position of its first listing, with the weight of the last group that
+    // lists it. Drupal 11.5's Claro lists `css/components/button.css` twice.
+    // Core will not fix that: Drupal 12 removed Claro from core.
+    // @see \Drupal\Core\Asset\LibraryDiscoveryParser::buildByExtension()
+    // @see https://www.drupal.org/i/3584639
+    // @todo Remove `$group_id_by_path` and expect each group's own files again once Canvas requires Drupal 12.
+    $group_id_by_path = [];
     foreach ($grouped_items as $group_id => $group) {
-      $expected = \array_map(static fn (string|int $path) => \sprintf('./%s/%s', $claro_path, $path), \array_keys($group));
+      foreach (\array_keys($group) as $path) {
+        $group_id_by_path[$path] = $group_id;
+      }
+    }
+
+    foreach (\array_keys($grouped_items) as $group_id) {
+      \assert(\array_key_exists($group_id, $group_css_ids));
+      $expected = \array_map(static fn (string|int $path) => \sprintf('./%s/%s', $claro_path, $path), \array_keys($group_id_by_path, $group_id, TRUE));
       $group_items = \array_filter($discovered['canvas.scoped.admin.css']['css'], static fn(array $item) => $item['weight'] === $group_css_ids[$group_id]);
       $actual = \array_column($group_items, 'data');
       self::assertEquals($expected, $actual);
