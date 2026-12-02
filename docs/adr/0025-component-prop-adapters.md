@@ -326,9 +326,9 @@ Build on the existing Adapter plugin system (adopt, not build):
       on. A relevance filter on the server can still drop fields that no
       author needs.
     - Built on this: one condition row with an operator picker (decision
-      21), the settings of a single-step transform shown under the prop
-      (decision 22), and field tokens inside a text prop (decision 23). They
-      change where a transform is edited, not what is stored.
+      21), and field tokens inside a text prop (decision 23). They change
+      where a transform is edited, not what is stored. The settings of a
+      transform stay in the menu of the prop and the panel (decision 22).
 
 21. **A condition is one row with an operator, stored as the separate
     transforms.** Six transforms test a value: Is set, If set, Equals,
@@ -368,30 +368,25 @@ Build on the existing Adapter plugin system (adopt, not build):
       operator there needs the kind of the field, which the badge has, and
       is left for later.
 
-22. **The settings of a single transform are under the prop, and the panel
-    is "Advanced".** A floating panel for every transform hid the one
-    setting that most props have (the operator, the cases, the date format)
-    behind a menu and a popover. The Settings panel now shows the settings of
-    a prop that holds one transform under its badge, collapsed to one line
-    that says what they are, and expanded on click.
-    - The settings and the panel are one editor (`AdapterStepsEditor`) in
-      two places: the controls, the rules and the live preview are the same.
-      The input with the field that the badge names is left out under the
-      prop.
-    - Only what the editor writes back exactly as it is stored is shown
-      under the prop: one step, no transform inside it, not a Compose text.
-      Everything else is edited in the panel, which the settings offer as
-      "Advanced…" with what is being edited. A stored value that the editor
-      cannot show stays as it is.
-    - An edit is applied with Apply, which waits for the preview of the
-      edited settings, as in the panel. Applying every change as it is made
-      was rejected: a text typed letter by letter would store incomplete
-      values, each one a step of undo, and the form is rendered anew after
-      every stored change. Reset goes back to the stored value.
-    - Collapsed by default: a component with many linked props stays
-      readable, and only expanded settings ask the server for a preview.
-    - No stored format and no server change: the settings store the same
-      transforms that the panel stores.
+22. **The settings of a transform stay in the menu of the prop and the
+    panel, not under the prop.** A floating panel for every transform hides
+    the one setting that most props have (the operator, the cases, the date
+    format) behind a menu and a popover. Settings under the badge of a prop
+    that holds one transform were built: collapsed to one line that said
+    what they were, expanded on click, with the controls of the panel and
+    an Apply that waited for the preview. They were removed on product
+    feedback, which asked for no settings below the field: edits stay in
+    the contextual menu of the prop and the panel that it opens.
+    - The badge opens the menu of the prop, where "Edit transform" is the
+      first item and opens the panel with the stored transform. The badge
+      names the field and gives the transform as a hint (decision 20).
+    - The panel and the input with field tokens of a text prop (decision
+      23) share one editor (`AdapterStepsEditor`): the controls, the rules
+      and the live preview are the same.
+    - An edit is applied with Apply, which waits for the preview, in both.
+      Applying every change as it is made was rejected: a text typed letter
+      by letter would store incomplete values, each one a step of undo, and
+      the form is rendered anew after every stored change.
 
 23. **A text prop takes field tokens in its own input.** Compose text was a
     mode: an author picked a transform, then built "Paid for by [Sponsor]"
@@ -413,14 +408,14 @@ Build on the existing Adapter plugin system (adopt, not build):
       once when it is complete: it holds no value that the author must
       still set. A transform token, and a text whose fields can all be
       empty for a required prop, open the panel instead. After that, edits
-      are applied with Apply, as under the prop (decision 22): the form is
+      are applied with Apply, as in the panel (decision 22): the form is
       rendered anew after every stored change, which would lose the caret.
     - Removing the last token stores the plain text again, not a Compose
       text of literal text: the prop is back to the value it had before
       tokens, and its own input.
     - A stored value that the input would write otherwise (a chain of more
       steps, a separator, a transform that the panel cannot show) keeps the
-      badge and "Advanced…", and is not changed.
+      badge, is edited through "Edit transform", and is not changed.
     - Rich text props take no tokens: Compose text outputs plain text, which
       the shape matcher does not offer for HTML, and inserting a field into
       markup would need escaping that no transform does.
@@ -612,7 +607,8 @@ Resolved design questions:
   picker (decision 20): it lists fields, the ones that fit the prop as they
   are first, and puts the transforms behind one "Use a transform" item,
   where the six conditions are one entry (decision 21). The settings of a
-  single transform are shown under the prop (decision 22).
+  transform are edited in the panel that "Edit transform" opens from the
+  badge (decision 22).
 - Suggestion responses grow with every adapter and every prop: each adapter
   suggestion describes its input slots. The slots refer to their field
   candidates and their literal templates, which are sent once (decision

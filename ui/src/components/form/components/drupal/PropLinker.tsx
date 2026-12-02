@@ -76,12 +76,12 @@ export interface PropLinkerProps {
 // @see ui/src/components/form/components/drupal/LinkedFieldBox.tsx
 export const OPEN_PROP_LINKER_EVENT = 'canvas:open-prop-linker';
 
-// The event that the settings under a linked prop dispatch to open its
-// transform in the panel ("Advanced"). Its detail names the prop, and holds
-// the steps to open with: the settings as they are being edited, so that
+// The event that the input with field tokens of a text prop dispatches to
+// open its transform in the panel ("Advanced"). Its detail names the prop,
+// and holds the steps to open with: the text as it is being edited, so that
 // nothing typed there is lost. Without steps, the panel opens with the
 // stored transform.
-// @see ui/src/components/form/components/drupal/InlineTransformSettings.tsx
+// @see ui/src/components/form/components/drupal/TokenTextField.tsx
 export const OPEN_TRANSFORM_PANEL_EVENT = 'canvas:open-transform-panel';
 export interface OpenTransformPanelDetail {
   propName: string;
@@ -130,17 +130,14 @@ export const focusTokenTextWhenRendered = (
   };
 };
 // The stored value of a prop changed while the focus was in its input with
-// field tokens or in the settings under it (an undo, a redo): they are
-// rendered anew, or give way to a badge or the plain input, and the element
-// that had the focus is gone. The form of the component can be rendered
-// anew once more a moment later, with a new link icon. The focus would drop
-// to the page, where Backspace deletes the selected component. For a few
-// seconds, whenever the focus is lost, it goes to the prop: the last text
-// run of its input with field tokens, else the toggle of its settings, else
-// their "Advanced…", else its link icon. Nothing more is done once the
-// focus went somewhere else.
+// field tokens (an undo, a redo): it is rendered anew, or gives way to a
+// badge or the plain input, and the element that had the focus is gone. The
+// form of the component can be rendered anew once more a moment later, with
+// a new link icon. The focus would drop to the page, where Backspace deletes
+// the selected component. For a few seconds, whenever the focus is lost, it
+// goes to the prop: the last text run of its input with field tokens, else
+// its link icon. Nothing more is done once the focus went somewhere else.
 // @see ui/src/components/form/components/drupal/TokenTextField.tsx
-// @see ui/src/components/form/components/drupal/InlineTransformSettings.tsx
 export const keepFocusInProp = (propName: string) => {
   let expected = document.activeElement;
   const until = Date.now() + 5000;
@@ -156,14 +153,7 @@ export const keepFocusInProp = (propName: string) => {
     );
     return (
       runs[runs.length - 1] ??
-      [
-        `[data-testid="inline-transform-toggle-${name}"]`,
-        `[data-testid="inline-transform-advanced-${name}"]`,
-        `[data-prop-linker="${name}"]`,
-      ]
-        .map((selector) => document.querySelector<HTMLElement>(selector))
-        .find(Boolean) ??
-      null
+      document.querySelector<HTMLElement>(`[data-prop-linker="${name}"]`)
     );
   };
   const restore = () => {
@@ -192,7 +182,7 @@ export const keepFocusInProp = (propName: string) => {
 
 // The editor's global hotkeys listen on the document and only skip form
 // fields (input, textarea, select): Backspace or Delete on a button of a
-// prop (its link icon, "Insert a field", its badge, the settings under it)
+// prop (its link icon, "Insert a field", its badge, its field tokens)
 // would delete the selected component. The controls of a prop stop them.
 // @see ui/src/features/editorFrame/EditorFrame.tsx
 export const stopDeleteKeys = (event: React.KeyboardEvent) => {
@@ -230,8 +220,9 @@ export const takeTokenTextFocus = (
  * adapterSource.ts). Every transform stays reachable through "Use a
  * transform", where the transforms that test a value are one "Condition"
  * entry (see transformMenuItems), and a prop that holds a transform offers
- * "Edit transform". The panel that they open is also opened by the settings
- * under a linked prop, as "Advanced" (see OPEN_TRANSFORM_PANEL_EVENT).
+ * "Edit transform". The panel that they open is also opened by the input
+ * with field tokens of a text prop, as "Advanced" (see
+ * OPEN_TRANSFORM_PANEL_EVENT).
  *
  * A plain text prop that is not linked also gets "Insert a field": it puts a
  * field token into its text, at the caret, which stores the text as a
@@ -351,7 +342,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     return () => document.removeEventListener(OPEN_PROP_LINKER_EVENT, open);
   }, [propName]);
 
-  // The settings under the prop open the panel ("Advanced"). No menu closes
+  // The input with field tokens opens the panel ("Advanced"). No menu closes
   // first: the panel opens at once.
   useEffect(() => {
     const open = (event: Event) => {

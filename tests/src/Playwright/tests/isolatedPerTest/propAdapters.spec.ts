@@ -66,41 +66,34 @@ test.describe('Prop adapters', () => {
       'Date conversion',
     );
 
-    // The settings of a single transform are under the prop: one line that
-    // says what they are, expanded on click, without the field that the
-    // badge names.
-    const settings = page.getByTestId('inline-transform-heading');
-    const settingsToggle = page.getByTestId('inline-transform-toggle-heading');
-    await expect(settingsToggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(settingsToggle).toContainText('Format: Medium');
-    await settingsToggle.click();
-    await expect(settingsToggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(settings.getByTestId('adapter-input-date')).toHaveCount(0);
-    const format = settings.getByRole('combobox', { name: 'Format' });
+    // The settings of a transform are edited in the transform panel: the
+    // badge opens the menu of the prop, where "Edit transform" is the first
+    // item.
+    const panel = page.getByTestId('adapter-config-panel');
+    const linkIcon = page.getByLabel('Link heading to an other field');
+    const editTransform = async () => {
+      await page
+        .getByTestId('linked-field-box-heading')
+        .getByRole('button', { name: /Change the link/ })
+        .click();
+      await page.getByTestId('edit-transform-heading').click();
+      await expect(panel).toBeVisible();
+    };
+    await editTransform();
+    const format = panel.getByRole('combobox', { name: 'Format' });
     await expect(format).toHaveText('Medium');
-    // An edit is applied like in the panel: once its preview succeeded.
+    // An edit is applied once its preview succeeded.
     await format.click();
     await page.getByRole('option', { name: 'Short', exact: true }).click();
-    await expect(settingsToggle).toContainText('Not applied');
-    const settingsApply = page.getByTestId('inline-transform-apply-heading');
-    await expect(settingsApply).toBeEnabled();
-    await settingsApply.click();
-    await expect(settingsApply).toHaveCount(0);
-    // The settings stay expanded, show the stored format, and their line
-    // takes the focus from the Apply button that is gone.
-    await expect(settings.getByRole('combobox', { name: 'Format' })).toHaveText(
-      'Short',
-    );
-    await expect(settingsToggle).toBeFocused();
-    // An undo with the focus in the settings shows the stored format again,
-    // in settings rendered anew: the focus stays in the prop, not on the page,
-    // where Backspace would delete the component.
-    await settings.getByRole('combobox', { name: 'Format' }).focus();
+    await expect(page.getByTestId('adapter-apply')).toBeEnabled();
+    await page.getByTestId('adapter-apply').click();
+    await expect(panel).toBeHidden();
+    // The link icon of the prop takes the focus from the panel that is gone.
+    await expect(linkIcon).toBeFocused();
+    // An undo with the focus on the prop keeps the focus there, not on the
+    // page, where Backspace would delete the component.
     await page.keyboard.press('ControlOrMeta+z');
-    await expect(settings.getByRole('combobox', { name: 'Format' })).toHaveText(
-      'Medium',
-    );
-    await expect(settingsToggle).toBeFocused();
+    await expect(linkIcon).toBeFocused();
     await page.keyboard.press('Backspace');
     // Backspace and Delete on the badge do not delete the component.
     await page
@@ -117,7 +110,11 @@ test.describe('Prop adapters', () => {
         ),
     );
     await expect(page.getByTestId('linked-field-box-heading')).toBeVisible();
-    await settingsToggle.click();
+    // The undo restored the stored format.
+    await editTransform();
+    await expect(format).toHaveText('Medium');
+    await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(panel).toBeHidden();
 
     // Every transform stays available: the transforms that test a value are
     // one "Condition" entry in the "Use a transform" submenu.
@@ -127,8 +124,6 @@ test.describe('Prop adapters', () => {
       0,
     );
     await page.locator('[data-transform-option="condition"]').click();
-
-    const panel = page.getByTestId('adapter-config-panel');
     await expect(panel).toBeVisible();
 
     // A condition is one row: the field, then an operator. A new one tests
@@ -228,16 +223,6 @@ test.describe('Prop adapters', () => {
     // is not published then Unpublished, else (the previous step)". In a
     // later step the primary input and the inputs that mirror the prop
     // offer the previous step, which starts in the primary input.
-    // The badge opens the menu of the prop, where "Edit transform" is the
-    // first item.
-    const editTransform = async () => {
-      await page
-        .getByTestId('linked-field-box-heading')
-        .getByRole('button', { name: /Change the link/ })
-        .click();
-      await page.getByTestId('edit-transform-heading').click();
-      await expect(panel).toBeVisible();
-    };
     await editTransform();
     await panel.getByTestId('adapter-add-step').click();
     await page

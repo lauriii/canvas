@@ -725,10 +725,10 @@ picked by choosing a transform first.
   has "Edit transform" as the first item of the menu. A stored transform
   that no field of the menu stands for (a chain, a Compose text) is edited
   there.
-- **The settings of a single transform are under the prop**, in the
-  Settings panel: the operator of a condition, the cases of a Mapping, the
-  format of a date (see [Settings under the prop](#settings-under-the-prop)).
-  The panel is "Advanced" there.
+- **The settings of a transform are edited in the transform panel**: the
+  operator of a condition, the cases of a Mapping, the format of a date.
+  Clicking the badge of the prop opens its menu, where "Edit transform" is
+  the first item. Nothing is shown under the badge.
 - **A text prop takes fields as tokens in its own input**: "Paid for by
   [Sponsor]" is typed and inserted there, and stored as a Compose text (see
   [Field tokens in a text prop](#field-tokens-in-a-text-prop)).
@@ -1058,8 +1058,6 @@ configuration panel:
     apart: the badge sends an event that names its prop
     (`OPEN_PROP_LINKER_EVENT`).
   - The button that unlinks the prop is named `Unlink <prop>`.
-  - Under the badge of a transform are its settings, or "Advanced…" (see
-    [Settings under the prop](#settings-under-the-prop)).
   - A Compose text that the input of the prop can show has no badge: the
     input shows it (see
     [Field tokens in a text prop](#field-tokens-in-a-text-prop)).
@@ -1108,7 +1106,7 @@ input, removing a pill to the text where the pill was, clearing an input to
 the button that shows it again, and removing a step to "Add step".
 Backspace and Delete on the controls of a prop in the Settings panel (its
 link icon, "Insert a field", the items of its menus, its badge and the
-unlink button, the settings under it and "Advanced…") do not reach the
+unlink button, the input with field tokens) do not reach the
 editor's shortcuts either (`stopDeleteKeys()`): the editor only skips form
 fields, and a focused button would delete the selected component.
 
@@ -1219,83 +1217,6 @@ its own.
 - The operator keeps the focus when it converts the step. The badge of the
   prop names the transform that is stored, as for every transform.
 
-### Settings under the prop
-
-A prop that holds a single transform shows the settings of that transform
-under its badge, in the Settings panel. The transform panel stays for
-everything else, and is offered there as "Advanced…". This changes where a
-transform is edited, not what is stored.
-
-- **What is shown under the prop** (`inlineTransformStep()`): a stored
-  transform of one step that the panel can configure and that the editor
-  writes back exactly as it is stored (`sameSource()`, which ignores the
-  order of the keys). That is the condition row, the cases of a Mapping,
-  the format and the granularity of a date conversion, the `default` of a
-  Fallback, the options of Format number, and the inputs of any other
-  transform of one step. Not shown there, and edited through "Advanced…"
-  only:
-  - a chain of more than one step;
-  - a step that holds another transform: in a branch, as a pill, or as a
-    stored value that the editor keeps as it is;
-  - a Compose text: it is the input of the prop itself (see
-    [Field tokens in a text prop](#field-tokens-in-a-text-prop)), or, when
-    that input cannot show it, edited through "Advanced…";
-  - a stored value that the editor would write otherwise (an input that the
-    transform does not have, a Compose text without a pattern). It stays as
-    it is until it is applied from the panel.
-
-  A transform that the panel cannot open at all (no suggestion describes
-  it) shows nothing under the badge.
-- **Collapsed to one line by default** (`inlineSettingsSummary()`), so that
-  a form with many linked props stays readable. The line says what the
-  settings are, without the field that the badge names: `is on, then
-  “Subscriber story”, else “Stay informed”`, `Guest favorite → Accent, Top
-  rated → Positive, otherwise Neutral`, `Format: Story date`, `Default:
-  “Newsroom staff”`. A text is quoted, a choice and a date format are named
-  by their words, a field by its name. A setting that is not stored is left
-  out: the transform applies its default. When the line would say what the
-  badge says (`Is set`), it says "Settings". A long line is cut, and its
-  tooltip holds all of it. Clicking the line, or Enter on it, expands the
-  settings. They stay expanded for that prop of that component while the
-  editor is open, also after an Apply or an undo.
-- **Expanded, the settings are the inputs of the step**, with the controls
-  of the panel (`AdapterStepsEditor`): the same field pickers, literal
-  editors, switch between field and value, condition operators and Mapping
-  rows. The step has no header: there is one. The input that holds the
-  field that the badge names is left out (`inlineFieldInputName()`): the
-  field is changed through the menu of the badge, or in the panel. A
-  condition row then shows its operator after "If" and the name of the
-  field: `If Sponsor` · `is set`. The live preview of the value follows the
-  settings, as in the panel.
-- **An edit is applied like in the panel.** Apply and Reset show once the
-  settings differ from the stored value, and the line says "Not applied".
-  Apply is enabled once the preview of the edited settings succeeded, so an
-  incomplete transform, or a value that the prop rejects, is never stored.
-  A rejected update keeps the edit and shows the message of the server.
-  Reset goes back to the stored settings. Edits are not applied as they are
-  typed: a value is stored, and is one step of undo, only when the author
-  applies it.
-- **"Advanced…" opens the transform panel with the settings as they are
-  edited**, applied or not (`OPEN_TRANSFORM_PANEL_EVENT`). Cancel in the
-  panel leaves the edit under the prop. Apply in the panel stores the value,
-  and the settings under the prop show it. "Edit transform" in the menu of
-  the badge opens the panel with the stored value.
-- **Another stored value replaces what is edited and not applied**: an Apply
-  in the panel, an undo or a redo. The settings then show the stored value.
-- **Focus and keys.** After Apply and after Reset the line of the settings
-  takes the focus: the buttons are gone, and the focus must not drop to the
-  page, where Backspace deletes the selected component. Backspace and Delete
-  in the settings do not reach the editor's shortcuts, and neither do undo
-  and redo while an edit is not applied. An undo or a redo with the focus
-  in the settings renders them anew, and the form of the component a moment
-  later: the line of the settings takes the focus each time, or the link
-  icon when the prop has no settings any more (`keepFocusInProp()`).
-  Every control has an accessible name, the line says whether the settings
-  are expanded (`aria-expanded`), and the settings are a group named after
-  the prop.
-- The settings wrap in a narrow Settings panel: nothing in them is wider
-  than the panel at 240 px.
-
 ### Field tokens in a text prop
 
 A plain text prop takes fields in its own input: the author types the text
@@ -1338,15 +1259,16 @@ stored as the transforms that exist, and nothing else
   Compose text after one transform, when the editor writes it back exactly
   as it is stored. A longer chain, a transform that holds another transform,
   a stored transform that the panel cannot show, a separator that is not a
-  literal, and a source without a pattern are shown with the badge and
-  "Advanced…", and stay as they are stored.
+  literal, and a source without a pattern are shown with the badge, are
+  edited through "Edit transform" in its menu, and stay as they are
+  stored.
 - **Removing the last token turns the text back into plain text.** Applied,
   a text without tokens is stored as the static value of the prop, and the
   prop shows its plain input again, with the link icon focused. An empty
   text stores the default value of the prop, as unlinking does. The form
   keeps the value that the plain input had before the prop held tokens:
   Apply clears it, so that the plain input shows the stored text.
-- **An edit is applied like the settings under the prop**: Apply and Reset
+- **An edit is applied like in the transform panel**: Apply and Reset
   show once the text differs from the stored value, with "Not applied".
   Apply is enabled once the preview of the edited text succeeded, so a text
   that is not complete is never stored. A text without tokens needs no
@@ -1883,8 +1805,7 @@ that time. Canvas expires the pages that show the result, see
     every date field. So the panel opens for a date text, with the preview,
     for the author to pick the format; only a timestamp, which always has a
     time of day, is applied at once (`conversionOpensPanel()`). Another
-    format is picked under the prop (see
-    [Settings under the prop](#settings-under-the-prop)).
+    format is picked in the panel, through "Edit transform".
   - Fields are told apart by their labels. Two candidates with the same
     label (a created date as a date and as a number) are listed once.
   - "More fields" is decided by the label: a field whose label is a path.
@@ -1894,6 +1815,9 @@ that time. Canvas expires the pages that show the result, see
     conversions or the transforms.
   - Opened from the badge, the menu is placed at the link icon of the prop
     and can cover the badge.
+  - Picking another field in the menu applies the conversion of that field
+    anew: an operator, a value, `then` and `else` that were set are not
+    kept. Change the field in the panel to keep them.
 - The condition row has these limits:
   - The linked-field badge names the transform that is stored (`Equals`,
     `Contains`, `Compare date with now`), not the operator.
@@ -1912,21 +1836,6 @@ that time. Canvas expires the pages that show the result, see
     field, an unknown `position`, a typed value in place of the field) is
     shown with the inputs of its transform, as before, and is written back
     as it was stored.
-- The settings under the prop have these limits:
-  - A conversion of the menu that needs more from the author (Fallback,
-    Equals, Mapping) still opens the panel, because nothing is stored until
-    it is complete. Once it is applied, its settings are under the prop.
-  - The field is not one of the settings. Picking another field in the menu
-    of the badge applies the conversion of that field anew: an operator, a
-    value, `then` and `else` that were set are not kept. Change the field
-    in the panel ("Advanced…") to keep them.
-  - What is edited and not applied is lost when another component is
-    selected, or when the stored value changes (an undo). The line says
-    "Not applied" while there is such an edit.
-  - Whether the settings of a prop are expanded is kept while the editor is
-    open, not across page loads.
-  - A Compose text is not shown under the badge: the input of the prop
-    shows it (see [Field tokens in a text prop](#field-tokens-in-a-text-prop)).
 - `format_number`, `plural` and `calculate` have a typed primary input (a
   number) and no input that mirrors the prop. As a later step of a chain
   that input receives the previous step's output, which has the type of the

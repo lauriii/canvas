@@ -215,8 +215,8 @@
   overflow-wrap: anywhere;
 }
 
-/* The inputs of the one step under a prop in the Settings panel (see
-   InlineTransformSettings): no box of a step around them. */
+/* The pill editor of the one text step of a text prop in the Settings panel
+   (see TokenTextField): no box of a step around it. */
 .inlineInputs {
   display: flex;
   flex-direction: column;

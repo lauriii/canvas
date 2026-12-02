@@ -968,17 +968,10 @@ export interface AdapterStepsEditorProps {
   setSteps: React.Dispatch<React.SetStateAction<AdapterStep[]>>;
   adapterSuggestions: AdapterSuggestion[];
   // `panel`: the list of steps, each with its header, and "Add step".
-  // `inline`: the inputs of the one step, under the prop in the Settings
-  // panel (see InlineTransformSettings).
   // `text`: the pill editor of the one text step of a text prop, which holds
   // transform pills without a step before it (see TokenTextField and
   // textTokensToSteps).
-  variant: 'panel' | 'inline' | 'text';
-  // Inline: the input that the badge of the prop names, which is left out
-  // (see inlineFieldInputName). A condition row then shows its operator
-  // only, after "If" and `fieldLabel`.
-  hiddenInput?: string | null;
-  fieldLabel?: string | null;
+  variant: 'panel' | 'text';
   // Text: the accessible name of the text runs of the pill editor.
   textLabel?: string;
   // The element that takes the focus when the control that should take it
@@ -987,8 +980,8 @@ export interface AdapterStepsEditorProps {
 }
 
 /**
- * The steps of a transform, as the transform panel and the settings under a
- * prop edit them.
+ * The steps of a transform, as the transform panel and the field tokens of a
+ * text prop edit them.
  *
  * Each step renders one row per adapter input slot; slots are bound to a
  * field candidate or a literal value. In every step after the first, one
@@ -1014,8 +1007,6 @@ export const AdapterStepsEditor = ({
   setSteps,
   adapterSuggestions,
   variant,
-  hiddenInput = null,
-  fieldLabel = null,
   textLabel,
   fallbackFocus,
 }: AdapterStepsEditorProps) => {
@@ -1171,21 +1162,11 @@ export const AdapterStepsEditor = ({
   // The operator of a step that the condition row shows, else `null`.
   const conditionOf = (view: StepView): ConditionOperator | null =>
     conditionOperatorOf(view.step, view.chainIndex, propSchema);
-  // Whether an input is the one that the badge of the prop names: the
-  // settings under the prop leave it out (see inlineFieldInputName).
-  const isHiddenInput = (view: StepView, slot: AdapterInputSlot): boolean =>
-    !isNestedLocation(view.at) && slot.name === hiddenInput;
   // The label of an input: the condition row names the field "If" and what
-  // it is compared with "Value". Under the prop, where the field itself is
-  // left out, the condition row names it: "If Sponsor".
-  const slotLabel = (view: StepView, slot: AdapterInputSlot): string => {
-    const conditionLabel =
-      conditionOf(view) !== null && conditionInputLabel(view.step, slot.name);
-    if (conditionLabel && isHiddenInput(view, slot) && fieldLabel) {
-      return `${conditionLabel} ${fieldLabel}`;
-    }
-    return conditionLabel || humanizeInputName(slot.name);
-  };
+  // it is compared with "Value".
+  const slotLabel = (view: StepView, slot: AdapterInputSlot): string =>
+    (conditionOf(view) !== null && conditionInputLabel(view.step, slot.name)) ||
+    humanizeInputName(slot.name);
 
   const renderFieldControl = (
     view: StepView,
@@ -1760,7 +1741,7 @@ export const AdapterStepsEditor = ({
         </Flex>
         {conditionOperator !== undefined ? (
           <Flex wrap="wrap" gap="1">
-            {!isChainInput && !isHiddenInput(view, slot) && (
+            {!isChainInput && (
               <Box className={styles.conditionField}>
                 {renderFieldControl(view, slot, binding, true)}
               </Box>
@@ -2009,7 +1990,7 @@ export const AdapterStepsEditor = ({
             (slot) => slot.name === conditionOwnInputs[0],
           );
     const inputRows = step.adapter.inputs.map((slot) => {
-      if (conditionOwnInputs.includes(slot.name) || isHiddenInput(view, slot)) {
+      if (conditionOwnInputs.includes(slot.name)) {
         return null;
       }
       if (isMappingPairSlot(step.adapter.id, slot.name)) {
@@ -2155,23 +2136,6 @@ export const AdapterStepsEditor = ({
     );
   }
 
-  if (variant === 'inline') {
-    const [step] = steps;
-    if (!step) {
-      return null;
-    }
-    return (
-      <Box className={styles.inlineInputs}>
-        {renderStepInputs({
-          at: { stepIndex: 0 },
-          step,
-          chainIndex: 0,
-          mustHaveValue: stepMustHaveValue(steps, 0),
-        })}
-      </Box>
-    );
-  }
-
   return (
     <>
       {steps.map((step, index) => renderStep(step, index))}
@@ -2236,9 +2200,7 @@ export interface AdapterConfigPanelProps {
  * centered blocking modal.
  *
  * Presents the transform chain as an ordered list of steps (see
- * AdapterStepsEditor). The Settings panel shows the settings of a single
- * step under its prop (see InlineTransformSettings), and offers this panel
- * as "Advanced" for that step too.
+ * AdapterStepsEditor).
  */
 const AdapterConfigPanel = ({
   open,

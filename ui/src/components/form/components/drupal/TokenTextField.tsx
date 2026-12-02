@@ -65,8 +65,8 @@ export interface TokenTextFieldProps {
  * prop, which then shows its own input again. The first token is inserted
  * there (see "Insert a field" in PropLinker).
  *
- * An edit is applied like the settings under a prop: Apply is enabled once
- * the preview of the edited text succeeded, so an incomplete text is never
+ * An edit is applied like in the transform panel: Apply is enabled once the
+ * preview of the edited text succeeded, so an incomplete text is never
  * stored, and Reset goes back to the stored text. "Advanced…" opens the
  * transform panel with the text as it is edited. A stored Compose text that
  * this input cannot show is edited there only (see LinkedFieldBox).

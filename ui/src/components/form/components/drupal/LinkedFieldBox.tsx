@@ -11,7 +11,6 @@ import {
   textTokenStep,
 } from '@/components/form/components/drupal/adapterSource';
 import FieldTypeIcon from '@/components/form/components/drupal/FieldTypeIcon';
-import InlineTransformSettings from '@/components/form/components/drupal/InlineTransformSettings';
 import InputDescription from '@/components/form/components/drupal/InputDescription';
 import {
   focusPropLinkerWhenRendered,
@@ -43,8 +42,8 @@ const SLASH_SEPARATOR = ' / ';
  * It names the field, with the icon of its kind of value, and what is done
  * with it when the prop holds a transform: "Sponsor" with "Is set", not
  * "Is set / not set: Sponsor". Clicking it opens the menu of the prop, where
- * the field is checked and "Edit transform" is the first item. Under the
- * badge of a transform are its settings (see InlineTransformSettings).
+ * the field is checked and "Edit transform" is the first item: the settings
+ * of a transform are edited in the transform panel that it opens.
  *
  * A text prop that holds a Compose text shows no badge: its input shows the
  * text with its fields as tokens (see TokenTextField), when that input can
@@ -144,8 +143,9 @@ const LinkedFieldBox = ({
   };
 
   return (
-    // Backspace and Delete on the badge, the unlink button or the settings
-    // under it must not delete the selected component (see stopDeleteKeys).
+    // Backspace and Delete on the badge, the unlink button or the input with
+    // field tokens must not delete the selected component (see
+    // stopDeleteKeys).
     <Box
       mb="4"
       onKeyDown={stopDeleteKeys}
@@ -163,56 +163,43 @@ const LinkedFieldBox = ({
             storedStep={tokenStep}
           />
         ) : (
-          <>
-            <Flex className={styles.wrapper} mb="2" title={fullLabel}>
-              <button
-                type="button"
-                className={styles.badgeButton}
-                aria-haspopup="menu"
-                aria-label={`${propName}: ${[
-                  badge.fieldPath ?? name,
-                  badge.hint,
-                ]
-                  .filter(Boolean)
-                  .join(', ')}. Change the link`}
-                onClick={openLinker}
+          <Flex className={styles.wrapper} mb="2" title={fullLabel}>
+            <button
+              type="button"
+              className={styles.badgeButton}
+              aria-haspopup="menu"
+              aria-label={`${propName}: ${[badge.fieldPath ?? name, badge.hint]
+                .filter(Boolean)
+                .join(', ')}. Change the link`}
+              onClick={openLinker}
+            >
+              <span className={clsx(styles.linkIcon, styles.iconBox)}>
+                <FieldTypeIcon kind={kind} />
+              </span>
+              <span
+                data-testid={`linked-field-label-${propName}`}
+                className={styles.text}
               >
-                <span className={clsx(styles.linkIcon, styles.iconBox)}>
-                  <FieldTypeIcon kind={kind} />
-                </span>
+                {name}
+              </span>
+              {badge.hint && (
                 <span
-                  data-testid={`linked-field-label-${propName}`}
-                  className={styles.text}
+                  data-testid={`linked-field-hint-${propName}`}
+                  className={styles.hint}
                 >
-                  {name}
+                  {badge.hint}
                 </span>
-                {badge.hint && (
-                  <span
-                    data-testid={`linked-field-hint-${propName}`}
-                    className={styles.hint}
-                  >
-                    {badge.hint}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                className={clsx(styles.iconBox, styles.closeIcon)}
-                aria-label={`Unlink ${propName}`}
-                onClick={unlinkField}
-              >
-                <Cross2Icon aria-hidden />
-              </button>
-            </Flex>
-            {badge.adapted && (
-              <InlineTransformSettings
-                propName={propName}
-                fieldLabel={badge.field}
-                hint={badge.hint}
-                storedSource={storedSource}
-              />
-            )}
-          </>
+              )}
+            </button>
+            <button
+              type="button"
+              className={clsx(styles.iconBox, styles.closeIcon)}
+              aria-label={`Unlink ${propName}`}
+              onClick={unlinkField}
+            >
+              <Cross2Icon aria-hidden />
+            </button>
+          </Flex>
         )}
       </InputDescription>
     </Box>
