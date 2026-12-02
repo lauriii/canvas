@@ -14,6 +14,8 @@ use Drupal\canvas\Entity\VersionedConfigEntityBase;
 use Drupal\canvas\Plugin\DataType\ComponentInputs;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\PropSource\PropSourceBase;
 use Drupal\Component\Assertion\Inspector;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Config\ConfigInstallerInterface;
@@ -431,6 +433,19 @@ final class ComponentSourceManager extends DefaultPluginManager {
       $translatable = \array_flip($inputs_typed_data->getTranslatableInputKeys());
       $item_inputs = $item->getInputs() ?? [];
       $new = \array_intersect_key($item_inputs, $translatable, $prior_inputs);
+      // The translation of a prop populated by an adapted prop source holds
+      // only its literals, at their nested keys. Keep exactly those: the rest
+      // of the merged source (its fields, its comparisons) is not translated,
+      // and copying it would hide later edits of the default translation.
+      // @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
+      foreach ($new as $prop_name => $value) {
+        if (\is_array($value) && \is_array($prior_inputs[$prop_name]) && \str_starts_with((string) ($value['sourceType'] ?? ''), PropSource::Adapter->value . PropSourceBase::SOURCE_TYPE_PREFIX_SEPARATOR)) {
+          $new[$prop_name] = self::intersectKeysRecursively($value, $prior_inputs[$prop_name]);
+          if ($new[$prop_name] === []) {
+            unset($new[$prop_name]);
+          }
+        }
+      }
 
       if ($new === $prior_inputs) {
         continue;
@@ -448,6 +463,31 @@ final class ComponentSourceManager extends DefaultPluginManager {
       $staged->clearData('component_tree');
     }
     return $dirty;
+  }
+
+  /**
+   * Keeps the keys of a value that a sparse translation holds, at any depth.
+   *
+   * @param array<int|string, mixed> $value
+   *   The value in the translation, merged and updated.
+   * @param array<int|string, mixed> $sparse
+   *   The sparse translation of that value before the update.
+   *
+   * @return array<int|string, mixed>
+   *   The keys of $sparse that $value still has, with the values of $value.
+   */
+  private static function intersectKeysRecursively(array $value, array $sparse): array {
+    $intersection = [];
+    foreach (\array_intersect_key($value, $sparse) as $key => $nested_value) {
+      if (\is_array($nested_value) && \is_array($sparse[$key])) {
+        $nested_value = self::intersectKeysRecursively($nested_value, $sparse[$key]);
+        if ($nested_value === []) {
+          continue;
+        }
+      }
+      $intersection[$key] = $nested_value;
+    }
+    return $intersection;
   }
 
 }

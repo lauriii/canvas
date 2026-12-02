@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\ComponentSource;
 
-// cspell:ignore Hola mundo opcional ranura prueba
+// cspell:ignore Hola mundo opcional ranura prueba título
 
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\EntityHandlers\StagedLanguageConfigOverrideStorage;
+use Drupal\canvas\PropSource\PropSource;
 use Drupal\Core\Url;
 use Drupal\language\Config\LanguageConfigOverride;
 use Drupal\language\ConfigurableLanguageManagerInterface;
@@ -171,6 +172,54 @@ final class ContentTemplateSymmetricalTranslationPropagationTest extends ConfigE
     self::assertFalse($live->isNew(), 'Override must survive because a non-tree translation (slot label) remains.');
     self::assertSame('ranura de prueba', $live->get('exposed_slots.test_slot.label'), 'Translated slot label must survive publish.');
     self::assertArrayNotHasKey('component_tree', $live->getRawData(), 'Emptied component_tree key must be removed entirely from the published override.');
+  }
+
+  /**
+   * Tests that a translated literal of a transform stays the only override.
+   *
+   * The translation of a prop populated by an adapted prop source holds its
+   * literals at nested keys. Reconciliation must keep exactly those, not the
+   * whole merged source: that would copy the fields and settings of the
+   * transform into the translation, and hide later edits of them.
+   *
+   * @see \Drupal\canvas\ComponentSource\ComponentSourceManager::updateConfigEntityTranslation()
+   */
+  public function testTranslatedLiteralOfTransformReconciled(): void {
+    \assert($this->entity instanceof ContentTemplate);
+    $fallback = [
+      'sourceType' => 'adapter:fallback',
+      'adapterInputs' => [
+        'value' => [
+          'sourceType' => PropSource::EntityField->value,
+          'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+        ],
+        'default' => [
+          'sourceType' => 'static:field_item:string',
+          'value' => 'Untitled',
+          'expression' => 'ℹ︎string␟value',
+        ],
+      ],
+    ];
+    $tree = $this->entity->get('component_tree');
+    $tree[static::TRANSLATED_COMPONENT_INSTANCE_UUID]['inputs']['optional_text'] = $fallback;
+    $this->entity->set('component_tree', \array_values($tree));
+    self::assertEntityIsValid($this->entity);
+    $this->entity->save();
+    $translated_inputs = [
+      'required_text' => 'Hola mundo',
+      'optional_text' => ['adapterInputs' => ['default' => ['value' => 'Sin título']]],
+    ];
+    $this->createComponentTreeTranslation('es', $translated_inputs);
+
+    $this->addOptionalProp();
+    $manager = $this->container->get(ComponentSourceManager::class);
+    \assert($manager instanceof ComponentSourceManager);
+    self::assertTrue($manager->updateComponentInstances($this->entity->getComponentTree()));
+
+    // The staged override is unchanged: no key of the transform was added.
+    self::assertSame($translated_inputs, $this->entity->getTranslation('es')->getData('component_tree.' . static::TRANSLATED_COMPONENT_INSTANCE_UUID . '.inputs'));
+    $translated = $this->entity->getTranslatedComponentTree('es')->getValue()[0]['inputs']['optional_text'];
+    self::assertSame('Sin título', $translated['adapterInputs']['default']['value']);
   }
 
 }
