@@ -8,6 +8,7 @@ use Drupal\canvas_ssr\JsRunner\Deno\DenoProcess;
 use Drupal\canvas_ssr\JsRunner\Deno\DenoRunner;
 use Drupal\canvas_ssr\JsRunner\Exception\MemoryLimitException;
 use Drupal\canvas_ssr\JsRunner\Exception\ScriptException;
+use Drupal\canvas_ssr\Timeouts;
 use Drupal\Tests\canvas_ssr\Traits\DenoProcessesTrait;
 use Drupal\Tests\canvas_ssr\Traits\WarmsUpDenoTrait;
 use Drupal\Tests\UnitTestCase;
@@ -134,12 +135,14 @@ final class DenoProcessTest extends UnitTestCase {
    */
   public function testInvokeEndsAtTheMediumLimit(): void {
     self::skipWithoutDeno();
-    $runner = $this->runner(['medium' => 500]);
+    $timeout = Timeouts::DEFAULTS['medium'];
+    $runner = $this->runner([]);
     $runner->addModule('/ok.js', 'export default () => "ok";');
     // Started, so the wait below isn't the process's first answer.
     self::assertSame('ok', $runner->invoke('/ok.js', '""'));
-    $runner->bindFunction('pause', static function (): string {
-      \usleep(1_000_000);
+    $runner->bindFunction('pause', static function () use ($timeout): string {
+      // Exceed the timeout by a little.
+      \usleep(($timeout + 100) * 1000);
       return '';
     }, '() => ""', '(s) => s');
     $runner->addModule('/waits.js', 'export default () => { pause(); return "late"; };');
@@ -150,9 +153,11 @@ final class DenoProcessTest extends UnitTestCase {
       self::fail('The invoke was expected to run out of time.');
     }
     catch (\RuntimeException $e) {
-      self::assertStringContainsString('within 500 ms', $e->getMessage());
+      self::assertStringContainsString(\sprintf('within %d ms', $timeout), $e->getMessage());
     }
-    self::assertLessThan(2.0, \microtime(TRUE) - $started);
+    // Ensure that the total time, including killing the process, didn't
+    // exceed the timeout by too much.
+    self::assertLessThan(($timeout + 1000) / 1000, \microtime(TRUE) - $started);
   }
 
   /**
