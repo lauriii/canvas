@@ -88,6 +88,11 @@ export interface OpenTransformPanelDetail {
   steps: AdapterStep[] | null;
 }
 
+// One transform panel is open at a time: the panel does not close on a click
+// outside it, so opening the panel of another prop closes the open one, as
+// its Cancel would.
+let closeOpenTransformPanel: (() => void) | null = null;
+
 // Linking or unlinking a prop renders its form element anew, with a new link
 // icon: the element that had the focus is gone, and the focus would drop to
 // the page, where Backspace deletes the selected component. The prop that
@@ -260,6 +265,19 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   const [adapterInitialSteps, setAdapterInitialSteps] = useState<AdapterStep[]>(
     [],
   );
+  useEffect(() => {
+    if (!adapterPanelOpen) {
+      return;
+    }
+    const close = () => setAdapterPanelOpen(false);
+    closeOpenTransformPanel?.();
+    closeOpenTransformPanel = close;
+    return () => {
+      if (closeOpenTransformPanel === close) {
+        closeOpenTransformPanel = null;
+      }
+    };
+  }, [adapterPanelOpen]);
   // Transform suggestions carry an `adapter` key instead of `source`.
   const fieldSuggestions = useMemo(
     () => suggestions.filter((item) => !item.adapter),

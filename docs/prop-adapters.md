@@ -731,7 +731,8 @@ picked by choosing a transform first.
   operator of a condition, the cases of a Mapping, the format of a date.
   The badge has two targets: the transform on it ("Is set") opens the
   panel, and the field on it opens the menu of the prop, where another field
-  is picked. Nothing is shown under the badge.
+  is picked. Nothing is shown under the badge. One panel is open at a time:
+  opening the panel of another prop closes the open one, as Cancel does.
 - **A text prop takes fields as tokens in its own input**: "Paid for by
   [Sponsor]" is typed and inserted there, and stored as a Compose text (see
   [Field tokens in a text prop](#field-tokens-in-a-text-prop)).
