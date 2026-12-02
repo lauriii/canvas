@@ -220,6 +220,46 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
 
   /**
    * {@inheritdoc}
+   *
+   * Keeps the labels of the exposed slots' backing fields in sync.
+   */
+  public function postSave(EntityStorageInterface $storage, $update = TRUE): void {
+    parent::postSave($storage, $update);
+    // On config import, the field configs are imported with their own labels.
+    if (!$this->isSyncing()) {
+      $original = $update ? $this->getOriginal() : NULL;
+      $this->syncExposedSlotLabelsToFields($original instanceof self ? $original : NULL);
+    }
+  }
+
+  /**
+   * Gives each exposed slot's backing field the slot's label.
+   *
+   * Field UI lists the backing fields by their own label. Only labels that
+   * differ from the original template's are written, so a label edited in
+   * Field UI is not reverted by a later save that keeps the slot's label.
+   *
+   * @param self|null $original
+   *   The template as stored before this save, or NULL for a new template.
+   */
+  private function syncExposedSlotLabelsToFields(?self $original): void {
+    $original_slots = $original?->getExposedSlots() ?? [];
+    $entity_type_id = $this->getTargetEntityTypeId();
+    $bundle = $this->getTargetBundle();
+    foreach ($this->getExposedSlots() as $field_name => $definition) {
+      if (($original_slots[$field_name]['label'] ?? NULL) === $definition['label']) {
+        continue;
+      }
+      $field_config = FieldConfig::loadByName($entity_type_id, $bundle, $field_name);
+      if (!$field_config instanceof FieldConfig || $field_config->getType() !== ComponentTreeItem::PLUGIN_ID || $field_config->label() === $definition['label']) {
+        continue;
+      }
+      $field_config->setLabel($definition['label'])->save();
+    }
+  }
+
+  /**
+   * {@inheritdoc}
    */
   public function label(): TranslatableMarkup {
     $entity_type = $this->entityTypeManager()
