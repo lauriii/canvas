@@ -144,14 +144,16 @@ a value: a font family, a text style, a font weight, a size, or a number.
   own scale; otherwise the value gets a group of the site's.
 - Set its value with the same editor as the theme's values.
 - A name the theme or a module already uses is refused.
-- The value is live as soon as you add it: a new CSS variable changes nothing
-  that is already built. Later changes to it are drafts, like any other.
+- A new value is a draft, marked **New**, until you publish it from **Review
+  changes**. Discarding it there removes it.
 - Colors are added as site colors, in the **Colors** tab.
 
 Values you added say **Added in the Brand Kit** in their editor. They have no
-default to reset to: select **Delete** instead. Deleting one is live at once,
-and also deletes its draft. Anything that uses its CSS variable loses the
-value.
+default to reset to: select **Delete** instead. The confirmation says how many
+pages, templates and patterns use it. Deleting a published value is a draft,
+marked **Deleted**, until you publish it; **Undo delete** keeps the value.
+Anything that uses its CSS variable then loses the value. A value never
+published is removed at once.
 
 Canvas stores the values you added in the `canvas.site_design_tokens`
 configuration, and each current value as a core `design_token` entity, so both

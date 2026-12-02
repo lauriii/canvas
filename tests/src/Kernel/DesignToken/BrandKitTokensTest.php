@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\DesignToken;
 
+use Drupal\canvas\Audit\DesignTokenAudit;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiStagedConfigUpdateAutoSaveController;
@@ -13,6 +14,7 @@ use Drupal\canvas\DesignToken\ColorValue;
 use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Entity\StagedConfigUpdate;
 use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType;
@@ -227,7 +229,11 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertSame(self::THEME, $xl['provider']['name']);
     self::assertSame(['spacing'], $xl['groupPath']);
     self::assertTrue($xl['siteDefined']);
+    self::assertTrue($xl['isNew']);
     self::assertSame(['value' => 32.0, 'unit' => 'px'], $xl['value']);
+    // Its value is a draft until Review changes publishes it.
+    self::assertSame(['value' => ['value' => 32.0, 'unit' => 'px']], $xl['draft']);
+    self::assertNull($this->tokens->findByPath('spacing.xl'));
     // Its value is the site's own: no default, nothing to reset.
     self::assertNull($xl['declaredValue']);
     self::assertFalse($xl['overridden']);
@@ -235,7 +241,16 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertFalse($tokens['spacing.md']['siteDefined']);
     self::assertSame(['type' => 'site', 'name' => 'canvas', 'label' => 'Site'], $tokens['layout.gutter']['provider']);
     self::assertContains(['provider' => 'canvas', 'path' => ['layout'], 'name' => 'Layout', 'description' => NULL], $this->tokens->themeTokenGroups());
-    // Live at once: a new variable changes nothing that is already built.
+    // Drafts: only the draft stylesheet has them, until they are published.
+    $brand_kit = BrandKit::load(BrandKit::GLOBAL_ID);
+    self::assertStringNotContainsString('--spacing-xl', (string) $brand_kit?->getCss());
+    self::assertStringContainsString('--spacing-xl:32px;', (string) $brand_kit?->getDraftCss());
+
+    // A discarded add is abandoned: hidden, and its name can be added again.
+    $this->container->get(AutoSaveManager::class)->delete(StagedConfigUpdate::create(['id' => BrandKitTokens::stagedUpdateId('layout.gutter')]));
+    self::assertArrayNotHasKey('layout.gutter', \array_column($this->tokens->themeTokens(), NULL, 'path'));
+    self::assertSame([], $this->tokens->addSiteToken('layout.gutter', 'dimension', $px(24)));
+    self::assertSame(200, $this->makePublishAllRequest()->getStatusCode());
     $css = (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss();
     self::assertStringContainsString('--spacing-xl:32px;', $css);
     self::assertStringContainsString('--layout-gutter:24px;', $css);
@@ -254,26 +269,29 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertArrayHasKey('value.unit', $this->tokens->addSiteToken('spacing.xxl', 'dimension', ['value' => 1, 'unit' => 'em']));
     self::assertCount(2, $this->tokens->siteDeclarations());
 
-    // Changes are drafts, like any other value. There is no default to reset
-    // to: a published reset would delete its variable, but not the value.
-    try {
-      $this->stage('spacing.xl', 'dimension', NULL);
-      self::fail('A reset of a site-defined value must be refused.');
-    }
-    catch (ConstraintViolationException $e) {
-      self::assertSame('actions.0.input.value', $e->getConstraintViolationList()->get(0)->getPropertyPath());
-    }
+    // Changes are drafts, like any other value.
     $this->stage('spacing.xl', 'dimension', $px(40));
     self::assertStringContainsString('--spacing-xl:40px;', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getDraftCss());
 
-    // Deleting removes the value, its draft and its variable, at once.
+    // Deleting a published value is a draft too: a reset, which has no
+    // default to fall back to.
     self::assertTrue($this->tokens->deleteSiteToken('spacing.xl'));
     self::assertFalse($this->tokens->deleteSiteToken('spacing.md'));
+    self::assertNull($this->tokens->stagedValues()['spacing.xl']['value']);
+    self::assertStringContainsString('--spacing-xl:32px;', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
+    self::assertStringNotContainsString('--spacing-xl', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getDraftCss());
+    self::assertSame(200, $this->makePublishAllRequest()->getStatusCode());
     self::assertArrayNotHasKey('spacing.xl', \array_column($this->tokens->themeTokens(), NULL, 'path'));
+    self::assertArrayNotHasKey('spacing.xl', $this->tokens->siteDeclarations());
     self::assertNull($this->tokens->findByPath('spacing.xl'));
-    self::assertSame([], $this->tokens->stagedValues());
     self::assertStringNotContainsString('--spacing-xl', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
     self::assertStringContainsString('--layout-gutter:24px;', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
+
+    // A value never published is dropped at once, with its draft.
+    self::assertSame([], $this->tokens->addSiteToken('layout.margin', 'dimension', $px(4)));
+    self::assertTrue($this->tokens->deleteSiteToken('layout.margin'));
+    self::assertArrayNotHasKey('layout.margin', $this->tokens->siteDeclarations());
+    self::assertSame([], $this->tokens->stagedValues());
 
     // Deleting the declarations, as a config import may, undeclares them.
     self::assertSame('dimension', $this->tokens->listedType('layout.gutter'));
@@ -314,6 +332,25 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     ], [], 'test-uuid', FALSE);
     $html = (string) $this->container->get(RendererInterface::class)->renderInIsolation($build);
     self::assertStringContainsString('style="padding: var(--spacing-md);font: var(--type-heading);"', $html);
+
+    // The audit counts what uses a value, by its reference.
+    $audit = $this->container->get(DesignTokenAudit::class);
+    $md = $this->tokens->findByPath('spacing.md');
+    self::assertInstanceOf(DesignToken::class, $md);
+    self::assertSame(0, $audit->usageCount($md));
+    Pattern::create([
+      'id' => 'spaced',
+      'label' => 'Spaced',
+      'component_tree' => [
+        [
+          'uuid' => $this->container->get('uuid')->generate(),
+          'component_id' => $component->id(),
+          'component_version' => $component->getActiveVersion(),
+          'inputs' => ['padding' => '{spacing.md}', 'type_style' => '{type.heading}'],
+        ],
+      ],
+    ])->save();
+    self::assertSame(1, $audit->usageCount($md));
   }
 
   public function testReferences(): void {

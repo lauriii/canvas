@@ -34,6 +34,7 @@ const token = (
   value: hexToColorValue('#0055aa'),
   declaredValue: hexToColorValue('#0055aa'),
   siteDefined: false,
+  isNew: false,
   draft: null,
   ...overrides,
 });

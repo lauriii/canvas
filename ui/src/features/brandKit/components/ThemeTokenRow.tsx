@@ -43,6 +43,7 @@ import {
 import {
   useDeleteSiteTokenMutation,
   useGetBrandKitQuery,
+  useGetSiteTokenUsageQuery,
   useStageThemeTokenMutation,
 } from '@/services/brandKit';
 
@@ -62,6 +63,8 @@ const DEBOUNCE_MS = 400;
 const STATUS_HELP = {
   Draft: 'Draft: publish it from Review changes.',
   Customized: 'Customized: differs from the theme.',
+  Deleted: 'Deleted when you publish from Review changes.',
+  New: 'New: added when you publish from Review changes.',
 };
 
 /**
@@ -85,8 +88,17 @@ const ThemeTokenRow = ({
   const rowRef = useRef<HTMLDivElement>(null);
   const canEdit =
     enabled && token.editable && EDITABLE_TYPES.includes(token.type);
-  const status =
-    token.draft !== null ? 'Draft' : token.overridden ? 'Customized' : null;
+  // A site-defined value has no default: a staged reset deletes it.
+  const deleted = token.siteDefined && token.draft?.value === null;
+  const status = deleted
+    ? 'Deleted'
+    : token.isNew
+      ? 'New'
+      : token.draft !== null
+        ? 'Draft'
+        : token.overridden
+          ? 'Customized'
+          : null;
   // A site-defined value has no default; it is deleted instead.
   const canReset =
     enabled &&
@@ -145,6 +157,7 @@ const ThemeTokenRow = ({
         className={styles.row}
         data-type={token.type}
         data-popover-open={open ? true : undefined}
+        data-deleted={deleted || undefined}
         data-testid="canvas-style-guide-row"
         data-token-path={token.path}
         onClick={() => setOpen(true)}
@@ -197,7 +210,14 @@ const ThemeTokenRow = ({
             <UnifiedMenu.Item onClick={copy}>
               Copy CSS variable
             </UnifiedMenu.Item>
-            {canDelete && (
+            {canDelete && deleted && (
+              <UnifiedMenu.Item
+                onClick={() => stageMutation({ token, value: token.value })}
+              >
+                Undo delete
+              </UnifiedMenu.Item>
+            )}
+            {canDelete && !deleted && (
               <UnifiedMenu.Item
                 color="red"
                 onClick={() => setConfirmDelete(true)}
@@ -213,9 +233,7 @@ const ThemeTokenRow = ({
         <AlertDialog.Content maxWidth="450px">
           <AlertDialog.Title>Delete {token.name}?</AlertDialog.Title>
           <AlertDialog.Description size="2">
-            This changes your live site now. Anything that uses{' '}
-            <code>var({token.cssVariable})</code> loses its value, and its draft
-            is deleted too.
+            <DeleteImpact token={token} />
           </AlertDialog.Description>
           <Flex gap="3" mt="4" justify="end">
             <AlertDialog.Cancel>
@@ -339,14 +357,25 @@ const ThemeTokenRow = ({
                 <Text size="1" color="gray">
                   Added in the Brand Kit
                 </Text>
-                <Button
-                  size="1"
-                  variant="ghost"
-                  color="red"
-                  onClick={() => setConfirmDelete(true)}
-                >
-                  Delete
-                </Button>
+                {deleted ? (
+                  <Button
+                    size="1"
+                    variant="ghost"
+                    color="gray"
+                    onClick={() => stageMutation({ token, value: token.value })}
+                  >
+                    Undo delete
+                  </Button>
+                ) : (
+                  <Button
+                    size="1"
+                    variant="ghost"
+                    color="red"
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    Delete
+                  </Button>
+                )}
               </Flex>
             )}
             {canEdit && status && !token.siteDefined && (
@@ -437,6 +466,24 @@ const KIND_ICONS: Record<string, typeof TextIcon> = {
   fontFamily: FontFamilyIcon,
   typography: TextIcon,
   fontWeight: FontBoldIcon,
+};
+
+/** What deleting a site-defined value does, and what uses it. */
+const DeleteImpact = ({ token }: { token: BrandKitThemeToken }) => {
+  const { data } = useGetSiteTokenUsageQuery(token.path);
+  const count = data?.count;
+  return (
+    <>
+      {token.isNew
+        ? 'It was never published, so it is removed now. '
+        : 'It is deleted when you publish from Review changes. '}
+      {count === undefined
+        ? 'Checking where it is used…'
+        : count === 0
+          ? 'Nothing uses it.'
+          : `${count === 1 ? 'One page, template or pattern uses' : `${count} pages, templates or patterns use`} it, through var(${token.cssVariable}): they lose this value.`}
+    </>
+  );
 };
 
 /** Fonts, weights and text styles show their name in their own face. */

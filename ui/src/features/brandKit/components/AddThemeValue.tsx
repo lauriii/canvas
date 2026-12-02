@@ -178,6 +178,7 @@ const AddThemeValue = ({
     declaredValue: null,
     draft: null,
     siteDefined: true,
+    isNew: true,
   };
 
   return (

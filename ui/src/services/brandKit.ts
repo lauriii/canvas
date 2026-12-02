@@ -368,8 +368,7 @@ export const brandKitApi = createApi({
         { type: 'BrandKits', id: BRAND_KIT_ID },
       ],
     }),
-    // Site-defined values are live at once: a new variable changes nothing
-    // that is already built, and deleting one is confirmed in the UI.
+    // Adding and deleting a site-defined value are drafts, like edits.
     addSiteToken: builder.mutation<
       { path: string },
       { path: string; type: string; value: unknown }
@@ -383,6 +382,11 @@ export const brandKitApi = createApi({
         try {
           await queryFulfilled;
           dispatch(setUpdatePreview(true));
+          dispatch(
+            pendingChangesApi.util.invalidateTags([
+              { type: 'PendingChanges', id: 'LIST' },
+            ]),
+          );
         } catch {
           // The form shows the error.
         }
@@ -410,6 +414,11 @@ export const brandKitApi = createApi({
       },
       invalidatesTags: [{ type: 'BrandKits', id: BRAND_KIT_ID }],
     }),
+    getSiteTokenUsage: builder.query<{ count: number }, string>({
+      query: (path) =>
+        `canvas/api/v0/brand-kit/design-tokens/site/${encodeURIComponent(path)}/usage`,
+      keepUnusedDataFor: 0,
+    }),
     getColorUsageDetails: builder.query<ColorUsageDetailsResponse, string>({
       query: (colorId) => `canvas/api/v0/usage/color/${colorId}/details`,
       providesTags: (result, error, id) => [{ type: 'ColorUsageDetails', id }],
@@ -431,4 +440,5 @@ export const {
   useSetDesignTokensEnabledMutation,
   useAddSiteTokenMutation,
   useDeleteSiteTokenMutation,
+  useGetSiteTokenUsageQuery,
 } = brandKitApi;

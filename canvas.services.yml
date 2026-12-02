@@ -6,6 +6,8 @@ services:
     public: true
   Drupal\canvas\Audit\ColorAudit:
     public: true
+  Drupal\canvas\Audit\DesignTokenAudit:
+    public: true
   Drupal\canvas\PropExpressions\StructuredData\Labeler:
     public: true
   Drupal\canvas\PropShape\PropShapeRepositoryInterface:

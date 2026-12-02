@@ -342,6 +342,8 @@ export interface BrandKitThemeToken {
   declaredValue: unknown;
   /** Added in the brand kit: it can be deleted, and has no default. */
   siteDefined: boolean;
+  /** Added in the brand kit, and not published yet. */
+  isNew: boolean;
   /** A pending draft; `value: null` is a staged reset. */
   draft: { value: unknown } | null;
   displayFormat?: 'rgb' | 'hex' | 'hsl' | null;

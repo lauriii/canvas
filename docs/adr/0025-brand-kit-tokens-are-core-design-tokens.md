@@ -91,8 +91,9 @@ A module library's stylesheet always loads before theme stylesheets, whatever it
 17. **Site builders can add values of their own,** of every type except color, which site colors already cover.
     - Canvas stores each as a path, a type and its value when added, in `canvas.site_design_tokens`, and hands them to core as raw DTCG through core's alter hook, so core parses them like theme tokens.
     - A value joins the `tokens.yml` tree of its first path segment, so `spacing.xl` extends the theme's spacing scale. A path any provider declares is refused, and if a theme later declares it, the theme's definition wins.
-    - The current value is a Canvas-managed `design_token` entity, so drafts, publishing and CSS work as for any override. A site-defined value has no default: it cannot be reset, only deleted.
-    - Adding and deleting a value are live, not drafts: a new CSS variable changes nothing that is already built, and deleting asks for confirmation.
+    - The current value is a Canvas-managed `design_token` entity, so drafts, publishing and CSS work as for any override. A site-defined value has no default: a reset deletes it.
+    - Adding and deleting a value are drafts, like edits, so every Brand Kit change to design values goes live from Review changes. Adding declares the path at once, so the value can be listed, edited and picked, but its value is a draft. A declaration whose draft is discarded before it was ever published is abandoned: hidden, and its name free again.
+    - Deleting a published value stages a reset, which publishing turns into a deletion. Deleting a value never published drops it at once. The confirmation counts the pages, templates, patterns, regions and drafts that use it (`DesignTokenAudit`).
 18. **Component props can pick design values of other types,** through one `$ref` per type: `json-schema-definitions://canvas.module/dimension`, `font-family`, `font-weight` and `typography`.
     - Like color, each is a self-referential definition on a `string` prop, stored as the `{path}` reference.
     - Templates receive `var(--path)`, not the value, so drafts and published values apply through the brand kit stylesheet and no render cache depends on them.

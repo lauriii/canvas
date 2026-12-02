@@ -16,7 +16,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 /**
  * Sets or resets the `:root` value of a theme design token.
  *
- * Input: `{path, type, value, base?}`. A `null` value resets the token.
+ * Input: `{path, type, value, base?}`. A `null` value resets the token, or
+ * deletes a value added in the Brand Kit.
  *
  * Style guide drafts are staged config updates with this action, targeting
  * the global brand kit: publishing them runs it. Their constraint runs first,
@@ -65,6 +66,11 @@ final class DesignTokenValue implements ConfigActionPluginInterface, ContainerFa
       throw new ConfigActionException(\sprintf('The design token "%s" changed since this draft was created.', $path));
     }
     if ($value['value'] === NULL) {
+      // A site-defined value has no default: resetting it deletes it.
+      if (isset($this->tokens->siteDeclarations()[$path])) {
+        $this->tokens->removeSiteToken($path);
+        return;
+      }
       $this->tokens->resetRootValue($path);
       return;
     }

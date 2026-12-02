@@ -295,8 +295,7 @@ test.describe('brand kit style guide', () => {
     await previewVariable('--spacing-md', '16px');
     expect(await frontEndVariable(page, '--type-heading')).toBe('');
 
-    // A value of the site's own joins the theme's scale, live at once: a new
-    // variable changes nothing that is already built.
+    // A value of the site's own joins the theme's scale, as a draft.
     await page.getByRole('button', { name: 'Add a value' }).click();
     const form = page.getByTestId('canvas-theme-token-add');
     await form.getByLabel('Name').fill('xl');
@@ -305,7 +304,9 @@ test.describe('brand kit style guide', () => {
     await form.getByRole('button', { name: 'Add' }).click();
     const xl = page.locator('[data-token-path="spacing.xl"]');
     await expect(xl).toContainText('48px');
-    expect(await frontEndVariable(page, '--spacing-xl')).toBe('48px');
+    await expect(xl).toContainText('New');
+    await previewVariable('--spacing-xl', '48px');
+    expect(await frontEndVariable(page, '--spacing-xl')).toBe('');
     // A taken name is refused.
     await page.getByRole('button', { name: 'Add a value' }).click();
     await form.getByLabel('Name').fill('md');
@@ -313,16 +314,16 @@ test.describe('brand kit style guide', () => {
     await expect(form.getByRole('alert')).toHaveText('This name is taken.');
     await page.keyboard.press('Escape');
 
-    // Deleting it is live too, after a confirmation.
+    // Deleting a value never published removes it at once, after a
+    // confirmation that says what uses it.
     editor = await edit(page, '[data-token-path="spacing.xl"]');
     await expect(editor).toContainText('Added in the Brand Kit');
     await editor.getByRole('button', { name: 'Delete' }).click();
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', { name: 'Delete' })
-      .click();
+    const confirmDelete = page.getByRole('alertdialog');
+    await expect(confirmDelete).toContainText('never published');
+    await expect(confirmDelete).toContainText('Nothing uses it.');
+    await confirmDelete.getByRole('button', { name: 'Delete' }).click();
     await expect(xl).toHaveCount(0);
-    expect(await frontEndVariable(page, '--spacing-xl')).toBe('');
   });
 
   test('a component prop picks a design value', async ({
@@ -335,7 +336,7 @@ test.describe('brand kit style guide', () => {
     await canvas.openCanvas(await canvas.createCanvas());
     await openBrandKitTab(page, 'spacing');
     await turnOn(page);
-    // A value the site adds is offered too, and is live at once.
+    // A value the site adds is offered too, while it is a draft.
     await page.getByRole('button', { name: 'Add a value' }).click();
     const form = page.getByTestId('canvas-theme-token-add');
     await form.getByLabel('Name').fill('xl');

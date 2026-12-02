@@ -8,6 +8,7 @@ use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\StagedConfigUpdate;
+use Drupal\canvas\Plugin\ConfigAction\DesignTokenValue;
 use Drupal\Component\Plugin\PluginManagerInterface;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
@@ -388,6 +389,9 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
     $tokens = [];
 
     foreach ($this->listedDefinitions() as $path => $definition) {
+      if ($this->isAbandoned($path)) {
+        continue;
+      }
       $type = (string) $definition->getType();
       $entity = $entities[$path] ?? NULL;
       $declared = self::normalize($type, $definition->value->toDtcg());
@@ -398,6 +402,8 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       $site_defined = isset($site[$path]);
       $tokens[] = self::token($path, $type, $published ?? $declared, $site_defined ? NULL : $declared, !$site_defined && $published !== NULL, $drafts[$path] ?? NULL) + [
         'siteDefined' => $site_defined,
+        // Added in the brand kit, and not published yet.
+        'isNew' => $site_defined && $entity === NULL,
         'name' => self::displayName($definition->name),
         'description' => $definition->description ? (string) $definition->description : NULL,
         'provider' => $providers[$definition->getProvider()],
@@ -425,6 +431,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       // Overrides of "Other values" take effect only while the feature is on.
       $tokens[] = self::token($path, $type, $value, NULL, $enabled && $value !== NULL, $drafts[$path] ?? NULL) + [
         'siteDefined' => FALSE,
+        'isNew' => FALSE,
         'name' => self::displayName(self::lastSegment($path)),
         'description' => NULL,
         'provider' => NULL,
@@ -875,10 +882,12 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   }
 
   /**
-   * Adds a site-defined value, live. Callers must have checked access.
+   * Adds a site-defined value, as a draft. Callers must have checked access.
    *
-   * A new CSS variable changes nothing that is already built, so it is not a
-   * draft. Later changes to it are.
+   * The path is declared at once, so it can be listed, edited and picked, but
+   * its value is a draft: nothing is published until Review changes does. A
+   * declaration whose draft is discarded before it was ever published is
+   * abandoned: it is hidden, and its name can be added again.
    *
    * @return array<string, string>
    *   Errors keyed by field (`path`, `type`, `value` or its sub-path), or
@@ -900,16 +909,82 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       return \array_combine(\array_map(static fn (string $at): string => $at === '' ? 'value' : "value.$at", \array_keys($errors)), $errors);
     }
     $config = $this->configFactory->getEditable(self::SITE_CONFIG);
-    $tokens = $config->get('tokens') ?? [];
-    $tokens[] = ['path' => $path, 'type' => $type, 'value' => $normalized];
-    $config->set('tokens', $tokens)->save();
+    $kept = $this->keptSiteDeclarations();
+    $config->set('tokens', [...$kept, ['path' => $path, 'type' => $type, 'value' => $normalized]])->save();
     if ($this->listedType($path) !== $type) {
       // Declared under a tree Canvas cannot add to: undo.
-      $config->set('tokens', \array_slice($tokens, 0, -1))->save();
+      $config->set('tokens', $kept)->save();
       return ['path' => (string) $this->t('This name is taken.')];
     }
-    $this->setRootValue($path, $normalized, $type);
+    $this->stage($path, $type, $normalized);
     return [];
+  }
+
+  /**
+   * The site's declarations, without abandoned ones.
+   *
+   * @return list<array{path: string, type: string, value: mixed}>
+   */
+  private function keptSiteDeclarations(): array {
+    $tokens = $this->configFactory->get(self::SITE_CONFIG)->get('tokens') ?? [];
+    return \array_values(\array_filter($tokens, fn (array $item): bool => !$this->isAbandoned($item['path'])));
+  }
+
+  /**
+   * Whether a site-defined value's draft was discarded before publishing.
+   */
+  private function isAbandoned(string $path): bool {
+    return isset($this->siteDeclarations()[$path])
+      && $this->findByPath($path) === NULL
+      && !\array_key_exists($path, $this->stagedValues());
+  }
+
+  /**
+   * The staged config update data of a draft for a token's `:root` value.
+   *
+   * The server owns a draft's ID, target, label and `base`. `base` is the
+   * token's published value when the draft was created. It is kept on later
+   * saves, so a debounced save after a CLI push never adopts the pushed
+   * value. Only discarding the draft resets it.
+   *
+   * @param array<string, mixed> $input
+   *   The action input: `path`, `type` and `value`.
+   * @param array<string, mixed> $data
+   *   Other staged config update data from the client.
+   *
+   * @return array<string, mixed>
+   */
+  public function draftData(array $input, array $data = []): array {
+    $path = $input['path'];
+    $id = self::stagedUpdateId($path);
+    unset($input['base']);
+    $existing = $this->autoSaveManager->getAutoSaveEntity(StagedConfigUpdate::create(['id' => $id]))->entity;
+    $input['base'] = $existing instanceof StagedConfigUpdate
+      ? ($existing->getActions()[0]['input']['base'] ?? NULL)
+      : $this->publishedValue($path);
+    // Store the normalized value, so `1` and `1.0` compare as equal.
+    if ($input['value'] !== NULL && \is_string($input['type'] ?? NULL)) {
+      [$normalized, $errors] = self::validateValue($input['type'], $input['value']);
+      if ($errors === []) {
+        $input['value'] = $normalized;
+      }
+    }
+    return [
+      'id' => $id,
+      'label' => $this->draftLabel($path),
+      'target' => DesignTokenValue::TARGET,
+      'actions' => [
+        ['name' => self::CONFIG_ACTION, 'input' => $input],
+      ],
+    ] + $data;
+  }
+
+  /**
+   * Saves a draft of a token's `:root` value; `NULL` resets or deletes it.
+   */
+  private function stage(string $path, string $type, mixed $value): void {
+    $data = $this->draftData(['path' => $path, 'type' => $type, 'value' => $value]);
+    $this->autoSaveManager->saveEntity(StagedConfigUpdate::createFromClientSide($data));
   }
 
   /**
@@ -924,6 +999,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       \array_keys($this->entitiesByPath()),
       \array_keys($this->siteDeclarations()),
     );
+    $taken = \array_filter($taken, fn (string $existing): bool => !$this->isAbandoned($existing));
     foreach ($taken as $existing) {
       if ($existing === $path || \str_starts_with($existing, "$path.") || \str_starts_with($path, "$existing.")) {
         return (string) $this->t('This name is taken.');
@@ -933,22 +1009,38 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   }
 
   /**
-   * Deletes a site-defined value, its draft and its CSS variable, live.
+   * Deletes a site-defined value, as a draft.
+   *
+   * A value that was never published is dropped at once, with its draft:
+   * nothing uses it on the live site. Otherwise the deletion is a draft, which
+   * Review changes publishes like any other.
    *
    * @return bool
    *   FALSE when the path is not a site-defined value.
    */
   public function deleteSiteToken(string $path): bool {
-    $config = $this->configFactory->getEditable(self::SITE_CONFIG);
-    $tokens = $config->get('tokens') ?? [];
-    $kept = \array_values(\array_filter($tokens, static fn (array $item): bool => $item['path'] !== $path));
-    if (\count($kept) === \count($tokens)) {
+    $declaration = $this->siteDeclarations()[$path] ?? NULL;
+    if ($declaration === NULL || $this->isAbandoned($path)) {
       return FALSE;
     }
+    if ($this->findByPath($path) !== NULL) {
+      $this->stage($path, $declaration['type'], NULL);
+      return TRUE;
+    }
     $this->autoSaveManager->delete(StagedConfigUpdate::create(['id' => self::stagedUpdateId($path)]));
-    $this->resetRootValue($path);
-    $config->set('tokens', $kept)->save();
+    $this->removeSiteToken($path);
     return TRUE;
+  }
+
+  /**
+   * Removes a site-defined value, its declaration and its CSS variable.
+   *
+   * Publishing a deletion draft runs this.
+   */
+  public function removeSiteToken(string $path): void {
+    $this->resetRootValue($path);
+    $kept = \array_filter($this->keptSiteDeclarations(), static fn (array $item): bool => $item['path'] !== $path);
+    $this->configFactory->getEditable(self::SITE_CONFIG)->set('tokens', \array_values($kept))->save();
   }
 
   /**
@@ -1040,7 +1132,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
     $options = [];
     $drafts = $this->stagedValues();
     foreach ($this->listedDefinitions() as $path => $definition) {
-      if ($definition->getType() !== $type || !self::isStorablePath($path)) {
+      if ($definition->getType() !== $type || !self::isStorablePath($path) || $this->isAbandoned($path)) {
         continue;
       }
       $label = \implode(' / ', \array_map(self::displayName(...), \explode('.', $path)));

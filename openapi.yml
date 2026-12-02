@@ -434,7 +434,7 @@ paths:
           description: The confirmation flag is missing.
   /canvas/api/v0/brand-kit/design-tokens/site:
     post:
-      summary: Adds a design value of the site's own, live. Later changes to it are drafts.
+      summary: Adds a design value of the site's own. Its value is a draft until published from Review changes.
       requestBody:
         required: true
         content:
@@ -457,7 +457,7 @@ paths:
                   type: string
       responses:
         '201':
-          description: The value was added.
+          description: The value was added, with a draft of its value.
           content:
             application/json:
               schema:
@@ -470,7 +470,7 @@ paths:
           description: The path is taken or invalid, or the value is invalid, or design values are off.
   /canvas/api/v0/brand-kit/design-tokens/site/{path}:
     delete:
-      summary: Deletes a design value the site added, with its draft, live.
+      summary: Deletes a design value the site added. A published value gets a deletion draft; one never published is dropped at once.
       parameters:
         - name: path
           in: path
@@ -479,7 +479,30 @@ paths:
             type: string
       responses:
         '204':
-          description: The value was deleted.
+          description: The value was deleted, or a draft deletes it on publish.
+        '404':
+          description: No design value was added at this path.
+  /canvas/api/v0/brand-kit/design-tokens/site/{path}/usage:
+    get:
+      summary: Counts the pages, templates, patterns, regions and drafts that use a design value the site added.
+      parameters:
+        - name: path
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The usage count.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [count]
+                properties:
+                  count:
+                    type: integer
         '404':
           description: No design value was added at this path.
   /canvas/api/v0/code-components/validate:
@@ -5617,7 +5640,7 @@ components:
       title: Theme design token
       type: object
       additionalProperties: false
-      required: [path, reference, cssVariable, type, value, declaredValue, overridden, draft, siteDefined, name, description, provider, groupPath, editable, resettable, reason]
+      required: [path, reference, cssVariable, type, value, declaredValue, overridden, draft, siteDefined, isNew, name, description, provider, groupPath, editable, resettable, reason]
       properties:
         path:
           type: string
@@ -5638,6 +5661,9 @@ components:
         siteDefined:
           type: boolean
           description: Added in the brand kit, so it can be deleted, and has no default.
+        isNew:
+          type: boolean
+          description: A value added in the brand kit that is not published yet.
         overridden:
           type: boolean
         draft:

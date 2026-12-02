@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Controller;
 
+use Drupal\canvas\Audit\DesignTokenAudit;
 use Drupal\canvas\DesignToken\BrandKitTokens;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\Theme\Entity\DesignToken;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -17,12 +20,15 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * Turning it on or off applies at once, deletes nothing and changes no
  * stored value. Both need `{"confirm": true}`, and both are logged. Adding
- * and deleting a value apply at once too, and are logged.
+ * and deleting a value are drafts, published from Review changes, and are
+ * logged.
  */
 final class ApiDesignTokensController extends ApiControllerBase {
 
   public function __construct(
     private readonly BrandKitTokens $brandKitTokens,
+    private readonly DesignTokenAudit $audit,
+    private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly AccountInterface $currentUser,
     #[Autowire(service: 'logger.channel.canvas')]
     private readonly LoggerInterface $logger,
@@ -56,7 +62,7 @@ final class ApiDesignTokensController extends ApiControllerBase {
         ),
       ], Response::HTTP_UNPROCESSABLE_ENTITY);
     }
-    $this->logger->notice('@user added the design value @path.', [
+    $this->logger->notice('@user added the design value @path, as a draft.', [
       '@user' => $this->currentUser->getAccountName(),
       '@path' => $path,
     ]);
@@ -64,13 +70,27 @@ final class ApiDesignTokensController extends ApiControllerBase {
   }
 
   /**
-   * Deletes a site-defined value.
+   * How many places use a site-defined value: `{"count"}`.
+   */
+  public function siteTokenUsage(string $path): JsonResponse {
+    if (!isset($this->brandKitTokens->siteDeclarations()[$path])) {
+      return self::createJsonApiStyleErrorResponse('No design value was added at this path.', 'path', Response::HTTP_NOT_FOUND);
+    }
+    // A value never published has no entity: audit an unsaved one.
+    $entity = $this->brandKitTokens->findByPath($path)
+      ?? $this->entityTypeManager->getStorage('design_token')->create(['path' => $path]);
+    \assert($entity instanceof DesignToken);
+    return new JsonResponse(['count' => $this->audit->usageCount($entity)]);
+  }
+
+  /**
+   * Deletes a site-defined value, as a draft unless it was never published.
    */
   public function deleteSiteToken(string $path): Response {
     if (!$this->brandKitTokens->deleteSiteToken($path)) {
       return self::createJsonApiStyleErrorResponse('No design value was added at this path.', 'path', Response::HTTP_NOT_FOUND);
     }
-    $this->logger->notice('@user deleted the design value @path.', [
+    $this->logger->notice('@user deleted the design value @path, as a draft.', [
       '@user' => $this->currentUser->getAccountName(),
       '@path' => $path,
     ]);

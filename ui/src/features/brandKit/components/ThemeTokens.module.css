@@ -134,12 +134,23 @@
   border-radius: 50%;
 }
 
-.status[data-status="Draft"] {
+.status[data-status="Draft"],
+.status[data-status="New"] {
   background: var(--amber-9);
 }
 
 .status[data-status="Customized"] {
   background: var(--blue-9);
+}
+
+.status[data-status="Deleted"] {
+  background: var(--red-9);
+}
+
+.row[data-deleted] .name,
+.row[data-deleted] .value {
+  text-decoration: line-through;
+  color: var(--gray-10);
 }
 
 .visuallyHidden {
