@@ -28,8 +28,12 @@ export const STYLE_LIBRARY_FILE_SUFFIX = '.utilities.yml';
 
 export const STYLE_ID_PATTERN = /^[a-z0-9_]+$/;
 export const OPTION_ID_PATTERN = /^(?!0$)[a-zA-Z0-9_ -]+$/;
+/** Not `data-*` attributes that htmx or Drupal's JavaScript act on. */
 export const ALLOWED_ATTRIBUTE_PATTERN =
-  /^(class|style|data-[a-z0-9-]+|aria-[a-z-]+)$/;
+  /^(class|style|data-(?!(?:hx|drupal|dialog|ajax|once|big-pipe|canvas)(?:-|$))[a-z0-9-]+|aria-[a-z-]+)$/;
+/** What an inline style value may not contain. */
+export const UNSAFE_STYLE_VALUE_PATTERN =
+  /url\(|image(-set)?\(|expression\(|javascript:|[\\@<>{}]/i;
 const LIBRARY_ID_PATTERN = /^[a-z0-9_]+$/;
 const STATUSES = ['experimental', 'stable', 'deprecated', 'obsolete'];
 const LABEL_COMMENT_PATTERN = /^#\s*label:\s*(.*\S)\s*$/;
@@ -74,7 +78,7 @@ const isStatus: KeyRule = (value) =>
 const isAttribute: KeyRule = (value) =>
   typeof value === 'string' && ALLOWED_ATTRIBUTE_PATTERN.test(value)
     ? null
-    : `"${String(value)}" is not allowed. Use class, style, data-*, or aria-*`;
+    : `"${String(value)}" is not allowed. Use class, style, data-*, or aria-*. Attributes that htmx or Drupal act on, such as data-hx-* and data-drupal-*, are not allowed`;
 const isStringList: KeyRule = (value) =>
   Array.isArray(value) && value.every((item) => typeof item === 'string')
     ? null
@@ -450,6 +454,20 @@ export function validateStyleLibraryContents(
       }
       if (!('label' in option)) {
         error(optionPath, `${name} must have a label.`);
+      }
+      const effectiveAttribute =
+        (typeof option.attribute === 'string' && option.attribute) ||
+        (typeof style.attribute === 'string' && style.attribute) ||
+        'class';
+      if (
+        effectiveAttribute === 'style' &&
+        typeof option.value === 'string' &&
+        UNSAFE_STYLE_VALUE_PATTERN.test(option.value)
+      ) {
+        error(
+          [...optionPath, 'value'],
+          `${name}: the inline style can only contain declarations: no url(), at-rules, backslashes, braces or angle brackets.`,
+        );
       }
       if (!('value' in option)) {
         const attribute =

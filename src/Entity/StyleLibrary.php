@@ -65,8 +65,20 @@ final class StyleLibrary extends ConfigEntityBase implements CanvasHttpApiEligib
 
   /**
    * Attributes an option may set.
+   *
+   * Not `data-*` attributes that htmx or Drupal's JavaScript act on: core
+   * loads htmx, which runs `data-hx-on*` as code and `data-hx-get` as a
+   * request.
    */
-  public const string ALLOWED_ATTRIBUTE_PATTERN = '/^(class|style|data-[a-z0-9-]+|aria-[a-z-]+)$/';
+  public const string ALLOWED_ATTRIBUTE_PATTERN = '/^(class|style|data-(?!(?:hx|drupal|dialog|ajax|once|big-pipe|canvas)(?:-|$))[a-z0-9-]+|aria-[a-z-]+)$/';
+
+  /**
+   * What an inline style value may not contain.
+   *
+   * No loading files, escapes, at-rules, or breaking out of the attribute's
+   * declarations.
+   */
+  public const string UNSAFE_STYLE_VALUE_PATTERN = '/url\(|image(-set)?\(|expression\(|javascript:|[\\\\@<>{}]/i';
 
   protected string $id;
   protected ?string $label;
@@ -238,13 +250,19 @@ final class StyleLibrary extends ConfigEntityBase implements CanvasHttpApiEligib
           ->atPath($style_id)
           ->addViolation();
       }
-      foreach (\array_keys(\is_array($style['options'] ?? NULL) ? $style['options'] : []) as $option_id) {
+      foreach ((\is_array($style['options'] ?? NULL) ? $style['options'] : []) as $option_id => $option) {
         if (!preg_match(ComponentStyles::OPTION_ID_PATTERN, (string) $option_id)) {
           $context->buildViolation('"%option" is not a valid option ID for style "%id".', [
             '%option' => $option_id,
             '%id' => $style_id,
           ])
             ->atPath("$style_id.options.$option_id")
+            ->addViolation();
+        }
+        $attribute = (\is_array($option) ? $option['attribute'] ?? NULL : NULL) ?? $style['attribute'] ?? 'class';
+        if ($attribute === 'style' && \is_array($option) && \is_string($option['value'] ?? NULL) && preg_match(self::UNSAFE_STYLE_VALUE_PATTERN, $option['value'])) {
+          $context->buildViolation('The inline style of option "%option" can only contain declarations: no url(), at-rules, backslashes, braces or angle brackets.', ['%option' => $option_id])
+            ->atPath("$style_id.options.$option_id.value")
             ->addViolation();
         }
       }

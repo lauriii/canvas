@@ -67,8 +67,12 @@ Options set `class` by default. Use `attribute: style` for inline values, for
 example `value: '--gap: var(--space-7)'`. An option with `value: ''` adds
 nothing to markup and only drives component logic. Site libraries may only set
 `class`, `style`, `data-*`, or `aria-*`, cannot attach a `library`, and cannot
-reuse a style ID a theme or module provides. A library is published as soon as
-it is pushed.
+reuse a style ID a theme or module provides. `data-*` attributes that htmx or
+Drupal act on, such as `data-hx-*`, `data-drupal-*`, and `data-dialog-*`, are
+not allowed. Inline styles can only contain declarations: no `url()`, at-rules,
+backslashes, braces, or angle brackets. Changing libraries needs the
+_Administer style libraries_ permission, which is restricted. A library is
+published as soon as it is pushed.
 
 ## Brand kit colors and custom values
 

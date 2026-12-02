@@ -82,7 +82,7 @@ describe('style library files', () => {
       {
         line: 7,
         message:
-          'Option "dark" of style "surface": attribute "onclick" is not allowed. Use class, style, data-*, or aria-*.',
+          'Option "dark" of style "surface": attribute "onclick" is not allowed. Use class, style, data-*, or aria-*. Attributes that htmx or Drupal act on, such as data-hx-* and data-drupal-*, are not allowed.',
       },
     ]);
   });
@@ -100,6 +100,44 @@ describe('style library files', () => {
         ].join('\n'),
       ),
     ).toEqual([]);
+  });
+
+  it('rejects data-* attributes that htmx or Drupal act on', () => {
+    for (const attribute of [
+      'data-hx-get',
+      'data-hx-on--click',
+      'data-drupal-selector',
+    ]) {
+      expect(
+        errors(
+          [
+            'surface:',
+            '  label: Surface',
+            `  attribute: ${attribute}`,
+            '  options:',
+            '    dark: { label: Dark, value: x }',
+          ].join('\n'),
+        ),
+      ).toHaveLength(1);
+    }
+  });
+
+  it('rejects inline styles that load files or break out of declarations', () => {
+    const inline = (value: string) =>
+      errors(
+        [
+          'gap:',
+          '  label: Gap',
+          '  attribute: style',
+          '  options:',
+          `    l: { label: Large, value: '${value}' }`,
+        ].join('\n'),
+      );
+    expect(inline('background: url(https://example.com/x.png)')).toHaveLength(
+      1,
+    );
+    expect(inline('color: red; } body { color: red')).toHaveLength(1);
+    expect(inline('--gap: var(--space-7); padding-block: 3rem')).toEqual([]);
   });
 
   it('rejects library and target keys', () => {

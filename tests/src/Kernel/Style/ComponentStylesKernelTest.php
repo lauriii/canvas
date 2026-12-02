@@ -457,7 +457,17 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
       iterator_to_array($library->getTypedData()->validate()),
     );
 
-    self::assertSame(['styles.surface.options.dark.attribute: The &quot;onclick&quot; attribute is not allowed. Use class, style, data-*, or aria-*.'], $messages($create(['surface' => ['label' => 'Surface', 'options' => ['dark' => ['label' => 'Dark', 'attribute' => 'onclick']]]])));
+    $not_allowed = static fn (string $attribute): string => "styles.surface.options.dark.attribute: The &quot;$attribute&quot; attribute is not allowed. Use class, style, data-*, or aria-*. Attributes that htmx or Drupal act on, such as data-hx-* and data-drupal-*, are not allowed.";
+    foreach (['onclick', 'data-hx-on--click', 'data-hx-get', 'data-drupal-selector', 'data-dialog-type'] as $attribute) {
+      self::assertSame([$not_allowed($attribute)], $messages($create(['surface' => ['label' => 'Surface', 'options' => ['dark' => ['label' => 'Dark', 'attribute' => $attribute]]]])));
+    }
+    // Lookalikes of a blocked prefix are fine.
+    self::assertSame([], $messages($create(['surface' => ['label' => 'Surface', 'options' => ['dark' => ['label' => 'Dark', 'attribute' => 'data-hxtheme']]]])));
+    // Inline styles can't load files or break out of their declarations.
+    foreach (['background: url(https://example.com/x.png)', 'color: red; } body { color: red', '--x: \\61', '@import "x.css"'] as $value) {
+      self::assertSame(['styles.surface.options.dark.value: The inline style of option "dark" can only contain declarations: no url(), at-rules, backslashes, braces or angle brackets.'], $messages($create(['surface' => ['label' => 'Surface', 'attribute' => 'style', 'options' => ['dark' => ['label' => 'Dark', 'value' => $value]]]])));
+    }
+    self::assertSame([], $messages($create(['surface' => ['label' => 'Surface', 'attribute' => 'style', 'options' => ['dark' => ['label' => 'Dark', 'value' => '--gap: var(--space-7); padding-block: 3rem']]]])));
     self::assertSame(["styles.surface.library: 'library' is not a supported key."], $messages($create(['surface' => ['label' => 'Surface', 'library' => 'core/drupal', 'options' => ['dark' => ['label' => 'Dark']]]])));
     self::assertSame(['styles.spacing: The style "spacing" is already provided by canvas_test_styles.'], $messages($create(['spacing' => ['label' => 'Spacing', 'options' => ['x' => ['label' => 'X']]]])));
 

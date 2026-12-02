@@ -66,6 +66,7 @@ use component styles:
 administer style libraries:
   title: 'Administer style libraries'
   description: 'Create and change site style libraries, for example by pushing them from the Canvas CLI.'
+  restrict access: true
 
 use custom style values:
   title: 'Use custom style values'

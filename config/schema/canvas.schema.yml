@@ -1787,8 +1787,8 @@ canvas.style_library_style:
       requiredKey: false
       constraints:
         Regex:
-          pattern: '/^(class|style|data-[a-z0-9-]+|aria-[a-z-]+)$/'
-          message: 'The %value attribute is not allowed. Use class, style, data-*, or aria-*.'
+          pattern: '/^(class|style|data-(?!(?:hx|drupal|dialog|ajax|once|big-pipe|canvas)(?:-|$))[a-z0-9-]+|aria-[a-z-]+)$/'
+          message: 'The %value attribute is not allowed. Use class, style, data-*, or aria-*. Attributes that htmx or Drupal act on, such as data-hx-* and data-drupal-*, are not allowed.'
     options:
       type: sequence
       label: 'Options, keyed by option ID'
@@ -1995,8 +1995,8 @@ canvas.style_library_option:
       requiredKey: false
       constraints:
         Regex:
-          pattern: '/^(class|style|data-[a-z0-9-]+|aria-[a-z-]+)$/'
-          message: 'The %value attribute is not allowed. Use class, style, data-*, or aria-*.'
+          pattern: '/^(class|style|data-(?!(?:hx|drupal|dialog|ajax|once|big-pipe|canvas)(?:-|$))[a-z0-9-]+|aria-[a-z-]+)$/'
+          message: 'The %value attribute is not allowed. Use class, style, data-*, or aria-*. Attributes that htmx or Drupal act on, such as data-hx-* and data-drupal-*, are not allowed.'
     status:
       type: string
       label: 'Status'
