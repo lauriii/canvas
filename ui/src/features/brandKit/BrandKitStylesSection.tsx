@@ -484,9 +484,10 @@ const BrandKitStylesSection = () => {
                             size="1"
                             variant="ghost"
                             color="gray"
+                            title="Turn every option back on and undo renames"
                             onClick={() => reset(definition.id)}
                           >
-                            Use every option as defined
+                            Reset
                           </Button>
                         )}
                       </Flex>
