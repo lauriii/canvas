@@ -497,6 +497,10 @@ class ComponentTreeItem extends FieldItemBase {
   public function setValue($values, $notify = TRUE): void {
     if (\is_array($values)) {
       parent::setValue($values, FALSE);
+      // Encode styles now; see ::setStyles().
+      if (\is_array($values['styles'] ?? NULL)) {
+        $this->get('styles')->setValue($values['styles'], FALSE);
+      }
       $pairs = [
         ['component_id', 'component'],
         ['parent_uuid', 'parent_item'],
@@ -614,7 +618,10 @@ class ComponentTreeItem extends FieldItemBase {
   }
 
   public function setStyles(array $styles): self {
-    return $this->set('styles', $styles);
+    // Through the property, which encodes it: a raw array stored on an item
+    // whose property is not instantiated yet would be saved as "Array".
+    $this->get('styles')->setValue($styles);
+    return $this;
   }
 
   /**
