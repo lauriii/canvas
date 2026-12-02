@@ -181,6 +181,46 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
   }
 
   /**
+   * Returns the prop source linking a prop to the host entity's title.
+   *
+   * @return array{sourceType: string, expression: string}
+   */
+  private static function titleLink(): array {
+    return [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:' . self::BUNDLE . '␝title␞␟value',
+    ];
+  }
+
+  /**
+   * Returns a template default row: a component placed in the exposed slot.
+   *
+   * @param array<string, mixed> $inputs
+   *   The component's inputs.
+   */
+  private function defaultRow(string $uuid, array $inputs): array {
+    return [
+      'uuid' => $uuid,
+      'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+      'component_version' => $this->contentVersion,
+      'parent_uuid' => self::HOST_UUID,
+      'slot' => 'the_body',
+      'inputs' => $inputs,
+    ];
+  }
+
+  /**
+   * Rebuilds the template with default content inside the exposed slot.
+   *
+   * @param array<int, array<string, mixed>> $rows
+   *   Component tree rows, see ::defaultRow().
+   */
+  private static function addSlotDefaults(array $rows): void {
+    $template = self::loadTemplate();
+    $template->set('component_tree', [...$template->get('component_tree'), ...$rows])->save();
+  }
+
+  /**
    * The GET serves slot-scoped nodes, slot metadata, and inert-chrome HTML.
    */
   public function testMergedGetShapeAndPreview(): void {
@@ -300,25 +340,17 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
    */
   public function testMergedGetShipsSlotDefaults(): void {
     $default_uuid = '77777777-7777-4777-8777-777777777777';
-    // Rebuild the template with default content inside the exposed slot.
-    $template = ContentTemplate::load('node.' . self::BUNDLE . '.full');
-    self::assertInstanceOf(ContentTemplate::class, $template);
-    $tree = $template->get('component_tree');
-    $tree[] = [
-      'uuid' => $default_uuid,
-      'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
-      'component_version' => $this->contentVersion,
-      'parent_uuid' => self::HOST_UUID,
-      'slot' => 'the_body',
-      'inputs' => [
+    $linked_default_uuid = '88888888-8888-4888-8888-888888888888';
+    self::addSlotDefaults([
+      $this->defaultRow($default_uuid, [
         'heading' => [
           'sourceType' => 'static:field_item:string',
           'value' => 'Default content',
           'expression' => 'ℹ︎string␟value',
         ],
-      ],
-    ];
-    $template->set('component_tree', $tree)->save();
+      ]),
+      $this->defaultRow($linked_default_uuid, ['heading' => self::titleLink()]),
+    ]);
 
     $node = self::createTemplatedNode();
     $json = self::decodeResponse($this->request(Request::create($this->getLayoutUrl($node)->toString())));
@@ -330,12 +362,53 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     self::assertArrayNotHasKey($default_uuid, $json['model']);
     $default = $json['slotDefaults'][self::SLOT_FIELD];
     self::assertIsArray($default);
-    self::assertCount(1, $default['layout']);
+    self::assertCount(2, $default['layout']);
     self::assertSame($default_uuid, $default['layout'][0]['uuid']);
     self::assertArrayHasKey($default_uuid, $default['model']);
+    self::assertSame($linked_default_uuid, $default['layout'][1]['uuid']);
+    self::assertSame('static:field_item:string', $default['model'][$linked_default_uuid]['source']['heading']['sourceType']);
+    self::assertSame('A templated node', $default['model'][$linked_default_uuid]['resolved']['heading']);
     // The default renders in the preview as inert chrome (no markers).
     self::assertStringContainsString('Default content', (string) $json['html']);
     self::assertStringNotContainsString("canvas-start-$default_uuid", (string) $json['html']);
+  }
+
+  /**
+   * Overriding a slot whose template default has a linked prop publishes.
+   */
+  public function testOverridingSlotDefaultWithLinkedPropPublishes(): void {
+    $this->setUpCurrentUser([], [
+      'edit any ' . self::BUNDLE . ' content',
+      'access content',
+      AutoSaveManager::PUBLISH_PERMISSION,
+    ]);
+    $default_uuid = '77777777-7777-4777-8777-777777777777';
+    self::addSlotDefaults([$this->defaultRow($default_uuid, ['heading' => self::titleLink()])]);
+    $node = self::createTemplatedNode();
+    $url = $this->getLayoutUrl($node)->toString();
+
+    // Fork the default the way the client does: copy it under a fresh UUID.
+    $get = self::decodeResponse($this->request(Request::create($url)));
+    $default = $get['slotDefaults'][self::SLOT_FIELD];
+    $fork_uuid = '99999999-9999-4999-8999-999999999999';
+    $post = $this->postBodyFrom($get);
+    $post['model'] = [$fork_uuid => $default['model'][$default_uuid]];
+    $post['layout'][0]['components'] = [
+      ['uuid' => $fork_uuid] + $default['layout'][0],
+    ];
+    $this->request(Request::create($url, method: 'POST', content: \json_encode($post, JSON_THROW_ON_ERROR)));
+
+    $response = $this->makePublishAllRequest();
+    self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    self::assertSame(['message' => 'Successfully published 1 item.'], \json_decode((string) $response->getContent(), TRUE));
+
+    $this->container->get(EntityTypeManagerInterface::class)->getStorage('node')->resetCache();
+    $published = Node::load($node->id());
+    self::assertInstanceOf(NodeInterface::class, $published);
+    $item = $published->get(self::SLOT_FIELD)->get(0);
+    self::assertInstanceOf(ComponentTreeItem::class, $item);
+    self::assertSame($fork_uuid, $item->getUuid());
+    self::assertSame(['heading' => 'A templated node'], $item->getInputs());
   }
 
   /**

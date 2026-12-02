@@ -1217,13 +1217,15 @@ final class ApiLayoutController {
    * Computes each exposed slot's template default content, as data.
    *
    * The client copies a default (with fresh UUIDs) when the entity overrides
-   * the slot. A slot without default content maps to NULL and is never
-   * inherited.
+   * the slot. Props linked to entity fields (or otherwise not allowed in the
+   * entity's own component tree) are replaced by static values: what they
+   * evaluate to for the edited entity. A slot without default content maps to
+   * NULL and is never inherited.
    *
    * @param \Drupal\canvas\Entity\ContentTemplate $template
    *   The applicable content template.
    * @param \Drupal\Core\Entity\FieldableEntityInterface $entity
-   *   The edited entity, used as the host for dynamic prop resolution.
+   *   The edited entity, used as the host for resolving linked props.
    *
    * @return array<string, array{layout: array<int, mixed>, model: array<string, mixed>}|null>
    *   For each exposed slot (keyed by backing field name): the default
@@ -1239,6 +1241,7 @@ final class ApiLayoutController {
       }
       $list = $this->createDanglingComponentTreeItemList($entity);
       $list->setValue(\array_values($rows));
+      $list->replaceLinkedInputsWithStaticValues($entity);
       $built = $list->getClientSideRepresentation($entity);
       $defaults[$field_name] = [
         'layout' => $built['layout'],

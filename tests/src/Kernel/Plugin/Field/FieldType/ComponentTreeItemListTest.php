@@ -19,9 +19,11 @@ use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
+use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
+use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\Render\ImportMapResponseAttachmentsProcessor;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Component\Uuid\Php;
@@ -34,6 +36,9 @@ use Drupal\Core\Render\Markup;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\TypedData\TypedDataManagerInterface;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\CacheBustingTrait;
@@ -1882,6 +1887,123 @@ HTML,
     catch (SubtreeInjectionException $e) {
       $this->assertSame($expected_tree_or_exception, $e->getMessage());
     }
+  }
+
+  /**
+   * Tests replacing linked inputs with static values, for a given host entity.
+   *
+   * @legacy-covers ::replaceLinkedInputsWithStaticValues
+   * @legacy-covers \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::replaceInputsWithStaticValues
+   */
+  public function testReplaceLinkedInputsWithStaticValues(): void {
+    $this->enableModules(['node', 'field']);
+    $this->installConfig(['node']);
+    NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
+    FieldStorageConfig::create([
+      'field_name' => 'body',
+      'type' => 'text_with_summary',
+      'entity_type' => 'node',
+      'cardinality' => 1,
+    ])->save();
+    FieldConfig::create([
+      'field_name' => 'body',
+      'entity_type' => 'node',
+      'bundle' => 'article',
+      'label' => 'Body',
+    ])->save();
+    $this->setUpCurrentUser(permissions: ['access content']);
+    $title_link = [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+    ];
+    $body_link = [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:article␝body␞␟processed',
+    ];
+    $row = static function (string $uuid, string $component_id, array $inputs, ?string $parent_uuid = NULL, ?string $slot = NULL): array {
+      $component = Component::load($component_id);
+      \assert($component instanceof ComponentInterface);
+      return [
+        'uuid' => $uuid,
+        'component_id' => $component_id,
+        'component_version' => $component->getActiveVersion(),
+        'inputs' => $inputs,
+        'parent_uuid' => $parent_uuid,
+        'slot' => $slot,
+      ];
+    };
+    $create_list = static function (array $rows): ComponentTreeItemList {
+      $list = self::staticallyCreateDanglingComponentTreeItemList(\Drupal::typedDataManager());
+      $list->setValue($rows);
+      return $list;
+    };
+    $inputs_of = static function (ComponentTreeItemList $list, string $uuid): array {
+      $inputs = $list->getComponentTreeItemByUuid($uuid)?->getInputs();
+      \assert(\is_array($inputs));
+      return $inputs;
+    };
+    $nested_slot_root = '2a5b1f0e-3e68-4b0a-8d57-1b4a7a6f3c01';
+    $nested_child = '2a5b1f0e-3e68-4b0a-8d57-1b4a7a6f3c02';
+    $cta = '2a5b1f0e-3e68-4b0a-8d57-1b4a7a6f3c03';
+    $required_image = '2a5b1f0e-3e68-4b0a-8d57-1b4a7a6f3c04';
+    $optional_image = '2a5b1f0e-3e68-4b0a-8d57-1b4a7a6f3c05';
+    $untouched = '2a5b1f0e-3e68-4b0a-8d57-1b4a7a6f3c06';
+    $formatted_body = '2a5b1f0e-3e68-4b0a-8d57-1b4a7a6f3c07';
+    $tree = [
+      $row($nested_slot_root, 'sdc.canvas_test_sdc.props-slots', ['heading' => $title_link]),
+      $row($nested_child, 'sdc.canvas_test_sdc.props-no-slots', ['heading' => $title_link], $nested_slot_root, 'the_body'),
+      $row($cta, 'sdc.canvas_test_sdc.my-cta', ['text' => $title_link, 'href' => 'https://example.com/']),
+      $row($required_image, 'sdc.canvas_test_sdc.image-required-with-example', ['image' => $title_link]),
+      $row($optional_image, 'sdc.canvas_test_sdc.image-optional-without-example', ['image' => $title_link]),
+      $row($untouched, 'sdc.canvas_test_sdc.props-no-slots', ['heading' => 'Already static']),
+      $row($formatted_body, 'sdc.canvas_test_sdc.required-formatted-body', ['body' => $body_link]),
+    ];
+
+    $host = Node::create([
+      'type' => 'article',
+      'title' => 'Linked title',
+      'body' => ['value' => '<p>Linked body</p>', 'format' => 'canvas_html_block'],
+    ]);
+    $list = $create_list($tree);
+    self::assertContains(PropSource::EntityField->value, $list->getPropSourceTypes());
+    $list->replaceLinkedInputsWithStaticValues($host);
+
+    self::assertSame(['heading' => 'Linked title'], $inputs_of($list, $nested_slot_root));
+    self::assertSame(['heading' => 'Linked title'], $inputs_of($list, $nested_child));
+    self::assertEquals(['text' => 'Linked title', 'href' => 'https://example.com/'], $inputs_of($list, $cta));
+    $fallback = $inputs_of($list, $required_image);
+    self::assertSame(['image'], \array_keys($fallback));
+    self::assertSame(PropSource::DefaultRelativeUrl->value, $fallback['image']['sourceType']);
+    self::assertSame([], $inputs_of($list, $optional_image));
+    self::assertSame(['heading' => 'Already static'], $inputs_of($list, $untouched));
+    // Processed text evaluates to an object, but is stored as its markup.
+    self::assertSame(['body' => ['value' => '<p>Linked body</p>', 'format' => 'canvas_html_block']], $inputs_of($list, $formatted_body));
+    self::assertSame([], \array_intersect($list->getPropSourceTypes(), ComponentTreeItem::PROP_SOURCE_TYPES_FORBIDDEN_IN_CONTENT));
+    $replaced = $list->getValue();
+    $list->replaceLinkedInputsWithStaticValues($host);
+    self::assertSame($replaced, $list->getValue());
+
+    // A host without a value, or with an empty string: a required prop falls
+    // back to its example, an optional prop stays without a value instead of
+    // gaining its example.
+    foreach ([NULL, ''] as $empty_title) {
+      $untitled_host = Node::create(['type' => 'article', 'title' => $empty_title]);
+      $list = $create_list([
+        $row($nested_child, 'sdc.canvas_test_sdc.props-no-slots', ['heading' => $title_link]),
+        $row($optional_image, 'sdc.canvas_test_sdc.image-optional-with-example', ['image' => $title_link]),
+      ]);
+      $list->replaceLinkedInputsWithStaticValues($untitled_host);
+      self::assertSame(['heading' => 'There goes my hero'], $inputs_of($list, $nested_child));
+      self::assertSame([], $inputs_of($list, $optional_image));
+    }
+
+    // A user who may not access the linked value never gets it copied.
+    $this->setUpCurrentUser();
+    $list = $create_list([
+      $row($nested_child, 'sdc.canvas_test_sdc.props-no-slots', ['heading' => $title_link]),
+    ]);
+    $list->replaceLinkedInputsWithStaticValues($host);
+    self::assertSame(['heading' => 'There goes my hero'], $inputs_of($list, $nested_child));
   }
 
   /**
