@@ -9,11 +9,14 @@ use Drupal\canvas_workflows\Plugin\WorkflowType\WorkspaceReviewWorkflowType;
 use Drupal\canvas_workflows\WorkspaceReview;
 use Drupal\canvas_workflows\WorkspaceReviewPermissions;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Url;
+use Drupal\node\Entity\Node;
 use Drupal\Tests\canvas\Functional\HttpApiTestBase;
 use Drupal\Tests\canvas\Traits\ContribStrictConfigSchemaTestTrait;
 use Drupal\user\UserInterface;
 use Drupal\workspaces\Entity\Workspace;
+use Drupal\workspaces\WorkspaceManagerInterface;
 use GuzzleHttp\RequestOptions;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -212,6 +215,159 @@ class WorkspaceReviewHttpApiTest extends HttpApiTestBase {
     $this->drupalGet($edit_path);
     $this->submitForm(['canvas_review_workflow' => WorkspaceReviewWorkflowType::DEFAULT_WORKFLOW_ID], 'Save');
     self::assertSame(WorkspaceReviewWorkflowType::DEFAULT_WORKFLOW_ID, WorkspaceReview::getWorkflowId($campaign()));
+  }
+
+  /**
+   * The core Workspaces UI shows the review state and executes transitions.
+   *
+   * @legacy-covers \Drupal\canvas_workflows\Form\WorkspaceReviewTransitionForm
+   * @legacy-covers \Drupal\canvas_workflows\Hook\CanvasWorkflowsHooks::workspaceView
+   * @legacy-covers \Drupal\canvas_workflows\Hook\CanvasWorkflowsHooks::workspacePublishFormAlter
+   */
+  public function testReviewInCoreWorkspacesUi(): void {
+    // Core's publish form is only reachable with the Workspaces UI module.
+    $this->container->get(ModuleInstallerInterface::class)->install(['workspaces_ui']);
+    $this->rebuildContainer();
+    $manage_path = '/admin/config/workflow/workspaces/manage/campaign';
+    $publish_path = "$manage_path/publish";
+    $review = fn (): WorkspaceReview => $this->container->get(WorkspaceReview::class);
+    $campaign = function (): Workspace {
+      $workspace = $this->container->get(EntityTypeManagerInterface::class)->getStorage('workspace')->loadUnchanged('campaign');
+      \assert($workspace instanceof Workspace);
+      return $workspace;
+    };
+    $assert_state = function (string $label): void {
+      $this->assertSession()->elementTextContains('css', '.form-item-review-state', 'Review state');
+      $this->assertSession()->elementTextContains('css', '.form-item-review-state', $label);
+    };
+
+    // A reviewer who may not publish uses the workspace page.
+    $reviewer = $this->createUser([
+      'view any workspace',
+      self::transitionPermission('submit_for_review'),
+    ]);
+    \assert($reviewer instanceof UserInterface);
+    $this->drupalLogin($reviewer);
+    $this->drupalGet($publish_path);
+    $this->assertSession()->statusCodeEquals(403);
+
+    // A workspace without changes has nothing to review: no transitions.
+    $this->drupalGet($manage_path);
+    $assert_state('Draft');
+    $this->assertSession()->pageTextContains('This workspace has no changes to review.');
+    $this->assertSession()->buttonNotExists('Send for review');
+
+    // Something to review and publish.
+    $this->drupalCreateContentType(['type' => 'page']);
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace('campaign', function (): void {
+      Node::create(['type' => 'page', 'title' => 'Staged'])->save();
+    });
+    self::assertSame(WorkspaceReview::STATUS_DRAFT, $review()->getStatus($campaign()));
+
+    $this->drupalGet($manage_path);
+    $this->assertSession()->statusCodeEquals(200);
+    $assert_state('Draft');
+    $this->assertSession()->pageTextNotContains('This workspace has no changes to review.');
+    $this->assertSession()->buttonExists('Send for review');
+    $this->assertSession()->buttonNotExists('Approve');
+    $this->submitForm([], 'Send for review');
+    $this->assertSession()->statusMessageContains('The review state of the Campaign workspace is now In review.', 'status');
+    $this->assertSession()->addressEquals($manage_path);
+    $assert_state('In review');
+    // The reviewer may not use any transition from this state.
+    $this->assertSession()->buttonNotExists('Send for review');
+    $this->assertSession()->buttonNotExists('Send back to draft');
+    self::assertSame(WorkspaceReview::STATUS_IN_REVIEW, $review()->getStatus($campaign()));
+
+    // The publish form: blocked until approved, and it can approve.
+    $publisher = $this->createUser([
+      'administer workspaces',
+      // Canvas validates the staged items as the publisher.
+      'bypass node access',
+      self::transitionPermission('approve'),
+      self::transitionPermission('send_back'),
+    ]);
+    \assert($publisher instanceof UserInterface);
+    $this->drupalLogin($publisher);
+    $this->drupalGet($publish_path, ['query' => ['destination' => '/admin/config/workflow/workspaces']]);
+    $assert_state('In review');
+    $this->assertSession()->pageTextContains('This workspace requires review: it must be approved before it can be published.');
+    self::assertTrue($this->assertSession()->buttonExists('Publish 1 item to Live')->hasAttribute('disabled'));
+
+    // A state change behind the form's back refuses the submission.
+    $review()->transition($campaign(), 'send_back', $publisher);
+    $this->submitForm([], 'Approve');
+    $this->assertSession()->statusMessageContains('The review state of this workspace changed after this page was loaded.', 'error');
+    self::assertSame(WorkspaceReview::STATUS_DRAFT, $review()->getStatus($campaign()));
+    $assert_state('Draft');
+    $this->assertSession()->buttonNotExists('Approve');
+    $workspace = $campaign();
+    $workspace->set('canvas_workspace_status', WorkspaceReview::STATUS_IN_REVIEW)->save();
+
+    $this->drupalGet($publish_path, ['query' => ['destination' => '/admin/config/workflow/workspaces']]);
+    $this->submitForm([], 'Approve');
+    // The transition stays on the publish form, despite the destination.
+    $this->assertSession()->addressEquals($publish_path);
+    $this->assertSession()->statusMessageContains('The review state of the Campaign workspace is now Approved.', 'status');
+    $assert_state('Approved');
+    $this->assertSession()->pageTextNotContains('This workspace requires review');
+    self::assertFalse($this->assertSession()->buttonExists('Publish 1 item to Live')->hasAttribute('disabled'));
+    $this->assertSession()->buttonExists('Send back to draft');
+    $this->submitForm([], 'Publish 1 item to Live');
+    $this->assertSession()->statusMessageContains('Successful publication.', 'status');
+    self::assertSame(WorkspaceReview::STATUS_DRAFT, $review()->getStatus($campaign()));
+    // The publish emptied the workspace: no transitions again. Core's publish
+    // form says there is nothing to publish, so it shows no review UI.
+    $this->drupalGet($publish_path);
+    $this->assertSession()->pageTextContains('There are no changes that can be published');
+    $this->assertSession()->pageTextNotContains('Review state');
+    $this->assertSession()->pageTextNotContains('This workspace has no changes to review.');
+    $this->assertSession()->pageTextNotContains('This workspace requires review');
+
+    // Past the initial state, a workspace without changes keeps its
+    // transitions, on the publish form too.
+    $workspace = $campaign();
+    $workspace->set('canvas_workspace_status', WorkspaceReview::STATUS_IN_REVIEW)->save();
+    $this->drupalGet($publish_path);
+    $assert_state('In review');
+    $this->assertSession()->pageTextContains('This workspace has no changes to review.');
+    $this->assertSession()->buttonExists('Send back to draft');
+    // No publish-block message while there is nothing to publish; the missing
+    // changes, not the review, is what stops it.
+    $this->assertSession()->pageTextNotContains('This workspace requires review');
+
+    // A first change behind the form's back refuses the submission too. The
+    // staged write demotes the workspace; restore the state to isolate this.
+    $this->container->get(WorkspaceManagerInterface::class)->executeInWorkspace('campaign', function (): void {
+      Node::create(['type' => 'page', 'title' => 'Staged later'])->save();
+    });
+    $workspace = $campaign();
+    $workspace->set('canvas_workspace_status', WorkspaceReview::STATUS_IN_REVIEW)->save();
+    $this->submitForm([], 'Send back to draft');
+    $this->assertSession()->statusMessageContains('The review state of this workspace changed after this page was loaded.', 'error');
+    $assert_state('In review');
+    self::assertTrue($this->assertSession()->buttonExists('Publish 1 item to Live')->hasAttribute('disabled'));
+
+    // A workspace without a review workflow shows no review UI.
+    $workspace = $campaign();
+    $workspace->set('canvas_review_workflow', NULL)->save();
+    foreach ([$manage_path, $publish_path] as $path) {
+      $this->drupalGet($path);
+      $this->assertSession()->statusCodeEquals(200);
+      $this->assertSession()->pageTextNotContains('Review state');
+    }
+
+    // A workspace whose review workflow no longer exists blocks publishing,
+    // and says so, even with nothing to publish: the message explains the
+    // block.
+    $workspace = $campaign();
+    $workspace->set('canvas_review_workflow', 'gone')->save();
+    foreach ([$manage_path, $publish_path] as $path) {
+      $this->drupalGet($path);
+      $this->assertSession()->pageTextContains('The review workflow gone of this workspace no longer exists.');
+      $this->assertSession()->buttonNotExists('Send for review');
+    }
+    self::assertTrue($this->assertSession()->buttonExists('Publish')->hasAttribute('disabled'));
   }
 
 }

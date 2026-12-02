@@ -5,16 +5,19 @@ declare(strict_types=1);
 namespace Drupal\canvas_workflows\Hook;
 
 use Drupal\canvas\AutoSave\Workspace\WorkspaceAutoSave;
+use Drupal\canvas_workflows\Form\WorkspaceReviewTransitionForm;
 use Drupal\canvas_workflows\Plugin\EntityReferenceSelection\WorkspaceReviewWorkflowSelection;
 use Drupal\canvas_workflows\WorkspaceReview;
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
+use Drupal\Core\Entity\Display\EntityViewDisplayInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
 use Drupal\Core\Field\FieldDefinitionInterface;
 use Drupal\Core\Field\FieldItemListInterface;
+use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Hook\Order\OrderAfter;
 use Drupal\Core\Session\AccountInterface;
@@ -30,8 +33,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  *
  * Adds the review and scheduling base fields to workspaces, restricts who may
  * choose a workspace's review workflow, exposes review state in the workspace
- * API, demotes review state on staged writes, and resets it when the review
- * workflow changes.
+ * API, demotes review state on staged writes, resets it when the review
+ * workflow changes, and adds the review state and transitions to the core
+ * Workspaces UI.
  *
  * @see \Drupal\canvas_workflows\WorkspaceReview
  * @see \Drupal\canvas_workflows\WorkspaceScheduledPublish
@@ -233,6 +237,65 @@ final class CanvasWorkflowsHooks {
     }
     return AccessResult::forbiddenIf(!$account->hasPermission(WorkspaceReview::ADMIN_PERMISSION), \sprintf("The '%s' permission is required.", WorkspaceReview::ADMIN_PERMISSION))
       ->cachePerPermissions();
+  }
+
+  /**
+   * Implements hook_ENTITY_TYPE_view() for workspaces.
+   *
+   * Adds the review form. The page needs only `view` access, so reviewers who
+   * may not publish can use it.
+   *
+   * @param array<string, mixed> $build
+   *   The render array of the workspace.
+   *
+   * @see \Drupal\canvas_workflows\Form\WorkspaceReviewTransitionForm
+   */
+  #[Hook('workspace_view')]
+  public static function workspaceView(array &$build, WorkspaceInterface $workspace, EntityViewDisplayInterface $display, string $view_mode): void {
+    if ($view_mode !== 'full' || !WorkspaceReview::requiresReview($workspace)) {
+      return;
+    }
+    $build[WorkspaceReviewTransitionForm::ELEMENTS_KEY] = [
+      '#lazy_builder' => [WorkspaceReviewTransitionForm::class . '::lazyBuilder', [(string) $workspace->id()]],
+      '#create_placeholder' => TRUE,
+      '#weight' => -10,
+    ];
+  }
+
+  /**
+   * Implements hook_form_FORM_ID_alter() for core's workspace publish form.
+   *
+   * Adds the review elements, and disables the publish button while the
+   * review gate blocks publishing.
+   *
+   * @param array<string, mixed> $form
+   *   The form.
+   *
+   * @see \Drupal\workspaces\Form\WorkspacePublishForm
+   * @see \Drupal\canvas_workflows\Form\WorkspaceReviewTransitionForm::attachTo()
+   * @see \Drupal\canvas_workflows\EventSubscriber\WorkspaceReviewPublishSubscriber::onPrePublish()
+   */
+  #[Hook('form_workspace_publish_form_alter')]
+  public function workspacePublishFormAlter(array &$form, FormStateInterface $form_state): void {
+    $workspace = $form_state->getBuildInfo()['args'][0] ?? NULL;
+    if (!$workspace instanceof WorkspaceInterface) {
+      return;
+    }
+    // An initial-state workspace without changes needs no review UI: the form
+    // already says there is nothing to publish.
+    WorkspaceReviewTransitionForm::attachTo($form, $workspace, $this->workspaceReview, $this->currentUser, quiet_when_initial: TRUE);
+    if (!$this->workspaceReview->isPublishBlocked($workspace) || !$this->workspaceReview->hasChanges($workspace)) {
+      return;
+    }
+    $form['actions']['submit']['#disabled'] = TRUE;
+    // A missing review workflow has its own message.
+    if ($this->workspaceReview->getWorkflow($workspace) !== NULL) {
+      $form[WorkspaceReviewTransitionForm::ELEMENTS_KEY]['blocked'] = [
+        '#type' => 'html_tag',
+        '#tag' => 'p',
+        '#value' => new TranslatableMarkup('This workspace requires review: it must be approved before it can be published.'),
+      ];
+    }
   }
 
   /**

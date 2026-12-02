@@ -12,6 +12,8 @@ use Drupal\workflows\TransitionInterface;
 use Drupal\workflows\WorkflowInterface;
 use Drupal\workspaces\Provider\DefaultWorkspaceProvider;
 use Drupal\workspaces\WorkspaceInterface;
+use Drupal\workspaces\WorkspaceOperationFactory;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Manages the workspace review lifecycle via a core workflow type.
@@ -49,6 +51,8 @@ final class WorkspaceReview {
   public function __construct(
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly WorkspaceAutoSave $workspaceAutoSave,
+    #[Autowire(service: 'workspaces.operation_factory')]
+    private readonly WorkspaceOperationFactory $workspaceOperationFactory,
   ) {}
 
   /**
@@ -233,6 +237,18 @@ final class WorkspaceReview {
    */
   public function isPublishBlocked(WorkspaceInterface $workspace): bool {
     return self::requiresReview($workspace) && !$this->isApproved($workspace);
+  }
+
+  /**
+   * Whether the workspace has changes that a publish would apply.
+   *
+   * Counts what core's publish form counts.
+   *
+   * @see \Drupal\workspaces\Form\WorkspacePublishForm::buildForm()
+   * @see \Drupal\canvas_workflows\Form\WorkspaceReviewTransitionForm::offeredTransitions()
+   */
+  public function hasChanges(WorkspaceInterface $workspace): bool {
+    return $this->workspaceOperationFactory->getPublisher($workspace)->getNumberOfChangesOnSource() > 0;
   }
 
   /**

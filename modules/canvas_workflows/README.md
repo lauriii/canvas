@@ -31,6 +31,12 @@ workspaces. Without this module, a workspace publishes as soon as someone with p
 - **Scheduled publishing.** A publisher can schedule an approved workspace; cron publishes it through the
   same validated pipeline as the publish button, on the scheduler's behalf. A schedule whose user is missing or blocked, or a failure,
   cancels the schedule and records the error on the workspace.
+- **Workspaces UI.** Reviewers do not need to open Canvas or have permission to publish: anyone with access to
+  view a workspace can check its review state and use their permitted transitions on the workspace page
+  (`/admin/config/workflow/workspaces/manage/{workspace}`). Publishers have the same review controls on core's
+  publish form, which disables publishing changes until the workspace is approved. When a workspace has no
+  changes and is in its initial review state, the publish form omits the review UI and leaves core's message
+  that there is nothing to publish.
 - **Editor UI.** The Canvas editor shows the review badge, transition buttons, review workflow choice, and
   schedule controls when this module is installed (`drupalSettings.canvas.workflowsExtensionAvailable`).
 
@@ -42,6 +48,8 @@ workspaces. Without this module, a workspace publishes as soon as someone with p
 - `hook_canvas_workspace_staged_write()` and `hook_entity_presave()` demote the review state on staged writes.
 - `hook_canvas_workspace_normalize_alter()` adds the review and schedule keys to the workspace API
   representation; the `status`, `schedule` and review workflow endpoints are documented in `openapi.yml` here.
+- `hook_workspace_view()` and `hook_form_workspace_publish_form_alter()` add the review state and transition
+  buttons to the core Workspaces UI; both use `WorkspaceReviewTransitionForm`.
 - A `WorkspacePrePublishEvent` subscriber enforces the review gate; a `WorkspacePostPublishEvent` subscriber
   resets the workspace's review state and schedule after a publish.
 
