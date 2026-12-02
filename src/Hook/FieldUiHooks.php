@@ -7,17 +7,17 @@ namespace Drupal\canvas\Hook;
 use Drupal\canvas\ContentTemplateRepository;
 use Drupal\canvas\Controller\ApiContentTemplateSlotFieldController;
 use Drupal\canvas\Entity\ContentTemplate;
-use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\Core\Entity\Display\EntityDisplayInterface;
 use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Field\FieldConfigInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Hook\Attribute\Hook;
+use Drupal\Core\Hook\Order\Order;
 use Drupal\Core\Messenger\MessengerInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\Core\Url;
-use Drupal\field\FieldConfigInterface;
 
 /**
  * Hook implementations for Field UI integration.
@@ -128,36 +128,39 @@ final class FieldUiHooks {
   /**
    * Implements hook_form_FORM_ID_alter() for field_config_edit_form.
    *
-   * Disables the label of slot fields: `component_tree` fields whose name has
-   * the slot field prefix. Canvas reads the slot label from the content
-   * template, not from the field, so a rename here would not show up in Canvas.
-   * The check is by name and type, not by whether a template currently exposes
-   * the field, so the label is locked the same way on every bundle.
+   * For a slot field (a `canvas_slot_*` component tree field), this:
+   * 1. Disables the label. Canvas reads the slot label from the content
+   *    template, not from the field, so a rename here would not show up in
+   *    Canvas. The check is by name and type, not by whether a template
+   *    currently exposes the field, so the label is locked the same way on
+   *    every bundle.
+   * 2. Removes the `translation_sync` checkboxes that content_translation
+   *    adds: saving such a field forces the symmetrical setting. This is why
+   *    the hook runs last.
    *
    * @param array $form
    *   The form array.
    * @param \Drupal\Core\Form\FormStateInterface $form_state
    *   The form state.
+   *
+   * @see \Drupal\content_translation\Hook\ContentTranslationFormHooks::formFieldConfigEditFormAlter()
+   * @see \Drupal\canvas\Hook\ContentTranslationHooks::fieldConfigPresave()
    */
-  #[Hook('form_field_config_edit_form_alter')]
+  #[Hook('form_field_config_edit_form_alter', order: Order::Last)]
   public function formFieldConfigEditFormAlter(array &$form, FormStateInterface $form_state): void {
-    if (!isset($form['label'])) {
-      return;
-    }
     $form_object = $form_state->getFormObject();
     if (!$form_object instanceof EntityFormInterface) {
       return;
     }
     $field = $form_object->getEntity();
-    if (
-      !$field instanceof FieldConfigInterface
-      || $field->getType() !== ComponentTreeItem::PLUGIN_ID
-      || !\str_starts_with($field->getName(), ApiContentTemplateSlotFieldController::FIELD_NAME_PREFIX)
-    ) {
+    if (!$field instanceof FieldConfigInterface || !ApiContentTemplateSlotFieldController::isSlotField($field->getType(), $field->getName())) {
       return;
     }
-    $form['label']['#disabled'] = TRUE;
-    $form['label']['#description'] = $this->t('Canvas manages the label of this slot field. Rename the slot in its content template in Canvas.');
+    if (isset($form['label'])) {
+      $form['label']['#disabled'] = TRUE;
+      $form['label']['#description'] = $this->t('Canvas manages the label of this slot field. Rename the slot in its content template in Canvas.');
+    }
+    unset($form['third_party_settings']['content_translation']['translation_sync']);
   }
 
 }

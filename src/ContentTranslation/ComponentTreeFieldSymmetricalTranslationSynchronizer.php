@@ -31,6 +31,18 @@ use Drupal\Core\Field\FieldDefinitionInterface;
  */
 final class ComponentTreeFieldSymmetricalTranslationSynchronizer implements FieldTranslationSynchronizerInterface {
 
+  /**
+   * The only supported `translation_sync` setting of a component tree field.
+   *
+   * Input values of component instances are translatable, the component tree
+   * is shared across languages. `'0'`, not `0`: core's config schema for this
+   * setting is a sequence of strings.
+   */
+  public const array SYMMETRICAL_TRANSLATION_SYNC = [
+    'inputs' => 'inputs',
+    'tree' => '0',
+  ];
+
   public function __construct(
     private readonly FieldTranslationSynchronizerInterface $decorated,
   ) {}
@@ -272,10 +284,7 @@ final class ComponentTreeFieldSymmetricalTranslationSynchronizer implements Fiel
     $base_field_definitions = $entity_field_manager->getBaseFieldDefinitions(Page::ENTITY_TYPE_ID);
     \assert($base_field_definitions['components'] instanceof BaseFieldDefinition);
     $override = $base_field_definitions['components']->getConfig(Page::ENTITY_TYPE_ID);
-    $override->setThirdPartySetting('content_translation', 'translation_sync', [
-      'inputs' => 'inputs',
-      'tree' => '0',
-    ]);
+    $override->setThirdPartySetting('content_translation', 'translation_sync', self::SYMMETRICAL_TRANSLATION_SYNC);
     $override->save();
   }
 
@@ -288,22 +297,20 @@ final class ComponentTreeFieldSymmetricalTranslationSynchronizer implements Fiel
    *
    * Must only be called when the content_translation module is installed.
    *
-   * @see \Drupal\canvas\Controller\ApiContentTemplateSlotFieldController::create()
+   * @see \Drupal\canvas\Hook\ContentTranslationHooks::fieldConfigPresave()
    * @see self::ensureSymmetricalSlotFields()
    */
   public static function setSymmetricalSlotFieldTranslation(FieldConfigInterface $field_config): void {
-    $field_config->setThirdPartySetting('content_translation', 'translation_sync', [
-      'inputs' => 'inputs',
-      'tree' => '0',
-    ]);
+    $field_config->setThirdPartySetting('content_translation', 'translation_sync', self::SYMMETRICAL_TRANSLATION_SYNC);
   }
 
   /**
-   * Sets symmetrical translation on slot fields that have no setting yet.
+   * Forces symmetrical translation of every slot field.
    *
    * A slot field created before content_translation was installed has no
-   * `translation_sync` setting, so it would be translated asymmetrically.
-   * Other `component_tree` fields and explicit settings are not changed.
+   * `translation_sync` setting, so it would be translated asymmetrically. A
+   * setting that is not symmetrical is replaced. Other `component_tree` fields
+   * are not changed.
    *
    * Must only be called when the content_translation module is installed.
    *
@@ -317,13 +324,10 @@ final class ComponentTreeFieldSymmetricalTranslationSynchronizer implements Fiel
       return;
     }
     $storage = $entity_type_manager->getStorage('field_config');
-    $ids = $storage->getQuery()
-      ->condition('field_type', ComponentTreeItem::PLUGIN_ID)
-      ->condition('field_name', ApiContentTemplateSlotFieldController::FIELD_NAME_PREFIX, 'STARTS_WITH')
-      ->execute();
-    foreach ($storage->loadMultiple($ids) as $field_config) {
+    foreach ($storage->loadByProperties(['field_type' => ComponentTreeItem::PLUGIN_ID]) as $field_config) {
       \assert($field_config instanceof FieldConfigInterface);
-      if ($field_config->getThirdPartySetting('content_translation', 'translation_sync') !== NULL) {
+      if (!ApiContentTemplateSlotFieldController::isSlotField($field_config->getType(), $field_config->getName())
+        || $field_config->getThirdPartySetting('content_translation', 'translation_sync') === self::SYMMETRICAL_TRANSLATION_SYNC) {
         continue;
       }
       self::setSymmetricalSlotFieldTranslation($field_config);

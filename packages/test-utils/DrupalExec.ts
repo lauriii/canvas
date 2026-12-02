@@ -25,6 +25,7 @@ export const exec = async (command: string, cwd?: string): Promise<string> => {
   }
 };
 
+// @todo Drush is no longer a dev dependency, so this fails unless Drush is installed separately. Remove it in https://www.drupal.org/i/3592468, which sets up the CLI integration test sites without Drush.
 export const execDrush = async (
   command: string,
   drupalSiteInstall: {

@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Drupal\canvas\Hook;
 
 use Drupal\canvas\Access\CanvasUiAccessCheck;
+use Drupal\canvas\Controller\ApiContentTemplateSlotFieldController;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Form\FormIdPreRender;
+use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\Core\Cache\CacheableMetadata;
+use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Entity\EntityForm;
 use Drupal\Core\EventSubscriber\AjaxResponseSubscriber;
 use Drupal\Core\Form\FormStateInterface;
@@ -126,9 +129,25 @@ class ModuleHooks {
    * in the content language settings admin form. Canvas pages must always be
    * created in the site's default language; translated content is managed
    * through the translation workflow.
+   *
+   * Removes the `translation_sync` checkboxes of every `canvas_slot_*`
+   * component tree field: saving such a field forces the symmetrical setting.
+   *
+   * @see \Drupal\canvas\Hook\ContentTranslationHooks::fieldConfigPresave()
    */
   #[Hook('form_language_content_settings_form_alter', order: Order::Last)]
   public static function formLanguageContentSettingsFormAlter(array &$form, FormStateInterface $form_state): void {
+    $component_tree_field_map = \Drupal::service(EntityFieldManagerInterface::class)->getFieldMapByFieldType(ComponentTreeItem::PLUGIN_ID);
+    foreach ($component_tree_field_map as $entity_type_id => $fields) {
+      foreach ($fields as $field_name => $field_info) {
+        if (!ApiContentTemplateSlotFieldController::isSlotField(ComponentTreeItem::PLUGIN_ID, $field_name)) {
+          continue;
+        }
+        foreach ($field_info['bundles'] as $bundle) {
+          unset($form['settings'][$entity_type_id][$bundle]['columns'][$field_name]);
+        }
+      }
+    }
     if (isset($form['settings'][Page::ENTITY_TYPE_ID])) {
       $form['settings'][Page::ENTITY_TYPE_ID]['#after_build'][] = [
         static::class,

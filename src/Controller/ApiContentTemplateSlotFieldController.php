@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Controller;
 
-use Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSynchronizer;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Validation\Constraint\ValidExposedSlotConstraint;
 use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Entity\EntityStorageException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
-use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -37,9 +35,20 @@ final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
    */
   public const string FIELD_NAME_PREFIX = 'canvas_slot_';
 
+  /**
+   * Whether a field is a slot field: a component tree field with the prefix.
+   *
+   * @param string $field_type
+   *   The field type.
+   * @param string $field_name
+   *   The field's machine name.
+   */
+  public static function isSlotField(string $field_type, string $field_name): bool {
+    return $field_type === ComponentTreeItem::PLUGIN_ID && \str_starts_with($field_name, self::FIELD_NAME_PREFIX);
+  }
+
   public function __construct(
     private readonly EntityFieldManagerInterface $entityFieldManager,
-    private readonly ModuleHandlerInterface $moduleHandler,
     private readonly EntityTypeManagerInterface $entityTypeManager,
   ) {}
 
@@ -159,16 +168,9 @@ final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
       'bundle' => $bundle,
       'label' => $label,
     ]);
-    // Mirror canvas_page's symmetric translation for per-entity slot content:
-    // tree columns synchronized across translations, inputs translatable per
-    // language. Only meaningful when content_translation is installed; if it
-    // is installed later, ContentTranslationHooks::modulesInstalled() sets it.
-    // A field config is translatable by default, so only `translation_sync` is
-    // set.
-    // @see \Drupal\Core\Field\FieldConfigBase::$translatable
-    if ($this->moduleHandler->moduleExists('content_translation')) {
-      ComponentTreeFieldSymmetricalTranslationSynchronizer::setSymmetricalSlotFieldTranslation($field_config);
-    }
+    // If content_translation is installed, saving a slot field forces
+    // symmetric translation on it.
+    // @see \Drupal\canvas\Hook\ContentTranslationHooks::fieldConfigPresave()
     // Saving the field config also clears the field definitions and field map.
     // @see \Drupal\Core\Field\FieldConfigBase::postSave()
     try {

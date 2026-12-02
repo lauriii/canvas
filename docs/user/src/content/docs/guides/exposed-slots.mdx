@@ -74,6 +74,25 @@ fields**.
 To show the default content again, click **Revert to default** in the slot
 menu. An override without components shows nothing.
 
+## Translating exposed slot content
+
+Exposed slot content is translated symmetrically, like other Canvas content:
+every translation of an article has the same components in an exposed slot,
+and only the translatable inputs of each component differ per language. See
+[Translations](/guides/translations).
+
+- Whether a slot is overridden, and with which components, is the same for all
+  translations of an article.
+- Add, remove, or move components in the article's default translation. In
+  another translation, only the inputs of the components can be changed.
+- When the Content Translation module is installed, Canvas sets this for every
+  `canvas_slot_` field. The content language settings at
+  `/admin/config/regional/content-language` and the field's edit form have no
+  **Translatable elements** checkboxes for these fields.
+- A configuration import fails if a `canvas_slot_` field has another setting
+  than `translation_sync: { inputs: inputs, tree: '0' }`, with the keys in
+  this order.
+
 ## Finding content with exposed slots
 
 The **Content** panel in the side menu of the Canvas editor lists the content

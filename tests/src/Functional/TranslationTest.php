@@ -453,6 +453,69 @@ class TranslationTest extends FunctionalTestBase {
   }
 
   /**
+   * Tests the content language settings form offers no choice for slot fields.
+   *
+   * @see \Drupal\canvas\Hook\ModuleHooks::formLanguageContentSettingsFormAlter()
+   * @see \Drupal\canvas\Hook\ContentTranslationHooks::fieldConfigPresave()
+   */
+  public function testSlotFieldContentLanguageSettingsFormSubmitKeepsSymmetricalTranslationSync(): void {
+    $this->createComponentTreeField('node', 'article', 'canvas_slot_sidebar');
+    $page = $this->getSession()->getPage();
+    $assert_session = $this->assertSession();
+    $read_slot_field_config = function (string $key): mixed {
+      $config_factory = $this->container->get(ConfigFactoryInterface::class);
+      $config_factory->reset('field.field.node.article.canvas_slot_sidebar');
+      return $config_factory->get('field.field.node.article.canvas_slot_sidebar')->get($key);
+    };
+
+    $this->drupalGet('admin/config/regional/content-language');
+    // A component_tree field that is not a slot field has the checkboxes.
+    $assert_session->fieldExists('settings[node][article][columns][field_canvas_test][tree]');
+    // A slot field can be made (un)translatable, but has no checkboxes.
+    $assert_session->checkboxChecked('settings[node][article][fields][canvas_slot_sidebar]');
+    $assert_session->fieldNotExists('settings[node][article][columns][canvas_slot_sidebar][tree]');
+    $assert_session->fieldNotExists('settings[node][article][columns][canvas_slot_sidebar][inputs]');
+
+    // Make the slot field untranslatable, then translatable again: the form
+    // saves the field each time.
+    $page->uncheckField('settings[node][article][fields][canvas_slot_sidebar]');
+    $page->pressButton('Save configuration');
+    $assert_session->pageTextContains('Settings successfully updated.');
+    self::assertFalse($read_slot_field_config('translatable'));
+    self::assertSame(['inputs' => 'inputs', 'tree' => '0'], $read_slot_field_config('third_party_settings.content_translation.translation_sync'));
+
+    $page->checkField('settings[node][article][fields][canvas_slot_sidebar]');
+    $page->pressButton('Save configuration');
+    $assert_session->pageTextContains('Settings successfully updated.');
+    self::assertTrue($read_slot_field_config('translatable'));
+    self::assertSame(['inputs' => 'inputs', 'tree' => '0'], $read_slot_field_config('third_party_settings.content_translation.translation_sync'));
+  }
+
+  /**
+   * Tests Field UI's field edit form offers no choice for slot fields.
+   *
+   * @see \Drupal\canvas\Hook\FieldUiHooks::formFieldConfigEditFormAlter()
+   * @see \Drupal\canvas\Hook\ContentTranslationHooks::fieldConfigPresave()
+   */
+  public function testSlotFieldFieldConfigEditFormOffersNoTranslationSyncChoice(): void {
+    $this->container->get(ModuleInstallerInterface::class)->install(['field_ui']);
+    $this->createComponentTreeField('node', 'article', 'canvas_slot_sidebar');
+    $this->createComponentTreeField('node', 'article', 'field_other_tree');
+    $assert_session = $this->assertSession();
+
+    // A translatable component_tree field that is not a slot field has the
+    // checkboxes.
+    $this->drupalGet('admin/structure/types/manage/article/fields/node.article.field_other_tree');
+    $assert_session->fieldExists('third_party_settings[content_translation][translation_sync][tree]');
+
+    // A slot field can be made (un)translatable, but has no checkboxes.
+    $this->drupalGet('admin/structure/types/manage/article/fields/node.article.canvas_slot_sidebar');
+    $assert_session->checkboxChecked('translatable');
+    $assert_session->fieldNotExists('third_party_settings[content_translation][translation_sync][tree]');
+    $assert_session->fieldNotExists('third_party_settings[content_translation][translation_sync][inputs]');
+  }
+
+  /**
    * Creates an article node with a translation.
    *
    * @return \Drupal\node\Entity\Node
