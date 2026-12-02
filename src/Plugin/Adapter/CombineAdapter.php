@@ -61,6 +61,14 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   // The separator and the pattern are settings, not content: no field is
   // offered for them.
   inputCandidateSchemas: ['separator' => [], 'pattern' => []],
+  // The text of the pattern is read by visitors, as is literal text in a text
+  // slot: a text without any field is stored as `text_1` with the pattern
+  // `{1}`. See ::getTranslatableInputs().
+  translatableInputs: [
+    'pattern', 'separator',
+    'text_1', 'text_2', 'text_3', 'text_4', 'text_5',
+    'text_6', 'text_7', 'text_8', 'text_9', 'text_10',
+  ],
 )]
 final class CombineAdapter extends AdapterBase {
 
@@ -131,6 +139,29 @@ final class CombineAdapter extends AdapterBase {
         throw new \LogicException(\sprintf('The `text_%d` input of the `%s` adapter requires the `pattern` input to reference it as `{%d}`.', $number, self::PLUGIN_ID, $number));
       }
     }
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * A pattern of placeholders only (`{1}`, `{1}{2}`) holds no text: there is
+   * nothing to translate in it. That is how a text without any field is
+   * stored: as the literal `text_1`, which is translatable instead.
+   */
+  public function getTranslatableInputs(array $static_input_values): array {
+    $translatable = parent::getTranslatableInputs($static_input_values);
+    if (!\in_array('pattern', $translatable, TRUE) || !\is_string($static_input_values['pattern'])) {
+      return $translatable;
+    }
+    try {
+      $has_text = \array_filter(self::parsePattern($static_input_values['pattern']), \is_string(...)) !== [];
+    }
+    catch (\LogicException) {
+      // Validation reports an invalid pattern.
+      // @see ::validateConfiguredInputs()
+      $has_text = FALSE;
+    }
+    return $has_text ? $translatable : \array_values(\array_diff($translatable, ['pattern']));
   }
 
   public function adapt(): EvaluationResult {

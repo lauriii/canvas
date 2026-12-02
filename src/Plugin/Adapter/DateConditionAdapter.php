@@ -64,6 +64,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   // The condition and its number of days are settings: no field is offered
   // for them.
   inputCandidateSchemas: ['condition' => [], 'days' => []],
+  // The text of the branches is read by visitors.
+  translatableInputs: ['then', 'else'],
 )]
 final class DateConditionAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 

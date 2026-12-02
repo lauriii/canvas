@@ -44,6 +44,9 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
     'prefix' => [],
     'suffix' => [],
   ],
+  // The prefix and the suffix (a currency, a unit) are read by visitors. The
+  // separators are a choice from a list.
+  translatableInputs: ['prefix', 'suffix'],
 )]
 final class FormatNumberAdapter extends AdapterBase {
 

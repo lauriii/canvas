@@ -54,6 +54,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
     // The match position is a setting: no field is offered for it.
     'position' => [],
   ],
+  // The text of the branches is read by visitors, unlike the searched text.
+  translatableInputs: ['then', 'else'],
 )]
 final class ContainsAdapter extends AdapterBase {
 

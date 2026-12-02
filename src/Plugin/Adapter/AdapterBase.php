@@ -6,6 +6,7 @@ namespace Drupal\canvas\Plugin\Adapter;
 
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\Core\Plugin\PluginBase;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use JsonSchema\Constraints\Constraint;
 use JsonSchema\Validator;
 
@@ -162,6 +163,30 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
   public function getInputCandidateSchemas(string $input): ?array {
     \assert(\is_array($this->getPluginDefinition()));
     return $this->getPluginDefinition()['inputCandidateSchemas'][$input] ?? NULL;
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * Every declared translatable input that a non-empty literal populates: an
+   * empty one holds nothing to translate. An adapter whose literal can hold
+   * nothing to translate in another way overrides this.
+   */
+  public function getTranslatableInputs(array $static_input_values): array {
+    \assert(\is_array($this->getPluginDefinition()));
+    $declared = $this->getPluginDefinition()['translatableInputs'] ?? [];
+    $is_translatable = static fn (string $input): bool => \array_key_exists($input, $static_input_values)
+      && !\in_array($static_input_values[$input], [NULL, '', []], TRUE);
+    return \array_values(\array_filter($declared, $is_translatable));
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * The input name, in words: `then` is "Then", `text_2` is "Text 2".
+   */
+  public function getInputLabel(string $input, array $static_input_values): TranslatableMarkup {
+    return new TranslatableMarkup('@input', ['@input' => \ucfirst(\str_replace('_', ' ', $input))]);
   }
 
   /**

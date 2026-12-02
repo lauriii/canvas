@@ -26,6 +26,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   branchInputs: ['default'],
   // An empty value is this adapter's purpose: the default catches it.
   emptyToleratingInputs: ['value'],
+  // The default text is read by visitors.
+  translatableInputs: ['default'],
 )]
 final class FallbackAdapter extends AdapterBase {
 

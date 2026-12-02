@@ -6,6 +6,7 @@ namespace Drupal\canvas\Plugin\Adapter;
 
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Component\Plugin\PluginInspectionInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 
 /**
  * @internal
@@ -115,6 +116,37 @@ interface AdapterInterface extends PluginInspectionInterface {
    * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
    */
   public function getInputCandidateSchemas(string $input): ?array;
+
+  /**
+   * Gets the inputs whose literal value is translatable, as configured.
+   *
+   * @param array<string, mixed> $static_input_values
+   *   The stored values of the inputs populated by static prop sources, keyed
+   *   by input name.
+   *
+   * @return list<string>
+   *   The names of the inputs declared translatable, without those whose
+   *   configured literal holds nothing to translate.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
+   */
+  public function getTranslatableInputs(array $static_input_values): array;
+
+  /**
+   * Gets the label of an input, for a translator or an author.
+   *
+   * @param string $input
+   *   The input name.
+   * @param array<string, mixed> $static_input_values
+   *   The stored values of the inputs populated by static prop sources, keyed
+   *   by input name: a label can name another input's literal (e.g. the case
+   *   of a mapping output).
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup
+   *   The label.
+   */
+  public function getInputLabel(string $input, array $static_input_values): TranslatableMarkup;
 
   /**
    * Validates how the inputs are configured, before any value is evaluated.

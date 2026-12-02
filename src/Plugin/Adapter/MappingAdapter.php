@@ -125,6 +125,9 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
     'case_20' => [],
     'output_20' => [],
   ],
+  // The outputs are read by visitors. The cases are compared: they are the
+  // same in every language.
+  translatableInputs: self::OUTPUT_INPUTS,
 )]
 final class MappingAdapter extends AdapterBase {
 
@@ -168,6 +171,19 @@ final class MappingAdapter extends AdapterBase {
   protected array $outputs = [];
 
   protected mixed $default = NULL;
+
+  /**
+   * {@inheritdoc}
+   *
+   * An output is named by its case: "Output for “sold_out”".
+   */
+  public function getInputLabel(string $input, array $static_input_values): TranslatableMarkup {
+    $pair_input = self::parsePairInputName($input);
+    if ($pair_input !== NULL && $pair_input[0] === 'output' && \is_scalar($static_input_values['case_' . $pair_input[1]] ?? NULL)) {
+      return new TranslatableMarkup('Output for “@case”', ['@case' => $static_input_values['case_' . $pair_input[1]]]);
+    }
+    return parent::getInputLabel($input, $static_input_values);
+  }
 
   public function addInput(string $input, mixed $value): AdapterBase {
     // The pairs are collected into two arrays: their input names are not

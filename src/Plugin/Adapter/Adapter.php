@@ -74,12 +74,21 @@ class Adapter extends Plugin {
    *   cacheability. Until then the adapter holds a placeholder for it. An
    *   input that the adapter reads to decide what it outputs (e.g. the
    *   `value` of a fallback) is not a branch input.
+   * @param array<string> $translatableInputs
+   *   The inputs whose literal value visitors read, as text that differs per
+   *   language (e.g. the `then` and `else` text of a conditional, the forms of
+   *   a plural). The literal of such an input is translatable with the
+   *   configuration that stores the component tree, when the targeted prop is
+   *   translatable. An input that is compared, or that names something (an
+   *   operator, a date format, a URL), is not: its value is the same in every
+   *   language.
    * @param class-string|null $deriver
    *
    * @see \Drupal\canvas\Plugin\Adapter\AdapterBase::matchesOutputSchema()
    * @see \Drupal\canvas\Plugin\Adapter\DeferredInput
    * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
    */
   public function __construct(
     public readonly string $id,
@@ -93,6 +102,7 @@ class Adapter extends Plugin {
     protected bool $literalsOnlyDecorate = FALSE,
     protected array $inputCandidateSchemas = [],
     protected array $branchInputs = [],
+    protected array $translatableInputs = [],
     public readonly ?string $deriver = NULL,
   ) {
     if (($output === []) === ($outputMirrorsInputs === [])) {
@@ -104,6 +114,7 @@ class Adapter extends Plugin {
       'emptyToleratingInputs' => $emptyToleratingInputs,
       'inputCandidateSchemas' => \array_keys($inputCandidateSchemas),
       'branchInputs' => $branchInputs,
+      'translatableInputs' => $translatableInputs,
     ];
     foreach ($input_name_lists as $list_name => $list) {
       if (\array_diff($list, \array_keys($inputs)) !== []) {

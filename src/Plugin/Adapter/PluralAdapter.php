@@ -28,6 +28,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   output: ['type' => 'string'],
   // The two texts are settings: no field is offered for them.
   inputCandidateSchemas: ['singular' => [], 'plural' => []],
+  // The two texts are read by visitors.
+  translatableInputs: ['singular', 'plural'],
 )]
 final class PluralAdapter extends AdapterBase {
 

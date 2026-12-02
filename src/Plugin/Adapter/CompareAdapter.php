@@ -36,6 +36,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   emptyToleratingInputs: ['value', 'operator', 'comparison'],
   // The operator is a setting: no field is offered for it.
   inputCandidateSchemas: ['operator' => []],
+  // The text of the branches is read by visitors.
+  translatableInputs: ['then', 'else'],
 )]
 final class CompareAdapter extends AdapterBase {
 

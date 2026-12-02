@@ -35,6 +35,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   requiredInputsWhenOutputRequired: ['else'],
   // An empty value is exactly what this adapter tests.
   emptyToleratingInputs: ['value', 'negate'],
+  // The text of the branches is read by visitors.
+  translatableInputs: ['then', 'else'],
 )]
 final class IfSetAdapter extends AdapterBase {
 

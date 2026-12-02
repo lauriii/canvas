@@ -284,6 +284,65 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
     return $literal_outputs;
   }
 
+  /**
+   * Gets the literals of this source that visitors read, at any depth.
+   *
+   * A literal is translatable when the adapter declares its input
+   * translatable and it holds something to translate. The literals of nested
+   * adapted sources are included, with their path.
+   *
+   * @return list<array{path: list<string>, literal: \Drupal\canvas\PropSource\StaticPropSource, input_label: \Drupal\Core\StringTranslation\TranslatableMarkup, owner: self}>
+   *   In the order of the inputs, depth first:
+   *   - path: the keys of the literal's static prop source in ::toArray(),
+   *     e.g. `['adapterInputs', 'then']`
+   *   - literal: the static prop source
+   *   - input_label: the label of its input
+   *   - owner: the adapted prop source whose input it populates
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::getTranslatableInputs()
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::describeAdaptedPropSource()
+   */
+  public function getTranslatableLiterals(): array {
+    $static_input_values = [];
+    foreach (\array_keys($this->adapter_inputs) as $input_name) {
+      $input_source = $this->getInputPropSource($input_name);
+      if ($input_source instanceof StaticPropSource) {
+        $static_input_values[$input_name] = $input_source->getValue();
+      }
+    }
+    $translatable_inputs = $this->adapter_instance->getTranslatableInputs($static_input_values);
+    $literals = [];
+    foreach (\array_keys($this->adapter_inputs) as $input_name) {
+      $input_source = $this->getInputPropSource($input_name);
+      if ($input_source instanceof self) {
+        foreach ($input_source->getTranslatableLiterals() as $literal) {
+          $literal['path'] = ['adapterInputs', $input_name, ...$literal['path']];
+          $literals[] = $literal;
+        }
+      }
+      elseif ($input_source instanceof StaticPropSource && \in_array($input_name, $translatable_inputs, TRUE)) {
+        $literals[] = [
+          'path' => ['adapterInputs', $input_name],
+          'literal' => $input_source,
+          'input_label' => $this->adapter_instance->getInputLabel($input_name, $static_input_values),
+          'owner' => $this,
+        ];
+      }
+    }
+    return $literals;
+  }
+
+  /**
+   * Gets the label of the adapter, without the fields it reads.
+   *
+   * @see ::label()
+   */
+  public function getAdapterLabel(): TranslatableMarkup {
+    $definition = $this->adapter_instance->getPluginDefinition();
+    \assert(\is_array($definition) && $definition['label'] instanceof TranslatableMarkup);
+    return $definition['label'];
+  }
+
   public function asChoice(): string {
     return $this->adapter_instance->getPluginId();
   }

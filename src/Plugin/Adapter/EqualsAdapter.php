@@ -32,6 +32,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   requiredInputsWhenOutputRequired: ['else'],
   // An empty compared value merely selects the else branch.
   emptyToleratingInputs: ['value', 'comparison', 'negate'],
+  // The text of the branches is read by visitors.
+  translatableInputs: ['then', 'else'],
 )]
 final class EqualsAdapter extends AdapterBase {
 

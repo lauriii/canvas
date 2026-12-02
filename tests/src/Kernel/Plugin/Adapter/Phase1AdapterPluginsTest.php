@@ -1423,6 +1423,14 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         outputMirrorsInputs: ['then'],
         branchInputs: ['else'],
       ),
+      'The `broken` adapter declares unknown input names in `translatableInputs`.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => [], 'then' => []],
+        requiredInputs: ['value', 'then'],
+        outputMirrorsInputs: ['then'],
+        translatableInputs: ['else'],
+      ),
     ];
     foreach ($cases as $expected_message => $create) {
       try {
@@ -1463,6 +1471,63 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $definition = $adapter->get();
     \assert(\is_array($definition));
     $this->assertSame(['then' => []], $definition['inputCandidateSchemas']);
+  }
+
+  /**
+   * The literals that visitors read are translatable, nothing else.
+   *
+   * Comparisons, Mapping cases, operators, formats, numbers, URLs and booleans
+   * are the same in every language.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::getTranslatableInputs()
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
+   */
+  public function testTranslatableInputs(): void {
+    $adapter_manager = $this->container->get(AdapterManager::class);
+    $declared = [];
+    foreach ($adapter_manager->getDefinitions() as $id => $definition) {
+      $declared[$id] = $definition['translatableInputs'] ?? [];
+    }
+    \ksort($declared);
+    $outputs = \array_map(static fn (int $number): string => "output_$number", \range(1, MappingAdapter::PAIR_COUNT));
+    $texts = \array_map(static fn (int $number): string => "text_$number", \range(1, CombineAdapter::SLOT_COUNT));
+    $this->assertSame([
+      BuildUrlAdapter::PLUGIN_ID => [],
+      CalculateAdapter::PLUGIN_ID => [],
+      CombineAdapter::PLUGIN_ID => ['pattern', 'separator', ...$texts],
+      CompareAdapter::PLUGIN_ID => ['then', 'else'],
+      ContainsAdapter::PLUGIN_ID => ['then', 'else'],
+      DateConditionAdapter::PLUGIN_ID => ['then', 'else'],
+      DayCountAdapter::PLUGIN_ID => [],
+      EqualsAdapter::PLUGIN_ID => ['then', 'else'],
+      FallbackAdapter::PLUGIN_ID => ['default'],
+      FormatDateAdapter::PLUGIN_ID => [],
+      FormatNumberAdapter::PLUGIN_ID => ['prefix', 'suffix'],
+      IfSetAdapter::PLUGIN_ID => ['then', 'else'],
+      'image_apply_style' => [],
+      'image_extract_url' => [],
+      'image_url_rel_to_abs' => [],
+      IsSetAdapter::PLUGIN_ID => [],
+      MappingAdapter::PLUGIN_ID => [...$outputs, 'default'],
+      PluralAdapter::PLUGIN_ID => ['singular', 'plural'],
+      'unix_to_date' => [],
+    ], $declared);
+
+    // Only a non-empty literal holds something to translate, and a pattern of
+    // placeholders only holds nothing: that is how a text without any field
+    // is stored, as the literal `text_1`.
+    $combine = $adapter_manager->createInstance(CombineAdapter::PLUGIN_ID);
+    \assert($combine instanceof AdapterInterface);
+    $this->assertSame(['pattern'], $combine->getTranslatableInputs(['pattern' => 'From {1} per night']));
+    $this->assertSame(['text_1'], $combine->getTranslatableInputs(['pattern' => '{1}', 'text_1' => 'Read more']));
+    $this->assertSame([], $combine->getTranslatableInputs(['pattern' => '{1}{2}', 'text_2' => '']));
+    $this->assertSame(['separator'], $combine->getTranslatableInputs(['separator' => ' · ']));
+
+    // A Mapping output is named by its case.
+    $mapping = $adapter_manager->createInstance(MappingAdapter::PLUGIN_ID);
+    \assert($mapping instanceof AdapterInterface);
+    $this->assertSame('Output for “sold_out”', (string) $mapping->getInputLabel('output_3', ['case_3' => 'sold_out', 'output_3' => 'Sold out']));
+    $this->assertSame('Default', (string) $mapping->getInputLabel('default', []));
   }
 
   /**
