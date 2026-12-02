@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ExclamationTriangleIcon,
   InfoCircledIcon,
@@ -126,6 +126,20 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     [offered, degraded],
   );
 
+  // A brand kit color no longer offered is named by the brand kit itself.
+  // Called before any early return: hooks run in the same order every time.
+  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
+  // Restore outlines if the tab unmounts while a part is hovered.
+  useEffect(
+    () => () => {
+      outlined.current.forEach(([element, previous]) =>
+        element.style.setProperty('outline', previous),
+      );
+      outlined.current = [];
+    },
+    [],
+  );
+
   if (!component) {
     return null;
   }
@@ -147,8 +161,6 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
   };
 
   const degradedIds = Object.keys(degraded);
-  // A brand kit color no longer offered is named by the brand kit itself.
-  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
   const colorName = (value: string) =>
     value.startsWith('canvas-color:')
       ? brandKit?.colors?.find(
