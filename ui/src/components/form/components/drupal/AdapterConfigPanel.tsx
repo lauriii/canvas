@@ -83,6 +83,7 @@ import {
   transformMenuItems,
   transformPillName,
   withCombineParts,
+  withPrimaryField,
 } from './adapterSource';
 import CandidateTreeMenuItems from './CandidateTreeMenu';
 
@@ -977,6 +978,9 @@ export interface AdapterStepsEditorProps {
   // The element that takes the focus when the control that should take it
   // is gone.
   fallbackFocus: () => HTMLElement | null;
+  // Panel: the field that the prop is linked to as it is. A transform added
+  // to no step reads it.
+  field?: PropSource;
 }
 
 /**
@@ -1009,6 +1013,7 @@ export const AdapterStepsEditor = ({
   variant,
   textLabel,
   fallbackFocus,
+  field,
 }: AdapterStepsEditorProps) => {
   // Incremented each time a transform pill is removed: the boxes of the
   // pills after it take its place, and must not inherit the local state of
@@ -1118,7 +1123,14 @@ export const AdapterStepsEditor = ({
   };
 
   const addStep = (item: TransformMenuItem) => {
-    setSteps((prev) => normalizeChainSteps([...prev, item.create()]));
+    setSteps((prev) =>
+      normalizeChainSteps([
+        ...prev,
+        prev.length === 0 && field
+          ? withPrimaryField(item.create(), field)
+          : item.create(),
+      ]),
+    );
   };
 
   // Puts the previous step's output into an input of a later step, or takes
@@ -2154,7 +2166,7 @@ export const AdapterStepsEditor = ({
               data-testid="adapter-add-step"
             >
               <PlusIcon />
-              Add step
+              {steps.length === 0 ? 'Add transform' : 'Add step'}
             </Button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Content>
@@ -2191,6 +2203,8 @@ export interface AdapterConfigPanelProps {
   // The field row at the top of the panel, for the steps being edited: the
   // field menu of the prop (see PropLinker).
   renderFieldRow?: (steps: AdapterStep[]) => React.ReactNode;
+  // The field that the prop is linked to as it is (see AdapterStepsEditor).
+  field?: PropSource;
 }
 
 /**
@@ -2214,6 +2228,7 @@ const AdapterConfigPanel = ({
   onApply,
   returnFocusRef,
   renderFieldRow,
+  field,
 }: AdapterConfigPanelProps) => {
   const [steps, setSteps] = useState<AdapterStep[]>(initialSteps);
   const [applying, setApplying] = useState(false);
@@ -2224,6 +2239,16 @@ const AdapterConfigPanel = ({
   // transforms.
   const [seedKey, setSeedKey] = useState(0);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const anchorRef = useRef({
+    getBoundingClientRect: () => {
+      const linker = returnFocusRef.current;
+      return (
+        (
+          linker?.closest('.canvas-linked-prop-label-wrapper') ?? linker
+        )?.getBoundingClientRect() ?? new DOMRect()
+      );
+    },
+  });
 
   // Re-seed the editing state each time the panel opens.
   useEffect(() => {
@@ -2263,10 +2288,11 @@ const AdapterConfigPanel = ({
       // panel: it stays open until the layout update settles.
       onOpenChange={(next) => !applying && onOpenChange(next)}
     >
-      {/* Invisible anchor next to the prop's linker icon: the panel floats
-          to the side of the prop being edited, like the multivalue prop
-          popovers. */}
-      <Popover.Anchor className={styles.anchor} />
+      {/* The panel floats to the side of the form, next to the prop being
+          edited, like the multivalue prop popovers: it is placed at the
+          start of the label row of the prop, not at its link icon, which
+          would put it over the form. */}
+      <Popover.Anchor virtualRef={anchorRef} />
       <Popover.Content
         ref={panelRef}
         side="left"
@@ -2322,6 +2348,7 @@ const AdapterConfigPanel = ({
             adapterSuggestions={adapterSuggestions}
             variant="panel"
             fallbackFocus={() => panelRef.current}
+            field={field}
           />
         </Box>
         {/* A field without a transform has nothing to preview. */}

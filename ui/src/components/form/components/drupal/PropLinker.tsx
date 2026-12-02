@@ -983,6 +983,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         onApply={handleAdapterApply}
         returnFocusRef={linkerRef}
         renderFieldRow={renderFieldRow}
+        field={
+          linked && !isAdaptedSource(storedSource) ? storedSource : undefined
+        }
       />
     </>
   );

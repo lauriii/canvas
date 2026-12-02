@@ -2281,6 +2281,34 @@ export const linkedFieldKind = (
 // menu: the author picks a field, and the conversion is applied, or the
 // panel opens to collect the adapter's remaining inputs (e.g. Fallback's
 // `default`, the cases of a Mapping).
+// A first step with `field` in its primary input, when that input offers
+// the field: the transform that is added to a field that is linked as it is
+// reads that field.
+export const withPrimaryField = (
+  step: AdapterStep,
+  field: PropSource,
+): AdapterStep => {
+  const primary = getPrimaryInputName(step.adapter);
+  const candidate = step.adapter.inputs
+    .find((slot) => slot.name === primary)
+    ?.candidates.find((item) => sameSource(item.source, field));
+  if (!candidate) {
+    return step;
+  }
+  return bindSlotToCandidate(
+    {
+      ...step,
+      bindings: {
+        ...step.bindings,
+        [primary]: { ...step.bindings[primary], mode: 'field', enabled: true },
+      },
+    },
+    0,
+    primary,
+    candidate,
+  );
+};
+
 export const createStepWithPrimaryField = (
   suggestion: AdapterSuggestion,
   candidate: SlotCandidate,

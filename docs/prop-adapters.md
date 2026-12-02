@@ -734,7 +734,10 @@ picked by choosing a transform first.
   the steps read first checked (`stepsFieldSource()`). There, a field with
   a conversion replaces the steps of the panel, and is stored on Apply; a
   field without one is linked as it is, and closes the panel. A field that
-  is linked as it is opens the panel with its field row and no step.
+  is linked as it is opens the panel with its field row and "Add
+  transform", which adds a transform that reads that field
+  (`withPrimaryField()`). The panel floats to the side of the form, at the
+  start of the label row of the prop, so it does not cover the form.
   Nothing is shown under the badge. One panel is open at a time:
   opening the panel of another prop closes the open one, as Cancel does.
 - **A text prop takes fields as tokens in its own input**: "Paid for by
