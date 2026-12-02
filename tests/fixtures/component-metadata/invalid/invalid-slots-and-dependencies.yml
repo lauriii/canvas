@@ -4,6 +4,8 @@ slots:
   body:
     title: ''
     extra: rejected
+  main-content:
+    title: Main content
 dataDependencies:
   entityFields:
     reference: []

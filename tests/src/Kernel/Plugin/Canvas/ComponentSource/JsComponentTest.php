@@ -1769,6 +1769,10 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
    * {@inheritdoc}
    */
   public static function providerRenderComponentFailure(): \Generator {
+    // Drupal 11.5 changed core's component metadata schema, which shortened
+    // the JSON Schema error message for invalid values.
+    // @see https://www.drupal.org/i/3554720
+    $or_an_object = version_compare(\Drupal::VERSION, '11.5', '>=') ? '' : ' or an object';
     $component_id = JsComponent::componentIdFromJavascriptComponentId('canvas_test_code_components_with_props');
     yield "JS Component with valid props, without exception" => [
       'component_id' => $component_id,
@@ -1830,11 +1834,11 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
         'name' => 'Tilly',
       ],
       'expected_validation_errors' => [
-        \sprintf('2.inputs.%s.age', self::UUID_CRASH_TEST_DUMMY) => 'String value found, but an integer or an object is required. The provided value is: "It\'s rude to ask".',
+        \sprintf('2.inputs.%s.age', self::UUID_CRASH_TEST_DUMMY) => 'String value found, but an integer' . $or_an_object . ' is required. The provided value is: "It\'s rude to ask".',
       ],
       'expected_exception' => [
         'class' => InvalidComponentException::class,
-        'message' => 'String value found, but an integer or an object is required.',
+        'message' => 'String value found, but an integer' . $or_an_object . ' is required.',
       ],
       'expected_output_selector' => NULL,
     ];

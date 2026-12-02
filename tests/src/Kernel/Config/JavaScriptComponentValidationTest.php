@@ -289,6 +289,10 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
   }
 
   public static function providerInvalidEnumsAndExamples(): array {
+    // Drupal 11.5 changed core's component metadata schema, which shortened
+    // the JSON Schema error message for invalid examples.
+    // @see https://www.drupal.org/i/3554720
+    $or_an_object = version_compare(\Drupal::VERSION, '11.5', '>=') ? '' : ' or an object';
     return [
       'Invalid string' => [
         'string',
@@ -315,7 +319,7 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
         ],
         [
           '' => [
-            'Prop "tested_enum_prop" has invalid example value: [] String value found, but an integer or an object is required',
+            'Prop "tested_enum_prop" has invalid example value: [] String value found, but an integer' . $or_an_object . ' is required',
             'The "meta:enum" keys for the "tested_enum_prop" prop enum cannot contain a dot. Offending key: "3.14"',
             'The values for the "tested_enum_prop" prop enum must be defined in "meta:enum". Missing keys: "3_14"',
           ],
@@ -343,7 +347,7 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
         [],
         [
           '' => [
-            'Prop "tested_enum_prop" has invalid example value: [] String value found, but a number or an object is required',
+            'Prop "tested_enum_prop" has invalid example value: [] String value found, but a number' . $or_an_object . ' is required',
             'The "meta:enum" keys for the "tested_enum_prop" prop enum cannot contain a dot. Offending key: "3.14"',
             'The values for the "tested_enum_prop" prop enum must be defined in "meta:enum". Missing keys: "3_14"',
           ],
@@ -1634,10 +1638,11 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
       '0-slot' => $original_test_slot,
     ]);
     // Twig can't use this slot name: it reads `{{ 0-slot }}` as `0` minus
-    // `slot`. Core's component metadata schema accepts it before Drupal 11.5,
-    // and rejects it since Drupal 11.5. The test reads core's slot name pattern
-    // instead of \Drupal::VERSION, because version_compare() sorts development
-    // versions like 11.5-dev before 11.5.
+    // `slot`. The ValidSlotName constraint rejects it. Core's component
+    // metadata schema accepts it before Drupal 11.5, and rejects it since
+    // Drupal 11.5. The test reads core's slot name pattern instead of
+    // \Drupal::VERSION, because version_compare() sorts development versions
+    // like 11.5-dev before 11.5.
     // @see https://www.drupal.org/i/3465228
     $metadata_schema = json_decode((string) file_get_contents($this->root . '/core/assets/schemas/v1/metadata.schema.json'), TRUE, flags: JSON_THROW_ON_ERROR);
     $core_allows_slot_name = FALSE;
@@ -1646,8 +1651,10 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
         $core_allows_slot_name = TRUE;
       }
     }
-    $this->assertValidationErrors($core_allows_slot_name ? [] : [
+    $this->assertValidationErrors(($core_allows_slot_name ? [] : [
       '' => "In component canvas:test:\n[slots] The property 0-slot is not defined and the definition does not allow additional properties",
+    ]) + [
+      'slots.0-slot' => '<em class="placeholder">&quot;0-slot&quot;</em> is not a valid slot name.',
     ]);
 
     unset($original_test_slot['title']);

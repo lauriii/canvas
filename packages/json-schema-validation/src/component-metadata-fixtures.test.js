@@ -58,6 +58,16 @@ const expectedViolations = {
       params: { limit: 1 },
     },
     {
+      instancePath: '/slots',
+      keyword: 'pattern',
+      params: { pattern: '^[a-zA-Z][a-zA-Z0-9_]+[a-zA-Z0-9]$' },
+    },
+    {
+      instancePath: '/slots',
+      keyword: 'propertyNames',
+      params: { propertyName: 'main-content' },
+    },
+    {
       instancePath: '/slots/body',
       keyword: 'additionalProperties',
       params: { additionalProperty: 'extra' },

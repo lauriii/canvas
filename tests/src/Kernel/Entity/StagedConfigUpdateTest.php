@@ -35,6 +35,11 @@ final class StagedConfigUpdateTest extends CanvasKernelTestBase {
   private bool $markSystemSiteFullyValidated = FALSE;
 
   /**
+   * The system.site config as installed, before any staged update applies.
+   */
+  private array $installedSiteConfig;
+
+  /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
@@ -43,6 +48,7 @@ final class StagedConfigUpdateTest extends CanvasKernelTestBase {
     // @see ::testSavingWhichLeadsToInvalidSchema()
     $this->strictConfigSchema = FALSE;
     parent::setUp();
+    $this->installedSiteConfig = $this->config('system.site')->get();
   }
 
   /**
@@ -223,29 +229,14 @@ final class StagedConfigUpdateTest extends CanvasKernelTestBase {
     ], $sut->getActions());
   }
 
-  private function assertSiteConfig(array $expected): void {
-    $expected = NestedArray::mergeDeepArray([
-      [
-        '_core' => [
-          'default_config_hash' => 'HlN7eAN2N4JIHsYv56V4E7sqC9bS609KwvGFjyD_mgk',
-        ],
-        'langcode' => 'en',
-        'uuid' => '',
-        'name' => '',
-        'mail' => '',
-        'slogan' => '',
-        'page' => [
-          '403' => '',
-          '404' => '',
-          'front' => '/user/login',
-        ],
-        'admin_compact_mode' => FALSE,
-        'weight_select_max' => 100,
-        'default_langcode' => 'en',
-        'mail_notification' => NULL,
-      ],
-      $expected,
-    ], TRUE);
+  /**
+   * Asserts that system.site differs from its installed values only as given.
+   *
+   * @param array $changes
+   *   The expected changes to the installed system.site config.
+   */
+  private function assertSiteConfig(array $changes): void {
+    $expected = NestedArray::mergeDeepArray([$this->installedSiteConfig, $changes], TRUE);
     self::assertSame($expected, $this->config('system.site')->get());
   }
 

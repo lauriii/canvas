@@ -88,6 +88,10 @@ final class JavascriptComponentStorageTest extends AssetLibraryStorageTest {
   }
 
   public function testComponentEntityCreation(): array {
+    // Drupal 11.5 changed core's component metadata schema, which shortened
+    // the JSON Schema error message for invalid values.
+    // @see https://www.drupal.org/i/3554720
+    $or_an_object = version_compare(\Drupal::VERSION, '11.5', '>=') ? '' : ' or an object';
     $js_component_id = $this->randomMachineName();
     $component_id = JsComponent::componentIdFromJavascriptComponentId($js_component_id);
     $reason_repository = $this->container->get(ComponentIncompatibilityReasonRepository::class);
@@ -154,7 +158,7 @@ final class JavascriptComponentStorageTest extends AssetLibraryStorageTest {
     $props['title']['type'] = 'null';
     $js_component->setProps($props);
     $this->assertSame([
-      '' => 'Prop "title" has invalid example value: [] String value found, but a null or an object is required',
+      '' => 'Prop "title" has invalid example value: [] String value found, but a null' . $or_an_object . ' is required',
       'props.title.type' => 'The value you selected is not a valid choice.',
     ], self::violationsToArray($js_component->getTypedData()->validate()));
 

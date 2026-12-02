@@ -20,9 +20,17 @@ final class ValidSlotNameConstraint extends SymfonyConstraint {
   /**
    * The regular expression used to validate a slot name.
    *
-   * Valid examples: valid, valid-name, valid_name.
-   * Invalid examples: a, aa, -, _, -invalid, _invalid, invalid-, invalid_.
+   * Slot names become Twig identifiers, which can't contain dashes or start
+   * with a digit. Core's component metadata schema enforces the same since
+   * Drupal 11.5. This pattern is stricter than core's: it also requires at
+   * least 3 characters, and no leading or trailing underscore.
+   *
+   * Valid examples: valid, valid_name, validName, valid2.
+   * Invalid examples: a, aa, -, _, valid-name, 0slot, _invalid, invalid_.
+   *
+   * @see https://www.drupal.org/i/3465228
+   * @see core/assets/schemas/v1/metadata.schema.json
    */
-  public const string VALID_NAME = '/^[a-zA-Z0-9]+([a-zA-Z0-9_-]+)[a-zA-Z0-9]+$/';
+  public const string VALID_NAME = '/^[a-zA-Z][a-zA-Z0-9_]+[a-zA-Z0-9]$/';
 
 }

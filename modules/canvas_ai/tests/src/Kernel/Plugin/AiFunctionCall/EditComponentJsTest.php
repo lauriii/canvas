@@ -276,6 +276,10 @@ final class EditComponentJsTest extends CanvasKernelTestBase {
    *   An array of test cases.
    */
   public static function errorsProvider(): array {
+    // Drupal 11.5 changed core's component metadata schema, which shortened
+    // the JSON Schema error message for invalid values.
+    // @see https://www.drupal.org/i/3554720
+    $or_an_object = version_compare(\Drupal::VERSION, '11.5', '>=') ? '' : ' or an object';
     $title_prop = Json::encode([
       ['id' => 'title', 'name' => 'Title', 'type' => 'string', 'example' => 'Hi'],
     ]);
@@ -367,7 +371,7 @@ final class EditComponentJsTest extends CanvasKernelTestBase {
           ]),
           'component_machine_name' => 'existing_component',
         ],
-        'expected_error' => $nothing_applied . ' ## Component - Component validation errors: component_structure: Prop "title" has invalid example value: [] Integer value found, but a string or an object is required component_structure: Prop "count" has invalid example value: [] String value found, but an integer or an object is required component_structure.props.count.examples.0: This value should be of the correct primitive type.',
+        'expected_error' => $nothing_applied . ' ## Component - Component validation errors: component_structure: Prop "title" has invalid example value: [] Integer value found, but a string' . $or_an_object . ' is required component_structure: Prop "count" has invalid example value: [] String value found, but an integer' . $or_an_object . ' is required component_structure.props.count.examples.0: This value should be of the correct primitive type.',
       ],
       'slot and structure errors are reported together' => [
         'contexts' => [
@@ -379,7 +383,7 @@ final class EditComponentJsTest extends CanvasKernelTestBase {
           'slots_metadata' => $accordion_content_slot,
           'component_machine_name' => 'existing_component',
         ],
-        'expected_error' => $nothing_applied . ' ## Slot 0 - ' . $accordion_content_error . ' ## Component - Component validation errors: component_structure: Prop "title" has invalid example value: [] Integer value found, but a string or an object is required component_structure: Prop "count" has invalid example value: [] String value found, but an integer or an object is required component_structure.props.count.examples.0: This value should be of the correct primitive type.',
+        'expected_error' => $nothing_applied . ' ## Slot 0 - ' . $accordion_content_error . ' ## Component - Component validation errors: component_structure: Prop "title" has invalid example value: [] Integer value found, but a string' . $or_an_object . ' is required component_structure: Prop "count" has invalid example value: [] String value found, but an integer' . $or_an_object . ' is required component_structure.props.count.examples.0: This value should be of the correct primitive type.',
       ],
     ];
   }

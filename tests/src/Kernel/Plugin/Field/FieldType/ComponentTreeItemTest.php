@@ -155,7 +155,7 @@ class ComponentTreeItemTest extends CanvasKernelTestBase {
   /**
    * @legacy-covers \Drupal\canvas\Plugin\Validation\Constraint\ComponentTreeStructureConstraintValidator
    */
-  #[TestWith(['not-a-slot', ['1.slot' => 'Invalid component subtree. This component subtree contains an invalid slot name for component <em class="placeholder">sdc.canvas_test_sdc.props-slots</em>: <em class="placeholder">not-a-slot</em>. Valid slot names are: <em class="placeholder">the_body, the_footer, the_colophon</em>.']])]
+  #[TestWith(['not_a_slot', ['1.slot' => 'Invalid component subtree. This component subtree contains an invalid slot name for component <em class="placeholder">sdc.canvas_test_sdc.props-slots</em>: <em class="placeholder">not_a_slot</em>. Valid slot names are: <em class="placeholder">the_body, the_footer, the_colophon</em>.']])]
   #[TestWith(['', ['1.slot' => 'This value should not be blank.']])]
   #[TestWith(['_', ['1.slot' => '<em class="placeholder">&quot;_&quot;</em> is not a valid slot name.']])]
   #[TestWith(['-', ['1.slot' => '<em class="placeholder">&quot;-&quot;</em> is not a valid slot name.']])]
