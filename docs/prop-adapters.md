@@ -1464,6 +1464,116 @@ The rule is implemented by `chainInputNames()`, `chainLinkInputName()`,
 step must keep to it. The same tree can always be built the other way
 round: with the transform of the earlier input as the steps of the list.
 
+## Translation
+
+The literals of a transform that visitors read are translated with the
+content template, through config translation: the "Translate" tab of the
+content template, or TMGMT. A literal is content of the template, like the
+static value of a prop, so it is not passed through `t()`.
+
+### What is translatable
+
+An adapter declares in `translatableInputs` (on the `Adapter` attribute) the
+inputs whose literal visitors read:
+
+| Adapter | Translatable literals | Not translatable |
+|---|---|---|
+| `equals`, `contains`, `compare`, `date_condition`, `if_set` | `then`, `else` | the compared text or number, `position`, `operator`, `condition`, `days`, `negate` |
+| `fallback` | `default` | — |
+| `mapping` | `output_1` … `output_20`, `default` | the cases |
+| `combine` | `pattern`, `separator`, a literal `text_N` | — |
+| `plural` | `singular`, `plural` | — |
+| `format_number` | `prefix`, `suffix` | `decimals`, the separators |
+| `format_date`, `build_url`, `calculate`, `is_set`, `day_count`, the image and date adapters | — | the date format, the parts of a URL, the operation |
+
+Comparisons and Mapping cases are not translated: they are compared with the
+value of a field, which is the same in every language (compare a list field
+by its key, see [Known limitations](#known-limitations)).
+
+A literal is translatable when:
+
+- it is a literal: a field is translated at its source, in the entity;
+- the targeted prop is translatable, by the same rule as the static value of
+  a prop: plain text, rich text and URLs are, a list of choices (a tone, a
+  variant), a number and a boolean are not. The `then` and `else` of a
+  transform on a tone prop are not translatable;
+- it holds something to translate (`AdapterInterface::getTranslatableInputs()`):
+  it is not empty, and a `combine` pattern holds text, not only placeholders.
+
+A literal is translatable at any depth: in a branch, in a transform pill of
+a Compose text, in an earlier step of the chain
+(`AdaptedPropSource::getTranslatableLiterals()`).
+
+A Compose text is translated as one string, its pattern: `From {1} per
+night`. A Compose text without any field is stored by the editor as the
+literal `text_1` with the pattern `{1}`: `text_1` is the translatable literal
+then, and the pattern, which holds no text, is not offered.
+
+### How a translation is stored
+
+The generated config schema of a component instance's inputs describes a
+prop populated by an adapted prop source as a `type: mapping` of its stored
+keys
+(`JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::describeAdaptedPropSource()`).
+Every key is `type: ignore`, except the `value` of each translatable literal,
+which is translatable and uses the form element of the static value of a
+prop, `CanvasStaticPropSourceFieldWidget`, with the field widget of the
+literal's own shape. A translation therefore stores each literal at its own
+key:
+
+```yaml
+# language/es/canvas.content_template.node.article.full.yml
+component_tree:
+  e1f6fbca-e331-4506-9dba-5734194c1e59:
+    inputs:
+      heading:
+        adapterInputs:
+          output_1:
+            value: '¡GRATIS!'
+      subheading:
+        adapterInputs:
+          then:
+            adapterInputs:
+              pattern:
+                value: '{1} gratis'
+```
+
+A page in that language is rendered from the template with its translation
+merged in, as every translated configuration: it varies by the
+`languages:language_interface` cache context. The live preview of the editor
+merges the translation into the draft in the same way.
+
+### The translation form
+
+`CanvasAdaptedPropSourceFormElement` lists the literals of a prop as one
+group, titled with the prop and its transform (`Heading (Mapping: Status)`),
+with one field per literal, labeled with its input and the transform it
+belongs to (`Output for “sold_out” (Mapping: Status)`, `Else (Equals:
+Title)`). A Mapping output is named by its case (`AdapterInterface::getInputLabel()`).
+TMGMT extracts the same literals, labeled without the fields
+(`Output for “sold_out” (Mapping)`).
+
+The form validates the translated literals as the adapter validates its
+inputs: a translated pattern must hold the placeholders of the source, each
+one once or more, and no other one. A translation that the adapter does not
+accept is not stored by any other path either (TMGMT saves without
+validating): the literal of the default language is used.
+
+### When the transform changes
+
+- A component version update rewrites the translation of a component
+  instance. For a prop populated by a transform it keeps exactly the
+  translated literals, not the merged transform
+  (`ComponentSourceManager::updateConfigEntityTranslation()`).
+- When a draft changes a transform so that a translated literal has no key
+  anymore (a `then` that became a field, a removed Mapping row, a prop that
+  became plain text), Canvas leaves that translation out where it merges a
+  translation into a draft: the live preview, and the validation before
+  publishing
+  (`ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps()`). Core
+  removes it from the stored translation when the template is published.
+- See [Known limitations](#known-limitations) for edits that keep the key.
+
 ## Adding an adapter
 
 Create a plugin in `src/Plugin/Adapter/` with the `#[Adapter(...)]` attribute:
@@ -1523,6 +1633,18 @@ across them in `validateConfiguredInputs()`.
 The enum values and the input names of a setting are what the panel shows
 (`at_least` reads "At least", `thousands_separator` reads "Thousands
 separator"), and they are stored: choose them to read well.
+
+An input whose literal visitors read as text — the `then` and `else` of a
+condition, a `default`, the forms of a plural, a prefix such as a currency —
+is declared in `translatableInputs`. Its literal is then translatable with the
+content template (see [Translation](#translation)). Do not list an input that
+is compared (`comparison`, the cases of `mapping`), that is a choice from a
+list, a number or a boolean, or that is part of a URL (the `prefix` of
+`build_url`): its value is the same in every language. When a literal can
+hold nothing to translate in a way that the schema does not show (a
+`combine` pattern of placeholders only), override `getTranslatableInputs()`.
+Override `getInputLabel()` when the input name alone does not tell a
+translator what the literal is for (a `mapping` output is named by its case).
 
 When a literal input value names something the template then depends on (as
 `format_date`'s date format ID does), override
@@ -1609,8 +1731,6 @@ all an adapter can do: the Internal Page Cache does not honor it, see
     transforms on the way to it (`Employment type` with `Compose text`),
     not the transforms of the pills.
   - A preview error does not say which pill failed.
-  - Its literals are not translatable, like every literal of a transform
-    (see below).
 - For a required prop, `text_1` of a Compose text is evaluated as a required
   input. A source written outside the editor whose `text_1` is an optional
   field does not evaluate for an entity that has that field empty, even if
@@ -1726,8 +1846,6 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   - The outputs of a Mapping hold no transform that the panel edits. A
     Compose text has no branch: it holds transforms as pills (see above).
   - A preview error does not say which transform of the tree failed.
-  - Its literals are not translatable, like every literal of a transform
-    (see below).
 - Only the branch that a transform selects is evaluated. A field or a
   transform in a branch is therefore only checked for the entities that
   take that branch: the live preview does not report a value there that the
@@ -1750,10 +1868,11 @@ all an adapter can do: the Internal Page Cache does not honor it, see
 - `build_url` is offered for props whose shape is exactly `type: string,
   format: uri-reference`. It is not offered for `format: uri` props, which
   reject a path, or for props that restrict the allowed schemes.
-- `format_number` and `plural` use the same separators and the same two
-  forms in every language. `plural` does not apply the plural rules of a
-  language: a language without a separate singular needs the same text
-  twice.
+- `format_number` uses the same separators in every language, and `plural`
+  two forms: they are translated, their number is not. `plural` does not
+  apply the plural rules of a language: a language without a separate
+  singular needs the same text twice, and a language with more forms gets
+  two.
 - The panel lists the values of a list field or a checkbox only for a field
   that a step compares itself. A later step whose primary input holds the
   previous step compares that output with typed text in Equals and Mapping,
@@ -1806,16 +1925,31 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   later does not change a template. A site whose anonymous visitors may view
   email addresses of accounts gets those addresses offered.
 - `contains` offers URLs but not dates.
-- Literal text inside adapter inputs is not translatable. Config translation
-  (and TMGMT) only expose a prop populated directly by a static prop source:
-  `JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::refineForInstance()`
-  drops `translatable` for every prop whose top-level source is not static.
-  A prop populated by an adapter is therefore not translatable as a whole,
-  including the literals nested in its inputs: `equals`/`contains`
-  `then`/`else`, `fallback`'s `default`, `combine`'s pattern, and the
-  outputs of `mapping`. Such text renders identically in
-  every language. Values that come from entity fields are still translated
-  at their source.
+- The translation of a literal is attached to its key, not to its meaning
+  (see [Translation](#translation)):
+  - The editor gives a new Mapping row the number after the highest one in
+    use (the lowest free one past the twentieth). When the row with the
+    highest number is removed and a row is added before the template is
+    published, the new row gets the number, and the translation, of the
+    removed one. Publish the removal first, or check the translations after
+    such an edit.
+  - A chain is stored with its last step outermost. Adding or removing the
+    last step moves every other step one level: core removes their
+    translations when the template is published, because their keys no
+    longer exist. When the new outer step has an input of the same name
+    (`then` of a Contains around an Equals), the literal of that step gets
+    the translation of the other step's literal.
+  - A translation of a prop as a whole, stored while the prop had a static
+    value, replaces the transform in that language, as it replaces a field
+    linked later. Core keeps it, because the key still exists. Saving the
+    translation form for that language replaces it with the translations of
+    the literals.
+- The labels of the inputs in the translation form are the input names in
+  words, in English (`Then`, `Text 1`), next to the transform labels.
+- A literal is translated as a whole: a Compose text pattern in one piece,
+  a Mapping output per case. A translated pattern can reorder its
+  placeholders, but not leave one out: a field that a language does not
+  show needs a transform of its own.
 - Write-time validation of an adapted prop source in a content template
   covers its structure and the literal values of its settings only. A content
   template has no host entity when it is validated, so evaluating the props

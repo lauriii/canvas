@@ -100,7 +100,9 @@ Build on the existing Adapter plugin system (adopt, not build):
    template component trees no longer lists `adapter` as a forbidden prop
    source type. Other config-owned trees (patterns, page regions) continue
    to forbid it, because they also forbid the `entity-field` sources that
-   adapter inputs may nest.
+   adapter inputs may nest. The stored structure is unchanged by
+   translation too: the config schema of a translatable prop describes the
+   stored keys of its adapted prop source (decision 24).
 
 10. **Catalog extension from building five realistic templates**: the
     conditions `compare` (numbers), `date_condition` (a date compared with
@@ -425,6 +427,52 @@ Build on the existing Adapter plugin system (adopt, not build):
       the shape matcher does not offer for HTML, and inserting a field into
       markup would need escaping that no transform does.
 
+24. **The literals of a transform are translated with config translation.**
+    A multilingual site needs the text that a transform outputs (a button
+    label, a note, a Mapping output) in each language.
+    - `t()` was rejected: a literal is content of the template, typed by an
+      author, like the static value of a prop. It deploys with the template
+      and is translated with it, through config translation and TMGMT.
+    - Each literal is a translatable value of its own, at its own key
+      (`inputs.<prop>.adapterInputs.then.value`). This extends the
+      value-based translatability of
+      [ADR 0010](0010-dynamic-config-schema-for-component-tree-translatability.md)
+      into the inputs of an adapted prop source: the config schema of a prop
+      populated by one is generated from its stored keys, instead of
+      `type: ignore` for the whole prop. A translation of the whole
+      prop would have copied the fields and settings of the transform into
+      every language, and hidden later edits of them.
+    - The adapter declares which inputs are translatable
+      (`translatableInputs` on the attribute), not a list in the schema
+      generator: the author of an adapter knows which literal visitors read.
+      Comparisons and Mapping cases are not translatable: they are compared
+      with the value of a field, which is the same in every language.
+      Choices from a list, numbers, booleans and parts of a URL are not
+      translatable either.
+    - A literal is translatable only in a prop that is translatable, by the
+      rule for the static value of a prop: the `then` text of a transform on
+      a tone prop is not.
+    - A Compose text is translated as its pattern, one string (see "Compose
+      text" below). Without any field it has the pattern `{1}` and the
+      literal `text_1`: the literal is translated then, and the pattern,
+      which holds no text, is not offered. Storing such a text as a pattern
+      without placeholders was rejected: `text_1` is required.
+    - The translation form names each literal by its input and its
+      transform, and the prop by its transform. It validates the translated
+      literals as the adapter validates its inputs (the placeholders of a
+      pattern), and no translation that the adapter rejects is stored.
+    - Translations of nested keys must not outlive the transform. A
+      component version update keeps exactly the translated literals, and
+      Canvas leaves out the translation of a key that a draft no longer has
+      wherever it merges a translation into a draft (the preview, the
+      validation before publishing), as core does when the draft is
+      published. A key that a draft keeps with another meaning (a Mapping
+      row number used again, a step that moves into the place of another
+      one) keeps its translation: this is documented, not prevented. An
+      identity per literal that the translation would refer to was rejected:
+      it is a stored format change, and config translation has no way to
+      refer to anything but keys.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already
@@ -438,8 +486,8 @@ Resolved design questions:
 - `combine` ("Compose text") stores its literal text as one `pattern`, in
   which `{1}` … `{10}` stand for the values of `text_1` … `text_10`; a
   literal brace is doubled. The editor always writes this form, so a
-  sentence is one string (`From {1} per night`) that can become translatable
-  as a whole. The form built first, text runs as separate literal inputs
+  sentence is one string (`From {1} per night`) that is translatable as a
+  whole (decision 24). The form built first, text runs as separate literal inputs
   between the fields, was rejected before release: a translation would
   have received the sentence in fragments, in a fixed order. The number of a
   placeholder is not its position, so the required `text_1` can hold the
@@ -457,7 +505,7 @@ Resolved design questions:
   `output_20`); the editor UI presents them as rows. A case is a literal
   text. An output is an ordinary prop source of the targeted prop's shape,
   so it is validated against the prop like any other literal the transform
-  can output, and it can become translatable per case. One JSON object
+  can output, and it is translatable per case (decision 24). One JSON object
   inside a single static string input was built first and rejected before
   release: its outputs were untyped text that nothing validated, and a
   translation would have replaced the whole table. A list-valued input was
@@ -493,9 +541,6 @@ Resolved design questions:
 - `ComponentInputs::getPropSourcesUsingExpressionClass()` now recurses into
   adapter inputs (it previously threw once adapted sources were "actually
   used").
-- Literal text inside adapter inputs (`equals`/`contains` `then`/`else`,
-  `fallback`'s `default`, `combine`'s pattern, the outputs
-  of `mapping`) is not translatable: config translation and TMGMT
-  only expose a prop populated directly by a static prop source. Such text
-  renders identically in every language. See "Known limitations" in
-  `docs/prop-adapters.md`.
+- Literal text inside adapter inputs is translatable (decision 24). A
+  translation refers to a literal by its key: an edit that keeps a key with
+  another meaning keeps its translation.
