@@ -185,10 +185,8 @@ export const ThemeTokensSection = ({
       aria-label={title}
       data-testid="canvas-theme-tokens"
     >
-      <Flex align="center" justify="between" className={styles.sectionHeader}>
-        <Text size="1" weight="medium" color="gray">
-          {title}
-        </Text>
+      <div className={styles.heading}>
+        {title}
         {enabled && (
           <Flex align="center" gap="3">
             {addTypes.length > 0 && (
@@ -197,9 +195,9 @@ export const ThemeTokensSection = ({
             <TurnOffMenu />
           </Flex>
         )}
-      </Flex>
+      </div>
       {enabled && tokens.length === 0 && (
-        <Text size="1" color="gray" className={styles.loneDescription}>
+        <Text size="1" className={styles.empty}>
           None yet. Add your own with +.
         </Text>
       )}

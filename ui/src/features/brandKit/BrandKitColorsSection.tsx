@@ -39,6 +39,8 @@ import type { Measurable } from '@radix-ui/rect';
 import type { BrandKitColor } from '@/types/CodeComponent';
 import type { FolderInList } from '@/types/Component';
 
+import tokenStyles from '@/features/brandKit/components/ThemeTokens.module.css';
+
 const BrandKitColorsSection = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const themeColors = useThemeTokens('colors', searchTerm);
@@ -215,12 +217,10 @@ const BrandKitColorsSection = () => {
       </Flex>
 
       {themeColors.length > 0 && !(noSiteColors && searchTerm) && (
-        <Text size="1" weight="medium" color="gray" mt="2">
-          Site colors
-        </Text>
+        <div className={tokenStyles.heading}>Site colors</div>
       )}
       {themeColors.length > 0 && noSiteColors && !searchTerm && (
-        <Text size="1" color="gray" mt="2">
+        <Text size="1" className={tokenStyles.empty}>
           None yet. Add your own with New.
         </Text>
       )}

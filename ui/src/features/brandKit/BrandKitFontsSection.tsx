@@ -36,6 +36,8 @@ import type {
   AssetLibraryFontAxis,
 } from '@/types/CodeComponent';
 
+import tokenStyles from '@/features/brandKit/components/ThemeTokens.module.css';
+
 const BrandKitFontsSection = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const themeFonts = useThemeTokens('fonts', searchTerm);
@@ -242,7 +244,7 @@ const BrandKitFontsSection = () => {
   }
 
   return (
-    <Flex direction="column" gap="2">
+    <Flex direction="column">
       {/* Same shape as the colors tab's header: search, then the one action. */}
       <Flex direction="row" gap="2" mb="2">
         <form
@@ -292,12 +294,10 @@ const BrandKitFontsSection = () => {
       )}
 
       {listsValues && !(groupedFonts.length === 0 && searchTerm) && (
-        <Text size="1" weight="medium" color="gray">
-          Font files
-        </Text>
+        <div className={tokenStyles.heading}>Font files</div>
       )}
       {listsValues && groupedFonts.length === 0 && !searchTerm && (
-        <Text size="1" color="gray">
+        <Text size="1" className={tokenStyles.empty}>
           None yet. Add your own with Upload.
         </Text>
       )}

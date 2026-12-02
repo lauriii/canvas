@@ -3,15 +3,35 @@
  * (ColorRow, SidebarFolder, ColorFormPopover), so both read as one list.
  */
 
+/*
+ * One rhythm for every Brand Kit list: 32px headings and rows, text on the
+ * rows' 8px content edge, 16px between sections, 8px above a group.
+ * Hierarchy is by tone: headings strong, group labels quiet, rows plain.
+ */
 .section {
   display: flex;
   flex-direction: column;
-  margin-top: var(--space-2);
 }
 
-.sectionHeader {
+.section:not(:first-child) {
+  margin-top: var(--space-4);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   min-height: var(--space-6);
-  padding: 0 var(--space-1) var(--space-1) 0;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  color: var(--gray-12);
+  font-size: var(--font-size-1);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-1);
+}
+
+.empty {
+  padding: 0 var(--space-2);
+  color: var(--gray-10);
 }
 
 .turnOnCard {
@@ -32,14 +52,8 @@
 
 /* A theme group: a quiet label, at the rows' indent. */
 .groupName {
-  padding: var(--space-3) var(--space-2) var(--space-1);
-  color: var(--gray-11);
-  font-weight: var(--font-weight-medium);
-}
-
-.loneDescription {
-  padding: 0 var(--space-2) var(--space-1);
-  color: var(--gray-11);
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--gray-10);
 }
 
 .row {
