@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Controller;
 
+use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
+use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Database\Connection;
 use Drupal\Core\Entity\EntityFieldManagerInterface;
+use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\Sql\DefaultTableMapping;
 use Drupal\Core\Entity\Sql\SqlContentEntityStorage;
@@ -17,10 +21,12 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 /**
  * Counts uses of each style option, for the brand kit.
  *
- * A part's choice counts toward its style. Counts the current revision of
- * content, once per instance: translations share styles, so they are not
- * counted again. Config trees (patterns,
- * content templates) are not counted.
+ * A part's choice counts toward its style. Counts what renders now and what
+ * would after publishing: the current revision of content, component trees in
+ * config (page regions, content templates, patterns), and unpublished drafts
+ * (auto-saves) of either. Each choice counts once: translations share
+ * styles, and a draft that keeps the published choice adds nothing.
+ * Forward revisions are not counted.
  *
  * Ponytail: one pass over every component tree table, uncached; it runs only
  * when a site builder opens the brand kit's Styles tab. Cache it with the
@@ -34,11 +40,33 @@ final class ApiStyleUsageController {
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly EntityFieldManagerInterface $entityFieldManager,
     private readonly Connection $database,
+    private readonly AutoSaveManager $autoSaveManager,
   ) {}
 
   public function __invoke(): JsonResponse {
     $counts = [];
     $seen = [];
+    $count = static function (string $instance, array $styles) use (&$counts, &$seen): void {
+      foreach ($styles as $key => $option_id) {
+        if (!\is_string($option_id)) {
+          continue;
+        }
+        // A part's choice (`heading.text_size`) uses the style's options.
+        $style_id = ComponentStyles::splitKey((string) $key)[1];
+        $seen_key = "$instance:$key:$option_id";
+        if (!isset($seen[$seen_key])) {
+          $seen[$seen_key] = TRUE;
+          $counts[$style_id][$option_id] = ($counts[$style_id][$option_id] ?? 0) + 1;
+        }
+      }
+    };
+    $countTree = static function (EntityInterface $entity, iterable $tree) use ($count): void {
+      foreach ($tree as $item) {
+        \assert($item instanceof ComponentTreeItem);
+        $count($entity->getEntityTypeId() . ':' . $entity->id() . ':' . $item->getUuid(), $item->getStyles());
+      }
+    };
+
     foreach ($this->entityFieldManager->getFieldMapByFieldType(ComponentTreeItem::PLUGIN_ID) as $entity_type_id => $fields) {
       $storage = $this->entityTypeManager->getStorage($entity_type_id);
       if (!$storage instanceof SqlContentEntityStorage) {
@@ -57,21 +85,29 @@ final class ApiStyleUsageController {
           ->isNotNull($column('styles'))
           ->execute() ?? [];
         foreach ($rows as $row) {
-          $key = $entity_type_id . ':' . $row->entity_id . ':' . $row->{$column('uuid')};
-          if (isset($seen[$key])) {
-            continue;
-          }
-          $seen[$key] = TRUE;
-          foreach ((array) (Json::decode((string) $row->{$column('styles')}) ?? []) as $key => $option_id) {
-            if (\is_string($option_id)) {
-              // A part's choice (`heading.text_size`) uses the style's options.
-              $style_id = ComponentStyles::splitKey((string) $key)[1];
-              $counts[$style_id][$option_id] = ($counts[$style_id][$option_id] ?? 0) + 1;
-            }
-          }
+          $count(
+            $entity_type_id . ':' . $row->entity_id . ':' . $row->{$column('uuid')},
+            (array) (Json::decode((string) $row->{$column('styles')}) ?? []),
+          );
         }
       }
     }
+
+    foreach ($this->entityTypeManager->getDefinitions() as $entity_type_id => $definition) {
+      if (is_subclass_of($definition->getClass(), ComponentTreeConfigEntityBase::class)) {
+        foreach ($this->entityTypeManager->getStorage($entity_type_id)->loadMultiple() as $entity) {
+          \assert($entity instanceof ComponentTreeEntityInterface);
+          $countTree($entity, $entity->getComponentTree());
+        }
+      }
+    }
+
+    foreach ($this->autoSaveManager->getAllAutoSaveList(with_entities: TRUE, with_conflicts: FALSE) as $entry) {
+      if ($entry['entity'] instanceof ComponentTreeEntityInterface) {
+        $countTree($entry['entity'], $entry['entity']->getComponentTree());
+      }
+    }
+
     // JSON objects, even when empty.
     return new JsonResponse(['usage' => (object) \array_map(static fn (array $options): object => (object) $options, $counts)]);
   }

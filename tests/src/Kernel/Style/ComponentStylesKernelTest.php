@@ -290,6 +290,15 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $usage = Json::decode((string) $this->container->get(ApiStyleUsageController::class)()->getContent())['usage'];
     self::assertSame(['small' => 2, 'large' => 1], $usage['spacing']);
     self::assertSame(['primary' => 1], $usage['background_color']);
+    // An unpublished draft's choices count too; unchanged ones don't twice.
+    $auto_save = $this->container->get(AutoSaveManager::class);
+    self::tree($page)->get(0)->setStyles(['spacing' => 'large'] + self::tree($page)->get(0)->getStyles());
+    $auto_save->saveEntity($page);
+    $usage = Json::decode((string) $this->container->get(ApiStyleUsageController::class)()->getContent())['usage'];
+    self::assertSame(['small' => 2, 'large' => 2], $usage['spacing']);
+    self::assertSame(['primary' => 1], $usage['background_color']);
+    $auto_save->delete($page);
+    $page = self::loadPage((int) $page->id());
 
     // Part IDs follow the part ID rule.
     self::tree($page)->get(0)->setStyles(['Title.spacing' => 'large']);
