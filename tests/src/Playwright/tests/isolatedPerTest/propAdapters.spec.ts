@@ -610,11 +610,24 @@ test.describe('Prop adapters', () => {
     );
 
     // An undo with the focus in the text turns it back into the plain text:
-    // the input with tokens goes, and the link icon takes the focus, not the
-    // page, where Backspace would delete the component.
+    // the input with tokens goes, and the link icon takes the focus, also
+    // once the form of the component is rendered anew, not the page, where
+    // Backspace would delete the component.
     await expect(textRun(2)).toBeFocused();
+    const formUpdate = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PATCH' &&
+        response.url().includes('/canvas/api/v0/form/component-instance/'),
+    );
     await page.keyboard.press('ControlOrMeta+z');
     await expect(tokenText).toHaveCount(0);
+    await formUpdate;
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
     await expect(linkIcon).toBeFocused();
     await page.keyboard.press('Backspace');
     // The editor would have removed the component by the next frames.

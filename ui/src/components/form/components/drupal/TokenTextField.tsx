@@ -34,6 +34,7 @@ import {
   focusTokenTextWhenRendered,
   keepFocusInProp,
   OPEN_TRANSFORM_PANEL_EVENT,
+  restorePropFocus,
   takeTokenTextFocus,
 } from './PropLinker';
 import PropSourceSuggestionsContext from './PropSourceSuggestionsContext';
@@ -111,13 +112,18 @@ const TokenTextField = ({
     if (seededFrom.current !== storedJson) {
       seededFrom.current = storedJson;
       if (containerRef.current?.contains(document.activeElement)) {
-        keepFocusInProp(propName);
+        keepFocusInProp(selectedComponent, propName);
       }
       setDraft([storedStep]);
       setSeedKey((previous) => previous + 1);
       setApplyError(null);
     }
-  }, [storedJson, storedStep, propName]);
+  }, [storedJson, storedStep, propName, selectedComponent]);
+  // The editor that is seeded anew, and the input that is rendered anew with
+  // the form of the component.
+  useEffect(() => {
+    restorePropFocus(selectedComponent, propName);
+  }, [selectedComponent, propName, seedKey]);
   // A stored value that this input does not show (an undo to the plain text
   // or to a chain) removes it, with the element that had the focus. This
   // runs before the input leaves the page.
@@ -125,10 +131,10 @@ const TokenTextField = ({
     const container = containerRef.current;
     return () => {
       if (container?.contains(document.activeElement)) {
-        keepFocusInProp(propName);
+        keepFocusInProp(selectedComponent, propName);
       }
     };
-  }, [propName]);
+  }, [propName, selectedComponent]);
 
   // The text run that takes the focus: after the first token was inserted
   // into the plain text, and after an Apply, whose button is gone. The focus

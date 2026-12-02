@@ -1298,7 +1298,9 @@ stored as the transforms that exist, and nothing else
   undo and redo while an edit is not applied (`data-canvas-unapplied-draft`). An undo or a redo with the focus in the input renders it anew:
   its last text run takes the focus, or the link icon of the prop when the
   stored value is no text with tokens any more, such as the plain text
-  (`keepFocusInProp()`). The input is a group named `Text of <prop>`, its
+  (`keepFocusInProp()`). The prop takes the focus back again when the form
+  of the component is rendered anew a moment later, but only while the
+  focus is on the page (`restorePropFocus()`). The input is a group named `Text of <prop>`, its
   text runs are named `<prop>: text 1`, `<prop>: text 2`, and the buttons
   of the pills `Remove <field>`. The buttons wrap in a narrow Settings
   panel.

@@ -155,15 +155,36 @@ export const focusTokenTextWhenRendered = (
 // badge or the plain input, and the element that had the focus is gone. The
 // form of the component can be rendered anew once more a moment later, with
 // a new link icon. The focus would drop to the page, where Backspace deletes
-// the selected component. For a few seconds, whenever the focus is lost, it
-// goes to the prop: the last text run of its input with field tokens, else
-// its link icon. Nothing more is done once the focus went somewhere else.
+// the selected component. The prop takes it back each time it is rendered
+// (see restorePropFocus()): the last text run of its input with field
+// tokens, else its link icon. Only a focus that is lost is moved.
 // @see ui/src/components/form/components/drupal/TokenTextField.tsx
-export const keepFocusInProp = (propName: string) => {
-  let expected = document.activeElement;
-  const until = Date.now() + 5000;
-  const name = CSS.escape(propName);
-  const target = (): HTMLElement | null => {
+let keepFocus: {
+  componentId: string;
+  propName: string;
+  until: number;
+} | null = null;
+export const keepFocusInProp = (componentId: string, propName: string) => {
+  keepFocus = { componentId, propName, until: Date.now() + 10000 };
+  restorePropFocus(componentId, propName);
+};
+// Called once the link icon or the input with field tokens of a prop is
+// rendered (anew).
+export const restorePropFocus = (componentId: string, propName: string) => {
+  if (
+    keepFocus?.componentId !== componentId ||
+    keepFocus.propName !== propName ||
+    keepFocus.until <= Date.now()
+  ) {
+    return;
+  }
+  // After the render, and after a menu or a button gave the focus back.
+  window.setTimeout(() => {
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) {
+      return;
+    }
+    const name = CSS.escape(propName);
     const runs = [
       ...document.querySelectorAll<HTMLElement>(
         `[data-testid="token-text-${name}"] input[data-combine-text]`,
@@ -172,33 +193,15 @@ export const keepFocusInProp = (propName: string) => {
       // Not the text runs of a Compose text in a transform pill.
       (input) => !input.closest('[data-testid="combine-transform"]'),
     );
-    return (
+    const element =
       runs[runs.length - 1] ??
-      document.querySelector<HTMLElement>(`[data-prop-linker="${name}"]`)
-    );
-  };
-  const restore = () => {
-    const active = document.activeElement;
-    const lost = !active || active === document.body || !active.isConnected;
-    if (!lost && active !== expected) {
-      return;
+      document.querySelector<HTMLElement>(`[data-prop-linker="${name}"]`);
+    element?.focus();
+    if (element instanceof HTMLInputElement) {
+      const end = element.value.length;
+      element.setSelectionRange(end, end);
     }
-    if (lost) {
-      const element = target();
-      if (element) {
-        element.focus();
-        if (element instanceof HTMLInputElement) {
-          const end = element.value.length;
-          element.setSelectionRange(end, end);
-        }
-        expected = element;
-      }
-    }
-    if (Date.now() < until) {
-      window.setTimeout(restore, 50);
-    }
-  };
-  window.setTimeout(restore, 0);
+  });
 };
 
 // The text run of a prop that takes the focus once it is rendered, once.
@@ -408,7 +411,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     return () => window.clearTimeout(timer);
   }, [linkerOpen, fieldRowMenuOpen]);
 
-  // See focusPropLinkerWhenRendered().
+  // See focusPropLinkerWhenRendered() and keepFocusInProp().
   useEffect(() => {
     if (
       pendingFocus?.propName === propName &&
@@ -418,6 +421,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       pendingFocus = null;
       linkerRef.current?.focus();
     }
+    restorePropFocus(selectedComponentId, propName);
   }, [selectedComponentId, propName, linked]);
 
   if (!selectedModel) {
