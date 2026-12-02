@@ -29,8 +29,7 @@
 }
 
 .familyRowWrapper[data-state="active"] {
-  color: white;
-  background: var(--blue-9);
+  background: var(--blue-3);
 }
 
 .familyRow {
@@ -39,8 +38,9 @@
   align-items: center;
   box-sizing: border-box;
   width: 100%;
+  min-height: var(--space-6);
   /* Room on the right for the overflow menu, which overlays the row. */
-  padding: var(--space-1) var(--space-5) var(--space-1) var(--space-2);
+  padding: 0 var(--space-6) 0 var(--space-2);
   cursor: pointer;
   gap: var(--space-1);
 }
@@ -50,16 +50,17 @@
   outline-offset: -2px;
 }
 
-.familyMeta {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
+.familyIcon {
+  flex-shrink: 0;
+  margin-right: var(--space-1);
+  color: var(--gray-10);
 }
 
 .familyName {
   display: block;
   overflow: hidden;
+  flex: 1;
+  min-width: 0;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -69,24 +70,20 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--gray-9);
-}
-
-.familyRowWrapper[data-state="active"] .familyFormat {
-  color: var(--blue-3);
+  color: var(--gray-11);
 }
 
 .familyBadge {
   flex-shrink: 0;
-  padding: 0 var(--space-1);
   color: var(--gray-11);
-  border-radius: var(--radius-1);
-  background-color: var(--gray-3);
 }
 
-.familyRowWrapper[data-state="active"] .familyBadge {
-  color: white;
-  background-color: var(--blue-10);
+.familyBadge::before {
+  content: "· ";
+}
+
+.familyBadge::before {
+  content: "· ";
 }
 
 /*
