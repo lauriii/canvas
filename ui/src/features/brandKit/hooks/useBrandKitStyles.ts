@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
@@ -33,24 +33,49 @@ export const useBrandKitStyles = () => {
     [autoSave?.data, canonical?.styles],
   );
   const [styles, setStyles] = useState<BrandKitStyles>(source);
-  useEffect(() => setStyles(source), [source]);
+  // Saves run one at a time, in order. While any is pending, the server's
+  // copy is older than what is on screen, so it doesn't overwrite it.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const pending = useRef(0);
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+  useEffect(() => {
+    if (pending.current === 0) setStyles(source);
+  }, [source]);
 
-  const save = async (next: BrandKitStyles) => {
+  const save = (next: BrandKitStyles): Promise<void> => {
     setStyles(next);
+    pending.current += 1;
     const persisted = Object.keys(next).length > 0 ? next : null;
-    dispatch(
+    const patch = dispatch(
       brandKitApi.util.updateQueryData('getAutoSave', BRAND_KIT_ID, (draft) => {
         if (draft.data) {
           draft.data.styles = persisted;
         }
       }),
     );
-    await updateAutoSave({
-      id: BRAND_KIT_ID,
-      data: { styles: persisted },
-    }).unwrap();
-    dispatch(stylesApi.util.invalidateTags([{ type: 'Styles', id: 'LIST' }]));
-    dispatch(setUpdatePreview(true));
+    const run = queue.current
+      .then(() =>
+        updateAutoSave({
+          id: BRAND_KIT_ID,
+          data: { styles: persisted },
+        }).unwrap(),
+      )
+      .then(() => {
+        dispatch(
+          stylesApi.util.invalidateTags([{ type: 'Styles', id: 'LIST' }]),
+        );
+        dispatch(setUpdatePreview(true));
+      })
+      // The error shows through `errorMessage`; the screen goes back to what
+      // the server has.
+      .catch(() => patch.undo())
+      .finally(() => {
+        pending.current -= 1;
+        if (pending.current === 0) setStyles(sourceRef.current);
+      });
+    queue.current = run;
+    return run;
   };
 
   return {

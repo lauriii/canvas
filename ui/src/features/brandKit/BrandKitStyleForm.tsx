@@ -34,6 +34,7 @@ export default function BrandKitStyleForm({
   isSaving,
   error,
   deleteBlockedBy,
+  usage = {},
   onSave,
   onDelete,
   onCancel,
@@ -44,6 +45,8 @@ export default function BrandKitStyleForm({
   error?: string;
   /** Why the style can't be deleted, such as content using it. */
   deleteBlockedBy?: string;
+  /** Uses per option ID: an option content uses can't be removed. */
+  usage?: Record<string, number>;
   onSave: (style: LibraryStyle) => void;
   onDelete?: () => void;
   onCancel: () => void;
@@ -67,6 +70,12 @@ export default function BrandKitStyleForm({
       ),
     );
   const filled = rows.filter((row) => row.label.trim());
+  // A row with classes or an existing option needs a name: saving would
+  // otherwise drop it.
+  const unnamed = rows.some(
+    (row) => !row.label.trim() && (row.id !== undefined || row.value.trim()),
+  );
+  const usesOf = (row: Row) => (row.id ? (usage[row.id] ?? 0) : 0);
 
   const submit = () => {
     const options: NonNullable<LibraryStyle['options']> = {};
@@ -162,8 +171,17 @@ export default function BrandKitStyleForm({
                 size="1"
                 variant="ghost"
                 color="gray"
-                aria-label={`Remove option ${index + 1}`}
-                disabled={rows.length === 1}
+                aria-label={
+                  usesOf(row) > 0
+                    ? `Option ${index + 1} is in use and can't be removed`
+                    : `Remove option ${index + 1}`
+                }
+                title={
+                  usesOf(row) > 0
+                    ? `In use ${usesOf(row)}×: content stores this option`
+                    : undefined
+                }
+                disabled={rows.length === 1 || usesOf(row) > 0}
                 onClick={() => setRows(rows.filter((_, i) => i !== index))}
               >
                 <Cross2Icon />
@@ -206,7 +224,7 @@ export default function BrandKitStyleForm({
             size="1"
             type="submit"
             loading={isSaving}
-            disabled={!label.trim() || filled.length === 0}
+            disabled={!label.trim() || filled.length === 0 || unnamed}
           >
             {style ? 'Save style' : 'Create style'}
           </Button>

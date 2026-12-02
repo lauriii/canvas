@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -71,6 +71,11 @@ const LabelField = ({
   onCommit: (value: string) => void;
 }) => {
   const [draft, setDraft] = useState(value);
+  const focused = useRef(false);
+  // Follow outside changes, such as Reset, unless someone is typing.
+  useEffect(() => {
+    if (!focused.current) setDraft(value);
+  }, [value]);
   const commit = () => {
     if (draft.trim() !== value) {
       onCommit(draft.trim());
@@ -84,7 +89,13 @@ const LabelField = ({
       aria-label={label}
       className={styles.labelField}
       onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
+      onFocus={() => {
+        focused.current = true;
+      }}
+      onBlur={() => {
+        focused.current = false;
+        commit();
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
           commit();
@@ -327,6 +338,7 @@ const BrandKitStylesSection = () => {
           saveLibraryState.error as FetchBaseQueryError | undefined,
         ) ?? undefined
       }
+      usage={styleId ? usage[styleId] : undefined}
       deleteBlockedBy={
         styleId && usedCount(styleId) > 0
           ? `In use on ${usedCount(styleId)} ${usedCount(styleId) === 1 ? 'component' : 'components'}`
