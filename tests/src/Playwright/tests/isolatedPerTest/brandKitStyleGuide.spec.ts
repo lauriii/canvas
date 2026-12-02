@@ -214,6 +214,19 @@ test.describe('brand kit style guide', () => {
     // Once it is removed, the stack saves as a draft.
     await editor.getByRole('button', { name: 'Remove Font 3' }).click();
     await expect(row).toContainText('Draft');
+
+    // Families are added from a menu, and reordered from their handle.
+    await editor.getByRole('combobox', { name: /Add a family/ }).fill('dana');
+    await page.getByRole('option', { name: 'Verdana' }).click();
+    await expect(row).toContainText('serif, Verdana');
+    await editor.getByRole('button', { name: 'Reorder Verdana' }).focus();
+    await page.keyboard.press('Enter');
+    const dragged = editor.locator('li[data-dragging]');
+    await expect(dragged).toHaveCount(1);
+    await page.keyboard.press('ArrowUp');
+    await expect(dragged).toHaveAttribute('style', /translate/);
+    await page.keyboard.press('Enter');
+    await expect(row).toContainText('Verdana, serif');
     await closeEditor(page);
 
     // Discarding it in Review changes removes the draft. Nothing went live.
@@ -267,10 +280,12 @@ test.describe('brand kit style guide', () => {
     await editor.getByLabel('Heading size value').press('ArrowUp');
     await expect(editor.getByLabel('Heading size value')).toHaveValue('40');
     await editor.getByLabel('Heading line height').fill('1.3');
+    // Weights step by 100.
+    await editor.getByLabel('Heading weight', { exact: true }).press('ArrowUp');
     await expect(heading).toContainText('Draft');
-    await expect(heading).toContainText('700 · 40px/1.3');
+    await expect(heading).toContainText('800 · 40px/1.3');
     await closeEditor(page);
-    await previewVariable('--type-heading', '700 40px/1.3 Georgia, serif');
+    await previewVariable('--type-heading', '800 40px/1.3 Georgia, serif');
 
     // Discarding the spacing draft restores the theme's value in the preview.
     await discardChange(page, 'Spacing / md');

@@ -1,8 +1,28 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import {
+  restrictToParentElement,
+  restrictToVerticalAxis,
+} from '@dnd-kit/modifiers';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import {
+  ChevronDownIcon,
   Cross2Icon,
+  DragHandleDots2Icon,
   ExclamationTriangleIcon,
   FontSizeIcon,
   LineHeightIcon,
@@ -10,6 +30,7 @@ import {
   StackIcon,
   WidthIcon,
 } from '@radix-ui/react-icons';
+import * as Popover from '@radix-ui/react-popover';
 import {
   DropdownMenu,
   Flex,
@@ -109,7 +130,10 @@ export const FontSpecimen = ({
   size?: number;
 }) => (
   <div className={styles.specimen} aria-hidden>
+    {/* Remounts when the shorthand changes: updating only `font` would reset
+        the capped size. */}
     <div
+      key={font}
       className={styles.specimenLarge}
       style={
         font
@@ -142,8 +166,26 @@ export const ColorEditor = ({
 );
 
 /**
+ * Common installed families, offered after the Brand Kit's own fonts.
+ * ponytail: a fixed list; a font service can feed this later.
+ */
+const SYSTEM_FAMILIES = [
+  'Arial',
+  'Helvetica',
+  'Verdana',
+  'Tahoma',
+  'Trebuchet MS',
+  'Georgia',
+  'Times New Roman',
+  'Garamond',
+  'Courier New',
+];
+
+/**
  * An ordered list of font families. Every declared entry is shown, and one
  * Canvas cannot save must be removed or replaced before the draft saves.
+ * Families are dragged, or moved with the keyboard from their handle, to
+ * reorder them.
  */
 export const FontStackEditor = ({
   label,
@@ -163,8 +205,12 @@ export const FontStackEditor = ({
   const [families, setFamilies] = useState(value);
   const serialized = value.join('\n');
   useEffect(() => setFamilies(serialized.split('\n')), [serialized]);
-  const [newFamily, setNewFamily] = useState('');
-  const listId = useId();
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 2 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
 
   const update = (next: string[]) => {
     setFamilies(next);
@@ -172,106 +218,53 @@ export const FontStackEditor = ({
       onChange(next);
     }
   };
-  const move = (index: number, by: number) => {
-    const next = [...families];
-    [next[index], next[index + by]] = [next[index + by], next[index]];
-    update(next);
-  };
-  const add = () => {
-    const family = newFamily.trim();
-    if (family && !families.includes(family)) {
-      update([...families, family]);
-    }
-    setNewFamily('');
-  };
 
   return (
     <Flex direction="column" gap="1">
       <div className={styles.familyList}>
-        <ol className={styles.families} aria-label={`${label} font stack`}>
-          {families.map((family, index) => {
-            const valid = isValidFontFamily(family);
-            return (
-              <li
-                key={`${family}-${index}`}
-                className={styles.family}
-                data-invalid={valid ? undefined : true}
-              >
-                <Flex align="center" gap="1">
-                  {!valid && (
-                    <ExclamationTriangleIcon color="var(--red-9)" aria-hidden />
-                  )}
-                  <Text
-                    size="2"
-                    className={styles.familyName}
-                    style={{ fontFamily: valid ? family : undefined }}
-                  >
-                    {family}
-                  </Text>
-                  <span className={styles.familyActions}>
-                    <IconButton
-                      size="1"
-                      variant="ghost"
-                      color="gray"
-                      aria-label={`Move ${family} up`}
-                      disabled={index === 0}
-                      onClick={() => move(index, -1)}
-                    >
-                      <ArrowUpIcon />
-                    </IconButton>
-                    <IconButton
-                      size="1"
-                      variant="ghost"
-                      color="gray"
-                      aria-label={`Move ${family} down`}
-                      disabled={index === families.length - 1}
-                      onClick={() => move(index, 1)}
-                    >
-                      <ArrowDownIcon />
-                    </IconButton>
-                    <IconButton
-                      size="1"
-                      variant="ghost"
-                      color="gray"
-                      aria-label={`Remove ${family}`}
-                      onClick={() =>
-                        update(families.filter((_, i) => i !== index))
-                      }
-                    >
-                      <Cross2Icon />
-                    </IconButton>
-                  </span>
-                </Flex>
-                {!valid && <FieldError>{FONT_FAMILY_ERROR}</FieldError>}
-              </li>
-            );
-          })}
-        </ol>
-        <form
-          className={styles.familyAdd}
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+          onDragEnd={({ active, over }) => {
+            if (over && active.id !== over.id) {
+              update(
+                arrayMove(
+                  families,
+                  families.indexOf(String(active.id)),
+                  families.indexOf(String(over.id)),
+                ),
+              );
+            }
           }}
         >
-          <PlusIcon className={styles.familyAddIcon} aria-hidden />
-          <input
-            className={styles.familyInput}
-            placeholder="Add family"
-            aria-label={`Add a family to ${label}`}
-            list={listId}
-            value={newFamily}
-            onChange={(e) => setNewFamily(e.target.value)}
-          />
-          {addon}
-          <datalist id={listId}>
-            {[...suggestions, ...GENERIC_FAMILIES]
-              .filter((family) => !families.includes(family))
-              .map((family) => (
-                <option key={family} value={family} />
+          {/* Adding refuses duplicates, so a family is its own id. */}
+          <SortableContext
+            items={families}
+            strategy={verticalListSortingStrategy}
+          >
+            <ol className={styles.families} aria-label={`${label} font stack`}>
+              {families.map((family) => (
+                <FamilyRow
+                  key={family}
+                  family={family}
+                  onRemove={() => update(families.filter((f) => f !== family))}
+                />
               ))}
-          </datalist>
-        </form>
+            </ol>
+          </SortableContext>
+        </DndContext>
+        <FamilyAdd
+          label={label}
+          groups={[
+            ['Brand Kit fonts', suggestions],
+            ['System fonts', SYSTEM_FAMILIES],
+            ['Generic families', GENERIC_FAMILIES],
+          ]}
+          exclude={families}
+          onAdd={(family) => update([...families, family])}
+          addon={addon}
+        />
       </div>
       {families.length === 0 && (
         <FieldError>Add at least one family.</FieldError>
@@ -286,10 +279,205 @@ export const FontStackEditor = ({
   );
 };
 
-const CUSTOM_WEIGHT = 'custom';
+const FamilyRow = ({
+  family,
+  onRemove,
+}: {
+  family: string;
+  onRemove: () => void;
+}) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: family });
+  const valid = isValidFontFamily(family);
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={styles.family}
+      data-invalid={valid ? undefined : true}
+      data-dragging={isDragging ? true : undefined}
+    >
+      <Flex align="center" gap="1">
+        <button
+          ref={setActivatorNodeRef}
+          type="button"
+          className={styles.grip}
+          {...attributes}
+          {...listeners}
+          aria-label={`Reorder ${family}`}
+        >
+          <DragHandleDots2Icon />
+        </button>
+        {!valid && <ExclamationTriangleIcon color="var(--red-9)" aria-hidden />}
+        <Text
+          size="2"
+          className={styles.familyName}
+          style={{ fontFamily: valid ? family : undefined }}
+        >
+          {family}
+        </Text>
+        <IconButton
+          size="1"
+          variant="ghost"
+          color="gray"
+          className={styles.familyRemove}
+          aria-label={`Remove ${family}`}
+          onClick={onRemove}
+        >
+          <Cross2Icon />
+        </IconButton>
+      </Flex>
+      {!valid && <FieldError>{FONT_FAMILY_ERROR}</FieldError>}
+    </li>
+  );
+};
 
 /**
- * Named weights, plus "Custom" for any whole weight from 1 to 1000.
+ * The add row: a combobox with a menu of families, each in its own face.
+ * Enter adds the highlighted family, or the typed name when none matches.
+ */
+const FamilyAdd = ({
+  label,
+  groups,
+  exclude,
+  onAdd,
+  addon,
+}: {
+  label: string;
+  groups: [string, string[]][];
+  exclude: string[];
+  onAdd: (family: string) => void;
+  addon?: ReactNode;
+}) => {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const rowRef = useRef<HTMLFormElement>(null);
+  const listId = useId();
+  const q = query.trim().toLowerCase();
+  const shown = groups
+    .map(([name, list]): [string, string[]] => [
+      name,
+      [...new Set(list)].filter(
+        (f) => !exclude.includes(f) && f.toLowerCase().includes(q),
+      ),
+    ])
+    .filter(([, list]) => list.length > 0);
+  const options = shown.flatMap(([, list]) => list);
+  const expanded = open && options.length > 0;
+  const add = (family: string) => {
+    const name = family.trim();
+    if (name && !exclude.includes(name)) {
+      onAdd(name);
+    }
+    setQuery('');
+    setActive(0);
+    setOpen(false);
+  };
+
+  return (
+    <Popover.Root open={expanded} onOpenChange={setOpen}>
+      <Popover.Anchor asChild>
+        <form
+          ref={rowRef}
+          className={styles.familyAdd}
+          onSubmit={(e) => {
+            e.preventDefault();
+            add(expanded ? options[active] : query);
+          }}
+        >
+          <PlusIcon className={styles.familyAddIcon} aria-hidden />
+          <input
+            className={styles.familyInput}
+            placeholder="Add family"
+            role="combobox"
+            aria-label={`Add a family to ${label}`}
+            aria-expanded={expanded}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={expanded ? `${listId}-${active}` : undefined}
+            value={query}
+            onFocus={() => setOpen(true)}
+            onClick={() => setOpen(true)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+              setOpen(true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+              e.preventDefault();
+              setOpen(true);
+              const by = e.key === 'ArrowDown' ? 1 : -1;
+              setActive((a) =>
+                Math.max(0, Math.min(options.length - 1, a + by)),
+              );
+            }}
+          />
+          {addon}
+        </form>
+      </Popover.Anchor>
+      <Popover.Portal
+        container={
+          document.querySelector<HTMLElement>('.radix-themes') ?? document.body
+        }
+      >
+        <Popover.Content
+          align="start"
+          sideOffset={4}
+          className={styles.fontMenu}
+          style={{ width: 'var(--radix-popover-trigger-width)' }}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          onInteractOutside={(e) => {
+            if (rowRef.current?.contains(e.target as Node)) {
+              e.preventDefault();
+            }
+          }}
+        >
+          <div role="listbox" id={listId} aria-label="Font families">
+            {shown.map(([name, list]) => (
+              <div role="group" key={name} aria-label={name}>
+                <div className={styles.fontMenuLabel} aria-hidden>
+                  {name}
+                </div>
+                {list.map((family) => {
+                  const index = options.indexOf(family);
+                  return (
+                    <div
+                      key={family}
+                      id={`${listId}-${index}`}
+                      role="option"
+                      aria-selected={index === active}
+                      className={styles.fontMenuItem}
+                      style={{ fontFamily: family }}
+                      onPointerEnter={() => setActive(index)}
+                      onPointerDown={(e) => e.preventDefault()}
+                      onClick={() => add(family)}
+                    >
+                      {family}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+};
+
+/**
+ * A weight: any whole number from 1 to 1000, stepped by 100 with the arrow
+ * keys, with the named weights in a menu.
  *
  * When `family` is an uploaded Brand Kit font, weights without a file are
  * marked, because browsers then imitate them.
@@ -300,81 +488,77 @@ export const FontWeightEditor = ({
   onChange,
   fonts,
   family,
+  id,
 }: {
   label: string;
   value: number;
   onChange: (value: number) => void;
   fonts?: BrandKitFont[] | null;
   family?: string;
+  id?: string;
 }) => {
-  const named = FONT_WEIGHTS.some((w) => w.value === value);
-  const [custom, setCustom] = useState(!named);
-  const [input, setInput] = useState(String(value));
-  useEffect(() => setInput(String(value)), [value]);
-  const parsed = parseNumberInput(input);
-  const valid = parsed !== null && isValidFontWeight(parsed);
   const missing = (weight: number) =>
     hasUploadedWeight(fonts, family, weight) === false;
+  const name = FONT_WEIGHTS.find((w) => w.value === value)?.label;
 
   return (
     <Flex direction="column" gap="1">
-      <Select.Root
-        size="1"
-        value={custom ? CUSTOM_WEIGHT : String(value)}
-        onValueChange={(next) => {
-          if (next === CUSTOM_WEIGHT) {
-            setCustom(true);
-            return;
-          }
-          setCustom(false);
-          onChange(Number(next));
-        }}
+      <NumberEditor
+        id={id}
+        label={`${label} weight`}
+        value={value}
+        onChange={onChange}
+        step={100}
+        min={1}
+        max={1000}
+        error={(weight) =>
+          isValidFontWeight(weight)
+            ? null
+            : 'Enter a whole number from 1 to 1000.'
+        }
       >
-        {/* The items show each weight as a specimen; the trigger is a label. */}
-        <Select.Trigger
-          variant="soft"
-          color="gray"
-          aria-label={`${label} weight`}
-        >
-          {custom
-            ? 'Custom'
-            : `${value} ${FONT_WEIGHTS.find((w) => w.value === value)?.label ?? ''}`}
-        </Select.Trigger>
-        <Select.Content position="popper">
-          {FONT_WEIGHTS.map((weight) => (
-            <Select.Item key={weight.value} value={String(weight.value)}>
-              <span style={{ fontWeight: weight.value, fontFamily: family }}>
-                {weight.value} {weight.label}
-              </span>
-              {missing(weight.value) ? ' (not uploaded)' : ''}
-            </Select.Item>
-          ))}
-          <Select.Separator />
-          <Select.Item value={CUSTOM_WEIGHT}>Custom</Select.Item>
-        </Select.Content>
-      </Select.Root>
-      {custom && (
-        <TextField.Root
-          variant="soft"
-          color="gray"
-          size="1"
-          inputMode="numeric"
-          aria-label={`${label} custom weight`}
-          aria-invalid={!valid}
-          value={input}
-          onChange={(e) => {
-            setInput(e.target.value);
-            const next = parseNumberInput(e.target.value);
-            if (next !== null && isValidFontWeight(next)) {
-              onChange(next);
-            }
-          }}
-        />
-      )}
-      {custom && !valid && (
-        <FieldError>Enter a whole number from 1 to 1000.</FieldError>
-      )}
-      {!custom && missing(value) && (
+        {name && (
+          <Text size="1" className={styles.fieldHint}>
+            {name}
+          </Text>
+        )}
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>
+            <IconButton
+              size="1"
+              variant="ghost"
+              color="gray"
+              aria-label={`${label} named weights`}
+            >
+              <ChevronDownIcon />
+            </IconButton>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content size="1" align="end">
+            <DropdownMenu.RadioGroup
+              value={String(value)}
+              onValueChange={(next) => onChange(Number(next))}
+            >
+              {FONT_WEIGHTS.map((weight) => (
+                <DropdownMenu.RadioItem
+                  key={weight.value}
+                  value={String(weight.value)}
+                >
+                  <span
+                    style={{ fontWeight: weight.value, fontFamily: family }}
+                  >
+                    {weight.label}
+                  </span>
+                  <span className={styles.menuHint}>
+                    {missing(weight.value) ? 'Not uploaded · ' : ''}
+                    {weight.value}
+                  </span>
+                </DropdownMenu.RadioItem>
+              ))}
+            </DropdownMenu.RadioGroup>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      </NumberEditor>
+      {missing(value) && (
         <Text size="1" color="gray">
           Not uploaded. Browsers will imitate it.
         </Text>
@@ -394,6 +578,8 @@ export const NumberEditor = ({
   id,
   step = 1,
   min,
+  max,
+  error,
   icon,
   children,
 }: {
@@ -403,6 +589,9 @@ export const NumberEditor = ({
   id?: string;
   step?: number;
   min?: number;
+  max?: number;
+  /** An error for a number the field cannot take, which is not saved. */
+  error?: (value: number) => string | null;
   /** A drag handle inside the field, before the number. */
   icon?: ReactNode;
   /** Content at the end of the field, such as a unit. */
@@ -410,10 +599,12 @@ export const NumberEditor = ({
 }) => {
   const [input, setInput] = useState(String(value));
   useEffect(() => setInput(String(value)), [value]);
-  const valid = parseNumberInput(input) !== null;
+  const parsed = parseNumberInput(input);
+  const message =
+    parsed === null ? 'Enter a number.' : (error?.(parsed) ?? null);
   const commit = (next: number) => {
-    const rounded =
-      Math.round(Math.max(min ?? -Infinity, next) * 10_000) / 10_000;
+    const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next));
+    const rounded = Math.round(clamped * 10_000) / 10_000;
     setInput(String(rounded));
     onChange(rounded);
   };
@@ -451,7 +642,7 @@ export const NumberEditor = ({
           size="1"
           inputMode="decimal"
           aria-label={label}
-          aria-invalid={!valid}
+          aria-invalid={message !== null}
           value={input}
           style={{ flexGrow: 1, minWidth: 0 }}
           onKeyDown={(e) => {
@@ -466,7 +657,7 @@ export const NumberEditor = ({
           onChange={(e) => {
             setInput(e.target.value);
             const next = parseNumberInput(e.target.value);
-            if (next !== null) {
+            if (next !== null && !error?.(next)) {
               onChange(next);
             }
           }}
@@ -484,7 +675,7 @@ export const NumberEditor = ({
           {children && <TextField.Slot side="right">{children}</TextField.Slot>}
         </TextField.Root>
       </Flex>
-      {!valid && <FieldError>Enter a number.</FieldError>}
+      {message && <FieldError>{message}</FieldError>}
     </Flex>
   );
 };
@@ -640,8 +831,11 @@ export const TypographyEditor = ({
           min={0}
           icon={<FontSizeIcon />}
         />
-        <span className={styles.fieldLabel}>Weight</span>
+        <label htmlFor={`${id}-weight`} className={styles.fieldLabel}>
+          Weight
+        </label>
         <FontWeightEditor
+          id={`${id}-weight`}
           label={token.name}
           value={value.fontWeight}
           onChange={(weight) => set('fontWeight', weight)}

@@ -338,7 +338,7 @@
 .family {
   display: flex;
   flex-direction: column;
-  padding: 2px 2px 2px var(--space-2);
+  padding: 2px 2px 2px var(--space-1);
   gap: 2px;
 }
 
@@ -355,7 +355,7 @@
   display: flex;
   align-items: center;
   height: 28px;
-  padding: 0 var(--space-1) 0 var(--space-2);
+  padding: 0 var(--space-1);
   gap: var(--space-1);
 }
 
@@ -388,17 +388,71 @@
   text-overflow: ellipsis;
 }
 
-.familyActions {
+.family[data-dragging] {
+  position: relative;
+  z-index: 1;
+  background: var(--color-panel-solid);
+  box-shadow: var(--shadow-3);
+}
+
+.grip {
+  all: unset;
   display: flex;
   flex-shrink: 0;
-  gap: 2px;
+  cursor: grab;
+  color: var(--gray-9);
+  border-radius: var(--radius-1);
+}
+
+.grip:focus-visible {
+  outline: 2px solid var(--focus-8);
+}
+
+.family[data-dragging] .grip {
+  cursor: grabbing;
+}
+
+.familyRemove {
   opacity: 0;
 }
 
-.family:hover .familyActions,
-.family:focus-within .familyActions,
-.family[data-invalid] .familyActions {
+.family:hover .familyRemove,
+.family:focus-within .familyRemove,
+.family[data-invalid] .familyRemove {
   opacity: 1;
+}
+
+/* The menu of families to add, each in its own face. */
+.fontMenu {
+  z-index: 7;
+  overflow-y: auto;
+  box-sizing: border-box;
+  max-height: 240px;
+  padding: var(--space-1);
+  border: 1px solid var(--gray-a4);
+  border-radius: var(--radius-3);
+  background-color: var(--color-panel-solid);
+  box-shadow: var(--shadow-4);
+}
+
+.fontMenuLabel {
+  padding: var(--space-1) var(--space-2) 2px;
+  color: var(--gray-10);
+  font-size: var(--font-size-1);
+}
+
+.fontMenuItem {
+  overflow: hidden;
+  padding: var(--space-1) var(--space-2);
+  cursor: default;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-radius: var(--radius-2);
+  font-size: var(--font-size-2);
+}
+
+.fontMenuItem[aria-selected="true"] {
+  background-color: var(--accent-a4);
 }
 
 .readOnly {

@@ -90,16 +90,23 @@ const ThemeTokenRow = ({
     !token.siteDefined &&
     (token.draft?.value != null || (token.resettable && token.draft === null));
 
-  // The latest local edit, until the draft it stages comes back: edits to
-  // several typography fields within the debounce must not undo each other.
-  const [local, setLocal] = useState<{ value: unknown } | null>(null);
-  useEffect(() => setLocal(null), [token.draft, token.value]);
-  const effective = local ? local.value : draftEffectiveValue(token);
   // Pending edits are debounced per row: a reset cancels them, and closing
   // the panel saves them.
-  const { stage, cancel } = useDebouncedStage((value: unknown) =>
+  const { stage, cancel, isPending } = useDebouncedStage((value: unknown) =>
     stageMutation({ token, value }),
   );
+  // The latest local edit, until the draft it stages comes back: edits to
+  // several fields within the debounce must not undo each other, and the
+  // reply to an earlier edit must not undo a pending one.
+  const [local, setLocal] = useState<{ value: unknown } | null>(null);
+  useEffect(() => {
+    if (!isPending()) {
+      setLocal(null);
+    }
+    // Only when the server's value changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token.draft, token.value]);
+  const effective = local ? local.value : draftEffectiveValue(token);
   const change = (value: unknown) => {
     setLocal({ value });
     stage(value);
@@ -616,6 +623,7 @@ const useDebouncedStage = <T,>(onChange: (value: T) => void) => {
       clearTimeout(timer.current);
       pending.current = null;
     },
+    isPending: () => pending.current !== null,
   };
 };
 
