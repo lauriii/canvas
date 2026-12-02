@@ -10,9 +10,11 @@ use Drupal\canvas\Config\Schema\ComponentInputsMapping;
 use Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber;
 use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\Tmgmt\ComponentInputsTranslatablesExtractor;
+use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\config_translation\Form\ConfigTranslationFormBase;
 use Drupal\Core\Config\ConfigException;
@@ -186,17 +188,26 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     ]);
     \assert($node instanceof NodeInterface);
 
-    $render_template = function (NodeInterface $node): string {
+    $render_template = function (NodeInterface $node, ?array &$build = NULL): string {
       $view_builder = $this->container->get(EntityTypeManagerInterface::class)->getViewBuilder('node');
       $build = $view_builder->view($node, 'full');
       return $this->crawlerForRenderArray($build)->html();
     };
 
-    $html = $render_template($node);
+    $html = $render_template($node, $build);
     // The Equals adapter matched: "FREE!" is displayed instead of the title.
     self::assertStringContainsString('FREE!', $html);
     // The chained Date conversion adapter produced a relative phrase.
     self::assertStringContainsString('2 days ago', $html);
+    // That phrase is accurate until the next day starts. Its component records
+    // that time, so that a page that shows it expires then.
+    // @see \Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber
+    \assert(\is_array($build));
+    $max_age = $build['#cache']['max-age'];
+    self::assertIsInt($max_age);
+    self::assertGreaterThan(0, $max_age);
+    $expires = $this->container->get(TimeInterface::class)->getRequestTime() + $max_age;
+    self::assertSame([[CanvasOutputExpirySubscriber::HEADER, (string) $expires, FALSE]], $build['#attached']['http_header']);
     // The Date conversion adapter used the custom date format.
     self::assertStringContainsString($this->container->get(DateFormatterInterface::class)->format($node->getCreatedTime(), 'canvas_test_format'), $html);
 
