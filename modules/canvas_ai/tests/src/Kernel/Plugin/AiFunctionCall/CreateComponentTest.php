@@ -267,6 +267,10 @@ final class CreateComponentTest extends CanvasKernelTestBase {
    *   An array of test cases.
    */
   public static function errorsProvider(): array {
+    // Drupal 11.5 changed core's component metadata schema, which shortened
+    // the JSON Schema error message for invalid values.
+    // @see https://www.drupal.org/i/3554720
+    $or_an_object = version_compare(\Drupal::VERSION, '11.5', '>=') ? '' : ' or an object';
     $heading_prop = Json::encode([
       ['id' => 'heading', 'name' => 'Heading', 'type' => 'string', 'example' => 'Hi'],
     ]);
@@ -376,7 +380,7 @@ final class CreateComponentTest extends CanvasKernelTestBase {
           'css_structure' => '.test { color: red; }',
           'props_metadata' => $invalid_examples,
         ],
-        'expected_error' => $nothing_applied . ' ## Component - Component validation errors: component_structure: Prop "title" has invalid example value: [] Integer value found, but a string or an object is required component_structure: Prop "count" has invalid example value: [] String value found, but an integer or an object is required component_structure.props.count.examples.0: This value should be of the correct primitive type.',
+        'expected_error' => $nothing_applied . ' ## Component - Component validation errors: component_structure: Prop "title" has invalid example value: [] Integer value found, but a string' . $or_an_object . ' is required component_structure: Prop "count" has invalid example value: [] String value found, but an integer' . $or_an_object . ' is required component_structure.props.count.examples.0: This value should be of the correct primitive type.',
       ],
       'errors in every section are reported together' => [
         'contexts' => [
@@ -404,7 +408,7 @@ final class CreateComponentTest extends CanvasKernelTestBase {
           'props_metadata' => $invalid_examples,
           'slots_metadata' => $cta_content_slot,
         ],
-        'expected_error' => $nothing_applied . ' ## Slot 0 - ' . $cta_content_error . ' ## Component - Component validation errors: component_structure: Prop "title" has invalid example value: [] Integer value found, but a string or an object is required component_structure: Prop "count" has invalid example value: [] String value found, but an integer or an object is required component_structure.props.count.examples.0: This value should be of the correct primitive type.',
+        'expected_error' => $nothing_applied . ' ## Slot 0 - ' . $cta_content_error . ' ## Component - Component validation errors: component_structure: Prop "title" has invalid example value: [] Integer value found, but a string' . $or_an_object . ' is required component_structure: Prop "count" has invalid example value: [] String value found, but an integer' . $or_an_object . ' is required component_structure.props.count.examples.0: This value should be of the correct primitive type.',
       ],
     ];
   }

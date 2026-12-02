@@ -289,6 +289,10 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
   }
 
   public static function providerInvalidEnumsAndExamples(): array {
+    // Drupal 11.5 changed core's component metadata schema, which shortened
+    // the JSON Schema error message for invalid examples.
+    // @see https://www.drupal.org/i/3554720
+    $or_an_object = version_compare(\Drupal::VERSION, '11.5', '>=') ? '' : ' or an object';
     return [
       'Invalid string' => [
         'string',
@@ -315,7 +319,7 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
         ],
         [
           '' => [
-            'Prop "tested_enum_prop" has invalid example value: [] String value found, but an integer or an object is required',
+            'Prop "tested_enum_prop" has invalid example value: [] String value found, but an integer' . $or_an_object . ' is required',
             'The "meta:enum" keys for the "tested_enum_prop" prop enum cannot contain a dot. Offending key: "3.14"',
             'The values for the "tested_enum_prop" prop enum must be defined in "meta:enum". Missing keys: "3_14"',
           ],
@@ -343,7 +347,7 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
         [],
         [
           '' => [
-            'Prop "tested_enum_prop" has invalid example value: [] String value found, but a number or an object is required',
+            'Prop "tested_enum_prop" has invalid example value: [] String value found, but a number' . $or_an_object . ' is required',
             'The "meta:enum" keys for the "tested_enum_prop" prop enum cannot contain a dot. Offending key: "3.14"',
             'The values for the "tested_enum_prop" prop enum must be defined in "meta:enum". Missing keys: "3_14"',
           ],
