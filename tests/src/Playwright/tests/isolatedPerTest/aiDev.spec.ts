@@ -651,6 +651,7 @@ test.describe('AI dev chat', () => {
       'Placing the hero section.',
     );
     await expect(stopButton).toBeVisible();
+    await expect(stopButton).toHaveAccessibleName('Stop');
     await expect(toolsTrigger).toBeDisabled();
 
     await stopButton.click();
@@ -756,6 +757,9 @@ test.describe('AI dev chat', () => {
     await ai.submitQuery('Approved');
     // Three components from the second hop and the first from the third.
     await expect(layers).toHaveCount(4);
+    // The Tools menu was never opened, so the name comes only from the
+    // attributes set after deep-chat rendered.
+    await expect(stopButton).toHaveAccessibleName('Stop');
     await stopButton.click();
 
     // Fire the pending one-second wait between the third hop's components.
@@ -812,6 +816,12 @@ test.describe('AI dev chat', () => {
     });
     const answer = chat.locator('.text-message.ai-message-text');
 
+    // deep-chat's custom buttons take no attribute option, so the trigger's
+    // name and popup state are set on the element deep-chat renders.
+    await expect(toolsTrigger).toHaveAccessibleName('Tools');
+    await expect(toolsTrigger).toHaveAttribute('aria-haspopup', 'dialog');
+    await expect(toolsTrigger).toHaveAttribute('aria-expanded', 'false');
+
     // The menu lists every agent canvas_ai.settings offers as a Tool, in
     // the configured order, each with its label and description. Nothing is
     // selected to begin with.
@@ -819,6 +829,9 @@ test.describe('AI dev chat', () => {
     // @see \Drupal\canvas_ai\Hook\CanvasAiHooks::jsSettingsAlter()
     await toolsTrigger.click();
     await expect(menu).toBeVisible();
+    await expect(menu).toHaveRole('dialog');
+    await expect(menu).toHaveAccessibleName('Available tools');
+    await expect(toolsTrigger).toHaveAttribute('aria-expanded', 'true');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText('Drupal Canvas Component Agent');
     await expect(rows.nth(0)).toContainText(
@@ -835,6 +848,7 @@ test.describe('AI dev chat', () => {
     // takes a click in deep-chat's shadow DOM for an outside interaction.
     await menu.press('Escape');
     await expect(menu).toBeHidden();
+    await expect(toolsTrigger).toHaveAttribute('aria-expanded', 'false');
 
     // With no Tool selected, a message is sent without a `selected_tool` key.
     // @see modules/canvas_ai/tests/modules/canvas_ai_test/fixtures/what_is_a_cms.json
@@ -949,6 +963,12 @@ test.describe('AI dev chat', () => {
     // @see modules/canvas_ai/tests/modules/canvas_ai_test/fixtures/what_is_a_cms.json
     await ai.submitQuery('What is a CMS?');
     await expect(answer).toHaveCount(1);
+    // The stop button is named without a Tools trigger. It is hidden again
+    // once the turn has ended, so its attribute is checked.
+    await expect(chat.locator('.custom-button.inside-end')).toHaveAttribute(
+      'aria-label',
+      'Stop',
+    );
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).not.toHaveProperty('selected_tool');
   });

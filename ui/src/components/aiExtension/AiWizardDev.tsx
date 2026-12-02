@@ -687,6 +687,26 @@ const DEEP_CHAT_STOP_BUTTON_HIDDEN_STYLES = {
   },
 } as const;
 
+// deep-chat's custom buttons take no attribute option, so their ARIA
+// attributes are set on the elements deep-chat renders. Each button is found
+// by the class deep-chat derives from its position. The image upload button
+// shares the Tools trigger's position, but not the custom-button class. Every
+// deep-chat render builds new button elements, so this runs after each one.
+const setCustomButtonAria = (
+  chatEl: HTMLElement | null,
+  isToolSelectorOpen: boolean,
+) => {
+  const shadowRoot = chatEl?.shadowRoot;
+  const toolsTrigger = shadowRoot?.querySelector('.custom-button.inside-start');
+  toolsTrigger?.setAttribute('aria-label', 'Tools');
+  // The Tools menu is a Radix popover, which has the dialog role.
+  toolsTrigger?.setAttribute('aria-haspopup', 'dialog');
+  toolsTrigger?.setAttribute('aria-expanded', String(isToolSelectorOpen));
+  shadowRoot
+    ?.querySelector('.custom-button.inside-end')
+    ?.setAttribute('aria-label', 'Stop');
+};
+
 // Closes a turn the user stopped. On the request path onResponse() is the
 // only thing that ends a turn, so the turn has to answer with something.
 const TURN_STOPPED_MESSAGE =
@@ -1011,6 +1031,34 @@ const AiWizardDev = () => {
       setIsToolSelectorOpen(false);
     }
   }, [isTurnInProgress, toolsButton, stopButton]);
+
+  // Tells assistive technology whether the Tools menu is open. Mirrored into
+  // a ref for the observer below, which outlives any one value.
+  const isToolSelectorOpenRef = useRef(isToolSelectorOpen);
+  useEffect(() => {
+    isToolSelectorOpenRef.current = isToolSelectorOpen;
+    setCustomButtonAria(chatElementRef.current, isToolSelectorOpen);
+  }, [isToolSelectorOpen]);
+
+  // deep-chat can render more than once on mount: a fallback render 20 ms
+  // after it is created, and another once its properties settle. Each render
+  // replaces the children of its #container with new buttons, which drops
+  // their ARIA attributes, so they are set again after every render.
+  useEffect(() => {
+    const chatEl = chatElementRef.current;
+    const container = chatEl?.shadowRoot?.getElementById('container');
+    if (!container) return;
+    const observer = new MutationObserver(() => {
+      setCustomButtonAria(chatEl, isToolSelectorOpenRef.current);
+    });
+    observer.observe(container, { childList: true });
+    // Effects run after paint, so both renders can finish before the observer
+    // is attached.
+    setCustomButtonAria(chatEl, isToolSelectorOpenRef.current);
+    return () => {
+      observer.disconnect();
+    };
+  }, [csrfToken]);
 
   // Stable handler for DeepChat's connect prop. It reads up-to-date data via
   // refs (currentValuesRef, receiveMessageRef, csrfTokenRef, chatElementRef,
