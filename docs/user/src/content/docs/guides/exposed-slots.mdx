@@ -62,7 +62,12 @@ fields**.
 2. Select an exposed slot. Only exposed slots can be edited. The rest of the
    content template is shown as a preview.
 3. If the slot shows default content, click **Override** to copy it into the
-   article.
+   article. Component inputs that the template links to a field, such as an
+   article's title, are copied as the value they show for this article. They do
+   not follow later changes to that field. A linked input whose value cannot be
+   copied as it is, such as an image, gets the component's example value
+   instead. A linked input that is empty for this article stays empty, unless the
+   component requires a value.
 4. Add, edit, or remove components in the slot.
 5. Publish the changes.
 

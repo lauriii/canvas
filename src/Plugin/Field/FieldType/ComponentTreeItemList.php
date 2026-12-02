@@ -12,6 +12,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\HydratedTree;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
 use Drupal\canvas\Plugin\Validation\Constraint\ComponentTreeStructureConstraint;
 use Drupal\Component\Graph\Graph;
 use Drupal\Component\Plugin\DependentPluginInterface;
@@ -104,6 +105,25 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
       $changed = $item->replacePropValue($ref, $old_value, $new_value) || $changed;
     }
     return $changed;
+  }
+
+  /**
+   * Replaces the inputs a content-defined tree may not hold with static values.
+   *
+   * @param \Drupal\Core\Entity\FieldableEntityInterface $host_entity
+   *   The entity to evaluate the replaced prop sources for.
+   *
+   * @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem::PROP_SOURCE_TYPES_FORBIDDEN_IN_CONTENT
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::replaceInputsWithStaticValues()
+   */
+  public function replaceLinkedInputsWithStaticValues(FieldableEntityInterface $host_entity): void {
+    foreach ($this as $item) {
+      \assert($item instanceof ComponentTreeItem);
+      $source = $item->getComponent()?->getComponentSource();
+      if ($source instanceof JsonSchemaPropsComponentSourceBase && $source->requiresExplicitInput()) {
+        $item->setInput($source->replaceInputsWithStaticValues($item, $host_entity));
+      }
+    }
   }
 
   /**

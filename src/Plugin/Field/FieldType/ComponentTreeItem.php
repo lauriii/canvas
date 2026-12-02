@@ -67,14 +67,7 @@ use Symfony\Component\Validator\ConstraintViolationList;
       // each Content Creator.
       // @see https://www.drupal.org/project/canvas/issues/3455629
       'inputs' => [
-        'absence' => [
-          PropSource::EntityField->value,
-          PropSource::HostEntityUrl->value,
-          // @todo Allow adapters that consume a single shape and output that same single shape in https://www.drupal.org/project/canvas/issues/3536115
-          PropSource::Adapter->value,
-          // @todo Remove before Canvas 2.0, see https://www.drupal.org/node/3566701
-          PropSource::Dynamic->value,
-        ],
+        'absence' => self::PROP_SOURCE_TYPES_FORBIDDEN_IN_CONTENT,
         'presence' => NULL,
       ],
       'tree' => [
@@ -138,6 +131,21 @@ class ComponentTreeItem extends FieldItemBase {
     'parent_uuid',
     'slot',
     'label',
+  ];
+
+  /**
+   * Prop source types a content-defined component tree must not contain.
+   *
+   * @see https://www.drupal.org/project/canvas/issues/3455629
+   * @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList::replaceLinkedInputsWithStaticValues()
+   */
+  public const array PROP_SOURCE_TYPES_FORBIDDEN_IN_CONTENT = [
+    PropSource::EntityField->value,
+    PropSource::HostEntityUrl->value,
+    // @todo Allow adapters that consume a single shape and output that same single shape in https://www.drupal.org/project/canvas/issues/3536115
+    PropSource::Adapter->value,
+    // @todo Remove before Canvas 2.0, see https://www.drupal.org/node/3566701
+    PropSource::Dynamic->value,
   ];
 
   use ComponentTreeItemListInstantiatorTrait;

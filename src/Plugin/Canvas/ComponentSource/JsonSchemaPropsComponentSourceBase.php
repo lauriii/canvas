@@ -729,6 +729,139 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
   }
 
   /**
+   * Replaces the inputs a content-defined tree may not hold with static values.
+   *
+   * Each such prop source is evaluated for the host entity and its result is
+   * stored as the value of a StaticPropSource. A result that cannot be stored
+   * in the field type powering the prop (for example the URL of an image) falls
+   * back to what a freshly placed component instance has, such as the example
+   * value. An optional prop with an empty result is omitted.
+   *
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem $item
+   *   The component instance, using this component source.
+   * @param \Drupal\Core\Entity\FieldableEntityInterface $host_entity
+   *   The entity to evaluate the replaced prop sources for.
+   *
+   * @return OptimizedSingleComponentInputArray
+   *   The stored inputs of the component instance, without any prop source of
+   *   a type in ComponentTreeItem::PROP_SOURCE_TYPES_FORBIDDEN_IN_CONTENT.
+   *
+   * @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem::PROP_SOURCE_TYPES_FORBIDDEN_IN_CONTENT
+   */
+  public function replaceInputsWithStaticValues(ComponentTreeItem $item, FieldableEntityInterface $host_entity): array {
+    $inputs = $item->getInputs() ?? [];
+    $required_props = $this->getExplicitInputDefinitions()['required'];
+    foreach ($inputs as $prop_name => $input) {
+      if (!\is_array($input) || !\array_key_exists('sourceType', $input)) {
+        continue;
+      }
+      $source = PropSource::parse($input);
+      if (!\in_array(PropSource::getTypePrefix($source), ComponentTreeItem::PROP_SOURCE_TYPES_FORBIDDEN_IN_CONTENT, TRUE)) {
+        continue;
+      }
+
+      \assert(\is_string($prop_name));
+      unset($inputs[$prop_name]);
+      if (!\array_key_exists($prop_name, $this->configuration['prop_field_definitions'])) {
+        continue;
+      }
+      try {
+        $value = $source->evaluate($host_entity, is_required: FALSE)->value;
+      }
+      catch (CacheableAccessDeniedHttpException) {
+        // Never copy a value the current user may not access.
+        $value = NULL;
+      }
+      $has_value = $value !== NULL && $value !== [] && $value !== '';
+      if (!$has_value && !\in_array($prop_name, $required_props, TRUE)) {
+        continue;
+      }
+      $snapshot = $has_value ? $this->snapshotAsStaticPropSource($prop_name, $value, $host_entity) : NULL;
+      $replacement = $snapshot !== NULL
+        ? $this->collapse($snapshot, $prop_name)
+        : $this->getFreshInstanceInput($item->getComponentId(), $prop_name);
+      if ($replacement !== NULL && $replacement !== []) {
+        $inputs[$prop_name] = $replacement;
+      }
+    }
+    return $inputs;
+  }
+
+  /**
+   * Gets the input a freshly placed component instance has for a prop.
+   *
+   * @param string $component_id
+   *   The ID of the Component config entity.
+   * @param string $prop_name
+   *   The prop name; must be a prop on this version of the component.
+   *
+   * @return OptimizedExplicitInput|PropSourceArray
+   *   The stored input.
+   *
+   * @see ::clientModelToInput()
+   */
+  private function getFreshInstanceInput(string $component_id, string $prop_name): mixed {
+    if ($this->hasDefaultRelativeUrlExample($prop_name)) {
+      return $this->getDefaultRelativeUrlPropSource($component_id, $prop_name)->toArray();
+    }
+    return $this->collapse($this->getDefaultStaticPropSource($prop_name, validate_prop_name: FALSE), $prop_name);
+  }
+
+  /**
+   * Whether the prop's example is stored as a DefaultRelativeUrlPropSource.
+   *
+   * That is the case for an example that cannot be stored in the field type
+   * powering the prop's StaticPropSource.
+   *
+   * @see ::exampleValueRequiresEntity()
+   */
+  private function hasDefaultRelativeUrlExample(string $prop_name): bool {
+    // TRICKY: the definition is always set, *except* in the case of an
+    // auto-saved code component that just gained a new prop.
+    $default_source_value = $this->configuration['prop_field_definitions'][$prop_name]['default_value'] ?? NULL;
+    return $default_source_value === [] && \array_key_exists(0, $this->getMetadata()->schema['properties'][$prop_name]['examples'] ?? []);
+  }
+
+  /**
+   * Stores an evaluated prop value in a StaticPropSource, if that is lossless.
+   *
+   * @param string $prop_name
+   *   The prop name.
+   * @param mixed $value
+   *   The evaluated prop value; not empty.
+   * @param \Drupal\Core\Entity\FieldableEntityInterface $host_entity
+   *   The entity to evaluate the resulting prop source for.
+   *
+   * @return \Drupal\canvas\PropSource\StaticPropSource|null
+   *   A StaticPropSource evaluating to exactly the given value, or NULL when
+   *   the given value cannot be stored in the field type powering the prop.
+   */
+  private function snapshotAsStaticPropSource(string $prop_name, mixed $value, FieldableEntityInterface $host_entity): ?StaticPropSource {
+    $value = self::stringifyMarkup($value);
+    try {
+      $snapshot = $this->getDefaultStaticPropSource($prop_name, validate_prop_name: FALSE)->withValue($value);
+    }
+    catch (\LogicException) {
+      // The field type powering the prop considers the value empty.
+      return NULL;
+    }
+    return self::stringifyMarkup($snapshot->evaluate($host_entity, is_required: FALSE)->value) === $value
+      ? $snapshot
+      : NULL;
+  }
+
+  /**
+   * Casts processed text, which evaluates to a new object each time, to string.
+   */
+  private static function stringifyMarkup(mixed $value): mixed {
+    return match (TRUE) {
+      $value instanceof \Stringable => (string) $value,
+      \is_array($value) => \array_map(self::stringifyMarkup(...), $value),
+      default => $value,
+    };
+  }
+
+  /**
    * {@inheritdoc}
    */
   public function validateComponentInput(array $inputValues, string $component_instance_uuid, ?FieldableEntityInterface $entity): ConstraintViolationListInterface {
@@ -1380,10 +1513,6 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
       $prop_value = $client_model['resolved'][$prop] ?? NULL;
       $is_static_prop_source = str_starts_with($prop_source['sourceType'] ?? '', PropSource::getTypePrefix(StaticPropSource::class));
       try {
-        // TRICKY: this is always set, *except* in the case of an auto-saved
-        // code component that just gained a new prop.
-        $default_source_value = $this->configuration['prop_field_definitions'][$prop]['default_value'] ?? NULL;
-
         // Valueless prop, for the case where an example is provided that cannot
         // be be expressed as/stored in the field type in the matched
         // `StaticPropSource`. This is true for any example values that must be
@@ -1412,43 +1541,40 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
         // intent and do NOT fall back to the default for optional props.
         // @see \Drupal\canvas\PropSource\DefaultRelativeUrlPropSource
         // @see ::exampleValueRequiresEntity()
-        if ($default_source_value === [] && $is_static_prop_source) {
-          \assert($this->configuration['prop_field_definitions'][$prop]['default_value'] === []);
-          if (\array_key_exists(0, $this->getMetadata()->schema['properties'][$prop]['examples'] ?? [])) {
-            // Detect 2 possible `resolved` values from the client model:
-            // 1. the empty array
-            // 2. an exact match for what's in the client-side info
-            // Ignore these and fall back fall back to the example value stored
-            // in the component itself, but again: only if the user intent is to
-            // populate this using a StaticPropSource: otherwise the default URL
-            // would override the (potentially empty!) resolved value of a
-            // DynamicPropSource.
-            // @see ::getClientSideInfo()
-            $client_side_info = $this->getClientSideInfo($component);
-            \assert(isset($client_side_info['propSources'][$prop]['jsonSchema']));
-            // When the client sends an explicit `value` key in the prop source
-            // that does not match the default `source` value in the client-side
-            // info,it indicates user intent (either setting or removing a
-            // value).
-            // If the value is empty AND the prop is optional AND the client
-            // explicitly sent a value key, respect the user's deletion intent
-            // and do NOT fall back to the default example value.
-            $user_explicitly_set_value = \array_key_exists('value', $prop_source) && $prop_source['value'] !== $client_side_info['propSources'][$prop]['default_values']['resolved'];
-            if ($user_explicitly_set_value && (!$is_required_prop) && empty($prop_value)) {
-              // User explicitly removed the value from an optional prop.
-              // Store the empty StaticPropSource value to persist the user's
-              // deletion intent across page reloads. This ensures the default
-              // image doesn't reappear after refresh/publish.
-              $empty_static_prop_source = $this->getDefaultStaticPropSource($prop, FALSE);
-              \assert($empty_static_prop_source->fieldItemList->isEmpty());
-              $props[$prop] = $this->collapse($empty_static_prop_source, $prop);
-              \assert($props[$prop] === NULL);
-              continue;
-            }
-            elseif (empty($prop_value) || $prop_value == $client_side_info['propSources'][$prop]['default_values']['resolved']) {
-              $props[$prop] = $this->getDefaultRelativeUrlPropSource($component->id(), $prop)->toArray();
-              continue;
-            }
+        if ($is_static_prop_source && $this->hasDefaultRelativeUrlExample($prop)) {
+          // Detect 2 possible `resolved` values from the client model:
+          // 1. the empty array
+          // 2. an exact match for what's in the client-side info
+          // Ignore these and fall back fall back to the example value stored
+          // in the component itself, but again: only if the user intent is to
+          // populate this using a StaticPropSource: otherwise the default URL
+          // would override the (potentially empty!) resolved value of a
+          // DynamicPropSource.
+          // @see ::getClientSideInfo()
+          $client_side_info = $this->getClientSideInfo($component);
+          \assert(isset($client_side_info['propSources'][$prop]['jsonSchema']));
+          // When the client sends an explicit `value` key in the prop source
+          // that does not match the default `source` value in the client-side
+          // info,it indicates user intent (either setting or removing a
+          // value).
+          // If the value is empty AND the prop is optional AND the client
+          // explicitly sent a value key, respect the user's deletion intent
+          // and do NOT fall back to the default example value.
+          $user_explicitly_set_value = \array_key_exists('value', $prop_source) && $prop_source['value'] !== $client_side_info['propSources'][$prop]['default_values']['resolved'];
+          if ($user_explicitly_set_value && (!$is_required_prop) && empty($prop_value)) {
+            // User explicitly removed the value from an optional prop.
+            // Store the empty StaticPropSource value to persist the user's
+            // deletion intent across page reloads. This ensures the default
+            // image doesn't reappear after refresh/publish.
+            $empty_static_prop_source = $this->getDefaultStaticPropSource($prop, FALSE);
+            \assert($empty_static_prop_source->fieldItemList->isEmpty());
+            $props[$prop] = $this->collapse($empty_static_prop_source, $prop);
+            \assert($props[$prop] === NULL);
+            continue;
+          }
+          elseif (empty($prop_value) || $prop_value == $client_side_info['propSources'][$prop]['default_values']['resolved']) {
+            $props[$prop] = $this->getDefaultRelativeUrlPropSource($component->id(), $prop)->toArray();
+            continue;
           }
         }
 
