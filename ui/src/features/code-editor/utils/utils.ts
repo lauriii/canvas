@@ -232,7 +232,9 @@ function parseFreePickToValue(value: string): BrandKitColorValue | null {
 /**
  * Resolves a stored color value to a ResolvedColorProp for preview.
  *
- * Mirrors PHP JsonSchemaPropsComponentSourceBase::resolveColorPropValue().
+ * Mirrors the PHP ColorResolver::resolve().
+ *
+ * @todo Revisit in https://www.drupal.org/i/3592467, which reassesses why color props reach templates as an object although their schema says `type: string`.
  *
  * @param storedValue - The stored color value (e.g. '#ff0000ff' or 'canvas-color:<uuid>').
  * @param brandKitColors - The Brand Kit colors for resolving canvas-color references.

@@ -590,11 +590,10 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     foreach ($props_evaluation_results as $prop_name => $evaluation_result) {
       $value = $evaluation_result->value;
 
-      // @todo Consider introducing a hook_canvas_prop_value_alter() to allow
-      // modules to transform resolved prop values by schema shape at render
-      // time, rather than handling well-known $ref shapes inline here.
       // Color is stored and validated as a string, but made available to
       // templates as a rich object.
+      // @see \Drupal\canvas\Utility\ColorResolver::resolve()
+      // @todo Revisit in https://www.drupal.org/i/3592467, which reassesses why color props reach templates as an object although their schema says `type: string`. That issue also covers a hook_canvas_prop_value_alter() to transform resolved prop values by schema shape, instead of handling well-known $ref shapes inline here.
       if (\is_string($value)
         && ($prop_schemas[$prop_name]['$ref'] ?? NULL) === 'json-schema-definitions://canvas.module/color') {
         [$value, $evaluation_result] = $this->colorResolver->resolve($value);
@@ -617,6 +616,8 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
    * getResolvedPropsAndBubbleableMetadata(). The component schema declares them
    * as type: string, so substitute back before asserting validation. Optional
    * color props that resolved to NULL are omitted.
+   *
+   * @todo Revisit in https://www.drupal.org/i/3592467, which reassesses why color props reach templates as an object although their schema says `type: string`.
    *
    * @param array<string, mixed> $props
    *   The resolved props array.

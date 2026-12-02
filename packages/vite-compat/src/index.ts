@@ -273,6 +273,8 @@ export interface ComponentPreviewMetadata {
  * Brand kit references (canvas-color:<cssVarKey>) are resolved to a ResolvedColorProp object.
  * Free-pick CSS strings (#rrggbb, rgb(), hsl(), etc.) are parsed and converted.
  * Unresolvable values are returned as-is (fallback for graceful degradation).
+ *
+ * @todo Revisit in https://www.drupal.org/i/3592467, which reassesses why color props reach templates as an object although their schema says `type: string`.
  */
 function resolveColorPropExampleForPreview(
   example: unknown,

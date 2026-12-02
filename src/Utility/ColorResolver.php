@@ -43,6 +43,8 @@ final class ColorResolver {
    * - 'canvas-color:<uuid>' → loads Color config entity, returns object
    * - '#rrggbbaa' → parses hex, returns object with null kit fields
    *
+   * @todo Revisit in https://www.drupal.org/i/3592467, which reassesses why color props reach templates as an object although their schema says `type: string`.
+   *
    * @param string $stored_value
    *   The stored color string.
    *

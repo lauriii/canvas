@@ -5,7 +5,13 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\Validation\JsonSchema;
 
 use Drupal\canvas\Entity\Color;
+use Drupal\canvas\Utility\ColorResolver;
 use Drupal\canvas\Validation\JsonSchema\CanvasColorStringConstraint;
+use Drupal\canvas\Validation\JsonSchema\CanvasColorTypeConstraint;
+use Drupal\Core\Plugin\Component;
+use Drupal\Core\Render\Component\Exception\InvalidComponentException;
+use Drupal\Core\Theme\Component\ComponentValidator;
+use Drupal\Core\Theme\ComponentPluginManager;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use JsonSchema\Constraints\Factory;
 use JsonSchema\DraftIdentifiers;
@@ -13,6 +19,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * Tests CanvasColorStringConstraint validation paths.
@@ -26,9 +33,11 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
  *
  * @see \Drupal\canvas\Validation\JsonSchema\CanvasColorStringConstraint
  * @see \Drupal\canvas\CanvasServiceProvider::alter()
+ * @see ::testResolvedColorObjectsPassComponentValidation()
  */
 #[Group('canvas')]
 #[CoversClass(CanvasColorStringConstraint::class)]
+#[CoversClass(CanvasColorTypeConstraint::class)]
 #[RunTestsInSeparateProcesses]
 final class CanvasColorStringConstraintTest extends CanvasKernelTestBase {
 
@@ -263,6 +272,71 @@ final class CanvasColorStringConstraintTest extends CanvasKernelTestBase {
     $constraint->check($element, $schema);
 
     $this->assertTrue($constraint->isValid(), 'Arbitrary strings on non-color props must not trigger color validation.');
+  }
+
+  /**
+   * Tests core's prop validation of resolved color objects.
+   *
+   * Templates receive a color prop as a resolved color object, and core's prop
+   * validation in Twig checks it against the declared `type: string`. A list of
+   * colors keeps its stored strings. The order of the props does not matter.
+   *
+   * @param list<string> $prop_order
+   *   The order of the props in the component's schema.
+   *
+   * @see \Drupal\canvas\Validation\JsonSchema\CanvasColorTypeConstraint::check()
+   * @see \Drupal\Core\Template\ComponentsTwigExtension::validateProps()
+   */
+  #[TestWith([['color', 'colors', 'heading']])]
+  #[TestWith([['colors', 'color', 'heading']])]
+  public function testResolvedColorObjectsPassComponentValidation(array $prop_order): void {
+    $this->enableModules(['canvas_test_sdc']);
+    $plugin_manager = $this->container->get(ComponentPluginManager::class);
+    $definition = $plugin_manager->getDefinition('canvas_test_sdc:color-valid');
+    \assert(\is_array($definition));
+    // Reuse the resolved schema of the test component's color prop.
+    $color_schema = $definition['props']['properties']['background_color'];
+    $prop_schemas = [
+      'color' => $color_schema,
+      'colors' => ['type' => 'array', 'items' => $color_schema],
+      'heading' => $definition['props']['properties']['heading'],
+    ];
+    $definition['props']['properties'] = \array_combine($prop_order, \array_map(fn (string $name) => $prop_schemas[$name], $prop_order));
+    $definition['props']['required'] = [];
+    $component = new Component(['app_root' => $this->root], $definition['id'], $definition);
+
+    [$resolved_color] = $this->container->get(ColorResolver::class)->resolve('#ff0000ff');
+    \assert(\is_array($resolved_color));
+    $validator = $this->container->get(ComponentValidator::class);
+    $this->assertTrue($validator->validateProps([
+      'color' => $resolved_color,
+      'colors' => ['#00ff00ff', '#0000ffff'],
+      'heading' => 'Heading',
+    ], $component));
+
+    // A color prop still gets the type check for a value that is not an object
+    // or an array.
+    try {
+      $validator->validateProps(['color' => 42], $component);
+      $this->fail('An integer value for a color prop must fail validation.');
+    }
+    catch (InvalidComponentException $e) {
+      $this->assertStringContainsString('/color] Integer value found, but a string', $e->getMessage());
+    }
+
+    // Other props still get the type check. Until Drupal 11.5, core's component
+    // metadata adds `object` to the type of every prop.
+    // @see https://www.drupal.org/i/3554720
+    // @todo Remove this version check once Canvas requires Drupal 11.5 or later.
+    if (\version_compare(\Drupal::VERSION, '11.5', '<')) {
+      return;
+    }
+    $this->expectException(InvalidComponentException::class);
+    $this->expectExceptionMessage('/heading] Object value found, but a string is required.');
+    $validator->validateProps([
+      'color' => $resolved_color,
+      'heading' => $resolved_color,
+    ], $component);
   }
 
 }
