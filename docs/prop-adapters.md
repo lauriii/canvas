@@ -1487,8 +1487,12 @@ inputs whose literal visitors read:
 | `format_date`, `build_url`, `calculate`, `is_set`, `day_count`, the image and date adapters | — | the date format, the parts of a URL, the operation |
 
 Comparisons and Mapping cases are not translated: they are compared with the
-value of a field, which is the same in every language (compare a list field
-by its key, see [Known limitations](#known-limitations)).
+value of a field, which is the same in every language. A translated case
+would stop matching in that language, and the entity would get the
+`default` there and the case's output elsewhere. Compare a list field by its
+key, not by the label of its option, which can be translated: the
+suggestions offer the key of a list field next to its label (see
+[Which fields an input offers](#which-fields-an-input-offers)).
 
 A literal is translatable when:
 
@@ -1564,24 +1568,68 @@ TMGMT extracts the same literals, labeled without the fields
 
 The form validates the translated literals as the adapter validates its
 inputs: a translated pattern must hold the placeholders of the source, each
-one once or more, and no other one. A translation that the adapter does not
-accept is not stored by any other path either (TMGMT saves without
+one once or more, and no other one. A doubled brace is a brace, not a
+placeholder: `{{1}}` is the text `{1}`. A translation that the adapter does
+not accept is not stored by any other path either (TMGMT saves without
 validating): the literal of the default language is used.
+
+A translation written past Canvas (`drush config:set`, a config import) is
+checked too:
+
+- the validation of the content template reports each translated literal
+  that its transform does not accept, at the key of the literal:
+  `[fr] [component_tree.<uuid>.inputs.heading.adapterInputs.pattern.value]
+  The translation is not accepted by its transform: The text_1 input of the
+  combine adapter requires the pattern input to reference it as {1}.` It
+  blocks publishing, as every invalid translation does;
+- a page renders the literal of the default language instead of it, and the
+  component still renders (`ContentTemplate::build()`);
+- saving the content template removes it from the stored translation.
 
 ### When the transform changes
 
-- A component version update rewrites the translation of a component
-  instance. For a prop populated by a transform it keeps exactly the
-  translated literals, not the merged transform
-  (`ComponentSourceManager::updateConfigEntityTranslation()`).
-- When a draft changes a transform so that a translated literal has no key
-  anymore (a `then` that became a field, a removed Mapping row, a prop that
-  became plain text), Canvas leaves that translation out where it merges a
-  translation into a draft: the live preview, and the validation before
-  publishing
-  (`ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps()`). Core
-  removes it from the stored translation when the template is published.
-- See [Known limitations](#known-limitations) for edits that keep the key.
+A translation is stored at the key of its literal, but a key can come to
+hold another literal: the number of a removed Mapping row is given to the
+next row added, and adding or removing the last step of a chain moves the
+other steps, so that `then` of an Equals can become `then` of a Contains.
+A translation is therefore kept only while its literal keeps its
+**context** (`AdaptedPropSource::getTranslatableLiteralContexts()`):
+
+- the transforms on the way to the literal, and the label of each input on
+  that way: a Mapping output is labeled with its case, so a row number
+  reused for another case is another literal;
+- what the transform that holds the literal reads: its fields and its
+  nested transforms, not its literals. A Compose text pattern whose pills
+  change is another literal.
+
+The text of a literal, its comparison and its settings are not part of its
+context: editing them keeps the translations, as editing the static value of
+a prop keeps the translation of that value.
+
+Canvas applies this rule
+(`ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps()`):
+
+- when a content template is saved, by any path: the stored translations
+  lose the literals whose context the save changed, or which the transforms
+  no longer have (`AdaptedPropTranslationPruner`, next to core, which
+  removes the keys that are gone). Staged translations, which a component
+  update created, are pruned the same way when the template is published;
+- where it merges a translation into a draft: the live preview, the
+  validation before publishing and component updates compare the draft with
+  the stored template, which the translation was made for;
+- in each case, a translation of a prop as a whole, stored while the prop
+  had a static value, is dropped when the prop gets a transform.
+
+The translation is pruned, not checked when it is applied: a reused row
+number has the same key and the same shape as the removed row, so only the
+save that replaces one by the other can tell them apart. A pruned literal is
+shown in the language of the default translation until it is translated
+again.
+
+A component version update rewrites the translation of a component instance.
+For a prop populated by a transform it keeps exactly the translated literals,
+not the merged transform
+(`ComponentSourceManager::updateConfigEntityTranslation()`).
 
 ## Adding an adapter
 
@@ -1654,6 +1702,9 @@ hold nothing to translate in a way that the schema does not show (a
 `combine` pattern of placeholders only), override `getTranslatableInputs()`.
 Override `getInputLabel()` when the input name alone does not tell a
 translator what the literal is for (a `mapping` output is named by its case).
+The label is part of the context of the literal: when it changes, the
+translations of that literal are removed on the next save (see
+[When the transform changes](#when-the-transform-changes)).
 
 When a literal input value names something the template then depends on (as
 `format_date`'s date format ID does), override
@@ -1934,27 +1985,23 @@ all an adapter can do: the Internal Page Cache does not honor it, see
   later does not change a template. A site whose anonymous visitors may view
   email addresses of accounts gets those addresses offered.
 - `contains` offers URLs but not dates.
-- The translation of a literal is attached to its key, not to its meaning
-  (see [Translation](#translation)):
-  - The editor gives a new Mapping row the number after the highest one in
-    use (the lowest free one past the twentieth). When the row with the
-    highest number is removed and a row is added before the template is
-    published, the new row gets the number, and the translation, of the
-    removed one. Publish the removal first, or check the translations after
-    such an edit.
-  - A chain is stored with its last step outermost. Adding or removing the
-    last step moves every other step one level: core removes their
-    translations when the template is published, because their keys no
-    longer exist. When the new outer step has an input of the same name
-    (`then` of a Contains around an Equals), the literal of that step gets
-    the translation of the other step's literal.
-  - A translation of a prop as a whole, stored while the prop had a static
-    value, replaces the transform in that language, as it replaces a field
-    linked later. Core keeps it, because the key still exists. Saving the
-    translation form for that language replaces it with the translations of
-    the literals.
+- A translation is kept while its literal keeps its context (see
+  [When the transform changes](#when-the-transform-changes)). Editing the
+  text of a literal, a comparison or a setting (the operator of a Compare)
+  keeps the translations of the transform, even when the edit reverses what
+  a branch means (an Equals that now compares with `No`): check the
+  translations after such an edit. Changing the field that a transform
+  reads, the transform itself (an Equals that becomes a Contains) or the
+  case of a Mapping row removes them.
+- Moving a step of a chain removes the translations of the literals in the
+  steps that move, even when a step is unchanged: their context includes
+  the transforms on the way to them.
 - The labels of the inputs in the translation form are the input names in
   words, in English (`Then`, `Text 1`), next to the transform labels.
+- The editor UI itself is in English only: the transform panel, the
+  prop-link menu, the condition row and the humanized input names have no
+  interface translation (`ui/src` has no `Drupal.t()` call). Adapter labels
+  come from the server through `t()`.
 - A literal is translated as a whole: a Compose text pattern in one piece,
   a Mapping output per case. A translated pattern can reorder its
   placeholders, but not leave one out: a field that a language does not

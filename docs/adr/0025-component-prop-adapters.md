@@ -471,10 +471,49 @@ Build on the existing Adapter plugin system (adopt, not build):
       validation before publishing), as core does when the draft is
       published. A key that a draft keeps with another meaning (a Mapping
       row number used again, a step that moves into the place of another
-      one) keeps its translation: this is documented, not prevented. An
-      identity per literal that the translation would refer to was rejected:
-      it is a stored format change, and config translation has no way to
-      refer to anything but keys.
+      one) is handled by decision 25. An identity per literal that the
+      translation would refer to was rejected: it is a stored format change,
+      and config translation has no way to refer to anything but keys.
+
+25. **A translated literal is kept while it keeps its context, and only
+    when its transform accepts it.** A key of a translated literal can come
+    to hold another literal: a Mapping row number is reused for the next
+    row after a row is removed, and adding or removing the last step of a
+    chain can put `then` of a Contains where `then` of an Equals was. Its
+    translation would then show for another case.
+    - Ignoring a translation when it is applied (at render time) was
+      rejected: a reused row has the same key and the same shape as the
+      removed one. Only a save that replaces the one with the other has
+      both versions. Translations are pruned when a content template is
+      saved, by any path (`AdaptedPropTranslationPruner`, a config save
+      subscriber next to core's own pruning of removed keys). A draft is
+      compared with the stored template wherever a translation is merged
+      into it (the preview, the validation, component updates), and
+      staged translations are pruned at publish, before they replace the
+      stored ones.
+    - The context of a literal is the transforms on the way to it, the
+      label of each input on that way (a Mapping output is labeled with its
+      case) and what its own transform reads (fields and nested transforms,
+      not literals). Literal values are not part of it: a changed text,
+      comparison or setting keeps the translations, as a changed static
+      value of a prop keeps its translation in core. Comparing the whole
+      transform was rejected: adding a Mapping row would drop the
+      translations of every other row.
+    - A translated literal must be accepted by its transform: a translated
+      Compose text pattern has the placeholders of the source and no
+      other one (a doubled brace is a brace). The form and TMGMT already
+      refuse others (decision 24). For one written past Canvas, the
+      validation of the template reports it at the key of the literal,
+      the page renders the literal of the default translation instead of
+      failing the component, and the next save removes it.
+    - A translation of a prop as a whole, stored while the prop had a
+      static value, is dropped once the prop has a transform: it would
+      replace the transform in that language.
+    - Comparisons and Mapping cases stay untranslated (decision 24): they
+      are compared with a field value, the same in every language; a list
+      field is compared by its key, which the suggestions offer next to its
+      label. The editor UI's own strings stay in English: it has no
+      interface translation yet.
 
 Resolved design questions:
 
@@ -545,5 +584,7 @@ Resolved design questions:
   adapter inputs (it previously threw once adapted sources were "actually
   used").
 - Literal text inside adapter inputs is translatable (decision 24). A
-  translation refers to a literal by its key: an edit that keeps a key with
-  another meaning keeps its translation.
+  translation refers to a literal by its key, and is pruned when a save
+  gives that key another literal (decision 25). Each save of a translated
+  content template parses its transforms to compare them; so does each
+  render of a content template in a language with a translation.
