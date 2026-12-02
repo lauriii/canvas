@@ -504,6 +504,39 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $library->set('styles', $styles)->save();
     self::assertSame('bg-slate-950', $this->styles->definitions()['surface']['options']['dark']['value']);
 
+    // A draft (from the brand kit) shows in previews only, until published.
+    $draft = clone $library;
+    $draft->set('styles', $styles + ['shimmer' => ['label' => 'Shimmer', 'options' => ['on' => ['label' => 'On', 'value' => 'animate-pulse']]]]);
+    $auto_save = $this->container->get(AutoSaveManager::class);
+    $auto_save->saveEntity($draft);
+    self::assertArrayNotHasKey('shimmer', $this->styles->availableDefinitions());
+    $previewed = $this->styles->runInPreview(fn (): array => $this->styles->availableDefinitions());
+    self::assertSame('site', $previewed['shimmer']['providerType']);
+    self::assertSame('animate-pulse', $previewed['shimmer']['options']['on']['value']);
+    self::assertArrayNotHasKey('shimmer', $this->styles->availableDefinitions());
+    $auto_save->delete($library);
+
+    // Content using an option keeps the library from removing it.
+    $page = Page::create([
+      'title' => 'Uses Dark',
+      'components' => [[
+        'uuid' => 'aaaaaaaa-0000-4000-8000-000000000009',
+        'component_id' => self::component('sdc.canvas_test_styles.teaser')->id(),
+        'component_version' => self::component('sdc.canvas_test_styles.teaser')->getActiveVersion(),
+        'inputs' => ['heading' => 'Hello'],
+        'styles' => ['surface' => 'dark'],
+      ],
+      ],
+    ]);
+    $page->save();
+    // Styles set before the first save are stored, not "Array".
+    self::assertSame(['surface' => 'dark'], self::tree(self::loadPage((int) $page->id()))->get(0)->getStyles());
+    $without_dark = $library->getStyles();
+    $without_dark['surface']['options'] = ['light' => ['label' => 'Light', 'value' => 'bg-white']];
+    self::assertSame(['styles.surface.options.dark: The option "dark" of style "surface" is used 1 time in content or drafts. Remove it there first, or turn it off in the brand kit.'], $messages((clone $library)->set('styles', $without_dark)));
+    self::assertSame(['styles.surface: The style "surface" is used 1 time in content or drafts. Remove it there first, or turn its options off in the brand kit.'], $messages((clone $library)->set('styles', [])));
+    $page->delete();
+
     // While styles are off, other Style API consumers never see libraries.
     $this->config('canvas.settings')->set('experimental.styles', FALSE)->save();
     $definitions = [];

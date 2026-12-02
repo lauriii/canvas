@@ -5,6 +5,7 @@ import {
   PlusIcon,
 } from '@radix-ui/react-icons';
 import {
+  Badge,
   Button,
   Callout,
   Checkbox,
@@ -15,6 +16,7 @@ import {
   TextField,
 } from '@radix-ui/themes';
 
+import { useAppDispatch } from '@/app/hooks';
 import InfoTip from '@/components/InfoTip';
 import BrandKitStyleForm from '@/features/brandKit/BrandKitStyleForm';
 import {
@@ -28,10 +30,13 @@ import OptionChips from '@/features/styles/OptionChips';
 import { groupByCategory, machineNameFor } from '@/features/styles/styleUtils';
 import { useRebuildGlobalCss } from '@/features/styles/useRebuildGlobalCss';
 import {
+  stylesApi,
   useGetStyleLibrariesQuery,
+  useGetStyleLibraryAutoSaveQuery,
   useGetStyleUsageQuery,
   useGetUnbrandedStylesQuery,
   useSaveStyleLibraryMutation,
+  useUpdateStyleLibraryAutoSaveMutation,
 } from '@/services/styles';
 import { getOptionalQueryErrorMessage } from '@/utils/error-handling';
 
@@ -270,8 +275,15 @@ const BrandKitStylesSection = () => {
   // The style being defined: 'new', or a brand kit style's ID.
   const [defining, setDefining] = useState<string | null>(null);
   const [cssWarning, setCssWarning] = useState<string | null>(null);
+  const dispatch = useAppDispatch();
   const { data: libraries } = useGetStyleLibrariesQuery();
+  const published = libraries?.[OWN_LIBRARY.id];
+  const { data: ownDraft } = useGetStyleLibraryAutoSaveQuery(OWN_LIBRARY.id, {
+    skip: !published,
+  });
   const [saveLibrary, saveLibraryState] = useSaveStyleLibraryMutation();
+  const [updateDraft, updateDraftState] =
+    useUpdateStyleLibraryAutoSaveMutation();
   const rebuildGlobalCss = useRebuildGlobalCss();
 
   if (isLoading) {
@@ -296,7 +308,15 @@ const BrandKitStylesSection = () => {
   );
   const change = (definition: StyleDefinition, entry: BrandKitStyleEntry) =>
     save(withEntry(brandStyles, definition, entry));
-  const own = libraries?.[OWN_LIBRARY.id];
+  // What the brand kit shows and edits: the draft, else the published one.
+  const own = ownDraft?.data ?? published;
+  const isSaving = saveLibraryState.isLoading || updateDraftState.isLoading;
+  const saveError = (saveLibraryState.error ?? updateDraftState.error) as
+    FetchBaseQueryError | undefined;
+  const resetSaveState = () => {
+    saveLibraryState.reset();
+    updateDraftState.reset();
+  };
   const usedCount = (styleId: string) =>
     Object.values(usage[styleId] ?? {}).reduce((sum, count) => sum + count, 0);
   // Saves a style to the brand kit's library, or deletes it, then builds CSS
@@ -307,7 +327,28 @@ const BrandKitStylesSection = () => {
     if (style) next.styles[styleId] = style;
     else delete next.styles[styleId];
     try {
-      await saveLibrary({ library: next, isNew: !own }).unwrap();
+      // A draft belongs to a library: publish an empty one the first time.
+      if (!published) {
+        await saveLibrary({
+          library: { ...OWN_LIBRARY, styles: {} },
+          isNew: true,
+        }).unwrap();
+      }
+      // Reading the draft records the hash that saving it needs.
+      const request = dispatch(
+        stylesApi.endpoints.getStyleLibraryAutoSave.initiate(OWN_LIBRARY.id, {
+          forceRefetch: true,
+        }),
+      );
+      try {
+        await request.unwrap();
+      } finally {
+        request.unsubscribe();
+      }
+      await updateDraft({
+        id: OWN_LIBRARY.id,
+        data: { styles: next.styles },
+      }).unwrap();
     } catch {
       return;
     }
@@ -321,7 +362,7 @@ const BrandKitStylesSection = () => {
       ]);
     } catch (error) {
       setCssWarning(
-        `The style is saved, but its CSS could not be built: ${
+        `The style is saved as a draft, but its CSS could not be built: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
@@ -332,12 +373,8 @@ const BrandKitStylesSection = () => {
       key={styleId ?? 'new'}
       style={styleId ? own?.styles[styleId] : undefined}
       categories={[...new Set(data.styles.map(({ category }) => category))]}
-      isSaving={saveLibraryState.isLoading}
-      error={
-        getOptionalQueryErrorMessage(
-          saveLibraryState.error as FetchBaseQueryError | undefined,
-        ) ?? undefined
-      }
+      isSaving={isSaving}
+      error={getOptionalQueryErrorMessage(saveError) ?? undefined}
       usage={styleId ? usage[styleId] : undefined}
       deleteBlockedBy={
         styleId && usedCount(styleId) > 0
@@ -369,7 +406,7 @@ const BrandKitStylesSection = () => {
           : undefined
       }
       onCancel={() => {
-        saveLibraryState.reset();
+        resetSaveState();
         setDefining(null);
       }}
     />
@@ -404,7 +441,7 @@ const BrandKitStylesSection = () => {
             ml="auto"
             data-testid="canvas-brand-kit-new-style"
             onClick={() => {
-              saveLibraryState.reset();
+              resetSaveState();
               setDefining('new');
             }}
           >
@@ -434,6 +471,13 @@ const BrandKitStylesSection = () => {
             const offeredCount = offeredOptions(definition, entry).length;
             const used = usedCount(definition.id);
             const isOwn = own?.styles[definition.id] !== undefined;
+            // Defined or changed in the brand kit, not published yet.
+            const draftStyles = ownDraft?.data?.styles;
+            const isDraft =
+              isOwn &&
+              draftStyles !== undefined &&
+              JSON.stringify(draftStyles[definition.id] ?? null) !==
+                JSON.stringify(published?.styles[definition.id] ?? null);
             const isOpen = open === definition.id;
             return (
               <div
@@ -454,6 +498,15 @@ const BrandKitStylesSection = () => {
                       <Text color="gray"> ({definition.providerLabel})</Text>
                     )}
                   </Text>
+                  {isDraft && (
+                    <Badge
+                      size="1"
+                      color="gray"
+                      title="Not published yet: publish it in Review changes"
+                    >
+                      Draft
+                    </Badge>
+                  )}
                   <Text
                     size="1"
                     color={offeredCount === 0 ? 'amber' : 'gray'}
@@ -484,7 +537,7 @@ const BrandKitStylesSection = () => {
                             size="1"
                             variant="ghost"
                             onClick={() => {
-                              saveLibraryState.reset();
+                              resetSaveState();
                               setDefining(definition.id);
                             }}
                           >

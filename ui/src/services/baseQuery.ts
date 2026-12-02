@@ -234,6 +234,7 @@ export const withAutoSavesInjection: (
           'updateColor',
           'deleteColor',
           'setLangcode',
+          'saveStyleLibrary',
         ].includes(api.endpoint)
       ) {
         const state = api.getState() as RootState;

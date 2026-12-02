@@ -6,6 +6,7 @@ namespace Drupal\canvas\Style;
 
 use Drupal\Component\Plugin\Discovery\CachedDiscoveryInterface;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
+use Drupal\Core\Theme\Style\StyleDefinition;
 use Drupal\Core\Theme\Style\StyleDefinitionInterface;
 use Drupal\Core\Theme\Style\StylePluginManagerInterface;
 
@@ -48,6 +49,10 @@ final class CoreStyleSource implements StyleSourceInterface {
 
   public function definitions(): array {
     return \array_map(self::normalize(...), $this->styleManager->getDefinitions());
+  }
+
+  public function normalizeLibraryDefinition(array $definition): array {
+    return self::normalize(new StyleDefinition($definition));
   }
 
   public function clearCachedDefinitions(): void {

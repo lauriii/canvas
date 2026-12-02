@@ -9,6 +9,7 @@ import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { contentApi } from '@/services/content';
 import { pageDataFormApi } from '@/services/pageDataForm';
 import { usePublishAllPendingChangesMutation } from '@/services/pendingChangesApi';
+import { stylesApi } from '@/services/styles';
 import { findInChanges } from '@/utils/function-utils';
 
 import type { PendingChanges } from '@/services/pendingChangesApi';
@@ -175,6 +176,23 @@ export const usePublishPendingChanges = ({
               { type: 'BrandKitsAutoSave' as const, id },
             ]),
             { type: 'BrandKits' as const, id: 'LIST' },
+          ]),
+        );
+      }
+
+      // A published style library, or global CSS with its classes, changes
+      // the styles every editor sees.
+      if (
+        Object.values(changesToPublish).some((change) =>
+          ['style_library', 'asset_library'].includes(change.entity_type),
+        )
+      ) {
+        dispatch(
+          stylesApi.util.invalidateTags([
+            'StyleLibraries',
+            'StyleLibraryAutoSave',
+            { type: 'Styles', id: 'LIST' },
+            { type: 'Styles', id: 'UNBRANDED' },
           ]),
         );
       }

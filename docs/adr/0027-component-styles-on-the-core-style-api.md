@@ -75,9 +75,14 @@ stores per-node selections in the same shape: a map of style ID to option ID.
 7. **Site style libraries.** `canvas.style_library.*` config entities hold
    styles in core's utilities format for sites without a theme (for example
    Acquia Source). They are registered with core through `hook_style_alter()`
-   (a deriver cannot be used: derivative IDs contain `:`), published on save,
-   and treated as untrusted: options may only set `class`, `style`, `data-*`,
-   or `aria-*`, and `library` is rejected. Extensions win collisions.
+   (a deriver cannot be used: derivative IDs contain `:`) and treated as
+   untrusted: options may only set `class`, `style`, `data-*` (not those htmx
+   or Drupal act on), or `aria-*`, and `library` is rejected. Extensions win
+   collisions. A CLI push saves, and so publishes, a library. The brand kit
+   saves drafts (auto-saves): Canvas resolves styles itself (§5), so previews
+   apply draft libraries without core seeing them, and publishing a library
+   also publishes the global CSS that builds its classes. Removing a style or
+   option that content or a draft uses fails validation.
 
 ## Consequences
 

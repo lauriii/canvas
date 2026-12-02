@@ -37,6 +37,19 @@ interface StyleSourceInterface {
   public function definitions(): array;
 
   /**
+   * Normalizes one style library definition, as ::definitions() would.
+   *
+   * For draft libraries, which only editor previews see: they are not in the
+   * source's definitions until published.
+   *
+   * @param array<string, mixed> $definition
+   *   A raw definition from StyleLibrary::libraryDefinitions().
+   *
+   * @return SourceDefinition
+   */
+  public function normalizeLibraryDefinition(array $definition): array;
+
+  /**
    * Clears cached definitions, for example after a style library is saved.
    */
   public function clearCachedDefinitions(): void;

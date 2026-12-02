@@ -68,6 +68,10 @@ final class PolyfillStyleSource implements StyleSourceInterface {
     return $definitions;
   }
 
+  public function normalizeLibraryDefinition(array $definition): array {
+    return self::normalize((string) $definition['id'], $definition);
+  }
+
   public function clearCachedDefinitions(): void {
     // Also invalidates pages that rendered with the old definitions.
     Cache::invalidateTags([self::CACHE_TAG]);

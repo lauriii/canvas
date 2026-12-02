@@ -7,6 +7,7 @@ namespace Drupal\canvas\Entity;
 use Drupal\canvas\ClientSideRepresentation;
 use Drupal\canvas\EntityHandlers\StyleLibraryAccessControlHandler;
 use Drupal\canvas\Style\ComponentStyles;
+use Drupal\canvas\Style\StyleUsage;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\Entity\ConfigEntityBase;
@@ -20,14 +21,17 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * A Canvas-managed style library, in core's `*.utilities.yml` format.
  *
  * For sites without a custom theme or module (for example Acquia Source), so
- * design owners can declare styles from the CLI. Libraries are published on
- * save: core's renderer reads the global style plugin manager, so a draft
- * could not render in a preview without leaking to the live site.
+ * design owners can declare styles from the CLI or the brand kit. A CLI push
+ * saves, and so publishes, the library. The brand kit saves a draft
+ * (auto-save), which editor previews apply and Review changes publishes
+ * together with the global CSS that builds its classes.
  *
  * Pushed config is untrusted, unlike theme YAML, so options may only set
  * `class`, `style`, `data-*`, or `aria-*`, and `library` is not allowed.
  *
  * @see \Drupal\canvas\Hook\StyleHooks::styleAlter()
+ * @see \Drupal\canvas\Style\ComponentStyles::sourceDefinitions()
+ * @see \Drupal\canvas\Controller\ApiAutoSaveController::includeGlobalCssWithStyleLibraries()
  * @see https://www.drupal.org/project/drupal/issues/3517033
  */
 #[ConfigEntityType(
@@ -190,22 +194,38 @@ final class StyleLibrary extends ConfigEntityBase implements CanvasHttpApiEligib
     $definitions = [];
     foreach ($config_factory->listAll(self::CONFIG_PREFIX) as $config_name) {
       $library = $config_factory->get($config_name);
-      foreach ($library->get('styles') ?? [] as $style_id => $style) {
-        if (!\is_array($style) || !preg_match(ComponentStyles::STYLE_ID_PATTERN, (string) $style_id)) {
-          continue;
-        }
-        // Defensive: config validation already rejects these.
-        unset($style['library'], $style['target']);
-        $definitions[(string) $style_id] ??= [
-          ...$style,
-          'id' => (string) $style_id,
-          'provider' => ComponentStyles::LIBRARY_PROVIDER,
-          'type' => 'utility',
-          // Marks the definition as Canvas-managed, for cache tags, data
-          // health, and the editor's provider badge.
-          'canvas_library' => (string) $library->get('id'),
-        ];
+      $definitions += self::libraryDefinitions((string) $library->get('id'), $library->get('styles') ?? []);
+    }
+    return $definitions;
+  }
+
+  /**
+   * One library's styles as raw style definitions, keyed by style ID.
+   *
+   * @param string $library_id
+   *   The library ID.
+   * @param array<mixed> $styles
+   *   The library's `styles`.
+   *
+   * @return array<string, array<string, mixed>>
+   */
+  public static function libraryDefinitions(string $library_id, array $styles): array {
+    $definitions = [];
+    foreach ($styles as $style_id => $style) {
+      if (!\is_array($style) || !preg_match(ComponentStyles::STYLE_ID_PATTERN, (string) $style_id)) {
+        continue;
       }
+      // Defensive: config validation already rejects these.
+      unset($style['library'], $style['target']);
+      $definitions[(string) $style_id] = [
+        ...$style,
+        'id' => (string) $style_id,
+        'provider' => ComponentStyles::LIBRARY_PROVIDER,
+        'type' => 'utility',
+        // Marks the definition as Canvas-managed, for cache tags, data
+        // health, and the editor's provider badge.
+        'canvas_library' => $library_id,
+      ];
     }
     return $definitions;
   }
@@ -213,7 +233,8 @@ final class StyleLibrary extends ConfigEntityBase implements CanvasHttpApiEligib
   /**
    * Validates style and option IDs, and rejects IDs an extension provides.
    *
-   * Config schema validates the shape; this validates what it cannot: keys.
+   * Config schema validates the shape; this validates what it cannot: keys,
+   * and that no style or option content uses is removed.
    *
    * Validates `type: canvas.style_library.*` config.
    */
@@ -263,6 +284,50 @@ final class StyleLibrary extends ConfigEntityBase implements CanvasHttpApiEligib
         if ($attribute === 'style' && \is_array($option) && \is_string($option['value'] ?? NULL) && preg_match(self::UNSAFE_STYLE_VALUE_PATTERN, $option['value'])) {
           $context->buildViolation('The inline style of option "%option" can only contain declarations: no url(), at-rules, backslashes, braces or angle brackets.', ['%option' => $option_id])
             ->atPath("$style_id.options.$option_id.value")
+            ->addViolation();
+        }
+      }
+    }
+
+    // Removing what content stores breaks it: refuse, naming the uses.
+    $published = \is_string($library_id) ? \Drupal::config(self::CONFIG_PREFIX . $library_id)->get('styles') ?? [] : [];
+    $removed = [];
+    foreach ($published as $style_id => $style) {
+      $style_id = (string) $style_id;
+      $options = \array_map('strval', \array_keys($style['options'] ?? []));
+      $removed[$style_id] = isset($styles[$style_id])
+        ? \array_diff($options, \array_map('strval', \array_keys($styles[$style_id]['options'] ?? [])))
+        // A removed style takes its brand kit colors and custom values too.
+        : NULL;
+    }
+    $removed = \array_filter($removed, static fn (?array $options): bool => $options !== []);
+    if ($removed === []) {
+      return;
+    }
+    $usage = \Drupal::service(StyleUsage::class)->counts();
+    $times = static fn (int $count): string => $count === 1 ? '1 time' : "$count times";
+    foreach ($removed as $style_id => $options) {
+      if ($options === NULL) {
+        $count = \array_sum($usage[$style_id] ?? []);
+        if ($count > 0) {
+          $context->buildViolation('The style "%id" is used @times in content or drafts. Remove it there first, or turn its options off in the brand kit.', [
+            '%id' => $style_id,
+            '@times' => $times($count),
+          ])
+            ->atPath($style_id)
+            ->addViolation();
+        }
+        continue;
+      }
+      foreach ($options as $option_id) {
+        $count = $usage[$style_id][$option_id] ?? 0;
+        if ($count > 0) {
+          $context->buildViolation('The option "%option" of style "%id" is used @times in content or drafts. Remove it there first, or turn it off in the brand kit.', [
+            '%option' => $option_id,
+            '%id' => $style_id,
+            '@times' => $times($count),
+          ])
+            ->atPath("$style_id.options.$option_id")
             ->addViolation();
         }
       }

@@ -142,6 +142,13 @@ final class ComponentStyles {
   private ?array $sourceDefinitions = NULL;
 
   /**
+   * Source definitions with draft style libraries, for previews.
+   *
+   * @var array<string, \Drupal\canvas\Style\StyleSourceInterface::SourceDefinition>|null
+   */
+  private ?array $previewSourceDefinitions = NULL;
+
+  /**
    * Definitions after the brand kit, built once per request and mode.
    *
    * @var array<string, StyleDefinitionArray>|null
@@ -203,7 +210,39 @@ final class ComponentStyles {
    * @return array<string, \Drupal\canvas\Style\StyleSourceInterface::SourceDefinition>
    */
   public function sourceDefinitions(): array {
-    return $this->sourceDefinitions ??= $this->source?->definitions() ?? [];
+    $definitions = $this->sourceDefinitions ??= $this->source?->definitions() ?? [];
+    return $this->preview && $this->source !== NULL
+      ? $this->previewSourceDefinitions ??= $this->withDraftLibraries($definitions, $this->source)
+      : $definitions;
+  }
+
+  /**
+   * Replaces published style libraries with their drafts, as previews show.
+   *
+   * A library draft is unpublished like any other: editors can use its styles
+   * in drafts, and content renders them once both are published. As on
+   * publish, an extension's style wins over a library's with the same ID.
+   *
+   * @param array<string, \Drupal\canvas\Style\StyleSourceInterface::SourceDefinition> $definitions
+   *   The published definitions.
+   * @param \Drupal\canvas\Style\StyleSourceInterface $source
+   *   The source, to normalize draft definitions.
+   *
+   * @return array<string, \Drupal\canvas\Style\StyleSourceInterface::SourceDefinition>
+   */
+  private function withDraftLibraries(array $definitions, StyleSourceInterface $source): array {
+    foreach ($this->entityTypeManager->getStorage(StyleLibrary::ENTITY_TYPE_ID)->loadMultiple() as $library) {
+      $draft = $this->autoSaveManager->getAutoSaveEntity($library)->entity;
+      if (!$draft instanceof StyleLibrary) {
+        continue;
+      }
+      $id = (string) $library->id();
+      $definitions = \array_filter($definitions, static fn (array $definition): bool => $definition['canvas_library'] !== $id);
+      foreach (StyleLibrary::libraryDefinitions($id, $draft->getStyles()) as $style_id => $definition) {
+        $definitions[$style_id] ??= $source->normalizeLibraryDefinition($definition);
+      }
+    }
+    return $definitions;
   }
 
   /**
@@ -404,7 +443,7 @@ final class ComponentStyles {
   }
 
   /**
-   * Runs a callback with the draft brand kit applied, as editor previews do.
+   * Runs a callback with the draft brand kit and style libraries applied.
    *
    * @param callable(): T $callback
    *   The work to run with the draft brand kit.
@@ -417,13 +456,14 @@ final class ComponentStyles {
   public function runInPreview(callable $callback): mixed {
     $previous = $this->preview;
     $this->preview = TRUE;
-    $this->effective = NULL;
+    // Draft libraries change what is available, not only what is offered.
+    $this->available = $this->effective = $this->previewSourceDefinitions = NULL;
     try {
       return $callback();
     }
     finally {
       $this->preview = $previous;
-      $this->effective = NULL;
+      $this->available = $this->effective = $this->previewSourceDefinitions = NULL;
     }
   }
 
@@ -438,7 +478,7 @@ final class ComponentStyles {
    * Resets the static cache, for example after a style library is saved.
    */
   public function reset(): void {
-    $this->sourceDefinitions = NULL;
+    $this->sourceDefinitions = $this->previewSourceDefinitions = NULL;
     $this->available = NULL;
     $this->effective = NULL;
     $this->extensions = NULL;

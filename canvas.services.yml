@@ -238,6 +238,7 @@ services:
   Drupal\canvas\Controller\ApiConfigControllers: ~
   Drupal\canvas\Controller\ApiStylesController: ~
   Drupal\canvas\Controller\ApiStyleUsageController: ~
+  Drupal\canvas\Style\StyleUsage: ~
   Drupal\canvas\Controller\ApiConfigAutoSaveControllers: ~
   Drupal\canvas\Controller\ApiContentAutoSaveControllers: ~
   Drupal\canvas\Controller\ApiExtensionControllers: ~
