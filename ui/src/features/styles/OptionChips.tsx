@@ -75,7 +75,7 @@ export default function OptionChips({
             title={
               chip.title ??
               (onRename && chip.on
-                ? 'Click to withdraw, double-click to rename'
+                ? 'Click to turn off. Double-click to rename.'
                 : undefined)
             }
             data-testid={`canvas-option-chip-${chip.id}`}

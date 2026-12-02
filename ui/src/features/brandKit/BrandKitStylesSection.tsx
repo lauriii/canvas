@@ -15,6 +15,7 @@ import {
   TextField,
 } from '@radix-ui/themes';
 
+import InfoTip from '@/components/InfoTip';
 import BrandKitStyleForm from '@/features/brandKit/BrandKitStyleForm';
 import {
   fixedOptions,
@@ -200,11 +201,11 @@ const StyleOptionsEditor = ({
       ))}
       {definition.tokens && (
         <Text size="1" color="gray">
-          Also offers brand kit colors
+          Plus brand kit colors
           {definition.tokens.folders.length > 0
             ? ` from ${definition.tokens.folders.join(', ')}`
             : ''}
-          . Manage them in Colors.
+          , set under Colors.
         </Text>
       )}
       {definition.custom && (
@@ -328,7 +329,7 @@ const BrandKitStylesSection = () => {
       }
       deleteBlockedBy={
         styleId && usedCount(styleId) > 0
-          ? `Content uses this style ${usedCount(styleId)}×`
+          ? `In use on ${usedCount(styleId)} ${usedCount(styleId) === 1 ? 'component' : 'components'}`
           : undefined
       }
       onSave={(style) =>
@@ -347,7 +348,7 @@ const BrandKitStylesSection = () => {
               // Usage counts published content only: drafts may use it.
               if (
                 window.confirm(
-                  `Delete ${own?.styles[styleId]?.label ?? styleId}? Content that uses it keeps the value, but it stops applying.`,
+                  `Delete “${own?.styles[styleId]?.label ?? styleId}”? Pages that use it lose this styling.`,
                 )
               ) {
                 define(styleId, null);
@@ -369,11 +370,37 @@ const BrandKitStylesSection = () => {
 
   return (
     <Flex direction="column" gap="3" data-testid="canvas-brand-kit-styles">
-      <Text size="1" color="gray">
-        Choose which options editors see on this site: click an option to
-        withdraw it, double-click to rename it. Content using a withdrawn option
-        keeps it, and shows as the option you pick.
-      </Text>
+      <Flex align="center" gap="2">
+        <Text size="1" color="gray">
+          Options editors can pick
+        </Text>
+        <InfoTip label="About style options">
+          <Flex direction="column" gap="2">
+            <span>
+              Click an option to turn it off. Double-click to rename it.
+            </span>
+            <span>
+              Pages that already use an option you turn off keep it. Pick what
+              it shows as instead.
+            </span>
+          </Flex>
+        </InfoTip>
+        {data.permissions.administer && defining !== 'new' && (
+          <Button
+            size="1"
+            variant="soft"
+            ml="auto"
+            data-testid="canvas-brand-kit-new-style"
+            onClick={() => {
+              saveLibraryState.reset();
+              setDefining('new');
+            }}
+          >
+            <PlusIcon />
+            New style
+          </Button>
+        )}
+      </Flex>
       {errorMessage && (
         <Callout.Root size="1" color="red">
           <Callout.Text>{errorMessage}</Callout.Text>
@@ -384,25 +411,7 @@ const BrandKitStylesSection = () => {
           <Callout.Text>{cssWarning}</Callout.Text>
         </Callout.Root>
       )}
-      {data.permissions.administer &&
-        (defining === 'new' ? (
-          form(null)
-        ) : (
-          <div>
-            <Button
-              size="1"
-              variant="soft"
-              data-testid="canvas-brand-kit-new-style"
-              onClick={() => {
-                saveLibraryState.reset();
-                setDefining('new');
-              }}
-            >
-              <PlusIcon />
-              New style
-            </Button>
-          </div>
-        ))}
+      {defining === 'new' && form(null)}
       {groupByCategory(data.styles).map(({ category, styles: group }) => (
         <Flex key={category} direction="column" gap="1">
           <Text size="1" weight="bold">

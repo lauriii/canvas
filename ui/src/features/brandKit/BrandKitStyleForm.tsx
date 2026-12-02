@@ -1,7 +1,15 @@
 import { useId, useState } from 'react';
 import { Cross2Icon, PlusIcon } from '@radix-ui/react-icons';
-import { Button, Flex, IconButton, Text, TextField } from '@radix-ui/themes';
+import {
+  Button,
+  Code,
+  Flex,
+  IconButton,
+  Text,
+  TextField,
+} from '@radix-ui/themes';
 
+import InfoTip from '@/components/InfoTip';
 import { machineNameFor } from '@/features/styles/styleUtils';
 
 import type { LibraryStyle } from '@/types/Styles';
@@ -138,17 +146,23 @@ export default function BrandKitStyleForm({
         </Flex>
 
         <Flex direction="column" gap="1">
-          <Text size="1" color="gray">
-            Options
-          </Text>
+          <Flex align="center" gap="1">
+            <Text size="1" color="gray">
+              Options
+            </Text>
+            <InfoTip label="About option classes">
+              Each option adds Tailwind classes, like{' '}
+              <Code size="1">rounded-full px-6</Code>. Colors and sizes from
+              your global CSS theme work too, like{' '}
+              <Code size="1">bg-primary</Code>.
+            </InfoTip>
+          </Flex>
           {rows.map((row, index) => (
             <div key={row.id ?? `new-${index}`} className={styles.optionRow}>
               <TextField.Root
                 size="1"
                 value={row.label}
-                placeholder={
-                  index === 0 ? 'Option name, such as Pill' : 'Option name'
-                }
+                placeholder={index === 0 ? 'Name, like Pill' : 'Name'}
                 aria-label={`Option ${index + 1} name`}
                 className={styles.labelField}
                 onChange={(event) =>
@@ -171,9 +185,7 @@ export default function BrandKitStyleForm({
                 variant="soft"
                 color="gray"
                 value={row.value}
-                placeholder={
-                  index === 0 ? 'Classes, such as rounded-full px-6' : 'Classes'
-                }
+                placeholder={index === 0 ? 'rounded-full px-6' : 'Classes'}
                 aria-label={`Option ${index + 1} classes`}
                 className={styles.optionValue}
                 onChange={(event) =>
@@ -193,10 +205,6 @@ export default function BrandKitStyleForm({
               Add option
             </Button>
           </div>
-          <Text size="1" color="gray">
-            Any Tailwind classes your global CSS can build, such as{' '}
-            <code>bg-primary</code> or <code>md:py-12</code>.
-          </Text>
         </Flex>
 
         {error && (

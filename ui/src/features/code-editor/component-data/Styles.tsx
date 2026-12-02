@@ -13,6 +13,7 @@ import {
 } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import InfoTip from '@/components/InfoTip';
 import {
   selectCodeComponentProperty,
   setCodeComponentProperty,
@@ -123,7 +124,7 @@ export function limitChips(
       label,
       on: false,
       disabled: true,
-      title: 'Not offered on this site. Change it in the brand kit.',
+      title: 'Turned off in the brand kit',
     })),
     ...folders.map((folder) => ({
       id: `folder:${folder}`,
@@ -135,14 +136,14 @@ export function limitChips(
   const lastOn = chips.filter((chip) => chip.on);
   if (lastOn.length === 1) {
     lastOn[0].disabled = true;
-    lastOn[0].title = 'Remove the style to offer none of it.';
+    lastOn[0].title = 'At least one option stays on';
   }
   if (definition.custom) {
     chips.push({
       id: 'custom',
       label: 'Custom',
       on: limit?.custom !== false,
-      title: 'Values editors type in',
+      title: 'Editors can enter their own value',
     });
   }
   return chips;
@@ -297,15 +298,14 @@ export default function Styles() {
             {label || id}
           </button>
         ))}
-        <Button
-          size="1"
-          variant="ghost"
-          onClick={() => setNewPart('')}
-          title="An element inside the component with styles of its own, such as a button"
-        >
+        <Button size="1" variant="ghost" onClick={() => setNewPart('')}>
           <PlusIcon />
           Part
         </Button>
+        <InfoTip label="About parts">
+          A part is an element inside the component, like a button, that editors
+          style on its own.
+        </InfoTip>
       </div>
 
       {newPart !== null && (
@@ -352,10 +352,9 @@ export default function Styles() {
       {reserved.map((prop) => (
         <Callout.Root key={prop.id} size="1" color="red" variant="surface">
           <Callout.Text>
-            The prop &quot;{prop.name}&quot; is reserved for components that
-            accept styles. Rename it.{' '}
+            &quot;{prop.name}&quot; is reserved for styles. Rename this prop.{' '}
             <a href={RENAME_GUIDE} target="_blank" rel="noreferrer">
-              How to rename a prop
+              How
             </a>
           </Callout.Text>
         </Callout.Root>
@@ -423,8 +422,8 @@ export default function Styles() {
           </Callout.Icon>
           <Flex direction="column" gap="1">
             <Callout.Text>
-              This component never references <Code size="1">className</Code>,
-              so styles may not apply.
+              Styles won&apos;t show until the root element uses{' '}
+              <Code size="1">className</Code>.
             </Callout.Text>
             {copyable(CLASS_NAME_SNIPPET)}
           </Flex>
@@ -433,9 +432,7 @@ export default function Styles() {
 
       {chosen.length === 0 && (
         <Text size="1" color="gray">
-          {part
-            ? 'Add the styles editors can set on this part.'
-            : 'Add the styles editors can set on this component. Apply className and style on your root element.'}
+          No styles yet. Add the ones editors can change.
         </Text>
       )}
 
@@ -487,7 +484,7 @@ export default function Styles() {
       )}
 
       {addable.length > 0 && (
-        <div>
+        <Flex align="center" gap="2">
           <DropdownMenu.Root>
             <DropdownMenu.Trigger>
               <Button
@@ -521,7 +518,23 @@ export default function Styles() {
               ))}
             </DropdownMenu.Content>
           </DropdownMenu.Root>
-        </div>
+          <InfoTip label="How styles reach the code">
+            {part ? (
+              <>
+                The part receives styles as{' '}
+                <Code size="1">styleParts.{element}.className</Code> and{' '}
+                <Code size="1">style</Code>.
+              </>
+            ) : (
+              <>
+                The component receives styles as <Code size="1">className</Code>{' '}
+                and <Code size="1">style</Code>. Put both on the root element.
+                Styles under Needs code set other attributes: read them with{' '}
+                <Code size="1">useStyleOptions()</Code>.
+              </>
+            )}
+          </InfoTip>
+        </Flex>
       )}
 
       {!part && (
@@ -538,7 +551,7 @@ export default function Styles() {
                 }
               }}
             />
-            Accept every style, including ones added later
+            Accept all styles, including new ones
           </Flex>
         </Text>
       )}
