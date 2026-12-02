@@ -507,6 +507,22 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       ])->evaluate(NULL, is_required: FALSE);
       $this->assertSame($expected, $result->value, "$current_day to $date");
     }
+
+    // A value with a time of day is counted from the time service as well, not
+    // from the request's REQUEST_TIME.
+    $time->now = (new \DateTimeImmutable('2024-10-25 12:00:00', new \DateTimeZone('America/New_York')))->getTimestamp();
+    foreach ([-3 * 3600 - 600 => '3 hours ago', 2 * 3600 + 600 => 'in 2 hours'] as $offset => $expected) {
+      $result = PropSource::parse([
+        'sourceType' => 'adapter:format_date',
+        'adapterInputs' => [
+          'date' => self::staticString(\gmdate('Y-m-d\TH:i:s', $time->now + $offset)),
+          'format' => self::staticString(FormatDateAdapter::FORMAT_RELATIVE),
+        ],
+      ])->evaluate(NULL, is_required: FALSE);
+      $this->assertSame($expected, $result->value);
+      // Accurate for one unit of the phrase.
+      $this->assertSame(3600, $result->getCacheMaxAge());
+    }
   }
 
   /**

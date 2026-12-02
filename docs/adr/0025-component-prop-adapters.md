@@ -519,10 +519,11 @@ Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already
   config, localizable); relative display is the special `format` value
-  `relative`, rendered via `DateFormatterInterface::formatTimeDiffSince()`/
-  `formatTimeDiffUntil()` with granularity 1 by default (e.g. "2 days ago",
-  "in 3 hours") and carrying the `FormattedDateDiff` cacheability (finite
-  max-age). An optional `granularity` input (1 to 3) adds units. A date
+  `relative`, rendered via `DateFormatterInterface::formatDiff()` from the
+  current time of the time service (`formatTimeDiffSince()` counts from the
+  request's `REQUEST_TIME` instead), with granularity 1 by default (e.g. "2
+  days ago", "in 3 hours") and carrying the `FormattedDateDiff`
+  cacheability (finite max-age). An optional `granularity` input (1 to 3) adds units. A date
   without a time of day is counted in days up to 13 days ("in 13 days", not
   "in 1 week").
 - `combine` ("Compose text") stores its literal text as one `pattern`, in

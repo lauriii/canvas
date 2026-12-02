@@ -130,9 +130,11 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
     if ($this->format === self::FORMAT_RELATIVE) {
       $now = $this->time->getRequestTime();
       $options = ['granularity' => $this->granularity ?? 1, 'return_as_object' => TRUE];
+      // Not ::formatTimeDiffSince() or ::formatTimeDiffUntil(): they count from
+      // the request's REQUEST_TIME, not from the time service.
       $diff = $timestamp > $now
-        ? $this->dateFormatter->formatTimeDiffUntil($timestamp, $options)
-        : $this->dateFormatter->formatTimeDiffSince($timestamp, $options);
+        ? $this->dateFormatter->formatDiff($now, $timestamp, $options)
+        : $this->dateFormatter->formatDiff($timestamp, $now, $options);
       \assert($diff instanceof FormattedDateDiff);
       $value = $timestamp > $now
         ? (string) $this->t('in @time', ['@time' => $diff->getString()])
