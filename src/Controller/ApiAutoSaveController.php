@@ -441,7 +441,21 @@ final class ApiAutoSaveController extends ApiControllerBase {
         // getAllAutoSaveList() so they never reach this loop directly. When
         // their base config entity is published, publish each automatically.
         if ($entity instanceof ComponentTreeConfigEntityBase) {
+          $component_tree = $entity->get('component_tree') ?? [];
+          \assert(\is_array($component_tree));
+          $component_tree = ComponentTreeConfigEntityBase::asDeterministicallyAndTranslatableKeyedComponentTreeSequence(\array_values($component_tree));
+          $stored_component_tree = $entity->getStoredComponentTree();
           foreach ($this->autoSaveManager->groupConfigEntityAutoSaves($entity) as $override) {
+            // A staged translation replaces the stored one after this entity
+            // is saved: prune it as saving this entity prunes the stored one.
+            // @see \Drupal\canvas\EventSubscriber\AdaptedPropTranslationPruner
+            $pruned = ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps($component_tree, $override->getData(), $stored_component_tree);
+            if (isset($pruned['component_tree'])) {
+              $override->setData('component_tree', $pruned['component_tree']);
+            }
+            else {
+              $override->clearData('component_tree');
+            }
             $override->autoSavePublish();
             $override->enforceIsNew(FALSE);
             $entities[] = $override;

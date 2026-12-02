@@ -7,6 +7,7 @@ namespace Drupal\canvas\Entity;
 use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
+use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\PropSource\PropSourceBase;
 use Drupal\canvas\Utility\ColorPropReferences;
@@ -344,47 +345,68 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
   /**
    * Drops what a translation holds for a transform that no longer has it.
    *
-   * The translation of a prop populated by an adapted prop source holds its
-   * literals at nested keys: `inputs.<prop>.adapterInputs.then.value`. When
-   * the default translation changes the transform before the translation is
-   * updated (e.g. `then` becomes a field, or the prop becomes plain text), a
-   * merge of the two would put that text where the transform has no literal,
-   * or turn the prop into an invalid prop source. Core removes such keys from
-   * the stored translation only once the default translation is saved, so
-   * Canvas drops them wherever it merges a translation into a default
-   * translation that is not saved yet (a draft): the same keys that core
-   * removes. A translation of a prop as a whole that is not an array is kept,
-   * as core keeps it.
+   * The translation of a prop populated by an adapted prop source holds the
+   * values of its literals, at nested keys:
+   * `inputs.<prop>.adapterInputs.then.value`. A key alone does not tell
+   * whether it still holds the literal that was translated: the default
+   * translation can change the transform after the translation was made. Of
+   * the translation of such a prop, only the value of each translatable
+   * literal is kept, and only when:
+   * - the literal has the same context as in the default translation that
+   *   the translation was made for: the same transforms on the way to it, the
+   *   same input labels (a Mapping output is labeled with its case) and the
+   *   same fields read by its transform. A Mapping row number that is reused
+   *   for another case, or a step of a chain that moved, loses its
+   *   translation.
+   * Everything else is dropped, including a translation of the prop as a
+   * whole made before it got its transform. A literal without a translation
+   * is in the language of the default translation.
+   *
+   * Canvas applies this wherever a translation meets a default translation:
+   * when the default translation is saved (the stored translations are
+   * pruned), when a translation is merged into a draft (the live preview, the
+   * validation before publishing, component updates).
    *
    * @param array<string, array<string, mixed>> $base_component_tree
-   *   The component tree of the default translation, keyed by UUID.
+   *   The component tree that the translation is merged into, keyed by UUID.
    * @param array<string, mixed> $override
    *   The translation (a sparse config override).
+   * @param array<string, array<string, mixed>>|null $translated_component_tree
+   *   The component tree that the translation was made for, keyed by UUID:
+   *   the stored default translation. NULL when it is $base_component_tree.
    *
    * @return array<string, mixed>
-   *   The translation, without the keys that the transforms no longer have.
+   *   The translation, without what the transforms do not have anymore,
+   *   without the arrays that are left empty.
    *
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiteralContexts()
    * @see \Drupal\Core\Config\ConfigFactoryOverrideBase::filterNestedArray()
+   * @see \Drupal\canvas\EventSubscriber\AdaptedPropTranslationPruner
    * @see \Drupal\canvas\Plugin\Validation\Constraint\CanvasConfigEntityTranslationsAreValidConstraintValidator::validate()
    *
    * @internal
    */
-  public static function filterTranslationOfAdaptedProps(array $base_component_tree, array $override): array {
+  public static function filterTranslationOfAdaptedProps(array $base_component_tree, array $override, ?array $translated_component_tree = NULL): array {
     $adapter_prefix = PropSource::Adapter->value . PropSourceBase::SOURCE_TYPE_PREFIX_SEPARATOR;
     foreach ($override['component_tree'] ?? [] as $uuid => $component_instance) {
       if (!\is_array($component_instance) || !\is_array($component_instance['inputs'] ?? NULL)) {
         continue;
       }
       foreach ($component_instance['inputs'] as $prop_name => $translated) {
-        if (!\is_array($translated) || !\array_key_exists($prop_name, $base_component_tree[$uuid]['inputs'] ?? [])) {
+        if (!\array_key_exists($prop_name, $base_component_tree[$uuid]['inputs'] ?? [])) {
           continue;
         }
         $base = $base_component_tree[$uuid]['inputs'][$prop_name];
-        $base_is_adapted = \is_array($base) && \str_starts_with((string) ($base['sourceType'] ?? ''), $adapter_prefix);
-        if (!$base_is_adapted && !\array_key_exists('adapterInputs', $translated)) {
+        if (\is_array($base) && \str_starts_with((string) ($base['sourceType'] ?? ''), $adapter_prefix)) {
+          $translated_for = $translated_component_tree === NULL ? $base : ($translated_component_tree[$uuid]['inputs'][$prop_name] ?? NULL);
+          $filtered = self::filterTranslationOfAdaptedProp($base, $translated, $translated_for);
+        }
+        elseif (\is_array($translated) && \array_key_exists('adapterInputs', $translated)) {
+          $filtered = \is_array($base) ? self::filterNestedArray($base, $translated) : [];
+        }
+        else {
           continue;
         }
-        $filtered = \is_array($base) ? self::filterNestedArray($base, $translated) : [];
         if ($filtered === []) {
           unset($override['component_tree'][$uuid]['inputs'][$prop_name]);
         }
@@ -392,8 +414,73 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
           $override['component_tree'][$uuid]['inputs'][$prop_name] = $filtered;
         }
       }
+      if ($override['component_tree'][$uuid]['inputs'] === []) {
+        unset($override['component_tree'][$uuid]['inputs']);
+      }
+      if ($override['component_tree'][$uuid] === []) {
+        unset($override['component_tree'][$uuid]);
+      }
+    }
+    if (($override['component_tree'] ?? NULL) === []) {
+      unset($override['component_tree']);
     }
     return $override;
+  }
+
+  /**
+   * Keeps the translated literals of one prop populated by a transform.
+   *
+   * @param array<string, mixed> $base
+   *   The adapted prop source that the translation is merged into.
+   * @param mixed $translated
+   *   The translation of the prop.
+   * @param mixed $translated_for
+   *   The prop source that the translation was made for.
+   *
+   * @return array<string, mixed>
+   *   The translation of the prop: only the values of the translatable
+   *   literals that are kept.
+   *
+   * @see ::filterTranslationOfAdaptedProps()
+   */
+  private static function filterTranslationOfAdaptedProp(array $base, mixed $translated, mixed $translated_for): array {
+    if (!\is_array($translated)) {
+      return [];
+    }
+    try {
+      $source = PropSource::parse($base);
+    }
+    catch (\LogicException) {
+      // An invalid draft: its validation reports it.
+      return self::filterNestedArray($base, $translated);
+    }
+    \assert($source instanceof AdaptedPropSource);
+    $contexts = $source->getTranslatableLiteralContexts();
+    $contexts_translated_for = $contexts;
+    if ($translated_for !== $base) {
+      try {
+        $source_translated_for = \is_array($translated_for) ? PropSource::parse($translated_for) : NULL;
+        $contexts_translated_for = $source_translated_for instanceof AdaptedPropSource ? $source_translated_for->getTranslatableLiteralContexts() : [];
+      }
+      catch (\LogicException) {
+        $contexts_translated_for = [];
+      }
+    }
+
+    $kept = [];
+    foreach ($contexts as $dotted_path => $context) {
+      $key = [...\explode('.', $dotted_path), 'value'];
+      $value = NestedArray::getValue($translated, $key, $key_exists);
+      if ($key_exists && ($contexts_translated_for[$dotted_path] ?? NULL) === $context) {
+        $kept[$dotted_path] = $value;
+      }
+    }
+
+    $translation = [];
+    foreach ($kept as $dotted_path => $value) {
+      NestedArray::setValue($translation, [...\explode('.', $dotted_path), 'value'], $value);
+    }
+    return $translation;
   }
 
   /**
@@ -453,11 +540,33 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
     $base['component_tree'] = self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence(
       \array_values($base['component_tree'] ?? []),
     );
-    $override = self::filterTranslationOfAdaptedProps($base['component_tree'], $this->getTranslation($langcode)->getData());
+    $override = self::filterTranslationOfAdaptedProps($base['component_tree'], $this->getTranslation($langcode)->getData(), $this->getStoredComponentTree());
     $merged = NestedArray::mergeDeepArray([$base, $override], TRUE);
     $tree = $this->createDanglingComponentTreeItemList($this);
     $tree->setValue(\array_values($merged['component_tree'] ?? []));
     return $tree;
+  }
+
+  /**
+   * Gets the component tree as stored: without a draft and untranslated.
+   *
+   * A translation is made for the stored default translation, while this
+   * entity can be a draft.
+   *
+   * @return array<string, ComponentTreeItemArray>|null
+   *   The stored component tree keyed by UUID, or NULL when this entity is not
+   *   stored.
+   *
+   * @see ::filterTranslationOfAdaptedProps()
+   *
+   * @internal
+   */
+  public function getStoredComponentTree(): ?array {
+    $stored = \Drupal::config($this->getConfigDependencyName())->getOriginal('component_tree', FALSE);
+    if (!\is_array($stored)) {
+      return NULL;
+    }
+    return self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence(\array_values($stored));
   }
 
   /**

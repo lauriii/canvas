@@ -10,6 +10,7 @@ use Drupal\canvas\Plugin\AdapterManager;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Component\Plugin\Definition\PluginDefinitionInterface;
 use Drupal\Component\Plugin\Exception\PluginException;
+use Drupal\Component\Serialization\Json;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\FieldableEntityInterface;
@@ -309,13 +310,7 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::describeAdaptedPropSource()
    */
   public function getTranslatableLiterals(): array {
-    $static_input_values = [];
-    foreach (\array_keys($this->adapter_inputs) as $input_name) {
-      $input_source = $this->getInputPropSource($input_name);
-      if ($input_source instanceof StaticPropSource) {
-        $static_input_values[$input_name] = $input_source->getValue();
-      }
-    }
+    $static_input_values = $this->getStaticInputValues();
     $translatable_inputs = $this->adapter_instance->getTranslatableInputs($static_input_values);
     $definition = $this->adapter_instance->getPluginDefinition();
     \assert(\is_array($definition));
@@ -342,6 +337,92 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       }
     }
     return $literals;
+  }
+
+  /**
+   * Gets what the translation of each translatable literal is made for.
+   *
+   * A translation is stored at the key of its literal, and a key can come to
+   * hold another literal: a Mapping row number is reused after a row is
+   * removed, and adding or removing the last step of a chain moves the other
+   * steps. The context of a literal tells them apart. It is made of:
+   * - each transform on the way to the literal, with the label of the input
+   *   that leads to it (the label of a Mapping output names its case);
+   * - what the transform that holds the literal reads: its fields and nested
+   *   transforms, not its literals.
+   * The values of literals are not part of it: a changed text or comparison
+   * keeps the translation, as a changed static value of a prop keeps its own.
+   *
+   * @return array<string, string>
+   *   The context of each literal of ::getTranslatableLiterals(), keyed by
+   *   the dot-separated path of its static prop source, e.g.
+   *   `adapterInputs.then`. Two literals have the same context when their
+   *   strings are identical.
+   */
+  public function getTranslatableLiteralContexts(): array {
+    $contexts = [];
+    foreach ($this->getTranslatableLiterals() as ['path' => $path, 'owner' => $owner]) {
+      $steps = [];
+      $source = $this;
+      foreach (\array_chunk($path, 2) as [, $input_name]) {
+        $label = $source->adapter_instance->getInputLabel($input_name, $source->getStaticInputValues());
+        $steps[] = [$source->getSourceType(), $input_name, $label->getUntranslatedString(), $label->getArguments()];
+        $next = $source->getInputPropSource($input_name);
+        if (!$next instanceof self) {
+          break;
+        }
+        $source = $next;
+      }
+      $contexts[\implode('.', $path)] = Json::encode([
+        'steps' => $steps,
+        'reads' => self::withoutLiterals($owner->toArray()),
+      ]);
+    }
+    return $contexts;
+  }
+
+  /**
+   * Removes the static prop sources from a prop source, at any depth.
+   *
+   * @param array<string, mixed> $prop_source
+   *   A prop source, as stored.
+   *
+   * @return array<string, mixed>|null
+   *   The prop source without its literals, or NULL for a static one.
+   */
+  private static function withoutLiterals(array $prop_source): ?array {
+    $source_type = (string) ($prop_source['sourceType'] ?? '');
+    if (\str_starts_with($source_type, PropSource::Static->value . self::SOURCE_TYPE_PREFIX_SEPARATOR)) {
+      return NULL;
+    }
+    if (!\is_array($prop_source['adapterInputs'] ?? NULL)) {
+      return $prop_source;
+    }
+    $inputs = \array_map(
+      static fn (mixed $input): ?array => \is_array($input) ? self::withoutLiterals($input) : NULL,
+      $prop_source['adapterInputs'],
+    );
+    return [
+      'sourceType' => $source_type,
+      'adapterInputs' => \array_filter($inputs, static fn (?array $input): bool => $input !== NULL),
+    ];
+  }
+
+  /**
+   * Gets the stored values of the inputs populated by static prop sources.
+   *
+   * @return array<string, mixed>
+   *   Keyed by input name.
+   */
+  private function getStaticInputValues(): array {
+    $static_input_values = [];
+    foreach (\array_keys($this->adapter_inputs) as $input_name) {
+      $input_source = $this->getInputPropSource($input_name);
+      if ($input_source instanceof StaticPropSource) {
+        $static_input_values[$input_name] = $input_source->getValue();
+      }
+    }
+    return $static_input_values;
   }
 
   /**

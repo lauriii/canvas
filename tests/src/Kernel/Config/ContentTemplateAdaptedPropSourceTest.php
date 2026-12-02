@@ -15,6 +15,7 @@ use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\Tmgmt\ComponentInputsTranslatablesExtractor;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\config_translation\Form\ConfigTranslationFormBase;
+use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Datetime\DateFormatterInterface;
@@ -612,6 +613,7 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
       \assert($language !== NULL);
       $language_manager->setConfigOverrideLanguage($language);
       $entity_type_manager = $this->container->get(EntityTypeManagerInterface::class);
+      $this->container->get(ConfigFactoryInterface::class)->reset();
       $entity_type_manager->getStorage(ContentTemplate::ENTITY_TYPE_ID)->resetCache();
       $this->container->get('cache.render')->deleteAll();
       $node = $entity_type_manager->getStorage('node')->loadByProperties(['title' => 'A gratis article']);
@@ -664,6 +666,47 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
         ],
       ],
     ], $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
+
+    // A key can come to hold another literal: the number of a removed Mapping
+    // row is reused for another case, a step is replaced by another transform
+    // with the same inputs, a prop translated as a whole gets a transform.
+    // Their translations are neither merged into a draft nor validated, and
+    // they are removed once it is saved. The translations of the other
+    // literals are kept.
+    $translated_inputs = [
+      'heading' => ['adapterInputs' => ['output_1' => ['value' => 'GRATUIT !'], 'default' => ['value' => 'Continuer']]],
+      'subheading' => ['adapterInputs' => ['then' => ['adapterInputs' => ['pattern' => ['value' => '{1} gratuit']]]]],
+      'cta2' => 'Lire la suite',
+    ];
+    $language_manager->getLanguageConfigOverride('fr', $config_name)->setData(['component_tree' => [$uuid => ['inputs' => $translated_inputs]]])->save();
+    $template = ContentTemplate::load('node.article.full');
+    \assert($template instanceof ContentTemplate);
+    $reused_inputs = $edited_inputs;
+    $reused_inputs['heading']['adapterInputs']['case_1'] = $static_string('Another article');
+    $reused_inputs['heading']['adapterInputs']['output_1'] = $static_string('Another one');
+    $reused_inputs['subheading'] = [
+      'sourceType' => 'adapter:contains',
+      'adapterInputs' => [
+        'text' => $title_field,
+        'needle' => $static_string('gratis'),
+        'then' => $edited_inputs['subheading']['adapterInputs']['then'],
+        'else' => $title_field,
+      ],
+    ];
+    $reused_inputs['cta2'] = $inputs['cta2'];
+    $tree = $template->get('component_tree');
+    $tree[$uuid]['inputs'] = $reused_inputs;
+    $template->set('component_tree', \array_values($tree));
+    $this->assertEntityIsValid($template);
+    $translated_inputs = $template->getTranslatedComponentTree('fr')->getValue()[0]['inputs'];
+    self::assertSame('Another one', $translated_inputs['heading']['adapterInputs']['output_1']['value']);
+    self::assertSame('Continuer', $translated_inputs['heading']['adapterInputs']['default']['value']);
+    self::assertSame('{1} for free', $translated_inputs['subheading']['adapterInputs']['then']['adapterInputs']['pattern']['value']);
+    self::assertSame($inputs['cta2'], $translated_inputs['cta2']);
+    $template->save();
+    $only_default = ['component_tree' => [$uuid => ['inputs' => ['heading' => ['adapterInputs' => ['default' => ['value' => 'Continuer']]]]]]];
+    self::assertSame($only_default, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
+
   }
 
 }
