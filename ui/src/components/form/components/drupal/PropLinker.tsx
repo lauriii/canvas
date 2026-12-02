@@ -342,8 +342,10 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     return () => document.removeEventListener(OPEN_PROP_LINKER_EVENT, open);
   }, [propName]);
 
-  // The input with field tokens opens the panel ("Advanced"). No menu closes
-  // first: the panel opens at once.
+  // The input with field tokens ("Advanced") and the badge of a transform
+  // open the panel. No menu closes first: the panel opens at once. The event
+  // is canceled when the panel opened, so that the badge can open the menu
+  // when the panel cannot show the stored transform.
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<OpenTransformPanelDetail>).detail;
@@ -352,6 +354,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       }
       const steps = detail.steps ?? currentAdapterSteps;
       if (steps) {
+        event.preventDefault();
         setAdapterInitialSteps(steps);
         setAdapterPanelOpen(true);
       }

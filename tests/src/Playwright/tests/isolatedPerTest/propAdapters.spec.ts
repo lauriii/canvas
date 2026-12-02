@@ -66,9 +66,8 @@ test.describe('Prop adapters', () => {
       'Date conversion',
     );
 
-    // The settings of a transform are edited in the transform panel: the
-    // badge opens the menu of the prop, where "Edit transform" is the first
-    // item.
+    // The settings of a transform are edited in the transform panel, which
+    // the badge opens.
     const panel = page.getByTestId('adapter-config-panel');
     const linkIcon = page.getByLabel('Link heading to an other field');
     // The form of the component can be rendered anew a moment after an undo,
@@ -80,10 +79,7 @@ test.describe('Prop adapters', () => {
         }
         await page
           .getByTestId('linked-field-box-heading')
-          .getByRole('button', { name: /Change the link/ })
-          .click({ timeout: 5000 });
-        await page
-          .getByTestId('edit-transform-heading')
+          .getByRole('button', { name: /Edit the transform/ })
           .click({ timeout: 5000 });
         await expect(panel).toBeVisible({ timeout: 5000 });
       }).toPass({ timeout: 60_000 });
@@ -120,7 +116,7 @@ test.describe('Prop adapters', () => {
     // Backspace and Delete on the badge do not delete the component.
     await page
       .getByRole('button', {
-        name: 'heading: Authored on, Date conversion. Change the link',
+        name: 'heading: Authored on, Date conversion. Edit the transform',
       })
       .focus();
     await page.keyboard.press('Delete');

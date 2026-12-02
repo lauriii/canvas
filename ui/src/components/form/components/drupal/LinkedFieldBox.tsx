@@ -15,6 +15,7 @@ import InputDescription from '@/components/form/components/drupal/InputDescripti
 import {
   focusPropLinkerWhenRendered,
   OPEN_PROP_LINKER_EVENT,
+  OPEN_TRANSFORM_PANEL_EVENT,
   stopDeleteKeys,
 } from '@/components/form/components/drupal/PropLinker';
 import PropSourceSuggestionsContext from '@/components/form/components/drupal/PropSourceSuggestionsContext';
@@ -24,6 +25,7 @@ import useInputUIData from '@/hooks/useInputUIData';
 import { usePatchProp } from '@/services/preview';
 
 import type { AdapterSuggestion } from '@/components/form/components/drupal/adapterSource';
+import type { OpenTransformPanelDetail } from '@/components/form/components/drupal/PropLinker';
 import type {
   CanvasComponent,
   DefaultValues,
@@ -41,9 +43,10 @@ const SLASH_SEPARATOR = ' / ';
  *
  * It names the field, with the icon of its kind of value, and what is done
  * with it when the prop holds a transform: "Sponsor" with "Is set", not
- * "Is set / not set: Sponsor". Clicking it opens the menu of the prop, where
- * the field is checked and "Edit transform" is the first item: the settings
- * of a transform are edited in the transform panel that it opens.
+ * "Is set / not set: Sponsor". Clicking the badge of a transform opens the
+ * transform panel; clicking the badge of a field opens the menu of the prop,
+ * where the field is checked. The field of a transform is changed in that
+ * menu, through the link icon of the prop.
  *
  * A text prop that holds a Compose text shows no badge: its input shows the
  * text with its fields as tokens (see TokenTextField), when that input can
@@ -134,6 +137,21 @@ const LinkedFieldBox = ({
     );
   };
   const openLinker = (event: React.MouseEvent<HTMLButtonElement>) => {
+    // A transform opens in the panel. The prop linker cancels the event when
+    // it opened the panel; when the panel cannot show the stored transform,
+    // the menu opens instead.
+    const panelOpened =
+      badge.adapted &&
+      !event.currentTarget.dispatchEvent(
+        new CustomEvent<OpenTransformPanelDetail>(OPEN_TRANSFORM_PANEL_EVENT, {
+          bubbles: true,
+          cancelable: true,
+          detail: { propName, steps: null },
+        }),
+      );
+    if (panelOpened) {
+      return;
+    }
     event.currentTarget.dispatchEvent(
       new CustomEvent(OPEN_PROP_LINKER_EVENT, {
         bubbles: true,
@@ -167,10 +185,12 @@ const LinkedFieldBox = ({
             <button
               type="button"
               className={styles.badgeButton}
-              aria-haspopup="menu"
+              aria-haspopup={badge.adapted ? 'dialog' : 'menu'}
               aria-label={`${propName}: ${[badge.fieldPath ?? name, badge.hint]
                 .filter(Boolean)
-                .join(', ')}. Change the link`}
+                .join(
+                  ', ',
+                )}. ${badge.adapted ? 'Edit the transform' : 'Change the link'}`}
               onClick={openLinker}
             >
               <span className={clsx(styles.linkIcon, styles.iconBox)}>

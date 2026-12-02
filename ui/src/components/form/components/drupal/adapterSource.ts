@@ -4096,8 +4096,8 @@ export const textTokenMustHaveValue = (
   stepMustHaveValue(textTokensToSteps(step), 0);
 
 // The text step that the input of a text prop shows for its stored source, or
-// `null` when it cannot show it, and the badge with "Advanced…" is shown
-// instead. It shows a Compose text, and a Compose text with the step before it
+// `null` when it cannot show it, and the badge is shown instead: it opens the
+// transform in the panel. It shows a Compose text, and a Compose text with the step before it
 // as a pill, when the editor writes the text back exactly as it is stored.
 // Not:
 // - a chain of more steps, or a step before a Compose text that holds a
