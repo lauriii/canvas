@@ -451,7 +451,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       translatable either.
     - A literal is translatable only in a prop that is translatable, by the
       rule for the static value of a prop: the `then` text of a transform on
-      a tone prop is not.
+      a tone prop is not, and a Mapping output of a link is, like a static
+      link. Only a transform whose output reaches the prop holds
+      translatable literals: one whose output is compared (in the `value` of
+      a Mapping) would no longer match its comparison once translated.
     - A Compose text is translated as its pattern, one string (see "Compose
       text" below). Without any field it has the pattern `{1}` and the
       literal `text_1`: the literal is translated then, and the pattern,

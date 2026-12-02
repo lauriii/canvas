@@ -289,7 +289,13 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    *
    * A literal is translatable when the adapter declares its input
    * translatable and it holds something to translate. The literals of nested
-   * adapted sources are included, with their path.
+   * adapted sources are included, with their path, when their output can
+   * reach the output of this one: through an input that is declared
+   * translatable or that mirrors the output (e.g. `then`, a Compose text
+   * pill, the `value` of a Fallback). A nested source whose output is only
+   * compared or tested (e.g. in the `value` of a Mapping or an Equals) is
+   * not shown to visitors: a translation of its literals would no longer
+   * match what it is compared with.
    *
    * @return list<array{path: list<string>, literal: \Drupal\canvas\PropSource\StaticPropSource, input_label: \Drupal\Core\StringTranslation\TranslatableMarkup, owner: self}>
    *   In the order of the inputs, depth first:
@@ -311,10 +317,16 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       }
     }
     $translatable_inputs = $this->adapter_instance->getTranslatableInputs($static_input_values);
+    $definition = $this->adapter_instance->getPluginDefinition();
+    \assert(\is_array($definition));
+    $shown_inputs = [
+      ...($definition['translatableInputs'] ?? []),
+      ...$this->adapter_instance->getOutputMirroringInputs(),
+    ];
     $literals = [];
     foreach (\array_keys($this->adapter_inputs) as $input_name) {
       $input_source = $this->getInputPropSource($input_name);
-      if ($input_source instanceof self) {
+      if ($input_source instanceof self && \in_array($input_name, $shown_inputs, TRUE)) {
         foreach ($input_source->getTranslatableLiterals() as $literal) {
           $literal['path'] = ['adapterInputs', $input_name, ...$literal['path']];
           $literals[] = $literal;

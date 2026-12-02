@@ -1500,9 +1500,18 @@ A literal is translatable when:
 - it holds something to translate (`AdapterInterface::getTranslatableInputs()`):
   it is not empty, and a `combine` pattern holds text, not only placeholders.
 
-A literal is translatable at any depth: in a branch, in a transform pill of
-a Compose text, in an earlier step of the chain
-(`AdaptedPropSource::getTranslatableLiterals()`).
+A literal is translatable at any depth, in a transform whose output reaches
+the prop: in a branch, in a transform pill of a Compose text, in the `value`
+of a Fallback, in an earlier step whose output a later step shows
+(`AdaptedPropSource::getTranslatableLiterals()`). The literals of a transform
+whose output is only compared or tested are not translatable: a Contains in
+the `value` of a Mapping outputs `Digital` for the case `Digital` to match,
+and a translation would no longer match it.
+
+A literal of a URL prop (a Mapping output or a Fallback `default` on a link)
+is translatable like the static URL of that prop: a translation can link to
+a page in its language. The parts of a URL that `build_url` composes are
+settings, and are not.
 
 A Compose text is translated as one string, its pattern: `From {1} per
 night`. A Compose text without any field is stored by the editor as the

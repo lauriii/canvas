@@ -1523,6 +1523,36 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertSame([], $combine->getTranslatableInputs(['pattern' => '{1}{2}', 'text_2' => '']));
     $this->assertSame(['separator'], $combine->getTranslatableInputs(['separator' => ' · ']));
 
+    // The literals of a nested transform are translatable when its output
+    // is shown: in a branch, in a pill, in the value of a Fallback. Not when
+    // it is compared: the Contains in the value of the Mapping outputs the
+    // text that the case `Digital` is compared with.
+    $field = ['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:user␝name␞␟value'];
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:mapping',
+      'adapterInputs' => [
+        'value' => ['sourceType' => 'adapter:contains', 'adapterInputs' => ['text' => $field, 'needle' => self::staticString('download'), 'then' => self::staticString('Digital'), 'else' => $field]],
+        'case_1' => self::staticString('Digital'),
+        'output_1' => self::staticString('The link arrives by email.'),
+        'default' => [
+          'sourceType' => 'adapter:fallback',
+          'adapterInputs' => [
+            'value' => ['sourceType' => 'adapter:combine', 'adapterInputs' => ['pattern' => self::staticString('Ships to {1}'), 'text_1' => $field]],
+            'default' => self::staticString('Ships soon'),
+          ],
+        ],
+      ],
+    ]);
+    \assert($source instanceof AdaptedPropSource);
+    $this->assertSame([
+      'adapterInputs.output_1' => 'Output for “Digital”',
+      'adapterInputs.default.adapterInputs.value.adapterInputs.pattern' => 'Pattern',
+      'adapterInputs.default.adapterInputs.default' => 'Default',
+    ], \array_combine(
+      \array_map(static fn (array $literal): string => \implode('.', $literal['path']), $source->getTranslatableLiterals()),
+      \array_map(static fn (array $literal): string => (string) $literal['input_label'], $source->getTranslatableLiterals()),
+    ));
+
     // A Mapping output is named by its case.
     $mapping = $adapter_manager->createInstance(MappingAdapter::PLUGIN_ID);
     \assert($mapping instanceof AdapterInterface);
