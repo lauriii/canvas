@@ -54,9 +54,9 @@ Notes:
 - `format_date`'s `format` input is either the ID of a date format config
   entity (`short`, `medium`, `long`, or a custom one — localizable site
   configuration) or the special value `relative`, which renders phrases such
-  as "2 days ago" or "in 3 hours" with time-bounded cacheability (which the
-  Internal Page Cache does not honor, see
-  [Known limitations](#known-limitations)). Integer
+  as "2 days ago" or "in 3 hours" with time-bounded cacheability: a page that
+  shows it expires when it goes stale, see
+  [Pages with time-based results](#pages-with-time-based-results). Integer
   timestamps (e.g. a node's created/changed fields) are accepted as-is, which
   keeps their time of day: the suggester offers them as `date`-input
   candidates, so the editor treats them like any other date field. (The
@@ -93,9 +93,9 @@ Notes:
     deadline next month has a max-age until that deadline, and none (it is
     cacheable permanently) once the deadline has passed. A date-only value
     changes when a day starts in the current time zone, so its result also
-    varies by the `timezone` cache context. The Internal Page Cache does not
-    honor that max-age: an anonymous visitor can see the old result after
-    the deadline, see [Known limitations](#known-limitations).
+    varies by the `timezone` cache context. A page that shows the result
+    expires when it changes, see
+    [Pages with time-based results](#pages-with-time-based-results).
   - `days` has two meanings, by the kind of value: periods of 24 hours for a
     value with a time of day, calendar days for a date-only value. There is
     no hours unit.
@@ -160,8 +160,8 @@ Notes:
   outputs the number of days between two dates, without a sign. Without a
   `newest` date it counts to the current day in the current time zone. That
   result varies by the `timezone` cache context and is cacheable until the
-  day ends. The Internal Page Cache does not honor that max-age, see
-  [Known limitations](#known-limitations).
+  day ends. A page that shows it expires then, see
+  [Pages with time-based results](#pages-with-time-based-results).
 - `format_date` displays absolute dates in the current time zone, so that
   output varies by the `timezone` cache context. Date-only values
   (`2024-05-06`, e.g. a date field without a time) are the exception: they
@@ -1631,6 +1631,50 @@ For a prop populated by a transform it keeps exactly the translated literals,
 not the merged transform
 (`ComponentSourceManager::updateConfigEntityTranslation()`).
 
+## Pages with time-based results
+
+A result that depends on the current time has a max-age: `date_condition`,
+`format_date` with `relative`, and `day_count` without a `newest` date. The
+render cache and the Dynamic Page Cache expire it then. Canvas expires the
+page that shows it at the same time, for the Internal Page Cache, proxies
+and browsers:
+
+- Each component instance that Canvas renders records when its output goes
+  stale: the time of the request plus the max-age of everything rendered in
+  it (`RenderSafeComponentContainer::renderComponent()`). This applies to
+  every component tree that Canvas renders: content templates, also as a
+  teaser in a list on another page, Canvas pages, page regions. A max-age
+  that is not a transform's counts as well, such as a Views block with
+  time-based caching in a Canvas page.
+- The time is absolute: a render cache or Dynamic Page Cache hit repeats a
+  max-age as it was computed, without the time that has passed since. It is
+  attached to the output as an internal `X-Canvas-Output-Expires` header, so
+  cached output keeps it.
+- `CanvasOutputExpirySubscriber` removes that header from the main response.
+  When the Internal Page Cache may store the response (an anonymous `GET` or
+  `HEAD` without a session, and no response policy denies it):
+  - It sets `Expires` to the earliest of those times. The Internal Page
+    Cache ignores a max-age, but stores a page until its `Expires` (core
+    issue [#2352009](https://www.drupal.org/project/drupal/issues/2352009)).
+    An earlier `Expires` in the future is kept.
+  - It lowers a `Cache-Control` `max-age` or `s-maxage` that lasts longer,
+    so proxies and browsers do not keep the page after that time either.
+    The site's "Browser and proxy cache maximum age" applies when it is
+    shorter. A response that may not be cached (`no-cache, private`, which
+    is what a maximum age of 0 sends) stays that way.
+- A page whose Canvas output is cacheable permanently, and a page without
+  Canvas output, keep the headers of Drupal core. The Internal Page Cache
+  stores them until a cache tag is invalidated.
+
+A posting with "Closing soon" expires when its deadline comes, and "Posted 3
+hours ago" expires within an hour. For example, with a maximum age of one
+day:
+
+```
+Cache-Control: max-age=3600, public
+Expires: Wed, 02 Dec 2026 04:01:09 GMT
+```
+
 ## Adding an adapter
 
 Create a plugin in `src/Plugin/Adapter/` with the `#[Adapter(...)]` attribute:
@@ -1729,27 +1773,31 @@ A result that depends on the current time must say for how long it is
 accurate: return the `EvaluationResult` with a `CacheableMetadata` that has a
 max-age, and the `timezone` cache context when the current day matters. Take
 the current time from `TimeInterface`, never from the system clock.
-`DateInputTrait` holds the shared code of the date adapters. The max-age is
-all an adapter can do: the Internal Page Cache does not honor it, see
-[Known limitations](#known-limitations).
+`DateInputTrait` holds the shared code of the date adapters. The date
+formatter's `formatTimeDiffSince()` and `formatTimeDiffUntil()` count from
+the request's `REQUEST_TIME`: pass the current time to `formatDiff()`
+instead. Canvas expires the pages that show the result, see
+[Pages with time-based results](#pages-with-time-based-results).
 
 ## Known limitations
 
-- With the Internal Page Cache module, a time-based result does not change
-  for anonymous visitors when its max-age passes. This affects
-  `date_condition`, `format_date` with `relative`, and `day_count` without a
-  `newest` date. The render cache and the Dynamic Page Cache expire such a
-  result when its max-age passes. The Internal Page Cache stores the whole
-  page until one of its cache tags is invalidated — the entity or the
-  template is saved — and ignores the max-age
-  ([core issue #2352009](https://www.drupal.org/project/drupal/issues/2352009)).
-  A posting keeps its "Closing soon" badge after the deadline, and "Posted 3
-  days ago" keeps reading 3 days. A reverse proxy, a CDN and a browser keep
-  the page for the "Browser and proxy cache maximum age" of the site, which
-  does not follow the max-age of a result either. Canvas does not yet expire
-  the pages it renders when a time-based result goes stale; that is the
-  planned fix. Without the Internal Page Cache module, anonymous visitors
-  get their pages from the Dynamic Page Cache, which honors the max-age.
+- Pages with time-based results:
+  - A max-age of 0 in Canvas output does not stop the Internal Page Cache,
+    as anywhere else in Drupal: Canvas only shortens a positive lifetime.
+    (An `Expires` that is not in the future makes the Internal Page Cache
+    store a page permanently.)
+  - A part of a component that has a render cache entry of its own (a Views
+    block, for example) repeats its max-age when the entry is reused. Its
+    component instance counts that max-age from the current request, so
+    the page can expire up to that max-age late. Transforms are evaluated
+    with their component, so their time is exact.
+  - The Internal Page Cache sends a stored page with the `Cache-Control`
+    max-age computed when it was stored. A proxy that receives it later can
+    keep it until up to that max-age after the result went stale: at most
+    the site's "Browser and proxy cache maximum age".
+  - The `Expires` in the future replaces the past one that Drupal core
+    sends to keep HTTP/1.0 caches, which ignore `Vary`, from storing a
+    page. Such a cache can store an anonymous page until it expires.
 - A Compose text built in the editor cannot leave out the text next to an
   empty field: `{1} · {2}` with an empty second field ends with ` · `. Give
   such a field a value with a Fallback step first, keep it out of the

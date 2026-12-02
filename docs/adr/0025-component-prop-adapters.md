@@ -135,11 +135,9 @@ Build on the existing Adapter plugin system (adopt, not build):
     max-age until the result changes, with the `timezone` cache context when
     the current day matters. A result that never changes again stays
     permanently cacheable. The Internal Page Cache ignores a max-age (core
-    issue 2352009), so a page served to anonymous visitors keeps a stale
-    result until one of its cache tags is invalidated. The decision is that
-    Canvas expires the pages it renders when a time-based result goes
-    stale. That is not implemented yet, and is documented as a known
-    limitation until it is.
+    issue 2352009), so a page served to anonymous visitors kept a stale
+    result until one of its cache tags was invalidated. Canvas expires the
+    pages it renders when a time-based result goes stale (decision 26).
 14. **Input candidates are curated in the suggester, direct matches are
     not**: the shape matcher keeps deciding which fields match a prop. For
     the inputs of an adapter the suggester adds what a transform needs and
@@ -515,6 +513,42 @@ Build on the existing Adapter plugin system (adopt, not build):
       label. The editor UI's own strings stay in English: it has no
       interface translation yet.
 
+26. **A page expires when the output Canvas rendered in it goes stale.**
+    The Internal Page Cache stores a page until a cache tag is invalidated
+    and ignores its max-age, but honors its `Expires` header. Proxies and
+    browsers follow `Cache-Control`, whose max-age is a site setting.
+    Leaving this to site configuration and documenting it was rejected: a
+    posting kept "Closing soon" after its deadline, which is the
+    contradiction the transform is for.
+    - Each component instance that Canvas renders records when its output
+      goes stale, as an absolute time: the request time plus the max-age
+      that its rendering bubbled. A max-age is relative to the moment it
+      was computed, and a render cache or Dynamic Page Cache hit repeats it
+      unchanged, so a page computed from the response's max-age could
+      expire up to that max-age late.
+    - The time travels as an internal HTTP header attachment
+      (`X-Canvas-Output-Expires`): attachments are the only part of
+      rendered output that render cache and Dynamic Page Cache hits keep,
+      and `http_header` is the one kind that every attachments processor
+      accepts. `CanvasOutputExpirySubscriber` removes it, and for a
+      response that the Internal Page Cache may store, sets `Expires` to
+      the earliest time and lowers a `Cache-Control` max-age that lasts
+      longer. It runs after `FinishResponseSubscriber`, which overwrites
+      `Expires` when the site's maximum age is 0, and never raises what
+      core set: the lifetime is the shorter of the two.
+    - Only Canvas output counts, not the whole response: a page without
+      Canvas output keeps core's behavior, and a block outside Canvas with
+      a max-age does not start expiring pages because Canvas is installed.
+      Within Canvas output every max-age counts, also one that is not a
+      transform's.
+    - A max-age of 0 is left to core: an `Expires` that is not in the
+      future makes the Internal Page Cache store the page permanently, and
+      stopping it with the kill switch would end page caching for every
+      Canvas page with an uncached block.
+    - A response policy that denies the Internal Page Cache for a page with
+      a finite max-age was rejected: such pages would never be stored,
+      while most results stay accurate for hours or days.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already
@@ -589,3 +623,7 @@ Resolved design questions:
   gives that key another literal (decision 25). Each save of a translated
   content template parses its transforms to compare them; so does each
   render of a content template in a language with a translation.
+- A time-based result expires the page that shows it, in the Internal Page
+  Cache and in proxies (decision 26). Pages with a relative date are
+  rendered again as often as the phrase changes: every hour for "3 hours
+  ago", every day for "2 days ago".
