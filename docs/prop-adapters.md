@@ -70,6 +70,13 @@ Notes:
   A value with a time of day is counted from the current time. A timestamp
   converted by `unix_to_date` is a date in UTC, so near midnight its day can
   differ from the visitor's: bind the timestamp to `format_date` directly.
+- A `relative` phrase is cacheable until it changes. Its count is rounded
+  down: `3 hours ago` for a date 3 hours 50 minutes ago becomes `4 hours ago`
+  10 minutes later, not an hour later. The date formatter's own max-age is
+  the length of the smallest unit of the phrase (an hour), so the adapter
+  formats the phrase again at later times to find when it changes, at most
+  that length ahead. A date-only value changes when a day starts in the
+  current time zone.
 - `granularity` is the number of units in a `relative` phrase: 1 (the
   default) gives `in 1 week`, 2 gives `in 1 week 6 days`, 3 gives `in 1 week
   6 days 2 hours`. More units make the phrase go stale sooner, so the max-age
@@ -1779,7 +1786,9 @@ the current time from `TimeInterface`, never from the system clock.
 `DateInputTrait` holds the shared code of the date adapters. The date
 formatter's `formatTimeDiffSince()` and `formatTimeDiffUntil()` count from
 the request's `REQUEST_TIME`: pass the current time to `formatDiff()`
-instead. Canvas expires the pages that show the result, see
+instead. The max-age of its result is the length of the smallest unit of the
+phrase, not the time until the phrase changes: see how `format_date` computes
+that time. Canvas expires the pages that show the result, see
 [Pages with time-based results](#pages-with-time-based-results).
 
 ## Known limitations

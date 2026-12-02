@@ -510,18 +510,31 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
 
     // A value with a time of day is counted from the time service as well, not
     // from the request's REQUEST_TIME.
-    $time->now = (new \DateTimeImmutable('2024-10-25 12:00:00', new \DateTimeZone('America/New_York')))->getTimestamp();
-    foreach ([-3 * 3600 - 600 => '3 hours ago', 2 * 3600 + 600 => 'in 2 hours'] as $offset => $expected) {
+    // The result is accurate until the phrase changes: the count of its
+    // smallest unit is rounded down, so that is less than one unit.
+    $new_york = new \DateTimeZone('America/New_York');
+    $cases = [
+      ['2024-10-25 12:00:00', -3 * 3600 - 600, NULL, '3 hours ago', 3000],
+      ['2024-10-25 12:00:00', 2 * 3600 + 600, NULL, 'in 2 hours', 601],
+      ['2024-10-25 12:00:00', -2 * 86400 - 23 * 3600, NULL, '2 days ago', 3600],
+      ['2024-10-25 12:00:00', -2 * 86400 - 23 * 3600, 2, '2 days 23 hours ago', 3600],
+      ['2024-10-25 12:00:00', -10 * 86400, NULL, '1 week ago', 4 * 86400],
+      // A month has no fixed length: "1 month" lasts until the day of the
+      // month of the date, 15 days later.
+      ['2024-06-10 12:00:00', (new \DateTimeImmutable('2024-04-25 12:00:00', $new_york))->getTimestamp() - (new \DateTimeImmutable('2024-06-10 12:00:00', $new_york))->getTimestamp(), NULL, '1 month ago', 15 * 86400],
+      ['2024-10-25 12:00:00', 0, NULL, '0 seconds ago', 1],
+    ];
+    foreach ($cases as [$current_time, $offset, $granularity, $expected, $max_age]) {
+      $time->now = (new \DateTimeImmutable($current_time, $new_york))->getTimestamp();
       $result = PropSource::parse([
         'sourceType' => 'adapter:format_date',
         'adapterInputs' => [
           'date' => self::staticString(\gmdate('Y-m-d\TH:i:s', $time->now + $offset)),
           'format' => self::staticString(FormatDateAdapter::FORMAT_RELATIVE),
-        ],
+        ] + ($granularity === NULL ? [] : ['granularity' => self::staticInteger($granularity)]),
       ])->evaluate(NULL, is_required: FALSE);
       $this->assertSame($expected, $result->value);
-      // Accurate for one unit of the phrase.
-      $this->assertSame(3600, $result->getCacheMaxAge());
+      $this->assertSame($max_age, $result->getCacheMaxAge(), $expected);
     }
   }
 

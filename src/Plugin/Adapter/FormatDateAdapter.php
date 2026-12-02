@@ -129,19 +129,12 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
     }
     if ($this->format === self::FORMAT_RELATIVE) {
       $now = $this->time->getRequestTime();
-      $options = ['granularity' => $this->granularity ?? 1, 'return_as_object' => TRUE];
-      // Not ::formatTimeDiffSince() or ::formatTimeDiffUntil(): they count from
-      // the request's REQUEST_TIME, not from the time service.
-      $diff = $timestamp > $now
-        ? $this->dateFormatter->formatDiff($now, $timestamp, $options)
-        : $this->dateFormatter->formatDiff($timestamp, $now, $options);
-      \assert($diff instanceof FormattedDateDiff);
-      $value = $timestamp > $now
-        ? (string) $this->t('in @time', ['@time' => $diff->getString()])
-        : (string) $this->t('@time ago', ['@time' => $diff->getString()]);
-      // A relative phrase goes stale as time passes; FormattedDateDiff knows
-      // for how long it remains accurate.
-      return new EvaluationResult($value, CacheableMetadata::createFromObject($diff));
+      $value = $this->formatRelative($timestamp, $now, $unit);
+      // A relative phrase goes stale as time passes.
+      return new EvaluationResult(
+        $value,
+        (new CacheableMetadata())->setCacheMaxAge($this->getSecondsUntilRelativeChanges($timestamp, $now, $value, $unit)),
+      );
     }
 
     $date_format = $this->entityTypeManager->getStorage('date_format')->load($this->format);
@@ -181,6 +174,77 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
     return $date_format === NULL
       ? []
       : [$date_format->getConfigDependencyKey() => [$date_format->getConfigDependencyName()]];
+  }
+
+  /**
+   * Formats a date with a time of day as a relative phrase.
+   *
+   * @param int $timestamp
+   *   The date.
+   * @param int $now
+   *   The current time.
+   * @param int|null $unit
+   *   Receives the length in seconds of the smallest unit of the phrase.
+   *
+   * @return string
+   *   The phrase, e.g. "3 hours ago" or "in 2 days".
+   */
+  private function formatRelative(int $timestamp, int $now, ?int &$unit = NULL): string {
+    $options = ['granularity' => $this->granularity ?? 1, 'return_as_object' => TRUE];
+    // Not ::formatTimeDiffSince() or ::formatTimeDiffUntil(): they count from
+    // the request's REQUEST_TIME, not from the time service.
+    $diff = $timestamp > $now
+      ? $this->dateFormatter->formatDiff($now, $timestamp, $options)
+      : $this->dateFormatter->formatDiff($timestamp, $now, $options);
+    \assert($diff instanceof FormattedDateDiff);
+    $unit = $diff->getCacheMaxAge();
+    return $timestamp > $now
+      ? (string) $this->t('in @time', ['@time' => $diff->getString()])
+      : (string) $this->t('@time ago', ['@time' => $diff->getString()]);
+  }
+
+  /**
+   * Gets the number of seconds until a relative phrase changes.
+   *
+   * The max-age of FormattedDateDiff is the length of the smallest unit of the
+   * phrase, not the time until the phrase changes: the count of that unit is
+   * rounded down, so "3 hours ago" for a date 3 hours 50 minutes ago changes
+   * after 10 minutes, not an hour. Months and years have no fixed length. So
+   * the phrase is formatted again at later times, by bisection: the time
+   * between the two dates only grows (a past date) or shrinks (a future
+   * one), so a phrase that changed does not come back.
+   *
+   * @param int $timestamp
+   *   The date.
+   * @param int $now
+   *   The current time.
+   * @param string $value
+   *   The phrase at the current time.
+   * @param int $unit
+   *   The length in seconds of the smallest unit of the phrase: the phrase
+   *   changes within that time, or about then for a month or a year.
+   *
+   * @return int
+   *   The number of seconds, at least 1 and at most $unit.
+   */
+  private function getSecondsUntilRelativeChanges(int $timestamp, int $now, string $value, int $unit): int {
+    // The phrase is the same after $unchanged seconds, and not after $changed.
+    $unchanged = 0;
+    $changed = \max(1, $unit);
+    if ($this->formatRelative($timestamp, $now + $changed) === $value) {
+      // A month or a year that is longer than the unit: expire early.
+      return $changed;
+    }
+    while ($changed - $unchanged > 1) {
+      $middle = \intdiv($unchanged + $changed, 2);
+      if ($this->formatRelative($timestamp, $now + $middle) === $value) {
+        $unchanged = $middle;
+      }
+      else {
+        $changed = $middle;
+      }
+    }
+    return $changed;
   }
 
   /**

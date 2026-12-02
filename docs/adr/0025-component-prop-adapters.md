@@ -558,8 +558,12 @@ Resolved design questions:
   `relative`, rendered via `DateFormatterInterface::formatDiff()` from the
   current time of the time service (`formatTimeDiffSince()` counts from the
   request's `REQUEST_TIME` instead), with granularity 1 by default (e.g. "2
-  days ago", "in 3 hours") and carrying the `FormattedDateDiff`
-  cacheability (finite max-age). An optional `granularity` input (1 to 3) adds units. A date
+  days ago", "in 3 hours") and cacheable until the phrase changes. The
+  `FormattedDateDiff` max-age is the length of the phrase's smallest unit,
+  while the phrase, rounded down, changes sooner: "3 hours ago" for 3 hours
+  50 minutes changes after 10 minutes. The adapter finds that moment by
+  formatting the phrase again at later times (bisection, at most that unit
+  ahead). An optional `granularity` input (1 to 3) adds units. A date
   without a time of day is counted in days up to 13 days ("in 13 days", not
   "in 1 week").
 - `combine` ("Compose text") stores its literal text as one `pattern`, in

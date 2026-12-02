@@ -185,29 +185,29 @@ final class CanvasOutputExpiryTest extends FunctionalTestBase {
       ],
       'status' => TRUE,
     ])->save();
+    $created = \time() - 3 * 3600 - 600;
     $article = $this->drupalCreateNode([
       'type' => 'article',
       'title' => 'Timely',
-      'created' => \time() - 3 * 3600 - 600,
+      'created' => $created,
     ]);
     $page = $this->drupalCreateNode(['type' => 'page', 'title' => 'Timeless']);
     $assert_session = $this->assertSession();
 
-    // The article expires when its relative date goes stale: in an hour, the
-    // earlier of its two components. The Internal Page Cache stores it until
-    // then.
-    $before = \time();
+    // The article expires when its relative date goes stale: when it was
+    // created 4 hours ago, in 50 minutes. That is the earlier of its two
+    // components. The Internal Page Cache stores it until then.
     $expires = $this->getExpires($article);
-    $after = \time();
     $assert_session->pageTextContains('3 hours ago');
     $assert_session->pageTextContains('Recent');
     $assert_session->responseHeaderEquals('X-Drupal-Cache', 'MISS');
     $assert_session->responseHeaderEquals('X-Drupal-Dynamic-Cache', 'MISS');
-    $assert_session->responseHeaderEquals('X-Drupal-Cache-Max-Age', '3600');
-    self::assertGreaterThanOrEqual($before + 3600, $expires);
-    self::assertLessThanOrEqual($after + 3600, $expires);
-    // Proxies and browsers keep it for an hour, not a day.
-    self::assertSame(3600, $this->getCacheControlMaxAge());
+    self::assertSame($created + 4 * 3600, $expires);
+    $max_age = (int) $this->getSession()->getResponseHeader('X-Drupal-Cache-Max-Age');
+    self::assertGreaterThan(3000 - 60, $max_age);
+    self::assertLessThanOrEqual(3000, $max_age);
+    // Proxies and browsers keep it for those 50 minutes, not a day.
+    self::assertSame($max_age, $this->getCacheControlMaxAge());
     $assert_session->responseHeaderContains('Cache-Control', 'public');
     self::assertSame($expires, $this->getPageCacheExpire($article));
 
@@ -240,15 +240,12 @@ final class CanvasOutputExpiryTest extends FunctionalTestBase {
     // An hour later, both caches have expired the article: it is rendered
     // again, with the relative date of that time.
     $this->moveTime(3660);
-    $before = \time();
     $expires = $this->getExpires($article);
-    $after = \time();
     $assert_session->responseHeaderEquals('X-Drupal-Cache', 'MISS');
     $assert_session->responseHeaderEquals('X-Drupal-Dynamic-Cache', 'MISS');
     $assert_session->pageTextContains('4 hours ago');
     $assert_session->pageTextNotContains('3 hours ago');
-    self::assertGreaterThanOrEqual($before + 3660 + 3600, $expires);
-    self::assertLessThanOrEqual($after + 3660 + 3600, $expires);
+    self::assertSame($created + 5 * 3600, $expires);
     // The permanent page is still stored.
     $this->getExpires($page);
     $assert_session->responseHeaderEquals('X-Drupal-Cache', 'HIT');
