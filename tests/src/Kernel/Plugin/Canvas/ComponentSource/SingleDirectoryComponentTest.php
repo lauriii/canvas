@@ -8275,6 +8275,54 @@ HTML
     $this->assertSame(0, $inputMissingProp['count']);
   }
 
+  /**
+   * Tests a required image prop given a value its field type can't store.
+   *
+   * E.g. an image URL instead of a reference to an image: the prop must not be
+   * dropped, which would make the component fail to render, but fall back to
+   * the component's example.
+   *
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::clientModelToInput()
+   */
+  public function testClientModelToInputFallsBackToExampleForUnstorableRequiredImage(): void {
+    $this->generateComponentConfig();
+
+    $component = Component::load('sdc.canvas_test_sdc.image-required-with-example');
+    $this->assertInstanceOf(Component::class, $component);
+    $source = $component->getComponentSource();
+    $prop_source = $source->getClientSideInfo($component)['propSources']['image'];
+    $unstorable = [
+      'src' => '/themes/custom/example/components/hero/assets/other.jpg',
+      'alt' => 'Not the example',
+      'width' => 800,
+      'height' => 600,
+    ];
+    $clientModel = [
+      'source' => [
+        'image' => array_filter([
+          'sourceType' => $prop_source['sourceType'],
+          'expression' => $prop_source['expression'],
+          'sourceTypeSettings' => $prop_source['sourceTypeSettings'] ?? NULL,
+          'value' => $unstorable,
+        ]),
+      ],
+      'resolved' => [
+        'image' => $unstorable,
+      ],
+    ];
+
+    // The failed client-side transformation is reported as a deprecation.
+    $input = @$source->clientModelToInput('a-uuid-for-testing', $component, $clientModel, NULL);
+    $this->assertArrayHasKey('image', $input);
+    $this->assertSame(PropSource::DefaultRelativeUrl->value, $input['image']['sourceType']);
+    $this->assertSame([
+      'src' => 'https://example.com/cat.jpg',
+      'alt' => 'Boring placeholder',
+      'width' => 600,
+      'height' => 400,
+    ], $input['image']['value']);
+  }
+
   public function alter(ContainerBuilder $container): void {
     // Swap in the broken version of this class.
     // @see ::triggerBrokenComponent()
