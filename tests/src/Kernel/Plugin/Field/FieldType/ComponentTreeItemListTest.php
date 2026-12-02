@@ -48,6 +48,7 @@ use Drupal\Tests\canvas\Traits\CrawlerTrait;
 use Drupal\Tests\canvas\Traits\CreateTestJsComponentTrait;
 use Drupal\Tests\canvas\Traits\DataProviderWithComponentTreeTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
+use Drupal\Tests\canvas\Traits\TextWithSummaryModuleTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -68,6 +69,7 @@ class ComponentTreeItemListTest extends CanvasKernelTestBase {
   use CrawlerTrait;
   use CreateTestJsComponentTrait;
   use GenerateComponentConfigTrait;
+  use TextWithSummaryModuleTrait;
   use CiModulePathTrait;
   use UserCreationTrait;
   use ComponentTreeItemListInstantiatorTrait;
@@ -87,6 +89,8 @@ class ComponentTreeItemListTest extends CanvasKernelTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    // @todo Stop installing the text_with_summary module once Canvas requires Drupal 12.
+    $this->enableModules(self::textWithSummaryModules());
     $this->config('system.site')
       ->set('name', 'Canvas Test Site')
       ->set('slogan', 'Drupal Canvas Test Site')
