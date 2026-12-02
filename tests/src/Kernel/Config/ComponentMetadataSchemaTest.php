@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Config;
 
+use Drupal\canvas\Plugin\Validation\Constraint\ValidSlotNameConstraint;
 use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use JsonSchema\Constraints\Constraint;
@@ -46,6 +47,13 @@ class ComponentMetadataSchemaTest extends CanvasKernelTestBase {
         $this->assertSame((bool) $expected_valid, $validator->isValid(), $message);
       }
     }
+
+    // The schema and the ValidSlotName constraint must accept the same slot
+    // names.
+    $this->assertSame(
+      trim(ValidSlotNameConstraint::VALID_NAME, '/'),
+      $schema->properties->slots->propertyNames->pattern,
+    );
   }
 
 }

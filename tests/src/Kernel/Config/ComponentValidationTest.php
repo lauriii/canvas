@@ -737,6 +737,7 @@ class ComponentValidationTest extends BetterConfigEntityValidationTestBase {
    */
   #[TestWith(["valid", FALSE, "102d161a6069b0bf"])]
   #[TestWith(["rm -rf /", TRUE, "d4b25a8c7fa2617c"])]
+  #[TestWith(["not-valid", TRUE, "bcb253ea0cf426bb"])]
   public function testSlotNameValidation(string $slot_name, bool $is_invalid, string $expected_version): void {
     // For every "code component" (JavaScriptComponent) with `status: true`, a
     // corresponding Component config entity is auto-created. Use this to be
@@ -769,10 +770,18 @@ class ComponentValidationTest extends BetterConfigEntityValidationTestBase {
       $expected_violations = [
         "slots.$slot_name" => \sprintf('<em class="placeholder">&quot;%s&quot;</em> is not a valid slot name.', \htmlentities($slot_name)),
       ];
-      // Violations could come from ValidSlotNameConstraint but also from json
-      // schema where slot properties must match the ^[a-zA-Z0-9_-]+$ pattern.
-      // @see core/assets/schemas/v1/metadata-full.schema.json
-      if (\preg_match('/^[a-zA-Z0-9_-]+$/', $slot_name) !== 1) {
+      // Violations could come from ValidSlotNameConstraint but also from core's
+      // component metadata schema, whose slot name pattern is stricter since
+      // Drupal 11.5.
+      // @see https://www.drupal.org/i/3465228
+      $metadata_schema = json_decode((string) file_get_contents($this->root . '/core/assets/schemas/v1/metadata.schema.json'), TRUE, flags: JSON_THROW_ON_ERROR);
+      $core_allows_slot_name = FALSE;
+      foreach (\array_keys($metadata_schema['$defs']['slotDefinition']['patternProperties']) as $slot_name_pattern) {
+        if (\preg_match('/' . $slot_name_pattern . '/', $slot_name) === 1) {
+          $core_allows_slot_name = TRUE;
+        }
+      }
+      if (!$core_allows_slot_name) {
         $expected_violations = [
           '' => \sprintf("In component canvas:invalid_slot:\n[slots] The property %s is not defined and the definition does not allow additional properties", $slot_name),
         ] + $expected_violations;

@@ -800,7 +800,7 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
       [
         'not_a_thing' => [
           'component_uuid' => '6348ee20-cf62-49e3-bc86-cf62abc09c74',
-          'slot_name' => 'not-a-thing',
+          'slot_name' => 'not_a_thing',
           'label' => "Can't expose a slot in a component we don't have!",
         ],
       ],

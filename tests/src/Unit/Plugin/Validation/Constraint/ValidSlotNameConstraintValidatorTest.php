@@ -95,7 +95,9 @@ class ValidSlotNameConstraintValidatorTest extends UnitTestCase {
     return [
       // Valid slot names.
       ['valid', FALSE],
-      ['even_more-valid', FALSE],
+      ['even_more_valid', FALSE],
+      ['camelCaseSlot', FALSE],
+      ['slot2', FALSE],
       ['aaa', FALSE],
 
       // Invalid slot names - too short.
@@ -109,6 +111,13 @@ class ValidSlotNameConstraintValidatorTest extends UnitTestCase {
       ['__', TRUE],
       ['-not_valid', TRUE],
       ['_not_valid', TRUE],
+      ['0slot', TRUE],
+      ['0-slot', TRUE],
+
+      // Invalid slot names - contains a dash, which Twig reads as minus.
+      // @see https://www.drupal.org/i/3465228
+      ['not-valid', TRUE],
+      ['even_more-valid', TRUE],
 
       // Invalid slot names - ends with invalid character.
       ['not_valid-', TRUE],

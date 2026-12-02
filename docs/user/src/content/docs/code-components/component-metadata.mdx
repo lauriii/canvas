@@ -253,6 +253,11 @@ Slots are defined under the `slots` key. Each slot key becomes the slot name
 passed to the Code Component. The `title` is shown in Canvas, and `examples`
 provide preview content.
 
+A slot name starts with a letter and contains only letters, digits and
+underscores. It is at least 3 characters long and does not end with an
+underscore. Dashes are not allowed, because Twig reads `my-slot` as `my` minus
+`slot`.
+
 ```yaml
 slots:
   content:
