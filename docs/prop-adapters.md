@@ -709,7 +709,9 @@ picked by choosing a transform first.
   menu opens, filters by every word typed, in any case, and lists the
   matching fields with their full paths, the fields of the bundle first.
   The down arrow moves into the list.
-- **The field that the prop reads is checked**: the field it is linked to,
+- **The field that the prop reads is checked**, at the end of its item,
+  after the hint. No column is kept for the check, so that the items line
+  up with the search field. It is the field it is linked to,
   or the field that its transform reads, whichever transform that is (the
   field that the badge names, `linkedFieldSource()`). A list field stored
   by its labels is checked as the field that the menu lists by its keys,

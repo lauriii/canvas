@@ -31,9 +31,17 @@
 }
 
 /* The field-first menu: a field with the icon of its kind of value and, for
-   a field that fits through a conversion, what the conversion does. */
+   a field that fits through a conversion, what the conversion does. The
+   field that the prop reads is checked at the end of its entry: no column is
+   kept for the check, so that the entries line up with the search field. */
 .menu {
   max-width: min(360px, calc(100vw - 32px));
+}
+
+/* The items start where the search field does: the icon of an item lines
+   up with the icon of the search field, not 4 px further in. */
+.menu:global(.rt-BaseMenuContent) {
+  --base-menu-item-padding-left: var(--space-2);
 }
 
 .entry {
@@ -41,9 +49,12 @@
 }
 
 .check {
-  display: inline-flex;
   flex: none;
-  width: 15px;
+  margin-left: auto;
+}
+
+.hint + .check {
+  margin-left: 0;
 }
 
 .typeIcon {

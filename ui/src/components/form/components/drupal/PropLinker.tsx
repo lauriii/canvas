@@ -589,13 +589,13 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         data-field-conversion={entry.conversion?.suggestion.adapter.id}
         data-current={isLinked || undefined}
       >
-        <span className={styles.check}>{isLinked && <CheckIcon />}</span>
         <FieldTypeIcon
           className={styles.typeIcon}
           kind={fieldMenuEntryKind(entry, propSchema)}
         />
         <span className={styles.entryLabel}>{label}</span>
         {hint && <span className={styles.hint}>{hint}</span>}
+        {isLinked && <CheckIcon className={styles.check} aria-hidden />}
       </DropdownMenu.Item>
     );
   };
@@ -809,7 +809,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
                 <DropdownMenu.SubTrigger data-transform-menu={propName}>
                   Use a transform
                 </DropdownMenu.SubTrigger>
-                <DropdownMenu.SubContent>
+                <DropdownMenu.SubContent className={styles.menu}>
                   {transformItems.map((item) => (
                     <DropdownMenu.Item
                       key={item.id}
