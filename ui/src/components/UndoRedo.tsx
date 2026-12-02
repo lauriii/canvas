@@ -4,6 +4,7 @@ import { ResetIcon } from '@radix-ui/react-icons';
 import { Button } from '@radix-ui/themes';
 
 import { useUndoRedo } from '@/hooks/useUndoRedo';
+import { isKeyInUnappliedDraft } from '@/utils/editorShortcuts';
 
 import styles from '@/components/topbar/Topbar.module.css';
 
@@ -22,6 +23,9 @@ const UndoRedo = () => {
       // have redux handle the undo so it's correctly added to redux's history.
       enableOnFormTags: true,
       preventDefault: true,
+      // An edit that is not applied yet keeps the browser's own undo: an undo
+      // of the layout would change what the edit applies to, or drop it.
+      ignoreEventWhen: isKeyInUnappliedDraft,
     },
   );
 
@@ -34,6 +38,7 @@ const UndoRedo = () => {
     {
       enableOnFormTags: true,
       preventDefault: true,
+      ignoreEventWhen: isKeyInUnappliedDraft,
     },
   );
 

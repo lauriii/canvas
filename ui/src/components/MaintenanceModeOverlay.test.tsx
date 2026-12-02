@@ -13,11 +13,16 @@ import {
   setInitialPageData,
   setPageData,
 } from '@/features/pageData/pageDataSlice';
+import { componentShortcutOptions } from '@/utils/editorShortcuts';
 
 // Registers the editor's document-level shortcuts the same way EditorFrame
 // does.
 const EditorShortcuts = ({ onShortcut }: { onShortcut: () => void }) => {
-  useHotkeys(['Backspace', 'Delete', 'mod+c', 'mod+v'], onShortcut);
+  useHotkeys(
+    ['Backspace', 'Delete', 'mod+c', 'mod+v'],
+    onShortcut,
+    componentShortcutOptions,
+  );
   return null;
 };
 

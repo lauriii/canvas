@@ -551,6 +551,33 @@ Build on the existing Adapter plugin system (adopt, not build):
     - A response policy that denies the Internal Page Cache for a page with
       a finite max-age was rejected: such pages would never be stored,
       while most results stay accurate for hours or days.
+27. **The editor's shortcuts leave the keys of a control to it.** The
+    shortcuts listen on the document and skipped form fields only, so
+    Backspace on a button of a prop (its link icon, its badge, a pill)
+    deleted the selected component. Each control of a prop stopped the keys
+    itself, and the transform panel swallowed them: every new button
+    brought the bug back, in Canvas and in contrib widgets.
+    - Delete, copy and paste skip a key pressed in the Settings panel
+      (`data-canvas-skip-component-shortcuts`), in a dialog or popover, in
+      a menu or in the options of a select
+      (`ui/src/utils/editorShortcuts.ts`). The panel edits the selected
+      component and does not act on it. The canvas, the layers and the page
+      keep the shortcuts. In the context menu of a component, Backspace no
+      longer deletes it: its Delete item does.
+    - Undo and redo still apply in the Settings panel, as in its form
+      fields, but skip an element that holds an edit that is not applied
+      yet (`data-canvas-unapplied-draft`): the transform panel, and the input
+      with field tokens of a text prop while it differs from the stored
+      value. An undo there would change the layout under the edit, or render
+      the prop anew and drop the edit without a word. The browser's own undo
+      of a text input applies there instead.
+    - A focus that drops to the page still reaches the shortcuts, as
+      a click on the canvas does: a control that removes itself, or a prop
+      that is rendered anew, still gives the focus to the prop or the
+      panel.
+    - Scoping the shortcuts to the canvas and the layers (react-hotkeys-hook
+      scopes) was rejected: the shortcuts must keep working with the focus
+      on the page, where a click in the preview can leave it.
 
 Resolved design questions:
 
