@@ -81,6 +81,7 @@ use Drupal\text\TextProcessed;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\Attributes\TestWith;
 
@@ -4076,6 +4077,10 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
   /**
    * Multi-valued fields of a referenced entity resolve to lists in a payload.
    *
+   * Some data sets deliberately build expressions whose branches exclude a
+   * target bundle, which triggers a deprecation. That is what those cases
+   * need.
+   *
    * One pick on a multi-valued field resolves to a list of values, or to a
    * list of nested objects (each with its own `__type`) for a reference. Two
    * or more picks on one multi-valued field resolve to one object per field
@@ -4100,6 +4105,7 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
    *
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent::buildReferencePayload()
    */
+  #[IgnoreDeprecations]
   #[DataProvider('providerContentEntityReferencePayloadResolvesMultiValuedFields')]
   public function testContentEntityReferencePayloadResolvesMultiValuedFields(array $expressions, array $expected, array $expected_cache_tag_fixtures, bool $delete_news_a): void {
     $fixtures = $this->setUpContentEntityReferenceFixtures();
@@ -4536,6 +4542,9 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
   /**
    * A referenced bundle with no matching branch yields a `__type`-only payload.
    *
+   * The expression's branches deliberately exclude a target bundle, so
+   * constructing it triggers a deprecation. That is what this test needs.
+   *
    * When `target_bundles` is wider than the bundles the expression branches on,
    * an entity of an un-branched bundle still resolves; its payload is then a
    * `__type`-only object (no picks), distinguishing it from a missing reference
@@ -4548,6 +4557,7 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
    *
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent::buildReferencePayload()
    */
+  #[IgnoreDeprecations]
   public function testMultiTargetBundleReferenceUnmatchedBundle(): void {
     $fixtures = $this->setUpContentEntityReferenceFixtures();
 

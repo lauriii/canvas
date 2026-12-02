@@ -529,6 +529,9 @@ class PropExpressionKernelTest extends CanvasKernelTestBase {
   /**
    * Tests multi-bundle reference evaluation against an unmatched bundle.
    *
+   * The expression's branches deliberately exclude a target bundle, so
+   * constructing it triggers a deprecation. That is what this test needs.
+   *
    * `field_multi_media` references image, baby_photos and remote_image media
    * (0→image, 1→remote_image, 2→image), but the expression only has branches
    * for image and baby_photos. The unmatched remote_image at delta 1 is
@@ -546,6 +549,7 @@ class PropExpressionKernelTest extends CanvasKernelTestBase {
    *
    * @legacy-covers \Drupal\canvas\PropExpressions\StructuredData\Evaluator
    */
+  #[IgnoreDeprecations]
   #[DataProvider('providerMultiBundleEvaluationUnmatchedBundle')]
   public function testMultiBundleEvaluationUnmatchedBundle(bool $is_required, ?array $expected_value, ?string $expected_exception_message): void {
     $node = self::createMultiBundleMediaFixture();
