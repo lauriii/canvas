@@ -97,9 +97,22 @@ final class CanvasConfigEntityTranslationsAreValidConstraintValidator extends Co
         // A draft can have changed a transform whose literals are translated.
         // Canvas drops what the transform no longer has, or has for another
         // literal, from the translation once the draft is saved, so do not
-        // validate it.
+        // validate it. A translated literal that its transform does not accept
+        // (e.g. a Compose text pattern without a placeholder of the default
+        // translation) is reported once, by the key of the literal.
         // @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps()
-        $override_data = ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps($base_data['component_tree'], $value->getTranslation($langcode)->getData(), $value->getStoredComponentTree());
+        $rejected = [];
+        $override_data = ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps($base_data['component_tree'], $value->getTranslation($langcode)->getData(), $value->getStoredComponentTree(), $rejected);
+        foreach ($rejected as $key => $message) {
+          $this->context->addViolation(
+            '[%langcode] [%path] The translation is not accepted by its transform: %message',
+            [
+              '%langcode' => $langcode,
+              '%path' => $key,
+              '%message' => $message,
+            ],
+          );
+        }
       }
       else {
         $override = $this->languageManager->getLanguageConfigOverride($langcode, $name);

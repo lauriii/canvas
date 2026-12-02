@@ -15,6 +15,7 @@ use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\Tmgmt\ComponentInputsTranslatablesExtractor;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\config_translation\Form\ConfigTranslationFormBase;
+use Drupal\Core\Config\ConfigException;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
@@ -29,6 +30,7 @@ use Drupal\language\ConfigurableLanguageManagerInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\node\NodeInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
+use Drupal\Tests\canvas\Traits\ConstraintViolationsTestTrait;
 use Drupal\Tests\canvas\Traits\CrawlerTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use Drupal\Tests\node\Traits\ContentTypeCreationTrait;
@@ -54,6 +56,7 @@ use Symfony\Component\Validator\ConstraintViolationInterface;
 #[Group('canvas')]
 final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
 
+  use ConstraintViolationsTestTrait;
   use ContentTypeCreationTrait;
   use CrawlerTrait;
   use GenerateComponentConfigTrait;
@@ -707,6 +710,34 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $only_default = ['component_tree' => [$uuid => ['inputs' => ['heading' => ['adapterInputs' => ['default' => ['value' => 'Continuer']]]]]]];
     self::assertSame($only_default, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
 
+    // A translated pattern must have the placeholders of the default
+    // translation, and no other: `{{1}}` is the text `{1}`. Another write
+    // path than Canvas's own can store one: it is reported by validation,
+    // the page renders the pattern of the default translation, and saving
+    // the default translation removes it.
+    $without_placeholder = $only_default;
+    $without_placeholder['component_tree'][$uuid]['inputs']['subheading']['adapterInputs']['then']['adapterInputs']['pattern']['value'] = '{{1}} gratuit';
+    try {
+      $language_manager->getLanguageConfigOverride('fr', $config_name)->setData($without_placeholder)->save();
+      $this->fail('LanguageConfigOverrideSchemaChecker should have detected an invalid save.');
+    }
+    catch (ConfigException $e) {
+      self::assertStringContainsString('The `text_1` input of the `combine` adapter requires the `pattern` input to reference it as `{1}`.', $e->getMessage());
+    }
+    $template = ContentTemplate::load('node.article.full');
+    \assert($template instanceof ContentTemplate);
+    self::assertSame([
+      '' => \sprintf('[<em class="placeholder">fr</em>] [<em class="placeholder">component_tree.%s.inputs.subheading.adapterInputs.then.adapterInputs.pattern.value</em>] The translation is not accepted by its transform: <em class="placeholder">The `then` input of the `contains` adapter is not a valid prop source: The `text_1` input of the `combine` adapter requires the `pattern` input to reference it as `{1}`.</em>', $uuid),
+    ], self::violationsToArray($template->getTypedData()->validate()));
+    [$html] = $render('fr');
+    self::assertStringContainsString('A gratis article for free', $html);
+    self::assertStringContainsString('Continuer', $html);
+    self::assertStringNotContainsString('gratuit', $html);
+    $language_manager->setConfigOverrideLanguage($en);
+    $template = ContentTemplate::load('node.article.full');
+    \assert($template instanceof ContentTemplate);
+    $template->save();
+    self::assertSame($only_default, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
   }
 
 }

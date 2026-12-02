@@ -357,7 +357,9 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    *   same input labels (a Mapping output is labeled with its case) and the
    *   same fields read by its transform. A Mapping row number that is reused
    *   for another case, or a step of a chain that moved, loses its
-   *   translation.
+   *   translation;
+   * - the adapters accept the translated value: a translated Compose text
+   *   pattern must have the placeholders of the default translation.
    * Everything else is dropped, including a translation of the prop as a
    * whole made before it got its transform. A literal without a translation
    * is in the language of the default translation.
@@ -365,7 +367,8 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    * Canvas applies this wherever a translation meets a default translation:
    * when the default translation is saved (the stored translations are
    * pruned), when a translation is merged into a draft (the live preview, the
-   * validation before publishing, component updates).
+   * validation before publishing, component updates) and when a template is
+   * rendered in a language.
    *
    * @param array<string, array<string, mixed>> $base_component_tree
    *   The component tree that the translation is merged into, keyed by UUID.
@@ -374,6 +377,10 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    * @param array<string, array<string, mixed>>|null $translated_component_tree
    *   The component tree that the translation was made for, keyed by UUID:
    *   the stored default translation. NULL when it is $base_component_tree.
+   * @param array<string, string> $rejected
+   *   Receives the translated literals that the adapters do not accept: the
+   *   message of the adapter, keyed by the key of the literal's value in the
+   *   translation.
    *
    * @return array<string, mixed>
    *   The translation, without what the transforms do not have anymore,
@@ -386,7 +393,7 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    *
    * @internal
    */
-  public static function filterTranslationOfAdaptedProps(array $base_component_tree, array $override, ?array $translated_component_tree = NULL): array {
+  public static function filterTranslationOfAdaptedProps(array $base_component_tree, array $override, ?array $translated_component_tree = NULL, array &$rejected = []): array {
     $adapter_prefix = PropSource::Adapter->value . PropSourceBase::SOURCE_TYPE_PREFIX_SEPARATOR;
     foreach ($override['component_tree'] ?? [] as $uuid => $component_instance) {
       if (!\is_array($component_instance) || !\is_array($component_instance['inputs'] ?? NULL)) {
@@ -399,7 +406,10 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
         $base = $base_component_tree[$uuid]['inputs'][$prop_name];
         if (\is_array($base) && \str_starts_with((string) ($base['sourceType'] ?? ''), $adapter_prefix)) {
           $translated_for = $translated_component_tree === NULL ? $base : ($translated_component_tree[$uuid]['inputs'][$prop_name] ?? NULL);
-          $filtered = self::filterTranslationOfAdaptedProp($base, $translated, $translated_for);
+          $filtered = self::filterTranslationOfAdaptedProp($base, $translated, $translated_for, $rejected_literals);
+          foreach ($rejected_literals as $dotted_path => $message) {
+            $rejected["component_tree.$uuid.inputs.$prop_name.$dotted_path.value"] = $message;
+          }
         }
         elseif (\is_array($translated) && \array_key_exists('adapterInputs', $translated)) {
           $filtered = \is_array($base) ? self::filterNestedArray($base, $translated) : [];
@@ -436,6 +446,9 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    *   The translation of the prop.
    * @param mixed $translated_for
    *   The prop source that the translation was made for.
+   * @param array<string, string>|null $rejected
+   *   Receives the messages of the adapters for the translated literals that
+   *   they do not accept, keyed by the dot-separated path of the literal.
    *
    * @return array<string, mixed>
    *   The translation of the prop: only the values of the translatable
@@ -443,7 +456,8 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    *
    * @see ::filterTranslationOfAdaptedProps()
    */
-  private static function filterTranslationOfAdaptedProp(array $base, mixed $translated, mixed $translated_for): array {
+  private static function filterTranslationOfAdaptedProp(array $base, mixed $translated, mixed $translated_for, ?array &$rejected): array {
+    $rejected = [];
     if (!\is_array($translated)) {
       return [];
     }
@@ -476,11 +490,37 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
       }
     }
 
-    $translation = [];
-    foreach ($kept as $dotted_path => $value) {
-      NestedArray::setValue($translation, [...\explode('.', $dotted_path), 'value'], $value);
+    // A translated literal that the adapters do not accept would make the prop
+    // fail to render in that language.
+    $merge = static function (array $literals): array {
+      $translation = [];
+      foreach ($literals as $dotted_path => $value) {
+        NestedArray::setValue($translation, [...\explode('.', $dotted_path), 'value'], $value);
+      }
+      return $translation;
+    };
+    $rejection = static function (array $literals) use ($base, $merge): ?string {
+      try {
+        PropSource::parse(NestedArray::mergeDeepArray([$base, $merge($literals)], TRUE));
+        return NULL;
+      }
+      catch (\LogicException $e) {
+        return $e->getMessage();
+      }
+    };
+    if ($kept !== [] && $rejection($kept) !== NULL) {
+      foreach ($kept as $dotted_path => $value) {
+        $rejected[$dotted_path] = $rejection([$dotted_path => $value]);
+      }
+      $rejected = \array_filter($rejected);
+      $kept = \array_diff_key($kept, $rejected);
+      // Literals that are accepted one by one but not together.
+      if ($kept !== [] && ($message = $rejection($kept)) !== NULL) {
+        $rejected += \array_fill_keys(\array_keys($kept), $message);
+        $kept = [];
+      }
     }
-    return $translation;
+    return $merge($kept);
   }
 
   /**

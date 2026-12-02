@@ -9,6 +9,7 @@ use Drupal\canvas\EntityHandlers\VisibleWhenDisabledCanvasConfigEntityAccessCont
 use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
@@ -28,6 +29,7 @@ use Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Utility\Error;
 use Drupal\field\Entity\FieldConfig;
+use Drupal\language\ConfigurableLanguageManagerInterface;
 
 /**
  * Defines a template for content entities in a particular view mode.
@@ -452,9 +454,51 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
     // access the way formatter-rendered fields do, and the access results'
     // cacheability must end up in the render array.
     $cacheability = new CacheableMetadata();
-    $build = $this->getMergedComponentTree($entity, $cacheability)->toRenderable($this, $isPreview, $suppressAnnotationsFor);
+    $template = $this->withoutRejectedTranslatedLiterals();
+    $build = $template->getMergedComponentTree($entity, $cacheability)->toRenderable($template, $isPreview, $suppressAnnotationsFor);
     $cacheability->merge(CacheableMetadata::createFromRenderArray($build))->applyTo($build);
     return $build;
+  }
+
+  /**
+   * Leaves out the translated literals that their transforms do not accept.
+   *
+   * A template loaded in a language has the translation of that language
+   * merged in by the config system. Canvas stores no translated literal that
+   * its transform does not accept, but another write path can (e.g.
+   * `drush config:set`): a Compose text pattern without a placeholder of the
+   * default translation would make its component fail to render. The literal
+   * of the default translation is rendered instead.
+   *
+   * @return static
+   *   This template, or a copy with the default translation of such literals.
+   *
+   * @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::filterTranslationOfAdaptedProps()
+   */
+  private function withoutRejectedTranslatedLiterals(): static {
+    $language_manager = \Drupal::languageManager();
+    $stored = $this->getStoredComponentTree();
+    if (!$language_manager instanceof ConfigurableLanguageManagerInterface || $stored === NULL) {
+      return $this;
+    }
+    $langcode = $language_manager->getConfigOverrideLanguage()->getId();
+    $override = $language_manager->getLanguageConfigOverride($langcode, $this->getConfigDependencyName())->get();
+    if (!\is_array($override['component_tree'] ?? NULL)) {
+      return $this;
+    }
+    // Only this template as stored, with that translation merged in: not a
+    // draft, and not a template that Canvas translated itself.
+    $translated_component_tree = NestedArray::mergeDeepArray([$stored, $override['component_tree']], TRUE);
+    if ($translated_component_tree !== $this->component_tree) {
+      return $this;
+    }
+    $filtered = self::filterTranslationOfAdaptedProps($stored, $override);
+    if ($filtered === $override) {
+      return $this;
+    }
+    $template = clone $this;
+    $template->set('component_tree', NestedArray::mergeDeepArray([$stored, $filtered['component_tree'] ?? []], TRUE));
+    return $template;
   }
 
   /**
