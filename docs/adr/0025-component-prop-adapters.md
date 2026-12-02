@@ -377,11 +377,12 @@ Build on the existing Adapter plugin system (adopt, not build):
     an Apply that waited for the preview. They were removed on product
     feedback, which asked for no settings below the field: edits stay in
     the contextual menu of the prop and the panel that it opens.
-    - The badge of a transform opens the panel with the stored transform:
-      editing a transform is its most frequent use, so it takes one click.
-      The field is changed in the menu of the link icon, where "Edit
-      transform" is the first item. The badge names the field and gives the
-      transform as a hint (decision 20).
+    - The badge has two targets, each one click away: the transform on it
+      opens the panel with the stored transform, and the field on it opens
+      the menu of the prop, where another field is picked. Opening the panel
+      from the whole badge made changing the field too hard to find. The
+      badge names the field and gives the transform as a hint (decision
+      20).
     - The panel and the input with field tokens of a text prop (decision
       23) share one editor (`AdapterStepsEditor`): the controls, the rules
       and the live preview are the same.

@@ -67,7 +67,7 @@ test.describe('Prop adapters', () => {
     );
 
     // The settings of a transform are edited in the transform panel, which
-    // the badge opens.
+    // the transform on the badge opens. The field on the badge opens the menu.
     const panel = page.getByTestId('adapter-config-panel');
     const linkIcon = page.getByLabel('Link heading to an other field');
     // The form of the component can be rendered anew a moment after an undo,
@@ -116,7 +116,7 @@ test.describe('Prop adapters', () => {
     // Backspace and Delete on the badge do not delete the component.
     await page
       .getByRole('button', {
-        name: 'heading: Authored on, Date conversion. Edit the transform',
+        name: 'heading: Authored on. Change the link',
       })
       .focus();
     await page.keyboard.press('Delete');

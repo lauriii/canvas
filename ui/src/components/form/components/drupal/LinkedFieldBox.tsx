@@ -43,10 +43,9 @@ const SLASH_SEPARATOR = ' / ';
  *
  * It names the field, with the icon of its kind of value, and what is done
  * with it when the prop holds a transform: "Sponsor" with "Is set", not
- * "Is set / not set: Sponsor". Clicking the badge of a transform opens the
- * transform panel; clicking the badge of a field opens the menu of the prop,
- * where the field is checked. The field of a transform is changed in that
- * menu, through the link icon of the prop.
+ * "Is set / not set: Sponsor". The badge has two targets: the field opens
+ * the menu of the prop, where the field is checked and another one is
+ * picked; the transform ("Is set") opens the transform panel.
  *
  * A text prop that holds a Compose text shows no badge: its input shows the
  * text with its fields as tokens (see TokenTextField), when that input can
@@ -137,27 +136,26 @@ const LinkedFieldBox = ({
     );
   };
   const openLinker = (event: React.MouseEvent<HTMLButtonElement>) => {
-    // A transform opens in the panel. The prop linker cancels the event when
-    // it opened the panel; when the panel cannot show the stored transform,
-    // the menu opens instead.
-    const panelOpened =
-      badge.adapted &&
-      !event.currentTarget.dispatchEvent(
-        new CustomEvent<OpenTransformPanelDetail>(OPEN_TRANSFORM_PANEL_EVENT, {
-          bubbles: true,
-          cancelable: true,
-          detail: { propName, steps: null },
-        }),
-      );
-    if (panelOpened) {
-      return;
-    }
     event.currentTarget.dispatchEvent(
       new CustomEvent(OPEN_PROP_LINKER_EVENT, {
         bubbles: true,
         detail: { propName },
       }),
     );
+  };
+  // The prop linker cancels the event when it opened the panel. When the
+  // panel cannot show the stored transform, the menu opens instead.
+  const openTransform = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const panelOpened = !event.currentTarget.dispatchEvent(
+      new CustomEvent<OpenTransformPanelDetail>(OPEN_TRANSFORM_PANEL_EVENT, {
+        bubbles: true,
+        cancelable: true,
+        detail: { propName, steps: null },
+      }),
+    );
+    if (!panelOpened) {
+      openLinker(event);
+    }
   };
 
   return (
@@ -185,12 +183,8 @@ const LinkedFieldBox = ({
             <button
               type="button"
               className={styles.badgeButton}
-              aria-haspopup={badge.adapted ? 'dialog' : 'menu'}
-              aria-label={`${propName}: ${[badge.fieldPath ?? name, badge.hint]
-                .filter(Boolean)
-                .join(
-                  ', ',
-                )}. ${badge.adapted ? 'Edit the transform' : 'Change the link'}`}
+              aria-haspopup="menu"
+              aria-label={`${propName}: ${badge.fieldPath ?? name}. Change the link`}
               onClick={openLinker}
             >
               <span className={clsx(styles.linkIcon, styles.iconBox)}>
@@ -202,15 +196,19 @@ const LinkedFieldBox = ({
               >
                 {name}
               </span>
-              {badge.hint && (
-                <span
-                  data-testid={`linked-field-hint-${propName}`}
-                  className={styles.hint}
-                >
-                  {badge.hint}
-                </span>
-              )}
             </button>
+            {badge.hint && (
+              <button
+                type="button"
+                className={styles.hint}
+                aria-haspopup="dialog"
+                aria-label={`${propName}: ${badge.hint}. Edit the transform`}
+                data-testid={`linked-field-hint-${propName}`}
+                onClick={openTransform}
+              >
+                {badge.hint}
+              </button>
+            )}
             <button
               type="button"
               className={clsx(styles.iconBox, styles.closeIcon)}

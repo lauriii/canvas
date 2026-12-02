@@ -11,19 +11,31 @@
   line-height: 23px;
 }
 
-/* What is done with the field: it gives way to the name of the field. */
+/* What is done with the field, a button that opens the transform panel. It
+   gives way to the name of the field. */
 .hint {
   overflow: hidden;
   flex: 0 1 auto;
   min-width: 0;
   margin-left: var(--space-2);
   padding: 0 var(--space-1);
+  cursor: pointer;
   white-space: nowrap;
   text-overflow: ellipsis;
+  color: inherit;
+  border: 0;
   border-radius: var(--radius-1);
   background-color: rgb(255, 255, 255, 0.24);
+  font: inherit;
   font-size: var(--font-size-1);
   line-height: 18px;
+  &:hover {
+    background-color: rgb(255, 255, 255, 0.4);
+  }
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+  }
 }
 
 .wrapper {
@@ -35,7 +47,7 @@
   border-radius: 4px;
   background-color: #0090ff;
   box-shadow: 0 0 0 1px rgb(0, 9, 50, 0.12) inset;
-  /* The whole badge is the control that opens the menu: it darkens as one
+  /* The field, the larger target, opens the menu: the badge darkens as one
      surface, like a button. */
   &:has(.badgeButton:hover) {
     background-color: #0588f0;
@@ -49,7 +61,7 @@
 .badgeButton {
   display: flex;
   overflow: hidden;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   align-items: center;
   min-width: 0;
   padding: 0;
@@ -85,7 +97,7 @@
 .closeIcon {
   width: 20px;
   height: 20px;
-  margin-left: var(--space-1);
+  margin-left: auto;
   cursor: pointer;
   color: #fff;
   &:hover {

@@ -729,9 +729,9 @@ picked by choosing a transform first.
   there.
 - **The settings of a transform are edited in the transform panel**: the
   operator of a condition, the cases of a Mapping, the format of a date.
-  Clicking the badge of a transform opens the panel. The field it reads is
-  changed in the menu of the link icon, where "Edit transform" is the first
-  item. Nothing is shown under the badge.
+  The badge has two targets: the transform on it ("Is set") opens the
+  panel, and the field on it opens the menu of the prop, where another field
+  is picked. Nothing is shown under the badge.
 - **A text prop takes fields as tokens in its own input**: "Paid for by
   [Sponsor]" is typed and inserted there, and stored as a Compose text (see
   [Field tokens in a text prop](#field-tokens-in-a-text-prop)).
@@ -1056,12 +1056,14 @@ configuration panel:
     the suggestions, else, for a field that is linked as it is, that of the
     prop (`linkedFieldKind()`). A field that a date conversion reads shows
     a date icon, like in the menu.
-  - Clicking the badge of a transform opens the transform panel
-    (`OPEN_TRANSFORM_PANEL_EVENT`). When the panel cannot show the stored
-    transform, and for a field linked as it is, the badge opens the menu of
-    the prop, with the field checked (`OPEN_PROP_LINKER_EVENT`). The badge
-    and the link icon are rendered apart: the badge sends an event that
-    names its prop. Hovering darkens the whole badge, like a button.
+  - The badge has two buttons. The field opens the menu of the prop, with
+    the field checked (`OPEN_PROP_LINKER_EVENT`), named `<prop>: <field>.
+    Change the link`. The transform opens the transform panel
+    (`OPEN_TRANSFORM_PANEL_EVENT`), named `<prop>: <transform>. Edit the
+    transform`; when the panel cannot show the stored transform, it opens
+    the menu instead. The badge and the link icon are rendered apart: the
+    badge sends an event that names its prop. Hovering the field darkens the
+    whole badge, hovering the transform lightens its chip.
   - The button that unlinks the prop is named `Unlink <prop>`.
   - A Compose text that the input of the prop can show has no badge: the
     input shows it (see
