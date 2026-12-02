@@ -1181,6 +1181,14 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
     $this->assertFalse($data_by_id[1]['status'], 'Page should show auto-saved unpublished status.');
   }
 
+  /**
+   * Asserts the responses to requests without CSRF token and without permission.
+   *
+   * @param \Drupal\Core\Url $url
+   *   The URL to request.
+   * @param 'GET'|'POST'|'DELETE'|'PATCH' $method
+   *   The HTTP method.
+   */
   private function assertAuthenticationAndAuthorization(Url $url, string $method): void {
     $request_options = [
       RequestOptions::HEADERS => [
@@ -1188,11 +1196,21 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
       ],
     ];
 
-    // Authenticated but unauthorized: 403 due to missing CSRF token.
-    $user = $this->createUser([]);
-    \assert($user instanceof UserInterface);
-    $this->drupalLogin($user);
+    // Authenticated and authorized: 403 due to missing CSRF token. This user
+    // has the permission, so that the CSRF check is the only access check that
+    // denies access: since Drupal 11.5, the message is that of the first access
+    // check that denies access.
+    // @see https://www.drupal.org/i/3626740
     if ($method !== 'GET') {
+      $authorized_user = $this->createUser([
+        match ($method) {
+          'POST' => Page::CREATE_PERMISSION,
+          'DELETE' => Page::DELETE_PERMISSION,
+          'PATCH' => Page::EDIT_PERMISSION,
+        },
+      ]);
+      \assert($authorized_user instanceof UserInterface);
+      $this->drupalLogin($authorized_user);
       $response = $this->makeApiRequest($method, $url, $request_options);
       $this->assertSame(403, $response->getStatusCode());
       $this->assertSame(
@@ -1202,6 +1220,9 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
     }
 
     // Authenticated but unauthorized: 403 due to missing permission.
+    $user = $this->createUser([]);
+    \assert($user instanceof UserInterface);
+    $this->drupalLogin($user);
     $request_options['headers']['X-CSRF-Token'] = $this->drupalGet('session/token');
     $response = $this->makeApiRequest($method, $url, $request_options);
     $this->assertSame(403, $response->getStatusCode());
