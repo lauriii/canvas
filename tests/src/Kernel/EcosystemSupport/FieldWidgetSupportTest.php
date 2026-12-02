@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\EcosystemSupport;
 
+use Drupal\Tests\canvas\Traits\TextWithSummaryModuleTrait;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -16,6 +17,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[RunTestsInSeparateProcesses]
 #[Group('canvas')]
 final class FieldWidgetSupportTest extends EcosystemSupportTestBase {
+
+  use TextWithSummaryModuleTrait;
 
   public const COMPLETION = 17 / 29;
   public const SUPPORTED = [
@@ -62,6 +65,8 @@ final class FieldWidgetSupportTest extends EcosystemSupportTestBase {
 
   public function test(): void {
     $this->assertSame(['layout_builder'], self::getUninstalledStableModulesWithPlugin('Plugin/Field/FieldWidget'));
+    // @todo Stop installing the text_with_summary module once Canvas requires Drupal 12.
+    $this->enableModules(self::textWithSummaryModules());
 
     $field_widget_definitions = $this->container->get('plugin.manager.field.widget')->getDefinitions();
     ksort($field_widget_definitions);

@@ -19,6 +19,7 @@ use Drupal\Core\Theme\ComponentPluginManager;
 use Drupal\Core\TypedData\DataReferenceTargetDefinition;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\Tests\canvas\Traits\TextWithSummaryModuleTrait;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -53,6 +54,8 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[Group('canvas')]
 #[Group('canvas_shape_matching')]
 final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
+
+  use TextWithSummaryModuleTrait;
 
   /**
    * Current % of CLAIMED supported field types whose instances can be matched.
@@ -228,6 +231,8 @@ final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
     // except Layout Builder. At a later time, a Layout Builder-to-Experience
     // Builder upgrade path will be provided.
     $this->assertSame(['layout_builder'], self::getUninstalledStableModulesWithPlugin('Plugin/Field/FieldType'));
+    // @todo Stop installing the text_with_summary module once Canvas requires Drupal 12.
+    $this->enableModules(self::textWithSummaryModules());
 
     // Create a required and optional configurable field of EVERY field type on
     // the `entity_test` entity type.
