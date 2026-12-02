@@ -28,6 +28,8 @@ final class CanvasColorStringConstraint extends StringConstraint {
     // Short-circuit for resolved color objects before parent::check().
     // At render time, our pipeline has already transformed the stored string
     // into a color object. We must skip string validation for that object.
+    // @see \Drupal\canvas\Utility\ColorResolver::resolve()
+    // @todo Revisit in https://www.drupal.org/i/3592467, which reassesses why color props reach templates as an object although their schema says `type: string`.
     if ((($schema->{'$ref'} ?? NULL) === 'json-schema-definitions://canvas.module/color')
         && \is_array($element)) {
       return;

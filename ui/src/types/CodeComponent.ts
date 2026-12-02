@@ -192,9 +192,11 @@ export interface CodeComponentSlotSerialized {
 /**
  * Resolved color prop value for preview.
  *
- * Mirrors the PHP resolveColorPropValue() output exactly.
+ * Mirrors the output of the PHP ColorResolver::resolve() exactly.
  *
- * @see src/Plugin/Canvas/ComponentSource/JsonSchemaPropsComponentSourceBase.php
+ * @todo Revisit in https://www.drupal.org/i/3592467, which reassesses why color props reach templates as an object although their schema says `type: string`.
+ *
+ * @see src/Utility/ColorResolver.php
  */
 export interface ResolvedColorProp {
   value: BrandKitColorValue;

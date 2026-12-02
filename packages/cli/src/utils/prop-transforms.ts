@@ -453,6 +453,8 @@ function collapseResolvedColorPropValue(value: unknown): unknown {
  *
  * The original map reference is returned when no values change, avoiding
  * spurious database writes.
+ *
+ * @todo Revisit in https://www.drupal.org/i/3592467, which reassesses why color props reach templates as an object although their schema says `type: string`.
  */
 export function collapseColorPropsInElements(
   elements: AuthoredSpecElementMap,
