@@ -1384,6 +1384,86 @@ HTML;
   }
 
   /**
+   * Tests that an exposed slot's label is copied to its backing field.
+   *
+   * Field UI lists the backing field by its own label, so it must follow the
+   * slot's label whenever the template is saved with a changed one.
+   *
+   * @legacy-covers \Drupal\canvas\Entity\ContentTemplate::postSave
+   */
+  public function testExposedSlotLabelUpdatesBackingFieldLabel(): void {
+    $this->createComponentTreeField('node', 'article', 'canvas_slot_a');
+    $this->createComponentTreeField('node', 'article', 'canvas_slot_b');
+    $component_a = '2842cc6f-9e2b-42a5-8400-e7d6363e08bf';
+    $component_b = '5f7b0a54-2b8a-4c1e-9d3f-6a1e2c4b8d90';
+    $component = static fn (string $uuid): array => [
+      'uuid' => $uuid,
+      'component_id' => 'sdc.canvas_test_sdc.props-slots',
+      'component_version' => '0e79e884426a53ae',
+      'inputs' => [
+        'heading' => [
+          'sourceType' => PropSource::EntityField->value,
+          'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+        ],
+      ],
+    ];
+    $exposed_slots = static fn (string $label_a, string $label_b): array => [
+      'canvas_slot_a' => [
+        'component_uuid' => $component_a,
+        'slot_name' => 'the_body',
+        'label' => $label_a,
+      ],
+      'canvas_slot_b' => [
+        'component_uuid' => $component_b,
+        'slot_name' => 'the_body',
+        'label' => $label_b,
+      ],
+    ];
+    $field_label = static fn (string $field_name): string => (string) FieldConfig::loadByName('node', 'article', $field_name)?->label();
+
+    $template = ContentTemplate::create([
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'article',
+      'content_entity_type_view_mode' => 'full',
+      'component_tree' => [$component($component_a), $component($component_b)],
+      'exposed_slots' => $exposed_slots('Slot A', 'Slot B'),
+    ]);
+    $template->setStatus(TRUE)->save();
+    self::assertSame('Slot A', $field_label('canvas_slot_a'));
+    self::assertSame('Slot B', $field_label('canvas_slot_b'));
+
+    // Publishing an auto-saved draft saves a new object for the stored
+    // template, which is the original the changed labels are found against.
+    // @see \Drupal\canvas\Controller\ApiAutoSaveController::post()
+    $draft = ContentTemplate::create($template->toArray());
+    $draft->enforceIsNew(FALSE);
+    $draft->set('exposed_slots', $exposed_slots('Renamed A', 'Slot B'));
+    $draft->save();
+    self::assertSame('Renamed A', $field_label('canvas_slot_a'));
+    self::assertSame('Slot B', $field_label('canvas_slot_b'));
+
+    // A label edited in Field UI survives a template save that leaves the
+    // slot's label as it was.
+    $field_config = FieldConfig::loadByName('node', 'article', 'canvas_slot_b');
+    self::assertInstanceOf(FieldConfig::class, $field_config);
+    $field_config->setLabel('Edited in Field UI')->save();
+    $template = ContentTemplate::load('node.article.full');
+    self::assertInstanceOf(ContentTemplate::class, $template);
+    $template->setStatus(FALSE)->save();
+    self::assertSame('Edited in Field UI', $field_label('canvas_slot_b'));
+
+    // Changing the label again takes precedence.
+    $template->set('exposed_slots', $exposed_slots('Renamed A', 'Renamed B'))->save();
+    self::assertSame('Renamed B', $field_label('canvas_slot_b'));
+
+    // Exposing a detached slot again with another label updates the field.
+    $template->set('exposed_slots', [])->save();
+    self::assertSame('Renamed A', $field_label('canvas_slot_a'));
+    $template->set('exposed_slots', $exposed_slots('Back again', 'Renamed B'))->save();
+    self::assertSame('Back again', $field_label('canvas_slot_a'));
+  }
+
+  /**
    * Tests that detaching a slot keeps entity content and re-exposing restores it.
    *
    * Detaching only drops the template's `exposed_slots` entry; the backing
