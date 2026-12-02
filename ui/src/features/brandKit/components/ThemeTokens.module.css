@@ -25,64 +25,26 @@
   gap: var(--space-2);
 }
 
-.groupTrigger {
-  all: unset;
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: var(--space-6);
-  padding: 0 var(--space-2);
-  cursor: pointer;
-  border-radius: var(--radius-2);
-  gap: var(--space-2);
-}
-
-.groupTrigger:hover {
-  background-color: var(--blue-3);
-}
-
-.groupTrigger:focus-visible,
 .row:focus-visible {
   outline: 2px solid var(--blue-8);
   outline-offset: -2px;
 }
 
+/* A theme group: a quiet label, at the rows' indent. */
 .groupName {
-  flex-grow: 1;
-  min-width: 0;
-}
-
-.chevron {
-  flex-shrink: 0;
-  transition: transform 150ms ease-out;
-  color: var(--gray-10);
-}
-
-.groupTrigger[data-state="open"] .chevron {
-  transform: rotate(90deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chevron {
-    transition: none;
-  }
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  color: var(--gray-11);
+  font-weight: var(--font-weight-medium);
 }
 
 .groupDescription {
-  padding: 0 var(--space-2) var(--space-1) var(--space-6);
-  color: var(--gray-11);
+  padding: 0 var(--space-2) var(--space-1);
+  color: var(--gray-10);
 }
 
 .loneDescription {
   padding: 0 var(--space-2) var(--space-1);
   color: var(--gray-11);
-}
-
-.groupRows {
-  display: flex;
-  flex-direction: column;
-  padding-left: var(--space-5);
 }
 
 .row {
@@ -204,18 +166,19 @@
   line-height: 1;
 }
 
-.bar {
+/* A size at its real width, left-aligned so the rows read as a scale. */
+.scale {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  width: 16px;
+  width: 48px;
   height: 16px;
 }
 
-.barFill {
-  height: 8px;
+.scale > span {
+  height: 6px;
   border-radius: 1px;
-  background: var(--gray-9);
+  background: var(--gray-a9);
 }
 
 /* The editor popover: ColorFormPopover's frame, a little wider. */
@@ -298,6 +261,18 @@
   color: var(--gray-11);
 }
 
+/* An inspector: labels on the left, controls on the right. */
+.props {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2) var(--space-3);
+}
+
+.props > .fieldLabel {
+  line-height: 24px;
+}
+
 .fieldGrid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -345,29 +320,64 @@
   flex-shrink: 0;
 }
 
+/* The font stack: its families and the add field, in one filled box. */
 .familyList {
+  overflow: hidden;
+  border-radius: var(--radius-2);
+  background: var(--gray-a3);
+}
+
+.families {
   display: flex;
   flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
-  border-radius: var(--radius-2);
-  background: var(--gray-a3);
 }
 
 .family {
   display: flex;
   flex-direction: column;
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  padding: 2px 2px 2px var(--space-2);
   gap: 2px;
 }
 
-.family + .family {
+.family + .family,
+.familyAdd {
   border-top: 1px solid var(--color-panel-solid);
 }
 
 .family[data-invalid] {
-  background: var(--red-2);
+  background: var(--red-a3);
+}
+
+.familyAdd {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--space-1) 0 var(--space-2);
+  gap: var(--space-1);
+}
+
+.familyAdd:focus-within {
+  box-shadow: inset 0 0 0 1px var(--focus-8);
+}
+
+.familyAddIcon {
+  flex-shrink: 0;
+  color: var(--gray-10);
+}
+
+.familyInput {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  color: var(--gray-12);
+  font-size: var(--font-size-1);
+}
+
+.familyInput::placeholder {
+  color: var(--gray-a10);
 }
 
 .familyName {

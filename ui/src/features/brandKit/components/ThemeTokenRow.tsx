@@ -43,7 +43,7 @@ import {
   useStageThemeTokenMutation,
 } from '@/services/brandKit';
 
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Measurable } from '@radix-ui/rect';
 import type {
   BrandKitColorValue,
@@ -146,7 +146,11 @@ const ThemeTokenRow = ({
         }}
       >
         <Leading token={token} value={effective} css={css} />
-        <Text size="1" className={styles.name}>
+        <Text
+          size="1"
+          className={styles.name}
+          style={nameStyle(token.type, effective, css)}
+        >
           {token.name}
         </Text>
         {status && (
@@ -376,7 +380,10 @@ export const summary = (type: string, value: unknown, css: string | null) => {
   return css;
 };
 
-/** A 16px visual per type, in the place of the site color swatch. */
+/**
+ * A leading visual where the name cannot show the value: a color swatch, a
+ * size bar, or a lock for a value Canvas cannot edit.
+ */
 export const Leading = ({
   token,
   value,
@@ -393,54 +400,42 @@ export const Leading = ({
       </span>
     );
   }
-  switch (token.type) {
-    case 'color':
-      return <span className={styles.swatch} style={{ background: css }} />;
-    case 'fontFamily':
-      return (
-        <span className={styles.glyph} style={{ fontFamily: css }} aria-hidden>
-          Aa
-        </span>
-      );
-    case 'fontWeight':
-      return (
-        <span className={styles.glyph} style={{ fontWeight: css }} aria-hidden>
-          Aa
-        </span>
-      );
-    case 'typography': {
-      const t = value as ThemeTokenTypography;
-      return (
-        <span
-          className={styles.glyph}
-          style={{
-            fontFamily: t.fontFamily.join(', '),
-            fontWeight: t.fontWeight,
-          }}
-          aria-hidden
-        >
-          Aa
-        </span>
-      );
-    }
-    case 'dimension': {
-      const px = pxOf(value as ThemeTokenDimension);
-      // A square-root scale keeps steps of a wide scale apart: 8px, 24px and
-      // 48px get 6, 10 and 14 of 16px. ponytail: capped at 64px.
-      const width = Math.max(2, Math.min(16, 2 * Math.sqrt(px)));
-      return (
-        <span className={styles.bar} aria-hidden>
-          <span className={styles.barFill} style={{ width }} />
-        </span>
-      );
-    }
-    default:
-      return (
-        <span className={styles.glyph} aria-hidden>
-          #
-        </span>
-      );
+  if (token.type === 'color') {
+    return <span className={styles.swatch} style={{ background: css }} />;
   }
+  if (token.type === 'dimension') {
+    // The size at its real width, so the rows read as a scale.
+    // ponytail: capped at 48px.
+    const px = pxOf(value as ThemeTokenDimension);
+    return (
+      <span className={styles.scale} aria-hidden>
+        <span style={{ width: Math.max(2, Math.min(48, px)) }} />
+      </span>
+    );
+  }
+  return null;
+};
+
+/** Fonts, weights and type styles show their name in their own face. */
+export const nameStyle = (
+  type: string,
+  value: unknown,
+  css: string | null,
+): CSSProperties | undefined => {
+  if (css === null) {
+    return undefined;
+  }
+  if (type === 'fontFamily') {
+    return { fontFamily: css };
+  }
+  if (type === 'fontWeight') {
+    return { fontWeight: css };
+  }
+  if (type === 'typography') {
+    const t = value as ThemeTokenTypography;
+    return { fontFamily: t.fontFamily.join(', '), fontWeight: t.fontWeight };
+  }
+  return undefined;
 };
 
 /** What a changed value returns to, next to the action that does it. */
@@ -463,7 +458,6 @@ const ThemeDefault = ({
         <Text size="1" color="gray" className={styles.noShrink}>
           Theme default
         </Text>
-        <Leading token={token} value={token.declaredValue} css={css} />
         <Text size="1" truncate>
           {summary(token.type, token.declaredValue, css)}
         </Text>
@@ -516,7 +510,6 @@ export const TokenEditor = ({
           label={token.name}
           value={value as ThemeTokenDimension}
           onChange={onChange}
-          ruler
         />
       );
     case 'number':

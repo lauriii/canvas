@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import * as Collapsible from '@radix-ui/react-collapsible';
-import { ChevronRightIcon, DotsHorizontalIcon } from '@radix-ui/react-icons';
+import { DotsHorizontalIcon } from '@radix-ui/react-icons';
 import {
   AlertDialog,
   Badge,
@@ -77,7 +76,7 @@ interface TokenGroup {
   title: string | null;
   description: string | null;
   tokens: BrandKitThemeToken[];
-  /** "Other values" starts collapsed. */
+  /** Values no theme or module declares: "Other values". */
   other: boolean;
 }
 
@@ -233,10 +232,7 @@ export const ThemeTokensSection = ({
   );
 };
 
-/**
- * A theme group: a collapsible heading, not a folder. The theme owns its
- * groups, so they get no folder icon or count.
- */
+/** A theme group: a quiet label over its rows, at the rows' indent. */
 const TokenGroupFolder = ({
   group,
   children,
@@ -244,22 +240,17 @@ const TokenGroupFolder = ({
   group: TokenGroup;
   children: ReactNode;
 }) => (
-  <Collapsible.Root defaultOpen={!group.other}>
-    <Collapsible.Trigger className={styles.groupTrigger}>
-      <ChevronRightIcon className={styles.chevron} aria-hidden />
-      <Text size="1" weight="medium" truncate className={styles.groupName}>
-        {group.title}
+  <div role="group" aria-label={group.title ?? undefined}>
+    <Text as="div" size="1" className={styles.groupName}>
+      {group.title}
+    </Text>
+    {group.description && (
+      <Text as="div" size="1" className={styles.groupDescription}>
+        {group.description}
       </Text>
-    </Collapsible.Trigger>
-    <Collapsible.Content>
-      {group.description && (
-        <Text as="div" size="1" className={styles.groupDescription}>
-          {group.description}
-        </Text>
-      )}
-      <div className={styles.groupRows}>{children}</div>
-    </Collapsible.Content>
-  </Collapsible.Root>
+    )}
+    {children}
+  </div>
 );
 
 /** Offers to turn theme values on, where they are listed. */
