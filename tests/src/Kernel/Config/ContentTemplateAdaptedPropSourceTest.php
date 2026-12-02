@@ -4,14 +4,28 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Config;
 
+// cspell:ignore GRATUIT gratuit Payant Lire suite Autre
+
+use Drupal\canvas\Config\Schema\ComponentInputsMapping;
+use Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\Tmgmt\ComponentInputsTranslatablesExtractor;
+use Drupal\Component\Utility\NestedArray;
+use Drupal\config_translation\Form\ConfigTranslationFormBase;
 use Drupal\Core\Config\StorageCacheInterface;
+use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Datetime\Entity\DateFormat;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Form\FormState;
+use Drupal\Core\Language\LanguageManagerInterface;
+use Drupal\Core\Render\Element;
+use Drupal\Core\TypedData\TraversableTypedDataInterface;
+use Drupal\language\ConfigurableLanguageManagerInterface;
+use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\node\NodeInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Traits\CrawlerTrait;
@@ -30,8 +44,8 @@ use Symfony\Component\Validator\ConstraintViolationInterface;
  * config-owned component trees (valid ones are accepted, malformed ones are
  * reported as validation errors), rendering through the regular view builder,
  * config export/import fidelity (identical rendering after a round trip
- * through raw config data), and the config dependencies of literal adapter
- * inputs.
+ * through raw config data), the config dependencies of literal adapter
+ * inputs, and the translation of the literals that visitors read.
  *
  * @see \Drupal\canvas\PropSource\AdaptedPropSource
  */
@@ -359,6 +373,265 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
         self::assertSame("model.$uuid.heading", $violations->get(0)->getPropertyPath(), $case);
       }
     }
+  }
+
+  /**
+   * The literals of a transform that visitors read are translatable.
+   *
+   * Each one is a translatable value of its own in the config schema, stored
+   * at its own key in the config translation, and rendered in the language of
+   * that translation. Comparisons, Mapping cases, settings and URLs are not.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::describeAdaptedPropSource()
+   * @see \Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement
+   */
+  public function testTranslatableLiterals(): void {
+    $this->enableModules(['language', 'config_translation']);
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    $language_manager = $this->container->get(LanguageManagerInterface::class);
+    \assert($language_manager instanceof ConfigurableLanguageManagerInterface);
+
+    $static_string = fn (string $value): array => [
+      'sourceType' => 'static:field_item:string',
+      'value' => $value,
+      'expression' => 'ℹ︎string␟value',
+    ];
+    $title_field = [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+    ];
+    $uuid = 'e1f6fbca-e331-4506-9dba-5734194c1e59';
+    $my_hero = Component::load('sdc.canvas_test_sdc.my-hero');
+    \assert($my_hero instanceof Component);
+    $inputs = [
+      // Mapping: the outputs and the default are translatable, the cases are
+      // not. The pair numbers have a gap, as after a removed row.
+      'heading' => [
+        'sourceType' => 'adapter:mapping',
+        'adapterInputs' => [
+          'value' => $title_field,
+          'case_1' => $static_string('A gratis article'),
+          'output_1' => $static_string('FREE!'),
+          'case_3' => $static_string('Another article'),
+          'output_3' => $static_string('Another one'),
+          'default' => $static_string('Read on'),
+        ],
+      ],
+      // A Compose text in a branch: its pattern is translatable, as is the
+      // other branch. The comparison is not.
+      'subheading' => [
+        'sourceType' => 'adapter:equals',
+        'adapterInputs' => [
+          'value' => $title_field,
+          'comparison' => $static_string('A gratis article'),
+          'then' => [
+            'sourceType' => 'adapter:combine',
+            'adapterInputs' => [
+              'pattern' => $static_string('{1} for free'),
+              'text_1' => $title_field,
+            ],
+          ],
+          'else' => $static_string('Paid'),
+        ],
+      ],
+      // A Compose text without any field, as the editor stores it: the literal
+      // `text_1` is translatable, its pattern of a placeholder only is not.
+      'cta2' => [
+        'sourceType' => 'adapter:combine',
+        'adapterInputs' => [
+          'pattern' => $static_string('{1}'),
+          'text_1' => $static_string('Read more'),
+        ],
+      ],
+      'cta1' => $title_field,
+      // A URL prop: the prefix of Build URL is part of a URL, not text.
+      'cta1href' => [
+        'sourceType' => 'adapter:build_url',
+        'adapterInputs' => [
+          'value' => $title_field,
+          'prefix' => $static_string('/search?q='),
+        ],
+      ],
+    ];
+    $template = ContentTemplate::create([
+      'id' => 'node.article.full',
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'article',
+      'content_entity_type_view_mode' => 'full',
+      'component_tree' => [
+        [
+          'uuid' => $uuid,
+          'component_id' => 'sdc.canvas_test_sdc.my-hero',
+          'component_version' => $my_hero->getActiveVersion(),
+          'inputs' => $inputs,
+        ],
+      ],
+      'status' => TRUE,
+    ]);
+    // The config schema of the literals is valid, and strictly validated.
+    $this->assertEntityIsValid($template);
+    $template->save();
+    $config_name = $template->getConfigDependencyName();
+
+    // Exactly the literals that visitors read are translatable, each at its
+    // own key, with a label that names its input and its transform.
+    $typed_config = $this->container->get(TypedConfigManagerInterface::class);
+    \assert($typed_config instanceof TypedConfigManagerInterface);
+    $translatable = [];
+    $collect = function (TraversableTypedDataInterface $element, string $path) use (&$collect, &$translatable): void {
+      foreach ($element as $key => $child) {
+        if (($child->getDataDefinition()['translatable'] ?? FALSE) === TRUE) {
+          $translatable["$path.$key"] = (string) $child->getDataDefinition()->getLabel();
+        }
+        elseif ($child instanceof TraversableTypedDataInterface) {
+          $collect($child, "$path.$key");
+        }
+      }
+    };
+    $inputs_element = $typed_config->get($config_name)->get("component_tree.$uuid.inputs");
+    \assert($inputs_element instanceof TraversableTypedDataInterface);
+    $collect($inputs_element, 'inputs');
+    self::assertSame([
+      'inputs.heading.adapterInputs.output_1.value' => 'Output for “A gratis article” (Mapping)',
+      'inputs.heading.adapterInputs.output_3.value' => 'Output for “Another article” (Mapping)',
+      'inputs.heading.adapterInputs.default.value' => 'Default (Mapping)',
+      'inputs.subheading.adapterInputs.then.adapterInputs.pattern.value' => 'Pattern (Compose text)',
+      'inputs.subheading.adapterInputs.else.value' => 'Else (Equals)',
+      'inputs.cta2.adapterInputs.text_1.value' => 'Text 1 (Compose text)',
+    ], $translatable);
+
+    // TMGMT extracts the same literals, with the same labels.
+    $extractor = $this->container->get(ComponentInputsTranslatablesExtractor::class);
+    \assert($extractor instanceof ComponentInputsTranslatablesExtractor);
+    \assert($inputs_element instanceof ComponentInputsMapping);
+    $extracted = [];
+    $flatten = function (array $data, string $path) use (&$flatten, &$extracted): void {
+      foreach (Element::children($data) as $key) {
+        if (isset($data[$key]['#text'])) {
+          $extracted["$path.$key"] = [(string) $data[$key]['#label'], $data[$key]['#text']];
+        }
+        else {
+          $flatten($data[$key], "$path.$key");
+        }
+      }
+    };
+    $flatten($extractor->extractTranslatables($inputs_element, $template->get('component_tree')[$uuid]['inputs'], "component_tree.$uuid.inputs"), 'inputs');
+    self::assertSame([
+      'inputs.heading.adapterInputs.output_1.value' => ['Output for “A gratis article” (Mapping)', 'FREE!'],
+      'inputs.heading.adapterInputs.output_3.value' => ['Output for “Another article” (Mapping)', 'Another one'],
+      'inputs.heading.adapterInputs.default.value' => ['Default (Mapping)', 'Read on'],
+      'inputs.subheading.adapterInputs.then.adapterInputs.pattern.value' => ['Pattern (Compose text)', '{1} for free'],
+      'inputs.subheading.adapterInputs.else.value' => ['Else (Equals)', 'Paid'],
+      'inputs.cta2.adapterInputs.text_1.value' => ['Text 1 (Compose text)', 'Read more'],
+    ], $extracted);
+
+    // The config translation form lists the literals of a prop at one level,
+    // titled with the transform and the field it reads.
+    $form_element = ConfigTranslationFormBase::createFormElement($inputs_element);
+    \assert($form_element !== NULL);
+    $en = $language_manager->getLanguage('en');
+    $fr = $language_manager->getLanguage('fr');
+    \assert($en !== NULL && $fr !== NULL);
+    $raw_inputs = $template->get('component_tree')[$uuid]['inputs'];
+    $parents = ['config_names', $config_name, 'component_tree', $uuid, 'inputs'];
+    $build = $form_element->getTranslationBuild($en, $fr, $raw_inputs, $raw_inputs, $parents, "component_tree.$uuid.inputs");
+    self::assertSame(['heading', 'subheading', 'cta2'], Element::children($build));
+    self::assertSame('Heading (Mapping: Title)', (string) $build['heading']['#title']);
+    self::assertSame('Sub-heading (Equals: Title)', (string) $build['subheading']['#title']);
+    self::assertSame(['adapterInputs.then.adapterInputs.pattern.value', 'adapterInputs.else.value'], Element::children($build['subheading']));
+    self::assertSame('Pattern (Compose text: Title)', (string) $build['subheading']['adapterInputs.then.adapterInputs.pattern.value']['translation']['widget']['#title']);
+    self::assertSame('Else (Equals: Title)', (string) $build['subheading']['adapterInputs.else.value']['translation']['widget']['#title']);
+
+    // A translated pattern that leaves out a placeholder is rejected.
+    $form_state = new FormState();
+    $form_state->setValue(['translation', ...$parents, 'subheading', 'adapterInputs', 'then', 'adapterInputs', 'pattern', 'value'], [0 => ['value' => 'Gratuit']]);
+    // The form builder gives the group its parents.
+    $element = $build['subheading'] + ['#parents' => ['translation', ...$parents, 'subheading']];
+    CanvasAdaptedPropSourceFormElement::validateTranslatedLiterals($element, $form_state);
+    self::assertSame(['The translation of <em class="placeholder">Sub-heading (Equals: Title)</em> is not valid: The `then` input of the `equals` adapter is not a valid prop source: The `text_1` input of the `combine` adapter requires the `pattern` input to reference it as `{1}`.'], \array_values(\array_map('strval', $form_state->getErrors())));
+    $form_state = new FormState();
+    $form_state->setValue(['translation', ...$parents, 'subheading', 'adapterInputs', 'then', 'adapterInputs', 'pattern', 'value'], [0 => ['value' => '{1} gratuit']]);
+    CanvasAdaptedPropSourceFormElement::validateTranslatedLiterals($element, $form_state);
+    self::assertSame([], $form_state->getErrors());
+
+    // Translate, as the config translation form submits the field widgets:
+    // only what differs from the default translation is stored, each literal
+    // at its own key.
+    $fr_values = $template->toArray();
+    $literal_path = fn (string $prop, string ...$path): array => ['component_tree', $uuid, 'inputs', $prop, ...$path, 'value'];
+    NestedArray::setValue($fr_values, $literal_path('heading', 'adapterInputs', 'output_1'), [0 => ['value' => 'GRATUIT !']]);
+    NestedArray::setValue($fr_values, $literal_path('heading', 'adapterInputs', 'output_3'), [0 => ['value' => 'Un autre']]);
+    NestedArray::setValue($fr_values, $literal_path('heading', 'adapterInputs', 'default'), [0 => ['value' => 'Read on']]);
+    NestedArray::setValue($fr_values, $literal_path('subheading', 'adapterInputs', 'then', 'adapterInputs', 'pattern'), [0 => ['value' => '{1} gratuit']]);
+    NestedArray::setValue($fr_values, $literal_path('subheading', 'adapterInputs', 'else'), [0 => ['value' => 'Payant']]);
+    NestedArray::setValue($fr_values, $literal_path('cta2', 'adapterInputs', 'text_1'), [0 => ['value' => 'Lire la suite']]);
+    // Not translatable: not stored.
+    NestedArray::setValue($fr_values, $literal_path('subheading', 'adapterInputs', 'comparison'), 'Un article gratuit');
+    NestedArray::setValue($fr_values, $literal_path('cta1href', 'adapterInputs', 'prefix'), '/recherche?q=');
+    $this->saveConfigEntityTranslation($template, 'fr', $fr_values);
+    $override = $language_manager->getLanguageConfigOverride('fr', $config_name);
+    $expected_override = [
+      'component_tree' => [
+        $uuid => [
+          'inputs' => [
+            'heading' => ['adapterInputs' => ['output_1' => ['value' => 'GRATUIT !'], 'output_3' => ['value' => 'Un autre']]],
+            'subheading' => ['adapterInputs' => ['then' => ['adapterInputs' => ['pattern' => ['value' => '{1} gratuit']]], 'else' => ['value' => 'Payant']]],
+            'cta2' => ['adapterInputs' => ['text_1' => ['value' => 'Lire la suite']]],
+          ],
+        ],
+      ],
+    ];
+    self::assertSame($expected_override, $override->get());
+    // TMGMT submits plain values, and saves without validating: a translated
+    // pattern that the adapter does not accept is not stored, the pattern of
+    // the default translation is used instead.
+    $tmgmt_values = $template->toArray();
+    NestedArray::setValue($tmgmt_values, $literal_path('heading', 'adapterInputs', 'output_1'), 'GRATUIT !');
+    NestedArray::setValue($tmgmt_values, $literal_path('heading', 'adapterInputs', 'output_3'), 'Un autre');
+    NestedArray::setValue($tmgmt_values, $literal_path('subheading', 'adapterInputs', 'then', 'adapterInputs', 'pattern'), 'Gratuit');
+    NestedArray::setValue($tmgmt_values, $literal_path('subheading', 'adapterInputs', 'else'), 'Payant');
+    NestedArray::setValue($tmgmt_values, $literal_path('cta2', 'adapterInputs', 'text_1'), 'Lire la suite');
+    $this->saveConfigEntityTranslation($template, 'fr', $tmgmt_values);
+    $without_pattern = $expected_override;
+    unset($without_pattern['component_tree'][$uuid]['inputs']['subheading']['adapterInputs']['then']);
+    self::assertSame($without_pattern, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
+    $this->saveConfigEntityTranslation($template, 'fr', $fr_values);
+    // The keys are in another order.
+    self::assertEquals($expected_override, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
+    // The template with its translation is valid.
+    $template = ContentTemplate::load('node.article.full');
+    \assert($template instanceof ContentTemplate);
+    $this->assertEntityIsValid($template);
+
+    // Each language renders its own literals.
+    $render = function (string $langcode) use ($language_manager): array {
+      $language = $language_manager->getLanguage($langcode);
+      \assert($language !== NULL);
+      $language_manager->setConfigOverrideLanguage($language);
+      $entity_type_manager = $this->container->get(EntityTypeManagerInterface::class);
+      $entity_type_manager->getStorage(ContentTemplate::ENTITY_TYPE_ID)->resetCache();
+      $this->container->get('cache.render')->deleteAll();
+      $node = $entity_type_manager->getStorage('node')->loadByProperties(['title' => 'A gratis article']);
+      $build = $entity_type_manager->getViewBuilder('node')->view(\reset($node), 'full');
+      $html = $this->crawlerForRenderArray($build)->html();
+      return [$html, $build['#cache']['contexts'] ?? []];
+    };
+    $this->createNode(['type' => 'article', 'title' => 'A gratis article', 'uid' => 1]);
+    [$html, $contexts] = $render('en');
+    self::assertStringContainsString('FREE!', $html);
+    self::assertStringContainsString('A gratis article for free', $html);
+    self::assertStringContainsString('Read more', $html);
+    self::assertContains('languages:language_interface', $contexts);
+    [$html] = $render('fr');
+    self::assertStringContainsString('GRATUIT !', $html);
+    self::assertStringContainsString('A gratis article gratuit', $html);
+    self::assertStringContainsString('Lire la suite', $html);
+    self::assertStringNotContainsString('FREE!', $html);
+    self::assertStringNotContainsString('for free', $html);
+    self::assertStringNotContainsString('Read more', $html);
+    $language_manager->setConfigOverrideLanguage($en);
   }
 
 }

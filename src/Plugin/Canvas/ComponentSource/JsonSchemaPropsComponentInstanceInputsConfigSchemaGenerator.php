@@ -6,8 +6,13 @@ namespace Drupal\canvas\Plugin\Canvas\ComponentSource;
 
 use Drupal\canvas\ComponentSource\ComponentInstanceInputsConfigSchemaGeneratorInterface;
 use Drupal\canvas\ComponentSource\ComponentSourceInterface;
+use Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement;
 use Drupal\canvas\ConfigTranslation\CanvasStaticPropSourceFieldWidget;
+use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\PropSource\StaticPropSource;
+use Drupal\Component\Utility\NestedArray;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 
 /**
  * @internal
@@ -76,8 +81,35 @@ final readonly class JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator
     }
 
     // Only user input provided by the Content Author (so: StaticPropSource) is
-    // translatable. Structured data is not.
+    // translatable. Structured data is not. An adapted prop source can hold
+    // such input too: the literals in its inputs that visitors read (e.g. the
+    // `then` text of a condition). Each of them is described as a translatable
+    // value of its own, in a prop that is translatable.
+    // @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
     foreach (\array_keys($mapping) as $key) {
+      if (\array_key_exists($key, $actual_inputs) && isset($mapping[$key]['translatable'])) {
+        $adapted = self::describeAdaptedPropSource($actual_inputs[$key], static fn (StaticPropSource $literal, array $raw_literal, TranslatableMarkup $label): array => [
+          'type' => 'ignore',
+          'label' => (string) $label,
+          'translatable' => TRUE,
+          'form_element_class' => CanvasStaticPropSourceFieldWidget::class,
+          // The literal has a shape of its own: not always the one of the prop
+          // (e.g. the plain text of a plural on a prop that limits its length).
+          '_canvas_config_translation_form_element_context' => [
+            'component_id' => $component_id,
+            'component_version' => $component_version,
+            'prop_name' => $key,
+            'static_prop_source' => ['value' => NULL] + $raw_literal,
+          ],
+        ]);
+        if ($adapted !== NULL) {
+          $mapping[$key] = $adapted + [
+            'label' => $mapping[$key]['label'] ?? $key,
+            'form_element_class' => CanvasAdaptedPropSourceFormElement::class,
+          ] + \array_intersect_key($mapping[$key], \array_flip(['requiredKey']));
+          continue;
+        }
+      }
       if (\array_key_exists($key, $actual_inputs) && !self::isStaticPropSource($actual_inputs[$key])) {
         // TRICKY: `translatable: false` is not respected by TMGMT!
         // @see \Drupal\tmgmt_config\DefaultConfigProcessor::extractTranslatables()
@@ -104,6 +136,93 @@ final readonly class JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator
 
     // @todo Consider adding alter hook to allow a specific SDC or code component's prop to be translatable (rather than all props of that shape) in https://drupal.org/i/3584178
 
+    return $mapping;
+  }
+
+  /**
+   * Describes an adapted prop source with a translatable value per literal.
+   *
+   * Public yet internal, to allow Canvas' TMGMT logic to reuse this.
+   *
+   * @param mixed $value
+   *   The stored value of an explicit input.
+   * @param callable(\Drupal\canvas\PropSource\StaticPropSource, array<string, mixed>, \Drupal\Core\StringTranslation\TranslatableMarkup): ?array<string, mixed> $describe_literal
+   *   Describes the `value` of a translatable literal, given its static prop
+   *   source, the stored array of that source, and a label that names its
+   *   input and its adapter. NULL makes it not translatable.
+   *
+   * @return array<string, mixed>|null
+   *   A `type: mapping` definition with exactly the stored keys. Every value
+   *   is `type: ignore`, except the path to the `value` of each translatable
+   *   literal. NULL when the value is not an adapted prop source, cannot be
+   *   parsed (validation reports it), or holds no translatable literal.
+   *
+   * @internal
+   *
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
+   * @see \Drupal\canvas\Tmgmt\ComponentInputsTranslatablesExtractor::extractTranslatables()
+   */
+  public static function describeAdaptedPropSource(mixed $value, callable $describe_literal): ?array {
+    if (!\is_array($value) || !\is_string($value['sourceType'] ?? NULL) || !\str_starts_with($value['sourceType'], PropSource::Adapter->value . AdaptedPropSource::SOURCE_TYPE_PREFIX_SEPARATOR)) {
+      return NULL;
+    }
+    try {
+      $source = PropSource::parse($value);
+    }
+    catch (\LogicException) {
+      return NULL;
+    }
+    \assert($source instanceof AdaptedPropSource);
+    // The definitions of the literals, keyed by the path to their `value`.
+    $leaves = [];
+    foreach ($source->getTranslatableLiterals() as $translatable_literal) {
+      ['path' => $path, 'literal' => $literal, 'input_label' => $input_label, 'owner' => $owner] = $translatable_literal;
+      $raw_literal = NestedArray::getValue($value, $path);
+      \assert(\is_array($raw_literal) && \array_key_exists('value', $raw_literal));
+      $leaf = $describe_literal($literal, \array_diff_key($raw_literal, ['value' => TRUE]), new TranslatableMarkup('@input (@adapter)', [
+        '@input' => $input_label,
+        '@adapter' => $owner->getAdapterLabel(),
+      ]));
+      if ($leaf !== NULL) {
+        $leaves[\implode('.', [...$path, 'value'])] = $leaf;
+      }
+    }
+    if ($leaves === []) {
+      return NULL;
+    }
+    return [
+      'type' => 'mapping',
+      'mapping' => self::describeStoredKeys($value, [], $leaves),
+    ];
+  }
+
+  /**
+   * Describes stored keys as `type: ignore`, except the paths to the leaves.
+   *
+   * @param array<int|string, mixed> $value
+   *   The stored value at $path.
+   * @param list<string> $path
+   *   The keys from the explicit input to $value.
+   * @param array<string, array<string, mixed>> $leaves
+   *   The definitions of the leaves, keyed by their dot-separated path.
+   *
+   * @return array<int|string, array<string, mixed>>
+   *   The `mapping` of a `type: mapping` definition.
+   */
+  private static function describeStoredKeys(array $value, array $path, array $leaves): array {
+    $mapping = [];
+    foreach ($value as $key => $nested_value) {
+      $nested_path = [...$path, (string) $key];
+      $dotted = \implode('.', $nested_path);
+      if (isset($leaves[$dotted])) {
+        $mapping[$key] = $leaves[$dotted];
+        continue;
+      }
+      $leads_to_leaf = \is_array($nested_value) && \array_filter(\array_keys($leaves), static fn (string $leaf_path): bool => \str_starts_with($leaf_path, "$dotted.")) !== [];
+      $mapping[$key] = $leads_to_leaf
+        ? ['type' => 'mapping', 'mapping' => self::describeStoredKeys($nested_value, $nested_path, $leaves)]
+        : ['type' => 'ignore'];
+    }
     return $mapping;
   }
 
