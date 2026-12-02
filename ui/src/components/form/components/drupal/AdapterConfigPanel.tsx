@@ -2188,6 +2188,9 @@ export interface AdapterConfigPanelProps {
   // The element that opened the panel: it receives focus when the panel
   // closes.
   returnFocusRef: React.RefObject<HTMLElement>;
+  // The field row at the top of the panel, for the steps being edited: the
+  // field menu of the prop (see PropLinker).
+  renderFieldRow?: (steps: AdapterStep[]) => React.ReactNode;
 }
 
 /**
@@ -2210,6 +2213,7 @@ const AdapterConfigPanel = ({
   adapterSuggestions,
   onApply,
   returnFocusRef,
+  renderFieldRow,
 }: AdapterConfigPanelProps) => {
   const [steps, setSteps] = useState<AdapterStep[]>(initialSteps);
   const [applying, setApplying] = useState(false);
@@ -2307,6 +2311,7 @@ const AdapterConfigPanel = ({
             <Cross2Icon />
           </Popover.Close>
         </Flex>
+        {renderFieldRow?.(steps)}
         {/* Long chains scroll inside the panel; the preview row and the
             Apply/Cancel footer below stay visible. */}
         <Box className={styles.scrollArea}>
@@ -2319,7 +2324,10 @@ const AdapterConfigPanel = ({
             fallbackFocus={() => panelRef.current}
           />
         </Box>
-        {preview.available && <AdapterPreviewRow preview={preview} />}
+        {/* A field without a transform has nothing to preview. */}
+        {steps.length > 0 && preview.available && (
+          <AdapterPreviewRow preview={preview} />
+        )}
         {applyError && (
           <Text
             size="1"

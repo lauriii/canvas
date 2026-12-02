@@ -8,7 +8,14 @@ import {
   Pencil1Icon,
   PlusIcon,
 } from '@radix-ui/react-icons';
-import { DropdownMenu, Separator, TextField } from '@radix-ui/themes';
+import {
+  Button,
+  DropdownMenu,
+  Flex,
+  Separator,
+  Text,
+  TextField,
+} from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
 import {
@@ -33,11 +40,13 @@ import {
   fieldMenuEntryKind,
   fieldMenuSections,
   filterFieldMenuEntries,
+  isAdaptedSource,
   isAdapterConfigurable,
   isChainComplete,
   isStepComplete,
   propOutputSchema,
   sourceToSteps,
+  stepsFieldSource,
   stepsToSource,
   textTokensToSteps,
   textWithToken,
@@ -69,6 +78,13 @@ export type LinkSuggestion = PropSuggestion;
 export interface PropLinkerProps {
   propName: string;
   linked: boolean;
+}
+
+// Where the field menu is shown: from the link icon, or as the field row of
+// the transform panel. `current` is the source whose field is checked.
+interface FieldMenuContext {
+  current: unknown;
+  inPanel: boolean;
 }
 
 // The event that the badge of a linked prop dispatches to open the menu of
@@ -225,9 +241,10 @@ export const takeTokenTextFocus = (
  * adapterSource.ts). Every transform stays reachable through "Use a
  * transform", where the transforms that test a value are one "Condition"
  * entry (see transformMenuItems), and a prop that holds a transform offers
- * "Edit transform". The panel that they open is also opened by the input
- * with field tokens of a text prop, as "Advanced" (see
- * OPEN_TRANSFORM_PANEL_EVENT).
+ * "Edit transform". The panel that they open is also opened by the badge of
+ * the prop, and by the input with field tokens of a text prop, as
+ * "Advanced" (see OPEN_TRANSFORM_PANEL_EVENT). The same menu is the field
+ * row of the panel (see renderFieldRow).
  *
  * A plain text prop that is not linked also gets "Insert a field": it puts a
  * field token into its text, at the caret, which stores the text as a
@@ -262,6 +279,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   const linkerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [adapterPanelOpen, setAdapterPanelOpen] = useState(false);
+  const [fieldRowMenuOpen, setFieldRowMenuOpen] = useState(false);
   const [adapterInitialSteps, setAdapterInitialSteps] = useState<AdapterStep[]>(
     [],
   );
@@ -370,7 +388,17 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       if (detail?.propName !== propName) {
         return;
       }
-      const steps = detail.steps ?? currentAdapterSteps;
+      // The badge of a prop whose panel is open keeps what is being edited.
+      if (!detail.steps && adapterPanelOpen) {
+        event.preventDefault();
+        return;
+      }
+      // A prop linked to a field without a transform opens with no step: the
+      // panel shows its field row.
+      const steps =
+        detail.steps ??
+        currentAdapterSteps ??
+        (linked && !isAdaptedSource(storedSource) ? [] : null);
       if (steps) {
         event.preventDefault();
         setAdapterInitialSteps(steps);
@@ -379,17 +407,17 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     };
     document.addEventListener(OPEN_TRANSFORM_PANEL_EVENT, open);
     return () => document.removeEventListener(OPEN_TRANSFORM_PANEL_EVENT, open);
-  }, [propName, currentAdapterSteps]);
+  }, [propName, currentAdapterSteps, linked, storedSource, adapterPanelOpen]);
 
   // The search field takes the focus when the menu opens, after the menu
   // focused itself or its first item.
   useEffect(() => {
-    if (!linkerOpen) {
+    if (!linkerOpen && !fieldRowMenuOpen) {
       return;
     }
     const timer = window.setTimeout(() => searchRef.current?.focus(), 0);
     return () => window.clearTimeout(timer);
-  }, [linkerOpen]);
+  }, [linkerOpen, fieldRowMenuOpen]);
 
   // See focusPropLinkerWhenRendered().
   useEffect(() => {
@@ -439,15 +467,22 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   // does one that the server rejects: the panel shows why. Picking the field
   // that the prop reads again changes nothing, except that the transform
   // that reads it, whichever it is, opens for editing: it is not replaced.
-  const handleEntrySelect = async (entry: FieldMenuEntry) => {
-    if (fieldMenuEntryIsLinked(entry, storedSource, adapterSuggestions)) {
-      if (currentAdapterSteps) {
+  // In the field row of the panel, a field without a conversion is linked
+  // and closes the panel; a conversion replaces the steps in the panel, and
+  // is stored on Apply.
+  const handleEntrySelect = async (
+    entry: FieldMenuEntry,
+    menu: FieldMenuContext,
+  ) => {
+    if (fieldMenuEntryIsLinked(entry, menu.current, adapterSuggestions)) {
+      if (!menu.inPanel && currentAdapterSteps) {
         handleEditTransformClick();
       }
       return;
     }
     if (!entry.conversion) {
       if (entry.source) {
+        setAdapterPanelOpen(false);
         linkSource(entry.source);
       }
       return;
@@ -457,6 +492,10 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       conversion: entry.conversion,
     });
     const source = stepsToSource([step]);
+    if (menu.inPanel) {
+      openAdapterPanel([step]);
+      return;
+    }
     if (
       conversionOpensPanel(entry.conversion) ||
       !source ||
@@ -589,10 +628,11 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     label: string,
     childOf: string,
     key: string,
+    menu: FieldMenuContext,
   ) => {
     const isLinked = fieldMenuEntryIsLinked(
       entry,
-      storedSource,
+      menu.current,
       adapterSuggestions,
     );
     const hint = fieldMenuEntryHint(entry);
@@ -602,7 +642,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     return (
       <DropdownMenu.Item
         key={key}
-        onSelect={() => handleEntrySelect(entry)}
+        onSelect={() => handleEntrySelect(entry, menu)}
         className={clsx(styles.entry, { [styles.current]: isLinked })}
         aria-label={name === label ? undefined : name}
         data-link-suggestion-option={label}
@@ -628,12 +668,13 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     nodes: CandidateTreeNode<FieldMenuEntry>[],
     parent: string,
     keyPath: string,
+    menu: FieldMenuContext,
   ): React.ReactNode[] =>
     nodes.map((node, index) => {
       const key = `${keyPath}-${index}`;
       if (!node.children || node.children.length === 0) {
         return node.candidate
-          ? renderEntry(node.candidate, node.label, parent, key)
+          ? renderEntry(node.candidate, node.label, parent, key, menu)
           : null;
       }
       return (
@@ -649,11 +690,17 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
           >
             {node.candidate && (
               <>
-                {renderEntry(node.candidate, node.label, 'myself', `${key}-0`)}
+                {renderEntry(
+                  node.candidate,
+                  node.label,
+                  'myself',
+                  `${key}-0`,
+                  menu,
+                )}
                 <Separator orientation="horizontal" size="4" my="2" />
               </>
             )}
-            {renderTree(node.children, node.label, key)}
+            {renderTree(node.children, node.label, key, menu)}
           </DropdownMenu.SubContent>
         </DropdownMenu.Sub>
       );
@@ -661,6 +708,181 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
 
   const showSearch = entries.length >= FIELD_MENU_SEARCH_MIN;
   const results = query.trim() ? filterFieldMenuEntries(entries, query) : null;
+
+  // The content of the field menu: the one of the link icon, and the one of
+  // the field row of the transform panel, whose current field is that of the
+  // transform being edited.
+  const renderFieldMenu = (menu: FieldMenuContext) => (
+    <>
+      {!menu.inPanel && currentAdapterSteps && (
+        <>
+          <DropdownMenu.Item
+            data-testid={`edit-transform-${propName}`}
+            onSelect={handleEditTransformClick}
+          >
+            <Pencil1Icon aria-hidden />
+            Edit transform
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator />
+        </>
+      )}
+      {showSearch && (
+        <div className={styles.search}>
+          <TextField.Root
+            ref={searchRef}
+            size="1"
+            type="search"
+            placeholder="Search fields…"
+            aria-label={`Search the fields for ${propName}`}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              // The arrow keys lead into the list. Every other key but
+              // Escape is typed: the menu would read it as a search
+              // among its items.
+              if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                const search = event.currentTarget;
+                // The first item after the search field: "Edit
+                // transform" comes before it.
+                [
+                  ...(search
+                    .closest('[role="menu"]')
+                    ?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
+                ]
+                  .find(
+                    (item) =>
+                      search.compareDocumentPosition(item) &
+                      Node.DOCUMENT_POSITION_FOLLOWING,
+                  )
+                  ?.focus();
+              } else if (event.key !== 'Escape') {
+                event.stopPropagation();
+              }
+            }}
+          >
+            <TextField.Slot>
+              <MagnifyingGlassIcon aria-hidden />
+            </TextField.Slot>
+          </TextField.Root>
+        </div>
+      )}
+      {results &&
+        (results.length > 0 ? (
+          results.map((entry, index) =>
+            renderEntry(entry, entry.label, 'search', `result-${index}`, menu),
+          )
+        ) : (
+          <div className={styles.empty} role="status">
+            No field matches.
+          </div>
+        ))}
+      {!results &&
+        renderTree(buildCandidateTree(sections.main), 'root', 'main', menu)}
+      {!results && sections.more.length > 0 && (
+        <DropdownMenu.Sub>
+          <DropdownMenu.SubTrigger data-more-fields={propName}>
+            More fields
+          </DropdownMenu.SubTrigger>
+          <DropdownMenu.SubContent
+            className={clsx(styles.menu, styles.fieldMenu)}
+          >
+            {renderTree(
+              buildCandidateTree(sections.more),
+              'more',
+              'more',
+              menu,
+            )}
+          </DropdownMenu.SubContent>
+        </DropdownMenu.Sub>
+      )}
+      {transformItems.length > 0 && (
+        <>
+          <DropdownMenu.Separator />
+          <DropdownMenu.Sub>
+            <DropdownMenu.SubTrigger data-transform-menu={propName}>
+              Use a transform
+            </DropdownMenu.SubTrigger>
+            <DropdownMenu.SubContent
+              className={clsx(styles.menu, styles.fieldMenu)}
+            >
+              {transformItems.map((item) => (
+                <DropdownMenu.Item
+                  key={item.id}
+                  data-transform-option={item.id}
+                  onSelect={() => openAdapterPanel([item.create()])}
+                >
+                  {item.label}
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.SubContent>
+          </DropdownMenu.Sub>
+        </>
+      )}
+    </>
+  );
+
+  // The field row of the transform panel: the field that the steps read
+  // first, which opens the field menu. A prop linked to a field without a
+  // transform has no step: its field is the stored one.
+  const renderFieldRow = (steps: AdapterStep[]) => {
+    // A transform whose steps were all removed reads no field.
+    const current =
+      steps.length > 0
+        ? stepsFieldSource(steps)
+        : isAdaptedSource(storedSource)
+          ? undefined
+          : storedSource;
+    const entry = current
+      ? entries.find((item) =>
+          fieldMenuEntryIsLinked(item, current, adapterSuggestions),
+        )
+      : undefined;
+    return (
+      <Flex align="center" gap="2" className={styles.fieldRow}>
+        <Text size="1" weight="medium">
+          Field
+        </Text>
+        <DropdownMenu.Root
+          open={fieldRowMenuOpen}
+          onOpenChange={(open) => {
+            setFieldRowMenuOpen(open);
+            if (!open) {
+              setQuery('');
+            }
+          }}
+        >
+          <DropdownMenu.Trigger>
+            <Button
+              size="1"
+              variant="surface"
+              color="gray"
+              className={styles.fieldRowButton}
+              aria-label={`Field of ${propName}: ${entry ? candidateShortLabel(entry.label) : 'none'}`}
+              data-testid={`transform-field-${propName}`}
+            >
+              {entry && (
+                <FieldTypeIcon kind={fieldMenuEntryKind(entry, propSchema)} />
+              )}
+              <span className={styles.fieldRowLabel}>
+                {entry ? candidateShortLabel(entry.label) : 'Choose a field'}
+              </span>
+              <DropdownMenu.TriggerIcon />
+            </Button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content
+            align="start"
+            side="bottom"
+            className={clsx(styles.menu, styles.fieldMenu)}
+            aria-label={`Fields for ${propName}`}
+            onKeyDown={stopDeleteKeys}
+          >
+            {renderFieldMenu({ current, inPanel: true })}
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      </Flex>
+    );
+  };
 
   return (
     <>
@@ -749,107 +971,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
           aria-label={`Fields for ${propName}`}
           onKeyDown={stopDeleteKeys}
         >
-          {currentAdapterSteps && (
-            <>
-              <DropdownMenu.Item
-                data-testid={`edit-transform-${propName}`}
-                onSelect={handleEditTransformClick}
-              >
-                <Pencil1Icon aria-hidden />
-                Edit transform
-              </DropdownMenu.Item>
-              <DropdownMenu.Separator />
-            </>
-          )}
-          {showSearch && (
-            <div className={styles.search}>
-              <TextField.Root
-                ref={searchRef}
-                size="1"
-                type="search"
-                placeholder="Search fields…"
-                aria-label={`Search the fields for ${propName}`}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  // The arrow keys lead into the list. Every other key but
-                  // Escape is typed: the menu would read it as a search
-                  // among its items.
-                  if (event.key === 'ArrowDown') {
-                    event.preventDefault();
-                    const search = event.currentTarget;
-                    // The first item after the search field: "Edit
-                    // transform" comes before it.
-                    [
-                      ...(search
-                        .closest('[role="menu"]')
-                        ?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
-                        []),
-                    ]
-                      .find(
-                        (item) =>
-                          search.compareDocumentPosition(item) &
-                          Node.DOCUMENT_POSITION_FOLLOWING,
-                      )
-                      ?.focus();
-                  } else if (event.key !== 'Escape') {
-                    event.stopPropagation();
-                  }
-                }}
-              >
-                <TextField.Slot>
-                  <MagnifyingGlassIcon aria-hidden />
-                </TextField.Slot>
-              </TextField.Root>
-            </div>
-          )}
-          {results &&
-            (results.length > 0 ? (
-              results.map((entry, index) =>
-                renderEntry(entry, entry.label, 'search', `result-${index}`),
-              )
-            ) : (
-              <div className={styles.empty} role="status">
-                No field matches.
-              </div>
-            ))}
-          {!results &&
-            renderTree(buildCandidateTree(sections.main), 'root', 'main')}
-          {!results && sections.more.length > 0 && (
-            <DropdownMenu.Sub>
-              <DropdownMenu.SubTrigger data-more-fields={propName}>
-                More fields
-              </DropdownMenu.SubTrigger>
-              <DropdownMenu.SubContent
-                className={clsx(styles.menu, styles.fieldMenu)}
-              >
-                {renderTree(buildCandidateTree(sections.more), 'more', 'more')}
-              </DropdownMenu.SubContent>
-            </DropdownMenu.Sub>
-          )}
-          {transformItems.length > 0 && (
-            <>
-              <DropdownMenu.Separator />
-              <DropdownMenu.Sub>
-                <DropdownMenu.SubTrigger data-transform-menu={propName}>
-                  Use a transform
-                </DropdownMenu.SubTrigger>
-                <DropdownMenu.SubContent
-                  className={clsx(styles.menu, styles.fieldMenu)}
-                >
-                  {transformItems.map((item) => (
-                    <DropdownMenu.Item
-                      key={item.id}
-                      data-transform-option={item.id}
-                      onSelect={() => openAdapterPanel([item.create()])}
-                    >
-                      {item.label}
-                    </DropdownMenu.Item>
-                  ))}
-                </DropdownMenu.SubContent>
-              </DropdownMenu.Sub>
-            </>
-          )}
+          {renderFieldMenu({ current: storedSource, inPanel: false })}
         </DropdownMenu.Content>
       </DropdownMenu.Root>
       <AdapterConfigPanel
@@ -860,6 +982,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         adapterSuggestions={adapterSuggestions}
         onApply={handleAdapterApply}
         returnFocusRef={linkerRef}
+        renderFieldRow={renderFieldRow}
       />
     </>
   );

@@ -377,10 +377,13 @@ Build on the existing Adapter plugin system (adopt, not build):
     an Apply that waited for the preview. They were removed on product
     feedback, which asked for no settings below the field: edits stay in
     the contextual menu of the prop and the panel that it opens.
-    - The badge has two targets, each one click away: the transform on it
-      opens the panel with the stored transform, and the field on it opens
-      the menu of the prop, where another field is picked. Opening the panel
-      from the whole badge made changing the field too hard to find. The
+    - The badge is one button that opens the panel, and the panel holds
+      both the field and the transform: its field row opens the field menu
+      of the prop. Two earlier shapes were rejected on product feedback:
+      the whole badge opening the panel, with the field changed only from
+      the link icon, made changing the field too hard to find; a badge with
+      two targets (the field opened the menu, the transform the panel)
+      sent the author to two places depending on where they clicked. The
       badge names the field and gives the transform as a hint (decision
       20).
     - The panel and the input with field tokens of a text prop (decision
@@ -610,8 +613,7 @@ Resolved design questions:
   picker (decision 20): it lists fields, the ones that fit the prop as they
   are first, and puts the transforms behind one "Use a transform" item,
   where the six conditions are one entry (decision 21). The settings of a
-  transform are edited in the panel that "Edit transform" opens from the
-  badge (decision 22).
+  transform are edited in the panel that the badge opens (decision 22).
 - Suggestion responses grow with every adapter and every prop: each adapter
   suggestion describes its input slots. The slots refer to their field
   candidates and their literal templates, which are sent once (decision

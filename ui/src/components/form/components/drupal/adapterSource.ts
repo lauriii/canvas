@@ -2006,6 +2006,21 @@ export const linkedFieldSource = (source: unknown): PropSource | undefined => {
   return isLinkableSource(current) ? current : undefined;
 };
 
+// The field that a chain of steps reads first: the first field of its first
+// step, in its text or in its inputs.
+export const stepsFieldSource = (
+  steps: AdapterStep[],
+): PropSource | undefined => {
+  const [step] = steps;
+  const part = step?.parts?.find((item) => item.kind === 'field');
+  if (part?.kind === 'field') {
+    return part.source;
+  }
+  return Object.values(step?.bindings ?? {}).find(
+    (binding) => binding.enabled && binding.mode === 'field',
+  )?.source;
+};
+
 // Whether an entry is the field that the prop reads (see linkedFieldSource):
 // the field it is linked to as it is, or the field that its transform reads,
 // whichever transform that is. The field is the same when the suggestions

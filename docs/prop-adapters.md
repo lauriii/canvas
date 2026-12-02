@@ -729,9 +729,13 @@ picked by choosing a transform first.
   there.
 - **The settings of a transform are edited in the transform panel**: the
   operator of a condition, the cases of a Mapping, the format of a date.
-  The badge has two targets: the transform on it ("Is set") opens the
-  panel, and the field on it opens the menu of the prop, where another field
-  is picked. Nothing is shown under the badge. One panel is open at a time:
+  The badge is one button: it opens the panel. The field row at the top of
+  the panel ("Field") opens the field menu of the prop, with the field that
+  the steps read first checked (`stepsFieldSource()`). There, a field with
+  a conversion replaces the steps of the panel, and is stored on Apply; a
+  field without one is linked as it is, and closes the panel. A field that
+  is linked as it is opens the panel with its field row and no step.
+  Nothing is shown under the badge. One panel is open at a time:
   opening the panel of another prop closes the open one, as Cancel does.
 - **A text prop takes fields as tokens in its own input**: "Paid for by
   [Sponsor]" is typed and inserted there, and stored as a Compose text (see
@@ -1057,14 +1061,13 @@ configuration panel:
     the suggestions, else, for a field that is linked as it is, that of the
     prop (`linkedFieldKind()`). A field that a date conversion reads shows
     a date icon, like in the menu.
-  - The badge has two buttons. The field opens the menu of the prop, with
-    the field checked (`OPEN_PROP_LINKER_EVENT`), named `<prop>: <field>.
-    Change the link`. The transform opens the transform panel
-    (`OPEN_TRANSFORM_PANEL_EVENT`), named `<prop>: <transform>. Edit the
-    transform`; when the panel cannot show the stored transform, it opens
-    the menu instead. The badge and the link icon are rendered apart: the
-    badge sends an event that names its prop. Hovering the field darkens the
-    whole badge, hovering the transform lightens its chip.
+  - The badge is one button, named `<prop>: <field>, <transform>. Edit the
+    link`. It opens the transform panel (`OPEN_TRANSFORM_PANEL_EVENT`),
+    whose field row changes the field; when the panel cannot show the
+    stored transform, it opens the menu of the prop instead
+    (`OPEN_PROP_LINKER_EVENT`). The badge and the link icon are rendered
+    apart: the badge sends an event that names its prop. Hovering the badge
+    darkens it.
   - The button that unlinks the prop is named `Unlink <prop>`.
   - A Compose text that the input of the prop can show has no badge: the
     input shows it (see
@@ -1823,9 +1826,10 @@ that time. Canvas expires the pages that show the result, see
     conversions or the transforms.
   - Opened from the badge, the menu is placed at the link icon of the prop
     and can cover the badge.
-  - Picking another field in the menu applies the conversion of that field
-    anew: an operator, a value, `then` and `else` that were set are not
-    kept. Change the field in the panel to keep them.
+  - Picking another field in the menu, or in the field row of the panel,
+    applies the conversion of that field anew: an operator, a value, `then`
+    and `else` that were set are not kept. Change the field in the input of
+    the step to keep them.
 - The condition row has these limits:
   - The linked-field badge names the transform that is stored (`Equals`,
     `Contains`, `Compare date with now`), not the operator.

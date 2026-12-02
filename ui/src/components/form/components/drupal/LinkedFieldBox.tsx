@@ -43,9 +43,10 @@ const SLASH_SEPARATOR = ' / ';
  *
  * It names the field, with the icon of its kind of value, and what is done
  * with it when the prop holds a transform: "Sponsor" with "Is set", not
- * "Is set / not set: Sponsor". The badge has two targets: the field opens
- * the menu of the prop, where the field is checked and another one is
- * picked; the transform ("Is set") opens the transform panel.
+ * "Is set / not set: Sponsor". The badge is one button: it opens the
+ * transform panel, whose field row changes the field and whose steps the
+ * transform. A field without a transform opens the panel with its field row
+ * only.
  *
  * A text prop that holds a Compose text shows no badge: its input shows the
  * text with its fields as tokens (see TokenTextField), when that input can
@@ -183,9 +184,9 @@ const LinkedFieldBox = ({
             <button
               type="button"
               className={styles.badgeButton}
-              aria-haspopup="menu"
-              aria-label={`${propName}: ${badge.fieldPath ?? name}. Change the link`}
-              onClick={openLinker}
+              aria-haspopup="dialog"
+              aria-label={`${propName}: ${[badge.fieldPath ?? name, badge.hint].filter(Boolean).join(', ')}. Edit the link`}
+              onClick={openTransform}
             >
               <span className={clsx(styles.linkIcon, styles.iconBox)}>
                 <FieldTypeIcon kind={kind} />
@@ -196,19 +197,15 @@ const LinkedFieldBox = ({
               >
                 {name}
               </span>
+              {badge.hint && (
+                <span
+                  className={styles.hint}
+                  data-testid={`linked-field-hint-${propName}`}
+                >
+                  {badge.hint}
+                </span>
+              )}
             </button>
-            {badge.hint && (
-              <button
-                type="button"
-                className={styles.hint}
-                aria-haspopup="dialog"
-                aria-label={`${propName}: ${badge.hint}. Edit the transform`}
-                data-testid={`linked-field-hint-${propName}`}
-                onClick={openTransform}
-              >
-                {badge.hint}
-              </button>
-            )}
             <button
               type="button"
               className={clsx(styles.iconBox, styles.closeIcon)}
