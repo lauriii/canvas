@@ -8,6 +8,7 @@ import canvasSchema from '../../../schema.json';
 import type { ComponentType, ReactElement, ReactNode } from 'react';
 import type { ComponentMetadata } from '@drupal-canvas/discovery';
 import type { PropResolutionContext, Spec, UIElement } from '@json-render/core';
+import type { StyleValue } from './styles';
 
 /**
  * Drupal Canvas component tree node.
@@ -22,6 +23,8 @@ export interface CanvasComponentTreeNode {
   inputs: Record<string, unknown>;
   inputs_resolved?: Record<string, unknown> | null;
   label: string | null;
+  /** The instance's style selection, keyed by style ID; null when unset. */
+  styles?: Record<string, StyleValue> | null;
 }
 
 /**
@@ -38,6 +41,7 @@ export interface AuthoredSpecElement {
   type: string;
   props?: unknown;
   slots?: AuthoredSpecSlots;
+  styles?: Record<string, StyleValue>;
   _provenance?: Record<string, unknown>;
 }
 

@@ -6748,6 +6748,8 @@ components:
               label:
                 type: [ 'null', string ]
                 description: Optional label for the component instance.
+              styles:
+                $ref: '#/components/schemas/StyleSelection'
         links:
           type: object
           description: The operation links.

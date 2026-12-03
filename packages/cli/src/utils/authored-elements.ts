@@ -215,6 +215,8 @@ export function resolvedComponentTreeToAuthoredElementMap(
       );
     }
 
+    copyStyles(node, element);
+
     const provenance = extractPropProvenance(inputs, resolvedInputs);
     if (provenance) {
       element._provenance = provenance;
@@ -273,11 +275,22 @@ export function componentTreeToAuthoredElementMap(
     if (slots && Object.keys(slots).length > 0) {
       element.slots = slots;
     }
+    copyStyles(node, element);
 
     elements[node.uuid] = element;
   }
 
   return elements;
+}
+
+/** Keeps an instance's styles in its authored element, when it has any. */
+function copyStyles(
+  node: CanvasComponentTree[number],
+  element: AuthoredSpecElement,
+): void {
+  if (isRecord(node.styles) && Object.keys(node.styles).length > 0) {
+    element.styles = node.styles;
+  }
 }
 
 function parseLegacyStringInputs(
@@ -329,6 +342,7 @@ export function authoredElementMapToComponentTree(
       parent_uuid: parent ? (keyToUuid.get(parent.parentKey) ?? null) : null,
       slot: parent?.slot ?? null,
       label: null,
+      ...(element.styles ? { styles: element.styles } : {}),
     });
   }
 
