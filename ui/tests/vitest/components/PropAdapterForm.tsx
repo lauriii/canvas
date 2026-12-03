@@ -27,6 +27,7 @@ import LinkedFieldBox from '@/components/form/components/drupal/LinkedFieldBox';
 import { PropLinkControllerProvider } from '@/components/form/components/drupal/PropLinkController';
 import PropLinker from '@/components/form/components/drupal/PropLinker';
 import PropSourceSuggestionsContext from '@/components/form/components/drupal/PropSourceSuggestionsContext';
+import UndoRedo from '@/components/UndoRedo';
 import { setCurrentComponent } from '@/features/form/formStateSlice';
 import {
   isEvaluatedComponentModel,
@@ -84,9 +85,14 @@ const TEMPLATE_PATH =
   '/template/:entityType/:bundle/:viewMode/:previewEntityId';
 const TEMPLATE_LOCATION = '/template/node/story/full/7';
 
+// With `undoRedo`, the Undo and Redo buttons of the editor's top bar are
+// rendered before the props.
 export const renderPropForm = (
   propNames: NoticePropName[],
-  { store = makeStore() }: { store?: AppStore } = {},
+  {
+    store = makeStore(),
+    undoRedo = false,
+  }: { store?: AppStore; undoRedo?: boolean } = {},
 ) => {
   store.dispatch(
     setLayoutModel({
@@ -121,6 +127,7 @@ export const renderPropForm = (
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const result = render(
     <AppWrapper store={store} location={TEMPLATE_LOCATION} path={TEMPLATE_PATH}>
+      {undoRedo && <UndoRedo />}
       <PropLinkControllerProvider>
         <PropSourceSuggestionsContext.Provider value={noticeSuggestions}>
           {propNames.map((propName) => (

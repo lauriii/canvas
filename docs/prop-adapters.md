@@ -1130,7 +1130,10 @@ applied (`data-canvas-unapplied-draft`): an undo would change the layout
 under the edit, or render the prop anew and close the panel. Its selects
 and menus are portaled out of the panel: while it is open, undo and redo
 also skip a key pressed in any dialog, menu or select. A text input of the
-panel keeps the browser's own undo.
+panel keeps the browser's own undo. While a panel is open, the Undo and
+Redo buttons of the editor are disabled, and the undo and redo keys do
+nothing anywhere else either (`ui.unappliedEditOpen`, see `UndoRedo.tsx`):
+Apply or Cancel first.
 
 The field menus are named by what they list: "Fields for heading" for the
 menu of the link icon and of the field row, "Fields to insert into note" for
@@ -1143,7 +1146,7 @@ next to the components in `ui/src/components/form/components/drupal/`:
 the first field token, a focus that the author moved),
 `LinkedFieldBox.test.tsx` (the badge, unlinking),
 `AdapterConfigPanel.test.tsx` (the preview and Apply, Cancel, Escape, the
-preview error) and `TokenTextField.test.tsx` (pills, the caret, Apply and
+preview error, Undo and Redo disabled while it is open) and `TokenTextField.test.tsx` (pills, the caret, Apply and
 Reset). They render the props of a component instance form with
 `ui/tests/vitest/components/PropAdapterForm.tsx`: each prop has its label
 with its link icon, and its badge or its plain input, and is rendered anew
@@ -2019,10 +2022,13 @@ computes that time.
   sends: `PropAdapterForm.tsx` stands in for it, and renders a prop anew
   when its stored source changes. A change of how the server renders the
   form anew (all props, or none) is only covered by the Playwright tests.
-- The Undo and Redo buttons of the editor apply while the transform panel
-  is open, unlike undo and redo pressed in the panel. The edit in the panel
-  is not made anew from the undone value: it is lost when the form of the
-  component is rendered anew, or Apply stores it over the undone value.
+- While a transform panel is open, undo and redo are disabled in the whole
+  editor, also for a change to another component: Apply or Cancel first.
+  The panel does not close on a click outside it, so it can stay open while
+  the author edits elsewhere.
+- The Undo and Redo buttons of the editor still apply while the input with
+  field tokens of a text prop holds an edit that is not applied: the edit
+  is lost when the stored value changes (see above).
 - The field-first menu has these limits:
   - It knows six conversions (see [Editor UI](#editor-ui)). Every other
     transform is picked under "Use a transform" first, and its field in the

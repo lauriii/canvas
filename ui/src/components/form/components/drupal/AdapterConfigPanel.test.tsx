@@ -228,6 +228,33 @@ describe('AdapterConfigPanel', () => {
     expect(within(panel).queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('disables the Undo and Redo buttons of the editor while it is open', async () => {
+    const { store, user } = renderPropForm(['heading', 'note'], {
+      undoRedo: true,
+    });
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    expect(undo).toBeEnabled();
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'heading: Updated, Date conversion. Edit the link',
+      }),
+    );
+    const panel = await screen.findByRole('dialog', {
+      name: 'Transform Heading',
+    });
+    expect(undo).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Redo' })).toBeDisabled();
+    // Nor does the keyboard shortcut undo outside the panel.
+    const undoStack = store.getState().ui.undoStack.length;
+    await user.click(screen.getByRole('textbox', { name: 'note' }));
+    await user.keyboard('{Control>}z{/Control}');
+    expect(store.getState().ui.undoStack).toHaveLength(undoStack);
+
+    await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
+    expect(undo).toBeEnabled();
+  });
+
   it.each([
     ['Cancel', 'click'],
     ['Close', 'click'],

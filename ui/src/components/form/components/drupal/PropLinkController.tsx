@@ -8,8 +8,9 @@ import {
   useSyncExternalStore,
 } from 'react';
 
-import { useAppSelector } from '@/app/hooks';
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { selectCurrentComponent } from '@/features/form/formStateSlice';
+import { setUnappliedEditOpen } from '@/features/ui/uiSlice';
 
 import { isAdaptedSource, sourceToSteps } from './adapterSource';
 
@@ -129,6 +130,10 @@ export const isFocusLost = () => {
 /**
  * Provides the state of the links of the props of one component instance
  * form. Rendered once, above the form.
+ *
+ * It mirrors whether a transform panel is open to the editor's store
+ * (`ui.unappliedEditOpen`): the Undo and Redo buttons of the editor are
+ * disabled meanwhile (see UndoRedo).
  */
 export const PropLinkControllerProvider = ({
   children,
@@ -137,12 +142,27 @@ export const PropLinkControllerProvider = ({
 }) => {
   const [store] = useState(createPropLinkStore);
   const componentId = useAppSelector(selectCurrentComponent) || 'noop';
+  const dispatch = useAppDispatch();
 
   // Another component is selected: its form has another panel, menu and
   // focus.
   useEffect(() => {
     store.update(() => INITIAL_STATE);
   }, [store, componentId]);
+
+  const panelOpen = useSyncExternalStore(
+    store.subscribe,
+    () => store.getState().panel !== null,
+  );
+  useEffect(() => {
+    dispatch(setUnappliedEditOpen(panelOpen));
+  }, [dispatch, panelOpen]);
+  useEffect(
+    () => () => {
+      dispatch(setUnappliedEditOpen(false));
+    },
+    [dispatch],
+  );
 
   // A focus request lasts until it is taken, until another one replaces it,
   // until another component is selected, or until the author clicks: a click

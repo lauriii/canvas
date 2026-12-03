@@ -3,13 +3,25 @@ import { useHotkeys } from 'react-hotkeys-hook';
 import { ResetIcon } from '@radix-ui/react-icons';
 import { Button } from '@radix-ui/themes';
 
+import { useAppSelector } from '@/app/hooks';
+import { selectUnappliedEditOpen } from '@/features/ui/uiSlice';
 import { useUndoRedo } from '@/hooks/useUndoRedo';
 import { isKeyInUnappliedDraft } from '@/utils/editorShortcuts';
 
 import styles from '@/components/topbar/Topbar.module.css';
 
 const UndoRedo = () => {
-  const { isUndoable, isRedoable, dispatchUndo, dispatchRedo } = useUndoRedo();
+  const undoRedo = useUndoRedo();
+  // While the transform panel of a prop is open, undo and redo would change
+  // the stored layout under the edit in it: they wait until it is applied or
+  // canceled. A text input of the panel keeps the browser's own undo (see
+  // isKeyInUnappliedDraft()).
+  // @see ui/src/components/form/components/drupal/PropLinkController.tsx
+  const unappliedEditOpen = useAppSelector(selectUnappliedEditOpen);
+  const isUndoable = undoRedo.isUndoable && !unappliedEditOpen;
+  const isRedoable = undoRedo.isRedoable && !unappliedEditOpen;
+  const dispatchUndo = () => isUndoable && undoRedo.dispatchUndo();
+  const dispatchRedo = () => isRedoable && undoRedo.dispatchRedo();
 
   // The useHotKeys hook listens to the parent document.
   // 'mod' listens for cmd on Mac and ctrl on Windows.

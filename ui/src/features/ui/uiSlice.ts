@@ -84,6 +84,11 @@ export interface uiSliceState {
   redoStack: Array<UndoRedoStackItem>;
   currentRoute: RouteSnapshot;
   PreviouslyEdited: PreviouslyEdited;
+  // An edit that is not applied yet is open: the transform panel of a prop.
+  // Undo and redo would change the stored layout under it, so the Undo and
+  // Redo buttons are disabled meanwhile.
+  // @see ui/src/components/form/components/drupal/PropLinkController.tsx
+  unappliedEditOpen: boolean;
 }
 
 type UpdateViewportPayload = {
@@ -135,6 +140,7 @@ export const initialState: uiSliceState = {
   },
   collapsedLayers: [],
   PreviouslyEdited: { name: '', path: '' },
+  unappliedEditOpen: false,
 };
 
 export interface ScaleValue {
@@ -402,6 +408,11 @@ export const uiSlice = createAppSlice({
         state.currentRoute = action.payload;
       },
     ),
+    setUnappliedEditOpen: create.reducer(
+      (state, action: PayloadAction<boolean>) => {
+        state.unappliedEditOpen = action.payload;
+      },
+    ),
   }),
   // You can define your selectors here. These selectors receive the slice
   // state as their first argument.
@@ -488,6 +499,9 @@ export const uiSlice = createAppSlice({
     selectCurrentRoute: (ui): RouteSnapshot => {
       return ui.currentRoute;
     },
+    selectUnappliedEditOpen: (ui): boolean => {
+      return ui.unappliedEditOpen;
+    },
   },
 });
 
@@ -529,6 +543,7 @@ export const {
   toggleCollapsedLayer,
   removeCollapsedLayers,
   setCurrentRoute,
+  setUnappliedEditOpen,
 } = uiSlice.actions;
 
 export const {
@@ -555,6 +570,7 @@ export const {
   selectCollapsedLayers,
   selectPreviouslyEdited,
   selectCurrentRoute,
+  selectUnappliedEditOpen,
 } = uiSlice.selectors;
 
 // Memoized selectors using createSelector for better performance

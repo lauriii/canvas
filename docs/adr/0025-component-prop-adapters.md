@@ -755,6 +755,13 @@ Build on the existing Adapter plugin system (adopt, not build):
       or a focus that the author placed elsewhere ends it.
     - A menu item opens the panel from `onCloseAutoFocus` of its menu, once
       the menu is gone, in place of a timer.
+    - While a panel is open, the Undo and Redo buttons of the editor are
+      disabled and the undo and redo keys do nothing outside it. The
+      controller mirrors that a panel is open to the editor's store
+      (`ui.unappliedEditOpen`), because the buttons are in the top bar,
+      outside the form. An undo while the panel is open changed the stored
+      value under the draft, which Apply then overwrote. Seeding the draft
+      anew from the undone value was rejected: it drops what was edited.
     - Keeping the whole state in the editor's Redux store was rejected: the
       steps of a draft and the focus requests are local to the form and
       need no undo history.
