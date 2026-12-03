@@ -1177,6 +1177,42 @@ The flat `adapter` key on `EntityFieldPropSource` (a single-input shortcut,
 e.g. the hard-coded created/changed → `unix_to_date` suggestions) remains
 read-supported, but the UI always writes the nested form above.
 
+### Where the editor code lives
+
+The editor code is in `ui/src/components/form/components/drupal/`.
+`PropLinker.tsx`, `LinkedFieldBox.tsx`, `TokenTextField.tsx`,
+`PropLinkController.tsx` and the panel shell `AdapterConfigPanel.tsx` sit
+next to the other form elements. The rest is in `adapters/`:
+
+- `adapters/model/` holds the logic, without React or the editor's state.
+  `adapterSource.ts` re-exports all of it, and its header describes the
+  chain link rule. One module per domain:
+
+  | Module | Holds |
+  |---|---|
+  | `types.ts` | The suggestions as sent and as used, the steps, bindings and parts |
+  | `suggestions.ts` | `expandPropSuggestions()`, labels, the menu tree of field candidates |
+  | `literals.ts` | Literal values as edited and as stored |
+  | `slots.ts` | What an input offers and needs, `INPUT_PANEL_RULES` |
+  | `mapping.ts` | The rows of a Mapping |
+  | `combine.ts` | The pills and the pattern of Compose text |
+  | `chain.ts` | The chain link rule, `stepsToSource()` and `sourceToSteps()` |
+  | `steps.ts` | Creating steps, the menus that add them, completeness |
+  | `values.ts` | The values a compared value or a case is picked from |
+  | `fieldMenu.ts` | The field-first menu, `FIELD_CONVERSIONS`, date formats, the badge |
+  | `condition.ts` | The condition row, `CONDITION_OPERATORS` |
+  | `previewErrors.ts` | The step, pill or branch that a preview error names |
+  | `textTokens.ts` | Field tokens in a text prop |
+
+- The panel's parts, one component per file: `AdapterStepsEditor.tsx` (the
+  steps, also used by the input with field tokens), `AdapterPreview.tsx`
+  (`useAdapterPreview()` and the preview row), `MappingRowsEditor.tsx`,
+  `CombinePillEditor.tsx` and `DateFormatSelect.tsx`.
+
+The unit tests of the logic are in `ui/tests/vitest/unit/adapters/`, one
+file per module, and share the suggestions of
+`ui/tests/vitest/fixtures/adapterSuggestions.ts`.
+
 ### The prop link controller
 
 The link icon of a prop (`PropLinker`), its badge (`LinkedFieldBox`) and
@@ -2279,3 +2315,8 @@ computes that time.
   UI. A run that contains text of the other direction (for example Hebrew or
   Arabic text in a left-to-right UI) keeps the native caret movement; use Tab
   to move across the pill.
+- `AdapterStepsEditor` is one large component. Its step card, input row and
+  condition row are render functions inside it that read its state, so they
+  cannot be tested or memoized apart, and every edit renders all steps
+  again. They were left in place when the files were split, which only moved
+  code.

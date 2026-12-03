@@ -767,6 +767,26 @@ Build on the existing Adapter plugin system (adopt, not build):
       steps of a draft and the focus requests are local to the form and
       need no undo history.
 
+32. **The editor code is split by domain, without a change of behavior.**
+    `adapterSource.ts` held the logic of the editor in about 4,400 lines,
+    `AdapterConfigPanel.tsx` its panel in about 2,400, and one test file the
+    unit tests in about 7,500.
+    - The logic is in one module per domain under
+      `ui/src/components/form/components/drupal/adapters/model/` (the chain
+      and its codec, Compose text, Mapping, the condition row, the field
+      menu and others). `adapterSource.ts` re-exports them, so the code
+      that imports it did not change. No module imports React or the
+      editor's state, so the codec can move to a package that the CLI also
+      imports.
+    - The parts of the panel are one component per file under `adapters/`.
+      `AdapterConfigPanel.tsx` keeps the floating panel shell.
+    - The unit tests are one file per module, with a shared fixture.
+    - Each split is a commit that only moves code. The code had no other
+      change: a helper that another module now uses gained `export`, and
+      imports were added. Splitting the steps editor into a step card, an
+      input row and a condition row was left for later: they read the
+      state of the steps editor, so that split changes code.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already
