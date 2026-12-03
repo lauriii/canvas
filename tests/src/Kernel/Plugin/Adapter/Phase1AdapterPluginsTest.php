@@ -396,8 +396,20 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // French groups the digits with a narrow no-break space.
     $this->assertSame($intl ? "1\u{202F}234\u{202F}567,5" : '1,234,567.5', $evaluate('fr', 'format_number', $number)->value);
     $this->assertSame('1,234,567.5', $evaluate('en', 'format_number', $number)->value);
-    // Either separator can follow the language while the other is set.
-    $this->assertSame($intl ? '1.234.567.5' : '1,234,567.5', $evaluate('de', 'format_number', $number + ['decimal_separator' => self::staticString('period'), 'thousands_separator' => self::staticString('language')])->value);
+    // Either separator can follow the language while the other is set. When
+    // the language has the character that the template sets for the other
+    // one, it is the other of a period and a comma.
+    $period_language = $number + ['decimal_separator' => self::staticString('period'), 'thousands_separator' => self::staticString('language')];
+    $this->assertSame('1,234,567.5', $evaluate('de', 'format_number', $period_language)->value);
+    $this->assertSame($intl ? "1\u{202F}234\u{202F}567.5" : '1,234,567.5', $evaluate('fr', 'format_number', $period_language)->value);
+    $comma_language = $number + ['decimal_separator' => self::staticString('comma'), 'thousands_separator' => self::staticString('language')];
+    $this->assertSame('1.234.567,5', $evaluate('en', 'format_number', $comma_language)->value);
+    $this->assertSame('1.234.567,5', $evaluate('de', 'format_number', $comma_language)->value);
+    $language_period = $number + ['decimal_separator' => self::staticString('language'), 'thousands_separator' => self::staticString('period')];
+    $this->assertSame('1.234.567,5', $evaluate('en', 'format_number', $language_period)->value);
+    $this->assertSame('1.234.567,5', $evaluate('de', 'format_number', $language_period)->value);
+    $language_space = $number + ['decimal_separator' => self::staticString('language'), 'thousands_separator' => self::staticString('space')];
+    $this->assertSame($intl ? "1\u{00A0}234\u{00A0}567,5" : "1\u{00A0}234\u{00A0}567.5", $evaluate('de', 'format_number', $language_space)->value);
     // A separator that the template sets is the same in every language, and
     // the other one then defaults to the other of a period and a comma.
     $comma = $number + ['decimal_separator' => self::staticString('comma')];
@@ -406,6 +418,15 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertSame('1.234.567,5', $result->value);
     $this->assertNotContains('languages:language_interface', $result->getCacheContexts());
     $this->assertSame('1,234,567.5', $evaluate('de', 'format_number', $number + ['decimal_separator' => self::staticString('period')])->value);
+    // The same when the template sets the thousands separator only.
+    foreach (['en', 'de', 'fr'] as $langcode) {
+      $result = $evaluate($langcode, 'format_number', $number + ['thousands_separator' => self::staticString('comma')]);
+      $this->assertSame('1,234,567.5', $result->value, $langcode);
+      $this->assertNotContains('languages:language_interface', $result->getCacheContexts());
+      $this->assertSame('1.234.567,5', $evaluate($langcode, 'format_number', $number + ['thousands_separator' => self::staticString('period')])->value, $langcode);
+    }
+    // Both set to the same character: the template asks for it.
+    $this->assertSame('1,234,567,5', $evaluate('de', 'format_number', $number + ['decimal_separator' => self::staticString('comma'), 'thousands_separator' => self::staticString('comma')])->value);
   }
 
   /**
@@ -1480,6 +1501,10 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         ['number' => 1234567.5, 'decimal_separator' => 'comma'],
         ['number' => 1234567.5, 'decimal_separator' => 'period'],
         ['number' => 1234567.5, 'decimal_separator' => 'language'],
+        ['number' => 1234567.5, 'thousands_separator' => 'comma'],
+        ['number' => 1234567.5, 'thousands_separator' => 'period'],
+        ['number' => 1234567.5, 'thousands_separator' => 'space'],
+        ['number' => 1234567.5, 'thousands_separator' => 'language'],
       ],
     ];
     $checked = [];

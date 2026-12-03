@@ -701,6 +701,19 @@ describe('inputs that the panel knows more about', () => {
       value: undefined,
     };
     expect(slotDefaultValue(step, thousands)).toBe('language');
+    // The same the other way round.
+    step.bindings.thousands_separator = {
+      mode: 'literal',
+      enabled: true,
+      value: 'comma',
+    };
+    expect(slotDefaultValue(step, decimal)).toBe('period');
+    step.bindings.thousands_separator = {
+      mode: 'literal',
+      enabled: true,
+      value: 'space',
+    };
+    expect(slotDefaultValue(step, decimal)).toBe('language');
   });
 
   it('keeps a stored separator that equals the default', () => {

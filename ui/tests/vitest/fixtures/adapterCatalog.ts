@@ -492,6 +492,12 @@ export const adapterCatalog: Record<string, AdapterCatalogEntry> = {
           comma: 'Comma',
         },
         default: 'language',
+        defaultWhen: {
+          thousands_separator: {
+            comma: 'period',
+            period: 'comma',
+          },
+        },
       },
       prefix: {
         label: 'Prefix',

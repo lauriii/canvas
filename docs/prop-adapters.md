@@ -87,8 +87,14 @@ Notes:
     is rounded to exactly that many: `5` with 1 decimal gives `5.0`.
   - Both separators default to `language`. `thousands_separator` defaults
     to `period` when `decimal_separator` is set to `comma`, and to `comma`
-    when it is set to `period`. `space` is output as a no-break space, so the
-    number does not wrap.
+    when it is set to `period`. `decimal_separator` defaults the same way
+    when only `thousands_separator` is set to `comma` or `period`. `space` is
+    output as a no-break space, so the number does not wrap.
+  - A separator that follows the language is never the same character as
+    the one that the template sets: it is then the other of a period and a
+    comma. A decimal comma with the thousands separator of the language
+    gives `1.234,5` in English. Both separators set to the same character
+    stay so (see [Known limitations](#known-limitations)).
   - A result with a separator of the language varies by the
     `languages:language_interface` cache context.
   - `number` also accepts numeric text, which keeps the decimals it is
@@ -931,7 +937,8 @@ configuration panel:
 - An optional setting whose default the panel knows is shown with that
   default selected, instead of behind a button: the two separators of Format
   number (`language`, shown as "Per language"; `period` for thousands once
-  the decimal separator is `comma`, and `comma` once it is `period`). A
+  the decimal separator is `comma`, and `comma` once it is `period`, and the
+  same for the decimal separator once thousands is set). A
   default is not stored. Picking another value stores it, picking the
   default again removes it. The inputs declare their defaults (`default`, `defaultWhen`),
   and a kernel test checks that `adapt()` computes the same output without

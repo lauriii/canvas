@@ -933,7 +933,13 @@ Build on the existing Adapter plugin system (adopt, not build):
       both: the separators of the current interface language from ICU (the
       PHP intl extension), else a period and a comma. A separator that the
       template sets stays the same in every language, and the other one
-      defaults to the other of a period and a comma, as before.
+      defaults to the other of a period and a comma, as before: both ways,
+      so each separator declares a `defaultWhen` on the other. A separator
+      that follows the language is never the same character as the one that
+      the template sets: it is then the other of a period and a comma. Without
+      that, a thousands comma set in English gave `1,234,5` on a German page,
+      and the author's preview did not show it. Two separators that the
+      template sets to the same character stay so.
     - The separators stay not translatable (decision 24). Making them
       translatable was rejected: a translation can only change a separator
       that the template stores, so the default (the common case) could not

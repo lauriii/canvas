@@ -17,7 +17,10 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * By default the separators follow the language of the page: `1,234.5` in
  * English, `1.234,5` in German, `1 234,5` in French. They are those of the
  * PHP intl extension (ICU) for the language, else a period and a comma. A
- * template can set them instead, the same for every language.
+ * template can set them instead, the same for every language. The two never
+ * come out as the same character: a separator that follows the language and
+ * would be the same as the one the template sets is the other of a period
+ * and a comma (a decimal comma in English: `1.234,5`).
  *
  * - `decimals`: the number of decimals, 0 to 6. Not set: a whole number gets
  *   none, any other number keeps its own (at most 6). A numeric text keeps
@@ -25,7 +28,9 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * - `thousands_separator`: `language` (default), `comma`, `period`, `space`
  *   (a no-break space), `apostrophe` or `none`. Not set while the decimal
  *   separator is set to a comma or a period: the other one of those two.
- * - `decimal_separator`: `language` (default), `period` or `comma`.
+ * - `decimal_separator`: `language` (default), `period` or `comma`. Not set
+ *   while the thousands separator is set to a comma or a period: the other
+ *   one of those two.
  * - `prefix` and `suffix`: literal text around the number, e.g. a currency
  *   sign or a unit. They are translatable.
  */
@@ -70,6 +75,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
         'comma' => new TranslatableMarkup('Comma'),
       ],
       default: self::LANGUAGE,
+      defaultWhen: ['thousands_separator' => ['comma' => 'period', 'period' => 'comma']],
       schema: ['type' => 'string', 'enum' => [self::LANGUAGE, 'period', 'comma']],
       setting: TRUE,
     ),
@@ -159,9 +165,13 @@ final class FormatNumberAdapter extends AdapterBase implements ContainerFactoryP
       return new EvaluationResult(NULL);
     }
     // The declared defaults of the separators say the same: keep them in
-    // line, the editor shows them as the selected separators.
-    $decimal_separator = $inputs['decimal_separator'] ?? self::LANGUAGE;
-    // Never default to the same character for both separators.
+    // line, the editor shows them as the selected separators. Never default
+    // to the same character for both separators.
+    $decimal_separator = $inputs['decimal_separator'] ?? match ($inputs['thousands_separator'] ?? NULL) {
+      'comma' => 'period',
+      'period' => 'comma',
+      default => self::LANGUAGE,
+    };
     $thousands_separator = $inputs['thousands_separator'] ?? match ($decimal_separator) {
       'comma' => 'period',
       'period' => 'comma',
@@ -175,24 +185,33 @@ final class FormatNumberAdapter extends AdapterBase implements ContainerFactoryP
       $language_separators = $this->getLanguageSeparators();
       $cacheability->addCacheContexts(['languages:language_interface']);
     }
-    $formatted = \number_format(
-      (float) $number,
-      $decimals,
-      match ($decimal_separator) {
-        'comma' => ',',
-        'period' => '.',
-        default => $language_separators[0],
-      },
-      match ($thousands_separator) {
-        'comma' => ',',
-        'period' => '.',
-        // A no-break space: a number must not wrap between its digit groups.
-        'space' => "\u{00A0}",
-        'apostrophe' => "'",
-        'none' => '',
-        default => $language_separators[1],
-      },
-    );
+    $decimal = match ($decimal_separator) {
+      'comma' => ',',
+      'period' => '.',
+      default => $language_separators[0],
+    };
+    $thousands = match ($thousands_separator) {
+      'comma' => ',',
+      'period' => '.',
+      // A no-break space: a number must not wrap between its digit groups.
+      'space' => "\u{00A0}",
+      'apostrophe' => "'",
+      'none' => '',
+      default => $language_separators[1],
+    };
+    // A separator that follows the language is never the same character as
+    // the one the template sets: it is then the other of a period and a
+    // comma. Both set to the same character stay so: the template asks for
+    // it.
+    if ($decimal === $thousands) {
+      if ($thousands_separator === self::LANGUAGE && $decimal_separator !== self::LANGUAGE) {
+        $thousands = $decimal === '.' ? ',' : '.';
+      }
+      elseif ($decimal_separator === self::LANGUAGE && $thousands_separator !== self::LANGUAGE) {
+        $decimal = $thousands === '.' ? ',' : '.';
+      }
+    }
+    $formatted = \number_format((float) $number, $decimals, $decimal, $thousands);
     return new EvaluationResult(($inputs['prefix'] ?? '') . $formatted . ($inputs['suffix'] ?? ''), $cacheability);
   }
 

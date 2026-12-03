@@ -112,6 +112,7 @@ final class AdapterCatalogTest extends CanvasKernelTestBase {
       'default' => 'language',
       'defaultWhen' => ['decimal_separator' => ['comma' => 'period', 'period' => 'comma']],
     ], $catalog['format_number']['inputs']['thousands_separator']);
+    $this->assertSame(['thousands_separator' => ['comma' => 'period', 'period' => 'comma']], $catalog['format_number']['inputs']['decimal_separator']['defaultWhen']);
     // The text of a plural has a form per plural form of the site's default
     // language: two without the Locale module, which knows the others.
     $this->assertSame(['Singular form', 'First plural form'], $catalog['plural']['inputs']['forms']['pluralForms']);
