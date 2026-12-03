@@ -763,7 +763,8 @@ picked by choosing a transform first.
   after the hint. No column is kept for the check, so that the items line
   up with the search field. It is the field it is linked to,
   or the field that its transform reads, whichever transform that is (the
-  field that the badge names, `linkedFieldSource()`). A list field stored
+  field that the badge names, `linkedFieldSource()`, which reads the
+  inputs in the order of the catalog as the server does). A list field stored
   by its labels is checked as the field that the menu lists by its keys,
   and a timestamp as the date of the same label: the suggestions describe
   one field in two shapes. Picking it again changes nothing for a field
@@ -1129,12 +1130,36 @@ configuration panel:
   `Format number, Fallback`. The hint gives way before the name of the
   field when the badge is narrow. The tooltip holds the full label of the
   source (`Fallback: Image / Alternative text`).
-  - The field and the transforms come from the label of the stored source
-    and the source (`linkedSourceBadge()`): the label of a transform is
-    the labels of its transforms, outermost first, and the label of the
-    field that its first input that reads the entity holds. A transform
-    that reads no field (a Compose text of literal text) shows its label.
-    Is set says `Is not set` when it is negated.
+  - The field and the transforms come from the server, which renders a
+    description of the stored source with the badge
+    (`AdaptedPropSource::describe()`, sent as JSON in the attribute
+    `source-description` of the badge; `linkedSourceBadge()` reads it).
+    It lists the transforms, the outermost one first, each with its ID, its
+    label, a `hint` and its path of input names, and the field that the
+    last one reads, with its label, its source and its path:
+
+    ```json
+    {
+      "transforms": [
+        {"id": "fallback", "label": "Fallback", "hint": null, "path": []},
+        {"id": "format_number", "label": "Format number", "hint": null, "path": ["value"]}
+      ],
+      "field": {"label": "Sale price", "source": {"sourceType": "entity-field", "expression": "…"}, "path": ["value", "number"]}
+    }
+    ```
+
+    Each transform leads to the next one by its first input, in the order
+    in which its adapter declares them, that holds a field or a transform.
+    The order in which the inputs are stored does not count.
+    `AdaptedPropSource::label()` follows the same inputs: the label of a
+    transform is the labels of its transforms, outermost first, and the
+    label of the field (`Fallback: Format number: Sale price`), which is the
+    tooltip. The badge does not read the label: a translation can punctuate
+    it otherwise, and a field label can contain `: `. A transform that
+    reads no field (a Compose text of literal text) has no `field`, and the
+    badge shows its label. A condition without branches has the label of
+    the operator that it stores as its `hint`: Is set says `Is not set`
+    when it is negated. A field that is linked as it is has no transform.
   - The type icon is that of the field candidate with the same source in
     the suggestions, else, for a field that is linked as it is, that of the
     prop (`linkedFieldKind()`). A field that a date conversion reads shows
@@ -2371,11 +2396,9 @@ computes that time.
   it stores a part that is never empty as `text_1`. To correct such a
   source, preview an entity that has a value for the field and apply the
   transform in the panel.
-- The linked-field badge finds the field in the label of the source by the
-  `: ` that `AdaptedPropSource::label()` puts after each adapter label, one
-  for each transform on the way to the field. A translation of that label
-  without `: `, and a field label that contains `: `, give a badge that
-  names the wrong part. The tooltip always holds the full label.
+- The badge reads the description that the server renders with the form.
+  Between an Apply and the form that the server renders anew, the badge
+  still names what was stored before, as the tooltip does.
 - The badge names a list field by the label that the server gives the
   source: a Mapping of `Distinction (key)` shows `Distinction`, the label of
   the field. The menu says `Distinction (key)`.

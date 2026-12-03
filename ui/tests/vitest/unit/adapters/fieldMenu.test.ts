@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adapterCatalog,
   catalogAdapter,
   withCatalog,
 } from '@tests/vitest/fixtures/adapterCatalog';
@@ -41,6 +42,7 @@ import {
   linkedFieldKind,
   linkedSourceBadge,
   offeredInputChoices,
+  parseLinkedSourceDescription,
   propOutputSchema,
   sourceToSteps,
   stepsToSource,
@@ -49,8 +51,10 @@ import {
 import type {
   AdapterInputSlot,
   AdapterSuggestion,
+  LinkedSourceDescription,
   SlotCandidate,
 } from '@/components/form/components/drupal/adapterSource';
+import type { PropSource } from '@/features/layout/layoutModelSlice';
 
 describe('createStepWithPrimaryField', () => {
   it('pre-binds the primary input to the chosen field candidate', () => {
@@ -607,6 +611,31 @@ describe('the field-first menu', () => {
     };
     expect(fieldMenuEntryIsLinked(updated, chain)).toBe(true);
     expect(fieldMenuEntryIsLinked(sponsor, chain)).toBe(false);
+    // The inputs are read in the order in which the catalog declares them,
+    // as the server names the field of the badge, not in the order in which
+    // they are stored: `then` is stored first here, `value` is declared
+    // first.
+    const storedOutOfOrder = {
+      sourceType: 'adapter:contains',
+      adapterInputs: {
+        then: availabilityKeyCandidate.source,
+        text: sponsorCandidate.source,
+        needle: { ...stringStatic, value: 'DL-' },
+      },
+    };
+    expect(
+      fieldMenuEntryIsLinked(sponsor, storedOutOfOrder, [], adapterCatalog),
+    ).toBe(true);
+    expect(
+      fieldMenuEntryIsLinked(
+        availability,
+        storedOutOfOrder,
+        [],
+        adapterCatalog,
+      ),
+    ).toBe(false);
+    // Without the catalog, in the order in which they are stored.
+    expect(fieldMenuEntryIsLinked(availability, storedOutOfOrder)).toBe(true);
     // A list field that is stored by its labels is the field that the menu
     // lists by its keys: the suggestions say that the two are the same.
     const byLabel = {
@@ -773,41 +802,33 @@ describe('the field-first menu', () => {
 });
 
 describe('linkedSourceBadge', () => {
-  // The transforms that the badges below name: what the catalog declares
-  // about them decides what a badge says.
-  const badgeSuggestions = [
-    withCatalog({
-      label: 'Is set / not set',
-      adapter: {
-        id: 'is_set',
-        inputs: [
-          makeSlot('value', true),
-          makeSlot('negate', false, {
-            schema: { type: 'boolean' },
-            static: booleanStatic,
-          }),
-        ],
-      },
-    }),
-    withCatalog({
-      label: 'Date conversion',
-      adapter: {
-        id: 'format_date',
-        inputs: [
-          makeSlot('date', true, {
-            schema: { type: 'string', format: 'date-time' },
-          }),
-          makeSlot('format', true, { candidates: [] }),
-        ],
-      },
-    }),
-  ];
   const sponsor = {
     sourceType: 'entity-field',
     expression: 'ℹ︎␜entity:node:story␝field_story_sponsor␞␟value',
   };
+  // The description of a source by the server (see
+  // AdaptedPropSource::describe()): the transforms, the outermost one first,
+  // and the field.
+  const described = (
+    transforms: Array<[string, string, string | null]>,
+    field: { label: string; source: PropSource } | null,
+  ): LinkedSourceDescription => ({
+    transforms: transforms.map(([id, label, hint], index) => ({
+      id,
+      label,
+      hint,
+      path: Array(index).fill('value'),
+    })),
+    field: field && { ...field, path: Array(transforms.length).fill('value') },
+  });
+
   it('names a field that is linked as it is', () => {
-    expect(linkedSourceBadge('Title', titleCandidate.source)).toEqual({
+    expect(
+      linkedSourceBadge(
+        described([], { label: 'Title', source: titleCandidate.source }),
+        false,
+      ),
+    ).toEqual({
       field: 'Title',
       fieldPath: 'Title',
       fieldSource: titleCandidate.source,
@@ -815,7 +836,13 @@ describe('linkedSourceBadge', () => {
       adapted: false,
     });
     expect(
-      linkedSourceBadge('Image → Alternative text', altCandidate.source),
+      linkedSourceBadge(
+        described([], {
+          label: 'Image → Alternative text',
+          source: altCandidate.source,
+        }),
+        false,
+      ),
     ).toMatchObject({
       field: 'Alternative text',
       fieldPath: 'Image / Alternative text',
@@ -825,12 +852,11 @@ describe('linkedSourceBadge', () => {
   it('names the field of a transform, and the transform as a hint', () => {
     expect(
       linkedSourceBadge(
-        'Is set / not set: Sponsor',
-        {
-          sourceType: 'adapter:is_set',
-          adapterInputs: { value: sponsor },
-        },
-        badgeSuggestions,
+        described([['is_set', 'Is set / not set', 'Is set']], {
+          label: 'Sponsor',
+          source: sponsor,
+        }),
+        true,
       ),
     ).toEqual({
       field: 'Sponsor',
@@ -840,62 +866,51 @@ describe('linkedSourceBadge', () => {
       adapted: true,
       fieldTransform: 'is_set',
     });
+    // Without a hint, the label of the transform.
     expect(
       linkedSourceBadge(
-        'Is set / not set: Sponsor',
-        {
-          sourceType: 'adapter:is_set',
-          adapterInputs: {
-            value: sponsor,
-            negate: { ...booleanStatic, value: true },
-          },
-        },
-        badgeSuggestions,
-      ).hint,
-    ).toBe('Is not set');
-    // Without the declarations of the transform, the badge names it by the
-    // label of the source.
-    expect(
-      linkedSourceBadge('Is set / not set: Sponsor', {
-        sourceType: 'adapter:is_set',
-        adapterInputs: { value: sponsor },
-      }).hint,
-    ).toBe('Is set / not set');
-    expect(
-      linkedSourceBadge('Fallback: Image → Alternative text', {
-        sourceType: 'adapter:fallback',
-        adapterInputs: {
-          value: altCandidate.source,
-          default: { ...stringStatic, value: 'A photo' },
-        },
-      }),
+        described([['fallback', 'Fallback', null]], {
+          label: 'Image → Alternative text',
+          source: altCandidate.source,
+        }),
+        true,
+      ),
     ).toMatchObject({
       field: 'Alternative text',
       fieldPath: 'Image / Alternative text',
       hint: 'Fallback',
     });
+    // The parts are not read from a label: a field label with `: ` and a
+    // label of a transform that ends with one are named as they are.
+    expect(
+      linkedSourceBadge(
+        described([['fallback', 'Fallback :', null]], {
+          label: 'Note: internal',
+          source: sponsor,
+        }),
+        true,
+      ),
+    ).toMatchObject({ field: 'Note: internal', hint: 'Fallback :' });
   });
 
   it('names the transforms of a chain in the order they apply', () => {
-    // The label follows the first input that reads the entity: a literal
-    // before it does not count.
     expect(
-      linkedSourceBadge('Fallback: Format number: Reading time', {
-        sourceType: 'adapter:fallback',
-        adapterInputs: {
-          value: {
-            sourceType: 'adapter:format_number',
-            adapterInputs: {
-              prefix: { ...stringStatic, value: '~' },
-              number: {
-                sourceType: 'entity-field',
-                expression: 'ℹ︎␜entity:node:story␝field_story_minutes␞␟value',
-              },
+      linkedSourceBadge(
+        described(
+          [
+            ['fallback', 'Fallback', null],
+            ['format_number', 'Format number', null],
+          ],
+          {
+            label: 'Reading time',
+            source: {
+              sourceType: 'entity-field',
+              expression: 'ℹ︎␜entity:node:story␝field_story_minutes␞␟value',
             },
           },
-          default: { ...stringStatic, value: 'Quick read' },
-        },
-      }),
+        ),
+        true,
+      ),
     ).toMatchObject({
       field: 'Reading time',
       hint: 'Format number, Fallback',
@@ -909,32 +924,41 @@ describe('linkedSourceBadge', () => {
       expression: 'ℹ︎␜entity:node:story␝created␞␟value',
     };
     const timestamp = { schema: { type: 'integer' }, required: true };
+    const badgeSuggestions = [
+      withCatalog({
+        label: 'Date conversion',
+        adapter: {
+          id: 'format_date',
+          inputs: [
+            makeSlot('date', true, {
+              schema: { type: 'string', format: 'date-time' },
+            }),
+            makeSlot('format', true, { candidates: [] }),
+          ],
+        },
+      }),
+    ];
+    const isSet = linkedSourceBadge(
+      described([['is_set', 'Is set / not set', 'Is set']], {
+        label: 'Authored on',
+        source: created,
+      }),
+      true,
+    );
     // What the server says about the field.
-    expect(
-      linkedFieldKind(
-        linkedSourceBadge('Is set / not set: Authored on', {
-          sourceType: 'adapter:is_set',
-          adapterInputs: { value: created },
-        }),
-        timestamp,
-        { type: 'boolean' },
-      ),
-    ).toBe('number');
+    expect(linkedFieldKind(isSet, timestamp, { type: 'boolean' })).toBe(
+      'number',
+    );
     // A timestamp that a date conversion reads is a date to the author.
     const formatted = linkedSourceBadge(
-      'Compose text: Date conversion: Authored on',
-      {
-        sourceType: 'adapter:combine',
-        adapterInputs: {
-          text_1: {
-            sourceType: 'adapter:format_date',
-            adapterInputs: {
-              date: created,
-              format: { ...stringStatic, value: 'medium' },
-            },
-          },
-        },
-      },
+      described(
+        [
+          ['combine', 'Compose text', null],
+          ['format_date', 'Date conversion', null],
+        ],
+        { label: 'Authored on', source: created },
+      ),
+      true,
     );
     expect(formatted.field).toBe('Authored on');
     expect(
@@ -946,27 +970,37 @@ describe('linkedSourceBadge', () => {
       ),
     ).toBe('date');
     // A field that is linked as it is has the shape of the prop.
-    const title = linkedSourceBadge('Title', titleCandidate.source);
+    const title = linkedSourceBadge(
+      described([], { label: 'Title', source: titleCandidate.source }),
+      false,
+    );
     expect(linkedFieldKind(title, undefined, { type: 'string' })).toBe('text');
     // Nothing is known about the field of a transform: the default icon.
-    expect(
-      linkedFieldKind(
-        linkedSourceBadge('Is set / not set: Title', {
-          sourceType: 'adapter:is_set',
-          adapterInputs: { value: titleCandidate.source },
-        }),
-        undefined,
-        { type: 'boolean' },
-      ),
-    ).toBe('other');
+    expect(linkedFieldKind(isSet, undefined, { type: 'boolean' })).toBe(
+      'other',
+    );
   });
 
   it('names a transform that reads no field by its label', () => {
     expect(
-      linkedSourceBadge('Compose text', {
-        sourceType: 'adapter:combine',
-        adapterInputs: { text_1: { ...stringStatic, value: 'Hello' } },
-      }),
+      linkedSourceBadge(
+        described([['combine', 'Compose text', null]], null),
+        true,
+      ),
     ).toEqual({ field: null, fieldPath: null, hint: null, adapted: true });
+    // Without a description, or with one that is not.
+    expect(linkedSourceBadge(null, true)).toEqual({
+      field: null,
+      fieldPath: null,
+      hint: null,
+      adapted: true,
+    });
+    expect(parseLinkedSourceDescription(undefined)).toBeNull();
+    expect(parseLinkedSourceDescription('Fallback: Title')).toBeNull();
+    expect(parseLinkedSourceDescription('{"field": null}')).toBeNull();
+    const description = described([['fallback', 'Fallback', null]], null);
+    expect(parseLinkedSourceDescription(JSON.stringify(description))).toEqual(
+      description,
+    );
   });
 });

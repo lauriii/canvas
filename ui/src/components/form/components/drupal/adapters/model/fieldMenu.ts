@@ -16,11 +16,9 @@ import {
 } from './suggestions';
 import { bindSlotToCandidate, candidateValueChoices } from './values';
 
+import type { PropSource } from '@/features/layout/layoutModelSlice';
 import type {
-  AdaptedPropSource,
-  PropSource,
-} from '@/features/layout/layoutModelSlice';
-import type {
+  AdapterCatalogEntry,
   AdapterDefinition,
   AdapterInputSlot,
   AdapterStep,
@@ -354,13 +352,28 @@ export const fieldMenuEntryHint = (entry: FieldMenuEntry): string | null => {
 
 // The field that a stored source reads: the source itself when it reads the
 // entity, else the field that its transform reads, as the badge names it
-// (see linkedSourceBadge): its first input that reads the entity, that
-// one's first such input, and so on. `undefined` for a literal, and for a
-// transform that reads no field.
-export const linkedFieldSource = (source: unknown): PropSource | undefined => {
+// (see LinkedSourceDescription): its first input that reads the entity, that
+// one's first such input, and so on. Inputs are read in the order in which
+// the catalog declares them, as the server does; the inputs of an adapter
+// that the catalog does not describe in the order in which they are stored.
+// `undefined` for a literal, and for a transform that reads no field.
+// @see \Drupal\canvas\PropSource\AdaptedPropSource::describe()
+export const linkedFieldSource = (
+  source: unknown,
+  catalog: Record<string, AdapterCatalogEntry> = {},
+): PropSource | undefined => {
   let current: unknown = source;
   while (isAdaptedSource(current)) {
-    current = Object.values(current.adapterInputs).find(isLinkableSource);
+    const inputs = current.adapterInputs ?? {};
+    const declared = Object.keys(
+      catalog[current.sourceType.slice(ADAPTER_SOURCE_TYPE_PREFIX.length)]
+        ?.inputs ?? {},
+    );
+    const names = [
+      ...declared.filter((name) => name in inputs),
+      ...Object.keys(inputs).filter((name) => !declared.includes(name)),
+    ];
+    current = names.map((name) => inputs[name]).find(isLinkableSource);
   }
   return isLinkableSource(current) ? current : undefined;
 };
@@ -391,8 +404,9 @@ export const fieldMenuEntryIsLinked = (
   entry: FieldMenuEntry,
   source: unknown,
   adapterSuggestions: AdapterSuggestion[] = [],
+  catalog: Record<string, AdapterCatalogEntry> = {},
 ): boolean => {
-  const field = linkedFieldSource(source);
+  const field = linkedFieldSource(source, catalog);
   const entrySource = entry.conversion?.candidate.source ?? entry.source;
   if (!field || !entrySource) {
     return false;
@@ -539,9 +553,10 @@ const isLinkableSource = (source: unknown): source is PropSource => {
 
 // What the badge of a linked prop says.
 export interface LinkedSourceBadge {
-  // The field that the prop shows: the last part of its label. `null` for a
-  // transform that reads no field (a Compose text of literals only): the
-  // badge then shows the label of the source.
+  // The field that the prop shows: the last part of the label of the field.
+  // `null` for a transform that reads no field (a Compose text of literals
+  // only), and without a description of the source: the badge then shows the
+  // label of the source.
   field: string | null;
   // The field's full label, its parts joined by " / ".
   fieldPath: string | null;
@@ -556,96 +571,79 @@ export interface LinkedSourceBadge {
   fieldTransform?: string;
 }
 
-// The label of the operator of a stored condition that has no branches (Is
-// set), which says what it outputs better than the label of its transform
-// (`Is set / not set`): "Is set", "Is not set". `null` for any other
-// transform, and for settings that no operator stores.
-const testOperatorLabel = (
-  adapter: AdapterDefinition,
-  transform: AdaptedPropSource,
-): string | null => {
-  const { condition } = adapter;
-  if (!condition || adapter.inputs.some((slot) => slot.mirrorsOutput)) {
+// What the server says that a linked prop reads, part by part: the
+// transforms on the way to the field, the outermost one first, and the field.
+// The label of the source joins the same parts into one text (`Is set / not
+// set: Sponsor`), which a translation can punctuate otherwise, and a field
+// label can contain its separator: the badge does not split it.
+// @see \Drupal\canvas\PropSource\AdaptedPropSource::describe()
+export interface LinkedSourceDescription {
+  transforms: Array<{
+    // The adapter ID.
+    id: string;
+    label: string;
+    // What the transform does, when it says more than its label: the
+    // operator of a condition without branches ("Is not set").
+    hint: string | null;
+    // The input names that lead to it from the stored source.
+    path: string[];
+  }>;
+  // `null` when no field populates the last transform (a Compose text of
+  // literals only).
+  field: { label: string; source: PropSource; path: string[] } | null;
+}
+
+// Reads the description that the server renders with the badge, as JSON.
+// `null` when there is none, or it is not one.
+export const parseLinkedSourceDescription = (
+  json: string | undefined,
+): LinkedSourceDescription | null => {
+  if (!json) {
     return null;
   }
-  const stored = (input: string): unknown => {
-    const value = (
-      transform.adapterInputs[input] as { value?: unknown } | undefined
-    )?.value;
-    const declared = adapter.inputs.find((slot) => slot.name === input);
-    if (value === undefined || value === null) {
-      return declared?.default;
-    }
-    // A stored boolean can be its text.
-    return declared?.schema?.type === 'boolean'
-      ? value === true || value === '1' || value === 1
-      : value;
-  };
-  const operator = Object.values(condition.operators).find((item) =>
-    Object.entries(item.settings).every(
-      ([input, value]) => stored(input) === value,
-    ),
-  );
-  return operator
-    ? operator.label.charAt(0).toUpperCase() + operator.label.slice(1)
-    : null;
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return typeof parsed === 'object' &&
+      parsed !== null &&
+      Array.isArray((parsed as LinkedSourceDescription).transforms) &&
+      'field' in parsed
+      ? (parsed as LinkedSourceDescription)
+      : null;
+  } catch {
+    return null;
+  }
 };
 
-// What the badge of a linked prop says, from the label of the stored source
-// and the source. The label of a transform starts with the labels of the
-// transforms, the outermost one first, and ends with the label of the field
-// that it reads (`Is set / not set: Sponsor`, `Fallback: Format number: Sale
-// price`): it is the label of its first input that reads the entity, of
-// that one's first such input, and so on.
-// @see \Drupal\canvas\PropSource\AdaptedPropSource::label()
+// What the badge of a linked prop says, from the description of the stored
+// source by the server (see LinkedSourceDescription). Without one, the badge
+// names nothing in particular: it shows the label of the source.
 export const linkedSourceBadge = (
-  label: string,
-  source: unknown,
-  adapterSuggestions: AdapterSuggestion[] = [],
+  description: LinkedSourceDescription | null,
+  adapted: boolean,
 ): LinkedSourceBadge => {
-  const transforms: AdaptedPropSource[] = [];
-  let current: unknown = source;
-  while (isAdaptedSource(current)) {
-    transforms.push(current);
-    current = Object.values(current.adapterInputs).find(isLinkableSource);
+  const field = description?.field ?? null;
+  if (!description || field === null) {
+    return { field: null, fieldPath: null, hint: null, adapted };
   }
-  if (transforms.length === 0) {
-    return {
-      field: candidateShortLabel(label),
-      fieldPath: label.replaceAll(CANDIDATE_LABEL_SEPARATOR, ' / '),
-      fieldSource: isLinkableSource(source) ? source : undefined,
-      hint: null,
-      adapted: false,
-    };
-  }
-  const parts = label.split(': ');
-  const fieldLabel =
-    isLinkableSource(current) && parts.length > transforms.length
-      ? parts.slice(transforms.length).join(': ')
-      : null;
-  if (fieldLabel === null) {
-    return { field: null, fieldPath: null, hint: null, adapted: true };
-  }
-  const hints = transforms.map((transform, index) => {
-    const adapterId = transform.sourceType.slice(
-      ADAPTER_SOURCE_TYPE_PREFIX.length,
-    );
-    const adapter = adapterSuggestions.find(
-      (suggestion) => suggestion.adapter.id === adapterId,
-    )?.adapter;
-    return (adapter && testOperatorLabel(adapter, transform)) ?? parts[index];
-  });
-  return {
-    field: candidateShortLabel(fieldLabel),
-    fieldPath: fieldLabel.replaceAll(CANDIDATE_LABEL_SEPARATOR, ' / '),
-    fieldSource: current as PropSource,
+  const { transforms } = description;
+  const badge: LinkedSourceBadge = {
+    field: candidateShortLabel(field.label),
+    fieldPath: field.label.replaceAll(CANDIDATE_LABEL_SEPARATOR, ' / '),
+    fieldSource: field.source,
     // The transform that is applied first comes first.
-    hint: hints.reverse().join(', '),
-    adapted: true,
-    fieldTransform: transforms[transforms.length - 1].sourceType.slice(
-      ADAPTER_SOURCE_TYPE_PREFIX.length,
-    ),
+    hint:
+      transforms.length === 0
+        ? null
+        : transforms
+            .map((transform) => transform.hint ?? transform.label)
+            .reverse()
+            .join(', '),
+    adapted: transforms.length > 0,
   };
+  if (transforms.length > 0) {
+    badge.fieldTransform = transforms[transforms.length - 1].id;
+  }
+  return badge;
 };
 
 // The kind of value of the field of a badge, for its icon: what the server

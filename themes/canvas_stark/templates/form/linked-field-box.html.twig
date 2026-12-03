@@ -5,11 +5,14 @@
  *
  * Available variables:
  * - title: The title the box displays.
+ * - source_description: What the title names, part by part, as JSON: the
+ *   transforms and the field (see AdaptedPropSource::describe()).
  * - prop_name: The name of the prop the box is associated with.
  */
 #}
 <drupal-canvas-linked-field-box
     title="{{ title }}"
+    source-description="{{ source_description }}"
     prop-name="{{ prop_name }}"
 >
 </drupal-canvas-linked-field-box>

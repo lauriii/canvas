@@ -1,7 +1,8 @@
 // The props of a component instance form, as far as the transforms ("prop
 // adapters") are concerned: each prop has its label with its link icon (see
 // PropLinker), and the badge of its link (see LinkedFieldBox) or its plain
-// input. The server renders the form anew when a prop is linked or unlinked:
+// input, with the label and the description of its stored source. The
+// server renders the form anew when a prop is linked or unlinked:
 // here the elements of a prop are rendered anew when its stored source
 // changes.
 //
@@ -22,6 +23,7 @@ import {
   NOTICE_UUID,
   noticeLayout,
   noticeModel,
+  noticeSourceDescription,
   noticeSourceLabel,
   noticeSuggestions,
 } from '@tests/vitest/fixtures/propSources';
@@ -81,6 +83,7 @@ const PropField = ({
       {linked ? (
         <LinkedFieldBox
           title={noticeSourceLabel(source)}
+          sourceDescription={JSON.stringify(noticeSourceDescription(source))}
           propName={propName}
           description=""
         />

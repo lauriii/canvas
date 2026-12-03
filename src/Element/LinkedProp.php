@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Element;
 
+use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\LinkablePropSourceInterface;
+use Drupal\Component\Serialization\Json;
 use Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface;
 use Drupal\Core\Render\Attribute\RenderElement;
 use Drupal\Core\Render\Element\RenderElementBase;
@@ -62,6 +64,14 @@ class LinkedProp extends RenderElementBase {
 
     \assert($entity_data_definition instanceof EntityDataDefinitionInterface);
     $title = (string) $prop_source->label($entity_data_definition);
+    // What the badge names, part by part: the label joins the parts into one
+    // text, which the badge cannot split reliably.
+    $description = $prop_source instanceof AdaptedPropSource
+      ? $prop_source->describe($entity_data_definition)
+      : [
+        'transforms' => [],
+        'field' => ['label' => $title, 'source' => $prop_source->toArray(), 'path' => []],
+      ];
 
     $element['label_wrap'] = [
       '#type' => 'container',
@@ -88,6 +98,7 @@ class LinkedProp extends RenderElementBase {
       // the template that renders `linked_field_box`.
       '#theme' => 'linked_field_box',
       '#title' => $title,
+      '#source_description' => Json::encode($description),
       '#prop_name' => $sdc_prop_name,
       '#description' => $element['#description'],
       '#description_display' => $element['#description_display'],

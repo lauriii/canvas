@@ -166,6 +166,9 @@ function canvas_stark_theme(array $existing, string $type, string $theme, string
     'linked_field_box' => [
       'variables' => [
         'title' => NULL,
+        // What the title names, part by part, as JSON.
+        // @see \Drupal\canvas\PropSource\AdaptedPropSource::describe()
+        'source_description' => NULL,
         'prop_name' => NULL,
         'description_display' => NULL,
         'description' => NULL,

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Drupal\canvas\PropSource;
 
 use Drupal\canvas\Exception\AdapterInputException;
+use Drupal\canvas\Plugin\Adapter\AdapterCondition;
+use Drupal\canvas\Plugin\Adapter\AdapterInput;
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
 use Drupal\canvas\Plugin\Adapter\DeferredInput;
 use Drupal\canvas\Plugin\AdapterManager;
@@ -13,6 +15,7 @@ use Drupal\Component\Plugin\Definition\PluginDefinitionInterface;
 use Drupal\Component\Plugin\Exception\PluginException;
 use Drupal\Component\Serialization\Json;
 use Drupal\Component\Utility\NestedArray;
+use Drupal\Component\Utility\Unicode;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface;
@@ -537,22 +540,138 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    * {@inheritdoc}
    */
   public function label(EntityDataDefinitionInterface $host_entity_data_definition): TranslatableMarkup {
-    $definition = $this->adapter_instance->getPluginDefinition();
-    \assert(\is_array($definition));
-    $adapter_label = $definition['label'];
+    $adapter_label = $this->getAdapterLabel();
     // Contextualize the adapter label with the first linkable input, e.g.
     // "Date conversion: Authored on". Inputs that are themselves adapted
     // recurse, describing a chain outermost-first.
-    foreach (\array_keys($this->adapter_inputs) as $input_name) {
+    $input_name = $this->getLinkedInputName();
+    if ($input_name !== NULL) {
       $input_source = $this->getInputPropSource($input_name);
-      if ($input_source instanceof LinkablePropSourceInterface) {
-        return new TranslatableMarkup('@adapter: @input', [
-          '@adapter' => $adapter_label,
-          '@input' => $input_source->label($host_entity_data_definition),
-        ]);
-      }
+      \assert($input_source instanceof LinkablePropSourceInterface);
+      return new TranslatableMarkup('@adapter: @input', [
+        '@adapter' => $adapter_label,
+        '@input' => $input_source->label($host_entity_data_definition),
+      ]);
     }
     return new TranslatableMarkup('@adapter', ['@adapter' => $adapter_label]);
+  }
+
+  /**
+   * Gets the input that names what this source reads: its linked input.
+   *
+   * It is the first input, in the order in which the adapter declares its
+   * inputs, that is populated by a linkable prop source: a field, or a nested
+   * transform. The order in which the inputs are stored does not count: two
+   * writers can store them in another order.
+   *
+   * @return string|null
+   *   The input name, or NULL when only literals populate the inputs.
+   *
+   * @see ::label()
+   * @see ::describe()
+   */
+  private function getLinkedInputName(): ?string {
+    foreach (\array_keys($this->adapter_instance->getInputs()) as $input_name) {
+      if (\array_key_exists($input_name, $this->adapter_inputs) && $this->getInputPropSource($input_name) instanceof LinkablePropSourceInterface) {
+        return $input_name;
+      }
+    }
+    return NULL;
+  }
+
+  /**
+   * Describes this source as the badge of a linked prop names it.
+   *
+   * The label (see ::label()) joins the same parts into one text, which a
+   * client cannot split reliably: a translation can punctuate it otherwise,
+   * and a field label can contain the separator. This describes each part.
+   *
+   * The linked input of each transform (see ::getLinkedInputName()) leads to
+   * the next one, down to the field that the last one reads.
+   *
+   * @param \Drupal\Core\Entity\TypedData\EntityDataDefinitionInterface $host_entity_data_definition
+   *   The host entity type and bundle, for the label of the field.
+   *
+   * @return array{transforms: non-empty-list<array{id: string, label: string, hint: string|null, path: list<string>}>, field: array{label: string, source: array<string, mixed>, path: list<string>}|null}
+   *   - transforms: the transforms on the way to the field, the outermost one
+   *     (this source) first. Each with the ID and the label of its adapter,
+   *     a `hint` that says what it does better than that label (the operator
+   *     of a condition without branches: "Is not set"), or NULL, and its
+   *     `path`: the input names that lead to it from this source.
+   *   - field: what the last transform reads, with its label, its stored
+   *     source and its path. NULL when no field populates it (a Compose text
+   *     of literals only).
+   *   Labels are in the current interface language.
+   *
+   * @see \Drupal\canvas\Element\LinkedProp
+   * @see ui/src/components/form/components/drupal/adapters/model/fieldMenu.ts
+   */
+  public function describe(EntityDataDefinitionInterface $host_entity_data_definition): array {
+    $transforms = [];
+    $path = [];
+    $current = $this;
+    while (TRUE) {
+      $transforms[] = [
+        'id' => $current->adapter_instance->getPluginId(),
+        'label' => (string) $current->getAdapterLabel(),
+        'hint' => $current->getOperatorHint(),
+        'path' => $path,
+      ];
+      $input_name = $current->getLinkedInputName();
+      if ($input_name === NULL) {
+        return ['transforms' => $transforms, 'field' => NULL];
+      }
+      $path[] = $input_name;
+      $input_source = $current->getInputPropSource($input_name);
+      if (!$input_source instanceof self) {
+        \assert($input_source instanceof LinkablePropSourceInterface);
+        return [
+          'transforms' => $transforms,
+          'field' => [
+            'label' => (string) $input_source->label($host_entity_data_definition),
+            'source' => $input_source->toArray(),
+            'path' => $path,
+          ],
+        ];
+      }
+      $current = $input_source;
+    }
+  }
+
+  /**
+   * Gets the label of the operator that this source stores, if it tells more.
+   *
+   * Only for a condition without branches (Is set / not set): it outputs
+   * whether its operator holds, which the operator says better than the
+   * label of the adapter ("Is not set"). An operator holds when each of its
+   * settings is stored, or is the declared default of its input.
+   *
+   * @return string|null
+   *   The label of the operator, with a capital, or NULL.
+   */
+  private function getOperatorHint(): ?string {
+    $definition = $this->adapter_instance->getPluginDefinition();
+    \assert(\is_array($definition));
+    $condition = $definition['condition'] ?? NULL;
+    $declarations = $this->adapter_instance->getInputs();
+    if (!$condition instanceof AdapterCondition || \array_filter($declarations, static fn (AdapterInput $input): bool => $input->mirrorsOutput) !== []) {
+      return NULL;
+    }
+    $static_input_values = $this->getStaticInputValues();
+    foreach ($condition->operators as $operator) {
+      foreach ($operator->settings as $input_name => $value) {
+        $stored = $static_input_values[$input_name] ?? $declarations[$input_name]->default;
+        // A stored boolean can be its text.
+        if (($declarations[$input_name]->schema['type'] ?? NULL) === 'boolean') {
+          $stored = $stored === TRUE || $stored === '1' || $stored === 1;
+        }
+        if ($stored !== $value) {
+          continue 2;
+        }
+      }
+      return Unicode::ucfirst((string) $operator->label);
+    }
+    return NULL;
   }
 
   public function getInputPropSource(string $input_name) : PropSourceBase {

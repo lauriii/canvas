@@ -7,6 +7,7 @@
 import { adapterCatalog } from '@tests/vitest/fixtures/adapterCatalog';
 
 import type {
+  LinkedSourceDescription,
   PooledAdapterInputSlot,
   PooledPropSuggestion,
   PropSourceSuggestions,
@@ -408,6 +409,71 @@ export const noticeSourceLabel = (source: unknown): string => {
       (candidate) => JSON.stringify(candidate.source) === json,
     )?.label ?? ''
   );
+};
+
+// What the badge of a stored source names, part by part, as the server sends
+// it with the form: the transforms on the way to the field, by the first
+// input in the order of the catalog that reads the entity, and the field.
+// @see \Drupal\canvas\PropSource\AdaptedPropSource::describe()
+export const noticeSourceDescription = (
+  source: unknown,
+): LinkedSourceDescription => {
+  const transforms: LinkedSourceDescription['transforms'] = [];
+  const path: string[] = [];
+  let current: unknown = source;
+  while (isAdapted(current)) {
+    const id = current.sourceType.slice('adapter:'.length);
+    const entry = adapterCatalog[id];
+    const inputs: Record<string, unknown> = current.adapterInputs;
+    const stored = (name: string): unknown => {
+      const value = (inputs[name] as { value?: unknown } | undefined)?.value;
+      const declared = entry?.inputs[name]?.default;
+      if (value === undefined || value === null) {
+        return declared;
+      }
+      return typeof declared === 'boolean'
+        ? value === true || value === '1' || value === 1
+        : value;
+    };
+    const operator =
+      entry?.condition &&
+      !Object.values(entry.inputs).some((input) => input.branch)
+        ? Object.values(entry.condition.operators).find((item) =>
+            Object.entries(item.settings).every(
+              ([name, value]) => stored(name) === value,
+            ),
+          )
+        : undefined;
+    transforms.push({
+      id,
+      label: ADAPTER_LABELS[id] ?? entry?.label ?? id,
+      hint: operator
+        ? operator.label.charAt(0).toUpperCase() + operator.label.slice(1)
+        : null,
+      path: [...path],
+    });
+    const next = Object.keys(entry?.inputs ?? inputs)
+      .filter((name) => name in inputs)
+      .find(
+        (name) =>
+          isAdapted(inputs[name]) ||
+          (inputs[name] as { sourceType?: string })?.sourceType ===
+            'entity-field',
+      );
+    if (next === undefined) {
+      return { transforms, field: null };
+    }
+    path.push(next);
+    current = inputs[next];
+  }
+  return {
+    transforms,
+    field: {
+      label: noticeSourceLabel(current),
+      source: current as PropSource,
+      path,
+    },
+  };
 };
 
 // The component instance whose form is shown, and its type.

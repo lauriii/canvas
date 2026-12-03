@@ -332,7 +332,14 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     entry: FieldMenuEntry,
     menu: FieldMenuContext,
   ) => {
-    if (fieldMenuEntryIsLinked(entry, menu.current, adapterSuggestions)) {
+    if (
+      fieldMenuEntryIsLinked(
+        entry,
+        menu.current,
+        adapterSuggestions,
+        propSourceSuggestions?.adapters,
+      )
+    ) {
       if (!menu.inPanel && currentAdapterSteps) {
         handleEditTransformClick();
       }
@@ -488,6 +495,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       entry,
       menu.current,
       adapterSuggestions,
+      propSourceSuggestions?.adapters,
     );
     const hint = fieldMenuEntryHint(entry);
     const name = [label, hint, isLinked ? 'current' : null]
@@ -689,7 +697,12 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
           : storedSource;
     const entry = current
       ? entries.find((item) =>
-          fieldMenuEntryIsLinked(item, current, adapterSuggestions),
+          fieldMenuEntryIsLinked(
+            item,
+            current,
+            adapterSuggestions,
+            propSourceSuggestions?.adapters,
+          ),
         )
       : undefined;
     return (

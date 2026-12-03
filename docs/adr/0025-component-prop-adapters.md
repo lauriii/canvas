@@ -996,6 +996,29 @@ Build on the existing Adapter plugin system (adopt, not build):
       the prop cannot be built without a field type, and the default value of
       the prop is the value that a reset prop already shows.
 
+39. **The server describes a linked source part by part.** The badge of a
+    linked prop named its field and its transforms by splitting the label of
+    the source on `: `. A translation can punctuate that label otherwise, a
+    field label can contain `: `, and the label followed the inputs in the
+    order in which they were stored, which two writers can choose
+    differently.
+    - `AdaptedPropSource::describe()` lists the transforms on the way to the
+      field, each with its ID, label, `hint` and path of input names, and
+      the field with its label, source and path. `LinkedProp` renders it
+      with the badge, as JSON. The badge reads nothing else.
+    - Each transform leads to the next by its first input, in the order in
+      which the adapter declares them, that holds a field or a transform.
+      `label()` follows the same inputs, so the label is the same for two
+      stored orders. The field menu marks the same field
+      (`linkedFieldSource()` reads the inputs in the order of the catalog).
+    - The `hint` of a condition without branches is the label of the
+      operator that it stores ("Is not set"). The server finds it from the
+      declared operators, as the badge did before.
+    - Rejected: a client that parses the label with a separator that each
+      translation must keep, and sending the stored source only, which
+      leaves the client to find the field and the labels of the transforms
+      again.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already

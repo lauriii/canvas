@@ -11,7 +11,9 @@ use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Cache\CacheableMetadata;
+use Drupal\Core\Entity\TypedData\EntityDataDefinition;
 use Drupal\datetime\Plugin\Field\FieldType\DateTimeItem;
+use Drupal\node\Entity\NodeType;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -421,6 +423,79 @@ class AdaptedPropSourceTest extends PropSourceTestBase {
     $this->config('system.logging')->set('error_level', ERROR_REPORTING_DISPLAY_VERBOSE)->save();
     $build = RenderSafeComponentContainer::handleComponentException(new \RuntimeException('Rendering failed.', previous: $e), 'test', FALSE, 'some-uuid', new CacheableMetadata());
     $this->assertStringContainsString(Xss::filterAdmin('Rendering failed. (transform: fallback > value > combine > text_1 > format_number > number)'), (string) $build['#markup']);
+  }
+
+  /**
+   * The badge of a linked prop names the parts of its source.
+   *
+   * @see \Drupal\canvas\Element\LinkedProp
+   */
+  public function testDescribe(): void {
+    NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
+    $article = EntityDataDefinition::createFromDataType('entity:node:article');
+    $text = fn (string $value): array => ['sourceType' => 'static:field_item:string', 'value' => $value, 'expression' => 'ℹ︎string␟value'];
+    $title = ['sourceType' => 'entity-field', 'expression' => 'ℹ︎␜entity:node:article␝title␞␟value'];
+    $created = ['sourceType' => 'entity-field', 'expression' => 'ℹ︎␜entity:node:article␝created␞␟value'];
+
+    // A condition without branches is described by its operator.
+    $is_set = ['sourceType' => 'adapter:is_set', 'adapterInputs' => ['value' => $title]];
+    $source = PropSource::parse($is_set);
+    \assert($source instanceof AdaptedPropSource);
+    $this->assertSame('Is set / not set: Title', (string) $source->label($article));
+    $this->assertSame([
+      'transforms' => [['id' => 'is_set', 'label' => 'Is set / not set', 'hint' => 'Is set', 'path' => []]],
+      'field' => ['label' => 'Title', 'source' => $title, 'path' => ['value']],
+    ], $source->describe($article));
+    foreach ([TRUE => 'Is not set', FALSE => 'Is set'] as $negate => $hint) {
+      $is_set['adapterInputs']['negate'] = ['sourceType' => 'static:field_item:boolean', 'value' => (bool) $negate, 'expression' => 'ℹ︎boolean␟value'];
+      $source = PropSource::parse($is_set);
+      \assert($source instanceof AdaptedPropSource);
+      $this->assertSame($hint, $source->describe($article)['transforms'][0]['hint']);
+    }
+
+    // A chain, stored in another order than the adapters declare their
+    // inputs: the label and the description follow the declarations.
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:fallback',
+      'adapterInputs' => [
+        'default' => $text('Not yet'),
+        'value' => [
+          'sourceType' => 'adapter:format_date',
+          'adapterInputs' => ['format' => $text('medium'), 'date' => $created],
+        ],
+      ],
+    ]);
+    \assert($source instanceof AdaptedPropSource);
+    $this->assertSame('Fallback: Date conversion: Authored on', (string) $source->label($article));
+    $this->assertSame([
+      'transforms' => [
+        ['id' => 'fallback', 'label' => 'Fallback', 'hint' => NULL, 'path' => []],
+        ['id' => 'format_date', 'label' => 'Date conversion', 'hint' => NULL, 'path' => ['value']],
+      ],
+      'field' => ['label' => 'Authored on', 'source' => $created, 'path' => ['value', 'date']],
+    ], $source->describe($article));
+
+    // A field in a branch that is stored before the primary input is not
+    // the field that the transform reads.
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:equals',
+      'adapterInputs' => ['then' => $created, 'value' => $title, 'comparison' => $text('News')],
+    ]);
+    \assert($source instanceof AdaptedPropSource);
+    $this->assertSame('Equals: Title', (string) $source->label($article));
+    $this->assertSame(['value'], $source->describe($article)['field']['path'] ?? NULL);
+
+    // A transform of literals only reads no field.
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:combine',
+      'adapterInputs' => ['pattern' => $text('{1}'), 'text_1' => $text('Hello')],
+    ]);
+    \assert($source instanceof AdaptedPropSource);
+    $this->assertSame('Compose text', (string) $source->label($article));
+    $this->assertSame([
+      'transforms' => [['id' => 'combine', 'label' => 'Compose text', 'hint' => NULL, 'path' => []]],
+      'field' => NULL,
+    ], $source->describe($article));
   }
 
 }

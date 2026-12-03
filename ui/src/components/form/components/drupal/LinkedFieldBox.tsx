@@ -5,8 +5,10 @@ import { Box, Flex } from '@radix-ui/themes';
 
 import {
   expandPropSuggestions,
+  isAdaptedSource,
   linkedFieldKind,
   linkedSourceBadge,
+  parseLinkedSourceDescription,
   propOutputSchema,
   textTokenStep,
 } from '@/components/form/components/drupal/adapterSource';
@@ -53,11 +55,15 @@ const SLASH_SEPARATOR = ' / ';
  */
 const LinkedFieldBox = ({
   title,
+  sourceDescription,
   propName,
   description,
   descriptionDisplay,
 }: {
   title: string;
+  // What the title names, part by part, as JSON (see
+  // LinkedSourceDescription).
+  sourceDescription?: string;
   propName: string;
   description: string;
   descriptionDisplay?: 'before' | 'after' | 'invisible';
@@ -82,8 +88,12 @@ const LinkedFieldBox = ({
     [propSourceSuggestions, propName],
   );
   const badge = useMemo(
-    () => linkedSourceBadge(title, storedSource, adapterSuggestions),
-    [title, storedSource, adapterSuggestions],
+    () =>
+      linkedSourceBadge(
+        parseLinkedSourceDescription(sourceDescription),
+        isAdaptedSource(storedSource),
+      ),
+    [sourceDescription, storedSource],
   );
   const kind = useMemo(() => {
     const key = JSON.stringify(badge.fieldSource);
