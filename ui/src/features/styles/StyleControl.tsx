@@ -323,6 +323,20 @@ const StyleControl = ({
 }: StyleControlProps) => {
   // Hovering or arrowing through a list previews each choice on the page.
   const hover = useStyleHoverPreview(uuid, selectionKey, definition, value);
+  // A select focuses an item as it opens. Preview only once the pointer or
+  // keyboard moves in the list, so opening it doesn't change the page, such
+  // as hiding the component with a "Show on" option.
+  const listTouched = useRef(false);
+  const previewItem = (option: string | undefined) => {
+    if (listTouched.current) hover.preview(option);
+  };
+  const touchList = () => {
+    listTouched.current = true;
+  };
+  const onSelectOpenChange = (open: boolean) => {
+    listTouched.current = false;
+    if (!open) hover.end();
+  };
   // This component's limit applies; the stored value stays visible.
   const options = visibleOptions(definition, value).filter(
     (option) => allowedHere(option, limit) || option.id === value,
@@ -365,7 +379,7 @@ const StyleControl = ({
           hover.keep();
           pick(next);
         }}
-        onOpenChange={(open) => !open && hover.end()}
+        onOpenChange={onSelectOpenChange}
       >
         <Select.Trigger
           aria-label={name}
@@ -373,13 +387,16 @@ const StyleControl = ({
           className={isSet ? styles.select : styles.selectUnset}
           placeholder="Not set"
         />
-        <Select.Content>
+        <Select.Content
+          onPointerMoveCapture={touchList}
+          onKeyDownCapture={touchList}
+        >
           {isSet && (
             <>
               <Select.Item
                 value={UNSET}
                 className={styles.unsetItem}
-                onFocus={() => hover.preview(undefined)}
+                onFocus={() => previewItem(undefined)}
               >
                 (Unset)
               </Select.Item>
@@ -390,7 +407,7 @@ const StyleControl = ({
             <Select.Item
               key={option.id}
               value={option.id}
-              onFocus={() => hover.preview(option.id)}
+              onFocus={() => previewItem(option.id)}
             >
               {optionLabel(option)}
             </Select.Item>
@@ -404,7 +421,7 @@ const StyleControl = ({
                 <Select.Item
                   key={option.id}
                   value={option.id}
-                  onFocus={() => hover.preview(option.id)}
+                  onFocus={() => previewItem(option.id)}
                 >
                   <span className={styles.swatchItem}>
                     <Swatch color={option.swatch} />
@@ -481,7 +498,7 @@ const StyleControl = ({
           hover.keep();
           pick(next);
         }}
-        onOpenChange={(open) => !open && hover.end()}
+        onOpenChange={onSelectOpenChange}
       >
         <Select.Trigger
           aria-label={name}
@@ -489,7 +506,10 @@ const StyleControl = ({
           className={isSet ? styles.select : styles.selectUnset}
           placeholder="Not set"
         />
-        <Select.Content>
+        <Select.Content
+          onPointerMoveCapture={touchList}
+          onKeyDownCapture={touchList}
+        >
           {/* Set apart from the options, so it never reads as a "None"
               option the style itself defines. */}
           {isSet && (
@@ -497,7 +517,7 @@ const StyleControl = ({
               <Select.Item
                 value={UNSET}
                 className={styles.unsetItem}
-                onFocus={() => hover.preview(undefined)}
+                onFocus={() => previewItem(undefined)}
               >
                 (Unset)
               </Select.Item>
@@ -508,7 +528,7 @@ const StyleControl = ({
             <Select.Item
               key={option.id}
               value={option.id}
-              onFocus={() => hover.preview(option.id)}
+              onFocus={() => previewItem(option.id)}
             >
               {optionLabel(option)}
             </Select.Item>
