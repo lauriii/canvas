@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Drupal\canvas\EventSubscriber;
+namespace Drupal\canvas_adapters_time\EventSubscriber;
 
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Cache\CacheableResponseInterface;
@@ -13,31 +13,31 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
- * Expires a response when the output of a transform in it goes stale.
+ * Expires a response when the output of a time-based transform in it changes.
  *
- * A transform's output can be accurate for a limited time only: a relative
- * date ("3 hours ago"), or a condition on the current time ("Closing soon").
- * Its bubbled cacheability then has a max-age. The render cache and the
- * Dynamic Page Cache honor it, but the Internal Page Cache stores a page until
- * one of its cache tags is invalidated, and only honors the response's
- * `Expires` header (core issue 2352009). Proxies and browsers follow the
- * `Cache-Control` header, whose max-age is the site's "Browser and proxy cache
- * maximum age".
+ * The output of the transforms of this module is accurate for a limited time
+ * only: a relative date ("3 hours ago"), or a condition on the current time
+ * ("Closing soon"). Its bubbled cacheability then has a max-age. The render
+ * cache and the Dynamic Page Cache honor it, but the Internal Page Cache stores
+ * a page until one of its cache tags is invalidated, and only honors the
+ * response's `Expires` header (core issue 2352009). Proxies and browsers
+ * follow the `Cache-Control` header, whose max-age is the site's "Browser and
+ * proxy cache maximum age".
  *
- * So each transform whose adapter returns a max-age records when its output
- * goes stale, as an absolute time: a max-age is relative to the moment it was
- * computed, and a render cache or Dynamic Page Cache hit repeats it unchanged.
- * The time is attached as an internal HTTP header, the one kind of attachment
- * that every response type accepts. This subscriber removes that header from
- * the main response. For a response that the Internal Page Cache may store, it
- * sets `Expires` to the earliest of those times and lowers a `Cache-Control`
- * max-age that lasts longer. Responses without such a transform are left as
- * they are, also when other output in them has a max-age: that stays the
- * business of Drupal core.
+ * So each of these transforms records when its output goes stale, as an
+ * absolute time: a max-age is relative to the moment it was computed, and a
+ * render cache or Dynamic Page Cache hit repeats it unchanged. The time is
+ * attached as an internal HTTP header, the one kind of attachment that every
+ * response type accepts (see ::attachments()). This subscriber removes that
+ * header from the main response. For a response that the Internal Page Cache
+ * may store, it sets `Expires` to the earliest of those times and lowers a
+ * `Cache-Control` max-age that lasts longer. Responses without such a
+ * transform are left as they are, also when other output in them has a
+ * max-age: that stays the business of Drupal core.
  *
  * @todo Remove when https://www.drupal.org/node/2352009 is fixed.
  *
- * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
+ * @see \Drupal\canvas_adapters_time\Plugin\Adapter\CurrentTimeTrait::timeBasedResult()
  * @see \Drupal\page_cache\StackMiddleware\PageCache::storeResponse()
  * @see \Drupal\Core\EventSubscriber\FinishResponseSubscriber::onRespond()
  */
@@ -57,37 +57,19 @@ final readonly class CanvasOutputExpirySubscriber implements EventSubscriberInte
   ) {}
 
   /**
-   * Records when the output of a transform goes stale in its attachments.
+   * Gets the attachments that record when the output of a transform changes.
    *
-   * Replaces the times that nested transforms attached by the earliest one,
-   * so a prop carries at most one.
+   * A transform with nested ones can carry several such times: the earliest
+   * one counts.
    *
-   * @param array<string, mixed> $attachments
-   *   The attachments of the transform's output, with those of its inputs.
-   * @param int|null $expires
-   *   When the transform's own result goes stale, as a UNIX timestamp, or
-   *   NULL when it never does.
+   * @param int $expires
+   *   When the output goes stale, as a UNIX timestamp.
    *
-   * @return array<string, mixed>
-   *   The attachments, with at most one time.
+   * @return array{http_header: list<array{0: string, 1: string, 2: false}>}
+   *   The attachments of the output.
    */
-  public static function addExpiry(array $attachments, ?int $expires): array {
-    $expiries = $expires === NULL ? [] : [$expires];
-    $headers = [];
-    foreach ($attachments['http_header'] ?? [] as $header) {
-      if (\strcasecmp($header[0], self::HEADER) === 0) {
-        $expiries[] = (int) $header[1];
-      }
-      else {
-        $headers[] = $header;
-      }
-    }
-    if ($expiries === [] || ($expires === NULL && \count($expiries) === 1)) {
-      return $attachments;
-    }
-    $headers[] = [self::HEADER, (string) \min($expiries), FALSE];
-    $attachments['http_header'] = $headers;
-    return $attachments;
+  public static function attachments(int $expires): array {
+    return ['http_header' => [[self::HEADER, (string) $expires, FALSE]]];
   }
 
   /**

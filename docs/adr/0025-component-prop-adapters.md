@@ -114,6 +114,9 @@ Build on the existing Adapter plugin system (adopt, not build):
     value. Each is a separate small plugin: an operator on `equals` was
     rejected, because its comparison rules (text, booleans) do not apply to
     numbers.
+    - Amended: `date_condition`, the relative display of `format_date` (now
+      `relative_date`) and the count of `day_count` to the current day (now
+      `days_from_today`) are in an optional submodule (decision 29).
 11. **Settings are declared, not inferred**: `inputCandidateSchemas` on the
     `Adapter` attribute says which fields are offered for an input. An empty
     list makes the input a setting that only a literal populates (an
@@ -131,10 +134,10 @@ Build on the existing Adapter plugin system (adopt, not build):
     fixes the scheme (`http`, `https`, or none for a root-relative path) and
     the host. The field value is percent-encoded, so no field content can
     change either.
-13. **Time-based results carry their own lifetime**: `date_condition` and
-    `day_count` take the current time from `TimeInterface` and return a
-    max-age until the result changes, with the `timezone` cache context when
-    the current day matters. A result that never changes again stays
+13. **Time-based results carry their own lifetime**: `date_condition`,
+    `relative_date` and `days_from_today` (decision 29) take the current time
+    from `TimeInterface` and return a max-age until the result changes, with
+    the `timezone` cache context when the current day matters. A result that never changes again stays
     permanently cacheable. The Internal Page Cache ignores a max-age (core
     issue 2352009), so a page served to anonymous visitors kept a stale
     result until one of its cache tags was invalidated. Canvas expires the
@@ -524,13 +527,14 @@ Build on the existing Adapter plugin system (adopt, not build):
     Leaving this to site configuration and documenting it was rejected: a
     posting kept "Closing soon" after its deadline, which is the
     contradiction the transform is for.
-    - Each transform whose adapter returns a max-age records when its
-      result goes stale, as an absolute time: the request time plus that
-      max-age (`AdaptedPropSource::evaluate()`). A max-age is relative to
-      the moment it was computed, and a render cache or Dynamic Page Cache
-      hit repeats it unchanged, so a page computed from the response's
-      max-age could expire up to that max-age late. A transform with
-      nested ones carries the earliest of their times.
+    - Each time-based transform records when its result goes stale, as an
+      absolute time: the request time plus the max-age that its adapter sets
+      (`CurrentTimeTrait::timeBasedResult()`, decision 29). A max-age is
+      relative to the moment it was computed, and a render cache or Dynamic
+      Page Cache hit repeats it unchanged, so a page computed from the
+      response's max-age could expire up to that max-age late. A transform
+      with nested ones carries the time of each, and the subscriber takes
+      the earliest.
     - The time travels as an internal HTTP header attachment
       (`X-Canvas-Output-Expires`) of the evaluated prop: attachments are the
       only part of rendered output that render cache and Dynamic Page Cache
@@ -562,6 +566,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       was late by up to the max-age of a part with a render cache entry of
       its own. The time of a transform is exact: it is computed where the
       adapter returns its max-age.
+    - Amended again (decision 29): the subscriber is part of the optional
+      module of the time-based transforms, and their adapters attach the
+      time themselves. `AdaptedPropSource` attached it for the max-age of
+      any adapter before.
 27. **The editor's shortcuts leave the keys of a control to it.** The
     shortcuts listen on the document and skipped form fields only, so
     Backspace on a button of a prop (its link icon, its badge, a pill)
@@ -631,14 +639,62 @@ Build on the existing Adapter plugin system (adopt, not build):
       (decision 17), and showing the others is the multi-entity preview's
       task.
 
+29. **The transforms whose output depends on the current time are an
+    optional submodule.** Compare date with now (`date_condition`), Relative
+    date (`relative_date`), Count days from today (`days_from_today`) and
+    the page expiry of decision 26 are in Drupal Canvas Time-Based
+    Transforms (`canvas_adapters_time`, `modules/canvas_adapters_time`). It
+    is a submodule of Canvas, not a contrib project.
+    - Showing such a result correctly to anonymous visitors needs the page
+      expiry, which changes the `Expires` and `Cache-Control` headers of the
+      pages that show it, as a polyfill for core issue 2352009. A site
+      builder enables that knowingly. Without the module, Canvas changes no
+      HTTP cache header, and every adapter of Canvas outputs a result that
+      does not depend on the current time.
+    - `format_date` with the `format` `relative` became the adapter
+      `relative_date`, and `day_count` without a `newest` date became
+      `days_from_today`: `format_date` keeps the absolute formats and
+      `day_count` requires both dates. A mode that is a literal value inside
+      a core adapter cannot move to a module without a change of the stored
+      format, a plugin ID can: its provider is a config dependency of the
+      template. The split was made before release, so no update path is
+      needed.
+    - The adapters attach the time when their result goes stale themselves
+      (`CurrentTimeTrait::timeBasedResult()`), not `AdaptedPropSource`.
+      Attaching it in `AdaptedPropSource` for the max-age of any adapter was
+      rejected: without the module, nothing would remove that internal
+      header from the response, and core would need a hook for the module.
+      An adapter of another module expires pages only when it attaches its
+      time the same way. A prop with nested time-based transforms carries
+      one time per transform, and the subscriber takes the earliest.
+    - A transform that uses one of these adapters makes the content
+      template depend on the module, as every adapter makes it depend on its
+      provider. Uninstalling the module resets the props that use them
+      (`ContentTemplate::onDependencyRemoval()`), as deleting a date format
+      does.
+    - The editor still names `date_condition` in the tables of the
+      condition row and `relative_date` in the format select of Date
+      conversion, but only offers what the server suggests, and the server
+      only suggests installed adapters. Without the module the date
+      operators are not listed and the format select has no "Relative".
+      With it, "Relative" turns a Date conversion step into a Relative date
+      step of the same date, and a Relative date step shows the same select
+      to turn it back (`convertDateFormatStep()`), so authors keep one
+      "date format" choice. Moving these tables into the adapter
+      declarations is the catalog step of the follow-up program.
+    - The module uses the `@internal` adapter API of Canvas, as part of the
+      same project. Proving the API for third parties is left to a later
+      submodule for `calculate` and `build_url`.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already
-  config, localizable); relative display is the special `format` value
-  `relative`, rendered via `DateFormatterInterface::formatDiff()` from the
-  current time of the time service (`formatTimeDiffSince()` counts from the
-  request's `REQUEST_TIME` instead), with granularity 1 by default (e.g. "2
-  days ago", "in 3 hours") and cacheable until the phrase changes. The
+  config, localizable); relative display is the `relative_date` adapter
+  (decision 29; first the special `format` value `relative`), rendered via
+  `DateFormatterInterface::formatDiff()` from the current time of the time
+  service (`formatTimeDiffSince()` counts from the request's `REQUEST_TIME`
+  instead), with granularity 1 by default (e.g. "2 days ago", "in 3
+  hours") and cacheable until the phrase changes. The
   `FormattedDateDiff` max-age is the length of the phrase's smallest unit,
   while the phrase, rounded down, changes sooner: "3 hours ago" for 3 hours
   50 minutes changes after 10 minutes. The adapter finds that moment by
@@ -710,6 +766,7 @@ Resolved design questions:
   content template parses its transforms to compare them; so does each
   render of a content template in a language with a translation.
 - A time-based result expires the page that shows it, in the Internal Page
-  Cache and in proxies (decision 26). Pages with a relative date are
+  Cache and in proxies (decision 26), on sites that install the module of
+  the time-based transforms (decision 29). Pages with a relative date are
   rendered again as often as the phrase changes: every hour for "3 hours
   ago", every day for "2 days ago".

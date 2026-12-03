@@ -2,14 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Drupal\Tests\canvas\Functional;
+namespace Drupal\Tests\canvas_adapters_time\Functional;
 
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
-use Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas_adapters_time\EventSubscriber\CanvasOutputExpirySubscriber;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\node\NodeInterface;
+use Drupal\Tests\canvas\Functional\FunctionalTestBase;
 use Drupal\user\RoleInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
@@ -18,7 +19,7 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 /**
  * Tests that a page expires when the output of a transform in it goes stale.
  *
- * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
+ * @see \Drupal\canvas_adapters_time\Plugin\Adapter\CurrentTimeTrait::timeBasedResult()
  */
 #[CoversClass(CanvasOutputExpirySubscriber::class)]
 #[Group('canvas')]
@@ -30,6 +31,7 @@ final class CanvasOutputExpiryTest extends FunctionalTestBase {
    */
   protected static $modules = [
     'canvas',
+    'canvas_adapters_time',
     'canvas_test_sdc',
     'canvas_test_time',
     'dynamic_page_cache',
@@ -136,10 +138,9 @@ final class CanvasOutputExpiryTest extends FunctionalTestBase {
           'inputs' => [
             'heading' => $field('article', 'title'),
             'subheading' => [
-              'sourceType' => 'adapter:format_date',
+              'sourceType' => 'adapter:relative_date',
               'adapterInputs' => [
                 'date' => $field('article', 'created'),
-                'format' => $static_string('relative'),
               ],
             ],
             'cta1href' => $url,

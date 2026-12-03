@@ -645,6 +645,11 @@ test.describe('Prop adapters', () => {
     drupal,
     canvas,
   }) => {
+    // The conditions on a date are Compare date with now, of the optional
+    // module of the transforms whose output depends on the current time.
+    await drupal.loginAsAdmin();
+    await drupal.installModules(['canvas_adapters_time']);
+    await drupal.logout();
     await drupal.login({ username: 'editor', password: 'editor' });
     await canvas.openCanvasRoot();
     await canvas.openTemplatesPanel();

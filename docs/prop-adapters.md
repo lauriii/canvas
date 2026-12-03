@@ -25,8 +25,7 @@ shapes in general.
 |---|---|---|---|
 | Is set / not set | `is_set` | `value` (any), `negate` (boolean) | boolean: whether the value is non-empty |
 | If set | `if_set` | `value` (any), `negate` (boolean), `then`, `else` (mirror the prop shape) | `then` when the value is non-empty, `else` otherwise |
-| Date conversion | `format_date` | `date` (datetime string or UNIX timestamp), `format` (string), `granularity` (integer 1–3, for `relative`) | text: the formatted date |
-| Compare date with now | `date_condition` | `date` (datetime string, date-only string or UNIX timestamp), `condition` (`is_past`/`is_future`/`within_next`/`within_last`), `days` (integer, for the two `within_*` conditions, defaults to 1), `then`, `else` (mirror the prop shape) | `then` when the condition holds now, `else` otherwise |
+| Date conversion | `format_date` | `date` (datetime string or UNIX timestamp), `format` (string: a date format ID) | text: the formatted date |
 | Fallback | `fallback` | `value`, `default` (mirror the prop shape) | the value, or the default when the value is empty |
 | Equals | `equals` | `value`, `comparison` (any), `then`, `else` (mirror the prop shape), `negate` (boolean) | `then` when the value equals the comparison, `else` otherwise |
 | Compare numbers | `compare` | `value` (number), `operator` (`greater_than`/`at_least`/`less_than`/`at_most`), `comparison` (number), `then`, `else` (mirror the prop shape) | `then` when the comparison holds, `else` otherwise |
@@ -38,9 +37,14 @@ shapes in general.
 | Calculate | `calculate` | `a` (number), `operation` (`add`/`subtract`/`multiply`/`divide`/`minimum`/`maximum`/`percent_difference`), `b` (number) | number: the result |
 | Build URL | `build_url` | `value` (string), `prefix` (string), `suffix` (string) | URL (`format: uri-reference`): the prefix, the percent-encoded value, the suffix |
 
+The output of these transforms does not depend on the current time. The
+transforms whose output does (Compare date with now, Relative date and Count
+days from today) are in an optional module, see
+[Time-based transforms](#time-based-transforms).
+
 Some inputs are settings: only a literal value populates them, and no field
-is offered for them. These are `format_date`'s `format` and `granularity`,
-`date_condition`'s `condition` and `days`, `compare`'s `operator`,
+is offered for them. These are `format_date`'s `format`, `compare`'s
+`operator`,
 `contains`' `position`, `mapping`'s cases (`case_1` … `case_20`),
 `combine`'s `pattern` and `separator`, everything but the `number` of
 `format_number`,
@@ -51,61 +55,13 @@ is offered for them. These are `format_date`'s `format` and `granularity`,
 
 Notes:
 
-- `format_date`'s `format` input is either the ID of a date format config
-  entity (`short`, `medium`, `long`, or a custom one — localizable site
-  configuration) or the special value `relative`, which renders phrases such
-  as "2 days ago" or "in 3 hours" with time-bounded cacheability: a page that
-  shows it expires when it goes stale, see
-  [Pages with time-based results](#pages-with-time-based-results). Integer
-  timestamps (e.g. a node's created/changed fields) are accepted as-is, which
-  keeps their time of day: the suggester offers them as `date`-input
-  candidates, so the editor treats them like any other date field. (The
-  pre-existing `unix_to_date` adapter outputs a date-only string. It is only
-  used where a `format: date` string is needed.)
-- `relative` counts a date-only value (`2024-05-06`) in days from the
-  current day: `today`, `tomorrow`, `yesterday`, `in 3 days`, `2 weeks ago`.
-  The days are counted on the calendar, so the phrase never has hours, and a
-  change to or from daylight saving time between the two days does not
-  change it: 14 days are `2 weeks`.
-  A value with a time of day is counted from the current time. A timestamp
-  converted by `unix_to_date` is a date in UTC, so near midnight its day can
-  differ from the visitor's: bind the timestamp to `format_date` directly.
-- A `relative` phrase is cacheable until it changes. Its count is rounded
-  down: `3 hours ago` for a date 3 hours 50 minutes ago becomes `4 hours ago`
-  10 minutes later, not an hour later. The date formatter's own max-age is
-  the length of the smallest unit of the phrase (an hour), so the adapter
-  formats the phrase again at later times to find when it changes, at most
-  that length ahead. A date-only value changes when a day starts in the
-  current time zone.
-- `granularity` is the number of units in a `relative` phrase: 1 (the
-  default) gives `in 1 week`, 2 gives `in 1 week 6 days`, 3 gives `in 1 week
-  6 days 2 hours`. More units make the phrase go stale sooner, so the max-age
-  of the result is shorter. A date-only value up to 13 days away is always
-  expressed in days, whatever the granularity: a deadline in 13 days reads
-  `in 13 days`, not `in 1 week`. From 14 days on it uses the same units as
-  every other phrase (`in 2 weeks`, or `in 2 weeks 6 days` with granularity
-  2).
-- `date_condition` compares a date with the current time. The `date` input
-  accepts the same values as `format_date`'s.
-  - A value with a time of day is a moment. `is_past` holds from that moment
-    on, `is_future` before it. `within_next` holds when the moment is ahead
-    by at most `days` × 24 hours, `within_last` when it passed at most
-    `days` × 24 hours ago.
-  - A date-only value is compared in whole days with the current day in the
-    current time zone. Today is neither past nor future: a deadline of today
-    has not passed. Both `within_*` conditions include today, and count
-    `days` calendar days.
-  - An empty or unparseable date selects `else`.
-  - The result is cacheable until the moment it changes: `is_past` for a
-    deadline next month has a max-age until that deadline, and none (it is
-    cacheable permanently) once the deadline has passed. A date-only value
-    changes when a day starts in the current time zone, so its result also
-    varies by the `timezone` cache context. A page that shows the result
-    expires when it changes, see
-    [Pages with time-based results](#pages-with-time-based-results).
-  - `days` has two meanings, by the kind of value: periods of 24 hours for a
-    value with a time of day, calendar days for a date-only value. There is
-    no hours unit.
+- `format_date`'s `format` input is the ID of a date format config entity
+  (`short`, `medium`, `long`, or a custom one — localizable site
+  configuration). Integer timestamps (e.g. a node's created/changed fields)
+  are accepted as-is, which keeps their time of day: the suggester offers
+  them as `date`-input candidates, so the editor treats them like any other
+  date field. (The pre-existing `unix_to_date` adapter outputs a date-only
+  string. It is only used where a `format: date` string is needed.)
 - `compare` compares two numbers. `value` and `comparison` accept integers,
   decimal numbers and numeric text (`"14.50"`); any other text is an error.
   An empty value or comparison selects `else` — an unknown stock is not a
@@ -164,11 +120,9 @@ Notes:
   - An empty value adapts to nothing; a following `fallback` step can supply
     a URL.
 - The pre-existing `day_count` adapter ("Count days", for integer props)
-  outputs the number of days between two dates, without a sign. Without a
-  `newest` date it counts to the current day in the current time zone. That
-  result varies by the `timezone` cache context and is cacheable until the
-  day ends. A page that shows it expires then, see
-  [Pages with time-based results](#pages-with-time-based-results).
+  outputs the number of days between two dates, without a sign. Both dates
+  are required: counting to the current day is `days_from_today`, see
+  [Time-based transforms](#time-based-transforms).
 - `format_date` displays absolute dates in the current time zone, so that
   output varies by the `timezone` cache context. Date-only values
   (`2024-05-06`, e.g. a date field without a time) are the exception: they
@@ -214,7 +168,7 @@ Notes:
   `internal:/about`, `entity:node/1`), so "starts with `mailto:`" finds an
   email link. Its "Resolved URL" is the address a visitor gets: use that one
   for "ends with `.pdf`". Dates are not offered: `date_condition` compares
-  dates.
+  dates (see [Time-based transforms](#time-based-transforms)).
 
 ## Mapping
 
@@ -339,8 +293,9 @@ not write it, and converts it when it is applied, see
 
 ## Parametric adapters
 
-`fallback`, `equals`, `compare`, `contains`, `date_condition`, `if_set` and
-`mapping` output "whatever the target prop needs". Instead of a declared
+`fallback`, `equals`, `compare`, `contains`, `if_set` and `mapping` (and
+`date_condition`, see [Time-based transforms](#time-based-transforms))
+output "whatever the target prop needs". Instead of a declared
 `output` schema, their `Adapter` attribute declares `outputMirrorsInputs` —
 the names of the inputs whose shape mirrors the output. Such adapters match
 any target prop shape (`AdapterBase::matchesOutputSchema()` returns TRUE),
@@ -459,7 +414,8 @@ the fields that match its own schema. The suggester
 - **Email fields.** Plain text inputs and inputs that accept any value offer
   email fields (`format: email`).
 - **The creation date of a referenced entity.** A date input — the `date` of
-  `format_date` and `date_condition`, the inputs of `day_count`, an input
+  `format_date`, `relative_date` and `date_condition`, the inputs of
+  `day_count` and `days_from_today`, an input
   that mirrors a `format: date` prop — also offers the creation date of the
   entity that a single-value reference field of the host entity points to,
   one level deep: `Authored by → User → Created`, for "Member since 2019". A
@@ -761,6 +717,13 @@ configuration panel:
   - A setting, such as Date conversion's `format` (the list of date
     formats) or the `operator` of Compare numbers, offers no field: it shows
     only its literal editor, without the switch.
+  - Date conversion's `format` lists Short, Medium, Long and Custom… (any
+    other date format ID). Where the server suggests Relative date (the
+    module of [Time-based transforms](#time-based-transforms) is installed)
+    it lists "Relative" first: picking it turns the step into a Relative
+    date step of the same date (`convertDateFormatStep()`). A Relative date
+    step shows the same select as its Format, without Custom…, and another
+    format turns it back into Date conversion.
   - A slot that accepts a literal opens on the literal editor when it is a
     boolean, and when it holds what a condition tests against: the
     `comparison` of Equals and of Compare numbers, the `needle` of Contains.
@@ -1189,7 +1152,9 @@ read-supported, but the UI always writes the nested form above.
 ### One condition row
 
 Is set, If set, Equals, Contains, Compare numbers and Compare date with now
-all test a value. The panel shows each of them as one condition row, and
+all test a value. Compare date with now is only offered when the module of
+[Time-based transforms](#time-based-transforms) is installed: without it,
+the date operators are not listed. The panel shows each of them as one condition row, and
 every menu that adds a transform ("Use a transform", "Add step", "Use a
 transform" in a branch, "Insert transform" in a Compose text) lists them as
 one entry, "Condition" (`transformMenuItems()`). A condition is stored as one
@@ -1216,7 +1181,7 @@ its own.
   | any | is set, is not set |
   | text, URL, list | equals, does not equal, contains, does not contain, starts with, ends with |
   | number | equals, does not equal, is greater than, is at least, is less than, is at most |
-  | date, timestamp | is in the past, is in the future, is within the next … days, was within the last … days |
+  | date, timestamp | is in the past, is in the future, is within the next … days, was within the last … days (where Compare date with now is offered) |
   | checkbox | is on, is off, does not equal (in place of equals) |
 
   A field that Compare date with now offers is a date, also a timestamp. An
@@ -1473,7 +1438,7 @@ inputs whose literal visitors read:
 | `combine` | `pattern`, `separator`, a literal `text_N` | — |
 | `plural` | `singular`, `plural` | — |
 | `format_number` | `prefix`, `suffix` | `decimals`, the separators |
-| `format_date`, `build_url`, `calculate`, `is_set`, `day_count`, the image and date adapters | — | the date format, the parts of a URL, the operation |
+| `format_date`, `relative_date`, `build_url`, `calculate`, `is_set`, `day_count`, `days_from_today`, the image and date adapters | — | the date format, the granularity, the parts of a URL, the operation |
 
 Comparisons and Mapping cases are not translated: they are compared with the
 value of a field, which is the same in every language. A translated case
@@ -1623,30 +1588,113 @@ literal that its transform rejects, and a translation of the prop as a whole,
 are left out of the rewritten translation: their merged value is the text of
 the default language, which must not be published as a translation.
 
-## Pages with time-based results
+## Time-based transforms
 
-A result that depends on the current time has a max-age: `date_condition`,
-`format_date` with `relative`, and `day_count` without a `newest` date. The
-render cache and the Dynamic Page Cache expire it then. Canvas expires the
-page that shows it at the same time, for the Internal Page Cache, proxies
-and browsers:
+The transforms whose output depends on the current time are in the optional
+module Drupal Canvas Time-Based Transforms (`canvas_adapters_time`, in
+`modules/canvas_adapters_time`). Enable it on the Extend page, or with
+`drush en canvas_adapters_time`. Showing such a result correctly to
+anonymous visitors needs the expiry of the pages that show it (see
+[Pages with time-based results](#pages-with-time-based-results)), which
+changes the `Expires` and `Cache-Control` headers of those pages. A site
+enables that knowingly. Without the module Canvas changes no HTTP cache
+header.
 
-- Each transform whose adapter returns a max-age records when its result goes
-  stale: the time of the request plus that max-age
-  (`AdaptedPropSource::evaluate()`). This applies wherever a transform is
-  rendered: content templates, also as a teaser in a list on another page.
-  A transform with nested ones carries the earliest of their times.
-- Only the max-age that a transform adds itself counts. A max-age that is
-  finite for another reason does not change the headers of a page, as
-  anywhere else in Drupal: a component or block with one (a Views block with
-  time-based caching, for example), or a field that a transform reads.
+| Adapter | ID | Inputs | Output |
+|---|---|---|---|
+| Compare date with now | `date_condition` | `date` (datetime string, date-only string or UNIX timestamp), `condition` (`is_past`/`is_future`/`within_next`/`within_last`), `days` (integer, for the two `within_*` conditions, defaults to 1), `then`, `else` (mirror the prop shape) | `then` when the condition holds now, `else` otherwise |
+| Relative date | `relative_date` | `date` (datetime string, date-only string or UNIX timestamp), `granularity` (integer 1–3) | text: the date relative to now, e.g. "2 days ago" |
+| Count days from today | `days_from_today` | `date` (date-only string) | integer: the number of days between the date and the current day, without a sign |
+
+`date_condition`'s `condition` and `days` and `relative_date`'s
+`granularity` are settings. Without the module:
+
+- The editor offers neither these transforms nor the date operators of the
+  condition row, and Date conversion's format list has no "Relative" (see
+  [Editor UI](#editor-ui)). The server only suggests installed adapters.
+- `format_date` formats absolute dates only, and `day_count` counts the days
+  between two dates only.
+
+A transform that uses one of these adapters makes its content template
+depend on the module (`AdaptedPropSource::calculateDependencies()` adds the
+provider of each adapter). Uninstalling the module resets the props that
+use them to their default values, as deleting a date format does for the
+props that use it. The other props of the template are kept.
+
+- `relative_date` renders phrases such as "2 days ago" or "in 3 hours". Its
+  `date` accepts the same values as `format_date`'s. It counts a date-only
+  value (`2024-05-06`) in days from the current day: `today`, `tomorrow`,
+  `yesterday`, `in 3 days`, `2 weeks ago`.
+  The days are counted on the calendar, so the phrase never has hours, and a
+  change to or from daylight saving time between the two days does not
+  change it: 14 days are `2 weeks`.
+  A value with a time of day is counted from the current time. A timestamp
+  converted by `unix_to_date` is a date in UTC, so near midnight its day can
+  differ from the visitor's: bind the timestamp to `relative_date` directly.
+- A relative phrase is cacheable until it changes. Its count is rounded
+  down: `3 hours ago` for a date 3 hours 50 minutes ago becomes `4 hours ago`
+  10 minutes later, not an hour later. The date formatter's own max-age is
+  the length of the smallest unit of the phrase (an hour), so the adapter
+  formats the phrase again at later times to find when it changes, at most
+  that length ahead. A date-only value changes when a day starts in the
+  current time zone.
+- `granularity` is the number of units in a relative phrase: 1 (the
+  default) gives `in 1 week`, 2 gives `in 1 week 6 days`, 3 gives `in 1 week
+  6 days 2 hours`. More units make the phrase go stale sooner, so the max-age
+  of the result is shorter. A date-only value up to 13 days away is always
+  expressed in days, whatever the granularity: a deadline in 13 days reads
+  `in 13 days`, not `in 1 week`. From 14 days on it uses the same units as
+  every other phrase (`in 2 weeks`, or `in 2 weeks 6 days` with granularity
+  2).
+- `date_condition` compares a date with the current time. The `date` input
+  accepts the same values as `format_date`'s.
+  - A value with a time of day is a moment. `is_past` holds from that moment
+    on, `is_future` before it. `within_next` holds when the moment is ahead
+    by at most `days` × 24 hours, `within_last` when it passed at most
+    `days` × 24 hours ago.
+  - A date-only value is compared in whole days with the current day in the
+    current time zone. Today is neither past nor future: a deadline of today
+    has not passed. Both `within_*` conditions include today, and count
+    `days` calendar days.
+  - An empty or unparseable date selects `else`.
+  - The result is cacheable until the moment it changes: `is_past` for a
+    deadline next month has a max-age until that deadline, and none (it is
+    cacheable permanently) once the deadline has passed. A date-only value
+    changes when a day starts in the current time zone, so its result also
+    varies by the `timezone` cache context. A page that shows the result
+    expires when it changes, see
+    [Pages with time-based results](#pages-with-time-based-results).
+  - `days` has two meanings, by the kind of value: periods of 24 hours for a
+    value with a time of day, calendar days for a date-only value. There is
+    no hours unit.
+- `days_from_today` counts to the current day in the current time zone.
+  Its result varies by the `timezone` cache context and is cacheable until
+  the day ends. A page that shows it expires then.
+
+### Pages with time-based results
+
+The result of a time-based transform has a max-age. The render cache and the
+Dynamic Page Cache expire it then. The module expires the page that shows it
+at the same time, for the Internal Page Cache, proxies and browsers:
+
+- Each of its transforms records when its result goes stale: the time of the
+  request plus the max-age that the adapter sets itself
+  (`CurrentTimeTrait::timeBasedResult()`). This applies wherever a transform
+  is rendered: content templates, also as a teaser in a list on another
+  page. A transform with nested ones carries the time of each of them.
+- Only these transforms expire a page. A max-age that is finite for another
+  reason does not change the headers of a page, as anywhere else in Drupal:
+  a component or block with one (a Views block with time-based caching, for
+  example), a field that a transform reads, or an adapter of another module
+  that does not record its time the same way.
 - The time is absolute: a render cache or Dynamic Page Cache hit repeats a
   max-age as it was computed, without the time that has passed since. It is
   attached to the evaluated prop as an internal `X-Canvas-Output-Expires`
   header, so cached output keeps it.
-- `CanvasOutputExpirySubscriber` removes that header from the main response.
-  When the Internal Page Cache may store the response (an anonymous `GET` or
-  `HEAD` without a session, and no response policy denies it):
+- `CanvasOutputExpirySubscriber` of the module removes that header from the
+  main response. When the Internal Page Cache may store the response (an
+  anonymous `GET` or `HEAD` without a session, and no response policy denies
+  it):
   - It sets `Expires` to the earliest of those times. The Internal Page
     Cache ignores a max-age, but stores a page until its `Expires` (core
     issue [#2352009](https://www.drupal.org/project/drupal/issues/2352009)).
@@ -1657,7 +1705,8 @@ and browsers:
     shorter. A response that may not be cached (`no-cache, private`, which
     is what a maximum age of 0 sends) stays that way.
 - A page without a time-based transform keeps the headers of Drupal core.
-  The Internal Page Cache stores it until a cache tag is invalidated.
+  The Internal Page Cache stores it until a cache tag is invalidated. So
+  does every page while the module is not installed.
 - This is a polyfill for core issue
   [#2352009](https://www.drupal.org/project/drupal/issues/2352009). It is
   removed when that issue is fixed.
@@ -1773,16 +1822,20 @@ Parsing is also part of rendering: keep the check cheap, and check again in
 `addInput()` or `adapt()` what must never be trusted.
 
 A result that depends on the current time must say for how long it is
-accurate: return the `EvaluationResult` with a `CacheableMetadata` that has a
-max-age, and the `timezone` cache context when the current day matters. Take
-the current time from `TimeInterface`, never from the system clock.
-`DateInputTrait` holds the shared code of the date adapters. The date
+accurate: a max-age, and the `timezone` cache context when the current day
+matters. Such an adapter belongs in the module of
+[Time-based transforms](#time-based-transforms). Take the current time from
+`TimeInterface`, never from the system clock. `CurrentTimeTrait` of that
+module holds the code that reads the current day, and its
+`timeBasedResult()` returns the `EvaluationResult` with the time when it goes
+stale attached, so that the pages that show it expire then (see
+[Pages with time-based results](#pages-with-time-based-results)).
+`DateInputTrait` of Canvas parses the values of a date input. The date
 formatter's `formatTimeDiffSince()` and `formatTimeDiffUntil()` count from
 the request's `REQUEST_TIME`: pass the current time to `formatDiff()`
 instead. The max-age of its result is the length of the smallest unit of the
-phrase, not the time until the phrase changes: see how `format_date` computes
-that time. Canvas expires the pages that show the result, see
-[Pages with time-based results](#pages-with-time-based-results).
+phrase, not the time until the phrase changes: see how `relative_date`
+computes that time.
 
 ## Known limitations
 
@@ -1791,10 +1844,23 @@ that time. Canvas expires the pages that show the result, see
     as anywhere else in Drupal: Canvas only shortens a positive lifetime.
     (An `Expires` that is not in the future makes the Internal Page Cache
     store a page permanently.)
-  - Only transforms expire a page. A component, block or field whose own
-    max-age is finite (a Views block with time-based caching, for example)
-    leaves the page in the Internal Page Cache until a cache tag is
-    invalidated, as anywhere else in Drupal (core issue 2352009).
+  - Only the transforms of the Time-Based Transforms module expire a page.
+    A component, block or field whose own max-age is finite (a Views block
+    with time-based caching, for example) leaves the page in the Internal
+    Page Cache until a cache tag is invalidated, as anywhere else in Drupal
+    (core issue 2352009). So does an adapter of another module that returns
+    a max-age without recording its time with `timeBasedResult()`.
+  - Each time-based transform of a prop carries its own internal header: a
+    prop with nested ones carries several. The subscriber takes the
+    earliest.
+- Without the Time-Based Transforms module, a timestamp field (a created
+  date) in a condition is a number: the condition row offers the number
+  operators for it, where Compare numbers is offered, and no date operators.
+- The editor still knows the IDs of the time-based transforms
+  (`date_condition` in the tables of the condition row, `relative_date` in
+  the format select of Date conversion). It only offers what the server
+  suggests, so it works without the module, but a module that adds another
+  time-based condition cannot join the condition row.
   - The Internal Page Cache sends a stored page with the `Cache-Control`
     max-age computed when it was stored. A proxy that receives it later can
     keep it until up to that max-age after the result went stale: at most

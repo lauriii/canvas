@@ -297,12 +297,12 @@ class AdaptedPropSourceTest extends PropSourceTestBase {
       ['day_count', 'oldest'],
     ];
     yield 'input is not a prop source' => [
-      ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => '2020-04-16']],
+      ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => '2020-04-16', 'newest' => $date]],
       'The `oldest` input of the `day_count` adapter must be a prop source.',
       ['day_count', 'oldest'],
     ];
     yield 'input of an unknown prop source type' => [
-      ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => ['sourceType' => 'bogus']]],
+      ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => ['sourceType' => 'bogus'], 'newest' => $date]],
       'The `oldest` input of the `day_count` adapter is not a valid prop source: Unknown source type.',
       ['day_count', 'oldest'],
     ];
@@ -343,7 +343,7 @@ class AdaptedPropSourceTest extends PropSourceTestBase {
     // The error of a nested transform starts with the path to it, outermost
     // first.
     yield 'malformed nested adapted prop source' => [
-      ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => ['sourceType' => 'adapter:unix_to_date', 'adapterInputs' => []]]],
+      ['sourceType' => 'adapter:day_count', 'adapterInputs' => ['oldest' => ['sourceType' => 'adapter:unix_to_date', 'adapterInputs' => []], 'newest' => $date]],
       'day_count > oldest > unix_to_date: The `unix_to_date` adapter requires the `unix` input to be configured.',
       ['day_count', 'oldest', 'unix_to_date', 'unix'],
     ];

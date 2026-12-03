@@ -10,10 +10,10 @@ use Drupal\canvas\Config\Schema\ComponentInputsMapping;
 use Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
-use Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber;
 use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\Tmgmt\ComponentInputsTranslatablesExtractor;
+use Drupal\canvas_adapters_time\EventSubscriber\CanvasOutputExpirySubscriber;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\config_translation\Form\ConfigTranslationFormBase;
@@ -24,6 +24,7 @@ use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Datetime\Entity\DateFormat;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Form\FormState;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Render\Element;
@@ -71,6 +72,8 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
   protected static $modules = [
     'node',
     'field',
+    // Provides the relative date and the date condition of the template.
+    'canvas_adapters_time',
   ];
 
   /**
@@ -130,7 +133,7 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
             // A chained adapted prop source: created (UNIX timestamp) → date
             // string → relative phrase.
             'subheading' => [
-              'sourceType' => 'adapter:format_date',
+              'sourceType' => 'adapter:relative_date',
               'adapterInputs' => [
                 'date' => [
                   'sourceType' => 'adapter:unix_to_date',
@@ -141,7 +144,6 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
                     ],
                   ],
                 ],
-                'format' => $static_string('relative'),
               ],
             ],
             // An adapted prop source whose literal `format` input names a
@@ -173,14 +175,16 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     // Write-time validation accepts nested adapted prop sources.
     $this->assertEntityIsValid($template);
     $template->save();
-    // The date format named by a literal adapter input is a dependency.
+    // The date format named by a literal adapter input is a dependency. So
+    // is the module that provides an adapter.
     self::assertContains('core.date_format.canvas_test_format', $template->getDependencies()['config']);
+    self::assertContains('canvas_adapters_time', $template->getDependencies()['module']);
 
     $node = $this->createNode([
       'type' => 'article',
       'title' => 'A gratis article',
       // TRICKY: noon, two days before the current day. `unix_to_date`
-      // outputs the date in UTC, and the relative format counts a date in
+      // outputs the date in UTC, and Relative date counts a date in
       // days from the current day in the current time zone. Noon falls on
       // the same day in both, at any time this test runs.
       'created' => (new \DateTimeImmutable('today noon'))->getTimestamp() - 2 * 86400,
@@ -197,11 +201,11 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $html = $render_template($node, $build);
     // The Equals adapter matched: "FREE!" is displayed instead of the title.
     self::assertStringContainsString('FREE!', $html);
-    // The chained Date conversion adapter produced a relative phrase.
+    // The chained Relative date adapter produced a relative phrase.
     self::assertStringContainsString('2 days ago', $html);
     // That phrase is accurate until the next day starts. Its transform records
     // that time, so that a page that shows it expires then.
-    // @see \Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber
+    // @see \Drupal\canvas_adapters_time\EventSubscriber\CanvasOutputExpirySubscriber
     \assert(\is_array($build));
     $max_age = $build['#cache']['max-age'];
     self::assertIsInt($max_age);
@@ -249,6 +253,22 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $updated_inputs = $updated_config['component_tree']['e1f6fbca-e331-4506-9dba-5734194c1e59']['inputs'];
     self::assertSame('adapter:equals', $updated_inputs['heading']['sourceType']);
     self::assertStringNotContainsString('adapter:format_date', (string) \json_encode($updated_inputs['cta2'] ?? NULL));
+
+    // Uninstalling the module that provides an adapter updates the template
+    // too: only the prop that it populates is reset.
+    self::assertContains('canvas_adapters_time', $updated->getDependencies()['module']);
+    self::assertSame('adapter:relative_date', $updated_inputs['subheading']['sourceType']);
+    // The User module deletes the user data of an uninstalled module.
+    $this->installSchema('user', ['users_data']);
+    $this->container->get(ModuleInstallerInterface::class)->uninstall(['canvas_adapters_time']);
+    $updated = ContentTemplate::load('node.article.full');
+    self::assertInstanceOf(ContentTemplate::class, $updated);
+    self::assertNotContains('canvas_adapters_time', $updated->getDependencies()['module']);
+    $updated_config = $this->container->get(StorageCacheInterface::class)->read('canvas.content_template.node.article.full');
+    self::assertIsArray($updated_config);
+    $updated_inputs = $updated_config['component_tree']['e1f6fbca-e331-4506-9dba-5734194c1e59']['inputs'];
+    self::assertSame('adapter:equals', $updated_inputs['heading']['sourceType']);
+    self::assertStringNotContainsString('adapter:relative_date', (string) \json_encode($updated_inputs['subheading'] ?? NULL));
   }
 
   /**

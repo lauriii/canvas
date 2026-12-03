@@ -430,7 +430,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     // follows the input's own schema.
     $settings = [
       ['format_date', 'format', 'static:field_item:string'],
-      ['format_date', 'granularity', 'static:field_item:integer'],
       ['combine', 'separator', 'static:field_item:string'],
       ['combine', 'pattern', 'static:field_item:string'],
       ['contains', 'position', 'static:field_item:list_string'],
@@ -582,7 +581,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       'sourceType' => PropSource::EntityField->value,
       'expression' => 'ℹ︎␜entity:node:foo␝uid␞␟entity␜␜entity:user␝created␞␟value',
     ], $date_sources['Authored by → User → Created']);
-    self::assertArrayHasKey('Authored by → User → Created', $slot_sources_by_label('test_string', 'date_condition', 'date'));
     // The revision user is not offered, so neither is its creation date.
     self::assertArrayNotHasKey('Revision user → User → Created', $date_sources);
     // A slot that needs a date string gets it converted.
@@ -598,7 +596,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     // empty, unless the adapter handles an empty date.
     self::assertArrayHasKey('Authored on', $slot_sources_by_label('test_REQUIRED_string', 'format_date', 'date'));
     self::assertArrayNotHasKey('Authored by → User → Created', $slot_sources_by_label('test_REQUIRED_string', 'format_date', 'date'));
-    self::assertArrayHasKey('Authored by → User → Created', $slot_sources_by_label('test_REQUIRED_string', 'date_condition', 'date'));
     // Such a slot still lists every candidate, the same ones as for an
     // optional prop. It says that it only offers the ones that are never
     // empty, and every candidate says whether it is.
@@ -606,7 +603,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     self::assertTrue($required_date_slot['requiredCandidatesOnly']);
     self::assertSame($slot('test_string', 'format_date', 'date')['candidates'], $required_date_slot['candidates']);
     self::assertFalse($slot('test_string', 'format_date', 'date')['requiredCandidatesOnly']);
-    self::assertFalse($slot('test_REQUIRED_string', 'date_condition', 'date')['requiredCandidatesOnly']);
     $date_candidates = \array_column($required_date_slot['candidates'], NULL, 'label');
     // The created and changed dates always have a value. So has a required
     // timestamp field. The author can be missing.
@@ -678,6 +674,36 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     foreach ($slot('test_object_drupal_image', 'fallback', 'value')['candidates'] as $candidate) {
       self::assertSame(['type' => 'object'], $candidate['schema'], $candidate['label']);
     }
+
+    // The transforms whose output depends on the current time are offered
+    // once their module is installed. Compare date with now handles an empty
+    // date: it offers the creation date of the author also for a required
+    // prop. Relative date offers the dates that Date conversion offers.
+    self::assertSame([], \array_intersect(['date_condition', 'relative_date'], \array_column(\array_column($suggestions['⿲sdc_test_all_props:all-props␟test_string'][PropSource::Adapter->value], 'adapter'), 'id')));
+    $this->enableModules(['canvas_adapters_time']);
+    $time_suggestions = $this->container->get(PropSourceSuggester::class)
+      ->suggest(
+        'sdc_test_all_props:all-props',
+        $all_props->metadata,
+        EntityDataDefinition::createFromDataType('entity:node:foo'),
+      );
+    $time_slot = static function (string $prop_name, string $adapter_id, string $input_name) use ($time_suggestions): array {
+      foreach ($time_suggestions["⿲sdc_test_all_props:all-props␟$prop_name"][PropSource::Adapter->value] as $suggestion) {
+        foreach ($suggestion['adapter']['inputs'] as $input) {
+          if ($suggestion['adapter']['id'] === $adapter_id && $input['name'] === $input_name) {
+            return $input;
+          }
+        }
+      }
+      self::fail("The `$adapter_id` adapter with its `$input_name` input is not offered for `$prop_name`.");
+    };
+    $condition_date_labels = \array_column(self::offeredCandidates($time_slot('test_string', 'date_condition', 'date')), 'label');
+    self::assertContains('Authored by → User → Created', $condition_date_labels);
+    self::assertContains('Authored by → User → Created', \array_column(self::offeredCandidates($time_slot('test_REQUIRED_string', 'date_condition', 'date')), 'label'));
+    self::assertFalse($time_slot('test_REQUIRED_string', 'date_condition', 'date')['requiredCandidatesOnly']);
+    self::assertSame($slot('test_REQUIRED_string', 'format_date', 'date'), $time_slot('test_REQUIRED_string', 'relative_date', 'date'));
+    self::assertSame([], $time_slot('test_string', 'relative_date', 'granularity')['candidates']);
+    self::assertSame('static:field_item:integer', $time_slot('test_string', 'relative_date', 'granularity')['static']['sourceType']);
   }
 
   /**
@@ -762,7 +788,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           ],
           PropSource::Adapter->value => [
             'image_apply_style',
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -803,7 +828,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           ],
           PropSource::Adapter->value => [
             'image_apply_style',
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -836,7 +860,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           ],
           PropSource::Adapter->value => [
             'image_apply_style',
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -865,7 +888,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -900,7 +922,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -941,7 +962,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1002,7 +1022,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'combine',
             'contains',
@@ -1049,7 +1068,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1086,7 +1104,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1147,7 +1164,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'combine',
             'contains',
@@ -1166,7 +1182,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           'required' => FALSE,
           PropSource::EntityField->value => [],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1185,7 +1200,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'combine',
             'contains',
@@ -1204,7 +1218,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           'required' => FALSE,
           PropSource::EntityField->value => [],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1218,7 +1231,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           'required' => FALSE,
           PropSource::EntityField->value => [],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1241,7 +1253,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1275,7 +1286,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1326,7 +1336,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1357,7 +1366,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1444,7 +1452,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1464,7 +1471,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1497,7 +1503,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1530,7 +1535,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1579,7 +1583,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1624,7 +1627,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1653,7 +1655,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1681,7 +1682,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1762,7 +1762,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           ],
           PropSource::Adapter->value => [
             'build_url',
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1795,7 +1794,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1880,7 +1878,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -1969,7 +1966,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'day_count',
@@ -1985,7 +1981,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           'required' => FALSE,
           PropSource::EntityField->value => [],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2060,7 +2055,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2118,7 +2112,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           ],
           PropSource::Adapter->value => [
             'calculate',
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2151,7 +2144,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           ],
           PropSource::Adapter->value => [
             'image_apply_style',
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2172,7 +2164,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2187,7 +2178,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           'required' => FALSE,
           PropSource::EntityField->value => [],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2201,7 +2191,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           'required' => FALSE,
           PropSource::EntityField->value => [],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2220,7 +2209,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2235,7 +2223,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           'required' => FALSE,
           PropSource::EntityField->value => [],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2262,7 +2249,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2290,7 +2276,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2305,7 +2290,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
           'required' => TRUE,
           PropSource::EntityField->value => [],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2324,7 +2308,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2344,7 +2327,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2376,7 +2358,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2408,7 +2389,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2436,7 +2416,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2472,7 +2451,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',
@@ -2499,7 +2477,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'date_condition',
             'compare',
             'contains',
             'equals',

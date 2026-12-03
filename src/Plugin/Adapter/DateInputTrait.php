@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Drupal\canvas\Plugin\Adapter;
 
 /**
- * Shared handling of date inputs and of "now" for date adapters.
+ * Shared handling of date inputs for date adapters.
  *
- * The class using this trait must have a `$time` property that holds the
- * `\Drupal\Component\Datetime\TimeInterface` service.
+ * @see \Drupal\canvas_adapters_time\Plugin\Adapter\CurrentTimeTrait
  *
  * @internal
  */
@@ -68,52 +67,6 @@ trait DateInputTrait {
       return NULL;
     }
     return [$timestamp, \preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1];
-  }
-
-  /**
-   * Gets the current day in the current time zone, as midnight UTC.
-   *
-   * A date without a time of day is parsed as midnight UTC too, so the two
-   * are a whole number of days apart.
-   */
-  protected function getCurrentDay(): \DateTimeImmutable {
-    $now = (new \DateTimeImmutable('@' . $this->time->getRequestTime()))
-      ->setTimezone(new \DateTimeZone(\date_default_timezone_get()));
-    return new \DateTimeImmutable($now->format('Y-m-d'), new \DateTimeZone('UTC'));
-  }
-
-  /**
-   * Gets noon of a day in the current time zone.
-   *
-   * Noon of two days is a whole number of calendar days apart in the current
-   * time zone, also when the clocks change in between. Noon, not midnight: a
-   * day starts at 01:00 where the clocks go forward at midnight.
-   *
-   * @param int $day_timestamp
-   *   Midnight UTC of the day.
-   *
-   * @return int
-   *   The UNIX timestamp of 12:00 on that day in the current time zone.
-   */
-  protected static function getNoonInCurrentTimeZone(int $day_timestamp): int {
-    return (new \DateTimeImmutable(\gmdate('Y-m-d', $day_timestamp) . ' 12:00:00', new \DateTimeZone(\date_default_timezone_get())))->getTimestamp();
-  }
-
-  /**
-   * Gets the seconds from now until a day starts in the current time zone.
-   *
-   * This is for how long a result that depends on the current day remains
-   * accurate. Such a result also varies by the `timezone` cache context.
-   *
-   * @param \DateTimeImmutable $day
-   *   A future day.
-   *
-   * @return int
-   *   The number of seconds, at least 1.
-   */
-  protected function getSecondsUntilDayStarts(\DateTimeImmutable $day): int {
-    $start = new \DateTimeImmutable($day->format('Y-m-d') . ' 00:00:00', new \DateTimeZone(\date_default_timezone_get()));
-    return \max(1, $start->getTimestamp() - $this->time->getRequestTime());
   }
 
 }

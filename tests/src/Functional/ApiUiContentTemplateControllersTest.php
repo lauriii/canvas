@@ -347,7 +347,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     // and the dimensions of its image are not offered to an adapter.
     $text_adapters = $adapters_for_prop('text');
     self::assertSame(
-      ['Compare date with now', 'Compose text', 'Contains', 'Date conversion', 'Equals', 'Fallback', 'If set', 'Mapping'],
+      ['Compose text', 'Contains', 'Date conversion', 'Equals', 'Fallback', 'If set', 'Mapping'],
       \array_column($text_adapters, 'label'),
     );
 
@@ -359,7 +359,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     // matches, so there is nothing to fall back from.
     $style_adapters = $adapters_for_prop('style');
     self::assertSame(
-      ['Compare date with now', 'Contains', 'Equals', 'If set', 'Mapping'],
+      ['Contains', 'Equals', 'If set', 'Mapping'],
       \array_column($style_adapters, 'label'),
     );
 
@@ -467,26 +467,67 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $format_input = \array_values(\array_filter($format_date['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'format'))[0];
     self::assertNull($format_input['candidates']);
     self::assertSame('static:field_item:string', self::staticTemplateOf($json, $format_input)['source']['sourceType']);
+    self::assertTrue($authored_on['required']);
+    self::assertSame(['type' => 'integer'], $authored_on['schema']);
+    self::assertNotContains('Authored by → User → Created', \array_column($date_candidates, 'label'));
+
+    // The transforms whose output depends on the current time are offered
+    // once their module is installed: Compare date with now for any prop,
+    // Relative date for text.
+    $this->container->get(ModuleInstallerInterface::class)->install(['canvas_adapters_time']);
+    $time_json = $this->assertExpectedResponse(
+      method: 'GET',
+      url: Url::fromUri("base:/canvas/api/v0/ui/content_template/suggestions/prop-sources/node/article/sdc.canvas_test_sdc.heading"),
+      request_options: [],
+      expected_status: Response::HTTP_OK,
+      expected_cache_contexts: NULL,
+      expected_cache_tags: NULL,
+      expected_page_cache: 'UNCACHEABLE (request policy)',
+      expected_dynamic_page_cache: 'UNCACHEABLE (no cacheability)',
+    );
+    self::assertIsArray($time_json);
+    self::assertPoolIsConsistent($time_json);
+    $time_adapters_for_prop = fn (string $prop_name): array => \array_values(\array_filter(
+      $time_json['props'][$prop_name],
+      fn (array $suggestion): bool => \array_key_exists('adapter', $suggestion),
+    ));
+    $time_text_adapters = $time_adapters_for_prop('text');
+    self::assertSame(
+      ['Compare date with now', 'Compose text', 'Contains', 'Date conversion', 'Equals', 'Fallback', 'If set', 'Mapping', 'Relative date'],
+      \array_column($time_text_adapters, 'label'),
+    );
+    self::assertSame(
+      ['Compare date with now', 'Contains', 'Equals', 'If set', 'Mapping'],
+      \array_column($time_adapters_for_prop('style'), 'label'),
+    );
+    $input_of = fn (array $suggestions, string $adapter_id, string $input_name): array => \array_values(\array_filter(
+      \array_values(\array_filter($suggestions, fn (array $s): bool => $s['adapter']['id'] === $adapter_id))[0]['adapter']['inputs'],
+      fn (array $i): bool => ($i['name'] ?? NULL) === $input_name,
+    ))[0];
+    $date_input = $input_of($time_text_adapters, 'format_date', 'date');
     // The creation date of the author is a date too. The author is optional,
     // so it is offered where an empty date is handled (a condition), not for
     // the date this REQUIRED prop displays.
-    $date_condition = \array_values(\array_filter($text_adapters, fn (array $s): bool => $s['adapter']['id'] === 'date_condition'))[0];
-    $condition_date_input = \array_values(\array_filter($date_condition['adapter']['inputs'], fn (array $i): bool => $i['name'] === 'date'))[0];
-    $author_created = \array_values(\array_filter(self::candidatesOf($json, $condition_date_input), fn (array $c): bool => $c['label'] === 'Authored by → User → Created'))[0];
+    $condition_date_input = $input_of($time_text_adapters, 'date_condition', 'date');
+    $author_created = \array_values(\array_filter(self::candidatesOf($time_json, $condition_date_input), fn (array $c): bool => $c['label'] === 'Authored by → User → Created'))[0];
     self::assertSame([
       'sourceType' => PropSource::EntityField->value,
       'expression' => 'ℹ︎␜entity:node:article␝uid␞␟entity␜␜entity:user␝created␞␟value',
     ], $author_created['source']);
-    self::assertNotContains('Authored by → User → Created', \array_column($date_candidates, 'label'));
+    self::assertFalse($author_created['required']);
     // Both date inputs list the same candidates, so they refer to the same
     // candidate set. The date this REQUIRED prop displays only offers the
     // ones that are never empty.
     self::assertSame($condition_date_input['candidates'], $date_input['candidates']);
     self::assertTrue($date_input['requiredCandidatesOnly']);
     self::assertArrayNotHasKey('requiredCandidatesOnly', $condition_date_input);
-    self::assertFalse($author_created['required']);
-    self::assertTrue($authored_on['required']);
-    self::assertSame(['type' => 'integer'], $authored_on['schema']);
+    // A relative date displays the date as Date conversion does: the same
+    // candidates, of which this REQUIRED prop offers the ones that are never
+    // empty.
+    $relative_date_input = $input_of($time_text_adapters, 'relative_date', 'date');
+    self::assertSame($date_input['candidates'], $relative_date_input['candidates']);
+    self::assertTrue($relative_date_input['requiredCandidatesOnly']);
+    self::assertNull($input_of($time_text_adapters, 'relative_date', 'granularity')['candidates']);
 
     // An adapter with a variable number of values declares numbered inputs.
     // The slots that repeat are described once, with the number of times
@@ -589,7 +630,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
    */
   public function testPreviewPropSource(): void {
     // TRICKY: noon, two days before the current day. `unix_to_date` outputs
-    // the date in UTC, and the relative format counts a date in days from the
+    // the date in UTC, and Relative date counts a date in days from the
     // current day in the current time zone. Noon falls on the same day in
     // both, at any time this test runs.
     $two_days_ago = (new \DateTimeImmutable('today noon'))->getTimestamp() - 2 * 86400;
@@ -657,11 +698,13 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $this->assertSame(422, $response->getStatusCode(), (string) $response->getBody());
     $this->assertSame(['errors' => [['message' => 'The `pattern` input of the `combine` adapter references `{2}`, which requires the `text_2` input to be configured.', 'path' => ['combine', 'pattern']]]], \json_decode((string) $response->getBody(), TRUE));
 
-    // A chained adapter: created (UNIX timestamp) → date string → relative.
+    // A chained adapter: created (UNIX timestamp) → date string → relative,
+    // with the transform of the Canvas Time-Based Transforms module.
+    $this->container->get(ModuleInstallerInterface::class)->install(['canvas_adapters_time']);
     $json = $this->assertExpectedResponse('POST', $url, [
       RequestOptions::JSON => [
         'source' => [
-          'sourceType' => 'adapter:format_date',
+          'sourceType' => 'adapter:relative_date',
           'adapterInputs' => [
             'date' => [
               'sourceType' => 'adapter:unix_to_date',
@@ -671,11 +714,6 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
                   'expression' => 'ℹ︎␜entity:node:article␝created␞␟value',
                 ],
               ],
-            ],
-            'format' => [
-              'sourceType' => 'static:field_item:string',
-              'expression' => 'ℹ︎string␟value',
-              'value' => 'relative',
             ],
           ],
         ],

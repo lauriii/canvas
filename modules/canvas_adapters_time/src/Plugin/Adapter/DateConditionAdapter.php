@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Drupal\canvas\Plugin\Adapter;
+namespace Drupal\canvas_adapters_time\Plugin\Adapter;
 
+use Drupal\canvas\Plugin\Adapter\Adapter;
+use Drupal\canvas\Plugin\Adapter\AdapterBase;
+use Drupal\canvas\Plugin\Adapter\DateInputTrait;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Cache\CacheableMetadata;
@@ -32,15 +35,13 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *
  * The result carries the cacheability that keeps it correct: a max-age until
  * the moment the result changes (none when it never changes again), and for
- * a date-only value the `timezone` cache context. The Internal Page Cache
- * ignores a max-age: a page it serves to anonymous visitors keeps the old
- * result until one of its cache tags is invalidated.
+ * a date-only value the `timezone` cache context. The page that shows it
+ * expires then, also in the Internal Page Cache.
  *
  * Parametric: the output shape mirrors the `then` and `else` inputs, so this
  * adapter can populate a prop of any shape.
  *
- * @see \Drupal\canvas\Plugin\Adapter\FormatDateAdapter
- * @see https://www.drupal.org/project/drupal/issues/2352009
+ * @see \Drupal\canvas_adapters_time\EventSubscriber\CanvasOutputExpirySubscriber
  * @see docs/prop-adapters.md
  */
 #[Adapter(
@@ -69,6 +70,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 )]
 final class DateConditionAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 
+  use CurrentTimeTrait;
   use DateInputTrait;
 
   public const string PLUGIN_ID = 'date_condition';
@@ -132,7 +134,7 @@ final class DateConditionAdapter extends AdapterBase implements ContainerFactory
     $matches = $is_date_only
       ? $this->dayMatches($timestamp, $days, $cacheability)
       : $this->momentMatches($timestamp, $days, $cacheability);
-    return new EvaluationResult($matches ? $this->then : $this->else, $cacheability);
+    return $this->timeBasedResult($matches ? $this->then : $this->else, $cacheability);
   }
 
   /**

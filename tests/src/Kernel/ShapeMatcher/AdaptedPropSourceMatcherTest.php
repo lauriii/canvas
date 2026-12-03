@@ -33,7 +33,7 @@ class AdaptedPropSourceMatcherTest extends PropSourceMatcherTestBase {
    *
    * @see \Drupal\canvas\Plugin\Adapter\Adapter::$outputMirrorsInputs
    */
-  private const PARAMETRIC_ADAPTERS = ['compare', 'contains', 'date_condition', 'equals', 'fallback', 'if_set', 'mapping'];
+  private const PARAMETRIC_ADAPTERS = ['compare', 'contains', 'equals', 'fallback', 'if_set', 'mapping'];
 
   /**
    * {@inheritdoc}
