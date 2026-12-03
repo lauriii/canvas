@@ -19,6 +19,11 @@ vi.mock('@/features/brandKit/components/FontFamiliesList', () => ({
   },
 }));
 
+vi.mock('@/features/brandKit/BrandKitStyleGuideSection', () => ({
+  ThemeTokens: () => null,
+  useThemeTokens: () => [],
+}));
+
 vi.mock('@/features/brandKit/hooks/useBrandKitFonts', () => ({
   useBrandKitFonts: () => useBrandKitFontsMock(),
 }));

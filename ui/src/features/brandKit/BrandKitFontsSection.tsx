@@ -1,8 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MagnifyingGlassIcon, PlusIcon } from '@radix-ui/react-icons';
-import { Button, Callout, Flex, Spinner, TextField } from '@radix-ui/themes';
+import {
+  Button,
+  Callout,
+  Flex,
+  Spinner,
+  Text,
+  TextField,
+} from '@radix-ui/themes';
 
 import EmptyStateCallout from '@/components/EmptyStateCallout';
+import {
+  ThemeTokens,
+  useThemeTokens,
+} from '@/features/brandKit/BrandKitStyleGuideSection';
 import FontFamiliesList from '@/features/brandKit/components/FontFamiliesList';
 import {
   groupFontsByFamily,
@@ -26,6 +37,7 @@ import type {
 
 const BrandKitFontsSection = () => {
   const [searchTerm, setSearchTerm] = useState('');
+  const themeFonts = useThemeTokens('fonts', searchTerm);
   const {
     errorMessage: fontsErrorMessage,
     fonts,
@@ -274,21 +286,35 @@ const BrandKitFontsSection = () => {
         </Callout.Root>
       )}
 
-      {groupedFonts.length === 0 && !errorMessage && (
-        <EmptyStateCallout
-          my="3"
-          title={
-            searchTerm
-              ? 'No results match your search.'
-              : 'No fonts uploaded yet.'
-          }
-          description={
-            searchTerm
-              ? ''
-              : 'Upload one or more font files to generate reusable CSS snippets for the global asset library.'
-          }
-        />
+      {themeFonts.length > 0 && !(groupedFonts.length === 0 && searchTerm) && (
+        <Text size="1" weight="medium" color="gray">
+          Font files
+        </Text>
       )}
+      {themeFonts.length > 0 && groupedFonts.length === 0 && !searchTerm && (
+        <Text size="1" color="gray">
+          None yet. Add your own with Upload.
+        </Text>
+      )}
+
+      {/* With theme fonts listed below, no font files needs no callout. */}
+      {groupedFonts.length === 0 &&
+        !errorMessage &&
+        themeFonts.length === 0 && (
+          <EmptyStateCallout
+            my="3"
+            title={
+              searchTerm
+                ? 'No results match your search.'
+                : 'No fonts uploaded yet.'
+            }
+            description={
+              searchTerm
+                ? ''
+                : 'Upload one or more font files to generate reusable CSS snippets for the global asset library.'
+            }
+          />
+        )}
 
       {groupedFonts.length > 0 && (
         <FontFamiliesList
@@ -313,6 +339,8 @@ const BrandKitFontsSection = () => {
           selectedFont={selectedFont}
         />
       )}
+
+      <ThemeTokens tokens={themeFonts} title="Theme fonts" />
     </Flex>
   );
 };
