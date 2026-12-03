@@ -279,6 +279,30 @@ export const machineNameFor = (label: string, taken: string[]) => {
 export const OTHER_CATEGORY = 'Other';
 
 /**
+ * Above this many styles, the Style tab shows only the styles in use, and a
+ * menu on each category adds the others, so a long list stays short.
+ */
+export const SHORT_STYLE_LIST = 8;
+
+/**
+ * Whether the Style tab shows a style as a control: every style of a short
+ * list, and in a long one the styles set at any breakpoint or added from
+ * their category's menu during this selection.
+ */
+export function showsControl(
+  definition: StyleDefinition,
+  selection: StyleSelection,
+  revealed: ReadonlySet<string>,
+  total: number,
+): boolean {
+  return (
+    total <= SHORT_STYLE_LIST ||
+    selection[definition.id] !== undefined ||
+    revealed.has(definition.id)
+  );
+}
+
+/**
  * Groups styles by category in order of first appearance, with styles
  * without a category last under "Other".
  */

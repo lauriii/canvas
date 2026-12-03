@@ -2,9 +2,9 @@
 .row {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr);
-  column-gap: var(--space-2);
   align-items: center;
   min-height: 32px;
+  column-gap: var(--space-2);
 }
 
 /* Labels are buttons: they open the style's details and Reset. */
@@ -69,14 +69,14 @@
 .menuItem {
   all: unset;
   display: flex;
-  box-sizing: border-box;
   align-items: flex-start;
+  box-sizing: border-box;
   width: 100%;
   padding: var(--space-2);
   cursor: pointer;
   border-radius: var(--radius-2);
-  gap: var(--space-2);
   font-size: var(--font-size-2);
+  gap: var(--space-2);
 }
 
 /* A divider separates the description from the action. */
@@ -229,11 +229,11 @@
 .linkButton {
   flex: none;
   padding: 0;
+  cursor: pointer;
+  color: var(--accent-11);
   border: 0;
   background: none;
-  color: var(--accent-11);
   font-size: var(--font-size-1);
-  cursor: pointer;
 }
 
 .tabBadge {
@@ -282,14 +282,14 @@
   all: unset;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
   height: 100%;
   margin-inline-end: calc(var(--space-1) * -1);
-  padding-inline: 2px;
   cursor: pointer;
-  border-radius: var(--radius-1);
   color: var(--gray-10);
+  border-radius: var(--radius-1);
   font-size: var(--font-size-1);
+  gap: 2px;
+  padding-inline: 2px;
 }
 
 .customMenuTrigger:hover,
@@ -318,4 +318,9 @@
 /* A label that scrubs its number when dragged sideways. */
 .scrub {
   cursor: ew-resize;
+}
+
+/* A category's label fills its title, so its "+" sits at the end. */
+.sectionLabel {
+  flex: 1;
 }

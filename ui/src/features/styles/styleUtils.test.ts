@@ -20,6 +20,8 @@ import {
   parseCustomValue,
   pasteStyles,
   scrubPixelsPerStep,
+  SHORT_STYLE_LIST,
+  showsControl,
   stepCustom,
   valueAt,
   visibleOptions,
@@ -231,6 +233,19 @@ describe('filtering and grouping', () => {
     expect(
       groupByCategory([misc, padding]).map(({ category }) => category),
     ).toEqual(['Spacing', 'Other']);
+  });
+  it('shows every control of a short list, and only used or added ones of a long list', () => {
+    const gap = style('gap', [option('s')]);
+    const none = new Set<string>();
+    expect(showsControl(gap, {}, none, SHORT_STYLE_LIST)).toBe(true);
+    expect(showsControl(gap, {}, none, SHORT_STYLE_LIST + 1)).toBe(false);
+    // Set at any breakpoint, or added from its category's menu.
+    expect(
+      showsControl(gap, { gap: { md: 's' } }, none, SHORT_STYLE_LIST + 1),
+    ).toBe(true);
+    expect(showsControl(gap, {}, new Set(['gap']), SHORT_STYLE_LIST + 1)).toBe(
+      true,
+    );
   });
 });
 

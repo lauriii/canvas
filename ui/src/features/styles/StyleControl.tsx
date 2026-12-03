@@ -79,6 +79,8 @@ interface StyleControlProps {
   limit?: StyleLimit;
   /** Whether the user may enter custom values. */
   canUseCustom?: boolean;
+  /** Opens a list control as it mounts, for a style just revealed. */
+  openOnMount?: boolean;
   /** The selection key, when it isn't the style ID: `part.style_id`. */
   selectionKey?: string;
   /** The named part this control styles, for its accessible name. */
@@ -330,6 +332,7 @@ const StyleControl = ({
   onChange,
   limit,
   canUseCustom = false,
+  openOnMount = false,
   selectionKey = definition.id,
   partLabel,
   uuid,
@@ -394,6 +397,7 @@ const StyleControl = ({
     input = (
       <Select.Root
         size="1"
+        defaultOpen={openOnMount && !readOnly}
         value={value ?? ''}
         disabled={readOnly}
         onValueChange={(next) => {
@@ -513,6 +517,7 @@ const StyleControl = ({
     input = (
       <Select.Root
         size="1"
+        defaultOpen={openOnMount && !readOnly}
         value={value ?? ''}
         disabled={readOnly}
         onValueChange={(next) => {

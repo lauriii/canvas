@@ -3,8 +3,17 @@ import { STYLE_BASE, styleBreakpointValues } from 'drupal-canvas';
 import {
   ExclamationTriangleIcon,
   InfoCircledIcon,
+  PlusIcon,
 } from '@radix-ui/react-icons';
-import { Button, Callout, Flex, Select, Text } from '@radix-ui/themes';
+import {
+  Button,
+  Callout,
+  DropdownMenu,
+  Flex,
+  IconButton,
+  Select,
+  Text,
+} from '@radix-ui/themes';
 
 import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import StyleControl from '@/features/styles/StyleControl';
@@ -16,6 +25,7 @@ import {
   isCustomValue,
   PART_SEPARATOR,
   partOf,
+  showsControl,
   styleIdOf,
   valueAt,
   withValueAt,
@@ -127,13 +137,26 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
         ),
     [parts, definitions, degraded],
   );
-  const groups = useMemo(
-    () =>
-      groupByCategory(
-        offered.filter((definition) => degraded[definition.id] === undefined),
-      ),
+  const listed = useMemo(
+    () => offered.filter((definition) => degraded[definition.id] === undefined),
     [offered, degraded],
   );
+  const groups = useMemo(() => groupByCategory(listed), [listed]);
+  // Styles added from their category's menu during this selection; the last
+  // one opens its list as it appears.
+  const [revealed, setRevealed] = useState<{
+    uuid: string;
+    ids: Set<string>;
+    last?: string;
+  }>({ uuid, ids: new Set() });
+  const revealedHere =
+    revealed.uuid === uuid ? revealed.ids : new Set<string>();
+  const reveal = (id: string) =>
+    setRevealed((previous) => ({
+      uuid,
+      ids: new Set([...(previous.uuid === uuid ? previous.ids : []), id]),
+      last: id,
+    }));
 
   // A brand kit color no longer offered is named by the brand kit itself.
   // Called before any early return: hooks run in the same order every time.
@@ -420,40 +443,81 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
       })}
 
       <div>
-        {/* Every section is open: a component accepts only the styles it
-            opted into, so the list stays short. */}
-        {groups.map(({ category, styles: categoryStyles }) => (
-          <section
-            key={category}
-            className={styles.section}
-            aria-label={category}
-            data-testid={`canvas-style-category-${category}`}
-          >
-            <Text
-              as="div"
-              size="1"
-              weight="medium"
-              className={styles.sectionTitle}
+        {/* A short list shows every style as a control. A long one shows
+            the styles in use, and each category's "+" menu adds the others. */}
+        {groups.map(({ category, styles: categoryStyles }) => {
+          const shows = (definition: StyleDefinition) =>
+            showsControl(definition, selection, revealedHere, listed.length);
+          const addable = readOnly
+            ? []
+            : categoryStyles.filter((definition) => !shows(definition));
+          return (
+            <section
+              key={category}
+              className={styles.section}
+              aria-label={category}
+              data-testid={`canvas-style-category-${category}`}
             >
-              {category}
-            </Text>
-            {categoryStyles.map((definition) => (
-              <StyleControl
-                key={definition.id}
-                uuid={uuid}
-                definition={definition}
-                {...controlValue(definition.id, definition)}
-                readOnly={readOnly}
-                decoration={rows[definition.id]}
-                limit={limits[definition.id]}
-                canUseCustom={canUseCustom}
-                onChange={(optionId) =>
-                  update(definition.id, optionId, definition)
-                }
-              />
-            ))}
-          </section>
-        ))}
+              <Text
+                as="div"
+                size="1"
+                weight="medium"
+                className={styles.sectionTitle}
+              >
+                <span className={styles.sectionLabel}>{category}</span>
+                {addable.length > 0 && (
+                  <DropdownMenu.Root>
+                    <DropdownMenu.Trigger>
+                      <IconButton
+                        size="1"
+                        variant="ghost"
+                        color="gray"
+                        aria-label={`Add ${category} style`}
+                        data-testid={`canvas-style-add-${category}`}
+                      >
+                        <PlusIcon />
+                      </IconButton>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Content
+                      size="1"
+                      align="end"
+                      // The added style's list opens instead.
+                      onCloseAutoFocus={(event) => event.preventDefault()}
+                    >
+                      {addable.map((definition) => (
+                        <DropdownMenu.Item
+                          key={definition.id}
+                          data-testid={`canvas-style-add-item-${definition.id}`}
+                          onSelect={() => reveal(definition.id)}
+                        >
+                          {definition.label}
+                        </DropdownMenu.Item>
+                      ))}
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Root>
+                )}
+              </Text>
+              {categoryStyles.filter(shows).map((definition) => (
+                <StyleControl
+                  key={definition.id}
+                  uuid={uuid}
+                  definition={definition}
+                  {...controlValue(definition.id, definition)}
+                  readOnly={readOnly}
+                  decoration={rows[definition.id]}
+                  limit={limits[definition.id]}
+                  canUseCustom={canUseCustom}
+                  openOnMount={
+                    revealed.uuid === uuid && revealed.last === definition.id
+                  }
+                  onChange={(optionId) =>
+                    update(definition.id, optionId, definition)
+                  }
+                />
+              ))}
+            </section>
+          );
+        })}
         {/* Each named part is its own group, under the part's label: the
             elements inside the component, after the component itself. */}
         {partGroups.map(({ part, label, definitions: partDefinitions }) => (
