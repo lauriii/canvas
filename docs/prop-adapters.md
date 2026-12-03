@@ -1131,6 +1131,11 @@ and menus are portaled out of the panel: while it is open, undo and redo
 also skip a key pressed in any dialog, menu or select. A text input of the
 panel keeps the browser's own undo.
 
+The field menus are named by what they list: "Fields for heading" for the
+menu of the link icon and of the field row, "Fields to insert into note" for
+"Insert a field". A Radix menu is otherwise named by its trigger
+(`aria-labelledby`), so the menus set `aria-labelledby` to nothing.
+
 Applying writes an `AdaptedPropSource` into the component tree:
 
 ```json

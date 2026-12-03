@@ -867,6 +867,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
             align="start"
             side="bottom"
             className={clsx(styles.menu, styles.fieldMenu)}
+            // Named by its label, not by its trigger: Radix names a menu by
+            // its trigger unless it is told otherwise.
+            aria-labelledby={undefined}
             aria-label={`Fields for ${propName}`}
           >
             {renderFieldMenu({ current, inPanel: true })}
@@ -895,6 +898,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
             align="end"
             side="bottom"
             className={styles.menu}
+            // Named by its label, not by its trigger: Radix names a menu by
+            // its trigger unless it is told otherwise.
+            aria-labelledby={undefined}
             aria-label={`Fields to insert into ${propName}`}
           >
             <CandidateTreeMenuItems
@@ -957,6 +963,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
           align="end"
           side="bottom"
           className={clsx(styles.menu, styles.fieldMenu)}
+          // Named by its label, not by its trigger: Radix names a menu by
+          // its trigger unless it is told otherwise.
+          aria-labelledby={undefined}
           aria-label={`Fields for ${propName}`}
         >
           {renderFieldMenu({ current: storedSource, inPanel: false })}
