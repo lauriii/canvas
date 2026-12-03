@@ -2161,8 +2161,9 @@ nothing without one (`mapping` removes the case of an output). A literal
 that names config (`calculateInputDependencies()`) is found by leaving
 each literal out in turn.
 
-The enum values and the input names are stored: they cannot change after
-a release. What the panel shows is declared next to them (see below).
+The adapter ID, the input names and the enum values are stored: they are
+stored API (see [What is stored API](#what-is-stored-api)). What the panel
+shows is declared next to them (see below).
 
 ### What the editor reads
 
@@ -2287,6 +2288,56 @@ the request's `REQUEST_TIME`: pass the current time to `formatDiff()`
 instead. The max-age of its result is the length of the smallest unit of the
 phrase, not the time until the phrase changes: see how `relative_date`
 computes that time.
+
+## What is stored API
+
+A content template stores its transforms in config, and its translations
+store their literals by input path. What a stored transform means is
+therefore API from the first release that includes transforms on, for
+Canvas and for every module that provides an adapter:
+
+- **The shape of a stored transform**: `{"sourceType": "adapter:<ID>",
+  "adapterInputs": {"<input name>": <prop source>}}`, at any depth.
+- **The adapter ID** and **the input names**, also of the numbered inputs
+  (`text_N`, `case_N`, `output_N`): they are the keys of the stored source
+  and of the paths of its translations.
+- **The enum values** of a setting (`greater_than`, `before`), and the forms
+  of a literal that an adapter reads: the placeholders `{N}` of a Compose
+  text pattern, the plural forms joined by U+0003, a date format by its ID.
+- **What an input means**: its schema, whether it is required, and its
+  default. A stored source that leaves out an optional input gets its
+  default.
+- **The order of the inputs that are required or mirror the output.** It
+  is not stored, but it decides the primary input, the field that the badge
+  names and [the chain link rule](#the-chain-link-rule): another order reads
+  a stored tree as other steps.
+
+What the editor reads besides the stored value is not stored API: the
+labels, the catalog, the description of the badge, the suggestions. They
+are sent by the version of Canvas that renders the editor.
+
+A change of stored API after a release comes with an update, so that
+stored transforms keep their meaning:
+
+- A change that every stored source keeps its meaning under needs none:
+  a new adapter, a new optional input whose default does what a source
+  without it did, a new enum value, a new label.
+- A rename (an adapter ID, an input, an enum value) or a removal ships with
+  a `hook_post_update_NAME()` that rewrites the stored sources of every
+  content template with `ConfigEntityUpdater`, at any depth, and the input
+  paths of their config translations in each language. Until it has run,
+  the old form keeps evaluating: the adapter accepts both, or a deprecated
+  adapter keeps the old ID.
+- A new required input, a changed default or a changed meaning of a value
+  ships with an update that writes the old meaning into the stored sources
+  (the old default as a literal, for example).
+- A change of the order of the required or mirroring inputs is a change of
+  the chain link rule for that adapter: its update rewrites the stored
+  sources so that they read as the same steps, and
+  `tests/fixtures/prop-adapters/chain-link.json` gets a case for it.
+
+A module that provides an adapter follows the same policy for its own
+adapters, with its own updates.
 
 ## Known limitations
 

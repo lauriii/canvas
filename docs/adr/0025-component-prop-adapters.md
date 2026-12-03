@@ -1042,6 +1042,27 @@ Build on the existing Adapter plugin system (adopt, not build):
       editor reads the steps itself from the source and the catalog, and the
       rule is about what a writer stores, not about what the server sends.
 
+41. **A stored transform is stored API, and a change of it ships with an
+    update.** The feature is unreleased, so stored formats changed without
+    update paths so far. From the first release on, a content template and
+    its translations hold transforms that a site cannot rebuild by hand.
+    - Stored API: the shape `{sourceType: "adapter:<ID>", adapterInputs}`,
+      adapter IDs, input names (also the numbered ones), enum values, the
+      forms of literals that an adapter reads (the `{N}` of a pattern, plural
+      forms), what an input means (schema, required, default), and the
+      order of the required and mirroring inputs, which decides the primary
+      input and the chain link rule (decision 40).
+    - Not stored API: labels, the catalog, the badge description, the
+      suggestions. Canvas sends them with the editor of the same version.
+    - A change that keeps the meaning of every stored source needs no
+      update. A rename or a removal ships with a `hook_post_update_NAME()`
+      that rewrites the content templates (`ConfigEntityUpdater`) and the
+      input paths of their config translations. A new required input or a
+      changed default writes the old meaning into the stored sources.
+    - Rejected: a version number in each stored transform. The adapter ID
+      already names what reads it, and an update can rewrite stored sources
+      in place as other Canvas updates do.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already
