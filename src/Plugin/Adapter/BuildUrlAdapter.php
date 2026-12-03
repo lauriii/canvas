@@ -33,10 +33,15 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   label: new TranslatableMarkup('Build URL'),
   inputs: [
     // The primary input: the field value.
-    'value' => new AdapterInput(schema: ['type' => 'string'], required: TRUE),
+    'value' => new AdapterInput(label: new TranslatableMarkup('Value'), schema: ['type' => 'string'], required: TRUE),
     // The prefix and the suffix are settings: no field is offered for them.
-    'prefix' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, setting: TRUE),
-    'suffix' => new AdapterInput(schema: ['type' => 'string'], setting: TRUE),
+    'prefix' => new AdapterInput(
+      label: new TranslatableMarkup('Prefix'),
+      schema: ['type' => 'string'],
+      required: TRUE,
+      setting: TRUE,
+    ),
+    'suffix' => new AdapterInput(label: new TranslatableMarkup('Suffix'), schema: ['type' => 'string'], setting: TRUE),
   ],
   output: ['type' => 'string', 'format' => 'uri-reference'],
 )]

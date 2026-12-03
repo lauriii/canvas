@@ -37,11 +37,26 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Relative date'),
   inputs: [
-    'date' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date-time'], required: TRUE),
+    'date' => new AdapterInput(
+      label: new TranslatableMarkup('Date'),
+      schema: ['type' => 'string', 'format' => 'date-time'],
+      required: TRUE,
+    ),
     // The granularity is a setting: no field is offered for it.
-    'granularity' => new AdapterInput(schema: ['type' => 'integer', 'minimum' => 1, 'maximum' => 3], setting: TRUE),
+    'granularity' => new AdapterInput(
+      label: new TranslatableMarkup('Granularity'),
+      description: new TranslatableMarkup('The number of units: 1 shows "2 days ago", 2 shows "2 days 3 hours ago".'),
+      schema: ['type' => 'integer', 'minimum' => 1, 'maximum' => 3],
+      setting: TRUE,
+    ),
   ],
   output: ['type' => 'string'],
+  // The date format select of Date conversion offers it.
+  choiceOf: [
+    'adapter' => 'format_date',
+    'input' => 'format',
+    'label' => new TranslatableMarkup('Relative ("2 days ago")'),
+  ],
 )]
 final class RelativeDateAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 

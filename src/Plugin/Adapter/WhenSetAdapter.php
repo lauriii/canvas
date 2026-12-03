@@ -23,13 +23,38 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   label: new TranslatableMarkup('If set'),
   inputs: [
     // An empty value is exactly what this adapter tests.
-    'value' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE),
-    'negate' => new AdapterInput(schema: ['type' => 'boolean'], toleratesEmpty: TRUE),
+    'value' => new AdapterInput(label: new TranslatableMarkup('Value'), required: TRUE, toleratesEmpty: TRUE),
+    'negate' => new AdapterInput(
+      label: new TranslatableMarkup('Negate'),
+      default: FALSE,
+      schema: ['type' => 'boolean'],
+      toleratesEmpty: TRUE,
+    ),
     // Only the selected branch is evaluated. Its text is read by visitors.
-    'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'then' => new AdapterInput(
+      label: new TranslatableMarkup('Then'),
+      required: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
     // Without an else branch, an empty value yields an empty output.
-    'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'else' => new AdapterInput(
+      label: new TranslatableMarkup('Else'),
+      requiredWhenOutputRequired: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
   ],
+  // The condition row of the editor shows it with these operators.
+  condition: new AdapterCondition(
+    operators: [
+      'is_set' => new ConditionOperator(label: new TranslatableMarkup('is set'), settings: ['negate' => FALSE]),
+      'is_not_set' => new ConditionOperator(label: new TranslatableMarkup('is not set'), settings: ['negate' => TRUE]),
+    ],
+    weight: -50,
+  ),
 )]
 final class WhenSetAdapter extends AdapterBase {
 

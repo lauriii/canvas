@@ -15,7 +15,11 @@ use Drupal\file\FileInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Make relative image URL absolute'),
   inputs: [
-    'image' => new AdapterInput(schema: ['type' => 'object', '$ref' => JsonSchemaObjectRef::Image->value], required: TRUE),
+    'image' => new AdapterInput(
+      label: new TranslatableMarkup('Image'),
+      schema: ['type' => 'object', '$ref' => JsonSchemaObjectRef::Image->value],
+      required: TRUE,
+    ),
   ],
   output: ['type' => 'object', '$ref' => JsonSchemaObjectRef::Image->value],
 )]

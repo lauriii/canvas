@@ -21,8 +21,16 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Count days'),
   inputs: [
-    'oldest' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date'], required: TRUE),
-    'newest' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date'], required: TRUE),
+    'oldest' => new AdapterInput(
+      label: new TranslatableMarkup('Oldest'),
+      schema: ['type' => 'string', 'format' => 'date'],
+      required: TRUE,
+    ),
+    'newest' => new AdapterInput(
+      label: new TranslatableMarkup('Newest'),
+      schema: ['type' => 'string', 'format' => 'date'],
+      required: TRUE,
+    ),
   ],
   output: ['type' => 'integer'],
 )]

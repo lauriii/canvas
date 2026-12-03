@@ -6,7 +6,9 @@ namespace Drupal\canvas_adapters_time\Plugin\Adapter;
 
 use Drupal\canvas\Plugin\Adapter\Adapter;
 use Drupal\canvas\Plugin\Adapter\AdapterBase;
+use Drupal\canvas\Plugin\Adapter\AdapterCondition;
 use Drupal\canvas\Plugin\Adapter\AdapterInput;
+use Drupal\canvas\Plugin\Adapter\ConditionOperator;
 use Drupal\canvas\Plugin\Adapter\DateInputTrait;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Component\Datetime\TimeInterface;
@@ -50,21 +52,77 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   label: new TranslatableMarkup('Compare date with now'),
   inputs: [
     // An empty date merely selects the else branch.
-    'date' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date-time'], required: TRUE, toleratesEmpty: TRUE),
+    'date' => new AdapterInput(
+      label: new TranslatableMarkup('Date'),
+      schema: ['type' => 'string', 'format' => 'date-time'],
+      required: TRUE,
+      toleratesEmpty: TRUE,
+    ),
     // The condition and its number of days are settings: no field is offered
     // for them.
     'condition' => new AdapterInput(
+      label: new TranslatableMarkup('Condition'),
+      enumLabels: [
+        'is_past' => new TranslatableMarkup('In the past'),
+        'is_future' => new TranslatableMarkup('In the future'),
+        'within_next' => new TranslatableMarkup('Within the next … days'),
+        'within_last' => new TranslatableMarkup('Within the last … days'),
+      ],
       schema: ['type' => 'string', 'enum' => ['is_past', 'is_future', 'within_next', 'within_last']],
       required: TRUE,
       toleratesEmpty: TRUE,
       setting: TRUE,
     ),
-    'days' => new AdapterInput(schema: ['type' => 'integer', 'minimum' => 0], toleratesEmpty: TRUE, setting: TRUE),
+    'days' => new AdapterInput(
+      label: new TranslatableMarkup('Days'),
+      appliesWhen: ['condition' => ['within_next', 'within_last']],
+      schema: ['type' => 'integer', 'minimum' => 0],
+      toleratesEmpty: TRUE,
+      setting: TRUE,
+    ),
     // Only the selected branch is evaluated. Its text is read by visitors.
-    'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'then' => new AdapterInput(
+      label: new TranslatableMarkup('Then'),
+      required: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
     // Without an else branch, a non-matching date yields an empty output.
-    'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'else' => new AdapterInput(
+      label: new TranslatableMarkup('Else'),
+      requiredWhenOutputRequired: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
   ],
+  // The condition row of the editor shows it with these operators.
+  condition: new AdapterCondition(
+    operators: [
+      'is_past' => new ConditionOperator(
+        label: new TranslatableMarkup('is in the past'),
+        settings: ['condition' => 'is_past'],
+        fieldKinds: ['date'],
+      ),
+      'is_future' => new ConditionOperator(
+        label: new TranslatableMarkup('is in the future'),
+        settings: ['condition' => 'is_future'],
+        fieldKinds: ['date'],
+      ),
+      'within_next' => new ConditionOperator(
+        label: new TranslatableMarkup('is within the next … days'),
+        settings: ['condition' => 'within_next'],
+        fieldKinds: ['date'],
+      ),
+      'within_last' => new ConditionOperator(
+        label: new TranslatableMarkup('was within the last … days'),
+        settings: ['condition' => 'within_last'],
+        fieldKinds: ['date'],
+      ),
+    ],
+    weight: -10,
+  ),
 )]
 final class DateConditionAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 

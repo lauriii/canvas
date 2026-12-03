@@ -29,7 +29,11 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Count days from today'),
   inputs: [
-    'date' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date'], required: TRUE),
+    'date' => new AdapterInput(
+      label: new TranslatableMarkup('Date'),
+      schema: ['type' => 'string', 'format' => 'date'],
+      required: TRUE,
+    ),
   ],
   output: ['type' => 'integer'],
 )]

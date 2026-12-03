@@ -27,20 +27,55 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Format number'),
   inputs: [
-    'number' => new AdapterInput(schema: ['type' => 'number'], required: TRUE),
+    'number' => new AdapterInput(label: new TranslatableMarkup('Number'), schema: ['type' => 'number'], required: TRUE),
     // Everything but the number is a setting: no field is offered for it.
-    'decimals' => new AdapterInput(schema: ['type' => 'integer', 'minimum' => 0, 'maximum' => 6], setting: TRUE),
+    'decimals' => new AdapterInput(
+      label: new TranslatableMarkup('Decimals'),
+      description: new TranslatableMarkup(
+        'The number of digits after the decimal separator. Empty: as many as the number has.',
+      ),
+      schema: ['type' => 'integer', 'minimum' => 0, 'maximum' => 6],
+      setting: TRUE,
+    ),
     // The separators are a choice from a list.
     'thousands_separator' => new AdapterInput(
+      label: new TranslatableMarkup('Thousands separator'),
+      enumLabels: [
+        'comma' => new TranslatableMarkup('Comma'),
+        'period' => new TranslatableMarkup('Period'),
+        'space' => new TranslatableMarkup('Space'),
+        'apostrophe' => new TranslatableMarkup('Apostrophe'),
+        'none' => new TranslatableMarkup('None'),
+      ],
+      default: 'comma',
+      defaultWhen: ['decimal_separator' => ['comma' => 'period']],
       schema: ['type' => 'string', 'enum' => ['comma', 'period', 'space', 'apostrophe', 'none']],
       setting: TRUE,
     ),
-    'decimal_separator' => new AdapterInput(schema: ['type' => 'string', 'enum' => ['period', 'comma']], setting: TRUE),
+    'decimal_separator' => new AdapterInput(
+      label: new TranslatableMarkup('Decimal separator'),
+      enumLabels: ['period' => new TranslatableMarkup('Period'), 'comma' => new TranslatableMarkup('Comma')],
+      default: 'period',
+      schema: ['type' => 'string', 'enum' => ['period', 'comma']],
+      setting: TRUE,
+    ),
     // The prefix and the suffix (a currency, a unit) are read by visitors.
-    'prefix' => new AdapterInput(schema: ['type' => 'string'], setting: TRUE, translatable: TRUE),
-    'suffix' => new AdapterInput(schema: ['type' => 'string'], setting: TRUE, translatable: TRUE),
+    'prefix' => new AdapterInput(
+      label: new TranslatableMarkup('Prefix'),
+      schema: ['type' => 'string'],
+      setting: TRUE,
+      translatable: TRUE,
+    ),
+    'suffix' => new AdapterInput(
+      label: new TranslatableMarkup('Suffix'),
+      schema: ['type' => 'string'],
+      setting: TRUE,
+      translatable: TRUE,
+    ),
   ],
   output: ['type' => 'string'],
+  // The field menu of a text prop lists a number with it.
+  fieldConversion: new FieldConversion(forProp: FieldConversion::PROP_TEXT, weight: -40),
 )]
 final class FormatNumberAdapter extends AdapterBase {
 
@@ -86,9 +121,8 @@ final class FormatNumberAdapter extends AdapterBase {
     if ($number === NULL || (\is_float($number) && !\is_finite($number))) {
       return new EvaluationResult(NULL);
     }
-    // The transform panel shows these defaults as the selected separators:
-    // keep `INPUT_PANEL_RULES` in adapters/model/slots.ts in line with them.
-    // @see ui/src/components/form/components/drupal/adapters/model/slots.ts
+    // The declared defaults of the separators say the same: keep them in
+    // line, the editor shows them as the selected separators.
     $decimal_separator = $inputs['decimal_separator'] ?? 'period';
     // Never default to the same character for both separators.
     $thousands_separator = $inputs['thousands_separator'] ?? ($decimal_separator === 'comma' ? 'period' : 'comma');

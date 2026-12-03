@@ -11,7 +11,11 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('UNIX timestamp to date'),
   inputs: [
-    'unix' => new AdapterInput(schema: ['type' => 'integer'], required: TRUE),
+    'unix' => new AdapterInput(
+      label: new TranslatableMarkup('Timestamp'),
+      schema: ['type' => 'integer'],
+      required: TRUE,
+    ),
   ],
   output: ['type' => 'string', 'format' => 'date'],
 )]

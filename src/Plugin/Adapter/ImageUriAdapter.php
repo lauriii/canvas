@@ -16,6 +16,7 @@ use Drupal\file\FileInterface;
   label: new TranslatableMarkup('Extract image URL'),
   inputs: [
     'imageUri' => new AdapterInput(
+      label: new TranslatableMarkup('Image URI'),
       schema: ['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/stream-wrapper-image-uri'],
       required: TRUE,
     ),

@@ -38,11 +38,32 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Date conversion'),
   inputs: [
-    'date' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date-time'], required: TRUE),
+    'date' => new AdapterInput(
+      label: new TranslatableMarkup('Date'),
+      schema: ['type' => 'string', 'format' => 'date-time'],
+      required: TRUE,
+    ),
     // The format (a date format ID) is a setting: no field is offered for it.
-    'format' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, setting: TRUE),
+    'format' => new AdapterInput(
+      label: new TranslatableMarkup('Format'),
+      configEntityType: 'date_format',
+      schema: ['type' => 'string'],
+      required: TRUE,
+      setting: TRUE,
+    ),
   ],
   output: ['type' => 'string'],
+  // The field menu of a text prop lists a date with it. A timestamp always has
+  // a time of day: it is stored at once. A date may be a date only, which the
+  // suggestions do not tell apart from a date with a time: the panel opens
+  // for the author to pick the format.
+  fieldConversion: new FieldConversion(
+    forProp: FieldConversion::PROP_TEXT,
+    literals: ['format' => 'medium'],
+    opensPanel: TRUE,
+    appliesAtOnceFor: ['number'],
+    weight: -50,
+  ),
 )]
 final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 

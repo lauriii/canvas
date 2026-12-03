@@ -19,6 +19,7 @@ use Drupal\image\ImageStyleInterface;
   label: new TranslatableMarkup('Apply image style'),
   inputs: [
     'image' => new AdapterInput(
+      label: new TranslatableMarkup('Image'),
       schema: [
         'type' => 'object',
         // @todo Make `width` and `height` required?
@@ -45,6 +46,7 @@ use Drupal\image\ImageStyleInterface;
       required: TRUE,
     ),
     'imageStyle' => new AdapterInput(
+      label: new TranslatableMarkup('Image style'),
       schema: ['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/config-entity-id'],
     ),
   ],

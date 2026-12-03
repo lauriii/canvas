@@ -26,6 +26,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   inputs: [
     // Empty matched text merely selects the else branch.
     'text' => new AdapterInput(
+      label: new TranslatableMarkup('Text'),
       schema: ['type' => 'string'],
       required: TRUE,
       toleratesEmpty: TRUE,
@@ -41,20 +42,86 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
         ['type' => 'string', 'format' => 'uri-reference'],
       ],
     ),
-    'needle' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, toleratesEmpty: TRUE),
+    'needle' => new AdapterInput(
+      label: new TranslatableMarkup('Needle'),
+      schema: ['type' => 'string'],
+      required: TRUE,
+      toleratesEmpty: TRUE,
+    ),
     // The match position is a setting: no field is offered for it.
     'position' => new AdapterInput(
+      label: new TranslatableMarkup('Position'),
+      enumLabels: [
+        'contains' => new TranslatableMarkup('Contains'),
+        'starts_with' => new TranslatableMarkup('Starts with'),
+        'ends_with' => new TranslatableMarkup('Ends with'),
+      ],
+      default: 'contains',
       schema: ['type' => 'string', 'enum' => ['contains', 'starts_with', 'ends_with']],
       toleratesEmpty: TRUE,
       setting: TRUE,
     ),
-    'negate' => new AdapterInput(schema: ['type' => 'boolean'], toleratesEmpty: TRUE),
+    'negate' => new AdapterInput(
+      label: new TranslatableMarkup('Negate'),
+      default: FALSE,
+      schema: ['type' => 'boolean'],
+      toleratesEmpty: TRUE,
+    ),
     // Only the selected branch is evaluated. Its text is read by visitors,
     // unlike the searched text.
-    'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'then' => new AdapterInput(
+      label: new TranslatableMarkup('Then'),
+      required: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
     // Without an else branch, non-matching text yields an empty output.
-    'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'else' => new AdapterInput(
+      label: new TranslatableMarkup('Else'),
+      requiredWhenOutputRequired: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
   ],
+  // The condition row of the editor shows it with these operators.
+  condition: new AdapterCondition(
+    operand: 'needle',
+    operators: [
+      'contains' => new ConditionOperator(
+        label: new TranslatableMarkup('contains'),
+        settings: ['negate' => FALSE, 'position' => 'contains'],
+        fieldKinds: ['text', 'link', 'list'],
+      ),
+      'not_contains' => new ConditionOperator(
+        label: new TranslatableMarkup('does not contain'),
+        settings: ['negate' => TRUE, 'position' => 'contains'],
+        fieldKinds: ['text', 'link', 'list'],
+      ),
+      'starts_with' => new ConditionOperator(
+        label: new TranslatableMarkup('starts with'),
+        settings: ['negate' => FALSE, 'position' => 'starts_with'],
+        fieldKinds: ['text', 'link', 'list'],
+      ),
+      'not_starts_with' => new ConditionOperator(
+        label: new TranslatableMarkup('does not start with'),
+        settings: ['negate' => TRUE, 'position' => 'starts_with'],
+        fieldKinds: [],
+      ),
+      'ends_with' => new ConditionOperator(
+        label: new TranslatableMarkup('ends with'),
+        settings: ['negate' => FALSE, 'position' => 'ends_with'],
+        fieldKinds: ['text', 'link', 'list'],
+      ),
+      'not_ends_with' => new ConditionOperator(
+        label: new TranslatableMarkup('does not end with'),
+        settings: ['negate' => TRUE, 'position' => 'ends_with'],
+        fieldKinds: [],
+      ),
+    ],
+    weight: -30,
+  ),
 )]
 final class ContainsAdapter extends AdapterBase {
 

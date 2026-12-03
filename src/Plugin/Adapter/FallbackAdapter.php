@@ -18,11 +18,24 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   label: new TranslatableMarkup('Fallback'),
   inputs: [
     // An empty value is this adapter's purpose: the default catches it.
-    'value' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE, mirrorsOutput: TRUE),
+    'value' => new AdapterInput(
+      label: new TranslatableMarkup('Value'),
+      required: TRUE,
+      toleratesEmpty: TRUE,
+      mirrorsOutput: TRUE,
+    ),
     // The default is evaluated only when the value is empty. Its text is read
     // by visitors.
-    'default' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'default' => new AdapterInput(
+      label: new TranslatableMarkup('Default'),
+      required: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
   ],
+  // The field menu lists a field that can be empty with it.
+  fieldConversion: new FieldConversion(fields: FieldConversion::FIELDS_OPTIONAL, opensPanel: TRUE, weight: -60),
 )]
 final class FallbackAdapter extends AdapterBase {
 

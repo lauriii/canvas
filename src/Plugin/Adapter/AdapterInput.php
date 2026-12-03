@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Adapter;
 
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+
 /**
  * Declares one input of an adapter, in the `inputs` of its attribute.
  *
  * Everything the rest of Canvas needs to know about an input is declared
  * here, in one place: its shape, whether it must be configured, how its
- * emptiness affects the output, which fields are offered for it and whether
- * its literal is read by visitors.
+ * emptiness affects the output, which fields are offered for it, whether
+ * its literal is read by visitors, and how the editor shows it (its label,
+ * the labels of its allowed values, its default).
  *
  * @code
  * #[Adapter(
@@ -96,6 +99,36 @@ final class AdapterInput {
    *   something (an operator, a date format, a URL), is not: its value is the
    *   same in every language.
    *
+   * @param \Drupal\Core\StringTranslation\TranslatableMarkup|null $label
+   *   The label of the input, for an author and a translator. NULL: the input
+   *   name in words (`thousands_separator` is "Thousands separator"), which
+   *   is not translated.
+   * @param \Drupal\Core\StringTranslation\TranslatableMarkup|null $description
+   *   What the input does, when the label does not say it. The editor shows
+   *   it under the input.
+   * @param array<string|int, \Drupal\Core\StringTranslation\TranslatableMarkup> $enumLabels
+   *   The labels of the values that the `enum` of the schema allows, keyed by
+   *   value. A value without a label is shown as the value in words
+   *   (`at_least` is "At least").
+   * @param scalar|null $default
+   *   The value that ::adapt() uses when the input is not configured: the
+   *   editor shows it as the selected value of a choice, and does not store
+   *   it. NULL: none, or none that the editor needs to know.
+   * @param array<string, array<string|int, scalar>> $defaultWhen
+   *   Another default, while another input holds a literal: keyed by that
+   *   input, then by its literal value. The thousands separator of Format
+   *   number is a period while the decimal separator is a comma:
+   *   `['decimal_separator' => ['comma' => 'period']]`.
+   * @param array<string, list<scalar>> $appliesWhen
+   *   The input only applies while another input holds one of the listed
+   *   literal values, keyed by that input: the `days` of a date condition
+   *   only mean something for "within the next … days". The editor then
+   *   requires it, and otherwise neither shows nor stores it.
+   * @param string|null $configEntityType
+   *   The ID of a config entity type, when the literal of the input is the ID
+   *   of such an entity (e.g. `date_format`): the editor offers the entities
+   *   of the site to pick from, and an ID typed in.
+   *
    * @see \Drupal\canvas\Plugin\Adapter\AdapterBase::matchesOutputSchema()
    * @see \Drupal\canvas\Plugin\Adapter\DeferredInput
    * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
@@ -112,7 +145,67 @@ final class AdapterInput {
     public readonly bool $setting = FALSE,
     public readonly ?array $candidateSchemas = NULL,
     public readonly bool $translatable = FALSE,
+    public readonly ?TranslatableMarkup $label = NULL,
+    public readonly ?TranslatableMarkup $description = NULL,
+    public readonly array $enumLabels = [],
+    public readonly mixed $default = NULL,
+    public readonly array $defaultWhen = [],
+    public readonly array $appliesWhen = [],
+    public readonly ?string $configEntityType = NULL,
   ) {}
+
+  /**
+   * Gets the label of the input, for an author or a translator.
+   *
+   * @param string $name
+   *   The input name.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup
+   *   The declared label, else the input name in words: `then` is "Then",
+   *   `text_2` is "Text 2", `imageStyle` is "Image style".
+   */
+  public function getLabel(string $name): TranslatableMarkup {
+    return $this->label ?? new TranslatableMarkup('@input', ['@input' => self::inWords($name)]);
+  }
+
+  /**
+   * Gets the labels of the values that the schema of the input allows.
+   *
+   * @return array<string, string>
+   *   Keyed by the value as text, in the order of the `enum` of the schema:
+   *   the declared label, else the value in words. Empty for an input
+   *   without such a list.
+   */
+  public function getEnumLabels(): array {
+    $labels = [];
+    foreach ($this->schema['enum'] ?? [] as $value) {
+      \assert(\is_scalar($value));
+      $labels[(string) $value] = (string) ($this->enumLabels[$value] ?? self::inWords((string) $value, FALSE));
+    }
+    return $labels;
+  }
+
+  /**
+   * Writes a machine name in words: `starts_with` is "Starts with".
+   *
+   * Capitals are kept: a value can be a name ("YouTube").
+   *
+   * @param string $name
+   *   The machine name.
+   * @param bool $split_camel_case
+   *   Whether a capital that starts a lowercase word is split off, as in an
+   *   input name: `imageStyle` is "Image style".
+   *
+   * @see ui/src/components/form/components/drupal/adapters/model/suggestions.ts
+   */
+  private static function inWords(string $name, bool $split_camel_case = TRUE): string {
+    $words = $split_camel_case
+      ? \preg_replace_callback('/([a-z])([A-Z])(?=[a-z])/', static fn (array $matches): string => $matches[1] . ' ' . \strtolower($matches[2]), $name)
+      : $name;
+    \assert(\is_string($words));
+    $words = \trim(\preg_replace('/_+/', ' ', $words) ?? $words);
+    return $words === '' ? $name : \ucfirst($words);
+  }
 
   /**
    * Gets the shapes of the fields to offer for this input, if overridden.

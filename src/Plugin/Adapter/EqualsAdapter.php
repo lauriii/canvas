@@ -19,14 +19,70 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   label: new TranslatableMarkup('Equals'),
   inputs: [
     // An empty compared value merely selects the else branch.
-    'value' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE),
-    'comparison' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE),
+    'value' => new AdapterInput(label: new TranslatableMarkup('Value'), required: TRUE, toleratesEmpty: TRUE),
+    'comparison' => new AdapterInput(label: new TranslatableMarkup('Comparison'), required: TRUE, toleratesEmpty: TRUE),
     // Only the selected branch is evaluated. Its text is read by visitors.
-    'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'then' => new AdapterInput(
+      label: new TranslatableMarkup('Then'),
+      required: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
     // Without an else branch, a non-matching value yields an empty output.
-    'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
-    'negate' => new AdapterInput(schema: ['type' => 'boolean'], toleratesEmpty: TRUE),
+    'else' => new AdapterInput(
+      label: new TranslatableMarkup('Else'),
+      requiredWhenOutputRequired: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
+    'negate' => new AdapterInput(
+      label: new TranslatableMarkup('Negate'),
+      default: FALSE,
+      schema: ['type' => 'boolean'],
+      toleratesEmpty: TRUE,
+    ),
   ],
+  // The condition row of the editor shows it with these operators.
+  condition: new AdapterCondition(
+    operand: 'comparison',
+    operators: [
+      'is_on' => new ConditionOperator(
+        label: new TranslatableMarkup('is on'),
+        settings: ['negate' => FALSE],
+        operandValue: 'true',
+        fieldKinds: ['boolean'],
+      ),
+      'is_off' => new ConditionOperator(
+        label: new TranslatableMarkup('is off'),
+        settings: ['negate' => FALSE],
+        operandValue: 'false',
+        fieldKinds: ['boolean'],
+      ),
+      'equals' => new ConditionOperator(
+        label: new TranslatableMarkup('equals'),
+        settings: ['negate' => FALSE],
+        fieldKinds: ['text', 'link', 'list', 'number'],
+      ),
+      'not_equals' => new ConditionOperator(
+        label: new TranslatableMarkup('does not equal'),
+        settings: ['negate' => TRUE],
+        fieldKinds: ['boolean', 'text', 'link', 'list', 'number'],
+      ),
+    ],
+    weight: -40,
+  ),
+  // The field menu of a boolean prop lists a list field with it: true for the
+  // option that is picked.
+  fieldConversion: new FieldConversion(
+    forProp: FieldConversion::PROP_BOOLEAN,
+    fields: FieldConversion::FIELDS_LIST,
+    prefersKeys: TRUE,
+    literals: ['then' => TRUE, 'else' => FALSE],
+    opensPanel: TRUE,
+    weight: -30,
+  ),
 )]
 final class EqualsAdapter extends AdapterBase {
 

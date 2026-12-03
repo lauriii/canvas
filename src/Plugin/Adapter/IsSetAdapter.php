@@ -16,10 +16,31 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   inputs: [
     // An empty value is exactly what this adapter reports on: the output is
     // always a boolean.
-    'value' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE),
-    'negate' => new AdapterInput(schema: ['type' => 'boolean'], toleratesEmpty: TRUE),
+    'value' => new AdapterInput(label: new TranslatableMarkup('Value'), required: TRUE, toleratesEmpty: TRUE),
+    'negate' => new AdapterInput(
+      label: new TranslatableMarkup('Negate'),
+      default: FALSE,
+      schema: ['type' => 'boolean'],
+      toleratesEmpty: TRUE,
+    ),
   ],
   output: ['type' => 'boolean'],
+  // The condition row of the editor shows it with these operators.
+  condition: new AdapterCondition(
+    operators: [
+      'is_set' => new ConditionOperator(label: new TranslatableMarkup('is set'), settings: ['negate' => FALSE]),
+      'is_not_set' => new ConditionOperator(label: new TranslatableMarkup('is not set'), settings: ['negate' => TRUE]),
+    ],
+    weight: -60,
+  ),
+  // The field menu of a boolean prop lists any field that can be empty with
+  // it.
+  fieldConversion: new FieldConversion(
+    forProp: FieldConversion::PROP_BOOLEAN,
+    fields: FieldConversion::FIELDS_OPTIONAL,
+    hint: new TranslatableMarkup('Is set'),
+    weight: -20,
+  ),
 )]
 final class IsSetAdapter extends AdapterBase {
 

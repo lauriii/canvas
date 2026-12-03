@@ -22,9 +22,19 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Calculate'),
   inputs: [
-    'a' => new AdapterInput(schema: ['type' => 'number'], required: TRUE),
+    'a' => new AdapterInput(label: new TranslatableMarkup('A'), schema: ['type' => 'number'], required: TRUE),
     // The operation is a setting: no field is offered for it.
     'operation' => new AdapterInput(
+      label: new TranslatableMarkup('Operation'),
+      enumLabels: [
+        'add' => new TranslatableMarkup('Add'),
+        'subtract' => new TranslatableMarkup('Subtract'),
+        'multiply' => new TranslatableMarkup('Multiply'),
+        'divide' => new TranslatableMarkup('Divide'),
+        'minimum' => new TranslatableMarkup('Minimum'),
+        'maximum' => new TranslatableMarkup('Maximum'),
+        'percent_difference' => new TranslatableMarkup('Percent difference'),
+      ],
       schema: [
         'type' => 'string',
         'enum' => ['add', 'subtract', 'multiply', 'divide', 'minimum', 'maximum', 'percent_difference'],
@@ -32,7 +42,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
       required: TRUE,
       setting: TRUE,
     ),
-    'b' => new AdapterInput(schema: ['type' => 'number'], required: TRUE),
+    'b' => new AdapterInput(label: new TranslatableMarkup('B'), schema: ['type' => 'number'], required: TRUE),
   ],
   output: ['type' => 'number'],
 )]

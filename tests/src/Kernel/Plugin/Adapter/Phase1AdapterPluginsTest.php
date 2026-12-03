@@ -8,17 +8,20 @@ namespace Drupal\Tests\canvas\Kernel\Plugin\Adapter;
 
 use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\Plugin\Adapter\Adapter;
+use Drupal\canvas\Plugin\Adapter\AdapterCondition;
 use Drupal\canvas\Plugin\Adapter\AdapterInput;
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
 use Drupal\canvas\Plugin\Adapter\BuildUrlAdapter;
 use Drupal\canvas\Plugin\Adapter\CalculateAdapter;
 use Drupal\canvas\Plugin\Adapter\CombineAdapter;
 use Drupal\canvas\Plugin\Adapter\CompareAdapter;
+use Drupal\canvas\Plugin\Adapter\ConditionOperator;
 use Drupal\canvas\Plugin\Adapter\ContainsAdapter;
 use Drupal\canvas\Plugin\Adapter\DayCountAdapter;
 use Drupal\canvas\Plugin\Adapter\DeferredInput;
 use Drupal\canvas\Plugin\Adapter\EqualsAdapter;
 use Drupal\canvas\Plugin\Adapter\FallbackAdapter;
+use Drupal\canvas\Plugin\Adapter\FieldConversion;
 use Drupal\canvas\Plugin\Adapter\FormatDateAdapter;
 use Drupal\canvas\Plugin\Adapter\FormatNumberAdapter;
 use Drupal\canvas\Plugin\Adapter\IsSetAdapter;
@@ -1224,6 +1227,82 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         label: $label,
         inputs: ['value' => new AdapterInput(required: TRUE), 'then' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, mirrorsOutput: TRUE, branch: TRUE)],
       ),
+      // What the editor is told about an input must agree with the input.
+      'The `broken` adapter labels values that the input `mode` does not allow.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE), 'mode' => new AdapterInput(schema: ['type' => 'string', 'enum' => ['a']], setting: TRUE, enumLabels: ['b' => $label])],
+        output: ['type' => 'string'],
+      ),
+      'The `broken` adapter declares a default that the input `mode` does not allow.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE), 'mode' => new AdapterInput(schema: ['type' => 'string', 'enum' => ['a']], setting: TRUE, defaultWhen: ['value' => ['x' => 'b']])],
+        output: ['type' => 'string'],
+      ),
+      'The input `days` of the `broken` adapter depends on the input `mode`, which is not another declared input.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE), 'days' => new AdapterInput(setting: TRUE, appliesWhen: ['mode' => ['within']])],
+        output: ['type' => 'string'],
+      ),
+      'The input `format` of the `broken` adapter lists config entities, but is not a setting.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE), 'format' => new AdapterInput(configEntityType: 'date_format')],
+        output: ['type' => 'string'],
+      ),
+      // A condition stores its operators as the literals of its settings,
+      // and names its branches as the condition row does.
+      'The condition `broken` declares no operator.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE)],
+        output: ['type' => 'boolean'],
+        condition: new AdapterCondition(operators: []),
+      ),
+      'The operator `odd` of the condition `broken` sets `value`, which is neither a setting nor a boolean input.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE)],
+        output: ['type' => 'boolean'],
+        condition: new AdapterCondition(operators: ['odd' => new ConditionOperator($label, settings: ['value' => 1])]),
+      ),
+      'The operator `on` of the condition `broken` decides an operand that the condition does not declare.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE)],
+        output: ['type' => 'boolean'],
+        condition: new AdapterCondition(operators: ['on' => new ConditionOperator($label, operandValue: 'true')]),
+      ),
+      'The condition `broken` must name its branches `then` and `else`.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE), 'yes' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE)],
+        condition: new AdapterCondition(operators: ['set' => new ConditionOperator($label)]),
+      ),
+      'The condition operator "Broken" lists the unknown field kind `color`.' => fn () => new ConditionOperator($label, fieldKinds: ['color']),
+      'The field conversion of the `broken` adapter sets the undeclared input `format`.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE)],
+        output: ['type' => 'string'],
+        fieldConversion: new FieldConversion(literals: ['format' => 'medium']),
+      ),
+      'The `broken` adapter declares the editor `pattern` without its inputs `pattern`, `text_1`.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE)],
+        output: ['type' => 'string'],
+        editor: 'pattern',
+      ),
+      'The `broken` adapter must declare the adapter, the input and the label it is a choice of.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE)],
+        output: ['type' => 'string'],
+        choiceOf: ['adapter' => 'format_date', 'input' => 'format'],
+      ),
     ];
     foreach ($cases as $expected_message => $create) {
       try {
@@ -1265,6 +1344,76 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     \assert(\is_array($definition));
     $this->assertSame([], $definition['inputs']['then']->getCandidateSchemas());
     $this->assertNull($definition['inputs']['value']->getCandidateSchemas());
+  }
+
+  /**
+   * A declared default is what the adapter uses for an input it does not get.
+   *
+   * The editor shows the declared default as the selected value and does not
+   * store it: the adapter must compute the same output without it.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$default
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$defaultWhen
+   */
+  public function testDeclaredDefaults(): void {
+    $adapter_manager = $this->container->get(AdapterManager::class);
+    \assert($adapter_manager instanceof AdapterManager);
+    // The values of the other inputs, by adapter: each set of values for
+    // which the output must not change.
+    $samples = [
+      IsSetAdapter::PLUGIN_ID => [['value' => 'a'], ['value' => NULL]],
+      WhenSetAdapter::PLUGIN_ID => [['value' => 'a', 'then' => 'T', 'else' => 'E'], ['value' => NULL, 'then' => 'T', 'else' => 'E']],
+      EqualsAdapter::PLUGIN_ID => [['value' => 'a', 'comparison' => 'a', 'then' => 'T', 'else' => 'E'], ['value' => 'a', 'comparison' => 'b', 'then' => 'T', 'else' => 'E']],
+      ContainsAdapter::PLUGIN_ID => [
+        ['text' => 'abc', 'needle' => 'a', 'then' => 'T', 'else' => 'E'],
+        ['text' => 'abc', 'needle' => 'b', 'then' => 'T', 'else' => 'E'],
+        ['text' => 'abc', 'needle' => 'c', 'then' => 'T', 'else' => 'E'],
+      ],
+      FormatNumberAdapter::PLUGIN_ID => [
+        ['number' => 1234567.5],
+        ['number' => 1234567.5, 'decimal_separator' => 'comma'],
+        ['number' => 1234567.5, 'decimal_separator' => 'period'],
+      ],
+    ];
+    $checked = [];
+    foreach ($adapter_manager->getDefinitions() as $adapter_id => $definition) {
+      foreach ($definition['inputs'] as $input_name => $input) {
+        \assert($input instanceof AdapterInput);
+        if ($input->default === NULL) {
+          continue;
+        }
+        $this->assertArrayHasKey($adapter_id, $samples, "The `$adapter_id` adapter declares a default for `$input_name`: add values to check it with.");
+        $adapter = $adapter_manager->createInstance($adapter_id);
+        \assert($adapter instanceof AdapterInterface);
+        $inputs = \array_fill_keys(\array_keys($definition['inputs']), NULL);
+        foreach ($samples[$adapter_id] as $sample) {
+          // A sample that sets the input checks the defaults of the others.
+          if (\array_key_exists($input_name, $sample)) {
+            continue;
+          }
+          $default = $input->default;
+          foreach ($input->defaultWhen as $other => $by_value) {
+            $default = $by_value[$sample[$other] ?? ''] ?? $default;
+          }
+          $this->assertSame(
+            $adapter->adapt([...$inputs, ...$sample, $input_name => $default])->value,
+            $adapter->adapt([...$inputs, ...$sample])->value,
+            "The `$input_name` of the `$adapter_id` adapter, with " . \json_encode($sample),
+          );
+        }
+        $checked[] = "$adapter_id:$input_name";
+      }
+    }
+    \sort($checked);
+    $this->assertSame([
+      'contains:negate',
+      'contains:position',
+      'equals:negate',
+      'format_number:decimal_separator',
+      'format_number:thousands_separator',
+      'is_set:negate',
+      'when_set:negate',
+    ], $checked);
   }
 
   /**

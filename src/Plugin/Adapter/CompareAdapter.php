@@ -21,20 +21,76 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   label: new TranslatableMarkup('Compare numbers'),
   inputs: [
     // An empty compared number merely selects the else branch.
-    'value' => new AdapterInput(schema: ['type' => 'number'], required: TRUE, toleratesEmpty: TRUE),
+    'value' => new AdapterInput(
+      label: new TranslatableMarkup('Value'),
+      schema: ['type' => 'number'],
+      required: TRUE,
+      toleratesEmpty: TRUE,
+    ),
     // The operator is a setting: no field is offered for it.
     'operator' => new AdapterInput(
+      label: new TranslatableMarkup('Operator'),
+      enumLabels: [
+        'greater_than' => new TranslatableMarkup('Greater than'),
+        'at_least' => new TranslatableMarkup('At least'),
+        'less_than' => new TranslatableMarkup('Less than'),
+        'at_most' => new TranslatableMarkup('At most'),
+      ],
       schema: ['type' => 'string', 'enum' => ['greater_than', 'at_least', 'less_than', 'at_most']],
       required: TRUE,
       toleratesEmpty: TRUE,
       setting: TRUE,
     ),
-    'comparison' => new AdapterInput(schema: ['type' => 'number'], required: TRUE, toleratesEmpty: TRUE),
+    'comparison' => new AdapterInput(
+      label: new TranslatableMarkup('Comparison'),
+      schema: ['type' => 'number'],
+      required: TRUE,
+      toleratesEmpty: TRUE,
+    ),
     // Only the selected branch is evaluated. Its text is read by visitors.
-    'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'then' => new AdapterInput(
+      label: new TranslatableMarkup('Then'),
+      required: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
     // Without an else branch, a non-matching number yields an empty output.
-    'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'else' => new AdapterInput(
+      label: new TranslatableMarkup('Else'),
+      requiredWhenOutputRequired: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
   ],
+  // The condition row of the editor shows it with these operators.
+  condition: new AdapterCondition(
+    operand: 'comparison',
+    operators: [
+      'greater_than' => new ConditionOperator(
+        label: new TranslatableMarkup('is greater than'),
+        settings: ['operator' => 'greater_than'],
+        fieldKinds: ['number'],
+      ),
+      'at_least' => new ConditionOperator(
+        label: new TranslatableMarkup('is at least'),
+        settings: ['operator' => 'at_least'],
+        fieldKinds: ['number'],
+      ),
+      'less_than' => new ConditionOperator(
+        label: new TranslatableMarkup('is less than'),
+        settings: ['operator' => 'less_than'],
+        fieldKinds: ['number'],
+      ),
+      'at_most' => new ConditionOperator(
+        label: new TranslatableMarkup('is at most'),
+        settings: ['operator' => 'at_most'],
+        fieldKinds: ['number'],
+      ),
+    ],
+    weight: -20,
+  ),
 )]
 final class CompareAdapter extends AdapterBase {
 

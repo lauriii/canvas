@@ -180,10 +180,13 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
   /**
    * {@inheritdoc}
    *
-   * The input name, in words: `then` is "Then", `text_2` is "Text 2".
+   * The declared label of the input, else its name in words: `then` is
+   * "Then", `text_2` is "Text 2".
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::getLabel()
    */
   public function getInputLabel(string $input, array $static_input_values): TranslatableMarkup {
-    return new TranslatableMarkup('@input', ['@input' => \ucfirst(\str_replace('_', ' ', $input))]);
+    return ($this->getInputs()[$input] ?? new AdapterInput())->getLabel($input);
   }
 
   /**

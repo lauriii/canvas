@@ -51,13 +51,27 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
     'text_10' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, translatable: TRUE),
     // The separator and the pattern are settings, not content: no field is
     // offered for them. Their text is read by visitors.
-    'separator' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, setting: TRUE, translatable: TRUE),
-    'pattern' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, setting: TRUE, translatable: TRUE),
+    'separator' => new AdapterInput(
+      label: new TranslatableMarkup('Separator'),
+      schema: ['type' => 'string'],
+      toleratesEmpty: TRUE,
+      setting: TRUE,
+      translatable: TRUE,
+    ),
+    'pattern' => new AdapterInput(
+      label: new TranslatableMarkup('Pattern'),
+      schema: ['type' => 'string'],
+      toleratesEmpty: TRUE,
+      setting: TRUE,
+      translatable: TRUE,
+    ),
   ],
   output: ['type' => 'string'],
   // Literal text decorates the fields it surrounds: `From $` followed by an
   // empty price is nothing, not `From $`.
   literalsOnlyDecorate: TRUE,
+  // The panel shows the pattern as text with the inputs as pills.
+  editor: 'pattern',
 )]
 final class CombineAdapter extends AdapterBase {
 

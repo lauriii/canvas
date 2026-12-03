@@ -29,7 +29,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   label: new TranslatableMarkup('Mapping'),
   inputs: [
     // An empty looked-up value merely falls back to the default.
-    'value' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE),
+    'value' => new AdapterInput(label: new TranslatableMarkup('Value'), required: TRUE, toleratesEmpty: TRUE),
     // At least one pair is required too: its number is free to choose. A case
     // is a setting: text to compare with, the same in every language. An
     // output is a branch: only the output of the matching case is evaluated.
@@ -78,8 +78,25 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
     'output_20' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
     // Only evaluated when no case matches. Without a default, an unmatched
     // value yields an empty output.
-    'default' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'default' => new AdapterInput(
+      label: new TranslatableMarkup('Default'),
+      requiredWhenOutputRequired: TRUE,
+      mirrorsOutput: TRUE,
+      branch: TRUE,
+      translatable: TRUE,
+    ),
   ],
+  // The field menu of a prop with allowed values lists a list field and a
+  // checkbox with it.
+  fieldConversion: new FieldConversion(
+    forProp: FieldConversion::PROP_LIST,
+    fields: FieldConversion::FIELDS_CHOICES,
+    prefersKeys: TRUE,
+    opensPanel: TRUE,
+    weight: -10,
+  ),
+  // The panel shows the pairs as rows of a case and an output.
+  editor: 'pairs',
 )]
 final class MappingAdapter extends AdapterBase {
 
