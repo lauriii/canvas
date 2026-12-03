@@ -4190,14 +4190,26 @@ paths:
                 type: object
                 required:
                   - value
+                  - maxAge
                 properties:
                   value:
                     description: The evaluated value. Its type depends on the prop source and the targeted prop shape.
+                  maxAge:
+                    description: The number of seconds the value stays accurate (the max-age it was evaluated with), e.g. until a relative date changes. `null` when it does not expire.
+                    type:
+                      - integer
+                      - 'null'
+                    minimum: 0
                 additionalProperties: false
               examples:
                 A formatted date:
                   value:
                     value: "May 6, 2024"
+                    maxAge: null
+                A relative date:
+                  value:
+                    value: "3 hours ago"
+                    maxAge: 600
         '401':
           description: Unauthorized (unauthenticated) response.
           $ref: '#/components/responses/UnauthorizedErrorResponse'
@@ -4222,9 +4234,33 @@ paths:
                 properties:
                   errors:
                     type: array
-                    description: Error messages.
+                    description: The errors.
                     items:
-                      type: string
+                      type: object
+                      required:
+                        - message
+                        - path
+                      additionalProperties: false
+                      properties:
+                        message:
+                          type: string
+                          description: What is wrong. It does not repeat the path.
+                        path:
+                          type: array
+                          description: Where the error is in the tree of transforms, outermost first. Adapter IDs and input names alternate. The path ends with the input that failed, or with the adapter when the error is about the transform as a whole. Empty when the error is about the value as a whole, e.g. when the targeted prop does not accept it.
+                          items:
+                            type: string
+              examples:
+                A transform in a step of a chain:
+                  value:
+                    errors:
+                      - message: "The `number` input must be a number."
+                        path: [fallback, value, format_number, number]
+                The targeted prop does not accept the value:
+                  value:
+                    errors:
+                      - message: "Does not have a value in the enumeration [\"primary\",\"secondary\"]"
+                        path: []
   /canvas/api/v0/ui/content_template/suggestions/preview/{entityTypeId}/{bundle}:
     description: Provides content that can be used for previewing content template targeting the specified entity type and bundle.
     get:

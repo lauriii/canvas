@@ -69,6 +69,7 @@ import {
   normalizeChainSteps,
   offeredCandidates,
   pickConditionField,
+  previewErrorLocation,
   previousPillName,
   propOutputSchema,
   slotDefaultValue,
@@ -88,6 +89,7 @@ import {
 import CandidateTreeMenuItems from './CandidateTreeMenu';
 
 import type { PropSource } from '@/features/layout/layoutModelSlice';
+import type { PropSourcePreviewErrorResponse } from '@/services/componentAndLayout';
 import type {
   AdapterInputSlot,
   AdapterStep,
@@ -900,13 +902,21 @@ export const useAdapterPreview = (
     }
     const data =
       'data' in error
-        ? (error.data as { errors?: string[] } | undefined)
+        ? (error.data as PropSourcePreviewErrorResponse | undefined)
         : undefined;
     if (data?.errors?.length) {
-      return data.errors.join(' ');
+      // Each error says which step, pill or transform of a branch failed.
+      // While an edit is debounced the steps can differ from the previewed
+      // ones: a path that no longer matches them names nothing.
+      return data.errors
+        .map(({ message, path }) => {
+          const location = previewErrorLocation(steps, path);
+          return location ? `${location}: ${message}` : message;
+        })
+        .join(' ');
     }
     return 'The preview could not be evaluated.';
-  }, [previewState]);
+  }, [previewState, steps]);
   // The preview is what checks that the targeted prop accepts the value, so
   // Apply needs the preview of the current configuration: not an earlier one
   // (while an edit is debounced) and not one that is still in flight.

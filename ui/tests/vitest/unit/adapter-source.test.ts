@@ -72,6 +72,7 @@ import {
   offeredCandidates,
   parseCombinePattern,
   pickConditionField,
+  previewErrorLocation,
   previousPillName,
   propOutputSchema,
   sameSource,
@@ -2648,6 +2649,44 @@ describe('a transform in a branch', () => {
     expect(canHoldNestedTransform(combine, 1, 'text_2')).toBe(false);
   });
 
+  it('is named by a preview error, like a step of the list', () => {
+    // "If the wrapped title equals x then Free, else the title wrapped
+    // another way".
+    const condition = laterEquals('value');
+    condition.bindings.else = nestedBinding(wrapStep('b'));
+    const steps = [wrapStep('a'), condition];
+    // The transform in a branch.
+    expect(
+      previewErrorLocation(steps, ['equals', 'else', 'wrap', 'prefix']),
+    ).toBe('Step 2 (Equals), the transform of Else (Wrap)');
+    // The previous step, through the input that holds it.
+    expect(
+      previewErrorLocation(steps, ['equals', 'value', 'wrap', 'prefix']),
+    ).toBe('Step 1 (Wrap)');
+    expect(previewErrorLocation(steps, ['equals', 'value', 'wrap'])).toBe(
+      'Step 1 (Wrap)',
+    );
+    // The step itself, or one of its own inputs: the message names that.
+    expect(previewErrorLocation(steps, ['equals', 'comparison'])).toBe(
+      'Step 2 (Equals)',
+    );
+    expect(previewErrorLocation(steps, ['equals'])).toBe('Step 2 (Equals)');
+    // The only step is not named: the panel shows no other.
+    expect(previewErrorLocation([wrapStep('a')], ['wrap', 'prefix'])).toBe(
+      null,
+    );
+    // The value as a whole, and a path that the steps no longer match
+    // (they changed while the preview was in flight).
+    expect(previewErrorLocation(steps, [])).toBe(null);
+    expect(previewErrorLocation(steps, ['fallback', 'value', 'wrap'])).toBe(
+      null,
+    );
+    // A transform that the panel does not edit: the nearest step.
+    expect(
+      previewErrorLocation(steps, ['equals', 'then', 'wrap', 'prefix']),
+    ).toBe('Step 2 (Equals)');
+  });
+
   it('is written into its branch and read back as it was built', () => {
     // "If the wrapped title equals x then Free, else the title wrapped
     // another way": a condition on the output of a transform, with another
@@ -3028,6 +3067,39 @@ describe('a transform pill', () => {
     expect(combineTransformPillSteps(read[1].parts!)).toEqual([wrapStep('b')]);
     expect(isChainComplete(read)).toBe(true);
     expect(JSON.stringify(stepsToSource(read))).toBe(JSON.stringify(stored));
+  });
+
+  it('is named by a preview error', () => {
+    // "Posted (previous step) · Apply by (a transform) or (a transform)".
+    const steps = [
+      wrapStep('a'),
+      composed([
+        text('Posted '),
+        { kind: 'previous' },
+        text(' · Apply by '),
+        pill(wrapStep('b')),
+        text(' or '),
+        pill(wrapStep('c')),
+      ]),
+    ];
+    expect(JSON.stringify(stepsToSource(steps)?.adapterInputs.text_3)).toBe(
+      JSON.stringify(wrapped('c')),
+    );
+    // Two pills of the same transform are told apart by their number.
+    expect(
+      previewErrorLocation(steps, ['combine', 'text_3', 'wrap', 'prefix']),
+    ).toBe('Step 2 (Combine), pill “Wrap: Title (2)”');
+    expect(
+      previewErrorLocation(steps, ['combine', 'text_2', 'wrap', 'prefix']),
+    ).toBe('Step 2 (Combine), pill “Wrap: Title (1)”');
+    // The pill of the previous step is that step.
+    expect(
+      previewErrorLocation(steps, ['combine', 'text_1', 'wrap', 'prefix']),
+    ).toBe('Step 1 (Wrap)');
+    // The step itself: the pattern.
+    expect(previewErrorLocation(steps, ['combine', 'pattern'])).toBe(
+      'Step 2 (Combine)',
+    );
   });
 
   it('gets a higher number than the previous step, wherever the pills are in the text', () => {

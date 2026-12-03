@@ -64,7 +64,8 @@ Build on the existing Adapter plugin system (adopt, not build):
    (`POST /canvas/api/v0/ui/content_template/prop-source-preview/{entity_type_id}/{entity}`):
    evaluates a candidate prop source through `PropSource::parse()->evaluate()`
    against a host entity. One source of truth for transform semantics; no
-   JavaScript reimplementation.
+   JavaScript reimplementation. Its errors say where they are in the tree of
+   transforms (decision 28).
 6. **The UI writes the nested `adapter:<id>` form uniformly**, even for
    single-input transforms that could use the flat `EntityFieldPropSource`
    `adapter` key (which remains read-supported). Multiple transforms on one
@@ -578,6 +579,39 @@ Build on the existing Adapter plugin system (adopt, not build):
     - Scoping the shortcuts to the canvas and the layers (react-hotkeys-hook
       scopes) was rejected: the shortcuts must keep working with the focus
       on the page, where a click in the preview can leave it.
+28. **The error of a transform says where it is in the tree.** A preview
+    error did not say which step, pill or branch failed, and the controller
+    told the errors of a configuration from server faults by their class
+    names, including a bare `\Exception` for a value that does not match
+    an input's schema. Some messages were a placeholder (`…`).
+    - Adapters throw `AdapterInputException` (a `\LogicException`) with
+      their plugin ID and the input. `AdaptedPropSource::parse()` and
+      `::evaluate()` prefix its path with each transform that holds the
+      failing one and the input that holds it, outermost first:
+      `fallback > value > format_date`. Any other `\LogicException` that an
+      adapter or a nested prop source throws becomes one, for the input it
+      was thrown for. A contrib adapter that throws a plain
+      `\LogicException` is therefore still reported inline, with a path.
+    - The preview endpoint catches types, not class names: an
+      `AdapterInputException` is a `422` with
+      `{errors: [{message, path}]}`, where the path is the location of the
+      error (adapter IDs and input names alternate, the failing input last).
+      Other configuration errors (`\LogicException`, an unknown plugin, no
+      host entity) and the errors of the targeted prop have an empty path.
+      A success also returns `maxAge`, the max-age the value was evaluated
+      with. Both are in `openapi.yml`.
+    - The message of a nested transform's error starts with its path, so
+      validation errors and logs that show only the message keep the
+      context that the message wrapping "is not a valid prop source" gave
+      before. The preview sends the message without it, next to the path.
+      A component that fails to render logs the path too.
+    - The editor names the step, the pill or the transform in a branch from
+      the path, by comparing each input's source with the serialized steps.
+      It does not mark them in the panel yet.
+    - Which branches the preview evaluated (`evaluatedBranches`) is not part
+      of the response: the preview checks only the branch the entity takes
+      (decision 17), and showing the others is the multi-entity preview's
+      task.
 
 Resolved design questions:
 

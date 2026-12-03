@@ -626,7 +626,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         ],
       ],
     ], 200, NULL, NULL, NULL, NULL);
-    $this->assertSame(['value' => 'Published: Hello world'], $json);
+    $this->assertSame(['value' => 'Published: Hello world', 'maxAge' => NULL], $json);
 
     // The same value as the editor writes it: the literal text is one
     // pattern, with a placeholder for the field.
@@ -647,7 +647,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     $json = $this->assertExpectedResponse('POST', $url, [
       RequestOptions::JSON => ['source' => $composed_with_pattern],
     ], 200, NULL, NULL, NULL, NULL);
-    $this->assertSame(['value' => 'Published: Hello world {draft}'], $json);
+    $this->assertSame(['value' => 'Published: Hello world {draft}', 'maxAge' => NULL], $json);
     // A pattern that does not match its inputs is a configuration error.
     $composed_with_pattern['adapterInputs']['pattern']['value'] = 'Published: {1} by {2}';
     $response = $this->makeApiRequest('POST', $url, [
@@ -655,7 +655,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       RequestOptions::HEADERS => ['X-CSRF-Token' => $this->drupalGet('session/token')],
     ]);
     $this->assertSame(422, $response->getStatusCode(), (string) $response->getBody());
-    $this->assertSame(['errors' => ['The `pattern` input of the `combine` adapter references `{2}`, which requires the `text_2` input to be configured.']], \json_decode((string) $response->getBody(), TRUE));
+    $this->assertSame(['errors' => [['message' => 'The `pattern` input of the `combine` adapter references `{2}`, which requires the `text_2` input to be configured.', 'path' => ['combine', 'pattern']]]], \json_decode((string) $response->getBody(), TRUE));
 
     // A chained adapter: created (UNIX timestamp) → date string → relative.
     $json = $this->assertExpectedResponse('POST', $url, [
@@ -681,7 +681,50 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         ],
       ],
     ], 200, NULL, NULL, NULL, NULL);
-    $this->assertSame(['value' => '2 days ago'], $json);
+    // The value says for how long it is accurate: at most until the next day.
+    self::assertIsArray($json);
+    $this->assertSame('2 days ago', $json['value']);
+    self::assertIsInt($json['maxAge']);
+    self::assertGreaterThan(0, $json['maxAge']);
+    self::assertLessThanOrEqual(86400, $json['maxAge']);
+
+    // A transform of the tree that fails is located by its path: each
+    // transform on the way to it and the input that holds the next, outermost
+    // first, then the failing input. The message does not repeat the path.
+    $json = $this->assertExpectedResponse('POST', $url, [
+      RequestOptions::JSON => [
+        'source' => [
+          'sourceType' => 'adapter:fallback',
+          'adapterInputs' => [
+            'value' => [
+              'sourceType' => 'adapter:combine',
+              'adapterInputs' => [
+                'pattern' => [
+                  'sourceType' => 'static:field_item:string',
+                  'expression' => 'ℹ︎string␟value',
+                  'value' => '{1} items',
+                ],
+                'text_1' => [
+                  'sourceType' => 'adapter:format_number',
+                  'adapterInputs' => [
+                    'number' => [
+                      'sourceType' => PropSource::EntityField->value,
+                      'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+                    ],
+                  ],
+                ],
+              ],
+            ],
+            'default' => [
+              'sourceType' => 'static:field_item:string',
+              'expression' => 'ℹ︎string␟value',
+              'value' => 'None',
+            ],
+          ],
+        ],
+      ],
+    ], 422, NULL, NULL, NULL, NULL);
+    $this->assertSame(['errors' => [['message' => 'The `number` input must be a number.', 'path' => ['fallback', 'value', 'combine', 'text_1', 'format_number', 'number']]]], $json);
 
     // An invalid configuration: a structured error, not a 500.
     $json = $this->assertExpectedResponse('POST', $url, [
@@ -693,7 +736,9 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       ],
     ], 422, NULL, NULL, NULL, NULL);
     self::assertIsArray($json);
-    self::assertStringContainsString('does not exist', $json['errors'][0]);
+    self::assertStringContainsString('does not exist', $json['errors'][0]['message']);
+    // The adapter is not known: no transform of the tree failed.
+    $this->assertSame([], $json['errors'][0]['path']);
 
     // A missing `source` key. (Bypass the OpenAPI request validator, which
     // would reject this test-only invalid request in dev environments before
@@ -728,7 +773,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         'target' => ['component_id' => 'sdc.canvas_test_sdc.heading', 'prop_name' => 'text'],
       ],
     ], 200, NULL, NULL, NULL, NULL);
-    $this->assertSame(['value' => 'Hello world'], $json);
+    $this->assertSame(['value' => 'Hello world', 'maxAge' => NULL], $json);
     // The `style` prop is an enum that does not contain the evaluated value:
     // an error rather than a preview of a value that cannot be stored.
     $json = $this->assertExpectedResponse('POST', $url, [
@@ -739,7 +784,9 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     ], 422, NULL, NULL, NULL, NULL);
     self::assertIsArray($json);
     self::assertCount(1, $json['errors']);
-    self::assertStringContainsString('enumeration', $json['errors'][0]);
+    self::assertStringContainsString('enumeration', $json['errors'][0]['message']);
+    // The targeted prop does not accept the value: the value as a whole.
+    $this->assertSame([], $json['errors'][0]['path']);
     // A literal the source can output unchanged is validated too, even when
     // this entity evaluates to another input: `else` is not in the enum.
     $literal = static fn (string $value): array => [
@@ -764,7 +811,9 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     ], 422, NULL, NULL, NULL, NULL);
     self::assertIsArray($json);
     self::assertCount(1, $json['errors']);
-    self::assertStringContainsString('enumeration', $json['errors'][0]);
+    self::assertStringContainsString('enumeration', $json['errors'][0]['message']);
+    // The targeted prop does not accept the value: the value as a whole.
+    $this->assertSame([], $json['errors'][0]['path']);
     $style_by_title['adapterInputs']['else'] = $literal('secondary');
     $json = $this->assertExpectedResponse('POST', $url, [
       RequestOptions::JSON => [
@@ -772,7 +821,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         'target' => ['component_id' => 'sdc.canvas_test_sdc.heading', 'prop_name' => 'style'],
       ],
     ], 200, NULL, NULL, NULL, NULL);
-    $this->assertSame(['value' => 'primary'], $json);
+    $this->assertSame(['value' => 'primary', 'maxAge' => NULL], $json);
     // Every output of a Mapping is such a literal: the output of a case that
     // this entity does not match is validated too.
     $style_by_case = [
@@ -794,7 +843,9 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
     ], 422, NULL, NULL, NULL, NULL);
     self::assertIsArray($json);
     self::assertCount(1, $json['errors']);
-    self::assertStringContainsString('enumeration', $json['errors'][0]);
+    self::assertStringContainsString('enumeration', $json['errors'][0]['message']);
+    // The targeted prop does not accept the value: the value as a whole.
+    $this->assertSame([], $json['errors'][0]['path']);
     $style_by_case['adapterInputs']['output_3'] = $literal('secondary');
     $json = $this->assertExpectedResponse('POST', $url, [
       RequestOptions::JSON => [
@@ -802,7 +853,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         'target' => ['component_id' => 'sdc.canvas_test_sdc.heading', 'prop_name' => 'style'],
       ],
     ], 200, NULL, NULL, NULL, NULL);
-    $this->assertSame(['value' => 'primary'], $json);
+    $this->assertSame(['value' => 'primary', 'maxAge' => NULL], $json);
     // A case is stored with its output: a structural error, like any other.
     unset($style_by_case['adapterInputs']['output_3']);
     $json = $this->assertExpectedResponse('POST', $url, [
@@ -811,7 +862,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         'target' => ['component_id' => 'sdc.canvas_test_sdc.heading', 'prop_name' => 'style'],
       ],
     ], 422, NULL, NULL, NULL, NULL);
-    $this->assertSame(['errors' => ['The `case_3` input of the `mapping` adapter requires the `output_3` input to be configured.']], $json);
+    $this->assertSame(['errors' => [['message' => 'The `case_3` input of the `mapping` adapter requires the `output_3` input to be configured.', 'path' => ['mapping', 'case_3']]]], $json);
     // A target that does not exist.
     $json = $this->assertExpectedResponse('POST', $url, [
       RequestOptions::JSON => [
@@ -849,7 +900,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         ],
       ],
     ], 200, NULL, NULL, NULL, NULL);
-    $this->assertSame(['value' => ['Hello world', NULL]], $json);
+    $this->assertSame(['value' => ['Hello world', NULL], 'maxAge' => NULL], $json);
     foreach ([[$node, 'Hello world'], [$inaccessible, NULL]] as [$referenced, $expected_value]) {
       $json = $this->assertExpectedResponse('POST', $url, [
         RequestOptions::JSON => [
@@ -861,7 +912,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
           ],
         ],
       ], 200, NULL, NULL, NULL, NULL);
-      $this->assertSame(['value' => $expected_value], $json);
+      $this->assertSame(['value' => $expected_value, 'maxAge' => NULL], $json);
     }
 
     // Access denial is a 403, not an invalid configuration (422). (Assert only
@@ -915,7 +966,7 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       RequestOptions::HEADERS => ['X-CSRF-Token' => $this->drupalGet('session/token')],
     ]);
     $this->assertSame(422, $response->getStatusCode(), (string) $response->getBody());
-    $this->assertSame(['errors' => ['The adapter inputs must be a mapping of input names to prop sources.']], \json_decode((string) $response->getBody(), TRUE));
+    $this->assertSame(['errors' => [['message' => 'The adapter inputs must be a mapping of input names to prop sources.', 'path' => []]]], \json_decode((string) $response->getBody(), TRUE));
 
     // An unexpected failure (here: an expression that cannot be parsed) is a
     // 500 with a generic message: the internal error message, which can

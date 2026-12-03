@@ -7,12 +7,14 @@ namespace Drupal\canvas\Controller;
 use Drupal\canvas\ContentTemplateRepository;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\MissingHostEntityException;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
 use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\ShapeMatcher\PropSourceSuggester;
 use Drupal\Component\Plugin\Exception\PluginException;
+use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
@@ -137,11 +139,14 @@ final class ApiUiContentTemplateControllers extends ApiControllerBase {
    *   The (upcast) host entity to evaluate against.
    *
    * @return \Symfony\Component\HttpFoundation\JsonResponse
-   *   A JSON response: `{"value": …}` on success, or a 422 response with an
-   *   `errors` list when the prop source cannot be parsed or evaluated, or
-   *   when the targeted prop does not accept the evaluated value. An
-   *   unexpected failure is logged and results in a 500 response with a
-   *   generic message.
+   *   A JSON response: `{"value": …, "maxAge": …}` on success, where `maxAge`
+   *   is the number of seconds the value stays accurate, or NULL when it
+   *   does not expire. A 422 response with an `errors` list when the prop
+   *   source cannot be parsed or evaluated, or when the targeted prop does
+   *   not accept the evaluated value: each error has a `message` and a
+   *   `path`, which locates the transform that failed (see
+   *   ::previewError()). An unexpected failure is logged and results in a
+   *   500 response with a generic message.
    *
    * @throws \Symfony\Component\HttpKernel\Exception\BadRequestHttpException
    * @throws \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException
@@ -217,7 +222,11 @@ final class ApiUiContentTemplateControllers extends ApiControllerBase {
             }
           }
         }
-        $errors = \array_values(\array_unique($errors));
+        // The value as a whole: not one transform.
+        $errors = \array_map(
+          static fn (string $message): array => ['message' => $message, 'path' => []],
+          \array_values(\array_unique($errors)),
+        );
       }
     }
     catch (HttpExceptionInterface $e) {
@@ -226,20 +235,17 @@ final class ApiUiContentTemplateControllers extends ApiControllerBase {
       // @see \Drupal\canvas\PropExpressions\StructuredData\Evaluator::validateAccess()
       throw $e;
     }
+    // The exceptions that prop sources and adapters throw for an invalid
+    // configuration result in a structured error, not a 500: an in-progress
+    // configuration is often momentarily invalid, and the client renders
+    // this inline.
+    catch (\LogicException | PluginException | MissingHostEntityException $e) {
+      return new JsonResponse(
+        status: Response::HTTP_UNPROCESSABLE_ENTITY,
+        data: ['errors' => [self::previewError($e)]],
+      );
+    }
     catch (\Throwable $e) {
-      // The exceptions that prop sources and adapters throw for an invalid
-      // configuration result in a structured error, not a 500: an in-progress
-      // configuration is often momentarily invalid, and the client renders
-      // this inline.
-      // TRICKY: adapters throw a plain \Exception when an input does not match
-      // its schema.
-      // @see \Drupal\canvas\Plugin\Adapter\AdapterBase::validateConformanceToJsonSchemaType()
-      if ($e instanceof \LogicException || $e instanceof PluginException || $e instanceof MissingHostEntityException || $e::class === \Exception::class) {
-        return new JsonResponse(
-          status: Response::HTTP_UNPROCESSABLE_ENTITY,
-          data: ['errors' => [$e->getMessage()]],
-        );
-      }
       // Anything else is a server fault (or a malformed request tripping a
       // type check). Its message can expose internals such as server paths:
       // log it and respond with a generic message.
@@ -258,10 +264,36 @@ final class ApiUiContentTemplateControllers extends ApiControllerBase {
       );
     }
 
+    $max_age = $result->getCacheMaxAge();
     return new JsonResponse(
       status: Response::HTTP_OK,
-      data: ['value' => self::normalizePreviewValue($result->value)],
+      data: [
+        'value' => self::normalizePreviewValue($result->value),
+        // How long the value stays accurate, e.g. a relative date.
+        'maxAge' => $max_age === Cache::PERMANENT ? NULL : $max_age,
+      ],
     );
+  }
+
+  /**
+   * Describes why a prop source could not be previewed.
+   *
+   * @param \Throwable $e
+   *   The exception that the prop source threw for its configuration.
+   *
+   * @return array{message: string, path: list<string>}
+   *   The message, and the path to what failed: for the error of a
+   *   transform, the adapter IDs and input names on the way to it, outermost
+   *   first, and the input that failed, if any: `['fallback', 'value',
+   *   'format_date', 'format']`. An empty list for an error of the value as
+   *   a whole. The message does not repeat the path.
+   *
+   * @see \Drupal\canvas\Exception\AdapterInputException::getLocation()
+   */
+  private static function previewError(\Throwable $e): array {
+    return $e instanceof AdapterInputException
+      ? ['message' => $e->getReason(), 'path' => $e->getLocation()]
+      : ['message' => $e->getMessage(), 'path' => []];
   }
 
   /**

@@ -1098,14 +1098,34 @@ configuration panel:
 
 The preview endpoint responds with:
 
-- `200` and `{"value": …}`. An evaluated entity is represented by its label,
-  or by `null` when the current user may not view that label.
-- `422` and `{"errors": […]}` when the prop source cannot be parsed or
-  evaluated, or when the targeted prop does not accept the evaluated value.
+- `200` and `{"value": …, "maxAge": …}`. An evaluated entity is represented
+  by its label, or by `null` when the current user may not view that label.
+  `maxAge` is the number of seconds the value stays accurate (the max-age it
+  was evaluated with, for example until a relative date changes), or `null`
+  when it does not expire.
+- `422` and `{"errors": [{"message": …, "path": […]}]}` when the prop source
+  cannot be parsed or evaluated, or when the targeted prop does not accept
+  the evaluated value. `path` says where the error is in the tree of
+  transforms, outermost first: adapter IDs and input names alternate, and the
+  input that failed ends it, for example
+  `["fallback", "value", "combine", "text_2", "format_number", "number"]`.
+  It ends with an adapter ID when the error is about that transform as a
+  whole (a rule across its inputs). It is empty when the error is about the
+  value as a whole: the adapter does not exist, or the targeted prop does not
+  accept the value. The message does not repeat the path.
 - `403` when evaluation reads an entity or field the current user may not
   view.
 - `500` with a generic message for any other failure. The actual error is
   logged, not sent to the client.
+
+The preview row of the panel puts the part of the steps that failed before
+the message (`previewErrorLocation()`): the step (`Step 2 (Format date)`), a
+transform pill of a Compose text (`Step 1 (Compose text), pill “Format
+number”`) or the transform in a branch (`Step 2 (Equals), the transform of
+Else (Format date)`). An error of the only step, about one of its own
+inputs, is not prefixed: the message names the input. The location is
+computed from the current steps, so a path that they no longer match (the
+author edited the steps while the preview was in flight) names nothing.
 
 The errors of transforms are `AdapterInputException`s
 (`src/Exception/AdapterInputException.php`, a `\LogicException`). An adapter
@@ -1734,10 +1754,11 @@ contain, an input that only a literal may populate — override
 `validateConfiguredInputs()`, call the parent and throw an
 `AdapterInputException` with the adapter's plugin ID and the input the rule
 is about (none for a rule across inputs). The same holds for `addInput()` and
-`adapt()`: the exception says which input of which transform failed. A plain
-`\LogicException` is reported for the input being added, or for the adapter
-as a whole. `AdapterBase::validateInputValue()` checks a value against a
-schema and throws the exception with a message.
+`adapt()`: the exception says which input of which transform failed, and the
+editor names that step or pill (see the preview endpoint in
+[Editor UI](#editor-ui)). A plain `\LogicException` is reported for the input
+being added, or for the adapter as a whole. `AdapterBase::validateInputValue()`
+checks a value against a schema and throws the exception with a message.
 Parsing is also part of rendering: keep the check cheap, and check again in
 `addInput()` or `adapt()` what must never be trusted.
 
@@ -1812,7 +1833,6 @@ that time. Canvas expires the pages that show the result, see
   - The linked-field badge names the first field of the last step and the
     transforms on the way to it (`Employment type` with `Compose text`),
     not the transforms of the pills.
-  - A preview error does not say which pill failed.
 - For a required prop, `text_1` of a Compose text is evaluated as a required
   input. A source written outside the editor whose `text_1` is an optional
   field does not evaluate for an entity that has that field empty, even if
@@ -1919,12 +1939,24 @@ that time. Canvas expires the pages that show the result, see
     it twice, and is built with the rule for the tone repeated in a branch.
   - The outputs of a Mapping hold no transform that the panel edits. A
     Compose text has no branch: it holds transforms as pills (see above).
-  - A preview error does not say which transform of the tree failed.
 - Only the branch that a transform selects is evaluated. A field or a
   transform in a branch is therefore only checked for the entities that
   take that branch: the live preview does not report a value there that the
   prop rejects, or an access error, while the preview entity takes another
   branch.
+- Where a preview error is:
+  - The preview row names the step, pill or transform in a branch that
+    failed, in its text. It does not mark that step, pill or input in the
+    panel.
+  - An error of the targeted prop has an empty path: a literal that the
+    transform can output (a `then`, an output of a Mapping, a `default`)
+    and that the prop rejects is reported by its message only, not by its
+    branch or row.
+  - A transform that the panel does not edit (a tree deeper than the panel
+    shows, written outside the editor) is named by the nearest step, pill
+    or branch.
+  - The preview response says for how long its value stays accurate
+    (`maxAge`), but the panel does not show it.
 - `format_number`, `plural` and `build_url` do not tolerate an empty primary
   input. For a required prop they need a required field, or a step after
   them that handles an empty value: Format number on an optional number,
