@@ -178,7 +178,13 @@ final class GridPlacement {
     // Stack in the source's reading order: by row, then column, then tree
     // order. PHP's sort is stable, so equal areas keep tree order.
     $order = \array_values(\array_diff(\array_keys($source_layout), $backdrops));
-    \usort($order, static fn (string $a, string $b): int => [$source_layout[$a]['row'], $source_layout[$a]['column']] <=> [$source_layout[$b]['row'], $source_layout[$b]['column']]);
+    \usort($order, static fn (string $a, string $b): int => [
+      $source_layout[$a]['row'],
+      $source_layout[$a]['column'],
+    ] <=> [
+      $source_layout[$b]['row'],
+      $source_layout[$b]['column'],
+    ]);
     // What sits over a backdrop keeps a margin of one cell on every side, as
     // it has inside the backdrop on the source.
     $inset = $backdrops && $columns >= 4 ? 1 : 0;
@@ -193,7 +199,12 @@ final class GridPlacement {
     foreach ($source_layout as $uuid => $area) {
       $layout[$uuid] = \in_array($uuid, $backdrops, TRUE)
         ? ['column' => 1, 'row' => 1, 'column_span' => $columns, 'row_span' => $row - 1 + $inset]
-        : ['column' => 1 + $inset, 'row' => $rows[$uuid], 'column_span' => $columns - 2 * $inset, 'row_span' => $area['row_span']];
+        : [
+          'column' => 1 + $inset,
+          'row' => $rows[$uuid],
+          'column_span' => $columns - 2 * $inset,
+          'row_span' => $area['row_span'],
+        ];
     }
     return $layout;
   }

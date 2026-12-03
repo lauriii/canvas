@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Drupal\canvas\Entity;
 
 use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType;
+use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
 use Drupal\canvas\Utility\ColorPropReferences;
 use Drupal\canvas\Utility\ColorResolver;
 use Drupal\Component\Serialization\Json;
-use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Config\Entity\ConfigEntityBase;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
@@ -150,12 +150,12 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
   /**
    * Transforms a component tree sequence to have translation-targetable keys.
    *
-   * @param ComponentTreeItemKeyedSequence|ComponentTreeItemListArray $component_tree_sequence
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemKeyedSequence|ComponentTreeItemListArray $component_tree_sequence
    *   The raw component tree sequence, which may have string keys (typically if
    *   importing an exported config entity or loading a saved config entity), or
    *   integer keys (if constructing a config-defined component tree initially).
    *
-   * @return ComponentTreeItemKeyedSequence
+   * @return \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemKeyedSequence
    *   The same sequence (the same values in the same order), but now
    *   deterministic keys that uniquely identify the component instance using
    *   its instance UUID (to allow symmetrical config translations to target a

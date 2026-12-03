@@ -140,7 +140,9 @@ export const applyGridUpdate = (
       areas,
       slot.components.map((c) => c.uuid),
     );
-    slot.components.sort((a, b) => order.indexOf(a.uuid) - order.indexOf(b.uuid));
+    slot.components.sort(
+      (a, b) => order.indexOf(a.uuid) - order.indexOf(b.uuid),
+    );
   }
 };
 

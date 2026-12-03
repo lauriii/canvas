@@ -18,6 +18,8 @@ import {
   clearFieldValues,
   selectFormValues,
 } from '@/features/form/formStateSlice';
+import { isGridType } from '@/features/grid/gridLayout';
+import GridSettingsPanel from '@/features/grid/GridSettingsPanel';
 import {
   isEvaluatedComponentModel,
   selectLayout,
@@ -36,8 +38,6 @@ import propsify from '@/local_packages/hyperscriptify/propsify/standard/index.js
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { useGetComponentInstanceFormQuery } from '@/services/componentInstanceForm';
 import { isMarkerComponentType } from '@/services/pageVariants';
-import { isGridType } from '@/features/grid/gridLayout';
-import GridSettingsPanel from '@/features/grid/GridSettingsPanel';
 import {
   selectUpdateComponentLoadingState,
   usePatchComponent,

@@ -5,6 +5,8 @@ import { BoxIcon, BoxModelIcon } from '@radix-ui/react-icons';
 import { Tooltip } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { isGridType } from '@/features/grid/gridLayout';
+import GridOverlay from '@/features/grid/GridOverlay';
 import { findExposedSlotEntry } from '@/features/layout/exposedSlots';
 import {
   selectExposedSlots,
@@ -13,8 +15,6 @@ import {
 import ComponentContextMenu from '@/features/layout/preview/ComponentContextMenu';
 import { SlotNameTag } from '@/features/layout/preview/NameTag';
 import { usePreviewGeometry } from '@/features/layout/preview/PreviewGeometryContext';
-import GridOverlay from '@/features/grid/GridOverlay';
-import { isGridType } from '@/features/grid/gridLayout';
 import ComponentOverlay from '@/features/layout/previewOverlay/ComponentOverlay';
 import EmptySlotDropZone from '@/features/layout/previewOverlay/EmptySlotDropZone';
 import {

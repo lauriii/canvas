@@ -8,6 +8,7 @@ import { Box, Flex } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import SidebarNode from '@/components/sidePanel/SidebarNode';
+import { isGridType } from '@/features/grid/gridLayout';
 import LayersDropZone from '@/features/layout/layers/LayersDropZone';
 import SlotLayer from '@/features/layout/layers/SlotLayer';
 import ComponentContextMenu, {
@@ -23,7 +24,6 @@ import {
 } from '@/features/ui/uiSlice';
 import useComponentSelection from '@/hooks/useComponentSelection';
 import useGetComponentName from '@/hooks/useGetComponentName';
-import { isGridType } from '@/features/grid/gridLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
 
 import type React from 'react';
