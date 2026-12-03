@@ -64,6 +64,13 @@ export interface DrupalSettings {
     viewports?: {
       [viewportId: string]: number | string;
     };
+    // Ordered from widest to narrowest. Grids store a layout per breakpoint.
+    breakpoints?: {
+      id: string;
+      label: string;
+      min_width: number;
+      columns: number;
+    }[];
     canvasLayoutRequestInProgress?: boolean[];
     layoutUtils: PropsValues;
     componentSelectionUtils: PropsValues;

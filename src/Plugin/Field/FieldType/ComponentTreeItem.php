@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Field\FieldType;
 
+use Drupal\Component\Serialization\Json;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
@@ -42,7 +43,7 @@ use Symfony\Component\Validator\ConstraintViolationList;
  *
  * @phpstan-import-type ComponentConfigEntityId from \Drupal\canvas\Entity\Component
  * @phpstan-import-type ConfigDependenciesArray from \Drupal\canvas\Entity\VersionedConfigEntityInterface
- * @phpstan-type ComponentTreeItemPropName 'uuid'|'inputs'|'inputs_resolved'|'component_id'|'component'|'parent_item'|'slot'|'parent_uuid'|'label'|'component_version'
+ * @phpstan-type ComponentTreeItemPropName 'uuid'|'inputs'|'inputs_resolved'|'component_id'|'component'|'parent_item'|'slot'|'parent_uuid'|'label'|'placement'|'component_version'
  *
  * @property \Drupal\canvas\HydratedTree $hydrated
  */
@@ -110,6 +111,8 @@ use Symfony\Component\Validator\ConstraintViolationList;
         'uuid',
         'component_id',
         'component_version',
+        // All translations share one grid layout: longer text grows rows.
+        'placement',
       ],
     ],
   ],
@@ -131,6 +134,7 @@ class ComponentTreeItem extends FieldItemBase {
     'parent_uuid',
     'slot',
     'label',
+    'placement',
   ];
 
   /**
@@ -309,6 +313,16 @@ class ComponentTreeItem extends FieldItemBase {
           // @see \Drupal\canvas\Entity\Component::$label
           'not null' => FALSE,
         ],
+        'placement' => [
+          'description' => 'The grid placement of the component instance per breakpoint, when its parent is a grid.',
+          'type' => 'json',
+          'pgsql_type' => 'jsonb',
+          'mysql_type' => 'json',
+          'sqlite_type' => 'json',
+          // NULL means no placement: the item is not a direct child of a grid.
+          // @see \Drupal\canvas\Grid\GridPlacement
+          'not null' => FALSE,
+        ],
       ],
       'indexes' => [
         'component_id' => ['component_id'],
@@ -390,6 +404,13 @@ class ComponentTreeItem extends FieldItemBase {
       ->setLabel(new TranslatableMarkup('Optional label for the component instance to provide context for content authors. Not visible to end users.'))
       ->setSetting('max_length', 255)
       ->addConstraint('Length', ['max' => 255])
+      ->setRequired(FALSE);
+
+    // A JSON-encoded map of breakpoint ID to grid area. Arrays are accepted and
+    // encoded by ::setValue(), so config-defined trees can store a mapping.
+    // @see \Drupal\canvas\Grid\GridPlacement
+    $properties['placement'] = DataDefinition::create('string')
+      ->setLabel(new TranslatableMarkup('Grid placement per breakpoint'))
       ->setRequired(FALSE);
 
     $properties['inputs_resolved'] = DataDefinition::create('any')
@@ -478,6 +499,9 @@ class ComponentTreeItem extends FieldItemBase {
    */
   // @phpstan-ignore-next-line method.childParameterType
   public function setValue($values, $notify = TRUE): void {
+    if (\is_array($values) && \array_key_exists('placement', $values)) {
+      $values['placement'] = self::encodePlacement($values['placement']);
+    }
     if (\is_array($values)) {
       parent::setValue($values, FALSE);
       $pairs = [
@@ -584,9 +608,38 @@ class ComponentTreeItem extends FieldItemBase {
   }
 
   /**
+   * The stored grid placement, keyed by breakpoint ID.
+   *
+   * @return array<string, array{column: int, row: int, column_span: int, row_span: int, z?: int}>|null
+   */
+  public function getPlacement(): ?array {
+    $value = $this->get('placement')->getValue();
+    return \is_string($value) ? Json::decode($value) : NULL;
+  }
+
+  public function setPlacement(?array $placement): self {
+    return $this->set('placement', self::encodePlacement($placement));
+  }
+
+  /**
+   * Encodes a placement for storage: empty means none, keys sorted.
+   */
+  public static function encodePlacement(mixed $placement): ?string {
+    if (\is_string($placement)) {
+      $placement = Json::decode($placement);
+    }
+    if (!\is_array($placement) || $placement === []) {
+      return NULL;
+    }
+    \ksort($placement);
+    return Json::encode($placement);
+  }
+
+  /**
    * @todo Move this into a normalizer at https://www.drupal.org/i/3499632
    */
   public function getClientSideRepresentation(): array {
+    $placement = $this->getPlacement();
     return [
       'uuid' => $this->getUuid(),
       'nodeType' => 'component',
@@ -596,7 +649,7 @@ class ComponentTreeItem extends FieldItemBase {
       // @see \Drupal\Core\TypedData\TypedData::$name
       'name' => $this->getLabel(),
       'slots' => [],
-    ];
+    ] + ($placement !== NULL ? ['placement' => $placement] : []);
   }
 
   /**

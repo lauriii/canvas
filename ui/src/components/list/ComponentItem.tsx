@@ -3,6 +3,7 @@ import { ContextMenu } from '@radix-ui/themes';
 import { useAppSelector } from '@/app/hooks';
 import SidebarNode from '@/components/sidePanel/SidebarNode';
 import UnifiedMenu from '@/components/UnifiedMenu';
+import { isGridType } from '@/features/grid/gridLayout';
 import { selectActivePanel } from '@/features/ui/primaryPanelSlice';
 
 import type React from 'react';
@@ -30,9 +31,11 @@ const ComponentItem: React.FC<{
     <SidebarNode
       title={component.name}
       variant={
-        (component as CanvasComponent).source === 'Blocks'
-          ? 'dynamicComponent'
-          : 'component'
+        isGridType(component.id)
+          ? 'element'
+          : (component as CanvasComponent).source === 'Blocks'
+            ? 'dynamicComponent'
+            : 'component'
       }
       disabled={disabled}
       broken={component.broken}

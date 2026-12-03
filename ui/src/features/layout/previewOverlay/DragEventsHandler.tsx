@@ -42,6 +42,8 @@ const DragEventsHandler: React.FC = () => {
   const [dragOrigin, setDragOrigin] = useState('');
   const [isDraggingFolder, setIsDraggingFolder] = useState(false);
   const [isFolderAtBoundary, setIsFolderAtBoundary] = useState(false);
+  // Moving a block within its grid: the block itself follows the pointer.
+  const [isMovingInGrid, setIsMovingInGrid] = useState(false);
   const { handleFolderDrop } = useDropOnFolderHandler();
   const { handleNewDrop } = useDropFromLibraryHandler();
   const { handleExistingDrop } = useDropFromLayoutHandler();
@@ -162,6 +164,13 @@ const DragEventsHandler: React.FC = () => {
       }
     }
 
+    setIsMovingInGrid(
+      over?.data?.current?.destination === 'grid' &&
+        !!parentSlot?.components?.some(
+          (component: { uuid: string }) => component.uuid === active.id,
+        ),
+    );
+
     if (parentSlot) {
       dispatch(setTargetSlot(parentSlot.id));
     } else {
@@ -177,6 +186,7 @@ const DragEventsHandler: React.FC = () => {
     dispatch(unsetTargetSlot());
     setIsDraggingFolder(false);
     setIsFolderAtBoundary(false);
+    setIsMovingInGrid(false);
     window.document.body.classList.remove(styles.dragging);
 
     // Ensure the mouse tracking is cleaned up
@@ -194,6 +204,12 @@ const DragEventsHandler: React.FC = () => {
       return;
     }
     const origin = getOrigin(event);
+
+    // The grid overlay places components dropped on a grid.
+    // @see \Drupal\canvas\Grid\GridPlacement
+    if (over.data.current?.destination === 'grid') {
+      return;
+    }
 
     if (
       ['folder', 'uncategorized'].includes(
@@ -235,7 +251,7 @@ const DragEventsHandler: React.FC = () => {
       className={clsx(styles.dragOverlay)}
       dropAnimation={null}
     >
-      {!isDraggingFolder && <div>{componentName}</div>}
+      {!isDraggingFolder && !isMovingInGrid && <div>{componentName}</div>}
     </DragOverlay>
   );
 };

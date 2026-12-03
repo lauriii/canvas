@@ -1,0 +1,17 @@
+langcode: en
+breakpoints:
+  -
+    id: desktop
+    label: Desktop
+    min_width: 1280
+    columns: 24
+  -
+    id: tablet
+    label: Tablet
+    min_width: 768
+    columns: 12
+  -
+    id: mobile
+    label: Mobile
+    min_width: 0
+    columns: 8

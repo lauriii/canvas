@@ -10,6 +10,7 @@ use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
 use Drupal\canvas\Utility\ColorPropReferences;
 use Drupal\canvas\Utility\ColorResolver;
 use Drupal\Component\Serialization\Json;
+use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Config\Entity\ConfigEntityBase;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
@@ -96,6 +97,17 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
         \assert(\array_key_exists('inputs', $component_instance));
         if (\is_string($component_instance['inputs'])) {
           $component_instance['inputs'] = Json::decode($component_instance['inputs']);
+        }
+        // Config stores placement as a mapping, and omits it when empty.
+        // @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem::encodePlacement()
+        if (\array_key_exists('placement', $component_instance)) {
+          $placement = ComponentTreeItem::encodePlacement($component_instance['placement']);
+          if ($placement === NULL) {
+            unset($component_instance['placement']);
+          }
+          else {
+            $component_instance['placement'] = Json::decode($placement);
+          }
         }
         return $component_instance;
       },
