@@ -1796,6 +1796,74 @@ export interface FieldConversion {
 // site: Drupal core provides it.
 export const DEFAULT_DATE_FORMAT = 'medium';
 
+// Date formats
+// ------------
+// A date is displayed by Date conversion (`format_date`), in a date format of
+// the site, or by Relative date (`relative_date`: "2 days ago"). Relative
+// date belongs to the optional module of the transforms whose output depends
+// on the current time: the server only suggests it when that module is
+// installed. The panel shows both as one transform with a format select, in
+// which "relative" stands for Relative date. Nothing is stored for it: the
+// step becomes the other transform (see convertDateFormatStep).
+
+// The value of the format select that stands for Relative date.
+export const RELATIVE_DATE_FORMAT = 'relative';
+
+const FORMAT_DATE_ADAPTER_ID = 'format_date';
+const RELATIVE_DATE_ADAPTER_ID = 'relative_date';
+
+// Whether the server suggests Relative date for the prop: the format select
+// then offers it.
+export const offersRelativeDate = (suggestions: AdapterSuggestion[]): boolean =>
+  suggestions.some(
+    (suggestion) => suggestion.adapter.id === RELATIVE_DATE_ADAPTER_ID,
+  );
+
+// Whether a step is Relative date with Date conversion suggested for the
+// prop: the panel shows it with the format select, which can turn it into
+// Date conversion.
+export const showsDateFormatOfRelativeDate = (
+  step: AdapterStep,
+  suggestions: AdapterSuggestion[],
+): boolean =>
+  step.adapter.id === RELATIVE_DATE_ADAPTER_ID &&
+  suggestions.some(
+    (suggestion) => suggestion.adapter.id === FORMAT_DATE_ADAPTER_ID,
+  );
+
+// Turns a step that displays a date into the transform of another format:
+// Date conversion into Relative date for RELATIVE_DATE_FORMAT, and Relative
+// date into Date conversion with the date format `format`. The date (a field,
+// or the previous step) carries over. `null` when the step is neither, when
+// it already is that transform, or when the server does not suggest the other
+// transform for the prop.
+export const convertDateFormatStep = (
+  step: AdapterStep,
+  format: string,
+  suggestions: AdapterSuggestion[],
+): AdapterStep | null => {
+  const toRelative = format === RELATIVE_DATE_FORMAT;
+  const [fromId, toId] = toRelative
+    ? [FORMAT_DATE_ADAPTER_ID, RELATIVE_DATE_ADAPTER_ID]
+    : [RELATIVE_DATE_ADAPTER_ID, FORMAT_DATE_ADAPTER_ID];
+  const suggestion = suggestions.find((item) => item.adapter.id === toId);
+  if (step.adapter.id !== fromId || !suggestion) {
+    return null;
+  }
+  const next = createStep(suggestion);
+  if (step.bindings.date) {
+    next.bindings.date = { ...step.bindings.date };
+  }
+  // The previous step stays in the date input, which takes it by default.
+  if (step.chainInput !== undefined) {
+    next.chainInput = step.chainInput;
+  }
+  if (!toRelative) {
+    next.bindings.format = { mode: 'literal', enabled: true, value: format };
+  }
+  return next;
+};
+
 // The conversions, in the order in which they are tried: a field is listed
 // with the first one that applies.
 export const FIELD_CONVERSIONS: FieldConversion[] = [
@@ -2259,13 +2327,17 @@ export const linkedSourceBadge = (
 // The kind of value of the field of a badge, for its icon: what the server
 // says about the field (its candidate with the same source), else, for a
 // field that is linked as it is, the shape of the prop. Like in the menu (see
-// fieldMenuEntryKind), a field that a date conversion reads is a date.
+// fieldMenuEntryKind), a field that a date conversion or a relative date
+// reads is a date.
 export const linkedFieldKind = (
   badge: LinkedSourceBadge,
   candidate: Pick<SlotCandidate, 'schema' | 'options'> | undefined,
   propSchema: SlotSchema | undefined,
 ): FieldValueKind => {
-  if (badge.fieldTransform === 'format_date') {
+  if (
+    badge.fieldTransform === FORMAT_DATE_ADAPTER_ID ||
+    badge.fieldTransform === RELATIVE_DATE_ADAPTER_ID
+  ) {
     return 'date';
   }
   if (candidate) {

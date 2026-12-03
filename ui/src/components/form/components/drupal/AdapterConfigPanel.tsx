@@ -46,6 +46,7 @@ import {
   conditionOperatorOf,
   conditionRowOwnInputs,
   convertConditionStep,
+  convertDateFormatStep,
   defaultBindingForSlot,
   getMirroredOutputType,
   humanizeEnumValue,
@@ -68,10 +69,13 @@ import {
   nextMappingRowSlot,
   normalizeChainSteps,
   offeredCandidates,
+  offersRelativeDate,
   pickConditionField,
   previewErrorText,
   previousPillName,
   propOutputSchema,
+  RELATIVE_DATE_FORMAT,
+  showsDateFormatOfRelativeDate,
   slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
   slotOnlyListsFieldsThatCanBeEmpty,
@@ -108,12 +112,18 @@ import type {
 
 import styles from './AdapterConfigPanel.module.css';
 
+// The date formats of Drupal core, which exist on every site.
 const DATE_FORMAT_OPTIONS = [
-  { value: 'relative', label: 'Relative ("2 days ago")' },
   { value: 'short', label: 'Short' },
   { value: 'medium', label: 'Medium' },
   { value: 'long', label: 'Long' },
 ];
+// Relative date, which the format select offers when the server suggests it
+// (see convertDateFormatStep).
+const RELATIVE_DATE_OPTION = {
+  value: RELATIVE_DATE_FORMAT,
+  label: 'Relative ("2 days ago")',
+};
 const DATE_FORMAT_CUSTOM = '__custom__';
 
 // A source of an input next to the slot modes `field` and `literal`: the
@@ -184,22 +194,25 @@ const formatPreviewValue = (value: unknown): string =>
   typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
 
 // Literal select for format_date's `format` slot: the known Drupal date
-// format ids plus `relative`, with a free-text fallback for any other date
-// format config entity id.
+// format ids, Relative date where it is offered, and a free-text fallback for
+// any other date format config entity id. A Relative date step shows it too,
+// without that fallback: it has no date format.
 const DateFormatSelect = ({
   label,
   value,
+  options,
+  allowCustom = true,
   onChange,
 }: {
   // The slot label: the accessible name of the controls.
   label: string;
   value: SlotBinding['value'];
+  options: { value: string; label: string }[];
+  allowCustom?: boolean;
   onChange: (value: string) => void;
 }) => {
   const stringValue = typeof value === 'string' ? value : '';
-  const isKnown = DATE_FORMAT_OPTIONS.some(
-    (option) => option.value === stringValue,
-  );
+  const isKnown = options.some((option) => option.value === stringValue);
   const [custom, setCustom] = useState(() => stringValue !== '' && !isKnown);
   return (
     <Flex direction="column" gap="1">
@@ -218,12 +231,14 @@ const DateFormatSelect = ({
       >
         <Select.Trigger placeholder="Select a format" aria-label={label} />
         <Select.Content>
-          {DATE_FORMAT_OPTIONS.map((option) => (
+          {options.map((option) => (
             <Select.Item key={option.value} value={option.value}>
               {option.label}
             </Select.Item>
           ))}
-          <Select.Item value={DATE_FORMAT_CUSTOM}>Custom…</Select.Item>
+          {allowCustom && (
+            <Select.Item value={DATE_FORMAT_CUSTOM}>Custom…</Select.Item>
+          )}
         </Select.Content>
       </Select.Root>
       {custom && (
@@ -1175,6 +1190,10 @@ export const AdapterStepsEditor = ({
     propSchema,
   };
   const menuItems = transformMenuItems(conditionContext);
+  // The formats of a date: Relative date only where the server suggests it.
+  const dateFormatOptions = offersRelativeDate(configurableSuggestions)
+    ? [RELATIVE_DATE_OPTION, ...DATE_FORMAT_OPTIONS]
+    : DATE_FORMAT_OPTIONS;
   // The operator of a step that the condition row shows, else `null`.
   const conditionOf = (view: StepView): ConditionOperator | null =>
     conditionOperatorOf(view.step, view.chainIndex, propSchema);
@@ -1328,7 +1347,14 @@ export const AdapterStepsEditor = ({
         <DateFormatSelect
           label={label}
           value={binding.value}
-          onChange={(value) => updateBinding(at, slot.name, { value })}
+          options={dateFormatOptions}
+          onChange={(value) => {
+            if (value === RELATIVE_DATE_FORMAT) {
+              changeDateFormat(view, value);
+              return;
+            }
+            updateBinding(at, slot.name, { value });
+          }}
         />
       );
     }
@@ -1543,6 +1569,48 @@ export const AdapterStepsEditor = ({
       </>
     );
   };
+
+  // Picks the format of a step that displays a date, where that makes it the
+  // other transform: Relative date, or back to Date conversion (see
+  // convertDateFormatStep). The focus stays on the format.
+  const changeDateFormat = (view: StepView, format: string) => {
+    updateStep(
+      view.at,
+      (step) =>
+        convertDateFormatStep(step, format, configurableSuggestions) ?? step,
+    );
+    moveFocusAfterRender(focusKey('row', view.at, 'format'));
+  };
+
+  // The format of a Relative date step, in place of the format input that
+  // Date conversion has.
+  const renderRelativeDateFormat = (view: StepView) => (
+    <Flex
+      key="format"
+      direction="column"
+      gap="1"
+      ref={(element: HTMLDivElement | null) => {
+        focusTargets.current.set(focusKey('row', view.at, 'format'), element);
+      }}
+      className={styles.slotRow}
+      data-testid={viewTestId(view, 'input-format')}
+    >
+      <Text size="1" weight="medium">
+        Format
+      </Text>
+      <DateFormatSelect
+        label="Format"
+        value={RELATIVE_DATE_FORMAT}
+        options={dateFormatOptions}
+        allowCustom={false}
+        onChange={(format) => {
+          if (format !== RELATIVE_DATE_FORMAT) {
+            changeDateFormat(view, format);
+          }
+        }}
+      />
+    </Flex>
+  );
 
   // The operator of a condition row: picking another one stores the
   // condition as the transform that has it (see convertConditionStep).
@@ -2055,6 +2123,16 @@ export const AdapterStepsEditor = ({
       }
       return renderSlotRow(view, slot, isChainInput);
     });
+    // The format follows the date, as in Date conversion.
+    if (showsDateFormatOfRelativeDate(step, configurableSuggestions)) {
+      const afterDate =
+        step.adapter.inputs.findIndex((slot) => slot.name === 'date') + 1;
+      return [
+        ...inputRows.slice(0, afterDate),
+        renderRelativeDateFormat(view),
+        ...inputRows.slice(afterDate),
+      ];
+    }
     return conditionField && operator !== null
       ? [
           renderSlotRow(

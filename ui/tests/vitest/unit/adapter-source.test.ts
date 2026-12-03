@@ -30,6 +30,7 @@ import {
   conditionRowOwnInputs,
   conversionOpensPanel,
   convertConditionStep,
+  convertDateFormatStep,
   createConditionStep,
   createConversionStep,
   createStep,
@@ -70,14 +71,17 @@ import {
   nextMappingRowSlot,
   normalizeChainSteps,
   offeredCandidates,
+  offersRelativeDate,
   parseCombinePattern,
   pickConditionField,
   previewErrorLocation,
   previewErrorText,
   previousPillName,
   propOutputSchema,
+  RELATIVE_DATE_FORMAT,
   sameSource,
   serializeMappingRowOutput,
+  showsDateFormatOfRelativeDate,
   slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
   slotOnlyListsFieldsThatCanBeEmpty,
@@ -4505,6 +4509,100 @@ describe('createStepWithPrimaryField', () => {
     expect(createStep(fallbackSuggestion).bindings.default.mode).toBe('field');
   });
 
+  it('turns Date conversion into Relative date where it is offered, and back', () => {
+    const dateSlot = makeSlot('date', true, {
+      schema: { type: 'string', format: 'date-time' },
+    });
+    const formatDateSuggestion: AdapterSuggestion = {
+      id: 'suggestion-format-date',
+      label: 'Date conversion',
+      adapter: {
+        id: 'format_date',
+        inputs: [
+          dateSlot,
+          makeSlot('format', true, {
+            schema: { type: 'string' },
+            candidates: [],
+          }),
+        ],
+      },
+    };
+    const relativeDateSuggestion: AdapterSuggestion = {
+      id: 'suggestion-relative-date',
+      label: 'Relative date',
+      adapter: {
+        id: 'relative_date',
+        inputs: [
+          dateSlot,
+          makeSlot('granularity', false, {
+            schema: { type: 'integer', minimum: 1, maximum: 3 },
+            candidates: [],
+            static: integerStatic,
+          }),
+        ],
+      },
+    };
+    const withTime = [formatDateSuggestion, relativeDateSuggestion];
+    // Without the module of the transforms whose output depends on the
+    // current time, the server suggests no Relative date: the format select
+    // does not offer it, and a step cannot become one.
+    const withoutTime = [formatDateSuggestion];
+    expect(offersRelativeDate(withoutTime)).toBe(false);
+    expect(offersRelativeDate(withTime)).toBe(true);
+    const absolute = createStepWithPrimaryField(
+      formatDateSuggestion,
+      titleCandidate,
+    );
+    absolute.bindings.format.value = DEFAULT_DATE_FORMAT;
+    expect(
+      convertDateFormatStep(absolute, RELATIVE_DATE_FORMAT, withoutTime),
+    ).toBeNull();
+
+    // "Relative" makes the step a Relative date of the same date.
+    const relative = convertDateFormatStep(
+      absolute,
+      RELATIVE_DATE_FORMAT,
+      withTime,
+    )!;
+    expect(relative.adapter.id).toBe('relative_date');
+    expect(relative.label).toBe('Relative date');
+    expect(isStepComplete(relative, 0)).toBe(true);
+    expect(stepsToSource([relative])).toEqual({
+      sourceType: 'adapter:relative_date',
+      adapterInputs: { date: titleCandidate.source },
+    });
+    expect(showsDateFormatOfRelativeDate(relative, withTime)).toBe(true);
+    expect(showsDateFormatOfRelativeDate(absolute, withTime)).toBe(false);
+    // A stored Relative date opens as it was stored.
+    const reopened = sourceToSteps(stepsToSource([relative]), withTime)!;
+    expect(reopened[0].adapter.id).toBe('relative_date');
+    // Already a Relative date: nothing to turn it into.
+    expect(
+      convertDateFormatStep(relative, RELATIVE_DATE_FORMAT, withTime),
+    ).toBeNull();
+
+    // Another format makes it a Date conversion in that format again.
+    const long = convertDateFormatStep(relative, 'long', withTime)!;
+    expect(long.adapter.id).toBe('format_date');
+    expect(stepsToSource([long])).toEqual({
+      sourceType: 'adapter:format_date',
+      adapterInputs: {
+        date: titleCandidate.source,
+        format: { ...stringStatic, value: 'long' },
+      },
+    });
+    // Without Date conversion for the prop, the format select is not shown.
+    expect(
+      showsDateFormatOfRelativeDate(relative, [relativeDateSuggestion]),
+    ).toBe(false);
+
+    // In a later step, the previous step stays where it is.
+    const later = { ...absolute, chainInput: 'date' };
+    expect(
+      convertDateFormatStep(later, RELATIVE_DATE_FORMAT, withTime)!.chainInput,
+    ).toBe('date');
+  });
+
   it('is incomplete until the remaining required input is filled', () => {
     const step = createStepWithPrimaryField(fallbackSuggestion, titleCandidate);
     // Only the primary field is bound; `default` still needs a value.
@@ -6597,6 +6695,39 @@ describe('one condition row', () => {
     const ifSet = convertConditionStep(inverted, 0, 'is_set', booleanProp)!;
     expect(ifSet.adapter.id).toBe('if_set');
     expect(ifSet.bindings.then).toMatchObject({ value: false });
+  });
+
+  it('offers the date operators only where Compare date with now is offered', () => {
+    // The server suggests Compare date with now only when the module of the
+    // transforms whose output depends on the current time is installed.
+    const withoutTime: ConditionContext = {
+      ...textProp,
+      suggestions: textProp.suggestions.filter(
+        (item) => item.adapter.id !== 'date_condition',
+      ),
+    };
+    const dateOperators = [
+      'is_past',
+      'is_future',
+      'within_next',
+      'within_last',
+    ];
+    expect(
+      conditionOperatorChoices(conditionOn(deadline), 0, textProp),
+    ).toEqual(expect.arrayContaining(dateOperators));
+    // A date field can still be tested for a value, and nothing else.
+    const deadlineCondition = conditionOn(deadline, withoutTime);
+    expect(deadlineCondition.adapter.id).toBe('if_set');
+    expect(conditionOperatorChoices(deadlineCondition, 0, withoutTime)).toEqual(
+      ['is_set', 'is_not_set'],
+    );
+    expect(
+      convertConditionStep(deadlineCondition, 0, 'is_past', withoutTime),
+    ).toBeNull();
+    // The fields of the other conditions are still offered.
+    expect(
+      conditionFieldCandidates(withoutTime).map((item) => item.label),
+    ).toContain('Deadline');
   });
 
   it('keeps If set for a boolean prop that holds it', () => {
