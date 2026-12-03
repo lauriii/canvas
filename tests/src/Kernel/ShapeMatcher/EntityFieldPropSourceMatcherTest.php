@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\ShapeMatcher;
 
 // cspell:ignore msword openxmlformats officedocument wordprocessingml
 
+use Drupal\address\Plugin\Field\FieldType\AddressItem;
 use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaObjectRef;
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\canvas\PropSource\EntityFieldPropSource;
@@ -29,6 +30,7 @@ use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RequiresMethod;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 #[RunTestsInSeparateProcesses]
@@ -1176,6 +1178,42 @@ class EntityFieldPropSourceMatcherTest extends PropSourceMatcherTestBase {
       'ℹ︎␜entity:node:foo␝field_semantics␞␟label',
       'ℹ︎␜entity:node:foo␝string_semantics_base␞␟label',
     ], self::matchPlainStringProp(['field_semantics', 'field_structured_label', 'string_semantics_base']));
+  }
+
+  /**
+   * Tests the string semantics Canvas declares for the Address module.
+   *
+   * @see \Drupal\canvas\Hook\ShapeMatchingHooks::fieldInfoAlter()
+   */
+  #[RequiresMethod(AddressItem::class, 'propertyDefinitions')]
+  public function testAddressStringSemantics(): void {
+    $this->container->get(ModuleInstallerInterface::class)->install(['address']);
+    FieldStorageConfig::create([
+      'entity_type' => 'node',
+      'field_name' => 'field_address',
+      'type' => 'address',
+    ])->save();
+    FieldConfig::create([
+      'entity_type' => 'node',
+      'field_name' => 'field_address',
+      'bundle' => 'foo',
+    ])->save();
+
+    // Not matched: `country_code` and `langcode`.
+    self::assertSame([
+      'ℹ︎␜entity:node:foo␝field_address␞␟additional_name',
+      'ℹ︎␜entity:node:foo␝field_address␞␟address_line1',
+      'ℹ︎␜entity:node:foo␝field_address␞␟address_line2',
+      'ℹ︎␜entity:node:foo␝field_address␞␟address_line3',
+      'ℹ︎␜entity:node:foo␝field_address␞␟administrative_area',
+      'ℹ︎␜entity:node:foo␝field_address␞␟dependent_locality',
+      'ℹ︎␜entity:node:foo␝field_address␞␟family_name',
+      'ℹ︎␜entity:node:foo␝field_address␞␟given_name',
+      'ℹ︎␜entity:node:foo␝field_address␞␟locality',
+      'ℹ︎␜entity:node:foo␝field_address␞␟organization',
+      'ℹ︎␜entity:node:foo␝field_address␞␟postal_code',
+      'ℹ︎␜entity:node:foo␝field_address␞␟sorting_code',
+    ], self::matchPlainStringProp(['field_address']));
   }
 
   /**

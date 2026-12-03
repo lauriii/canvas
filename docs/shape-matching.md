@@ -270,7 +270,7 @@ matches field properties with a `StringSemantics` validation constraint whose se
 are `structured` (URIs, dates, codes …), to avoid suggesting those for text, captions, button labels et cetera.
 Canvas adds this constraint to core field types (see `\Drupal\canvas\Hook\ShapeMatchingHooks::fieldInfoAlter()`).
 Other modules declare it in the `canvas_string_semantics` key of their field type plugin definition, without depending
-on Canvas. A `StringSemantics` constraint that a specific field
+on Canvas. Canvas declares it on behalf of the Address module. A `StringSemantics` constraint that a specific field
 already has wins. See `canvas.api.php` and `\Drupal\canvas\Plugin\Validation\Constraint\StringSemanticsConstraint`.
 
 The found `entity field`s can then be used in a `entity field prop source`, that can be _evaluated_ to retrieve the

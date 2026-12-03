@@ -94,6 +94,8 @@ class ShapeMatchingHooks {
 
   /**
    * Implements hook_field_info_alter().
+   *
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\StringSemanticsConstraint::FIELD_TYPE_DEFINITION_KEY
    */
   #[Hook('field_info_alter')]
   public static function fieldInfoAlter(array &$info): void {
@@ -127,6 +129,30 @@ class ShapeMatchingHooks {
       if (\array_key_exists($plugin_id, $info)) {
         $info[$plugin_id]['class'] = $class;
       }
+    }
+
+    // On behalf of the Address module, unless it declares string semantics
+    // itself. Prose: the parts of a postal address as printed on an envelope,
+    // which humans read as they are. Structured (the default, so not listed):
+    // `country_code`, an ISO code that the formatter replaces with the country
+    // name, and `langcode`.
+    // @see \Drupal\address\Plugin\Field\FieldType\AddressItem::propertyDefinitions()
+    // @see \Drupal\address\Plugin\Field\FieldFormatter\AddressDefaultFormatter::getValues()
+    if (($info['address']['provider'] ?? NULL) === 'address' && !isset($info['address'][StringSemanticsConstraint::FIELD_TYPE_DEFINITION_KEY])) {
+      $info['address'][StringSemanticsConstraint::FIELD_TYPE_DEFINITION_KEY] = \array_fill_keys([
+        'address_line1',
+        'address_line2',
+        'address_line3',
+        'organization',
+        'given_name',
+        'additional_name',
+        'family_name',
+        'locality',
+        'dependent_locality',
+        'administrative_area',
+        'postal_code',
+        'sorting_code',
+      ], StringSemanticsConstraint::PROSE);
     }
   }
 
