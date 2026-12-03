@@ -87,12 +87,14 @@ const DesignValuePicker = ({
     );
     const listed = options.filter((o) => byReference.has(o.value));
     const result: {
+      key: string;
       name: string | null;
       items: { option: Option; token?: BrandKitThemeToken }[];
     }[] = groupTokens(
       listed.map((o) => byReference.get(o.value)!),
       brandKit?.themeTokenGroups ?? [],
     ).map((group) => ({
+      key: group.key,
       name: group.title,
       items: group.tokens.map((token) => ({
         option: listed.find((o) => o.value === token.reference)!,
@@ -103,7 +105,11 @@ const DesignValuePicker = ({
       (o) => o.value !== '' && !byReference.has(o.value),
     );
     if (rest.length) {
-      result.push({ name: null, items: rest.map((option) => ({ option })) });
+      result.push({
+        key: 'unlisted',
+        name: null,
+        items: rest.map((option) => ({ option })),
+      });
     }
     return result;
   }, [options, brandKit?.themeTokens, brandKit?.themeTokenGroups]);
@@ -150,7 +156,7 @@ const DesignValuePicker = ({
             <span className={styles.name}>None</span>
           </DropdownMenu.RadioItem>
           {groups.map((group) => (
-            <DropdownMenu.Group key={group.name ?? ''}>
+            <DropdownMenu.Group key={group.key}>
               {group.name && (
                 <DropdownMenu.Label className={styles.groupLabel}>
                   {group.name}

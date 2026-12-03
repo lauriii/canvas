@@ -38,6 +38,37 @@ export const FONT_FAMILY_ERROR =
 export const isValidFontFamily = (family: string): boolean =>
   FONT_FAMILY.test(family);
 
+const isDimension = (value: unknown): value is ThemeTokenDimension =>
+  !!value &&
+  typeof (value as ThemeTokenDimension).value === 'number' &&
+  typeof (value as ThemeTokenDimension).unit === 'string';
+
+/**
+ * Whether a value has its type's shape, so its editor can show it.
+ *
+ * A theme can declare a value the server cannot normalize, such as a font
+ * family as one string. It is shown read-only.
+ */
+export const hasValueShape = (type: string, value: unknown): boolean => {
+  switch (type) {
+    case 'fontFamily':
+      return Array.isArray(value);
+    case 'fontWeight':
+    case 'number':
+      return typeof value === 'number';
+    case 'dimension':
+      return isDimension(value);
+    case 'typography':
+      return (
+        !!value &&
+        Array.isArray((value as ThemeTokenTypography).fontFamily) &&
+        isDimension((value as ThemeTokenTypography).fontSize)
+      );
+    default:
+      return !!value && typeof value === 'object';
+  }
+};
+
 const dimensionToCss = ({ value, unit }: ThemeTokenDimension) =>
   `${value}${unit}`;
 

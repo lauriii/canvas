@@ -20,6 +20,7 @@ import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import {
   draftEffectiveValue,
   groupTokens,
+  hasValueShape,
   tokenStatus,
 } from '@/features/brandKit/themeTokens';
 import {
@@ -117,13 +118,14 @@ export const ThemeTokensSection = ({
   }
   const enabled = designTokens.enabled;
   // Size bars are drawn against the largest size in the tab.
+  // A value with no `:root` value, such as one only set for `.dark`, has none.
   const scaleMax = Math.max(
     1,
     ...tokens
       .filter((t) => t.type === 'dimension')
-      .map((t) =>
-        pxOf((draftEffectiveValue(t) ?? t.value) as ThemeTokenDimension),
-      ),
+      .map((t) => draftEffectiveValue(t) ?? t.value)
+      .filter((v): v is ThemeTokenDimension => hasValueShape('dimension', v))
+      .map(pxOf),
   );
 
   return (

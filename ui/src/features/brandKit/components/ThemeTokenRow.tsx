@@ -32,6 +32,7 @@ import {
   cssVariableSnippet,
   draftEffectiveValue,
   EDITABLE_TYPES,
+  hasValueShape,
   tokenStatus,
   tokenValueToCss,
 } from '@/features/brandKit/themeTokens';
@@ -84,7 +85,10 @@ const ThemeTokenRow = ({
   const canDelete = enabled && token.siteDefined;
   const rowRef = useRef<HTMLButtonElement>(null);
   const canEdit =
-    enabled && token.editable && EDITABLE_TYPES.includes(token.type);
+    enabled &&
+    token.editable &&
+    EDITABLE_TYPES.includes(token.type) &&
+    hasValueShape(token.type, draftEffectiveValue(token));
   const status = tokenStatus(token);
   const deleted = status === 'Deleted';
   // A site-defined value has no default; it is deleted instead.

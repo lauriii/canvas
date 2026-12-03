@@ -84,8 +84,7 @@ interface ApiError {
 /**
  * Adds a value of the site's own, in a theme group or a new one.
  *
- * It is live at once, at the value set here: a new CSS variable changes
- * nothing that is already built. Later changes to it are drafts.
+ * The value is a draft, marked New, until it is published from Review changes.
  */
 const AddThemeValue = ({
   types,
@@ -120,12 +119,14 @@ const AddThemeValue = ({
     return theme?.name ?? last.charAt(0).toUpperCase() + last.slice(1);
   };
 
-  // Groups that hold this type first, then the type's default group.
+  // Groups that hold this type first, then the type's default group. Only
+  // lowercase groups: the server refuses other paths.
   const groups = [
     ...new Set([
       ...tokens
         .filter((t) => t.provider && t.type === type && t.groupPath.length)
-        .map((t) => t.groupPath.join('.')),
+        .map((t) => t.groupPath.join('.'))
+        .filter((g) => /^[a-z][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*$/.test(g)),
       DEFAULT_GROUP[type] as string,
     ]),
   ];

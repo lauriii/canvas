@@ -30,6 +30,7 @@ import {
   EDITABLE_TYPES,
   FONT_WEIGHTS,
   hasUploadedWeight,
+  hasValueShape,
   isValidFontWeight,
   parseNumberInput,
   PX_PER_REM,
@@ -616,17 +617,19 @@ export const ReadOnlyValue = ({
         ? null
         : "Can't be edited in this version of Canvas."));
   const value = draftEffectiveValue(token);
+  // Specimens need the type's shape.
+  const shaped = !!css && hasValueShape(token.type, value);
   return (
     <Flex direction="column" gap="2">
       {css && token.type === 'fontFamily' && <FontSpecimen fontFamily={css} />}
-      {css && token.type === 'typography' && (
+      {shaped && token.type === 'typography' && (
         <FontSpecimen
           font={css}
           fontFamily={(value as ThemeTokenTypography).fontFamily.join(', ')}
           size={pxOf((value as ThemeTokenTypography).fontSize)}
         />
       )}
-      {css && token.type === 'dimension' && (
+      {shaped && token.type === 'dimension' && (
         <SizeRuler px={pxOf(value as ThemeTokenDimension)} />
       )}
       <div className={styles.readOnly}>

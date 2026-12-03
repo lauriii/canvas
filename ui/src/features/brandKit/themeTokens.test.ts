@@ -7,6 +7,7 @@ import {
   draftEffectiveValue,
   groupTokens,
   hasUploadedWeight,
+  hasValueShape,
   hexToColorValue,
   isValidFontFamily,
   isValidFontWeight,
@@ -235,5 +236,23 @@ describe('groupTokens', () => {
       ],
     );
     expect(groups.map((g) => g.title)).toEqual(['Display', 'Body']);
+  });
+});
+
+describe('hasValueShape', () => {
+  it('rejects values an editor cannot show', () => {
+    expect(hasValueShape('fontFamily', ['Inter', 'serif'])).toBe(true);
+    expect(hasValueShape('fontFamily', 'Inter, serif')).toBe(false);
+    expect(hasValueShape('dimension', { value: 16, unit: 'px' })).toBe(true);
+    expect(hasValueShape('dimension', null)).toBe(false);
+    expect(
+      hasValueShape('typography', {
+        fontFamily: ['Georgia'],
+        fontSize: { value: 32, unit: 'px' },
+        fontWeight: 700,
+        lineHeight: 1.2,
+      }),
+    ).toBe(true);
+    expect(hasValueShape('typography', { fontFamily: 'Georgia' })).toBe(false);
   });
 });

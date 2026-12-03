@@ -282,12 +282,16 @@ const FamilyAdd = ({
   const rowRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const q = query.trim().toLowerCase();
+  // A family listed in two groups shows in the first only.
+  const seen = new Set(exclude);
   const shown = groups
     .map(([name, list]): [string, string[]] => [
       name,
-      [...new Set(list)].filter(
-        (f) => !exclude.includes(f) && f.toLowerCase().includes(q),
-      ),
+      list.filter((f) => {
+        const show = !seen.has(f) && f.toLowerCase().includes(q);
+        seen.add(f);
+        return show;
+      }),
     ])
     .filter(([, list]) => list.length > 0);
   const options = shown.flatMap(([, list]) => list);
