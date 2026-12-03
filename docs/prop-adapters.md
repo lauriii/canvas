@@ -1337,7 +1337,10 @@ among them in the form (`usePropLinkerIndex()`), and the state names it.
 Only the link icon that was clicked opens its menu and its panel; the badge
 and the input with field tokens open those of the first one. The position,
 not an ID of the instance, names it, so the panel stays open when the form
-is mounted anew.
+is mounted anew. So does the field menu: the link icon mounted anew shows
+it open, and the field picked in it is linked, also when the form is
+mounted anew between the press and the release of the item
+(`PropLinker.test.tsx`).
 
 A request lasts until it is taken, until another request replaces it, or
 until the next click (`pointerdown`): a click decides where the focus goes.

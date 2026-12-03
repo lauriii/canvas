@@ -12,8 +12,9 @@
 // Test files mock the server with propAdapterMocks.ts.
 // @see ui/src/components/ComponentInstanceForm.tsx
 // @see ui/src/components/form/components/drupal/DrupalFormElementLabel.tsx
+import { useState } from 'react';
 import { vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AppWrapper from '@tests/vitest/components/AppWrapper';
 import { mocks } from '@tests/vitest/components/propAdapterMocks';
@@ -116,6 +117,35 @@ const Prop = ({
   return <PropField key={key} propName={propName} multivalue={multivalue} />;
 };
 
+// The props of the form. The editor mounts the whole form anew on every undo
+// and redo (see ComponentInstanceForm.tsx): `remountForm` (set while the form
+// is rendered) mounts all its props anew.
+let remountForm = () => {};
+const PropForm = ({
+  propNames,
+  multivalue,
+  remount,
+}: {
+  propNames: NoticePropName[];
+  multivalue: NoticePropName[];
+  remount: boolean;
+}) => {
+  const [formKey, setFormKey] = useState(0);
+  remountForm = () => setFormKey((key) => key + 1);
+  return (
+    <div key={formKey}>
+      {propNames.map((propName) => (
+        <Prop
+          key={propName}
+          propName={propName}
+          multivalue={multivalue.includes(propName)}
+          remount={remount}
+        />
+      ))}
+    </div>
+  );
+};
+
 // The route of the content template editor, with the entity whose values the
 // preview shows.
 const TEMPLATE_PATH =
@@ -176,19 +206,22 @@ export const renderPropForm = (
       {undoRedo && <UndoRedo />}
       <PropLinkControllerProvider>
         <PropSourceSuggestionsContext.Provider value={noticeSuggestions}>
-          {propNames.map((propName) => (
-            <Prop
-              key={propName}
-              propName={propName}
-              multivalue={multivalue.includes(propName)}
-              remount={remount}
-            />
-          ))}
+          <PropForm
+            propNames={propNames}
+            multivalue={multivalue}
+            remount={remount}
+          />
         </PropSourceSuggestionsContext.Provider>
       </PropLinkControllerProvider>
     </AppWrapper>,
   );
-  return { ...result, store, user };
+  return {
+    ...result,
+    store,
+    user,
+    // Mounts the props of the form anew, as an undo or a redo does.
+    remountForm: () => act(() => remountForm()),
+  };
 };
 
 // The stored source of a prop.

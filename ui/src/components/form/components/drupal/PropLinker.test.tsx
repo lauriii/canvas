@@ -155,6 +155,59 @@ describe('PropLinker', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
+    it('keeps the menu open when the form is mounted anew, and links the field picked in it, also between the press and the release', async () => {
+      const { store, user, remountForm } = renderPropForm(['note']);
+      const linkIcon = screen.getByRole('button', {
+        name: 'Link note to an other field',
+      });
+      await user.click(linkIcon);
+      await screen.findByRole('menu', { name: 'Fields for note' });
+
+      // The form is mounted anew, as on an undo or a redo: the link icon is
+      // mounted anew, and its menu with it.
+      await remountForm();
+      expect(
+        await screen.findByRole('menu', { name: 'Fields for note' }),
+      ).toBeInTheDocument();
+      expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
+      // The modal menu hides the rest of the page from screen readers.
+      const newLinkIcon = screen.getByRole('button', {
+        name: 'Link note to an other field',
+        hidden: true,
+      });
+      expect(newLinkIcon).not.toBe(linkIcon);
+      expect(newLinkIcon).toHaveAttribute('aria-expanded', 'true');
+
+      // The form is mounted anew once more while the item is pressed: it is
+      // released on the item of the menu mounted anew.
+      await user.pointer({
+        keys: '[MouseLeft>]',
+        target: screen.getByRole('menuitem', {
+          name: 'Authored on, Date conversion',
+        }),
+      });
+      await remountForm();
+      await user.pointer({
+        keys: '[/MouseLeft]',
+        target: await screen.findByRole('menuitem', {
+          name: 'Authored on, Date conversion',
+        }),
+      });
+
+      expect(mocks.updates).toHaveLength(1);
+      expect(storedSource(store, 'note')).toEqual(mocks.updates[0].source);
+      expect(
+        await screen.findByRole('button', {
+          name: 'note: Authored on, Date conversion. Edit the link',
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(
+        screen.getByRole('button', { name: 'Link note to an other field' }),
+      ).toHaveFocus();
+    });
+
     it('opens the panel for a conversion that needs more, with the field bound, and stores nothing', async () => {
       const { user } = renderPropForm(['note']);
       await user.click(
