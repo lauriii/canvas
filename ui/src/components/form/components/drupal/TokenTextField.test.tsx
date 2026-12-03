@@ -38,13 +38,15 @@ afterEach(() => {
 const waitForPreviewRequest = () => act(() => vi.advanceTimersByTimeAsync(400));
 
 // The text prop "text" holds "Paid for by [Sponsor]".
-const renderText = () => {
-  const rendered = renderPropForm(['text']);
+const renderText = (options: Parameters<typeof renderPropForm>[1] = {}) => {
+  const rendered = renderPropForm(['text'], options);
   const field = screen.getByRole('group', { name: 'Text of Text' });
+  // The text run of the input as it is rendered now.
   const textRun = (number: number) =>
-    within(field).getByRole('textbox', {
-      name: `Text: text ${number}`,
-    }) as HTMLInputElement;
+    within(screen.getByRole('group', { name: 'Text of Text' })).getByRole(
+      'textbox',
+      { name: `Text: text ${number}` },
+    ) as HTMLInputElement;
   return { ...rendered, field, textRun };
 };
 
@@ -236,5 +238,51 @@ describe('TokenTextField', () => {
     expect(
       within(panel).getByRole('button', { name: 'Field of text: Sponsor' }),
     ).toBeInTheDocument();
+  });
+  describe('when its stored value changes while a text run has the focus (an undo, a redo)', () => {
+    // No timer runs before the assertions: the focus must not wait on the
+    // page meanwhile, where Backspace deletes the selected component.
+    it.each([
+      ['the form is rendered anew', true],
+      ['the input is rendered with the new value', false],
+    ])(
+      'gives the focus to the last text run at once, with the caret at its end, when %s',
+      async (_, remount) => {
+        const { user, textRun } = renderText({ remount });
+        await user.click(textRun(1));
+        await act(() => vi.advanceTimersByTimeAsync(100));
+
+        act(() =>
+          mocks.storeSource(
+            'text',
+            composeText('Sponsored by {1} today', {
+              text_1: storyCandidates.sponsor.source,
+            }),
+          ),
+        );
+
+        expect(textRun(1)).toHaveValue('Sponsored by ');
+        expect(textRun(2)).toHaveValue(' today');
+        expect(textRun(2)).toHaveFocus();
+        expect(textRun(2).selectionStart).toBe(' today'.length);
+      },
+    );
+
+    it('gives the focus to the link icon at once when the prop holds a plain text', async () => {
+      const { user, textRun } = renderText();
+      await user.click(textRun(2));
+      await act(() => vi.advanceTimersByTimeAsync(100));
+
+      act(() =>
+        mocks.storeSource('text', literal(stringStatic, 'Plain'), 'Plain'),
+      );
+
+      expect(screen.getByRole('textbox', { name: 'text' })).toHaveValue(
+        'Plain',
+      );
+      expect(
+        screen.getByRole('button', { name: 'Link text to an other field' }),
+      ).toHaveFocus();
+    });
   });
 });

@@ -1149,10 +1149,11 @@ author moved),
 `LinkedFieldBox.test.tsx` (the badge, unlinking),
 `AdapterConfigPanel.test.tsx` (the preview and Apply, Cancel, Escape, the
 preview error, Undo and Redo disabled while it is open) and `TokenTextField.test.tsx` (pills, the caret, Apply and
-Reset). They render the props of a component instance form with
+Reset, the focus that stays in the prop when its stored value changes). They render the props of a component instance form with
 `ui/tests/vitest/components/PropAdapterForm.tsx`: each prop has its label
 with its link icon, and its badge or its plain input, and is rendered anew
-when its stored source changes, as the server renders the form anew. The
+when its stored source changes, as the server renders the form anew (a test
+can turn that off, so that the elements of the prop get the new source). The
 suggestions and the stored sources are a fixture of a component in a story
 template (`ui/tests/vitest/fixtures/propSources.ts`, whose literal templates
 the unit tests in `ui/tests/vitest/unit/adapters/` share). The server is mocked in

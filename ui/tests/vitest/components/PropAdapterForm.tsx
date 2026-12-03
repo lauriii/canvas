@@ -94,18 +94,25 @@ const PropField = ({
 };
 
 // Renders a prop anew when its stored source changes, like the server renders
-// the form anew.
+// the form anew, unless `remount` is false: its elements then get the new
+// stored source.
 const Prop = ({
   propName,
   multivalue,
+  remount,
 }: {
   propName: NoticePropName;
   multivalue: boolean;
+  remount: boolean;
 }) => {
   const model = useAppSelector(selectModel)[NOTICE_UUID];
-  const key = JSON.stringify(
-    model && isEvaluatedComponentModel(model) ? model.source[propName] : null,
-  );
+  const key = remount
+    ? JSON.stringify(
+        model && isEvaluatedComponentModel(model)
+          ? model.source[propName]
+          : null,
+      )
+    : propName;
   return <PropField key={key} propName={propName} multivalue={multivalue} />;
 };
 
@@ -117,16 +124,20 @@ const TEMPLATE_LOCATION = '/template/node/story/full/7';
 
 // With `undoRedo`, the Undo and Redo buttons of the editor's top bar are
 // rendered before the props. The props in `multivalue` hold several values.
+// With `remount: false`, a prop is not rendered anew when its stored source
+// changes (see Prop).
 export const renderPropForm = (
   propNames: NoticePropName[],
   {
     store = makeStore(),
     undoRedo = false,
     multivalue = [],
+    remount = true,
   }: {
     store?: AppStore;
     undoRedo?: boolean;
     multivalue?: NoticePropName[];
+    remount?: boolean;
   } = {},
 ) => {
   store.dispatch(
@@ -170,6 +181,7 @@ export const renderPropForm = (
               key={propName}
               propName={propName}
               multivalue={multivalue.includes(propName)}
+              remount={remount}
             />
           ))}
         </PropSourceSuggestionsContext.Provider>
