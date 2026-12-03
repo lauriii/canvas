@@ -7,6 +7,7 @@ namespace Drupal\canvas_test_block_ajax_exception\Plugin\Block;
 use Drupal\Core\Block\Attribute\Block;
 use Drupal\Core\Block\BlockBase;
 use Drupal\Core\Form\EnforcedResponseException;
+use Drupal\Core\Form\Exception\BrokenPostRequestException;
 use Drupal\Core\Form\FormAjaxException;
 use Drupal\Core\Form\FormState;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
@@ -96,6 +97,7 @@ final class CanvasTestBlockAjaxFormException extends BlockBase implements Contai
     $type = \Drupal::state()->get(self::PLUGIN_ID, 'form_ajax');
     throw match ($type) {
       'enforced_response' => new EnforcedResponseException(new Response('Enforced.')),
+      'broken_post_request' => new BrokenPostRequestException(1024),
       default => new FormAjaxException([], new FormState()),
     };
   }

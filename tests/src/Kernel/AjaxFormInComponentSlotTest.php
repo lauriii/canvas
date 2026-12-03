@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\Entity\Page;
 use Drupal\Core\Form\EnforcedResponseException;
+use Drupal\Core\Form\Exception\BrokenPostRequestException;
 use Drupal\Core\Form\FormAjaxException;
 use Drupal\Core\Render\RenderContext;
 use Drupal\Core\Render\RendererInterface;
@@ -61,8 +62,10 @@ final class AjaxFormInComponentSlotTest extends CanvasKernelTestBase {
     return [
       'FormAjaxException, thrown while rendering' => [FormAjaxException::class, 'form_ajax', 'render'],
       'EnforcedResponseException, thrown while rendering' => [EnforcedResponseException::class, 'enforced_response', 'render'],
+      'BrokenPostRequestException, thrown while rendering' => [BrokenPostRequestException::class, 'broken_post_request', 'render'],
       'FormAjaxException, thrown while building' => [FormAjaxException::class, 'form_ajax', 'build'],
       'EnforcedResponseException, thrown while building' => [EnforcedResponseException::class, 'enforced_response', 'build'],
+      'BrokenPostRequestException, thrown while building' => [BrokenPostRequestException::class, 'broken_post_request', 'build'],
     ];
   }
 
