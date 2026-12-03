@@ -7,13 +7,13 @@ namespace Drupal\Tests\canvas\Unit\Plugin\Validation\Constraint;
 use Drupal\canvas\Plugin\Validation\Constraint\ColorComponentCountConstraint;
 use Drupal\canvas\Plugin\Validation\Constraint\ColorComponentCountConstraintValidator;
 use Drupal\Core\TypedData\TypedDataInterface;
+use Drupal\Core\Validation\ConstraintViolationBuilder;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
-use Symfony\Component\Validator\Violation\ConstraintViolationBuilderInterface;
 
 #[Group('canvas')]
 #[CoversClass(ColorComponentCountConstraintValidator::class)]
@@ -83,7 +83,7 @@ final class ColorComponentCountConstraintValidatorTest extends UnitTestCase {
   ): void {
     $this->mockContextForColorSpace($colorSpace);
 
-    $violationBuilder = $this->createMock(ConstraintViolationBuilderInterface::class);
+    $violationBuilder = $this->createMock(ConstraintViolationBuilder::class);
     $violationBuilder->method('setParameter')->willReturnSelf();
     $violationBuilder->expects($this->once())->method('addViolation');
 

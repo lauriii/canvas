@@ -255,7 +255,7 @@ class ApiContentControllersPatchTest extends CanvasKernelTestBase {
    * Tests that PATCHing a path alias results in exactly one alias being set.
    */
   #[DataProvider('providerPatchPathAlias')]
-  public function testPatchPathAlias(array $initial_path): void {
+  public function testPatchPathAlias(array $initial_path, int $expected_initial_alias_count): void {
     $page = Page::create([
       'title' => 'Initial title',
       'status' => TRUE,
@@ -270,7 +270,7 @@ class ApiContentControllersPatchTest extends CanvasKernelTestBase {
     $internal_path = ['path' => '/page/' . $page->id()];
 
     $this->assertCount(
-      !empty($initial_path) ? 1 : 0,
+      $expected_initial_alias_count,
       $alias_storage->loadByProperties($internal_path),
     );
 

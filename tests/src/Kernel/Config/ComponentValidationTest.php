@@ -53,7 +53,6 @@ class ComponentValidationTest extends BetterConfigEntityValidationTestBase {
    */
   protected static $modules = [
     'canvas',
-    'sdc',
     'canvas_test_sdc',
     // Provides the `heading` SDC with a `number` + `enum` (→ `list_float`) prop.
     // @see ::testActiveVersionHashIsStableForListFloatProp()

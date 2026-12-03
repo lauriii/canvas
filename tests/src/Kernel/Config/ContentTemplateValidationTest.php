@@ -693,6 +693,7 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
 
   public function testExposedSlotsOnlyAllowedForNodes(): void {
     \assert($this->entity instanceof ContentTemplate);
+    $this->installEntitySchema('user');
     $this->createComponentTreeField('user', 'user', 'footer_for_you');
     EntityViewMode::create([
       'id' => 'user.full',

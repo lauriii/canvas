@@ -81,10 +81,11 @@ class StaticPropSourceTest extends PropSourceTestBase {
     //   or a specified widget.
     // @see \Drupal\canvas\Entity\Component::$defaults
     \assert(\is_array($field_widgets));
-    // Ensure we always test the default widget.
-    \assert(isset($field_widgets[NULL]));
+    // Ensure we always test the default widget. Its key is an empty string, as
+    // PHP 8.5 deprecates NULL array keys, and PHP converts them to ''.
+    \assert(isset($field_widgets['']));
     // Ensure an unknown widget type is handled gracefully.
-    $field_widgets['not_real'] = $field_widgets[NULL];
+    $field_widgets['not_real'] = $field_widgets[''];
     foreach ($field_widgets as $widget_type => $expected_widget_class) {
       $this->assertInstanceOf($expected_widget_class, $prop_source_example->getWidget('irrelevant-for-test', 'irrelevant-for-test', 'irrelevant-for-test', $this->randomString(), $widget_type));
     }
@@ -144,7 +145,7 @@ class StaticPropSourceTest extends PropSourceTestBase {
         'expression' => 'ℹ︎string␟value',
       ],
       'field_widgets' => [
-        NULL => StringTextfieldWidget::class,
+        '' => StringTextfieldWidget::class,
         'string_textfield' => StringTextfieldWidget::class,
         'string_textarea' => StringTextfieldWidget::class,
       ],
@@ -165,7 +166,7 @@ class StaticPropSourceTest extends PropSourceTestBase {
         'expression' => 'ℹ︎uri␟value',
       ],
       'field_widgets' => [
-        NULL => UriWidget::class,
+        '' => UriWidget::class,
         'uri' => UriWidget::class,
       ],
       'expected_user_value' => 'https://drupal.org',
@@ -185,7 +186,7 @@ class StaticPropSourceTest extends PropSourceTestBase {
         'expression' => 'ℹ︎boolean␟value',
       ],
       'field_widgets' => [
-        NULL => BooleanCheckboxWidget::class,
+        '' => BooleanCheckboxWidget::class,
         'boolean_checkbox' => BooleanCheckboxWidget::class,
       ],
       'expected_user_value' => TRUE,
@@ -216,7 +217,7 @@ class StaticPropSourceTest extends PropSourceTestBase {
         'sourceTypeSettings' => ['cardinality' => 5],
       ],
       'field_widgets' => [
-        NULL => NumberWidget::class,
+        '' => NumberWidget::class,
         'number' => NumberWidget::class,
       ],
       'expected_user_value' => [
@@ -248,7 +249,7 @@ class StaticPropSourceTest extends PropSourceTestBase {
         'expression' => 'ℹ︎daterange␟{start↠value,stop↠end_value}',
       ],
       'field_widgets' => [
-        NULL => DateRangeDefaultWidget::class,
+        '' => DateRangeDefaultWidget::class,
         'daterange_default' => DateRangeDefaultWidget::class,
         'daterange_datelist' => DateRangeDatelistWidget::class,
       ],
@@ -301,7 +302,7 @@ class StaticPropSourceTest extends PropSourceTestBase {
         ],
       ],
       'field_widgets' => [
-        NULL => DateRangeDefaultWidget::class,
+        '' => DateRangeDefaultWidget::class,
         'daterange_default' => DateRangeDefaultWidget::class,
         'daterange_datelist' => DateRangeDatelistWidget::class,
       ],
@@ -353,7 +354,7 @@ class StaticPropSourceTest extends PropSourceTestBase {
         ],
       ],
       'field_widgets' => [
-        NULL => EntityReferenceAutocompleteWidget::class,
+        '' => EntityReferenceAutocompleteWidget::class,
         'media_library_widget' => MediaLibraryWidget::class,
       ],
       'expected_user_value' => NULL,
@@ -418,7 +419,7 @@ class StaticPropSourceTest extends PropSourceTestBase {
         ],
       ],
       'field_widgets' => [
-        NULL => EntityReferenceAutocompleteWidget::class,
+        '' => EntityReferenceAutocompleteWidget::class,
         'media_library_widget' => MediaLibraryWidget::class,
       ],
       'expected_user_value' => [
@@ -520,7 +521,7 @@ class StaticPropSourceTest extends PropSourceTestBase {
         ],
       ],
       'field_widgets' => [
-        NULL => EntityReferenceAutocompleteWidget::class,
+        '' => EntityReferenceAutocompleteWidget::class,
         'media_library_widget' => MediaLibraryWidget::class,
       ],
       'expected_user_value' => [
@@ -609,7 +610,7 @@ class StaticPropSourceTest extends PropSourceTestBase {
         ],
       ],
       'field_widgets' => [
-        NULL => EntityReferenceAutocompleteWidget::class,
+        '' => EntityReferenceAutocompleteWidget::class,
         'media_library_widget' => MediaLibraryWidget::class,
       ],
       'expected_user_value' => [

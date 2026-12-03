@@ -116,7 +116,7 @@ class ComponentTreeItemListTest extends CanvasKernelTestBase {
    * @see \Drupal\Tests\canvas\Kernel\Plugin\Canvas\ComponentSource\ComponentSourceTestBase::testGetTranslatableInputKeys()
    * @legacy-covers \Drupal\canvas\Plugin\DataType\ComponentInputs::getTranslatableInputKeys()
    */
-  #[DataProvider('hostEntityProvider')]
+  #[DataProvider('providerGetTranslatableInputKeysSourceAgnosticEdgeCases')]
   public function testGetTranslatableInputKeysSourceAgnosticEdgeCases(string $host_entity_type_id, array $host_entity_values): void {
     // Content templates require nodes to exist, the full view mode, and >=1
     // bundle.
@@ -424,6 +424,15 @@ class ComponentTreeItemListTest extends CanvasKernelTestBase {
         yield $label => [$entity_type_id, $entity_values, ...$expectations];
       }
     }
+  }
+
+  /**
+   * Passes only the arguments testGetTranslatableInputKeysSourceAgnosticEdgeCases() accepts.
+   *
+   * @return array<string, array{0: string, 1: array<string, mixed>}>
+   */
+  public static function providerGetTranslatableInputKeysSourceAgnosticEdgeCases(): array {
+    return \array_map(static fn (array $case): array => \array_slice($case, 0, 2), self::hostEntityProvider());
   }
 
   /**
@@ -1902,6 +1911,7 @@ HTML,
   public function testReplaceLinkedInputsWithStaticValues(): void {
     $this->enableModules(['node', 'field']);
     $this->installConfig(['node']);
+    $this->installEntitySchema('node');
     NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
     FieldStorageConfig::create([
       'field_name' => 'body',
