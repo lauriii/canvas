@@ -44,10 +44,7 @@ final class CanvasPageForm extends ContentEntityForm {
       '#weight' => -10,
       '#title' => $this->t('SEO settings'),
       '#tree' => TRUE,
-      // Not keeping it open messes up media library ajax
-      // when rendering the form in Canvas UI.
-      // @todo remove this once https://www.drupal.org/project/canvas/issues/3501626 lands.
-      '#open' => TRUE,
+      '#open' => FALSE,
     ];
 
     // Move SEO related base fields to this group.

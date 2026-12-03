@@ -241,6 +241,8 @@ final class PageMetatagIntegrationTest extends CanvasKernelTestBase {
     \assert($themeHandler instanceof ThemeHandlerInterface);
     $sut = new EntityFormController($this->container->get(AutoSaveManager::class), $this->container->get(RequestStack::class), $themeHandler);
     $form = $sut->form(Page::ENTITY_TYPE_ID, $page, 'default');
+    // The SEO settings panel is collapsed by default.
+    self::assertFalse($form['seo_settings']['#open']);
     self::assertArrayHasKey('image', $form['seo_settings']);
     self::assertArrayHasKey('description', $form['seo_settings']);
     self::assertEquals('seo_settings', $form['metatags']['widget'][0]['basic']['title']['#group']);
