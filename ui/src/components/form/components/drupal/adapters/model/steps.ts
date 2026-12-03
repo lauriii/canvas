@@ -26,6 +26,7 @@ import {
   isConditionAdapter,
 } from './condition';
 import { mappingRowsComplete } from './mapping';
+import { pluralFormsComplete } from './pluralForms';
 import {
   isConditionOperandSlot,
   isSlotApplicable,
@@ -309,6 +310,14 @@ export const isStepComplete = (
     }
     if (!isSlotRequired(step, slot)) {
       return true;
+    }
+    // A text in each plural form needs every form.
+    if (
+      slot.pluralForms &&
+      step.bindings[slot.name]?.mode === 'literal' &&
+      !pluralFormsComplete(slot, step.bindings[slot.name]?.value)
+    ) {
+      return false;
     }
     return serializeStepSlot(step, slot) !== null;
   });

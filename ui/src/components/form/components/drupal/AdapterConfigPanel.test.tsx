@@ -492,4 +492,49 @@ describe('AdapterConfigPanel', () => {
     expect(mocks.updates).toEqual([{ propName: 'tone', source: edited }]);
     expect(storedSource(store, 'tone')).toEqual(edited);
   });
+
+  it('edits a text in each plural form of the language, and needs every form', async () => {
+    const { store, user } = renderPropForm(['comments']);
+    await user.click(
+      screen.getByRole('button', {
+        name: 'comments: Comment count, Singular or plural. Edit the link',
+      }),
+    );
+    const panel = await screen.findByRole('dialog', {
+      name: 'Transform Comments',
+    });
+    // One text field per plural form that the catalog lists for the
+    // language of the template, with the stored forms.
+    const forms = within(panel).getByRole('group', { name: 'Text' });
+    const singular = within(forms).getByRole('textbox', {
+      name: 'Singular form',
+    });
+    const plural = within(forms).getByRole('textbox', {
+      name: 'First plural form',
+    });
+    expect(singular).toHaveValue('@count comment');
+    expect(plural).toHaveValue('@count comments');
+    expect(
+      within(panel).getByText('@count is replaced by the number.'),
+    ).toBeInTheDocument();
+    const apply = within(panel).getByRole('button', { name: 'Apply' });
+
+    // A form without text cannot be applied.
+    await user.clear(plural);
+    await waitFor(() => expect(apply).toBeDisabled());
+    await user.type(plural, '@count replies');
+    const edited = {
+      sourceType: 'adapter:plural',
+      adapterInputs: {
+        count: storyCandidates.comment_count.source,
+        forms: literal(stringStatic, '@count comment\u0003@count replies'),
+      },
+    };
+    await waitForPreviewRequest();
+    expect(mocks.previewRequests.at(-1)?.source).toEqual(edited);
+    await waitFor(() => expect(apply).toBeEnabled());
+    await user.click(apply);
+
+    expect(storedSource(store, 'comments')).toEqual(edited);
+  });
 });

@@ -77,6 +77,7 @@ export * from './adapters/model/types';
 export * from './adapters/model/catalog';
 export * from './adapters/model/suggestions';
 export * from './adapters/model/literals';
+export * from './adapters/model/pluralForms';
 export * from './adapters/model/slots';
 export * from './adapters/model/mapping';
 export * from './adapters/model/combine';

@@ -736,11 +736,10 @@ export const adapterCatalog: Record<string, AdapterCatalogEntry> = {
       count: {
         label: 'Count',
       },
-      singular: {
-        label: 'Singular',
-      },
-      plural: {
-        label: 'Plural',
+      forms: {
+        label: 'Text',
+        description: '@count is replaced by the number.',
+        pluralForms: ['Singular form', 'First plural form'],
       },
     },
   },

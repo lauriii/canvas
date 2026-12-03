@@ -1,3 +1,4 @@
+// cspell:ignore plik pliki plików
 import { describe, expect, it } from 'vitest';
 import { catalogAdapter } from '@tests/vitest/fixtures/adapterCatalog';
 import {
@@ -23,12 +24,16 @@ import {
   isChainComplete,
   isSlotApplicable,
   isSlotRequired,
+  joinPluralForms,
   nestedTransformMustHaveValue,
   offeredCandidates,
+  pluralFormLabel,
+  pluralFormsComplete,
   slotDefaultValue,
   slotHoldsFieldThatCanBeEmpty,
   slotOnlyListsFieldsThatCanBeEmpty,
   sourceToSteps,
+  splitPluralForms,
   stepMustHaveValue,
   stepsToSource,
   supportsLiteralBinding,
@@ -713,6 +718,69 @@ describe('inputs that the panel knows more about', () => {
       value: 'language',
     });
     expect(stepsToSource([step])).toEqual(stored);
+  });
+
+  // The language of the template has two plural forms in the catalog of the
+  // fixture, as English.
+  const pluralSuggestion: AdapterSuggestion = {
+    id: 'suggestion-plural',
+    label: 'Singular or plural',
+    adapter: catalogAdapter({
+      id: 'plural',
+      inputs: [
+        makeSlot('count', true, { schema: { type: 'integer' } }),
+        setting('forms', true, { type: 'string' }, stringStatic),
+      ],
+    }),
+  };
+
+  it('shows a text in each plural form, and stores them as one text', () => {
+    const step = createStep(pluralSuggestion);
+    step.bindings.count = titleBinding;
+    const forms = slotOf(step, 'forms');
+    expect(splitPluralForms(forms, undefined)).toEqual(['', '']);
+    expect(pluralFormLabel(forms, 1)).toBe('First plural form');
+    // Every form needs a text: a form of spaces is none.
+    step.bindings.forms = {
+      mode: 'literal',
+      enabled: true,
+      value: joinPluralForms(['@count review', ' ']),
+    };
+    expect(isChainComplete([step])).toBe(false);
+    step.bindings.forms.value = joinPluralForms([' @count review', '']);
+    expect(isChainComplete([step])).toBe(false);
+    // A space is kept: a form can start with one.
+    step.bindings.forms.value = joinPluralForms([
+      ' @count review',
+      ' @count reviews',
+    ]);
+    expect(isChainComplete([step])).toBe(true);
+    expect(stepsToSource([step])?.adapterInputs.forms).toEqual({
+      ...stringStatic,
+      value: ' @count review\u0003 @count reviews',
+    });
+    // No text in any form is no text.
+    expect(joinPluralForms(['', ''])).toBe('');
+    // A stored text in more forms than the language of the template has
+    // shows each of them.
+    const polish = '@count plik\u0003@count pliki\u0003@count plików';
+    expect(splitPluralForms(forms, polish)).toEqual([
+      '@count plik',
+      '@count pliki',
+      '@count plików',
+    ]);
+    expect(pluralFormLabel(forms, 2)).toBe('Form 3');
+    expect(pluralFormsComplete(forms, polish)).toBe(true);
+    // In fewer forms: the other forms are empty, and need a text.
+    expect(
+      pluralFormsComplete({ pluralForms: ['One', 'Few', 'Many'] }, polish),
+    ).toBe(true);
+    expect(
+      pluralFormsComplete(
+        { pluralForms: ['One', 'Few', 'Many'] },
+        '@count file\u0003@count files',
+      ),
+    ).toBe(false);
   });
 });
 

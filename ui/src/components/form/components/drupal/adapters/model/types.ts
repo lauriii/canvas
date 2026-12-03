@@ -73,6 +73,7 @@ export interface AdapterInputSlot {
   appliesWhen?: Record<string, LiteralEditorValue[]>;
   choices?: InputChoice[];
   branch?: boolean;
+  pluralForms?: string[];
 }
 
 export interface AdapterDefinition {
@@ -115,6 +116,9 @@ export interface AdapterCatalogInput {
   choices?: InputChoice[];
   // Whether the adapter outputs the value of the input as it is.
   branch?: boolean;
+  // The label of each plural form of the language of the template, when the
+  // literal of the input holds a text in each of them (see pluralForms.ts).
+  pluralForms?: string[];
 }
 
 // An operator of a condition (see AdapterConditionDeclaration).

@@ -66,7 +66,7 @@ export const storyField = (
 });
 
 // The field candidates, by ID. A text that is never empty, texts that can be
-// empty, a date that can be empty, a timestamp, and two checkboxes.
+// empty, a date that can be empty, a timestamp, two checkboxes and a number.
 export const storyCandidates = {
   title: {
     label: 'Title',
@@ -109,6 +109,12 @@ export const storyCandidates = {
     source: storyField('status'),
     schema: { type: 'boolean' },
     required: false,
+  },
+  comment_count: {
+    label: 'Comment count',
+    source: storyField('field_story_comment_count'),
+    schema: { type: 'integer' },
+    required: true,
   },
 } satisfies PropSourceSuggestions['candidates'];
 
@@ -307,6 +313,25 @@ const teaserPropSuggestions: PooledPropSuggestion[] = [
   },
 ];
 
+// The suggestions of a text prop that tells a count in words: Singular or
+// plural, whose text has a form per plural form of the language.
+const commentsPropSuggestions: PooledPropSuggestion[] = [
+  fieldSuggestion('title'),
+  {
+    id: 'plural',
+    label: 'Singular or plural',
+    adapter: {
+      id: 'plural',
+      inputs: [
+        slot('count', true, 'integers', 'integer', {
+          schema: { type: 'integer' },
+        }),
+        slot('forms', true, null, 'string', { schema: { type: 'string' } }),
+      ],
+    },
+  },
+];
+
 export const noticeSuggestions: PropSourceSuggestions = {
   props: {
     visible: booleanPropSuggestions,
@@ -317,12 +342,14 @@ export const noticeSuggestions: PropSourceSuggestions = {
     label: textPropSuggestions,
     tone: mappingPropSuggestions,
     teaser: teaserPropSuggestions,
+    comments: commentsPropSuggestions,
   },
   candidates: storyCandidates,
   candidateSets: {
     texts: ['title', 'kicker', 'sponsor'],
     dates: ['updated', 'created'],
     booleans: ['breaking', 'published'],
+    integers: ['comment_count'],
     any: [
       'title',
       'kicker',
@@ -352,6 +379,7 @@ const ADAPTER_LABELS: Record<string, string> = {
   calculate: 'Calculate',
   mapping: 'Mapping',
   text_length: 'Text length',
+  plural: 'Singular or plural',
 };
 
 const isAdapted = (
@@ -395,7 +423,9 @@ export const NOTICE_TYPE = 'sdc.canvas_showcase.notice';
 // - label: a transform that the prop is not suggested, which the panel
 //   cannot show;
 // - tone: a Mapping of Kicker, whose case "Breaking" gives "Urgent";
-// - teaser: a plain text, which a transform of another module can test.
+// - teaser: a plain text, which a transform of another module can test;
+// - comments: Singular or plural of Comment count, in the two forms of
+//   English.
 export const noticeSources = {
   visible: {
     sourceType: 'adapter:is_set',
@@ -434,6 +464,13 @@ export const noticeSources = {
     },
   },
   teaser: literal(stringStatic, 'Read more'),
+  comments: {
+    sourceType: 'adapter:plural',
+    adapterInputs: {
+      count: storyCandidates.comment_count.source,
+      forms: literal(stringStatic, '@count comment\u0003@count comments'),
+    },
+  },
 } satisfies Record<string, PropSource>;
 
 export type NoticePropName = keyof typeof noticeSources;
@@ -449,6 +486,7 @@ export const noticeModel = (): EvaluatedComponentModel => ({
     label: '1',
     tone: 'Urgent',
     teaser: 'Read more',
+    comments: '3 comments',
   },
 });
 
@@ -490,6 +528,7 @@ export const noticeComponents = {
       label: propSourceOf(stringStatic, 'A label'),
       tone: propSourceOf(stringStatic, 'Calm'),
       teaser: propSourceOf(stringStatic, 'Read more'),
+      comments: propSourceOf(stringStatic, 'No comments'),
     },
   },
 };

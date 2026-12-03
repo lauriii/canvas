@@ -64,6 +64,11 @@ import {
 } from './model/fieldMenu';
 import { isMappingPairSlot, mappingPairSlots } from './model/mapping';
 import {
+  joinPluralForms,
+  pluralFormLabel,
+  splitPluralForms,
+} from './model/pluralForms';
+import {
   getMirroredOutputType,
   isAdapterConfigurable,
   isSlotApplicable,
@@ -540,6 +545,36 @@ export const AdapterStepsEditor = ({
             updateBinding(at, slot.name, { value: choice.value });
           }}
         />
+      );
+    }
+    // A text in each plural form of the language: a text field per form.
+    if (slot.pluralForms) {
+      const forms = splitPluralForms(slot, binding.value);
+      return (
+        <Flex
+          direction="column"
+          gap="1"
+          role="group"
+          aria-label={label}
+          data-testid="adapter-plural-forms"
+        >
+          {forms.map((form, index) => (
+            <TextField.Root
+              key={index}
+              size="1"
+              placeholder={pluralFormLabel(slot, index)}
+              aria-label={pluralFormLabel(slot, index)}
+              value={form}
+              onChange={(event) => {
+                const next = [...forms];
+                next[index] = event.target.value;
+                updateBinding(at, slot.name, {
+                  value: joinPluralForms(next),
+                });
+              }}
+            />
+          ))}
+        </Flex>
       );
     }
     // What a checkbox or a list field is compared with is picked from the
