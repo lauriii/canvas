@@ -1210,11 +1210,14 @@ the form, which is mounted anew on every undo and redo. It holds:
   redo). Each time its link icon or input is rendered anew while the focus
   is lost, the last text run takes it, else the link icon.
 
-A request lasts until it is taken, until another request replaces it, until
-another component is selected, or until the next click (`pointerdown`): a
-click decides where the focus goes. The prop that keeps the focus is also
-dropped once the focus moves out of its link icon and input. No request
-expires after a time.
+A request lasts until it is taken, until another request replaces it, or
+until the next click (`pointerdown`): a click decides where the focus goes.
+The prop that keeps the focus is also dropped once the focus moves out of
+its link icon and input. No request expires after a time. Each part of the
+state names its component, and the props of another component do not read
+it. The panel and the menu close when another component is selected, not
+while no component is selected, so that a selection that is cleared for a
+moment does not close them.
 
 A menu item that opens the panel opens it once its menu has closed: from
 `onCloseAutoFocus` of the menu, which then does not give the focus back to

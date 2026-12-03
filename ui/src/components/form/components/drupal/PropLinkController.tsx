@@ -36,7 +36,7 @@ import type { AdapterStep, AdapterSuggestion } from './adapterSource';
  *
  * The state lives above the form, which is rendered anew (and its props
  * mounted anew) on every undo and redo and whenever the server sends it
- * anew. It is reset when another component is selected.
+ * anew. The panel and the menu close when another component is selected.
  *
  * @see ui/src/components/ComponentInstanceForm.tsx
  * @see ui/src/components/form/components/drupal/PropSourceSuggestionsContext.ts
@@ -144,15 +144,28 @@ export const PropLinkControllerProvider = ({
   const componentId = useAppSelector(selectCurrentComponent) || 'noop';
   const dispatch = useAppDispatch();
 
-  // Another component is selected: its form has another panel, menu and
-  // focus.
+  // Another component is selected: the panel and the menu of a prop of the
+  // previous one close. Each part of the state names its component, so the
+  // props of another component do not read it meanwhile. Nothing is closed
+  // while no component is selected, so that a selection that is cleared for
+  // a moment does not close them.
   useEffect(() => {
-    store.update(() => INITIAL_STATE);
+    if (componentId === 'noop') {
+      return;
+    }
+    store.update((state) => {
+      const panel =
+        state.panel?.componentId === componentId ? state.panel : null;
+      const menu = state.menu?.componentId === componentId ? state.menu : null;
+      return panel === state.panel && menu === state.menu
+        ? state
+        : { ...state, panel, menu };
+    });
   }, [store, componentId]);
 
   const panelOpen = useSyncExternalStore(
     store.subscribe,
-    () => store.getState().panel !== null,
+    () => store.getState().panel?.componentId === componentId,
   );
   useEffect(() => {
     dispatch(setUnappliedEditOpen(panelOpen));
@@ -165,8 +178,8 @@ export const PropLinkControllerProvider = ({
   );
 
   // A focus request lasts until it is taken, until another one replaces it,
-  // until another component is selected, or until the author clicks: a click
-  // decides where the focus goes. The focus that is kept in a prop is also
+  // or until the author clicks: a click decides where the focus goes. It
+  // names its component: the props of another one do not take it. The focus that is kept in a prop is also
   // dropped once the focus moves out of the prop.
   const hasFocusRequest = useSyncExternalStore(store.subscribe, () => {
     const { focus, keepFocus } = store.getState();

@@ -742,7 +742,8 @@ Build on the existing Adapter plugin system (adopt, not build):
       menu, a focus request and the prop that keeps the focus. It is
       provided once, above the form in `ComponentInstanceForm.tsx`: the
       form is mounted anew on every undo and redo, and the state outlives
-      it. It is reset when another component is selected.
+      it. Each part names its component. The panel and the menu close when
+      another component is selected.
     - It is a small external store read with `useSyncExternalStore`, so a
       prop renders again only when its own part changes, and the badge gets
       a synchronous answer: `openTransform()` returns whether the panel
@@ -750,8 +751,8 @@ Build on the existing Adapter plugin system (adopt, not build):
       so one panel at a time holds by construction.
     - A focus request is taken in an effect of the element that is rendered
       anew, keyed by the component and the prop. It moves only a focus that
-      is lost, and lasts until it is taken, replaced, the component
-      changes, or the author clicks. Nothing expires after a time: a click
+      is lost, and lasts until it is taken, replaced, or the author
+      clicks. Nothing expires after a time: a click
       or a focus that the author placed elsewhere ends it.
     - A menu item opens the panel from `onCloseAutoFocus` of its menu, once
       the menu is gone, in place of a timer.
