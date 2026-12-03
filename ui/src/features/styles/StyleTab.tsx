@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { STYLE_BASE, styleBreakpointValues } from 'drupal-canvas';
 import {
   ExclamationTriangleIcon,
   InfoCircledIcon,
@@ -16,15 +17,22 @@ import {
   PART_SEPARATOR,
   partOf,
   styleIdOf,
+  valueAt,
+  withValueAt,
 } from '@/features/styles/styleUtils';
 import {
   useComponentStyles,
+  useEditingBreakpoint,
   useSetStyles,
   useStyleTranslationLock,
 } from '@/features/styles/useComponentStyles';
 import { useGetBrandKitQuery } from '@/services/brandKit';
 
-import type { StyleSelection } from '@/types/Styles';
+import type {
+  StyleDefinition,
+  StyleSelection,
+  StyleValue,
+} from '@/types/Styles';
 
 import styles from './StyleTab.module.css';
 
@@ -50,6 +58,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     canEdit,
   } = useComponentStyles(uuid);
   const { rows } = useStyleDecorations(uuid);
+  const breakpoint = useEditingBreakpoint();
   const setStyles = useSetStyles();
   const elementsFor = useStyleElements();
   const [focusedPart, setFocusedPart] = useState<string | null>(null);
@@ -144,19 +153,49 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     return null;
   }
 
-  const update = (styleId: string, optionId: string | undefined) => {
+  // A responsive style edits the previewed breakpoint's value; others edit
+  // the value for every width.
+  const breakpointOf = (definition: StyleDefinition) =>
+    definition.responsive ? breakpoint.id : STYLE_BASE;
+  const controlValue = (key: string, definition: StyleDefinition) => {
+    const at = breakpointOf(definition);
+    const { value, from } = valueAt(selection[key], at);
+    return {
+      value,
+      breakpoint: at,
+      isSetHere: value !== undefined && from === at,
+      breakpointLabel:
+        value !== undefined && from === at && at !== STYLE_BASE
+          ? breakpoint.label
+          : undefined,
+    };
+  };
+
+  const update = (
+    styleId: string,
+    optionId: string | undefined,
+    definition: StyleDefinition,
+  ) => {
+    setValue(
+      styleId,
+      withValueAt(selection[styleId], breakpointOf(definition), optionId),
+    );
+  };
+
+  // Sets a style's whole stored value, every breakpoint at once.
+  const setValue = (styleId: string, value: StyleValue | undefined) => {
     const next: StyleSelection = { ...selection };
-    if (optionId === undefined) {
+    if (value === undefined) {
       delete next[styleId];
     } else {
-      next[styleId] = optionId;
+      next[styleId] = value;
     }
     // Rapid changes to one style merge into one undo step, but clearing is
     // always its own step: merged with the change before it, Undo would
     // seem to do nothing.
     setStyles(
       [{ uuid, styles: next }],
-      optionId === undefined ? undefined : `${uuid}:${styleId}`,
+      value === undefined ? undefined : `${uuid}:${styleId}`,
     );
   };
 
@@ -203,6 +242,11 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
           You don&apos;t have permission to change styles.
         </Text>
       )}
+      {breakpoint.id !== STYLE_BASE && (
+        <Text size="1" color="gray" data-testid="canvas-style-breakpoint">
+          Changes apply to {breakpoint.label} and wider.
+        </Text>
+      )}
 
       {degradedIds.map((styleId) => {
         const reason = degraded[styleId];
@@ -214,7 +258,9 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
           part === undefined
             ? styleLabel
             : `${parts[part]?.label ?? part} › ${styleLabel}`;
-        const optionId = selection[styleId];
+        // The first stored value: the one a notice is about.
+        const optionId =
+          styleBreakpointValues(selection[styleId])[0]?.[1] ?? '';
         const optionLabel =
           definition?.options.find((o) => o.id === optionId)?.label ??
           definition?.notOffered[optionId] ??
@@ -261,7 +307,21 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                     <Button
                       size="1"
                       variant="soft"
-                      onClick={() => update(styleId, fallbackId)}
+                      onClick={() =>
+                        setValue(
+                          styleId,
+                          // The fallback replaces the option wherever it is
+                          // set.
+                          Object.fromEntries(
+                            styleBreakpointValues(selection[styleId]).map(
+                              ([at, id]) => [
+                                at,
+                                id === optionId ? fallbackId : id,
+                              ],
+                            ),
+                          ),
+                        )
+                      }
                     >
                       Keep {fallbackLabel}
                     </Button>
@@ -269,7 +329,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                       size="1"
                       variant="soft"
                       color="gray"
-                      onClick={() => update(styleId, undefined)}
+                      onClick={() => setValue(styleId, undefined)}
                     >
                       Remove
                     </Button>
@@ -319,7 +379,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                         const next: StyleSelection = { ...selection };
                         delete next[styleId];
                         next[`${movableTo[0]}${PART_SEPARATOR}${bareId}`] =
-                          optionId;
+                          selection[styleId];
                         setStyles([{ uuid, styles: next }]);
                       }}
                     >
@@ -329,7 +389,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                   {canReplace && (
                     <Select.Root
                       size="1"
-                      onValueChange={(next) => update(styleId, next)}
+                      onValueChange={(next) => setValue(styleId, next)}
                     >
                       <Select.Trigger
                         placeholder="Replace"
@@ -348,7 +408,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                     size="1"
                     variant="soft"
                     color="gray"
-                    onClick={() => update(styleId, undefined)}
+                    onClick={() => setValue(styleId, undefined)}
                   >
                     Remove
                   </Button>
@@ -382,12 +442,14 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                 key={definition.id}
                 uuid={uuid}
                 definition={definition}
-                value={selection[definition.id]}
+                {...controlValue(definition.id, definition)}
                 readOnly={readOnly}
                 decoration={rows[definition.id]}
                 limit={limits[definition.id]}
                 canUseCustom={canUseCustom}
-                onChange={(optionId) => update(definition.id, optionId)}
+                onChange={(optionId) =>
+                  update(definition.id, optionId, definition)
+                }
               />
             ))}
           </section>
@@ -421,12 +483,12 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                   selectionKey={key}
                   partLabel={label}
                   definition={definition}
-                  value={selection[key]}
+                  {...controlValue(key, definition)}
                   readOnly={readOnly}
                   decoration={rows[key]}
                   limit={limits[key]}
                   canUseCustom={canUseCustom}
-                  onChange={(optionId) => update(key, optionId)}
+                  onChange={(optionId) => update(key, optionId, definition)}
                 />
               );
             })}

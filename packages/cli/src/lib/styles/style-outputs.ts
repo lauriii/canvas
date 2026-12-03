@@ -12,6 +12,7 @@
 
 import fs from 'fs/promises';
 import path from 'path';
+import { STYLE_LIBRARY_RESPONSIVE_CLASS } from 'drupal-canvas';
 import { styleOptionClassCandidates } from '@drupal-canvas/ui/features/code-editor/utils/classNameCandidates';
 
 import type {
@@ -184,6 +185,8 @@ export function definitionsFromStyleLibrary(
       })),
       tokens: normalizeStyleTokens(style.tokens),
       custom: normalizeStyleCustom(style.custom),
+      responsive:
+        style.responsive === false ? null : STYLE_LIBRARY_RESPONSIVE_CLASS,
     };
   });
 }

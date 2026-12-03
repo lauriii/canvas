@@ -67,6 +67,7 @@
     "deep-chat-react": "^2.1.1",
     "dompurify": "^3.5.0",
     "dotenv": "^18.0.0",
+    "drupal-canvas": "*",
     "html-react-parser": "^6.1.8",
     "lodash": "^4.17.21",
     "lodash-es": "^4.17.21",

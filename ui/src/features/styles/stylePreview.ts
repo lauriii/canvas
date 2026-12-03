@@ -1,84 +1,46 @@
 import { useCallback, useEffect, useRef } from 'react';
+import {
+  STYLE_BASE,
+  styleBreakpointValues,
+  styleContribution,
+} from 'drupal-canvas';
 
 import {
   getPreviewDocument,
   siblingsBetween,
 } from '@/features/layout/preview/optimisticPreview';
-import {
-  isCustomValue,
-  parseCustomValue,
-  partOf,
-  styleIdOf,
-} from '@/features/styles/styleUtils';
+import { partOf, styleIdOf } from '@/features/styles/styleUtils';
 import { useComponentStyles } from '@/features/styles/useComponentStyles';
 
-import type { StyleDefinition } from '@/types/Styles';
+import type { StyleContribution } from 'drupal-canvas';
+import type { StyleDefinition, StyleValue } from '@/types/Styles';
 
 /** What one choice adds to an element. */
-export interface Contribution {
-  attribute?: string;
-  value?: string;
-  declarations: Record<string, string>;
-}
+export type Contribution = StyleContribution;
 
 /**
- * What a stored value adds to its element, as the server renders it.
+ * What a stored option ID adds to its element at a breakpoint, as the server
+ * renders it.
  *
  * @see \Drupal\canvas\Style\ComponentStyles::resolveWithDefinitions()
  */
-export function contributionOf(
+export const contributionOf = (
   definition: StyleDefinition,
   value: string | undefined,
-): Contribution | null {
-  if (value === undefined) return null;
-  if (isCustomValue(value)) {
-    const parsed = definition.custom
-      ? parseCustomValue(value, definition.custom)
-      : undefined;
-    if (!parsed || !definition.custom) return null;
-    return {
-      attribute: 'class',
-      value: definition.custom.value,
-      declarations: {
-        [definition.custom.property]: `${parsed.number}${parsed.unit}`,
-      },
-    };
-  }
-  const option = definition.options.find(({ id }) => id === value);
-  if (!option) return null;
-  if (option.kind === 'token' && definition.tokens) {
-    return {
-      attribute: 'class',
-      value:
-        option.dark && definition.tokens.onDark
-          ? `${definition.tokens.value} ${definition.tokens.onDark}`
-          : definition.tokens.value,
-      declarations: {
-        [definition.tokens.property]:
-          `var(${option.cssVariable}, ${option.swatch})`,
-      },
-    };
-  }
-  if (option.attribute === 'style') {
-    return {
-      declarations: Object.fromEntries(
-        option.value
-          .split(';')
-          .map((declaration) => declaration.split(':'))
-          .filter((parts) => parts.length >= 2)
-          .map(([property, ...rest]) => [
-            property.trim(),
-            rest.join(':').trim(),
-          ]),
-      ),
-    };
-  }
-  return {
-    attribute: option.attribute,
-    value: option.value.trim(),
-    declarations: {},
-  };
-}
+  breakpoint: string = STYLE_BASE,
+): Contribution | null =>
+  value === undefined ? null : styleContribution(definition, value, breakpoint);
+
+/** What a stored value adds at every breakpoint it is set at. */
+const contributionsOf = (
+  definition: StyleDefinition,
+  value: StyleValue | undefined,
+): Contribution[] =>
+  styleBreakpointValues(value)
+    .map(([breakpoint, optionId]) =>
+      contributionOf(definition, optionId, breakpoint),
+    )
+    .filter((contribution): contribution is Contribution => !!contribution);
 
 const apply = (
   element: HTMLElement,
@@ -122,7 +84,7 @@ export function islandPropsWith(
   key: string,
   from: Contribution | null,
   to: Contribution | null,
-  candidate: string | undefined,
+  candidate: StyleValue | undefined,
   kept: Contribution[] = [],
 ): string {
   // Each prop value is JSON-encoded on its own.
@@ -184,7 +146,9 @@ export function islandPropsWith(
     else parts[part] = next;
     write('styleParts', Object.keys(parts).length === 0 ? undefined : parts);
   }
-  const selection = { ...read<Record<string, string>>(STYLE_OPTIONS_PROP) };
+  const selection = {
+    ...read<Record<string, StyleValue>>(STYLE_OPTIONS_PROP),
+  };
   if (candidate === undefined) delete selection[key];
   else selection[key] = candidate;
   write(STYLE_OPTIONS_PROP, selection);
@@ -294,6 +258,7 @@ export function useStyleHoverPreview(
   key: string,
   definition: StyleDefinition,
   current: string | undefined,
+  breakpoint: string = STYLE_BASE,
 ) {
   const elementsFor = useStyleElements();
   const { definitions, selection } = useComponentStyles(uuid);
@@ -324,19 +289,30 @@ export function useStyleHoverPreview(
     (candidate: string | undefined) => {
       if (!uuid) return;
       restoreElements();
-      const from = contributionOf(definition, current);
-      const to = contributionOf(definition, candidate);
-      // The other choices on the same element: the root, or the same part.
-      const others = Object.entries(selection)
-        .filter(
-          ([otherKey]) => otherKey !== key && partOf(otherKey) === partOf(key),
-        )
-        .map(([otherKey, value]) =>
-          definitions[styleIdOf(otherKey)]
-            ? contributionOf(definitions[styleIdOf(otherKey)], value)
-            : null,
-        )
-        .filter((contribution): contribution is Contribution => !!contribution);
+      const from = contributionOf(definition, current, breakpoint);
+      const to = contributionOf(definition, candidate, breakpoint);
+      // The other choices on the same element: the root, or the same part,
+      // and this style's values at other breakpoints.
+      const others = [
+        ...Object.entries(selection)
+          .filter(
+            ([otherKey]) =>
+              otherKey !== key && partOf(otherKey) === partOf(key),
+          )
+          .flatMap(([otherKey, value]) =>
+            definitions[styleIdOf(otherKey)]
+              ? contributionsOf(definitions[styleIdOf(otherKey)], value)
+              : [],
+          ),
+        ...styleBreakpointValues(selection[key])
+          .filter(([other]) => other !== breakpoint)
+          .map(([other, optionId]) =>
+            contributionOf(definition, optionId, other),
+          )
+          .filter(
+            (contribution): contribution is Contribution => !!contribution,
+          ),
+      ];
       const kept = keptBesides(to, others);
       // A code component renders again with the choice, parts included.
       for (const island of rootElements(uuid)) {
@@ -346,7 +322,15 @@ export function useStyleHoverPreview(
         islands.current.set(island, original);
         setProps(
           island,
-          islandPropsWith(original, key, from, to, candidate, kept),
+          islandPropsWith(
+            original,
+            key,
+            from,
+            to,
+            // useStyleOptions() reads base values only.
+            breakpoint === STYLE_BASE ? candidate : selection[key],
+            kept,
+          ),
         );
       }
       for (const element of elementsFor(uuid, key)) {
@@ -371,6 +355,7 @@ export function useStyleHoverPreview(
       restoreElements,
       definitions,
       selection,
+      breakpoint,
     ],
   );
 

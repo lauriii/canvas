@@ -61,7 +61,17 @@ const optionLabel = (option: StyleOption) =>
 
 interface StyleControlProps {
   definition: StyleDefinition;
+  /** The value showing: set at the breakpoint being edited, or cascaded. */
   value: string | undefined;
+  /**
+   * Whether `value` is set at the breakpoint being edited, not cascaded from
+   * a smaller one. Defaults to whether there is a value.
+   */
+  isSetHere?: boolean;
+  /** The breakpoint `value` is set at, when it is not `base`. */
+  breakpointLabel?: string;
+  /** The breakpoint being edited, for previewing choices there. */
+  breakpoint?: string;
   readOnly: boolean;
   decoration?: StyleRowDecoration;
   onChange: (optionId: string | undefined) => void;
@@ -312,6 +322,9 @@ const CustomValueControl = ({
 const StyleControl = ({
   definition,
   value,
+  isSetHere = value !== undefined,
+  breakpointLabel,
+  breakpoint,
   readOnly,
   decoration,
   onChange,
@@ -321,8 +334,15 @@ const StyleControl = ({
   partLabel,
   uuid,
 }: StyleControlProps) => {
-  // Hovering or arrowing through a list previews each choice on the page.
-  const hover = useStyleHoverPreview(uuid, selectionKey, definition, value);
+  // Hovering or arrowing through a list previews each choice on the page, at
+  // the breakpoint being edited.
+  const hover = useStyleHoverPreview(
+    uuid,
+    selectionKey,
+    definition,
+    isSetHere ? value : undefined,
+    breakpoint,
+  );
   // A select focuses an item as it opens. Preview only once the pointer or
   // keyboard moves in the list, so opening it doesn't change the page, such
   // as hiding the component with a "Show on" option.
@@ -344,7 +364,8 @@ const StyleControl = ({
   const offersCustom =
     customAllowed(definition, limit) && canUseCustom && !readOnly;
   const control = chooseControl(options);
-  const isSet = value !== undefined;
+  // A cascaded value shows, but as not set: Reset and Unset apply here only.
+  const isSet = isSetHere;
   const pick = (next: string) => onChange(next === UNSET ? undefined : next);
   const name = partLabel
     ? `${partLabel}, ${accessibleName(definition, value)}`
@@ -648,6 +669,13 @@ const StyleControl = ({
               )}
             </Popover.Content>
           </Popover.Root>
+        )}
+        {breakpointLabel && (
+          <Tooltip content={`Set for ${breakpointLabel} and wider`}>
+            <Text size="1" color="gray" className={styles.marker}>
+              {breakpointLabel}
+            </Text>
+          </Tooltip>
         )}
         {decoration?.marker && (
           <Tooltip

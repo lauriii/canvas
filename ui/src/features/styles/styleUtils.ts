@@ -5,6 +5,12 @@
  * @see docs/adr/0027-component-styles-on-the-core-style-api.md
  */
 
+import {
+  STYLE_BASE,
+  STYLE_BREAKPOINTS,
+  styleBreakpointValues,
+} from 'drupal-canvas';
+
 import type {
   StyleCustom,
   StyleCustomRange,
@@ -13,6 +19,7 @@ import type {
   StyleOption,
   StylePart,
   StyleSelection,
+  StyleValue,
 } from '@/types/Styles';
 
 export type StyleControlType =
@@ -135,35 +142,100 @@ export function degradedEntries(
   limits: Record<string, StyleLimit> = {},
 ): Record<string, DegradedReason> {
   const degraded: Record<string, DegradedReason> = {};
-  for (const [key, optionId] of Object.entries(selection ?? {})) {
+  for (const [key, value] of Object.entries(selection ?? {})) {
     const styleId = styleIdOf(key);
     const definition = definitions[styleId];
-    // Limits are keyed by selection key: each element has its own.
-    const limit = limits[key];
-    const option = definition?.options.find((o) => o.id === optionId);
-    if (!definition) {
+    const values = styleBreakpointValues(value);
+    if (values.length === 0) {
+      degraded[key] = 'unavailable';
+    } else if (!definition) {
       degraded[key] = styleId in hiddenStyles ? 'not_offered' : 'unavailable';
     } else if (accepted && !accepted.includes(key)) {
       degraded[key] = 'not_accepted';
-    } else if (isCustomValue(optionId)) {
-      if (!customAllowed(definition, limit)) {
-        degraded[key] =
-          definition.custom === null ? 'not_offered' : 'not_allowed_here';
-      } else if (!parseCustomValue(optionId, definition.custom!)) {
-        degraded[key] = 'invalid';
+    } else {
+      // Each breakpoint's value can degrade; the first that does is
+      // reported. Limits are keyed by selection key: each element has its
+      // own.
+      for (const [, optionId] of values) {
+        const reason = degradedValue(definition, limits[key], optionId);
+        if (reason) {
+          degraded[key] = reason;
+          break;
+        }
       }
-    } else if (option && !allowedHere(option, limit)) {
-      degraded[key] = 'not_allowed_here';
-    } else if (!option) {
-      degraded[key] =
-        optionId in definition.fallbacks
-          ? 'fallback'
-          : optionId in definition.notOffered
-            ? 'not_offered'
-            : 'unavailable';
     }
   }
   return degraded;
+}
+
+/**
+ * Why one stored option ID does not render as stored, or undefined.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::degradedValue()
+ */
+function degradedValue(
+  definition: StyleDefinition,
+  limit: StyleLimit | undefined,
+  optionId: string,
+): DegradedReason | undefined {
+  if (isCustomValue(optionId)) {
+    if (!customAllowed(definition, limit)) {
+      return definition.custom === null ? 'not_offered' : 'not_allowed_here';
+    }
+    return parseCustomValue(optionId, definition.custom!)
+      ? undefined
+      : 'invalid';
+  }
+  const option = definition.options.find((o) => o.id === optionId);
+  if (option) {
+    return allowedHere(option, limit) ? undefined : 'not_allowed_here';
+  }
+  return optionId in definition.fallbacks
+    ? 'fallback'
+    : optionId in definition.notOffered
+      ? 'not_offered'
+      : 'unavailable';
+}
+
+/**
+ * The value showing at a breakpoint: set there, or cascaded up from a
+ * smaller one. `from` is where it is set.
+ */
+export function valueAt(
+  stored: StyleValue | undefined,
+  breakpoint: string,
+): { value?: string; from?: string } {
+  const values = Object.fromEntries(styleBreakpointValues(stored));
+  const order: string[] = [STYLE_BASE, ...STYLE_BREAKPOINTS];
+  for (let index = order.indexOf(breakpoint); index >= 0; index--) {
+    const value = values[order[index]];
+    if (value !== undefined) return { value, from: order[index] };
+  }
+  return {};
+}
+
+/**
+ * A stored value with one breakpoint's value set, or cleared when `next` is
+ * undefined. A value set only at `base` is stored as a plain string.
+ */
+export function withValueAt(
+  stored: StyleValue | undefined,
+  breakpoint: string,
+  next: string | undefined,
+): StyleValue | undefined {
+  const values: Record<string, string> = Object.fromEntries(
+    styleBreakpointValues(stored),
+  );
+  if (next === undefined) delete values[breakpoint];
+  else values[breakpoint] = next;
+  const ordered = Object.fromEntries(
+    styleBreakpointValues(values as StyleValue),
+  );
+  const keys = Object.keys(ordered);
+  if (keys.length === 0) return undefined;
+  return keys.length === 1 && keys[0] === STYLE_BASE
+    ? ordered[STYLE_BASE]
+    : ordered;
 }
 
 /**
@@ -277,7 +349,9 @@ export function pasteStyles(
     for (const [styleId, optionId] of Object.entries(copied)) {
       if (
         accepted.includes(styleId) &&
-        offered(styleId, optionId, limits?.[styleId])
+        styleBreakpointValues(optionId).every(([, id]) =>
+          offered(styleId, id, limits?.[styleId]),
+        )
       ) {
         next[styleId] = optionId;
       } else {

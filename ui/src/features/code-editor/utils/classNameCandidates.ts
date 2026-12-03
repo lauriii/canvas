@@ -13,6 +13,8 @@
  * ```
  */
 
+import { STYLE_BREAKPOINTS, styleClassesAtBreakpoint } from 'drupal-canvas';
+
 const COMMENT = '// @classNameCandidates ' as const;
 
 /**
@@ -150,8 +152,10 @@ export function deleteClassNameCandidatesInComment(
 export function styleOptionClassCandidates(
   definitions: Array<{
     options: Array<{ attribute: string; value: string }>;
-    tokens?: { value?: unknown; onDark?: unknown } | null;
-    custom?: { value?: unknown } | null;
+    tokens?: { value?: unknown; onDark?: unknown; property?: unknown } | null;
+    custom?: { value?: unknown; property?: unknown } | null;
+    /** How classes vary by breakpoint, such as `{breakpoint}:{value}`. */
+    responsive?: string | null;
   }>,
 ): string[] {
   const classes = new Set<string>();
@@ -162,20 +166,30 @@ export function styleOptionClassCandidates(
       }
     }
   };
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
   for (const definition of definitions) {
-    for (const option of definition.options) {
-      if (option.attribute === 'class') {
-        add(option.value);
+    // Each class value, with the custom property it reads, if any.
+    const values: Array<[string, string[]]> = [
+      ...definition.options
+        .filter((option) => option.attribute === 'class')
+        .map((option): [string, string[]] => [option.value, []]),
+      [text(definition.tokens?.value), [text(definition.tokens?.property)]],
+      [text(definition.tokens?.onDark), []],
+      [text(definition.custom?.value), [text(definition.custom?.property)]],
+    ];
+    for (const [value, properties] of values) {
+      add(value);
+      // A responsive style renders each value at each breakpoint too.
+      for (const breakpoint of definition.responsive ? STYLE_BREAKPOINTS : []) {
+        add(
+          styleClassesAtBreakpoint(
+            definition.responsive!,
+            breakpoint,
+            value,
+            properties,
+          ).classes,
+        );
       }
-    }
-    if (typeof definition.tokens?.value === 'string') {
-      add(definition.tokens.value);
-    }
-    if (typeof definition.tokens?.onDark === 'string') {
-      add(definition.tokens.onDark);
-    }
-    if (typeof definition.custom?.value === 'string') {
-      add(definition.custom.value);
     }
   }
   return [...classes].sort();

@@ -228,10 +228,17 @@ describe('.canvas style outputs', () => {
         },
       });
       expect(local.options).toEqual([]);
+      // Library styles are responsive: each class at each breakpoint too.
       expect(collectOptionClasses([local])).toEqual([
         'bg-(--fill)',
         'dark',
+        'md:bg-(--fill-md)',
+        'md:dark',
+        'md:p-(--fill-pad-md)',
         'p-(--fill-pad)',
+        'xl:bg-(--fill-xl)',
+        'xl:dark',
+        'xl:p-(--fill-pad-xl)',
       ]);
     });
 

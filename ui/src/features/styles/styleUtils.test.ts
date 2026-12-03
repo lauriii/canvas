@@ -21,7 +21,9 @@ import {
   pasteStyles,
   scrubPixelsPerStep,
   stepCustom,
+  valueAt,
   visibleOptions,
+  withValueAt,
 } from '@/features/styles/styleUtils';
 
 import valueCases from '../../../../packages/drupal-canvas/src/style-values.fixtures.json';
@@ -183,6 +185,33 @@ describe('degradedEntries', () => {
         corners: 'Corners',
       }),
     ).toEqual({ corners: 'not_offered' });
+  });
+
+  it('reports the first breakpoint value that degrades', () => {
+    expect(
+      degradedEntries({ spacing: { base: 'large', md: 'huge' } }, definitions, [
+        'spacing',
+      ]),
+    ).toEqual({ spacing: 'unavailable' });
+  });
+});
+
+describe('breakpoint values', () => {
+  it('cascades a value up from smaller breakpoints', () => {
+    expect(valueAt('large', 'md')).toEqual({ value: 'large', from: 'base' });
+    expect(valueAt({ base: 's', xl: 'l' }, 'md')).toEqual({
+      value: 's',
+      from: 'base',
+    });
+    expect(valueAt({ md: 'm' }, 'xl')).toEqual({ value: 'm', from: 'md' });
+    expect(valueAt({ md: 'm' }, 'base')).toEqual({});
+  });
+
+  it('sets and clears one breakpoint, storing a base-only value as a string', () => {
+    expect(withValueAt('s', 'md', 'm')).toEqual({ base: 's', md: 'm' });
+    expect(withValueAt({ base: 's', md: 'm' }, 'md', undefined)).toBe('s');
+    expect(withValueAt({ md: 'm' }, 'md', undefined)).toBeUndefined();
+    expect(withValueAt(undefined, 'base', 's')).toBe('s');
   });
 });
 

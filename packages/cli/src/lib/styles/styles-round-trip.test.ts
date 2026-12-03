@@ -68,6 +68,7 @@ const snapshot: StyleDefinition[] = [
     notOffered: {},
     tokens: null,
     custom: null,
+    responsive: null,
     options: [
       {
         id: 'light',

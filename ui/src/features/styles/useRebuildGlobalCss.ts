@@ -1,3 +1,5 @@
+import { STYLE_LIBRARY_RESPONSIVE_CLASS } from 'drupal-canvas';
+
 import { useAppDispatch } from '@/app/hooks';
 import useCompileCss from '@/features/code-editor/hooks/useCompileCss';
 import {
@@ -22,9 +24,15 @@ export const classSources = (style: LibraryStyle) => ({
     value: option.value,
   })),
   tokens: style.tokens
-    ? { value: style.tokens.value, onDark: style.tokens.on_dark }
+    ? {
+        value: style.tokens.value,
+        onDark: style.tokens.on_dark,
+        property: style.tokens.property,
+      }
     : null,
   custom: style.custom ?? null,
+  responsive:
+    style.responsive === false ? null : STYLE_LIBRARY_RESPONSIVE_CLASS,
 });
 
 /**

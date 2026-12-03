@@ -97,6 +97,9 @@ const STYLE_KEYS: Record<string, KeyRule> = {
   options: () => null,
   tokens: () => null,
   custom: () => null,
+  // Library styles vary by breakpoint; false turns that off.
+  responsive: (value) =>
+    typeof value === 'boolean' ? null : 'must be a boolean',
 };
 
 const OPTION_KEYS: Record<string, KeyRule> = {

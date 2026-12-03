@@ -119,6 +119,36 @@ number without a unit, put `min`, `max`, and `step` next to `value`, and add
 `type: integer` for whole numbers. Only users with the "Use custom style values"
 permission can enter custom values.
 
+## Different values per screen size
+
+A style's value can differ by screen size. The Style tab edits the size the
+preview shows: in the Tablet preview, a change applies to tablets and wider; in
+the Mobile preview, to every size. A value set for a smaller size carries up
+until a larger size sets its own. A control shows the size its value is set
+for, and Reset clears that size only.
+
+| Breakpoint | Preview | Applies from |
+| ---------- | ------- | ------------ |
+| `base`     | Mobile  | every width  |
+| `md`       | Tablet  | 768px        |
+| `xl`       | Desktop | 1280px       |
+
+Canvas stores a single value as before, and several as a map:
+`{"layout": {"base": "stack", "md": "row"}}`.
+
+Style library styles vary by screen size with Tailwind's prefixes: a Tablet
+value of `p-8` renders `md:p-8`, and a custom value's property gets the
+breakpoint as a suffix (`md:p-(--space-md)`). A style whose options already
+name screen sizes, such as one that hides a component on phones, sets
+`responsive: false`. A theme or module style takes one value for every width
+unless its `{provider}.canvas.styles.yml` declares a class pattern:
+
+```yaml
+spacing:
+  responsive:
+    class: '{breakpoint}:{value}'
+```
+
 ## Which components accept styles
 
 Components accept no styles until their author lists them, so editors only see

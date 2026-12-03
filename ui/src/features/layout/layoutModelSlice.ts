@@ -34,6 +34,7 @@ import type {
   PropSourceComponent,
 } from '@/types/Component';
 import type { InputUIData } from '@/types/Form';
+import type { StyleSelection } from '@/types/Styles';
 import type { UUID } from '@/types/UUID';
 
 const canvasSettings = getCanvasSettings();
@@ -61,12 +62,12 @@ export interface ComponentNode {
    *
    * @see \Drupal\canvas\Style\ComponentStyles
    */
-  styles?: Record<string, string>;
+  styles?: StyleSelection;
 }
 
 export interface SetComponentStylesPayload {
   /** The instances to change, each with its new selection. */
-  changes: Array<{ uuid: UUID; styles: Record<string, string> }>;
+  changes: Array<{ uuid: UUID; styles: StyleSelection }>;
   /**
    * Changes with the same key within a short time merge into one undo step,
    * for example `uuid:styleId` while arrowing through a segmented control.

@@ -4,6 +4,7 @@ import {
   deleteClassNameCandidatesInComment,
   findComment,
   getClassNameCandidatesFromComment,
+  styleOptionClassCandidates,
   upsertClassNameCandidatesInComment,
 } from './classNameCandidates';
 
@@ -169,5 +170,28 @@ describe('deleting class names', () => {
     expect(deleteClassNameCandidatesInComment(content, 'button')).toBe(
       'some content before\n// @classNameCandidates {"card":["bg-primary","text-white"]}\nand some content after\n',
     );
+  });
+});
+
+describe('style option class candidates', () => {
+  it('adds each class of a responsive style at every breakpoint', () => {
+    expect(
+      styleOptionClassCandidates([
+        {
+          options: [{ attribute: 'class', value: 'p-4' }],
+          custom: { value: 'p-(--space)', property: '--space' },
+          responsive: '{breakpoint}:{value}',
+        },
+        { options: [{ attribute: 'class', value: 'text-center' }] },
+      ]),
+    ).toEqual([
+      'md:p-(--space-md)',
+      'md:p-4',
+      'p-(--space)',
+      'p-4',
+      'text-center',
+      'xl:p-(--space-xl)',
+      'xl:p-4',
+    ]);
   });
 });

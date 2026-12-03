@@ -5,6 +5,10 @@
  * @see openapi.yml `StyleDefinition`
  */
 
+import type { StyleValue } from 'drupal-canvas';
+
+export type { StyleValue };
+
 export interface StyleOption {
   id: string;
   /** The label, after any brand kit override. */
@@ -96,6 +100,15 @@ export interface StyleDefinition {
   } | null;
   /** When editors may enter their own value: its rules. */
   custom: StyleCustom | null;
+  /** How classes vary by breakpoint (`{breakpoint}:{value}`), or null. */
+  responsive: string | null;
+}
+
+/** A breakpoint a responsive value can differ at. */
+export interface StyleBreakpoint {
+  id: string;
+  label: string;
+  minWidth: number;
 }
 
 export interface StylesResponse {
@@ -103,6 +116,8 @@ export interface StylesResponse {
   styles: StyleDefinition[];
   /** Styles the brand kit does not offer at all, with their labels. */
   hiddenStyles: Record<string, string>;
+  /** Smallest first; values cascade up from `base`. */
+  breakpoints: StyleBreakpoint[];
   permissions: { use: boolean; administer: boolean; custom: boolean };
 }
 
@@ -128,8 +143,11 @@ export interface StyleUsage {
   usage: Record<string, Record<string, number>>;
 }
 
-/** A selection: style ID to option ID. Unset styles have no entry. */
-export type StyleSelection = Record<string, string>;
+/**
+ * A selection: style ID to option ID, or for a responsive style option IDs
+ * keyed by breakpoint. Unset styles have no entry.
+ */
+export type StyleSelection = Record<string, StyleValue>;
 
 /** A style in a site style library, in core's utilities format. */
 export interface LibraryStyle {
@@ -144,6 +162,8 @@ export interface LibraryStyle {
   >;
   tokens?: { value?: string; on_dark?: string } & Record<string, unknown>;
   custom?: { value?: string } & Record<string, unknown>;
+  /** Library styles vary by breakpoint unless this is false. */
+  responsive?: boolean;
 }
 
 /**

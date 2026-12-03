@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import { STYLE_BASE } from 'drupal-canvas';
 import { useSearchParams } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -14,6 +15,7 @@ import {
   degradedEntries,
   PART_SEPARATOR,
 } from '@/features/styles/styleUtils';
+import { selectViewportWidth } from '@/features/ui/uiSlice';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { useGetStylesQuery } from '@/services/styles';
 import { getLanguages } from '@/utils/drupal-globals';
@@ -116,6 +118,25 @@ export function useStyleDefinitions(): {
     canUseCustom: Boolean(data?.permissions.custom),
     isLoading,
   };
+}
+
+/**
+ * The breakpoint the Style tab edits: the largest one the preview's width
+ * reaches. Below every breakpoint, `base`, which applies at every width.
+ */
+export function useEditingBreakpoint(): { id: string; label: string } {
+  const width = useAppSelector(selectViewportWidth);
+  const { data } = useGetStylesQuery();
+  return useMemo(
+    () =>
+      [...(data?.breakpoints ?? [])]
+        .reverse()
+        .find(({ minWidth }) => width >= minWidth) ?? {
+        id: STYLE_BASE,
+        label: 'Mobile',
+      },
+    [data, width],
+  );
 }
 
 /**
