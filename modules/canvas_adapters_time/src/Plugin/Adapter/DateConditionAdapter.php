@@ -6,6 +6,7 @@ namespace Drupal\canvas_adapters_time\Plugin\Adapter;
 
 use Drupal\canvas\Plugin\Adapter\Adapter;
 use Drupal\canvas\Plugin\Adapter\AdapterBase;
+use Drupal\canvas\Plugin\Adapter\AdapterInput;
 use Drupal\canvas\Plugin\Adapter\DateInputTrait;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Component\Datetime\TimeInterface;
@@ -48,25 +49,22 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Compare date with now'),
   inputs: [
-    'date' => ['type' => 'string', 'format' => 'date-time'],
-    'condition' => ['type' => 'string', 'enum' => ['is_past', 'is_future', 'within_next', 'within_last']],
-    'days' => ['type' => 'integer', 'minimum' => 0],
-    'then' => [],
-    'else' => [],
+    // An empty date merely selects the else branch.
+    'date' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date-time'], required: TRUE, toleratesEmpty: TRUE),
+    // The condition and its number of days are settings: no field is offered
+    // for them.
+    'condition' => new AdapterInput(
+      schema: ['type' => 'string', 'enum' => ['is_past', 'is_future', 'within_next', 'within_last']],
+      required: TRUE,
+      toleratesEmpty: TRUE,
+      setting: TRUE,
+    ),
+    'days' => new AdapterInput(schema: ['type' => 'integer', 'minimum' => 0], toleratesEmpty: TRUE, setting: TRUE),
+    // Only the selected branch is evaluated. Its text is read by visitors.
+    'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    // Without an else branch, a non-matching date yields an empty output.
+    'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
   ],
-  requiredInputs: ['date', 'condition', 'then'],
-  outputMirrorsInputs: ['then', 'else'],
-  // Only the selected branch is evaluated.
-  branchInputs: ['then', 'else'],
-  // Without an else branch, a non-matching date yields an empty output.
-  requiredInputsWhenOutputRequired: ['else'],
-  // An empty date merely selects the else branch.
-  emptyToleratingInputs: ['date', 'condition', 'days'],
-  // The condition and its number of days are settings: no field is offered
-  // for them.
-  inputCandidateSchemas: ['condition' => [], 'days' => []],
-  // The text of the branches is read by visitors.
-  translatableInputs: ['then', 'else'],
 )]
 final class DateConditionAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 

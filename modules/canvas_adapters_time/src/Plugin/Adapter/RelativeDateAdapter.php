@@ -6,6 +6,7 @@ namespace Drupal\canvas_adapters_time\Plugin\Adapter;
 
 use Drupal\canvas\Plugin\Adapter\Adapter;
 use Drupal\canvas\Plugin\Adapter\AdapterBase;
+use Drupal\canvas\Plugin\Adapter\AdapterInput;
 use Drupal\canvas\Plugin\Adapter\DateInputTrait;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Component\Datetime\TimeInterface;
@@ -36,13 +37,11 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Relative date'),
   inputs: [
-    'date' => ['type' => 'string', 'format' => 'date-time'],
-    'granularity' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 3],
+    'date' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date-time'], required: TRUE),
+    // The granularity is a setting: no field is offered for it.
+    'granularity' => new AdapterInput(schema: ['type' => 'integer', 'minimum' => 1, 'maximum' => 3], setting: TRUE),
   ],
-  requiredInputs: ['date'],
   output: ['type' => 'string'],
-  // The granularity is a setting: no field is offered for it.
-  inputCandidateSchemas: ['granularity' => []],
 )]
 final class RelativeDateAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 

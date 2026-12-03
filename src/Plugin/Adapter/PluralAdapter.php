@@ -20,16 +20,13 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Singular or plural'),
   inputs: [
-    'count' => ['type' => 'integer'],
-    'singular' => ['type' => 'string'],
-    'plural' => ['type' => 'string'],
+    'count' => new AdapterInput(schema: ['type' => 'integer'], required: TRUE),
+    // The two texts are settings: no field is offered for them. They are read
+    // by visitors.
+    'singular' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, setting: TRUE, translatable: TRUE),
+    'plural' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, setting: TRUE, translatable: TRUE),
   ],
-  requiredInputs: ['count', 'singular', 'plural'],
   output: ['type' => 'string'],
-  // The two texts are settings: no field is offered for them.
-  inputCandidateSchemas: ['singular' => [], 'plural' => []],
-  // The two texts are read by visitors.
-  translatableInputs: ['singular', 'plural'],
 )]
 final class PluralAdapter extends AdapterBase {
 

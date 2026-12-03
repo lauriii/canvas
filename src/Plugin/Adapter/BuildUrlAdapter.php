@@ -32,15 +32,13 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Build URL'),
   inputs: [
-    // The first required input is the primary input: the field value.
-    'value' => ['type' => 'string'],
-    'prefix' => ['type' => 'string'],
-    'suffix' => ['type' => 'string'],
+    // The primary input: the field value.
+    'value' => new AdapterInput(schema: ['type' => 'string'], required: TRUE),
+    // The prefix and the suffix are settings: no field is offered for them.
+    'prefix' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, setting: TRUE),
+    'suffix' => new AdapterInput(schema: ['type' => 'string'], setting: TRUE),
   ],
-  requiredInputs: ['value', 'prefix'],
   output: ['type' => 'string', 'format' => 'uri-reference'],
-  // The prefix and the suffix are settings: no field is offered for them.
-  inputCandidateSchemas: ['prefix' => [], 'suffix' => []],
 )]
 final class BuildUrlAdapter extends AdapterBase {
 

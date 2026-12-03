@@ -20,11 +20,11 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
 
   public function addInput(string $input, mixed $value): AdapterBase {
     if (\array_key_exists($input, $this->getInputs())) {
-      $json_schema_type = $this->getInputs()[$input];
+      $json_schema_type = $this->getInputs()[$input]->schema;
       // An empty schema means "any shape": accept the value as-is.
       // NULL means "no value" (e.g. an empty optional field): there is no
       // shape to validate, the adapter decides what an absent input means.
-      // @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
+      // @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$schema
       // @see \Drupal\Core\Theme\Component\ComponentValidator
       $value = static::numberAsText($json_schema_type, $value);
       if ($value !== NULL && $json_schema_type !== []) {
@@ -114,16 +114,20 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
     throw new \LogicException(\sprintf('The `%s` input must be a number.', $input));
   }
 
+  /**
+   * {@inheritdoc}
+   */
   public function getInputSchema(string $input): array {
+    $schema = $this->getInputs()[$input]->schema;
     // An empty schema means "any shape"; it cannot be standardized.
-    if ($this->getInputs()[$input] === []) {
+    if ($schema === []) {
       return [];
     }
-    return PropShape::standardize($this->getInputs()[$input])->resolvedSchema;
+    return PropShape::standardize($schema)->resolvedSchema;
   }
 
   /**
-   * @return array<string, JsonSchema>
+   * {@inheritdoc}
    */
   public function getInputs(): array {
     return \is_array($this->getPluginDefinition()) ? (array) $this->getPluginDefinition()['inputs'] : [];
@@ -135,44 +139,12 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
   public function matchesOutputSchema(array $schema): bool {
     // Parametric adapters produce whatever shape their mirroring inputs are
     // populated with, so they match any target shape.
-    // @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
-    if ($this->getOutputMirroringInputs() !== []) {
+    // @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$mirrorsOutput
+    if (\array_any($this->getInputs(), static fn (AdapterInput $input): bool => $input->mirrorsOutput)) {
       return TRUE;
     }
     $target = PropShape::standardize($schema)->resolvedSchema;
     return PropShape::normalizePropSchema($target) === PropShape::normalizePropSchema($this->getOutputSchema());
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function getOutputMirroringInputs(): array {
-    \assert(\is_array($this->getPluginDefinition()));
-    return $this->getPluginDefinition()['outputMirrorsInputs'] ?? [];
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function getBranchInputs(): array {
-    \assert(\is_array($this->getPluginDefinition()));
-    return $this->getPluginDefinition()['branchInputs'] ?? [];
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function getRequiredInputsWhenOutputRequired(): array {
-    \assert(\is_array($this->getPluginDefinition()));
-    return $this->getPluginDefinition()['requiredInputsWhenOutputRequired'] ?? [];
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function inputToleratesEmpty(string $input): bool {
-    \assert(\is_array($this->getPluginDefinition()));
-    return \in_array($input, $this->getPluginDefinition()['emptyToleratingInputs'] ?? [], TRUE);
   }
 
   /**
@@ -185,22 +157,13 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
 
   /**
    * {@inheritdoc}
-   */
-  public function getInputCandidateSchemas(string $input): ?array {
-    \assert(\is_array($this->getPluginDefinition()));
-    return $this->getPluginDefinition()['inputCandidateSchemas'][$input] ?? NULL;
-  }
-
-  /**
-   * {@inheritdoc}
    *
    * Every declared translatable input that a non-empty literal populates: an
    * empty one holds nothing to translate. An adapter whose literal can hold
    * nothing to translate in another way overrides this.
    */
   public function getTranslatableInputs(array $static_input_values): array {
-    \assert(\is_array($this->getPluginDefinition()));
-    $declared = $this->getPluginDefinition()['translatableInputs'] ?? [];
+    $declared = \array_keys(\array_filter($this->getInputs(), static fn (AdapterInput $input): bool => $input->translatable));
     $is_translatable = static fn (string $input): bool => \array_key_exists($input, $static_input_values)
       && !\in_array($static_input_values[$input], [NULL, '', []], TRUE);
     return \array_values(\array_filter($declared, $is_translatable));
@@ -227,14 +190,15 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
    */
   public function validateConfiguredInputs(array $static_input_values, array $other_input_names): void {
     foreach ($static_input_values as $input => $value) {
-      $json_schema_type = $this->getInputs()[$input] ?? [];
+      $declaration = $this->getInputs()[$input] ?? NULL;
       // Only a setting is validated. Any other input accepts more than its
       // schema (a date in several forms, a number as text), and the stored
       // value of its literal is not always the value it evaluates to.
       // NULL means "no value", as in ::addInput().
-      if ($value === NULL || $json_schema_type === [] || $this->getInputCandidateSchemas($input) !== []) {
+      if ($value === NULL || $declaration === NULL || $declaration->schema === [] || !$declaration->setting) {
         continue;
       }
+      $json_schema_type = $declaration->schema;
       // A literal can store a number as text. It evaluates to the number.
       $is_number_input = \in_array($json_schema_type['type'] ?? NULL, ['integer', 'number'], TRUE);
       if ($is_number_input && \is_string($value) && \is_numeric($value)) {
@@ -292,7 +256,7 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
     \assert(\is_array($this->getPluginDefinition()));
     \assert(\array_key_exists('output', $this->getPluginDefinition()));
     // Parametric adapters have no static output schema.
-    // @see ::getOutputMirroringInputs()
+    // @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$mirrorsOutput
     if ($this->getPluginDefinition()['output'] === []) {
       return [];
     }
@@ -307,15 +271,6 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
    */
   protected static function isEmptyValue(mixed $value): bool {
     return $value === NULL || $value === '' || $value === [];
-  }
-
-  /**
-   * @todo Determine whether there is a better way.
-   */
-  public function inputIsRequired(string $input): bool {
-    \assert(\is_array($this->getPluginDefinition()));
-    \assert(\array_key_exists('requiredInputs', $this->getPluginDefinition()));
-    return \in_array($input, $this->getPluginDefinition()['requiredInputs'], TRUE);
   }
 
 }

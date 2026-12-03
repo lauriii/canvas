@@ -18,22 +18,15 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Equals'),
   inputs: [
-    'value' => [],
-    'comparison' => [],
-    'then' => [],
-    'else' => [],
-    'negate' => ['type' => 'boolean'],
+    // An empty compared value merely selects the else branch.
+    'value' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE),
+    'comparison' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE),
+    // Only the selected branch is evaluated. Its text is read by visitors.
+    'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    // Without an else branch, a non-matching value yields an empty output.
+    'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'negate' => new AdapterInput(schema: ['type' => 'boolean'], toleratesEmpty: TRUE),
   ],
-  requiredInputs: ['value', 'comparison', 'then'],
-  outputMirrorsInputs: ['then', 'else'],
-  // Only the selected branch is evaluated.
-  branchInputs: ['then', 'else'],
-  // Without an else branch, a non-matching value yields an empty output.
-  requiredInputsWhenOutputRequired: ['else'],
-  // An empty compared value merely selects the else branch.
-  emptyToleratingInputs: ['value', 'comparison', 'negate'],
-  // The text of the branches is read by visitors.
-  translatableInputs: ['then', 'else'],
 )]
 final class EqualsAdapter extends AdapterBase {
 

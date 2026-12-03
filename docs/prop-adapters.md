@@ -296,8 +296,8 @@ not write it, and converts it when it is applied, see
 `fallback`, `equals`, `compare`, `contains`, `if_set` and `mapping` (and
 `date_condition`, see [Time-based transforms](#time-based-transforms))
 output "whatever the target prop needs". Instead of a declared
-`output` schema, their `Adapter` attribute declares `outputMirrorsInputs` —
-the names of the inputs whose shape mirrors the output. Such adapters match
+`output` schema, their `Adapter` attribute declares `mirrorsOutput` on the
+inputs whose shape mirrors the output. Such adapters match
 any target prop shape (`AdapterBase::matchesOutputSchema()` returns TRUE),
 and the prop-source suggestion API binds the mirroring input slots to the
 targeted prop's shape.
@@ -314,8 +314,8 @@ list field is offered there by its label and by its key, see
 ### Only the selected branch is evaluated
 
 A parametric adapter outputs the value of one of its mirroring inputs as it
-is. The inputs that it does not read to decide are its branches, declared in
-`branchInputs`: `then` and `else` of the conditions, `default` of `fallback`,
+is. The inputs that it does not read to decide are its branches, declared
+with `branch`: `then` and `else` of the conditions, `default` of `fallback`,
 and the outputs and `default` of `mapping`. The `value` of `fallback` mirrors
 the output too, but the adapter tests it: it is not a branch.
 
@@ -354,10 +354,10 @@ Suggestions are type-aware in three ways:
 - Every other required input must be bindable, by a field candidate it
   offers or a literal value, or the adapter is not offered.
 - When the targeted prop is required, the transform must not produce an empty
-  value: inputs listed in the adapter's `requiredInputsWhenOutputRequired`
-  (Equals/Contains: `else`; Mapping: `default`) become required, and required
-  inputs not listed in `emptyToleratingInputs` offer only required fields as
-  candidates — the same rule direct field matches follow. Such an input
+  value: inputs declared `requiredWhenOutputRequired` (Equals/Contains:
+  `else`; Mapping: `default`) become required, and required inputs not
+  declared `toleratesEmpty` offer only required fields as candidates — the
+  same rule direct field matches follow. Such an input
   slot is marked `requiredCandidatesOnly` in
   [the suggestions response](#the-suggestions-response). Inputs whose
   emptiness is the adapter's business (Fallback's `value`, a conditional's
@@ -372,8 +372,8 @@ Suggestions are type-aware in three ways:
 The third rule describes a transform whose output is the value of the prop.
 An input of a nested transform is only evaluated as required when every
 transform around it passes an empty value on: `AdaptedPropSource::evaluate()`
-hands "required" down through the inputs that are not listed in
-`emptyToleratingInputs`. An optional field can therefore populate
+hands "required" down through the inputs that are not declared
+`toleratesEmpty`. An optional field can therefore populate
 `format_number` inside the `value` of a `fallback`. The editor offers it
 there, see [Editor UI](#editor-ui). The other way round, a transform inside
 the `then`, `else` or `default` of a required prop is evaluated as required:
@@ -389,13 +389,12 @@ the output offers the fields that match the targeted prop, any other input
 the fields that match its own schema. The suggester
 (`PropSourceSuggester::buildAdapterSuggestions()`) adds these rules:
 
-- **Settings and listed shapes.** An adapter can list the shapes to match for
-  an input (`inputCandidateSchemas`, see
-  [Adding an adapter](#adding-an-adapter)). An empty list makes the input a
-  setting: it offers no field, and its literal editor still follows the
-  input's own schema. A non-empty list replaces the shapes that follow from
-  the schema: `contains` lists URLs for its `text` input, next to text,
-  numbers and email addresses.
+- **Settings and listed shapes.** An adapter can declare an input a
+  `setting`, or list the shapes to match for it (`candidateSchemas`, see
+  [Adding an adapter](#adding-an-adapter)). A setting offers no field, and
+  its literal editor still follows the input's own schema. A list replaces
+  the shapes that follow from the schema: `contains` lists URLs for its
+  `text` input, next to text, numbers and email addresses.
 - **List fields by key.** A list field (`list_string`) is offered by the
   label of its selected option (`Sold out`): the text to display. An input
   that accepts any value — the `value` of `is_set`, `if_set`, `equals` and
@@ -1555,8 +1554,8 @@ static value of a prop, so it is not passed through `t()`.
 
 ### What is translatable
 
-An adapter declares in `translatableInputs` (on the `Adapter` attribute) the
-inputs whose literal visitors read:
+An adapter declares `translatable` on the inputs whose literal visitors
+read:
 
 | Adapter | Translatable literals | Not translatable |
 |---|---|---|
@@ -1857,59 +1856,87 @@ Expires: Wed, 02 Dec 2026 04:01:09 GMT
 
 ## Adding an adapter
 
-Create a plugin in `src/Plugin/Adapter/` with the `#[Adapter(...)]` attribute:
-declare `inputs` (name → JSON schema; `[]` means any), `requiredInputs`, and
-either `output` (a JSON schema) or `outputMirrorsInputs` (parametric). Extend
-`AdapterBase` and implement `adapt()`. The plugin is picked up by
-`AdapterManager` and offered automatically wherever its output shape matches;
-no UI work is needed.
+Create a plugin in `src/Plugin/Adapter/` with the `#[Adapter(...)]` attribute.
+Declare each input in `inputs`, by its name, with an `AdapterInput`, and
+declare either `output` (a JSON schema) or inputs that mirror the output
+(parametric). Extend `AdapterBase` and implement `adapt()`. The plugin is
+picked up by `AdapterManager` and offered automatically wherever its output
+shape matches; no UI work is needed.
 
-A parametric adapter also declares its branches in `branchInputs`: the
+```php
+#[Adapter(
+  id: 'compare',
+  label: new TranslatableMarkup('Compare numbers'),
+  inputs: [
+    'value' => new AdapterInput(schema: ['type' => 'number'], required: TRUE, toleratesEmpty: TRUE),
+    'operator' => new AdapterInput(
+      schema: ['type' => 'string', 'enum' => ['greater_than', 'less_than']],
+      required: TRUE,
+      setting: TRUE,
+    ),
+    'comparison' => new AdapterInput(schema: ['type' => 'number'], required: TRUE, toleratesEmpty: TRUE),
+    'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+  ],
+)]
+```
+
+An `AdapterInput` declares everything about one input:
+
+| Property | Meaning |
+|---|---|
+| `schema` | The JSON schema of its values. `[]` (the default) accepts any value. |
+| `required` | It must be configured. The first required input is the primary input: the data being transformed. |
+| `requiredWhenOutputRequired` | It must also be configured for a required prop (the `else` of a condition, the `default` of a Mapping). |
+| `toleratesEmpty` | Its empty value does not make the output empty (the tested `value` of a condition). |
+| `mirrorsOutput` | It has the shape of the output. The adapter then declares no `output`. |
+| `branch` | `adapt()` outputs its value as it is, without reading it. |
+| `setting` | No field is offered for it, only a literal. |
+| `candidateSchemas` | The shapes of the fields offered for it, in place of the ones its schema gives. |
+| `translatable` | Visitors read its literal, as text that differs per language. |
+
+The attribute rejects declarations that contradict each other when the
+plugins are discovered, with a message that names the adapter and the input.
+
+A parametric adapter also declares its branches with `branch`: the
 mirroring inputs whose value `adapt()` returns as it is, without reading it
 (`then` and `else`, a `default`). Only the branch that `adapt()` returns is
 evaluated, see
 [Only the selected branch is evaluated](#only-the-selected-branch-is-evaluated).
 Until then the property of such an input holds a `DeferredInput`: do not
 compare it, test it for emptiness or convert it. A mirroring input that the
-adapter does read (the `value` of `fallback`) is not listed, and is
-evaluated before `adapt()` like every other input. A branch input is
-declared with the empty schema `[]`.
+adapter does read (the `value` of `fallback`) is not a branch, and is
+evaluated before `adapt()` like every other input. A branch input declares no
+`schema`.
 
 An input that is a setting — an operator, a format, a separator, a fixed
-text — is declared in `inputCandidateSchemas` with an empty list:
-
-```php
-inputs: [
-  'value' => ['type' => 'number'],
-  'operator' => ['type' => 'string', 'enum' => ['greater_than', 'less_than']],
-],
-inputCandidateSchemas: ['operator' => []],
-```
-
-`inputCandidateSchemas` says which fields are offered for an input: the fields
-that match the listed shapes, instead of the shapes derived from the input's
-own schema. An empty list offers no field, so only a literal value populates
-the input. A non-empty list replaces the offered shapes, for example
-`['text' => [['type' => 'string'], ['type' => 'string', 'format' => 'uri-reference']]]`
+text — is declared with `setting: TRUE`. It offers no field, so only a
+literal value populates it. `candidateSchemas` says which fields are offered
+for any other input: the fields that match the listed shapes, instead of the
+shapes derived from the input's own schema, for example
+`[['type' => 'string'], ['type' => 'string', 'format' => 'uri-reference']]`
 to also offer URLs for a text input. List every shape to offer: a plain text
 input that lists shapes no longer gets number and email fields on its own
-(`contains` lists them). An input that is not listed keeps its default
+(`contains` lists them). An input without either keeps its default
 candidates, see
-[Which fields an input offers](#which-fields-an-input-offers). The parameter
-only affects what is offered. It does not
+[Which fields an input offers](#which-fields-an-input-offers). Both only
+affect what is offered. They do not
 change which values the input accepts, and a stored source that populates a
-setting with a field still evaluates. The candidates of an input in
-`outputMirrorsInputs` are the fields that match the targeted prop: no other
-shape can be listed for it, only an empty list. Such an input then offers no
-field, and its literal has the shape of the targeted prop (the outputs of
-`mapping`). The first required input cannot be a setting: an adapter is only
-offered when a field can populate that input.
+setting with a field still evaluates. The candidates of an input that
+mirrors the output are the fields that match the targeted prop: no other
+shape can be listed for it. As a setting it offers no field, and its literal
+has the shape of the targeted prop (the outputs of `mapping`). The first
+required input cannot be a setting: an adapter is only offered when a field
+can populate that input.
 
 Adapter inputs are a fixed dictionary. An adapter with a variable number of
 inputs declares a fixed number of optional, numbered inputs (`combine`:
 `text_1` … `text_10`; `mapping`: `case_1`, `output_1` … `case_20`,
 `output_20`), collects them in an `addInput()` override, and checks the rules
-across them in `validateConfiguredInputs()`.
+across them in `validateConfiguredInputs()`. The suggestions describe such
+numbered inputs once when they are declared one after the other and differ
+in nothing but their number (see
+[The suggestions response](#the-suggestions-response)).
 
 The enum values and the input names of a setting are what the panel shows
 (`at_least` reads "At least", `thousands_separator` reads "Thousands
@@ -1917,7 +1944,7 @@ separator"), and they are stored: choose them to read well.
 
 An input whose literal visitors read as text — the `then` and `else` of a
 condition, a `default`, the forms of a plural, a prefix such as a currency —
-is declared in `translatableInputs`. Its literal is then translatable with the
+is declared `translatable`. Its literal is then translatable with the
 content template (see [Translation](#translation)). Do not list an input that
 is compared (`comparison`, the cases of `mapping`), that is a choice from a
 list, a number or a boolean, or that is part of a URL (the `prefix` of

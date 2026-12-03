@@ -794,6 +794,33 @@ Build on the existing Adapter plugin system (adopt, not build):
       input row and a condition row was left for later: they read the
       state of the steps editor, so that split changes code.
 
+33. **Each input is declared in one place, with an `AdapterInput`.** The
+    `Adapter` attribute held eight parallel lists keyed by input name:
+    `inputs` (the schemas), `requiredInputs`, `outputMirrorsInputs`,
+    `branchInputs`, `requiredInputsWhenOutputRequired`,
+    `emptyToleratingInputs`, `inputCandidateSchemas` and
+    `translatableInputs`. A branch input was named in five of them, and the
+    attribute needed cross-checks for names that one list had and another
+    did not.
+    - `inputs` maps each input name to an `AdapterInput` with `schema`,
+      `required`, `requiredWhenOutputRequired`, `toleratesEmpty`,
+      `mirrorsOutput`, `branch`, `setting`, `candidateSchemas` and
+      `translatable`. `output` and `literalsOnlyDecorate` stay on the
+      attribute: they are about the adapter, not one input.
+    - A setting is `setting: TRUE`, no longer an empty list of candidate
+      shapes. An adapter is parametric when an input mirrors the output.
+    - `AdapterInterface::getInputs()` returns the declarations. The methods
+      that read one list each (`inputIsRequired()`, `getBranchInputs()`,
+      `getOutputMirroringInputs()`, `getInputCandidateSchemas()` and
+      others) were removed.
+    - The input names, their order and the stored IDs did not change: the
+      suggestions are the same, byte for byte, for the components and
+      bundles of the showcase.
+    - Labels and descriptions of inputs and of enum values were left for the
+      catalog that the editor will read (the declarations are where they
+      will live).
+    - The API stays `@internal` until an adapter outside Canvas proves it.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already

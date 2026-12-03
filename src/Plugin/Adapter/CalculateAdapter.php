@@ -22,17 +22,19 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Calculate'),
   inputs: [
-    'a' => ['type' => 'number'],
-    'operation' => [
-      'type' => 'string',
-      'enum' => ['add', 'subtract', 'multiply', 'divide', 'minimum', 'maximum', 'percent_difference'],
-    ],
-    'b' => ['type' => 'number'],
+    'a' => new AdapterInput(schema: ['type' => 'number'], required: TRUE),
+    // The operation is a setting: no field is offered for it.
+    'operation' => new AdapterInput(
+      schema: [
+        'type' => 'string',
+        'enum' => ['add', 'subtract', 'multiply', 'divide', 'minimum', 'maximum', 'percent_difference'],
+      ],
+      required: TRUE,
+      setting: TRUE,
+    ),
+    'b' => new AdapterInput(schema: ['type' => 'number'], required: TRUE),
   ],
-  requiredInputs: ['a', 'operation', 'b'],
   output: ['type' => 'number'],
-  // The operation is a setting: no field is offered for it.
-  inputCandidateSchemas: ['operation' => []],
 )]
 final class CalculateAdapter extends AdapterBase {
 

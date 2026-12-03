@@ -24,38 +24,37 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Contains'),
   inputs: [
-    'text' => ['type' => 'string'],
-    'needle' => ['type' => 'string'],
-    'position' => ['type' => 'string', 'enum' => ['contains', 'starts_with', 'ends_with']],
-    'negate' => ['type' => 'boolean'],
-    'then' => [],
-    'else' => [],
-  ],
-  requiredInputs: ['text', 'needle', 'then'],
-  outputMirrorsInputs: ['then', 'else'],
-  // Only the selected branch is evaluated.
-  branchInputs: ['then', 'else'],
-  // Without an else branch, non-matching text yields an empty output.
-  requiredInputsWhenOutputRequired: ['else'],
-  // Empty matched text merely selects the else branch.
-  emptyToleratingInputs: ['text', 'needle', 'position', 'negate'],
-  inputCandidateSchemas: [
-    // The searched text can also be a URL: does the link start with
-    // `mailto:`, does it end with `.pdf`? Next to that, list what a plain
-    // text input offers by default.
-    // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
-    'text' => [
-      ['type' => 'string'],
-      ['type' => 'integer'],
-      ['type' => 'number'],
-      ['type' => 'string', 'format' => 'email'],
-      ['type' => 'string', 'format' => 'uri-reference'],
-    ],
+    // Empty matched text merely selects the else branch.
+    'text' => new AdapterInput(
+      schema: ['type' => 'string'],
+      required: TRUE,
+      toleratesEmpty: TRUE,
+      // The searched text can also be a URL: does the link start with
+      // `mailto:`, does it end with `.pdf`? Next to that, list what a plain
+      // text input offers by default.
+      // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+      candidateSchemas: [
+        ['type' => 'string'],
+        ['type' => 'integer'],
+        ['type' => 'number'],
+        ['type' => 'string', 'format' => 'email'],
+        ['type' => 'string', 'format' => 'uri-reference'],
+      ],
+    ),
+    'needle' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, toleratesEmpty: TRUE),
     // The match position is a setting: no field is offered for it.
-    'position' => [],
+    'position' => new AdapterInput(
+      schema: ['type' => 'string', 'enum' => ['contains', 'starts_with', 'ends_with']],
+      toleratesEmpty: TRUE,
+      setting: TRUE,
+    ),
+    'negate' => new AdapterInput(schema: ['type' => 'boolean'], toleratesEmpty: TRUE),
+    // Only the selected branch is evaluated. Its text is read by visitors,
+    // unlike the searched text.
+    'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    // Without an else branch, non-matching text yields an empty output.
+    'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
   ],
-  // The text of the branches is read by visitors, unlike the searched text.
-  translatableInputs: ['then', 'else'],
 )]
 final class ContainsAdapter extends AdapterBase {
 

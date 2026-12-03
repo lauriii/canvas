@@ -16,8 +16,7 @@ namespace Drupal\canvas\Plugin\Adapter;
  * `\Stringable` only because it is passed on as an evaluation result, which
  * accepts no other object: reading it as text fails.
  *
- * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
- * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::getBranchInputs()
+ * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$branch
  * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
  *
  * @internal

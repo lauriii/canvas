@@ -33,43 +33,31 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Compose text'),
   inputs: [
-    'text_1' => ['type' => 'string'],
-    'text_2' => ['type' => 'string'],
-    'text_3' => ['type' => 'string'],
-    'text_4' => ['type' => 'string'],
-    'text_5' => ['type' => 'string'],
-    'text_6' => ['type' => 'string'],
-    'text_7' => ['type' => 'string'],
-    'text_8' => ['type' => 'string'],
-    'text_9' => ['type' => 'string'],
-    'text_10' => ['type' => 'string'],
-    'separator' => ['type' => 'string'],
-    'pattern' => ['type' => 'string'],
+    // A single part is valid: one field wrapped in nothing is the identity, and
+    // the editor UI lets authors start with one part and add more. Empty parts
+    // are skipped: as long as `text_1` is non-empty the output is non-empty,
+    // so all other parts tolerate emptiness.
+    // Literal text in a part is read by visitors: a text without any field is
+    // stored as `text_1` with the pattern `{1}`. See ::getTranslatableInputs().
+    'text_1' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, translatable: TRUE),
+    'text_2' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, translatable: TRUE),
+    'text_3' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, translatable: TRUE),
+    'text_4' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, translatable: TRUE),
+    'text_5' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, translatable: TRUE),
+    'text_6' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, translatable: TRUE),
+    'text_7' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, translatable: TRUE),
+    'text_8' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, translatable: TRUE),
+    'text_9' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, translatable: TRUE),
+    'text_10' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, translatable: TRUE),
+    // The separator and the pattern are settings, not content: no field is
+    // offered for them. Their text is read by visitors.
+    'separator' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, setting: TRUE, translatable: TRUE),
+    'pattern' => new AdapterInput(schema: ['type' => 'string'], toleratesEmpty: TRUE, setting: TRUE, translatable: TRUE),
   ],
-  // A single part is valid: one field wrapped in nothing is the identity, and
-  // the editor UI lets authors start with one part and add more.
-  requiredInputs: ['text_1'],
   output: ['type' => 'string'],
   // Literal text decorates the fields it surrounds: `From $` followed by an
   // empty price is nothing, not `From $`.
   literalsOnlyDecorate: TRUE,
-  // Empty inputs are skipped; as long as `text_1` is non-empty the output is
-  // non-empty, so all other slots tolerate emptiness.
-  emptyToleratingInputs: [
-    'text_2', 'text_3', 'text_4', 'text_5', 'text_6',
-    'text_7', 'text_8', 'text_9', 'text_10', 'separator', 'pattern',
-  ],
-  // The separator and the pattern are settings, not content: no field is
-  // offered for them.
-  inputCandidateSchemas: ['separator' => [], 'pattern' => []],
-  // The text of the pattern is read by visitors, as is literal text in a text
-  // slot: a text without any field is stored as `text_1` with the pattern
-  // `{1}`. See ::getTranslatableInputs().
-  translatableInputs: [
-    'pattern', 'separator',
-    'text_1', 'text_2', 'text_3', 'text_4', 'text_5',
-    'text_6', 'text_7', 'text_8', 'text_9', 'text_10',
-  ],
 )]
 final class CombineAdapter extends AdapterBase {
 
@@ -95,9 +83,9 @@ final class CombineAdapter extends AdapterBase {
     // The text slots are collected into one array: their input names are not
     // valid property names per the coding standards.
     if (\str_starts_with($input, 'text_') && \array_key_exists($input, $this->getInputs())) {
-      $value = static::numberAsText($this->getInputs()[$input], $value);
+      $value = static::numberAsText($this->getInputs()[$input]->schema, $value);
       if ($value !== NULL) {
-        $this->validateInputValue($input, $this->getInputs()[$input], $value);
+        $this->validateInputValue($input, $this->getInputs()[$input]->schema, $value);
       }
       $this->texts[$input] = $value;
       return $this;

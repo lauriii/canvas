@@ -53,66 +53,24 @@ interface AdapterInterface extends PluginInspectionInterface {
   public function matchesOutputSchema(array $schema): bool;
 
   /**
-   * @return array<string, JsonSchema>
+   * Gets the declarations of the inputs.
+   *
+   * @return array<string, \Drupal\canvas\Plugin\Adapter\AdapterInput>
+   *   Keyed by input name, in the declared order.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
    */
   public function getInputs(): array;
 
   /**
-   * @param string $input
+   * Gets the schema of an input, with its references resolved.
    *
-   * @return bool
-   */
-  public function inputIsRequired(string $input): bool;
-
-  /**
    * @param string $input
    *
    * @return JsonSchema
+   *   The resolved schema, or `[]` for an input of any shape.
    */
   public function getInputSchema(string $input): array;
-
-  /**
-   * The names of the inputs whose shape mirrors this adapter's output shape.
-   *
-   * Empty for adapters with a statically declared output schema. Non-empty
-   * for parametric adapters, which match any target prop shape.
-   *
-   * @return array<string>
-   *
-   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
-   */
-  public function getOutputMirroringInputs(): array;
-
-  /**
-   * The names of the inputs that are evaluated only when they are output.
-   *
-   * ::adapt() does not read the value of such an input: it outputs the value
-   * of at most one of them, as it is. Until that input is evaluated, the
-   * adapter holds a placeholder for it.
-   *
-   * @return array<string>
-   *
-   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
-   * @see \Drupal\canvas\Plugin\Adapter\DeferredInput
-   * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
-   */
-  public function getBranchInputs(): array;
-
-  /**
-   * Inputs that must additionally be configured for required target props.
-   *
-   * @return array<string>
-   *
-   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
-   */
-  public function getRequiredInputsWhenOutputRequired(): array;
-
-  /**
-   * Whether an empty value for the given input leaves the output non-empty.
-   *
-   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
-   */
-  public function inputToleratesEmpty(string $input): bool;
 
   /**
    * Whether literal input values only decorate the other inputs.
@@ -120,19 +78,6 @@ interface AdapterInterface extends PluginInspectionInterface {
    * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
    */
   public function literalsOnlyDecorate(): bool;
-
-  /**
-   * Gets the shapes of the fields to offer for the given input, if overridden.
-   *
-   * @return list<JsonSchema>|null
-   *   NULL when the fields to offer follow from the input's own schema. A list
-   *   of shapes otherwise: the fields matching any of them are offered. An
-   *   empty list means the input is a setting: no field is offered, only a
-   *   literal value populates it.
-   *
-   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
-   */
-  public function getInputCandidateSchemas(string $input): ?array;
 
   /**
    * Gets the inputs whose literal value is translatable, as configured.
@@ -145,7 +90,7 @@ interface AdapterInterface extends PluginInspectionInterface {
    *   The names of the inputs declared translatable, without those whose
    *   configured literal holds nothing to translate.
    *
-   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$translatable
    * @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
    */
   public function getTranslatableInputs(array $static_input_values): array;

@@ -462,8 +462,8 @@ final readonly class PropSourceSuggester {
    * - Every (conditionally) required slot must be bindable — by a field
    *   candidate or a static literal — or the adapter is not offered.
    * - For a REQUIRED target prop, the transform must not produce an empty
-   *   value: inputs listed in the adapter's requiredInputsWhenOutputRequired
-   *   (e.g. a conditional's `else`) become required, and required inputs
+   *   value: inputs declared `requiredWhenOutputRequired` (e.g. a
+   *   conditional's `else`) become required, and required inputs
    *   whose emptiness propagates to the output only offer required fields as
    *   candidates — mirroring how direct field matches behave. Such a slot
    *   still lists every candidate, each with whether it is never empty, and
@@ -473,11 +473,11 @@ final readonly class PropSourceSuggester {
    * - A slot that mirrors the output offers the fields matching the targeted
    *   prop's shape.
    * - An adapter can declare the shapes to match for an input
-   *   (`inputCandidateSchemas`). They replace the shapes of the next two
-   *   rules. An empty list makes the input a setting: it offers no field, and
-   *   its literal editor still follows the input's own schema. For a slot
-   *   that mirrors the output only the empty list is possible: it offers no
-   *   field, and its literal editor follows the targeted prop's shape.
+   *   (`candidateSchemas`). They replace the shapes of the next two rules. A
+   *   setting offers no field, and its literal editor still follows the
+   *   input's own schema. A slot that mirrors the output can only be a
+   *   setting: it then offers no field, and its literal editor follows the
+   *   targeted prop's shape.
    * - An "any"-shaped input offers the fields matching
    *   ::ANY_INPUT_CANDIDATE_SCHEMAS.
    * - Any other input offers the fields matching its schema. A date-time
@@ -503,13 +503,12 @@ final readonly class PropSourceSuggester {
     foreach ($adapters as $adapter) {
       $definition = $adapter->getPluginDefinition();
       \assert(\is_array($definition));
-      $mirroring_inputs = $adapter->getOutputMirroringInputs();
-
       $inputs = [];
       $offer = TRUE;
       $seen_primary = FALSE;
-      foreach ($adapter->getInputs() as $input_name => $declared_schema) {
-        $mirrors_output = \in_array($input_name, $mirroring_inputs, TRUE);
+      foreach ($adapter->getInputs() as $input_name => $declaration) {
+        $declared_schema = $declaration->schema;
+        $mirrors_output = $declaration->mirrorsOutput;
         $is_any_input = !$mirrors_output && $declared_schema === [];
         $is_plain_text_input = !$mirrors_output && $declared_schema !== [] && PropShape::normalizePropSchema($declared_schema) === ['type' => 'string'];
         // The shape a literal value for this input slot has: the target prop
@@ -525,10 +524,11 @@ final readonly class PropSourceSuggester {
         // shapes the adapter lists if it does, a set of shapes for
         // "any"-shaped inputs, the declared shape otherwise.
         $accepts_timestamps = FALSE;
-        $candidate_schemas = $adapter->getInputCandidateSchemas($input_name);
+        $candidate_schemas = $declaration->getCandidateSchemas();
         if ($mirrors_output) {
           // An adapter cannot list other shapes for a mirroring input, only
-          // none: a literal of the target prop shape populates it.
+          // declare it a setting: a literal of the target prop shape populates
+          // it.
           // @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
           $slot_shapes = $candidate_schemas === [] ? [] : [$prop_shape];
         }
@@ -562,14 +562,14 @@ final readonly class PropSourceSuggester {
           }
         }
 
-        $slot_required = $adapter->inputIsRequired($input_name)
-          || ($is_required && \in_array($input_name, $adapter->getRequiredInputsWhenOutputRequired(), TRUE));
+        $slot_required = $declaration->required
+          || ($is_required && $declaration->requiredWhenOutputRequired);
         // A required target prop must never receive an empty value, so slots
         // whose emptiness propagates to the output only offer required
         // fields — exactly like direct field matches. The slot lists every
         // candidate, with whether it is never empty: what the slot offers
         // are the candidates that are.
-        $candidates_must_be_required = $is_required && $slot_required && !$adapter->inputToleratesEmpty($input_name);
+        $candidates_must_be_required = $is_required && $slot_required && !$declaration->toleratesEmpty;
         $candidates = $this->getSlotCandidates($slot_shapes, $host_entity_type_id, $host_entity_bundle, $slot_memo, $accepts_timestamps, $is_any_input, $is_plain_text_input);
         $offers_candidates = $candidates_must_be_required
           ? \array_any($candidates, static fn (array $candidate): bool => $candidate['required'])
@@ -584,7 +584,7 @@ final readonly class PropSourceSuggester {
         // of an early step of a chain, when a later step handles the empty
         // value (Format number on an optional number, then Fallback).
         // @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
-        if (!$seen_primary && $adapter->inputIsRequired($input_name)) {
+        if (!$seen_primary && $declaration->required) {
           $seen_primary = TRUE;
           if ($candidates === []) {
             $offer = FALSE;

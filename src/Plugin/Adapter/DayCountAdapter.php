@@ -21,10 +21,9 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Count days'),
   inputs: [
-    'oldest' => ['type' => 'string', 'format' => 'date'],
-    'newest' => ['type' => 'string', 'format' => 'date'],
+    'oldest' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date'], required: TRUE),
+    'newest' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date'], required: TRUE),
   ],
-  requiredInputs: ['oldest', 'newest'],
   output: ['type' => 'integer'],
 )]
 final class DayCountAdapter extends AdapterBase {

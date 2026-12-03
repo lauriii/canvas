@@ -133,8 +133,8 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
     if (!empty($unknown_input_names)) {
       throw new AdapterInputException(\sprintf('The `%s` adapter does not have the input(s) `%s`.', $adapter_id, implode('`, `', $unknown_input_names)), $adapter_id, \count($unknown_input_names) === 1 ? (string) \reset($unknown_input_names) : NULL);
     }
-    foreach ($declared_input_names as $input_name) {
-      if ($adapter_instance->inputIsRequired($input_name) && !\array_key_exists($input_name, $adapter_inputs)) {
+    foreach ($adapter_instance->getInputs() as $input_name => $declaration) {
+      if ($declaration->required && !\array_key_exists($input_name, $adapter_inputs)) {
         throw new AdapterInputException(\sprintf('The `%s` adapter requires the `%s` input to be configured.', $adapter_id, $input_name), $adapter_id, $input_name);
       }
     }
@@ -232,8 +232,9 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
   public function evaluate(?FieldableEntityInterface $host_entity, bool $is_required): EvaluationResult {
     // Fail with a clear error when a required input is not configured, rather
     // than letting the adapter read an uninitialized property.
-    foreach (\array_keys($this->adapter_instance->getInputs()) as $input_name) {
-      if ($this->adapter_instance->inputIsRequired($input_name) && !\array_key_exists($input_name, $this->adapter_inputs)) {
+    $declarations = $this->adapter_instance->getInputs();
+    foreach ($declarations as $input_name => $declaration) {
+      if ($declaration->required && !\array_key_exists($input_name, $this->adapter_inputs)) {
         throw new AdapterInputException(\sprintf('The `%s` adapter requires the `%s` input to be configured.', $this->adapter_instance->getPluginId(), $input_name), $this->adapter_instance->getPluginId(), $input_name);
       }
     }
@@ -246,13 +247,12 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
     $adaptable = TRUE;
     $has_non_literal_input = FALSE;
     $has_non_literal_value = FALSE;
-    $branch_inputs = $this->adapter_instance->getBranchInputs();
     foreach (\array_keys($this->adapter_inputs) as $input_name) {
       // A branch input is evaluated only when the adapter outputs it: the
       // adapter does not read its value, and gets a placeholder for it. A
       // branch that is not selected can therefore not fail the prop, and its
       // cacheability (e.g. the max-age of a relative date) does not apply.
-      if (\in_array($input_name, $branch_inputs, TRUE)) {
+      if ($declarations[$input_name]->branch) {
         $this->adapter_instance->addInput($input_name, new DeferredInput($input_name));
         continue;
       }
@@ -276,7 +276,7 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       // An empty object-shaped field (e.g. an image field without an image)
       // evaluates to an empty array. For an input with a declared shape that
       // is the absence of a value, not a value of that shape.
-      $input_value = $input->value === [] && $this->adapter_instance->getInputs()[$input_name] !== [] ? NULL : $input->value;
+      $input_value = $input->value === [] && $declarations[$input_name]->schema !== [] ? NULL : $input->value;
       if (!$value_object instanceof StaticPropSource) {
         $has_non_literal_input = TRUE;
         $has_non_literal_value = $has_non_literal_value || !\in_array($input_value, [NULL, '', []], TRUE);
@@ -300,7 +300,7 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
     }
 
     // Literals that only decorate the other inputs have nothing to decorate.
-    // @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
+    // @see \Drupal\canvas\Plugin\Adapter\Adapter::$literalsOnlyDecorate
     if ($has_non_literal_input && !$has_non_literal_value && $this->adapter_instance->literalsOnlyDecorate()) {
       $adaptable = FALSE;
     }
@@ -347,9 +347,10 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
    */
   private function inputMustHaveValue(string $input_name, bool $is_required): bool {
+    $declaration = $this->adapter_instance->getInputs()[$input_name];
     return $is_required
-      && ($this->adapter_instance->inputIsRequired($input_name) || \in_array($input_name, $this->adapter_instance->getRequiredInputsWhenOutputRequired(), TRUE))
-      && !$this->adapter_instance->inputToleratesEmpty($input_name);
+      && ($declaration->required || $declaration->requiredWhenOutputRequired)
+      && !$declaration->toleratesEmpty;
   }
 
   /**
@@ -364,7 +365,11 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    */
   public function getLiteralOutputs(): array {
     $literal_outputs = [];
-    foreach (\array_intersect($this->adapter_instance->getOutputMirroringInputs(), \array_keys($this->adapter_inputs)) as $input_name) {
+    $declarations = $this->adapter_instance->getInputs();
+    foreach (\array_keys($this->adapter_inputs) as $input_name) {
+      if (!$declarations[$input_name]->mirrorsOutput) {
+        continue;
+      }
       $input = $this->getInputPropSource($input_name);
       if ($input instanceof StaticPropSource) {
         $literal_outputs[] = $input;
@@ -403,16 +408,12 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
   public function getTranslatableLiterals(): array {
     $static_input_values = $this->getStaticInputValues();
     $translatable_inputs = $this->adapter_instance->getTranslatableInputs($static_input_values);
-    $definition = $this->adapter_instance->getPluginDefinition();
-    \assert(\is_array($definition));
-    $shown_inputs = [
-      ...($definition['translatableInputs'] ?? []),
-      ...$this->adapter_instance->getOutputMirroringInputs(),
-    ];
+    $declarations = $this->adapter_instance->getInputs();
     $literals = [];
     foreach (\array_keys($this->adapter_inputs) as $input_name) {
       $input_source = $this->getInputPropSource($input_name);
-      if ($input_source instanceof self && \in_array($input_name, $shown_inputs, TRUE)) {
+      $is_shown = $declarations[$input_name]->translatable || $declarations[$input_name]->mirrorsOutput;
+      if ($input_source instanceof self && $is_shown) {
         foreach ($input_source->getTranslatableLiterals() as $literal) {
           $literal['path'] = ['adapterInputs', $input_name, ...$literal['path']];
           $literals[] = $literal;

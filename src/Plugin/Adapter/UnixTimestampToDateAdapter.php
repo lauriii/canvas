@@ -11,9 +11,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('UNIX timestamp to date'),
   inputs: [
-    'unix' => ['type' => 'integer'],
+    'unix' => new AdapterInput(schema: ['type' => 'integer'], required: TRUE),
   ],
-  requiredInputs: ['unix'],
   output: ['type' => 'string', 'format' => 'date'],
 )]
 final class UnixTimestampToDateAdapter extends AdapterBase {

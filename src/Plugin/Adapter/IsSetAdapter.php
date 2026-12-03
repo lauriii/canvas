@@ -14,14 +14,12 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Is set / not set'),
   inputs: [
-    'value' => [],
-    'negate' => ['type' => 'boolean'],
+    // An empty value is exactly what this adapter reports on: the output is
+    // always a boolean.
+    'value' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE),
+    'negate' => new AdapterInput(schema: ['type' => 'boolean'], toleratesEmpty: TRUE),
   ],
-  requiredInputs: ['value'],
   output: ['type' => 'boolean'],
-  // An empty value is exactly what this adapter reports on: output is always
-  // a boolean.
-  emptyToleratingInputs: ['value', 'negate'],
 )]
 final class IsSetAdapter extends AdapterBase {
 

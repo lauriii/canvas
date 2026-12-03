@@ -15,9 +15,11 @@ use Drupal\file\FileInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Extract image URL'),
   inputs: [
-    'imageUri' => ['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/stream-wrapper-image-uri'],
+    'imageUri' => new AdapterInput(
+      schema: ['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/stream-wrapper-image-uri'],
+      required: TRUE,
+    ),
   ],
-  requiredInputs: ['imageUri'],
   output: ['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/image-uri'],
 )]
 final class ImageUriAdapter extends AdapterBase implements ContainerFactoryPluginInterface {

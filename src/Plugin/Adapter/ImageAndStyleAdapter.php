@@ -18,32 +18,36 @@ use Drupal\image\ImageStyleInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Apply image style'),
   inputs: [
-    'image' => [
-      'type' => 'object',
-      // @todo Make `width` and `height` required?
-      'required' => ['src'],
-      'properties' => [
-        'src' => [
-          'title' => 'Original image stream wrapper URI',
-          '$ref' => 'json-schema-definitions://canvas.module/stream-wrapper-image-uri',
-        ],
-        'width' => [
-          'title' => 'Original image width',
-          'type' => 'integer',
-        ],
-        'height' => [
-          'title' => 'Original image height',
-          'type' => 'integer',
-        ],
-        'alt' => [
-          'title' => 'Original image alternative text',
-          'type' => 'string',
+    'image' => new AdapterInput(
+      schema: [
+        'type' => 'object',
+        // @todo Make `width` and `height` required?
+        'required' => ['src'],
+        'properties' => [
+          'src' => [
+            'title' => 'Original image stream wrapper URI',
+            '$ref' => 'json-schema-definitions://canvas.module/stream-wrapper-image-uri',
+          ],
+          'width' => [
+            'title' => 'Original image width',
+            'type' => 'integer',
+          ],
+          'height' => [
+            'title' => 'Original image height',
+            'type' => 'integer',
+          ],
+          'alt' => [
+            'title' => 'Original image alternative text',
+            'type' => 'string',
+          ],
         ],
       ],
-    ],
-    'imageStyle' => ['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/config-entity-id'],
+      required: TRUE,
+    ),
+    'imageStyle' => new AdapterInput(
+      schema: ['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/config-entity-id'],
+    ),
   ],
-  requiredInputs: ['image'],
   output: ['type' => 'object', '$ref' => JsonSchemaObjectRef::Image->value],
 )]
 final class ImageAndStyleAdapter extends AdapterBase implements ContainerFactoryPluginInterface {

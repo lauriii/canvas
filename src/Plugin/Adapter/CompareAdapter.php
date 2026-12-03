@@ -20,24 +20,21 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Compare numbers'),
   inputs: [
-    'value' => ['type' => 'number'],
-    'operator' => ['type' => 'string', 'enum' => ['greater_than', 'at_least', 'less_than', 'at_most']],
-    'comparison' => ['type' => 'number'],
-    'then' => [],
-    'else' => [],
+    // An empty compared number merely selects the else branch.
+    'value' => new AdapterInput(schema: ['type' => 'number'], required: TRUE, toleratesEmpty: TRUE),
+    // The operator is a setting: no field is offered for it.
+    'operator' => new AdapterInput(
+      schema: ['type' => 'string', 'enum' => ['greater_than', 'at_least', 'less_than', 'at_most']],
+      required: TRUE,
+      toleratesEmpty: TRUE,
+      setting: TRUE,
+    ),
+    'comparison' => new AdapterInput(schema: ['type' => 'number'], required: TRUE, toleratesEmpty: TRUE),
+    // Only the selected branch is evaluated. Its text is read by visitors.
+    'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    // Without an else branch, a non-matching number yields an empty output.
+    'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
   ],
-  requiredInputs: ['value', 'operator', 'comparison', 'then'],
-  outputMirrorsInputs: ['then', 'else'],
-  // Only the selected branch is evaluated.
-  branchInputs: ['then', 'else'],
-  // Without an else branch, a non-matching number yields an empty output.
-  requiredInputsWhenOutputRequired: ['else'],
-  // An empty compared number merely selects the else branch.
-  emptyToleratingInputs: ['value', 'operator', 'comparison'],
-  // The operator is a setting: no field is offered for it.
-  inputCandidateSchemas: ['operator' => []],
-  // The text of the branches is read by visitors.
-  translatableInputs: ['then', 'else'],
 )]
 final class CompareAdapter extends AdapterBase {
 

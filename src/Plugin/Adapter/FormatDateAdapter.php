@@ -38,13 +38,11 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Date conversion'),
   inputs: [
-    'date' => ['type' => 'string', 'format' => 'date-time'],
-    'format' => ['type' => 'string'],
+    'date' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date-time'], required: TRUE),
+    // The format (a date format ID) is a setting: no field is offered for it.
+    'format' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, setting: TRUE),
   ],
-  requiredInputs: ['date', 'format'],
   output: ['type' => 'string'],
-  // The format (a date format ID) is a setting: no field is offered for it.
-  inputCandidateSchemas: ['format' => []],
 )]
 final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 

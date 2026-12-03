@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas_adapters_time\Kernel;
 
+use Drupal\canvas\Plugin\Adapter\AdapterInput;
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
 use Drupal\canvas\Plugin\AdapterManager;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
@@ -111,17 +112,17 @@ final class TimeAdaptersTest extends CanvasKernelTestBase {
       return $instance;
     };
     // Only the selected branch is evaluated, and visitors read the text of
-    // both branches.
-    $this->assertSame(['then', 'else'], $adapter('date_condition')->getBranchInputs());
-    $this->assertSame(['then', 'else'], $adapter_manager->getDefinition('date_condition')['translatableInputs']);
-    $this->assertSame([], $adapter_manager->getDefinition('relative_date')['translatableInputs'] ?? []);
-    $this->assertSame([], $adapter_manager->getDefinition('days_from_today')['translatableInputs'] ?? []);
-    // Settings offer no field.
-    foreach (['date_condition' => ['condition', 'days'], 'relative_date' => ['granularity']] as $id => $settings) {
-      foreach ($settings as $input_name) {
-        $this->assertSame([], $adapter($id)->getInputCandidateSchemas($input_name), "$id: $input_name");
-      }
-    }
+    // both branches. Settings offer no field.
+    $declared = function (string $id, string $property) use ($adapter): array {
+      return \array_keys(\array_filter($adapter($id)->getInputs(), static fn (AdapterInput $input): bool => $input->$property));
+    };
+    $this->assertSame(['then', 'else'], $declared('date_condition', 'branch'));
+    $this->assertSame(['then', 'else'], $declared('date_condition', 'translatable'));
+    $this->assertSame([], $declared('relative_date', 'translatable'));
+    $this->assertSame([], $declared('days_from_today', 'translatable'));
+    $this->assertSame(['condition', 'days'], $declared('date_condition', 'setting'));
+    $this->assertSame(['granularity'], $declared('relative_date', 'setting'));
+    $this->assertSame([], $adapter('relative_date')->getInputs()['granularity']->getCandidateSchemas());
 
     // A transform that uses one of them depends on this module, also when it
     // is nested: uninstalling the module removes what cannot be evaluated

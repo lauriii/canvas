@@ -22,21 +22,14 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('If set'),
   inputs: [
-    'value' => [],
-    'negate' => ['type' => 'boolean'],
-    'then' => [],
-    'else' => [],
+    // An empty value is exactly what this adapter tests.
+    'value' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE),
+    'negate' => new AdapterInput(schema: ['type' => 'boolean'], toleratesEmpty: TRUE),
+    // Only the selected branch is evaluated. Its text is read by visitors.
+    'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    // Without an else branch, an empty value yields an empty output.
+    'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
   ],
-  requiredInputs: ['value', 'then'],
-  outputMirrorsInputs: ['then', 'else'],
-  // Only the selected branch is evaluated.
-  branchInputs: ['then', 'else'],
-  // Without an else branch, an empty value yields an empty output.
-  requiredInputsWhenOutputRequired: ['else'],
-  // An empty value is exactly what this adapter tests.
-  emptyToleratingInputs: ['value', 'negate'],
-  // The text of the branches is read by visitors.
-  translatableInputs: ['then', 'else'],
 )]
 final class IfSetAdapter extends AdapterBase {
 

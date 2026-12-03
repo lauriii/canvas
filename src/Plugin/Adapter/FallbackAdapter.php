@@ -17,17 +17,12 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Fallback'),
   inputs: [
-    'value' => [],
-    'default' => [],
+    // An empty value is this adapter's purpose: the default catches it.
+    'value' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE, mirrorsOutput: TRUE),
+    // The default is evaluated only when the value is empty. Its text is read
+    // by visitors.
+    'default' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
   ],
-  requiredInputs: ['value', 'default'],
-  outputMirrorsInputs: ['value', 'default'],
-  // The default is evaluated only when the value is empty.
-  branchInputs: ['default'],
-  // An empty value is this adapter's purpose: the default catches it.
-  emptyToleratingInputs: ['value'],
-  // The default text is read by visitors.
-  translatableInputs: ['default'],
 )]
 final class FallbackAdapter extends AdapterBase {
 

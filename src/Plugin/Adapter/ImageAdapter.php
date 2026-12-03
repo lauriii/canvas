@@ -15,9 +15,8 @@ use Drupal\file\FileInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Make relative image URL absolute'),
   inputs: [
-    'image' => ['type' => 'object', '$ref' => JsonSchemaObjectRef::Image->value],
+    'image' => new AdapterInput(schema: ['type' => 'object', '$ref' => JsonSchemaObjectRef::Image->value], required: TRUE),
   ],
-  requiredInputs: ['image'],
   output: ['type' => 'object', '$ref' => JsonSchemaObjectRef::Image->value],
 )]
 final class ImageAdapter extends AdapterBase implements ContainerFactoryPluginInterface {

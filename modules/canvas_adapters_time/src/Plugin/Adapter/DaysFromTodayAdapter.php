@@ -6,6 +6,7 @@ namespace Drupal\canvas_adapters_time\Plugin\Adapter;
 
 use Drupal\canvas\Plugin\Adapter\Adapter;
 use Drupal\canvas\Plugin\Adapter\AdapterBase;
+use Drupal\canvas\Plugin\Adapter\AdapterInput;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Cache\CacheableMetadata;
@@ -28,9 +29,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Count days from today'),
   inputs: [
-    'date' => ['type' => 'string', 'format' => 'date'],
+    'date' => new AdapterInput(schema: ['type' => 'string', 'format' => 'date'], required: TRUE),
   ],
-  requiredInputs: ['date'],
   output: ['type' => 'integer'],
 )]
 final class DaysFromTodayAdapter extends AdapterBase implements ContainerFactoryPluginInterface {

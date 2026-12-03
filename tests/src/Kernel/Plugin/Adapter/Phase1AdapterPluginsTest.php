@@ -8,6 +8,7 @@ namespace Drupal\Tests\canvas\Kernel\Plugin\Adapter;
 
 use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\Plugin\Adapter\Adapter;
+use Drupal\canvas\Plugin\Adapter\AdapterInput;
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
 use Drupal\canvas\Plugin\Adapter\BuildUrlAdapter;
 use Drupal\canvas\Plugin\Adapter\CalculateAdapter;
@@ -997,7 +998,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   /**
    * Parametric adapters match any target prop shape (design D3).
    *
-   * @see \Drupal\canvas\Plugin\Adapter\Adapter::$outputMirrorsInputs
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$mirrorsOutput
    * @see \Drupal\canvas\Plugin\AdapterManager::getDefinitionsByOutputSchema()
    */
   public function testParametricOutputMatching(): void {
@@ -1028,23 +1029,23 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       }
     }
 
+    // The inputs that an adapter declares with a property.
+    $declared = function (string $adapter_id, string $property) use ($adapter_manager): array {
+      $adapter = $adapter_manager->createInstance($adapter_id);
+      \assert($adapter instanceof AdapterInterface);
+      return \array_keys(\array_filter($adapter->getInputs(), static fn (AdapterInput $input): bool => $input->$property));
+    };
+
     // The parametric adapters bind their mirroring inputs.
-    $equals = $adapter_manager->createInstance('equals');
-    \assert($equals instanceof AdapterInterface);
-    $this->assertSame(['then', 'else'], $equals->getOutputMirroringInputs());
-    $unix_to_date = $adapter_manager->createInstance('unix_to_date');
-    \assert($unix_to_date instanceof AdapterInterface);
-    $this->assertSame([], $unix_to_date->getOutputMirroringInputs());
+    $this->assertSame(['then', 'else'], $declared('equals', 'mirrorsOutput'));
+    $this->assertSame(['value', 'default'], $declared('fallback', 'mirrorsOutput'));
+    $this->assertSame([], $declared('unix_to_date', 'mirrorsOutput'));
 
     // The inputs that are only evaluated when they are output: the branches
     // of a condition, the default of a fallback, the outputs and the default
     // of a mapping. Not what a transform tests: the `value` of a fallback
     // mirrors the output too, but the adapter reads it.
-    $branch_inputs = function (string $adapter_id) use ($adapter_manager): array {
-      $adapter = $adapter_manager->createInstance($adapter_id);
-      \assert($adapter instanceof AdapterInterface);
-      return $adapter->getBranchInputs();
-    };
+    $branch_inputs = fn (string $adapter_id): array => $declared($adapter_id, 'branch');
     foreach (['compare', 'contains', 'equals', 'if_set'] as $condition) {
       $this->assertSame(['then', 'else'], $branch_inputs($condition), $condition);
     }
@@ -1091,74 +1092,70 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
    */
   public function testAdapterAttributeValidation(): void {
     $label = new TranslatableMarkup('Broken');
+    $then = new AdapterInput(required: TRUE, mirrorsOutput: TRUE);
     $cases = [
-      'The `broken` adapter must declare exactly one of `output` or `outputMirrorsInputs`.' => fn () => new Adapter(
+      'The `broken` adapter must declare exactly one of `output` or inputs that mirror the output.' => fn () => new Adapter(
         id: 'broken',
         label: $label,
-        inputs: ['value' => []],
-        requiredInputs: ['value'],
+        inputs: ['value' => new AdapterInput(required: TRUE)],
       ),
-      'The `broken` adapter declares unknown input names in `inputCandidateSchemas`.' => fn () => new Adapter(
+      'The `broken` adapter must declare exactly one of `output` or inputs that mirror the output. ' => fn () => new Adapter(
         id: 'broken',
         label: $label,
-        inputs: ['value' => []],
-        requiredInputs: ['value'],
+        inputs: ['value' => new AdapterInput(required: TRUE), 'then' => $then],
         output: ['type' => 'string'],
-        inputCandidateSchemas: ['nope' => []],
+      ),
+      'The `broken` adapter must declare each input by its name, with an `AdapterInput`.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => ['type' => 'string']],
+        output: ['type' => 'string'],
+      ),
+      'The `broken` adapter must declare each input by its name, with an `AdapterInput`. ' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: [new AdapterInput(required: TRUE)],
+        output: ['type' => 'string'],
       ),
       // The candidates of a mirroring input are the fields that match the
       // targeted prop: no other shape can be listed.
-      'The `broken` adapter lists shapes in `inputCandidateSchemas` for an input that mirrors the output.' => fn () => new Adapter(
+      'The `broken` adapter lists candidate shapes for the input `then`, which mirrors the output, is a setting, or lists none: declare a setting with `setting`.' => fn () => new Adapter(
         id: 'broken',
         label: $label,
-        inputs: ['value' => [], 'then' => []],
-        requiredInputs: ['value', 'then'],
-        outputMirrorsInputs: ['then'],
-        inputCandidateSchemas: ['then' => [['type' => 'string']]],
+        inputs: ['value' => new AdapterInput(required: TRUE), 'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, candidateSchemas: [['type' => 'string']])],
+      ),
+      // A setting offers no field: it cannot list the fields to offer.
+      'The `broken` adapter lists candidate shapes for the input `label`, which mirrors the output, is a setting, or lists none: declare a setting with `setting`.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE), 'label' => new AdapterInput(setting: TRUE, candidateSchemas: [['type' => 'string']])],
+        output: ['type' => 'string'],
+      ),
+      'The `broken` adapter lists candidate shapes for the input `label`, which mirrors the output, is a setting, or lists none: declare a setting with `setting`. ' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE), 'label' => new AdapterInput(candidateSchemas: [])],
+        output: ['type' => 'string'],
       ),
       // An adapter is only offered when a field can populate its primary
       // input, so that input cannot be a setting.
       'The `broken` adapter declares its primary input `value` as a setting.' => fn () => new Adapter(
         id: 'broken',
         label: $label,
-        inputs: ['label' => ['type' => 'string'], 'value' => []],
-        requiredInputs: ['value'],
+        inputs: ['label' => new AdapterInput(schema: ['type' => 'string']), 'value' => new AdapterInput(required: TRUE, setting: TRUE)],
         output: ['type' => 'string'],
-        inputCandidateSchemas: ['value' => []],
       ),
       // A branch input is output as it is: it mirrors the output, and has no
       // shape of its own.
       'The `broken` adapter declares the branch input `value`, which does not mirror the output or declares a shape.' => fn () => new Adapter(
         id: 'broken',
         label: $label,
-        inputs: ['value' => [], 'then' => []],
-        requiredInputs: ['value', 'then'],
-        outputMirrorsInputs: ['then'],
-        branchInputs: ['value'],
+        inputs: ['value' => new AdapterInput(required: TRUE, branch: TRUE), 'then' => $then],
       ),
       'The `broken` adapter declares the branch input `then`, which does not mirror the output or declares a shape.' => fn () => new Adapter(
         id: 'broken',
         label: $label,
-        inputs: ['value' => [], 'then' => ['type' => 'string']],
-        requiredInputs: ['value', 'then'],
-        outputMirrorsInputs: ['then'],
-        branchInputs: ['then'],
-      ),
-      'The `broken` adapter declares unknown input names in `branchInputs`.' => fn () => new Adapter(
-        id: 'broken',
-        label: $label,
-        inputs: ['value' => [], 'then' => []],
-        requiredInputs: ['value', 'then'],
-        outputMirrorsInputs: ['then'],
-        branchInputs: ['else'],
-      ),
-      'The `broken` adapter declares unknown input names in `translatableInputs`.' => fn () => new Adapter(
-        id: 'broken',
-        label: $label,
-        inputs: ['value' => [], 'then' => []],
-        requiredInputs: ['value', 'then'],
-        outputMirrorsInputs: ['then'],
-        translatableInputs: ['else'],
+        inputs: ['value' => new AdapterInput(required: TRUE), 'then' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, mirrorsOutput: TRUE, branch: TRUE)],
       ),
     ];
     foreach ($cases as $expected_message => $create) {
@@ -1167,7 +1164,8 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         $this->fail("Expected: $expected_message");
       }
       catch (\LogicException $e) {
-        $this->assertSame($expected_message, $e->getMessage());
+        // A trailing space only keeps two cases with the same message apart.
+        $this->assertSame(\rtrim($expected_message), $e->getMessage());
       }
     }
 
@@ -1176,30 +1174,30 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $adapter = new Adapter(
       id: 'fine',
       label: $label,
-      inputs: ['value' => ['type' => 'string'], 'label' => ['type' => 'string']],
-      requiredInputs: ['value'],
+      inputs: [
+        'value' => new AdapterInput(schema: ['type' => 'string'], required: TRUE, candidateSchemas: [['type' => 'string', 'format' => 'uri']]),
+        'label' => new AdapterInput(schema: ['type' => 'string'], setting: TRUE),
+      ],
       output: ['type' => 'string'],
-      inputCandidateSchemas: ['value' => [['type' => 'string', 'format' => 'uri']], 'label' => []],
     );
     $adapter->setClass(self::class);
     $definition = $adapter->get();
     \assert(\is_array($definition));
-    $this->assertSame(['value' => [['type' => 'string', 'format' => 'uri']], 'label' => []], $definition['inputCandidateSchemas']);
+    $this->assertSame([['type' => 'string', 'format' => 'uri']], $definition['inputs']['value']->getCandidateSchemas());
+    $this->assertSame([], $definition['inputs']['label']->getCandidateSchemas());
 
     // So is a mirroring input that offers no field: a literal of the shape
     // of the targeted prop populates it.
     $adapter = new Adapter(
       id: 'fine',
       label: $label,
-      inputs: ['value' => [], 'then' => []],
-      requiredInputs: ['value', 'then'],
-      outputMirrorsInputs: ['then'],
-      inputCandidateSchemas: ['then' => []],
+      inputs: ['value' => new AdapterInput(required: TRUE), 'then' => new AdapterInput(required: TRUE, mirrorsOutput: TRUE, setting: TRUE)],
     );
     $adapter->setClass(self::class);
     $definition = $adapter->get();
     \assert(\is_array($definition));
-    $this->assertSame(['then' => []], $definition['inputCandidateSchemas']);
+    $this->assertSame([], $definition['inputs']['then']->getCandidateSchemas());
+    $this->assertNull($definition['inputs']['value']->getCandidateSchemas());
   }
 
   /**
@@ -1215,7 +1213,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $adapter_manager = $this->container->get(AdapterManager::class);
     $declared = [];
     foreach ($adapter_manager->getDefinitions() as $id => $definition) {
-      $declared[$id] = $definition['translatableInputs'] ?? [];
+      $declared[$id] = \array_keys(\array_filter($definition['inputs'], static fn (AdapterInput $input): bool => $input->translatable));
     }
     \ksort($declared);
     $outputs = \array_map(static fn (int $number): string => "output_$number", \range(1, MappingAdapter::PAIR_COUNT));
@@ -1223,7 +1221,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertSame([
       BuildUrlAdapter::PLUGIN_ID => [],
       CalculateAdapter::PLUGIN_ID => [],
-      CombineAdapter::PLUGIN_ID => ['pattern', 'separator', ...$texts],
+      CombineAdapter::PLUGIN_ID => [...$texts, 'separator', 'pattern'],
       CompareAdapter::PLUGIN_ID => ['then', 'else'],
       ContainsAdapter::PLUGIN_ID => ['then', 'else'],
       DayCountAdapter::PLUGIN_ID => [],
@@ -1471,7 +1469,8 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   /**
    * Adapters declare which inputs are settings, and the fields to offer.
    *
-   * @see \Drupal\canvas\Plugin\Adapter\Adapter::$inputCandidateSchemas
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$candidateSchemas
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$setting
    */
   public function testInputCandidateSchemas(): void {
     $adapter_manager = $this->container->get(AdapterManager::class);
@@ -1481,8 +1480,8 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     foreach (\array_keys($adapter_manager->getDefinitions()) as $adapter_id) {
       $adapter = $adapter_manager->createInstance($adapter_id);
       \assert($adapter instanceof AdapterInterface);
-      foreach (\array_keys($adapter->getInputs()) as $input_name) {
-        $candidate_schemas = $adapter->getInputCandidateSchemas($input_name);
+      foreach ($adapter->getInputs() as $input_name => $declaration) {
+        $candidate_schemas = $declaration->getCandidateSchemas();
         if ($candidate_schemas === []) {
           $settings[$adapter_id][] = $input_name;
         }

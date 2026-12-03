@@ -430,7 +430,7 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
    * at its own key in the config translation, and rendered in the language of
    * that translation. Comparisons, Mapping cases, settings and URLs are not.
    *
-   * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$translatable
    * @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::describeAdaptedPropSource()
    * @see \Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement

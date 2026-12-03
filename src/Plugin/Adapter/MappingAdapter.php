@@ -28,107 +28,58 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Mapping'),
   inputs: [
-    'value' => [],
-    'case_1' => self::CASE_SCHEMA,
-    'output_1' => [],
-    'case_2' => self::CASE_SCHEMA,
-    'output_2' => [],
-    'case_3' => self::CASE_SCHEMA,
-    'output_3' => [],
-    'case_4' => self::CASE_SCHEMA,
-    'output_4' => [],
-    'case_5' => self::CASE_SCHEMA,
-    'output_5' => [],
-    'case_6' => self::CASE_SCHEMA,
-    'output_6' => [],
-    'case_7' => self::CASE_SCHEMA,
-    'output_7' => [],
-    'case_8' => self::CASE_SCHEMA,
-    'output_8' => [],
-    'case_9' => self::CASE_SCHEMA,
-    'output_9' => [],
-    'case_10' => self::CASE_SCHEMA,
-    'output_10' => [],
-    'case_11' => self::CASE_SCHEMA,
-    'output_11' => [],
-    'case_12' => self::CASE_SCHEMA,
-    'output_12' => [],
-    'case_13' => self::CASE_SCHEMA,
-    'output_13' => [],
-    'case_14' => self::CASE_SCHEMA,
-    'output_14' => [],
-    'case_15' => self::CASE_SCHEMA,
-    'output_15' => [],
-    'case_16' => self::CASE_SCHEMA,
-    'output_16' => [],
-    'case_17' => self::CASE_SCHEMA,
-    'output_17' => [],
-    'case_18' => self::CASE_SCHEMA,
-    'output_18' => [],
-    'case_19' => self::CASE_SCHEMA,
-    'output_19' => [],
-    'case_20' => self::CASE_SCHEMA,
-    'output_20' => [],
-    'default' => [],
+    // An empty looked-up value merely falls back to the default.
+    'value' => new AdapterInput(required: TRUE, toleratesEmpty: TRUE),
+    // At least one pair is required too: its number is free to choose. A case
+    // is a setting: text to compare with, the same in every language. An
+    // output is a branch: only the output of the matching case is evaluated.
+    // It is a setting too: the editor writes it as a literal, in a row
+    // without a field picker. Its text is read by visitors.
+    // @see ::validateConfiguredInputs()
+    'case_1' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_1' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_2' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_2' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_3' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_3' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_4' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_4' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_5' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_5' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_6' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_6' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_7' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_7' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_8' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_8' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_9' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_9' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_10' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_10' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_11' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_11' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_12' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_12' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_13' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_13' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_14' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_14' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_15' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_15' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_16' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_16' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_17' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_17' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_18' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_18' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_19' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_19' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    'case_20' => new AdapterInput(schema: self::CASE_SCHEMA, setting: TRUE),
+    'output_20' => new AdapterInput(mirrorsOutput: TRUE, branch: TRUE, setting: TRUE, translatable: TRUE),
+    // Only evaluated when no case matches. Without a default, an unmatched
+    // value yields an empty output.
+    'default' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
   ],
-  // At least one pair is required too: its number is free to choose.
-  // @see ::validateConfiguredInputs()
-  requiredInputs: ['value'],
-  outputMirrorsInputs: self::OUTPUT_INPUTS,
-  // Only the output of the matching case, or the default, is evaluated.
-  branchInputs: self::OUTPUT_INPUTS,
-  // Without a default, an unmatched value yields an empty output.
-  requiredInputsWhenOutputRequired: ['default'],
-  // An empty looked-up value merely falls back to the default.
-  emptyToleratingInputs: ['value'],
-  // The cases are settings: no field is offered for them. Nor for the
-  // outputs: the editor writes them as literals, in rows without a field
-  // picker.
-  inputCandidateSchemas: [
-    'case_1' => [],
-    'output_1' => [],
-    'case_2' => [],
-    'output_2' => [],
-    'case_3' => [],
-    'output_3' => [],
-    'case_4' => [],
-    'output_4' => [],
-    'case_5' => [],
-    'output_5' => [],
-    'case_6' => [],
-    'output_6' => [],
-    'case_7' => [],
-    'output_7' => [],
-    'case_8' => [],
-    'output_8' => [],
-    'case_9' => [],
-    'output_9' => [],
-    'case_10' => [],
-    'output_10' => [],
-    'case_11' => [],
-    'output_11' => [],
-    'case_12' => [],
-    'output_12' => [],
-    'case_13' => [],
-    'output_13' => [],
-    'case_14' => [],
-    'output_14' => [],
-    'case_15' => [],
-    'output_15' => [],
-    'case_16' => [],
-    'output_16' => [],
-    'case_17' => [],
-    'output_17' => [],
-    'case_18' => [],
-    'output_18' => [],
-    'case_19' => [],
-    'output_19' => [],
-    'case_20' => [],
-    'output_20' => [],
-  ],
-  // The outputs are read by visitors. The cases are compared: they are the
-  // same in every language.
-  translatableInputs: self::OUTPUT_INPUTS,
 )]
 final class MappingAdapter extends AdapterBase {
 
@@ -143,17 +94,6 @@ final class MappingAdapter extends AdapterBase {
    * The schema of a case: plain text.
    */
   private const array CASE_SCHEMA = ['type' => 'string'];
-
-  /**
-   * The inputs that hold what the mapping outputs.
-   */
-  private const array OUTPUT_INPUTS = [
-    'output_1', 'output_2', 'output_3', 'output_4', 'output_5',
-    'output_6', 'output_7', 'output_8', 'output_9', 'output_10',
-    'output_11', 'output_12', 'output_13', 'output_14', 'output_15',
-    'output_16', 'output_17', 'output_18', 'output_19', 'output_20',
-    'default',
-  ];
 
   protected mixed $value = NULL;
 
