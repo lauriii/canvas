@@ -69,7 +69,7 @@ import {
   normalizeChainSteps,
   offeredCandidates,
   pickConditionField,
-  previewErrorLocation,
+  previewErrorText,
   previousPillName,
   propOutputSchema,
   slotDefaultValue,
@@ -908,12 +908,7 @@ export const useAdapterPreview = (
       // Each error says which step, pill or transform of a branch failed.
       // While an edit is debounced the steps can differ from the previewed
       // ones: a path that no longer matches them names nothing.
-      return data.errors
-        .map(({ message, path }) => {
-          const location = previewErrorLocation(steps, path);
-          return location ? `${location}: ${message}` : message;
-        })
-        .join(' ');
+      return previewErrorText(steps, data.errors);
     }
     return 'The preview could not be evaluated.';
   }, [previewState, steps]);

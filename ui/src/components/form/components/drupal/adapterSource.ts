@@ -3888,6 +3888,28 @@ export const previewErrorLocation = (
   return null;
 };
 
+// The text of the errors of a preview response, each with the part of the
+// steps it is about. The endpoint's own 422 has `{message, path}` errors. The
+// API's exception handler answers other errors (e.g. a 403 when the author may
+// not view a field that a step reads, a 400 for a malformed request) with
+// strings.
+// @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber
+export const previewErrorText = (
+  steps: AdapterStep[],
+  errors: ReadonlyArray<string | { message: string; path?: string[] }>,
+): string =>
+  errors
+    .map((error) => {
+      if (typeof error === 'string') {
+        return error;
+      }
+      const location = Array.isArray(error.path)
+        ? previewErrorLocation(steps, error.path)
+        : null;
+      return location ? `${location}: ${error.message}` : error.message;
+    })
+    .join(' ');
+
 const bindingFromSource = (
   slot: AdapterInputSlot,
   source: PropSource,

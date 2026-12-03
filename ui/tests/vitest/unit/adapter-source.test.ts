@@ -73,6 +73,7 @@ import {
   parseCombinePattern,
   pickConditionField,
   previewErrorLocation,
+  previewErrorText,
   previousPillName,
   propOutputSchema,
   sameSource,
@@ -2685,6 +2686,21 @@ describe('a transform in a branch', () => {
     expect(
       previewErrorLocation(steps, ['equals', 'then', 'wrap', 'prefix']),
     ).toBe('Step 2 (Equals)');
+
+    // The text of a response: each error with its location. A 403 or 400
+    // from the API's exception handler has strings, without a path.
+    expect(
+      previewErrorText(steps, [
+        { message: 'Bad prefix.', path: ['equals', 'else', 'wrap', 'prefix'] },
+        { message: 'Not accepted.', path: [] },
+      ]),
+    ).toBe(
+      'Step 2 (Equals), the transform of Else (Wrap): Bad prefix. Not accepted.',
+    );
+    expect(
+      previewErrorText(steps, ['Access denied to entity while evaluating.']),
+    ).toBe('Access denied to entity while evaluating.');
+    expect(previewErrorText(steps, [{ message: 'No path.' }])).toBe('No path.');
   });
 
   it('is written into its branch and read back as it was built', () => {

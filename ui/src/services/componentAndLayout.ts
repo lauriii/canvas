@@ -149,16 +149,22 @@ export type PropSourcePreviewResponse = {
   maxAge: number | null;
 };
 
-// The body of a 422 response of the prop source preview.
+// The body of an error response of the prop source preview. A 422 has
+// `{message, path}` errors. A 400 or 403 comes from the API's exception
+// handler, whose errors are strings.
+// @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber
 export type PropSourcePreviewErrorResponse = {
-  errors: Array<{
-    message: string;
-    // Where the error is in the tree of transforms, outermost first: adapter
-    // IDs and input names alternate, and the input that failed ends it (e.g.
-    // `['fallback', 'value', 'format_number', 'number']`). Empty when the
-    // error is about the value as a whole.
-    path: string[];
-  }>;
+  errors: Array<
+    | string
+    | {
+        message: string;
+        // Where the error is in the tree of transforms, outermost first:
+        // adapter IDs and input names alternate, and the input that failed
+        // ends it (e.g. `['fallback', 'value', 'format_number', 'number']`).
+        // Empty when the error is about the value as a whole.
+        path: string[];
+      }
+  >;
 };
 
 export type ComponentUsageListResponse = {
