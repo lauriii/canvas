@@ -219,10 +219,10 @@ describe('one condition row', () => {
         },
       },
       {
-        id: 'if_set',
+        id: 'when_set',
         label: 'If set',
         adapter: {
-          id: 'if_set',
+          id: 'when_set',
           inputs: [
             makeSlot('value', true, { candidates: everyField }),
             negate,
@@ -275,8 +275,8 @@ describe('one condition row', () => {
       'equals',
       { comparison: literal(stringStatic, 'false') },
     ],
-    is_set: [text, 'if_set', {}],
-    is_not_set: [text, 'if_set', { negate: literal(booleanStatic, true) }],
+    is_set: [text, 'when_set', {}],
+    is_not_set: [text, 'when_set', { negate: literal(booleanStatic, true) }],
     equals: [text, 'equals', { comparison: literal(stringStatic, 'x') }],
     not_equals: [
       text,
@@ -496,7 +496,7 @@ describe('one condition row', () => {
       },
     };
     const ifSet = convertConditionStep(inverted, 0, 'is_set', booleanProp)!;
-    expect(ifSet.adapter.id).toBe('if_set');
+    expect(ifSet.adapter.id).toBe('when_set');
     expect(ifSet.bindings.then).toMatchObject({ value: false });
   });
 
@@ -520,7 +520,7 @@ describe('one condition row', () => {
     ).toEqual(expect.arrayContaining(dateOperators));
     // A date field can still be tested for a value, and nothing else.
     const deadlineCondition = conditionOn(deadline, withoutTime);
-    expect(deadlineCondition.adapter.id).toBe('if_set');
+    expect(deadlineCondition.adapter.id).toBe('when_set');
     expect(conditionOperatorChoices(deadlineCondition, 0, withoutTime)).toEqual(
       ['is_set', 'is_not_set'],
     );
@@ -535,7 +535,7 @@ describe('one condition row', () => {
 
   it('keeps If set for a boolean prop that holds it', () => {
     const source = {
-      sourceType: 'adapter:if_set',
+      sourceType: 'adapter:when_set',
       adapterInputs: {
         value: text.source,
         then: literal(booleanStatic, true),
@@ -557,7 +557,7 @@ describe('one condition row', () => {
       'is_not_set',
       booleanProp,
     )!;
-    expect(notSet.adapter.id).toBe('if_set');
+    expect(notSet.adapter.id).toBe('when_set');
   });
 
   it('keeps the field, the branches and the value to compare with', () => {
@@ -728,7 +728,7 @@ describe('one condition row', () => {
   it('cannot show a condition whose settings are no literals', () => {
     const negatedByField = sourceToSteps(
       {
-        sourceType: 'adapter:if_set',
+        sourceType: 'adapter:when_set',
         adapterInputs: {
           value: text.source,
           negate: checkbox.source,
@@ -780,7 +780,7 @@ describe('one condition row', () => {
   it('keeps a bound source that is none of the fields with its transform', () => {
     const steps = sourceToSteps(
       {
-        sourceType: 'adapter:if_set',
+        sourceType: 'adapter:when_set',
         adapterInputs: {
           value: { sourceType: 'entity-field', expression: 'ℹ︎gone' },
           then: literal(stringStatic, 'Yes'),
@@ -804,7 +804,7 @@ describe('one condition row', () => {
     step.bindings.then = { mode: 'literal', enabled: true, value: 'Yes' };
     // A date: Compare numbers does not offer it.
     step = pickConditionField(step, 0, deadline, textProp);
-    expect(step.adapter.id).toBe('if_set');
+    expect(step.adapter.id).toBe('when_set');
     expect(conditionOperatorOf(step, 0, textProp.propSchema)).toBe('is_set');
     expect(step.bindings.value.candidateId).toBe(deadline.id);
     expect(step.bindings.then).toMatchObject({ value: 'Yes' });
@@ -934,7 +934,7 @@ describe('one condition row', () => {
   it('tests the previous step by the shape of the prop', () => {
     const steps = sourceToSteps(
       {
-        sourceType: 'adapter:if_set',
+        sourceType: 'adapter:when_set',
         adapterInputs: {
           value: {
             sourceType: 'adapter:wrap',
@@ -999,7 +999,7 @@ describe('one condition row', () => {
       ['fallback', 'Fallback'],
     ]);
     // A new condition is Is set where it is offered, else If set.
-    expect(items[1].create().adapter.id).toBe('if_set');
+    expect(items[1].create().adapter.id).toBe('when_set');
     expect(createConditionStep(booleanProp)!.adapter.id).toBe('is_set');
     // A condition that needs a setting gets the first one.
     const compareOnly = {

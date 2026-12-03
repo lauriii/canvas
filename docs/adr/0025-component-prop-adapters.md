@@ -107,9 +107,10 @@ Build on the existing Adapter plugin system (adopt, not build):
 
 10. **Catalog extension from building five realistic templates**: the
     conditions `compare` (numbers), `date_condition` (a date compared with
-    now) and `if_set` use the same `then`/`else` shape as `equals` and
-    `contains`; `format_number`, `plural` and `calculate` cover number
-    display with closed lists of options and no formula language;
+    now) and `when_set` (decision 35) use the same `then`/`else` shape as
+    `equals` and `contains`; `format_number`, `plural` and `calculate`
+    cover number display with closed lists of options and no formula
+    language;
     `build_url` composes a link from a fixed prefix and an encoded field
     value. Each is a separate small plugin: an operator on `equals` was
     rejected, because its comparison rules (text, booleans) do not apply to
@@ -843,6 +844,13 @@ Build on the existing Adapter plugin system (adopt, not build):
       original image, as its documentation says, instead of giving nothing.
     - An array, not a typed object of input values: the names are the
       stored keys, and the declarations already describe each value.
+
+35. **The conditional "is set" is `when_set`.** It was `if_set`, one letter
+    from `is_set`, which outputs a boolean. Adapter IDs are stored in
+    content templates, so they were settled before release. `when_set`
+    reads as what it does (then/else when the value is set) and differs from
+    `is_set` by a word. Its label, "If set", did not change. The other IDs
+    and the input names stayed as they were.
 
 Resolved design questions:
 

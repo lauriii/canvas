@@ -31,9 +31,9 @@ class AdaptedPropSourceMatcherTest extends PropSourceMatcherTestBase {
    * They match every target prop shape, so they are expected for every
    * unique prop shape below.
    *
-   * @see \Drupal\canvas\Plugin\Adapter\Adapter::$outputMirrorsInputs
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$mirrorsOutput
    */
-  private const PARAMETRIC_ADAPTERS = ['compare', 'contains', 'equals', 'fallback', 'if_set', 'mapping'];
+  private const PARAMETRIC_ADAPTERS = ['compare', 'contains', 'equals', 'fallback', 'mapping', 'when_set'];
 
   /**
    * {@inheritdoc}

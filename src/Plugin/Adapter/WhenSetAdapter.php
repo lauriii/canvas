@@ -31,9 +31,9 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
     'else' => new AdapterInput(requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
   ],
 )]
-final class IfSetAdapter extends AdapterBase {
+final class WhenSetAdapter extends AdapterBase {
 
-  public const string PLUGIN_ID = 'if_set';
+  public const string PLUGIN_ID = 'when_set';
 
   public function adapt(array $inputs): EvaluationResult {
     $is_set = !static::isEmptyValue($inputs['value'] ?? NULL);

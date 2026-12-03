@@ -21,10 +21,10 @@ use Drupal\canvas\Plugin\Adapter\EqualsAdapter;
 use Drupal\canvas\Plugin\Adapter\FallbackAdapter;
 use Drupal\canvas\Plugin\Adapter\FormatDateAdapter;
 use Drupal\canvas\Plugin\Adapter\FormatNumberAdapter;
-use Drupal\canvas\Plugin\Adapter\IfSetAdapter;
 use Drupal\canvas\Plugin\Adapter\IsSetAdapter;
 use Drupal\canvas\Plugin\Adapter\MappingAdapter;
 use Drupal\canvas\Plugin\Adapter\PluralAdapter;
+use Drupal\canvas\Plugin\Adapter\WhenSetAdapter;
 use Drupal\canvas\Plugin\AdapterManager;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\PropSource\AdaptedPropSource;
@@ -62,7 +62,7 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[CoversClass(MappingAdapter::class)]
 #[CoversClass(CombineAdapter::class)]
 #[CoversClass(CompareAdapter::class)]
-#[CoversClass(IfSetAdapter::class)]
+#[CoversClass(WhenSetAdapter::class)]
 #[CoversClass(FormatNumberAdapter::class)]
 #[CoversClass(PluralAdapter::class)]
 #[CoversClass(CalculateAdapter::class)]
@@ -269,13 +269,13 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     yield 'compare: zero' => ['compare', $low_stock(['value' => self::staticInteger(0), 'operator' => self::staticString('less_than'), 'comparison' => self::staticInteger(5)]), 'Low stock'];
 
     // If set: the "Sale price or Price label" scenario.
-    yield 'if_set: set' => ['if_set', ['value' => self::staticString('19.99'), 'then' => self::staticString('Sale price'), 'else' => self::staticString('Price')], 'Sale price'];
-    yield 'if_set: empty string' => ['if_set', ['value' => self::staticString(''), 'then' => self::staticString('Sale price'), 'else' => self::staticString('Price')], 'Price'];
-    yield 'if_set: empty string, no else' => ['if_set', ['value' => self::staticString(''), 'then' => self::staticString('Sale price')], NULL];
-    yield 'if_set: negated' => ['if_set', ['value' => self::staticString(''), 'negate' => self::staticBoolean(TRUE), 'then' => self::staticString('No sale'), 'else' => self::staticString('Sale')], 'No sale'];
+    yield 'when_set: set' => ['when_set', ['value' => self::staticString('19.99'), 'then' => self::staticString('Sale price'), 'else' => self::staticString('Price')], 'Sale price'];
+    yield 'when_set: empty string' => ['when_set', ['value' => self::staticString(''), 'then' => self::staticString('Sale price'), 'else' => self::staticString('Price')], 'Price'];
+    yield 'when_set: empty string, no else' => ['when_set', ['value' => self::staticString(''), 'then' => self::staticString('Sale price')], NULL];
+    yield 'when_set: negated' => ['when_set', ['value' => self::staticString(''), 'negate' => self::staticBoolean(TRUE), 'then' => self::staticString('No sale'), 'else' => self::staticString('Sale')], 'No sale'];
     // An unchecked checkbox and the number 0 are values: they are set.
-    yield 'if_set: FALSE is set' => ['if_set', ['value' => self::staticBoolean(FALSE), 'then' => self::staticString('set'), 'else' => self::staticString('not set')], 'set'];
-    yield 'if_set: 0 is set' => ['if_set', ['value' => self::staticInteger(0), 'then' => self::staticString('set'), 'else' => self::staticString('not set')], 'set'];
+    yield 'when_set: FALSE is set' => ['when_set', ['value' => self::staticBoolean(FALSE), 'then' => self::staticString('set'), 'else' => self::staticString('not set')], 'set'];
+    yield 'when_set: 0 is set' => ['when_set', ['value' => self::staticInteger(0), 'then' => self::staticString('set'), 'else' => self::staticString('not set')], 'set'];
 
     // Format number.
     yield 'format_number: defaults, whole number' => ['format_number', ['number' => self::staticInteger(68000)], '68,000'];
@@ -790,8 +790,8 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $branches = ['then' => self::staticString('y'), 'else' => self::staticString('n')];
     $this->assertSame('n', $evaluate('compare', ['value' => $field('field_stock'), 'operator' => self::staticString('less_than'), 'comparison' => self::staticInteger(5)] + $branches, TRUE));
     $this->assertSame('n', $evaluate('compare', ['value' => $field('field_rating'), 'operator' => self::staticString('greater_than'), 'comparison' => $field('field_stock')] + $branches, TRUE));
-    $this->assertSame('n', $evaluate('if_set', ['value' => $field('mail')] + $branches, TRUE));
-    $this->assertSame('y', $evaluate('if_set', ['value' => $field('name')] + $branches, TRUE));
+    $this->assertSame('n', $evaluate('when_set', ['value' => $field('mail')] + $branches, TRUE));
+    $this->assertSame('y', $evaluate('when_set', ['value' => $field('name')] + $branches, TRUE));
     // A stored decimal number equals the same number typed as the threshold.
     $this->assertSame('y', $evaluate('compare', ['value' => $field('field_rating'), 'operator' => self::staticString('at_least'), 'comparison' => self::staticNumber(4.8)] + $branches, TRUE));
     $this->assertSame('n', $evaluate('compare', ['value' => $field('field_rating'), 'operator' => self::staticString('greater_than'), 'comparison' => self::staticNumber(4.8)] + $branches, TRUE));
@@ -837,7 +837,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertSame('n', $evaluate('equals', ['value' => $field('field_plan'), 'comparison' => self::staticString('Professional')] + $branches, TRUE));
     $this->assertSame('y', $evaluate('equals', ['value' => $plan_label, 'comparison' => self::staticString('Professional')] + $branches, TRUE));
     $this->assertSame('primary', $evaluate('mapping', ['value' => $field('field_plan'), 'case_1' => self::staticString('free'), 'output_1' => self::staticString('neutral'), 'case_2' => self::staticString('pro'), 'output_2' => self::staticString('primary')], FALSE));
-    $this->assertSame('y', $evaluate('if_set', ['value' => $field('field_plan')] + $branches, TRUE));
+    $this->assertSame('y', $evaluate('when_set', ['value' => $field('field_plan')] + $branches, TRUE));
 
     // A checkbox field is compared with the texts `true` and `false`: the
     // editor stores them for Yes and No.
@@ -858,14 +858,14 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertSame('n', $newsletter_equals('false'));
     $this->assertSame('y', $newsletter_equals('true', TRUE));
     $this->assertSame('no value', $newsletter_mapping());
-    $this->assertSame('n', $evaluate('if_set', ['value' => $field('field_newsletter')] + $branches, TRUE));
+    $this->assertSame('n', $evaluate('when_set', ['value' => $field('field_newsletter')] + $branches, TRUE));
     // An unchecked checkbox is a value: `false`.
     $user->set('field_newsletter', FALSE)->save();
     $this->assertSame('n', $newsletter_equals('true'));
     $this->assertSame('y', $newsletter_equals('false'));
     $this->assertSame('y', $newsletter_equals('true', TRUE));
     $this->assertSame('unchecked', $newsletter_mapping());
-    $this->assertSame('y', $evaluate('if_set', ['value' => $field('field_newsletter')] + $branches, TRUE));
+    $this->assertSame('y', $evaluate('when_set', ['value' => $field('field_newsletter')] + $branches, TRUE));
     $user->set('field_newsletter', TRUE)->save();
     $this->assertSame('y', $newsletter_equals('true'));
     $this->assertSame('n', $newsletter_equals('false'));
@@ -951,7 +951,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // What a transform tests is always evaluated: a denied value there is
     // not an empty value, whatever the branches hold.
     try {
-      $evaluate('if_set', ['value' => $manager_created, 'then' => $own_name, 'else' => $own_name], TRUE);
+      $evaluate('when_set', ['value' => $manager_created, 'then' => $own_name, 'else' => $own_name], TRUE);
       $this->fail('Not denied: the tested value');
     }
     catch (CacheableAccessDeniedHttpException $e) {
@@ -1004,7 +1004,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   public function testParametricOutputMatching(): void {
     $adapter_manager = $this->container->get(AdapterManager::class);
     \assert($adapter_manager instanceof AdapterManager);
-    $parametric = ['compare', 'contains', 'equals', 'fallback', 'if_set', 'mapping'];
+    $parametric = ['compare', 'contains', 'equals', 'fallback', 'when_set', 'mapping'];
 
     $cases = [
       // A shape no adapter declares as its static output.
@@ -1046,7 +1046,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // of a mapping. Not what a transform tests: the `value` of a fallback
     // mirrors the output too, but the adapter reads it.
     $branch_inputs = fn (string $adapter_id): array => $declared($adapter_id, 'branch');
-    foreach (['compare', 'contains', 'equals', 'if_set'] as $condition) {
+    foreach (['compare', 'contains', 'equals', 'when_set'] as $condition) {
       $this->assertSame(['then', 'else'], $branch_inputs($condition), $condition);
     }
     $this->assertSame(['default'], $branch_inputs('fallback'));
@@ -1296,7 +1296,6 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       FallbackAdapter::PLUGIN_ID => ['default'],
       FormatDateAdapter::PLUGIN_ID => [],
       FormatNumberAdapter::PLUGIN_ID => ['prefix', 'suffix'],
-      IfSetAdapter::PLUGIN_ID => ['then', 'else'],
       'image_apply_style' => [],
       'image_extract_url' => [],
       'image_url_rel_to_abs' => [],
@@ -1304,6 +1303,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       MappingAdapter::PLUGIN_ID => [...$outputs, 'default'],
       PluralAdapter::PLUGIN_ID => ['singular', 'plural'],
       'unix_to_date' => [],
+      WhenSetAdapter::PLUGIN_ID => ['then', 'else'],
     ], $declared);
 
     // Only a non-empty literal holds something to translate, and a pattern of

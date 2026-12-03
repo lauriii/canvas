@@ -24,7 +24,7 @@ shapes in general.
 | Adapter | ID | Inputs | Output |
 |---|---|---|---|
 | Is set / not set | `is_set` | `value` (any), `negate` (boolean) | boolean: whether the value is non-empty |
-| If set | `if_set` | `value` (any), `negate` (boolean), `then`, `else` (mirror the prop shape) | `then` when the value is non-empty, `else` otherwise |
+| If set | `when_set` | `value` (any), `negate` (boolean), `then`, `else` (mirror the prop shape) | `then` when the value is non-empty, `else` otherwise |
 | Date conversion | `format_date` | `date` (datetime string or UNIX timestamp), `format` (string: a date format ID) | text: the formatted date |
 | Fallback | `fallback` | `value`, `default` (mirror the prop shape) | the value, or the default when the value is empty |
 | Equals | `equals` | `value`, `comparison` (any), `then`, `else` (mirror the prop shape), `negate` (boolean) | `then` when the value equals the comparison, `else` otherwise |
@@ -70,7 +70,7 @@ Notes:
   range needs two conditions: a second `compare` as the `then` of the first.
   The editor builds that as two steps, with the previous step in `then` (see
   [Editor UI](#editor-ui)).
-- `if_set` is the conditional sibling of `is_set`: it outputs `then` or
+- `when_set` is the conditional sibling of `is_set`: it outputs `then` or
   `else` instead of a boolean, so it also fits props that are not boolean
   (the label `Sale price` or `Price`, depending on whether a sale price
   exists). Both use the same test: a value is set unless it is absent, an
@@ -293,7 +293,7 @@ not write it, and converts it when it is applied, see
 
 ## Parametric adapters
 
-`fallback`, `equals`, `compare`, `contains`, `if_set` and `mapping` (and
+`fallback`, `equals`, `compare`, `contains`, `when_set` and `mapping` (and
 `date_condition`, see [Time-based transforms](#time-based-transforms))
 output "whatever the target prop needs". Instead of a declared
 `output` schema, their `Adapter` attribute declares `mirrorsOutput` on the
@@ -397,7 +397,7 @@ the fields that match its own schema. The suggester
   `text` input, next to text, numbers and email addresses.
 - **List fields by key.** A list field (`list_string`) is offered by the
   label of its selected option (`Sold out`): the text to display. An input
-  that accepts any value — the `value` of `is_set`, `if_set`, `equals` and
+  that accepts any value — the `value` of `is_set`, `when_set`, `equals` and
   `mapping`, and the `comparison` of `equals` — also offers the stored key
   (`sold_out`), labelled `Availability (key)`, right after the label. A
   condition on the key does not change when the label is edited or
@@ -1321,7 +1321,7 @@ its own.
 
   | Operator | Stored as |
   |---|---|
-  | is set, is not set | `is_set` (a boolean prop), or `if_set`; `negate` true for "not" |
+  | is set, is not set | `is_set` (a boolean prop), or `when_set`; `negate` true for "not" |
   | equals, does not equal | `equals`; `negate` true for "not" |
   | is on, is off | `equals` with the `comparison` `true` or `false` |
   | contains, starts with, ends with, and "does not" | `contains` with `position`; `negate` true for "does not" |
@@ -1559,7 +1559,7 @@ read:
 
 | Adapter | Translatable literals | Not translatable |
 |---|---|---|
-| `equals`, `contains`, `compare`, `date_condition`, `if_set` | `then`, `else` | the compared text or number, `position`, `operator`, `condition`, `days`, `negate` |
+| `equals`, `contains`, `compare`, `date_condition`, `when_set` | `then`, `else` | the compared text or number, `position`, `operator`, `condition`, `days`, `negate` |
 | `fallback` | `default` | — |
 | `mapping` | `output_1` … `output_20`, `default` | the cases |
 | `combine` | `pattern`, `separator`, a literal `text_N` | — |

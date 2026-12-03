@@ -40,7 +40,7 @@ import type {
 // with. Is set outputs a boolean: it is only offered for a boolean prop.
 export const CONDITION_ADAPTER_IDS = [
   'is_set',
-  'if_set',
+  'when_set',
   'equals',
   'contains',
   'compare',
@@ -51,7 +51,7 @@ export const CONDITION_ADAPTER_IDS = [
 // decides: they are not shown as inputs of their own.
 const CONDITION_SETTING_INPUTS: Record<string, string[]> = {
   is_set: ['negate'],
-  if_set: ['negate'],
+  when_set: ['negate'],
   equals: ['negate'],
   contains: ['negate', 'position'],
   compare: ['operator'],
@@ -104,12 +104,12 @@ export const CONDITION_OPERATORS = {
   },
   is_set: {
     label: 'is set',
-    adapterIds: ['is_set', 'if_set'],
+    adapterIds: ['is_set', 'when_set'],
     settings: { negate: false },
   },
   is_not_set: {
     label: 'is not set',
-    adapterIds: ['is_set', 'if_set'],
+    adapterIds: ['is_set', 'when_set'],
     settings: { negate: true },
   },
   equals: {

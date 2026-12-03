@@ -408,7 +408,7 @@ describe('the field-first menu', () => {
         suggestion('is_set', 'Is set / not set', [
           makeSlot('value', true, { candidates: [optionalKey, optional] }),
         ]),
-        suggestion('if_set', 'If set', [
+        suggestion('when_set', 'If set', [
           makeSlot('value', true),
           mirror('then', true, booleanSchema),
         ]),
