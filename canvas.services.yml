@@ -25,6 +25,10 @@ services:
       - { name: stream_wrapper, scheme: json-schema-definitions }
   Drupal\canvas\Plugin\AdapterManager:
     parent: default_plugin_manager
+    # Only services named `plugin.manager.*` get this tag automatically. A
+    # module that is installed or uninstalled adds or removes adapters.
+    tags:
+      - { name: plugin_manager_cache_clear }
   Drupal\canvas\ComponentDependencyUninstallValidator:
     public: true
     tags:
