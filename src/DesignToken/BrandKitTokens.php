@@ -1009,12 +1009,11 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   }
 
   /**
-   * CSS for the declared values and every `design_token` entity, while on.
+   * CSS for every `design_token` entity, while on.
    *
-   * Declared values come first, at zero specificity (`:where(:root)`): the
-   * theme's own CSS still wins, and a variable the theme does not set still
-   * has its declared value. Values added in the brand kit are left out: they
-   * have entities once published.
+   * Declared values are the theme's to set in its own CSS. Emitting them here
+   * would go stale when the theme or its `tokens.yml` changes, and would beat
+   * a theme that sets them in a cascade layer.
    *
    * Each entity is serialized by core, on its own: one that cannot be (a
    * missing type plugin, an invalid value another tool saved) is skipped and
@@ -1026,13 +1025,6 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   public function css(bool $with_drafts = FALSE): string {
     if (!$this->isEnabled()) {
       return '';
-    }
-    $defaults = '';
-    $site = $this->siteDeclarations();
-    foreach ($this->listedDefinitions() as $path => $definition) {
-      if (!isset($site[$path])) {
-        $defaults .= self::cssVariable($path) . ':' . $definition->value->toCss() . ';';
-      }
     }
     $entities = $this->loadEntities();
     if ($with_drafts) {
@@ -1054,7 +1046,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       }
       \ksort($entities);
     }
-    $css = $defaults === '' ? '' : ':where(:root){' . $defaults . '}';
+    $css = '';
     foreach ($entities as $entity) {
       if (!$entity instanceof DesignToken) {
         continue;

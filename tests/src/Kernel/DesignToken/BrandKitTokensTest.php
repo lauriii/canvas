@@ -186,9 +186,8 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
 
     $css = BrandKit::load(BrandKit::GLOBAL_ID)?->getCss();
     self::assertStringContainsString(':root{--color-semantic-primary:#ff0000;}', (string) $css);
-    // Declared values first, at zero specificity, so theme CSS still wins.
-    self::assertStringStartsWith(':where(:root){', (string) $css);
-    self::assertStringContainsString('--spacing-sm:8px;', (string) $css);
+    // Declared values are the theme's to set.
+    self::assertStringNotContainsString('--spacing-sm', (string) $css);
     self::assertStringContainsString('--font-heading:Inter, -apple-system, ui-sans-serif;', (string) $css);
 
     // Turning it off emits nothing, and deletes nothing.

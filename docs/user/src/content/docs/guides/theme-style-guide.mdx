@@ -35,10 +35,9 @@ spacing:
 ```
 
 Each value is a CSS variable named after its path: `color.semantic.primary`
-is `--color-semantic-primary`. While design values are on, Canvas sets each
-declared value at zero specificity, so the theme's own CSS still wins. Set the
-same variables in the theme's CSS, so the theme has its defaults when design
-values are off:
+is `--color-semantic-primary`. Canvas outputs only the values you change in
+Brand Kit. Set every declared value in the theme's CSS too, so the theme has
+its defaults:
 
 ```css
 :root {
