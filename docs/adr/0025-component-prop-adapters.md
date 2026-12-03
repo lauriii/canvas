@@ -459,7 +459,8 @@ Build on the existing Adapter plugin system (adopt, not build):
       Comparisons and Mapping cases are not translatable: they are compared
       with the value of a field, which is the same in every language.
       Choices from a list, numbers, booleans and parts of a URL are not
-      translatable either.
+      translatable either. The separators of a number follow the language
+      of the page instead (decision 37).
     - A literal is translatable only in a prop that is translatable, by the
       rule for the static value of a prop: the `then` text of a transform on
       a tone prop is not, and a Mapping output of a link is, like a static
@@ -903,6 +904,46 @@ Build on the existing Adapter plugin system (adopt, not build):
       `text_length`, and a component test edits it in the condition row,
       with its operators, labels and description, without code of its own.
       A kernel test covers the catalog.
+
+37. **Plural texts have the plural forms of each language, and number
+    separators follow the language of the page.** Two stored formats could
+    not be translated correctly, and would have needed update paths once
+    released. `plural` stored two texts, `singular` and `plural`: Polish,
+    Russian or Arabic, with three or more forms, could not be translated.
+    `format_number` stored separators chosen by the author, so `1,000.50`
+    stayed so in German.
+    - `plural` has one input, `forms`: the text in each plural form of its
+      language, joined by U+0003 (`PoItem::DELIMITER`). This is how Drupal
+      core stores a plural label (`plural_label`) and a translated plural
+      interface text, so the generated config schema types the literal as
+      `plural_label`, and config translation uses core's element for it:
+      one field per plural form of the translation language. The number of
+      forms belongs to a language, not to the template, which is why the
+      forms are one translatable string. A list of texts was rejected: a
+      translation can only translate keys that the source has, and English
+      has fewer forms than Polish. The form is picked as core does for an
+      interface text: the first for 1, then the plural formula of the
+      language of the page (Locale's `locale_get_plural()`), the second
+      form as the fallback.
+    - `AdapterInput` declares `pluralForms`. The catalog sends the labels of
+      the plural forms of the site's default language, and the editor shows
+      a text field per form. The attribute allows it only on a translatable
+      text setting. Every form must hold text.
+    - `format_number`'s separators get the value `language`, the default of
+      both: the separators of the current interface language from ICU (the
+      PHP intl extension), else a period and a comma. A separator that the
+      template sets stays the same in every language, and the other one
+      defaults to the other of a period and a comma, as before.
+    - The separators stay not translatable (decision 24). Making them
+      translatable was rejected: a translation can only change a separator
+      that the template stores, so the default (the common case) could not
+      be translated, and the literal of a list in an adapter input has no
+      field widget that lists its values in the translation form. Following
+      the language covers the default. A table of separators per language in
+      Canvas was rejected: ICU is the source that PHP offers, and Drupal
+      core has none.
+    - The output of both depends on the language of the page: it varies by
+      `languages:language_interface` when it does.
 
 Resolved design questions:
 

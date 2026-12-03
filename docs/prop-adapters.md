@@ -32,8 +32,8 @@ shapes in general.
 | Contains | `contains` | `text`, `needle` (strings), `position` (`contains`/`starts_with`/`ends_with`), `negate` (boolean), `then`, `else` (mirror the prop shape) | `then` when the text matches, `else` otherwise |
 | Mapping | `mapping` | `value` (any), `case_1` … `case_20` (strings), `output_1` … `output_20`, `default` (mirror the prop shape) | the output of the first case that matches the value, or the default |
 | Compose text | `combine` | `text_1` … `text_10` (strings, only `text_1` is required), and either `pattern` (string) or `separator` (string, defaults to a space) | text: the pattern with `{1}` … `{10}` replaced by the inputs. Without a pattern: the non-empty inputs joined by the separator |
-| Format number | `format_number` | `number` (number), `decimals` (integer 0–6), `thousands_separator` (`comma`/`period`/`space`/`apostrophe`/`none`), `decimal_separator` (`period`/`comma`), `prefix`, `suffix` (strings) | text: the formatted number |
-| Singular or plural | `plural` | `count` (integer), `singular`, `plural` (strings) | text: the singular text for 1, the plural text otherwise |
+| Format number | `format_number` | `number` (number), `decimals` (integer 0–6), `thousands_separator` (`language`/`comma`/`period`/`space`/`apostrophe`/`none`), `decimal_separator` (`language`/`period`/`comma`), `prefix`, `suffix` (strings) | text: the formatted number |
+| Singular or plural | `plural` | `count` (integer), `forms` (string: a text in each plural form of its language, joined by U+0003) | text: the form for the count, by the plural formula of the language of the page |
 | Calculate | `calculate` | `a` (number), `operation` (`add`/`subtract`/`multiply`/`divide`/`minimum`/`maximum`/`percent_difference`), `b` (number) | number: the result |
 | Build URL | `build_url` | `value` (string), `prefix` (string), `suffix` (string) | URL (`format: uri-reference`): the prefix, the percent-encoded value, the suffix |
 
@@ -48,7 +48,7 @@ is offered for them. These are `format_date`'s `format`, `compare`'s
 `contains`' `position`, `mapping`'s cases (`case_1` … `case_20`),
 `combine`'s `pattern` and `separator`, everything but the `number` of
 `format_number`,
-`plural`'s `singular` and `plural`, `calculate`'s `operation`, and
+`plural`'s `forms`, `calculate`'s `operation`, and
 `build_url`'s `prefix` and `suffix`. No field is offered for the outputs of
 `mapping` (`output_1` … `output_20`) either, see
 [Mapping](#mapping). See [Adding an adapter](#adding-an-adapter).
@@ -77,23 +77,41 @@ Notes:
   empty text or an empty list. An unchecked checkbox and the number `0` are
   set. To test a checkbox, use `equals` with the comparison `true`: the
   editor offers Yes and No for it (see [Editor UI](#editor-ui)).
-- `format_number` formats with explicit separators, which are settings of
-  the template. They do not follow the language of the page.
+- `format_number` formats with the separators of the language of the page,
+  by default: `1,234.5` in English, `1.234,5` in German, `1 234,5` in French
+  (a narrow no-break space). They are those of the PHP intl extension (ICU)
+  for the current interface language, else a period and a comma. A template
+  can set either separator instead, the same in every language.
   - Without `decimals`, a whole number gets none and any other number keeps
     its own, at most 6: `1234.5` gives `1,234.5`. With `decimals`, the number
     is rounded to exactly that many: `5` with 1 decimal gives `5.0`.
-  - `thousands_separator` defaults to `comma`, or to `period` when
-    `decimal_separator` is `comma`. `space` is output as a no-break space, so
-    the number does not wrap.
+  - Both separators default to `language`. `thousands_separator` defaults
+    to `period` when `decimal_separator` is set to `comma`, and to `comma`
+    when it is set to `period`. `space` is output as a no-break space, so the
+    number does not wrap.
+  - A result with a separator of the language varies by the
+    `languages:language_interface` cache context.
   - `number` also accepts numeric text, which keeps the decimals it is
     written with: `"14.50"` stays `14.50`.
   - `prefix` and `suffix` are literal text around the number (`€`, ` kr`).
     An empty number adapts to nothing, whatever the prefix and suffix.
-- `plural` has two forms: `singular` for exactly 1, `plural` for every other
-  count, including 0. `@count` in either text is replaced by the number, as
-  it is written (`1204`, not `1,204`). Without `@count` the output is only
-  the word, for a following Compose text step. An empty count adapts to
-  nothing.
+- `plural` stores a text in each plural form of its language as one string,
+  the forms joined by U+0003 (`PoItem::DELIMITER`), as Drupal core stores a
+  plural label and a translated plural interface text: two forms for
+  English (`@count review`, `@count reviews`), three for Polish, one for
+  Japanese.
+  - The form follows the plural formula of the language of the page, as
+    for an interface text (`PluralTranslatableMarkup`): the first form for
+    exactly 1, the form that the formula gives for any other count, the
+    second form when the text has no such form or no formula is known. The
+    Locale module stores the formulas: without it, the second form is used
+    for every count but 1, as in English. The result then varies by the
+    `languages:language_interface` cache context.
+  - Every form must hold text: a text with an empty form is rejected when
+    the template is saved.
+  - `@count` in a form is replaced by the number, as it is written (`1204`,
+    not `1,204`). Without `@count` the output is only the word, for a
+    following Compose text step. An empty count adapts to nothing.
 - `calculate` has a closed list of operations; there is no formula language.
   `percent_difference` is how many percent `b` is below `a`:
   `(a - b) / a * 100`. `a` and `b` accept numeric text too. An empty operand
@@ -609,12 +627,16 @@ the HTML only name their prop. `openapi.yml` describes the structure
   [Adding an adapter](#adding-an-adapter)): its label; every input with its
   `label`, and, where declared, its `description`, the `enumLabels` of its
   allowed values, its `default`, `defaultWhen`, `appliesWhen`, its
-  `choices` and whether it is a `branch`; its `condition` (operand,
+  `choices`, whether it is a `branch`, and its `pluralForms`; its
+  `condition` (operand,
   operators), its `fieldConversion`, its `editor` (`pattern` or `pairs`) and
   `choiceOf`. The labels are in the language of the request. The `choices`
   of Date conversion's `format` are the date formats of the site that are
   not locked, by label, after the adapters that are a choice of it
-  (Relative date). `AdapterCatalog::build()` builds it.
+  (Relative date). The `pluralForms` of Singular or plural's `forms` are the
+  labels of the plural forms of the site's default language, in which a
+  content template is written ("Singular form", "First plural form"): two
+  without the Locale module. `AdapterCatalog::build()` builds it.
   - Which adapters are offered for a prop stays decided on the server, in
     `props`: the catalog does not depend on a prop, so it says nothing
     about which shapes an adapter matches or which fields it offers.
@@ -908,10 +930,10 @@ configuration panel:
   not written. The input declares this (`appliesWhen`).
 - An optional setting whose default the panel knows is shown with that
   default selected, instead of behind a button: the two separators of Format
-  number (`comma` for thousands and `period` for decimals; `period` for
-  thousands once the decimal separator is `comma`). A default is not
-  stored. Picking another value stores it, picking the default again
-  removes it. The inputs declare their defaults (`default`, `defaultWhen`),
+  number (`language`, shown as "Per language"; `period` for thousands once
+  the decimal separator is `comma`, and `comma` once it is `period`). A
+  default is not stored. Picking another value stores it, picking the
+  default again removes it. The inputs declare their defaults (`default`, `defaultWhen`),
   and a kernel test checks that `adapt()` computes the same output without
   them (`Phase1AdapterPluginsTest::testDeclaredDefaults()`). The panel
   shows a declared default this way for an input with a list of allowed
@@ -920,6 +942,12 @@ configuration panel:
   their `enumLabels` (`inputLabel()`, `enumValueLabel()`). An input of an
   adapter that the catalog does not describe is labeled by its name in
   words. A declared `description` is shown under the input.
+- An input with `pluralForms` (the text of Singular or plural) shows a text
+  field per plural form of the site's default language, labeled "Singular
+  form", "First plural form" …, and stores the forms joined by U+0003
+  (`model/pluralForms.ts`). A stored text with more forms shows each of
+  them. Apply needs a text in every form: a form of spaces only is none,
+  while a space at the start of a form is kept (` · @count review`).
 - A literal is edited as the text that was typed, also when the server
   stores it in the form of its field type: the URL of a URL prop is stored
   as `{"uri": "https://…", "options": []}`, the text of an HTML prop as
@@ -1234,6 +1262,7 @@ next to the other form elements. The rest is in `adapters/`:
   | `catalog.ts` | What the catalog declares, added to an adapter; labels of inputs and values |
   | `suggestions.ts` | `expandPropSuggestions()`, labels, the menu tree of field candidates |
   | `literals.ts` | Literal values as edited and as stored |
+  | `pluralForms.ts` | A text in each plural form: its fields, as stored, and whether every form holds text |
   | `slots.ts` | What an input offers and needs, its declared default and `appliesWhen` |
   | `mapping.ts` | The rows of a Mapping |
   | `combine.ts` | The pills and the pattern of Compose text |
@@ -1610,8 +1639,8 @@ read:
 | `fallback` | `default` | — |
 | `mapping` | `output_1` … `output_20`, `default` | the cases |
 | `combine` | `pattern`, `separator`, a literal `text_N` | — |
-| `plural` | `singular`, `plural` | — |
-| `format_number` | `prefix`, `suffix` | `decimals`, the separators |
+| `plural` | `forms`, in the plural forms of the translation language | — |
+| `format_number` | `prefix`, `suffix` | `decimals`, the separators (by default they follow the language of the page) |
 | `format_date`, `relative_date`, `build_url`, `calculate`, `is_set`, `day_count`, `days_from_today`, the image and date adapters | — | the date format, the granularity, the parts of a URL, the operation |
 
 Comparisons and Mapping cases are not translated: they are compared with the
@@ -1650,6 +1679,14 @@ night`. A Compose text without any field is stored by the editor as the
 literal `text_1` with the pattern `{1}`: `text_1` is the translatable literal
 then, and the pattern, which holds no text, is not offered.
 
+The text of Singular or plural is translated in the plural forms of the
+translation language: the template holds the two forms of English, a Polish
+translation three. A page in Polish picks one of the three by the plural
+formula of Polish. The separators of Format number are not translated: by
+default they follow the language of the page, and a separator that the
+template sets is the same in every language (see
+[The Phase 1 catalog](#the-phase-1-catalog)).
+
 ### How a translation is stored
 
 The generated config schema of a component instance's inputs describes a
@@ -1659,8 +1696,10 @@ keys
 Every key is `type: ignore`, except the `value` of each translatable literal,
 which is translatable and uses the form element of the static value of a
 prop, `CanvasStaticPropSourceFieldWidget`, with the field widget of the
-literal's own shape. A translation therefore stores each literal at its own
-key:
+literal's own shape. A text in each plural form (`AdapterInput::$pluralForms`)
+is `type: plural_label`, as a plural label of Drupal core, and uses core's
+form element for it, `PluralVariants`. A translation therefore stores each
+literal at its own key:
 
 ```yaml
 # language/es/canvas.content_template.node.article.full.yml
@@ -1692,12 +1731,17 @@ with one field per literal, labeled with its input and the transform it
 belongs to (`Output for “sold_out” (Mapping: Status)`, `Else (Equals:
 Title)`). A Mapping output is named by its case (`AdapterInterface::getInputLabel()`).
 TMGMT extracts the same literals, labeled without the fields
-(`Output for “sold_out” (Mapping)`).
+(`Output for “sold_out” (Mapping)`). The text of Singular or plural has a
+field per plural form of the translation language ("Singular form", "First
+plural form", "2. plural form" for Polish), next to the forms of the source.
+TMGMT extracts it as one text, the forms joined by U+0003, as it does
+Drupal core's plural labels.
 
 The form validates the translated literals as the adapter validates its
 inputs: a translated pattern must hold the placeholders of the source, each
 one once or more, and no other one. A doubled brace is a brace, not a
-placeholder: `{{1}}` is the text `{1}`. A translation that the adapter does
+placeholder: `{{1}}` is the text `{1}`. Every plural form must hold text;
+a text left empty in every form is no translation. A translation that the adapter does
 not accept is not stored by any other path either (TMGMT saves without
 validating): the literal of the default language is used.
 
@@ -1960,6 +2004,7 @@ An `AdapterInput` declares everything about one input:
 | `setting` | No field is offered for it, only a literal. |
 | `candidateSchemas` | The shapes of the fields offered for it, in place of the ones its schema gives. |
 | `translatable` | Visitors read its literal, as text that differs per language. |
+| `pluralForms` | Its literal holds a text in each plural form of its language, joined by U+0003, as a plural label of Drupal core. Only for a translatable text setting. |
 
 The attribute rejects declarations that contradict each other when the
 plugins are discovered, with a message that names the adapter and the input.
@@ -2022,6 +2067,7 @@ it knows no adapter ID.
 | `default`, `defaultWhen` | shows the default as the selected value of a list, and does not store it. `adapt()` must use the same default: `Phase1AdapterPluginsTest::testDeclaredDefaults()` checks the core adapters. |
 | `appliesWhen` | shows and requires the input only while another input holds one of the listed literals. |
 | `configEntityType` | lists the config entities of that type to pick from, by label, and takes a typed ID. Only for a setting. |
+| `pluralForms` | shows a text field per plural form of the site's default language, and stores them as one text. Config translation shows one per plural form of the translation language. |
 
 | `#[Adapter]` | The editor |
 |---|---|
@@ -2386,11 +2432,30 @@ computes that time.
 - `build_url` is offered for props whose shape is exactly `type: string,
   format: uri-reference`. It is not offered for `format: uri` props, which
   reject a path, or for props that restrict the allowed schemes.
-- `format_number` uses the same separators in every language, and `plural`
-  two forms: they are translated, their number is not. `plural` does not
-  apply the plural rules of a language: a language without a separate
-  singular needs the same text twice, and a language with more forms gets
-  two.
+- `plural` picks the form by the plural formula of the language of the
+  page, as Drupal core does for interface texts:
+  - A text that is not translated into that language has the forms of the
+    language of the template. Where the page's language has more forms, the
+    second form stands in for the others ("5 reviews" on a Polish page); the
+    formula of the page's language picks among the forms of another
+    language.
+  - The first form is used for exactly 1 in every language, as by core,
+    also in a language whose formula gives 1 another form.
+  - The Locale module stores the formulas. Without it, or for a language
+    whose formula was not imported, the second form is used for every count
+    but 1.
+  - The editor shows the forms of the site's default language. Config
+    translation shows the forms of each translation language, with core's
+    labels ("2. plural form"), which do not say which counts a form is for.
+  - TMGMT gets the forms as one text, joined by the character U+0003, as it
+    gets Drupal core's plural labels.
+- The separators of `format_number` follow the language of the page only
+  with the PHP intl extension: without it they are a period and a comma in
+  every language. Only the characters follow the language: digits are
+  grouped by three from 1,000 on also in a language that groups them
+  otherwise (Spanish leaves 1234 ungrouped, Hindi groups by two). The
+  separators are not translatable: a separator that the template sets is
+  the same in every language.
 - The panel lists the values of a list field or a checkbox only for a field
   that a step compares itself. A later step whose primary input holds the
   previous step compares that output with typed text in Equals and Mapping,
