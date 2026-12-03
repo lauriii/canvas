@@ -1144,11 +1144,12 @@ Component tests (Vitest and React Testing Library) cover these interactions,
 next to the components in `ui/src/components/form/components/drupal/`:
 `PropLinker.test.tsx` (the field menus, the field row, one panel at a time,
 the link icon of a prop of several values, the panel and the menu when
-another component is selected, the first field token, a focus that the
-author moved),
+another component is selected, the first field token, a transform inserted
+into a plain text, a focus that the author moved),
 `LinkedFieldBox.test.tsx` (the badge, unlinking),
 `AdapterConfigPanel.test.tsx` (the preview and Apply, Cancel, Escape, the
-preview error, Undo and Redo disabled while it is open) and `TokenTextField.test.tsx` (pills, the caret, Apply and
+preview error, Undo and Redo disabled while it is open, the date format,
+moving a step, the rows of a Mapping) and `TokenTextField.test.tsx` (pills, the caret, Apply and
 Reset, the focus that stays in the prop when its stored value changes). They render the props of a component instance form with
 `ui/tests/vitest/components/PropAdapterForm.tsx`: each prop has its label
 with its link icon, and its badge or its plain input, and is rendered anew

@@ -236,6 +236,43 @@ const textPropSuggestions: PooledPropSuggestion[] = [
   },
 ];
 
+// The suggestions of a text prop whose text is picked by the value of a
+// field: the texts and Mapping, whose case/output pairs the server describes
+// once.
+const mappingPropSuggestions: PooledPropSuggestion[] = [
+  fieldSuggestion('title'),
+  fieldSuggestion('kicker'),
+  fieldSuggestion('sponsor'),
+  {
+    id: 'mapping',
+    label: 'Mapping',
+    adapter: {
+      id: 'mapping',
+      inputs: [
+        slot('value', true, 'texts', 'string', {
+          schema: { type: 'string' },
+        }),
+        {
+          repeat: 20,
+          inputs: [
+            slot('case_1', false, null, 'string', {
+              schema: { type: 'string' },
+            }),
+            slot('output_1', false, null, 'string', {
+              mirrorsOutput: true,
+              schema: { type: 'string' },
+            }),
+          ],
+        },
+        slot('default', false, 'texts', 'string', {
+          mirrorsOutput: true,
+          schema: { type: 'string' },
+        }),
+      ],
+    },
+  },
+];
+
 export const noticeSuggestions: PropSourceSuggestions = {
   props: {
     visible: booleanPropSuggestions,
@@ -244,6 +281,7 @@ export const noticeSuggestions: PropSourceSuggestions = {
     text: textPropSuggestions,
     note: textPropSuggestions,
     label: textPropSuggestions,
+    tone: mappingPropSuggestions,
   },
   candidates: storyCandidates,
   candidateSets: {
@@ -275,6 +313,7 @@ const ADAPTER_LABELS: Record<string, string> = {
   format_date: 'Date conversion',
   fallback: 'Fallback',
   calculate: 'Calculate',
+  mapping: 'Mapping',
 };
 
 const isAdapted = (
@@ -316,7 +355,8 @@ export const NOTICE_TYPE = 'sdc.canvas_showcase.notice';
 // - text: a Compose text, "Paid for by [Sponsor]";
 // - note: a plain text;
 // - label: a transform that the prop is not suggested, which the panel
-//   cannot show.
+//   cannot show;
+// - tone: a Mapping of Kicker, whose case "Breaking" gives "Urgent".
 export const noticeSources = {
   visible: {
     sourceType: 'adapter:is_set',
@@ -346,6 +386,14 @@ export const noticeSources = {
       b: literal(integerStatic, 1),
     },
   },
+  tone: {
+    sourceType: 'adapter:mapping',
+    adapterInputs: {
+      value: storyCandidates.kicker.source,
+      case_1: literal(stringStatic, 'Breaking'),
+      output_1: literal(stringStatic, 'Urgent'),
+    },
+  },
 } satisfies Record<string, PropSource>;
 
 export type NoticePropName = keyof typeof noticeSources;
@@ -359,6 +407,7 @@ export const noticeModel = (): EvaluatedComponentModel => ({
     text: 'Paid for by Acme',
     note: 'Hello world',
     label: '1',
+    tone: 'Urgent',
   },
 });
 
@@ -398,6 +447,7 @@ export const noticeComponents = {
       text: propSourceOf(stringStatic, 'Join the list.'),
       note: propSourceOf(stringStatic, 'A note'),
       label: propSourceOf(stringStatic, 'A label'),
+      tone: propSourceOf(stringStatic, 'Calm'),
     },
   },
 };

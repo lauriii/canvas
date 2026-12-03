@@ -315,4 +315,108 @@ describe('AdapterConfigPanel', () => {
       },
     });
   });
+  it('previews the date format that is picked', async () => {
+    const { user, panel } = await openHeadingPanel();
+    const format = within(panel).getByRole('combobox', { name: 'Format' });
+
+    await user.click(format);
+    await user.click(await screen.findByRole('option', { name: 'Long' }));
+
+    expect(format).toHaveTextContent('Long');
+    await waitForPreviewRequest();
+    expect(mocks.previewRequests.at(-1)?.source).toEqual({
+      sourceType: 'adapter:format_date',
+      adapterInputs: {
+        date: storyCandidates.updated.source,
+        format: literal(stringStatic, 'long'),
+      },
+    });
+  });
+
+  it('moves a step, and links the chain anew: the step that is first now reads no field yet', async () => {
+    const { user, panel } = await openHeadingPanel();
+    await user.click(within(panel).getByRole('button', { name: 'Add step' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Compose text' }),
+    );
+    const stepNames = () =>
+      within(panel)
+        .getAllByRole('group', { name: /^Step/ })
+        .map((group) => group.getAttribute('aria-label'));
+    expect(stepNames()).toEqual([
+      'Step 1: Date conversion',
+      'Step 2: Compose text',
+    ]);
+    expect(
+      within(panel).getByRole('button', { name: 'Move step 1 up' }),
+    ).toBeDisabled();
+    expect(
+      within(panel).getByRole('button', { name: 'Move step 2 down' }),
+    ).toBeDisabled();
+
+    await user.click(
+      within(panel).getByRole('button', { name: 'Move step 2 up' }),
+    );
+
+    expect(stepNames()).toEqual([
+      'Step 1: Compose text',
+      'Step 2: Date conversion',
+    ]);
+    // The Compose text had only the previous step, which it cannot read as
+    // the first step: it reads no field yet.
+    expect(
+      within(panel).getByRole('button', {
+        name: 'Field of heading: none',
+      }),
+    ).toBeInTheDocument();
+    await waitForPreviewRequest();
+    expect(within(panel).getByTestId('adapter-preview')).toHaveTextContent(
+      'Configure all required inputs to see a preview.',
+    );
+    expect(within(panel).getByRole('button', { name: 'Apply' })).toBeDisabled();
+  });
+
+  it('edits the rows of a Mapping, and a row keeps its number when a row before it is removed', async () => {
+    const { store, user } = renderPropForm(['tone']);
+    await user.click(
+      screen.getByRole('button', {
+        name: 'tone: Kicker, Mapping. Edit the link',
+      }),
+    );
+    const panel = await screen.findByRole('dialog', { name: 'Transform Tone' });
+    const textbox = (name: string) =>
+      within(panel).getByRole('textbox', { name });
+    expect(textbox('Case 1')).toHaveValue('Breaking');
+    expect(textbox('Output 1')).toHaveValue('Urgent');
+    expect(
+      within(panel).getByRole('button', { name: 'Remove case 1' }),
+    ).toBeDisabled();
+
+    await user.click(within(panel).getByRole('button', { name: 'Add case' }));
+    await user.type(textbox('Case 2'), 'Sports');
+    await user.type(textbox('Output 2'), 'Game day');
+    await user.click(
+      within(panel).getByRole('button', { name: 'Remove case 1' }),
+    );
+
+    expect(textbox('Case 1')).toHaveValue('Sports');
+    expect(textbox('Output 1')).toHaveValue('Game day');
+    const edited = {
+      sourceType: 'adapter:mapping',
+      adapterInputs: {
+        value: storyCandidates.kicker.source,
+        case_2: literal(stringStatic, 'Sports'),
+        output_2: literal(stringStatic, 'Game day'),
+      },
+    };
+    await waitForPreviewRequest();
+    expect(mocks.previewRequests.at(-1)?.source).toEqual(edited);
+    const apply = within(panel).getByRole('button', { name: 'Apply' });
+    await waitFor(() => expect(apply).toBeEnabled());
+
+    await user.click(apply);
+
+    expect(mocks.updates).toEqual([{ propName: 'tone', source: edited }]);
+    expect(storedSource(store, 'tone')).toEqual(edited);
+  });
 });

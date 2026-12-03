@@ -487,4 +487,48 @@ describe('PropLinker', () => {
     await waitFor(() => expect(after).toHaveFocus());
     expect((after as HTMLInputElement).selectionStart).toBe(0);
   });
+  it('opens the panel for a transform inserted into a plain text, and stores nothing', async () => {
+    const { user } = renderPropForm(['note']);
+    const input = screen.getByRole('textbox', { name: 'note' });
+    // The caret after "Hello ".
+    (input as HTMLInputElement).setSelectionRange(6, 6);
+    await user.click(
+      screen.getByRole('button', { name: 'Insert a field into note' }),
+    );
+    const menu = await screen.findByRole('menu', {
+      name: 'Fields to insert into note',
+    });
+
+    // The submenu opens from the keyboard: the pointer would leave it on
+    // its way to an item, as nothing has a size here.
+    within(menu).getByRole('menuitem', { name: 'Insert transform' }).focus();
+    await user.keyboard('{ArrowRight}');
+    (await screen.findByRole('menuitem', { name: 'Date conversion' })).focus();
+    await user.keyboard('{Enter}');
+
+    // The transform is a step before the Compose text, which reads it where
+    // the caret was.
+    const panel = await screen.findByRole('dialog', { name: 'Transform Note' });
+    expect(
+      within(panel).getByRole('group', { name: 'Step 1: Date conversion' }),
+    ).toBeInTheDocument();
+    const step = within(panel).getByRole('group', {
+      name: 'Step 2: Compose text',
+    });
+    expect(
+      within(step).getByRole('textbox', { name: 'Combined text 1' }),
+    ).toHaveValue('Hello ');
+    expect(
+      within(step).getByRole('button', {
+        name: 'Remove the previous step (Date conversion)',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(step).getByRole('textbox', { name: 'Combined text 2' }),
+    ).toHaveValue('world');
+    expect(mocks.updates).toEqual([]);
+    // It stays open once the menu has closed.
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(screen.getByRole('dialog')).toBe(panel);
+  });
 });

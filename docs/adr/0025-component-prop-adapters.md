@@ -723,8 +723,8 @@ Build on the existing Adapter plugin system (adopt, not build):
     - The suggestions are a pooled fixture
       (`ui/tests/vitest/fixtures/propSources.ts`) of a component in a story
       template, with a field linked as it is, Is set, a Date conversion, a
-      Compose text, a plain text and a transform that the panel cannot
-      show. The unit tests share its literal templates.
+      Compose text, a plain text, a Mapping and a transform that the panel
+      cannot show. The unit tests share its literal templates.
     - Playwright keeps the journeys that need the server: configuring a
       transform, saving and rendering.
 
