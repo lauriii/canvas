@@ -197,8 +197,9 @@ uses [unifont](https://github.com/unjs/unifont) for provider-based families.
 For user-facing Brand Kit docs, see
 [Code Components - Brand Kit](../../docs/user/src/content/docs/code-components/brand-kit.mdx).
 
-**canvas.brand-kit.json shape:** The file has a top-level **`fonts`** key (other
-brand kit keys may be added later). Under `fonts`:
+**canvas.brand-kit.json shape:** The file has top-level **`fonts`** and
+**`colors`** keys; for `colors`, see [Colors (Brand Kit)](#colors-brand-kit).
+Under `fonts`:
 
 - **`defaults`** (optional): Default `weights`, `styles`, and `subsets` applied
   to provider-based families when not overridden per family.
@@ -395,8 +396,8 @@ stay managed in the Canvas editor instead of the authored codebase.
 Pull code components, global CSS, package.json, local modules imported by
 components, pages, content templates, page templates, and brand kit (fonts and
 colors) from Drupal to your local filesystem. Brand kit sync is on by default
-when `canvas.brand-kit.json` is present; use `--no-include-brand-kit` to skip
-it.
+and does not require an existing `canvas.brand-kit.json`; use
+`--no-include-brand-kit` to skip it.
 
 If the project's `package.json` was stored on a previous `push`, it is
 reconciled with the local file during pull. When no local `package.json` exists,
