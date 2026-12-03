@@ -239,6 +239,38 @@ final class CreateComponentTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Tests creating a component with the color prop type from PropsSchema.json.
+   *
+   * The code component agent copies its prop types from PropsSchema.json. A
+   * color prop is stored with its '$ref' and 'x-canvas-color-picker'.
+   */
+  public function testCreateComponentWithColorProp(): void {
+    $prop_types = Json::decode((string) file_get_contents(\dirname(__DIR__, 5) . '/src/PropsSchema.json'));
+    $color_types = array_values(array_filter($prop_types, static fn (array $prop_type): bool => $prop_type['derivedType'] === 'color'));
+    $this->assertCount(1, $color_types);
+
+    $tool = $this->functionCallManager->createInstance('ai_agent:create_component');
+    $this->assertInstanceOf(CreateComponent::class, $tool);
+    $tool->setContextValue('component_name', 'Color Component');
+    $tool->setContextValue('js_structure', 'console.log("color");');
+    $tool->setContextValue('css_structure', '');
+    $tool->setContextValue('props_metadata', Json::encode([
+      ['id' => 'backgroundColor', 'name' => 'Background Color'] + $color_types[0],
+    ]));
+    $tool->execute();
+    $result = $tool->getStructuredOutput();
+
+    $this->assertArrayHasKey('component_structure', $result, (string) $tool->getReadableOutput());
+    $this->assertEquals([
+      'title' => 'Background Color',
+      'type' => 'string',
+      'examples' => ['#ffffff'],
+      '$ref' => 'json-schema-definitions://canvas.module/color',
+      'x-canvas-color-picker' => 'kit-and-free',
+    ], $result['component_structure']['props']['backgroundColor']);
+  }
+
+  /**
    * Tests that every error of a create call is reported together.
    *
    * @param array $contexts

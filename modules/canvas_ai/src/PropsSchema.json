@@ -92,6 +92,15 @@
     "derivedType": "image"
   },
   {
+    "name": "Color with example value",
+    "type": "string",
+    "$ref": "json-schema-definitions://canvas.module/color",
+    "x-canvas-color-picker": "kit-and-free",
+    "example": "#ffffff",
+    "id": "f7567783-019b-44b8-b073-b7581ca27e4c",
+    "derivedType": "color"
+  },
+  {
     "name": "Relative path link with no example value",
     "type": "string",
     "example": "",

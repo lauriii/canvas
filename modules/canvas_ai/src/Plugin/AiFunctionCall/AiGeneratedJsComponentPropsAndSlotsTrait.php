@@ -17,6 +17,26 @@ use Drupal\Component\Serialization\Json;
 trait AiGeneratedJsComponentPropsAndSlotsTrait {
 
   /**
+   * The optional prop schema keys the tools carry between metadata and props.
+   *
+   * 'contentMediaType' (with optional 'x-formatting-context') marks a string
+   * prop as formatted/rich text. The color picker keys set which colors an
+   * editor can pick for a color prop. A key missing here is lost when the
+   * agent edits a component.
+   *
+   * @see \Drupal\canvas\PropShape\PropShape
+   */
+  protected const PROP_SCHEMA_KEYS = [
+    'format',
+    '$ref',
+    'enum',
+    'contentMediaType',
+    'x-formatting-context',
+    'x-canvas-color-picker',
+    'x-canvas-color-folders',
+  ];
+
+  /**
    * Transforms AI-supplied slot metadata into serialized slot definitions.
    *
    * Requires both a slot 'id' and 'name', with 'id' the camelCase of 'name'.
@@ -157,7 +177,7 @@ trait AiGeneratedJsComponentPropsAndSlotsTrait {
       if (isset($prop['examples'][0])) {
         $entry['example'] = $prop['examples'][0];
       }
-      foreach (['format', '$ref', 'enum', 'contentMediaType', 'x-formatting-context'] as $optional) {
+      foreach (self::PROP_SCHEMA_KEYS as $optional) {
         if (isset($prop[$optional])) {
           $entry[$optional] = $prop[$optional];
         }

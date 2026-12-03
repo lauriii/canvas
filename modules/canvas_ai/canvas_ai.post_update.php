@@ -443,3 +443,24 @@ function canvas_ai_post_update_0016_install_chat_agents(): void {
     ->set('keep_tool_calls_in_history', FALSE)
     ->save();
 }
+
+/**
+ * Reimport the component agent's system prompt for color props.
+ *
+ * The prompt now tells the agent to create color props with the color prop
+ * type instead of a listText enum.
+ *
+ * @see https://git.drupalcode.org/project/canvas/-/work_items/3592426
+ */
+function canvas_ai_post_update_0017_component_agent_color_props(): void {
+  $module_path = \Drupal::service(ModuleExtensionList::class)->getPath('canvas_ai');
+  $source = new FileStorage($module_path . '/config/install');
+  $data = $source->read('ai_agents.ai_agent.canvas_component_agent');
+  $config = \Drupal::configFactory()->getEditable('ai_agents.ai_agent.canvas_component_agent');
+  if ($data && !$config->isNew()) {
+    $config->set('system_prompt', $data['system_prompt'])->save(TRUE);
+
+    $message = 'The Canvas component agent system prompt has been updated. If you had customized it directly, those changes have been overwritten. The recommended way to extend or alter agent behavior is through the Context Control Center or custom event subscribers.';
+    \Drupal::logger('canvas_ai')->warning($message);
+  }
+}
