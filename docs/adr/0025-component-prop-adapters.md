@@ -59,7 +59,9 @@ Build on the existing Adapter plugin system (adopt, not build):
    label, and per-input slots (schema, required, mirrorsOutput, field
    candidates, and a `StaticPropSource` template for literal values). The
    client never needs adapters detached from a target prop shape. What the
-   slots have in common is sent once, see decision 15.
+   slots have in common is sent once, see decision 15. What the editor
+   needs to know about an adapter besides its slots is a catalog in the same
+   response, not an endpoint of its own (decision 36).
 5. **Server-evaluated preview endpoint**
    (`POST /canvas/api/v0/ui/content_template/prop-source-preview/{entity_type_id}/{entity}`):
    evaluates a candidate prop source through `PropSource::parse()->evaluate()`
@@ -187,6 +189,9 @@ Build on the existing Adapter plugin system (adopt, not build):
       was not built: the editor would have to bind the inputs that mirror a
       prop itself, and to decide itself whether an adapter is offered. The
       type-awareness rules of decision 8 would then exist twice.
+    - Amended by decision 36: what does not depend on a prop (labels,
+      defaults, operators, conversions) is sent once per response, as a
+      catalog of the adapters. The slots and the offering stay per prop.
 
 16. **The previous step can feed a branch, and one rule says which nested
     transform is the previous step.** Building five realistic templates
@@ -300,7 +305,8 @@ Build on the existing Adapter plugin system (adopt, not build):
       field that can be empty) for a boolean prop, Mapping for a prop with
       allowed values. The menu already did this for Fallback and Date
       conversion; the other four extend the same mechanism, in one table
-      in the editor (`FIELD_CONVERSIONS`).
+      in the editor (`FIELD_CONVERSIONS`). Amended by decision 36: each
+      transform declares its conversion, and the table is gone.
     - A conversion is stored as the transform that exists for it. No
       stored format and no server change: the fields of a conversion are
       the candidates that the suggestions already send for the primary
@@ -351,7 +357,8 @@ Build on the existing Adapter plugin system (adopt, not build):
       transform is offered for the prop and offers the field.
     - Each operator is stored as a transform that exists, with its settings,
       from one table in the editor (`CONDITION_OPERATORS`). No adapter, no
-      stored format and no server change. One "If…" adapter with an
+      stored format and no server change. Amended by decision 36: each
+      transform declares its operators, and the table is gone. One "If…" adapter with an
       operator input was rejected: it would repeat the evaluation, the
       validation and the cache lifetime (decision 13) of five adapters, and
       the stored values of the separate ones would need an update path.
@@ -818,8 +825,7 @@ Build on the existing Adapter plugin system (adopt, not build):
       suggestions are the same, byte for byte, for the components and
       bundles of the showcase.
     - Labels and descriptions of inputs and of enum values were left for the
-      catalog that the editor will read (the declarations are where they
-      will live).
+      catalog that the editor reads (decision 36).
     - The API stays `@internal` until an adapter outside Canvas proves it.
 
 34. **Adaptation is pure.** An adapter received each input with
@@ -851,6 +857,52 @@ Build on the existing Adapter plugin system (adopt, not build):
     reads as what it does (then/else when the value is set) and differs from
     `is_set` by a word. Its label, "If set", did not change. The other IDs
     and the input names stayed as they were.
+
+36. **The editor reads what it knows about an adapter from its
+    declarations, sent once as a catalog.** The editor held its own copy of
+    what each built-in adapter means: the conversions of the field menu
+    (`FIELD_CONVERSIONS`), the operators of the condition row
+    (`CONDITION_OPERATORS` and four tables next to it), the defaults and
+    the conditional inputs of single inputs (`INPUT_PANEL_RULES`), checks
+    for the IDs `combine`, `mapping`, `format_date`, `relative_date`,
+    `date_condition` and `is_set`, the date formats of Drupal core, and
+    labels made from machine names. An adapter of another module got only
+    the generic panel.
+    - `AdapterInput` declares `label`, `description`, `enumLabels`,
+      `default`, `defaultWhen`, `appliesWhen` and `configEntityType`. The
+      attribute declares `condition` (an `AdapterCondition` of
+      `ConditionOperator`s with their labels, settings, operand and field
+      kinds), `fieldConversion` (a `FieldConversion`), `editor` (`pattern`,
+      `pairs`) and `choiceOf`. The attribute rejects declarations that do
+      not fit the inputs.
+    - The suggestions response gets `adapters`: every installed adapter,
+      once, with these declarations, labels translated, and the date formats
+      of the site as the choices of Date conversion's format
+      (`AdapterCatalog`). The editor adds it to each adapter of a prop when
+      it expands the response, and knows no adapter ID. The CLI reads only
+      `props`.
+    - Per-prop offering stays on the server (decision 15): the catalog does
+      not depend on a prop. A separate catalog endpoint was rejected: the
+      editor needs both at once, and the form of a content template would
+      need a second request.
+    - Values, not functions: a conversion names closed lists of props and
+      fields (`forProp`, `fields`), an operator closed kinds of fields. How
+      the editor tells them apart stays code of the editor, as do the words
+      of the condition row ("If", "Value") and the input names that the
+      `pattern` and `pairs` editors and the condition row need (`then`,
+      `else`), which the attribute checks. One rule (a checkbox turns "is
+      set" into "is on") still names operator keys of Canvas.
+    - A declared default must be what `adapt()` uses. The adapters keep
+      their own `??` defaults, and a kernel test checks that the two agree,
+      rather than `AdaptedPropSource` filling the defaults in: that would
+      have changed what `adapt()` receives (decision 34).
+    - Input labels are translatable, also in the translation form. Declaring
+      them changed the context of the translations of existing literals
+      (decision 25): the feature is unreleased.
+    - Proven by a test module: `canvas_test_adapters` declares a condition,
+      `text_length`, and a component test edits it in the condition row,
+      with its operators, labels and description, without code of its own.
+      A kernel test covers the catalog.
 
 Resolved design questions:
 

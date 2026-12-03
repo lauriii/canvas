@@ -510,6 +510,11 @@ the HTML only name their prop. `openapi.yml` describes the structure
   },
   "staticTemplates": {
     "t1": {"source": {"sourceType": "static:field_item:string", "value": null, "expression": "ℹ︎string␟value"}, "textProperty": null}
+  },
+  "adapters": {
+    "fallback": {"label": "Fallback", "inputs": {"value": {"label": "Value"}, "default": {"label": "Default", "branch": true}},
+      "fieldConversion": {"weight": -60, "forProp": "any", "fields": "optional", "opensPanel": true}},
+    "…": "…"
   }
 }
 ```
@@ -597,12 +602,32 @@ the HTML only name their prop. `openapi.yml` describes the structure
   the number counting up: `case_1`, `output_1`, `case_2`, `output_2`, …
   `case_20`, `output_20`. `combine` gets `text_2` with `"repeat": 9`:
   `text_1` is required, so it is described by itself.
+- **`adapters`** is the catalog of the installed adapters, by ID, each
+  once, whether or not a prop of the component is offered it. It holds what
+  an editor needs to know about an adapter besides the fields its inputs
+  offer for a prop, as its plugin declares it (see
+  [Adding an adapter](#adding-an-adapter)): its label; every input with its
+  `label`, and, where declared, its `description`, the `enumLabels` of its
+  allowed values, its `default`, `defaultWhen`, `appliesWhen`, its
+  `choices` and whether it is a `branch`; its `condition` (operand,
+  operators), its `fieldConversion`, its `editor` (`pattern` or `pairs`) and
+  `choiceOf`. The labels are in the language of the request. The `choices`
+  of Date conversion's `format` are the date formats of the site that are
+  not locked, by label, after the adapters that are a choice of it
+  (Relative date). `AdapterCatalog::build()` builds it.
+  - Which adapters are offered for a prop stays decided on the server, in
+    `props`: the catalog does not depend on a prop, so it says nothing
+    about which shapes an adapter matches or which fields it offers.
+  - It is about 10 KB of JSON (2 KB compressed) with the adapters of Canvas
+    and of Time-based Transforms.
 
 `PropSourceSuggester::structureSuggestionsForHierarchicalResponse()` builds
 this structure. The editor expands it in one place,
 `expandPropSuggestions()` in `adapters/model/suggestions.ts`: every input slot is then
 listed and holds the candidates of its candidate set and its literal
-template again, and the rest of the editor does not know the response. A
+template again, and the adapter and its slots hold what the catalog
+declares about them (`withAdapterCatalog()` in `adapters/model/catalog.ts`).
+The rest of the editor does not know the response. A
 slot keeps `requiredCandidatesOnly`: which candidates it offers depends on
 the place of its step in the chain (`offeredCandidates()`). The transform
 panel reads `required`, a `boolean` `schema` and `options` of a candidate,
@@ -617,8 +642,11 @@ conversion that the menu applies when the field is picked. A field is not
 picked by choosing a transform first.
 
 - **The fields that fit the prop come first**, in the order of the
-  suggestions. Then the fields that fit through a conversion
-  (`FIELD_CONVERSIONS` in `adapters/model/fieldMenu.ts`), conversion by conversion:
+  suggestions. Then the fields that fit through a conversion, conversion by
+  conversion, by weight. Each transform declares its conversion (its
+  `fieldConversion`, see [Adding an adapter](#adding-an-adapter)); the
+  editor knows none of them by its ID (`fieldMenuEntries()` in
+  `adapters/model/fieldMenu.ts`):
 
   | Conversion | For a prop that is | For the fields | On pick |
   |---|---|---|---|
@@ -716,20 +744,22 @@ configuration panel:
   - A setting, such as Date conversion's `format` (the list of date
     formats) or the `operator` of Compare numbers, offers no field: it shows
     only its literal editor, without the switch.
-  - Date conversion's `format` lists Short, Medium, Long and Custom… (any
-    other date format ID). Where the server suggests Relative date (the
-    module of [Time-based transforms](#time-based-transforms) is installed)
-    it lists "Relative" first: picking it turns the step into a Relative
-    date step of the same date (`convertDateFormatStep()`). A Relative date
-    step shows the same select as its Format, without Custom…, and another
-    format turns it back into Date conversion.
+  - Date conversion's `format` lists the date formats of the site that are
+    not locked, by label ("Default medium date"), and Custom… (any other
+    date format ID): the input declares that its literal names a
+    `date_format` config entity. Where the server suggests Relative date
+    (the module of [Time-based transforms](#time-based-transforms) is
+    installed) it lists "Relative" first, because Relative date declares
+    that it is a choice of that input: picking it turns the step into a
+    Relative date step of the same date (`convertChoiceStep()`). A Relative
+    date step shows the same select as its Format, without Custom…, and
+    another format turns it back into Date conversion.
   - A slot that accepts a literal opens on the literal editor when it is a
     boolean, and when it holds what a condition tests against: the
     `comparison` of Equals and of Compare numbers, the `needle` of Contains.
-    Such a value is usually typed. The panel finds these slots by their
-    place (`isConditionOperandSlot()`): a required input of an adapter with
-    inputs that mirror the prop, that is neither the primary input nor one
-    of those. Every other slot opens on the field picker.
+    Such a value is usually typed. The panel finds these slots by what the
+    condition declares as its `operand` (`isConditionOperandSlot()`). Every
+    other slot opens on the field picker.
 - **The previous step can feed `then`, `else` or `default`.** In a step
   after the first, the primary input and every input that mirrors the prop
   offer "Previous step": the `then` and `else` of a condition, the `default`
@@ -875,14 +905,21 @@ configuration panel:
   Compare date with now shows `days` for the conditions `within_next` and
   `within_last`, and requires it there: the panel does not rely on the
   adapter's default of 1 day. For another condition `days` is not shown and
-  not written.
+  not written. The input declares this (`appliesWhen`).
 - An optional setting whose default the panel knows is shown with that
   default selected, instead of behind a button: the two separators of Format
   number (`comma` for thousands and `period` for decimals; `period` for
   thousands once the decimal separator is `comma`). A default is not
   stored. Picking another value stores it, picking the default again
-  removes it. The panel holds these two rules for single inputs in one
-  table (`INPUT_PANEL_RULES` in `adapters/model/slots.ts`).
+  removes it. The inputs declare their defaults (`default`, `defaultWhen`),
+  and a kernel test checks that `adapt()` computes the same output without
+  them (`Phase1AdapterPluginsTest::testDeclaredDefaults()`). The panel
+  shows a declared default this way for an input with a list of allowed
+  values only.
+- An input is labeled by its declared `label`, and the values of a list by
+  their `enumLabels` (`inputLabel()`, `enumValueLabel()`). An input of an
+  adapter that the catalog does not describe is labeled by its name in
+  words. A declared `description` is shown under the input.
 - A literal is edited as the text that was typed, also when the server
   stores it in the form of its field type: the URL of a URL prop is stored
   as `{"uri": "https://…", "options": []}`, the text of an HTML prop as
@@ -1193,28 +1230,33 @@ next to the other form elements. The rest is in `adapters/`:
 
   | Module | Holds |
   |---|---|
-  | `types.ts` | The suggestions as sent and as used, the steps, bindings and parts |
+  | `types.ts` | The suggestions as sent and as used, the catalog, the steps, bindings and parts |
+  | `catalog.ts` | What the catalog declares, added to an adapter; labels of inputs and values |
   | `suggestions.ts` | `expandPropSuggestions()`, labels, the menu tree of field candidates |
   | `literals.ts` | Literal values as edited and as stored |
-  | `slots.ts` | What an input offers and needs, `INPUT_PANEL_RULES` |
+  | `slots.ts` | What an input offers and needs, its declared default and `appliesWhen` |
   | `mapping.ts` | The rows of a Mapping |
   | `combine.ts` | The pills and the pattern of Compose text |
   | `chain.ts` | The chain link rule, `stepsToSource()` and `sourceToSteps()` |
   | `steps.ts` | Creating steps, the menus that add them, completeness |
   | `values.ts` | The values a compared value or a case is picked from |
-  | `fieldMenu.ts` | The field-first menu, `FIELD_CONVERSIONS`, date formats, the badge |
-  | `condition.ts` | The condition row, `CONDITION_OPERATORS` |
+  | `fieldMenu.ts` | The field-first menu and its conversions, the choices of an input, the badge |
+  | `condition.ts` | The condition row, from the declared operators |
   | `previewErrors.ts` | The step, pill or branch that a preview error names |
   | `textTokens.ts` | Field tokens in a text prop |
 
 - The panel's parts, one component per file: `AdapterStepsEditor.tsx` (the
   steps, also used by the input with field tokens), `AdapterPreview.tsx`
   (`useAdapterPreview()` and the preview row), `MappingRowsEditor.tsx`,
-  `CombinePillEditor.tsx` and `DateFormatSelect.tsx`.
+  `CombinePillEditor.tsx` and `InputChoiceSelect.tsx`.
 
 The unit tests of the logic are in `ui/tests/vitest/unit/adapters/`, one
 file per module, and share the suggestions of
-`ui/tests/vitest/fixtures/adapterSuggestions.ts`.
+`ui/tests/vitest/fixtures/adapterSuggestions.ts` and the catalog of
+`ui/tests/vitest/fixtures/adapterCatalog.ts`. That catalog is what the
+server sends, and includes `text_length` of the test module
+`canvas_test_adapters`: a condition of another module, which a component
+test edits in the panel without code of its own.
 
 ### The prop link controller
 
@@ -1309,15 +1351,20 @@ its own.
   | date, timestamp | is in the past, is in the future, is within the next … days, was within the last … days (where Compare date with now is offered) |
   | checkbox | is on, is off, does not equal (in place of equals) |
 
-  A field that Compare date with now offers is a date, also a timestamp. An
+  Each operator declares the kinds of fields it is for (`fieldKinds`). A
+  field that a condition offers for a primary input that takes a date
+  (Compare date with now) is a date, also a timestamp. An
   operator is only listed when its transform is offered for the prop and
   offers the field. The previous step has the kind of the prop, and only the
   transforms that take it in their primary input are listed (see
   `defaultChainInputName()`). Before a field is picked, every operator that
   needs no kind of field is listed. The operator of the step is always
   listed, also when the kind of the field does not offer it.
-- **Each operator is stored as a transform with its settings**
-  (`CONDITION_OPERATORS` in `adapters/model/condition.ts`):
+- **Each operator is stored as a transform with its settings.** Each
+  transform declares its operators (its `condition`, see
+  [Adding an adapter](#adding-an-adapter)), and the operator list joins
+  those of the transforms that are offered (`conditionOperatorDefinitions()`
+  in `adapters/model/condition.ts`):
 
   | Operator | Stored as |
   |---|---|
@@ -1856,12 +1903,16 @@ Expires: Wed, 02 Dec 2026 04:01:09 GMT
 
 ## Adding an adapter
 
-Create a plugin in `src/Plugin/Adapter/` with the `#[Adapter(...)]` attribute.
-Declare each input in `inputs`, by its name, with an `AdapterInput`, and
-declare either `output` (a JSON schema) or inputs that mirror the output
-(parametric). Extend `AdapterBase` and implement `adapt()`. The plugin is
-picked up by `AdapterManager` and offered automatically wherever its output
-shape matches; no UI work is needed.
+Create a plugin in `src/Plugin/Adapter/` of a module with the
+`#[Adapter(...)]` attribute. Declare each input in `inputs`, by its name,
+with an `AdapterInput`, and declare either `output` (a JSON schema) or
+inputs that mirror the output (parametric). Extend `AdapterBase` and
+implement `adapt()`. The plugin is picked up by `AdapterManager` and offered
+automatically wherever its output shape matches. No UI work is needed: the
+editor reads what it shows from the declarations (see
+[What the editor reads](#what-the-editor-reads)). `text_length` in the test
+module `canvas_test_adapters` is such an adapter: a condition that the
+condition row offers with its own operators.
 
 Adaptation is pure: an adapter keeps no state between calls, so one instance
 can evaluate any number of prop sources.
@@ -1953,9 +2004,74 @@ numbered inputs once when they are declared one after the other and differ
 in nothing but their number (see
 [The suggestions response](#the-suggestions-response)).
 
-The enum values and the input names of a setting are what the panel shows
-(`at_least` reads "At least", `thousands_separator` reads "Thousands
-separator"), and they are stored: choose them to read well.
+The enum values and the input names are stored: they cannot change after
+a release. What the panel shows is declared next to them (see below).
+
+### What the editor reads
+
+The suggestions response sends a catalog of the installed adapters once
+(see [The suggestions response](#the-suggestions-response)). It holds what
+these declarations say, and the editor reads nothing else about an adapter:
+it knows no adapter ID.
+
+| `AdapterInput` | The editor |
+|---|---|
+| `label` | names the input with it, and so does the translation form. Without it: the input name in words, not translated. |
+| `description` | shows it under the input. |
+| `enumLabels` | names the allowed values with them. Without: the value in words, not translated. |
+| `default`, `defaultWhen` | shows the default as the selected value of a list, and does not store it. `adapt()` must use the same default: `Phase1AdapterPluginsTest::testDeclaredDefaults()` checks the core adapters. |
+| `appliesWhen` | shows and requires the input only while another input holds one of the listed literals. |
+| `configEntityType` | lists the config entities of that type to pick from, by label, and takes a typed ID. Only for a setting. |
+
+| `#[Adapter]` | The editor |
+|---|---|
+| `condition` | shows the adapter as a condition row: its `operators` (each a `ConditionOperator` with a `label`, the literal `settings` it stores, the `operandValue` it decides, the `fieldKinds` it is for), its `operand` (named "Value", typed first), its `weight` (the lightest is a new condition). |
+| `fieldConversion` | lists fields that do not fit a prop with this adapter in the field menu (a `FieldConversion`: which props, which fields, the literals it sets, whether the panel opens, its `weight`). |
+| `editor` | edits numbered inputs as `pattern` (a text with pills) or `pairs` (rows of a case and an output). |
+| `choiceOf` | offers this adapter as a choice of another adapter's setting: Relative date is a choice of the format of Date conversion. |
+
+```php
+#[Adapter(
+  id: 'text_length',
+  label: new TranslatableMarkup('Text length'),
+  inputs: [
+    'text' => new AdapterInput(label: new TranslatableMarkup('Text'), schema: ['type' => 'string'], required: TRUE, toleratesEmpty: TRUE),
+    'comparison' => new AdapterInput(
+      label: new TranslatableMarkup('Comparison'),
+      schema: ['type' => 'string', 'enum' => ['shorter_than', 'longer_than']],
+      enumLabels: ['shorter_than' => new TranslatableMarkup('Shorter than'), 'longer_than' => new TranslatableMarkup('Longer than')],
+      default: 'shorter_than',
+      setting: TRUE,
+    ),
+    'length' => new AdapterInput(label: new TranslatableMarkup('Number of characters'), schema: ['type' => 'integer', 'minimum' => 0], required: TRUE, toleratesEmpty: TRUE),
+    'then' => new AdapterInput(label: new TranslatableMarkup('Then'), required: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+    'else' => new AdapterInput(label: new TranslatableMarkup('Else'), requiredWhenOutputRequired: TRUE, mirrorsOutput: TRUE, branch: TRUE, translatable: TRUE),
+  ],
+  condition: new AdapterCondition(
+    operand: 'length',
+    operators: [
+      'shorter_than' => new ConditionOperator(label: new TranslatableMarkup('is shorter than'), settings: ['comparison' => 'shorter_than'], fieldKinds: ['text']),
+      'longer_than' => new ConditionOperator(label: new TranslatableMarkup('is longer than'), settings: ['comparison' => 'longer_than'], fieldKinds: ['text']),
+    ],
+  ),
+)]
+```
+
+A few rules hold the declarations together, and the attribute rejects what
+breaks them when the plugins are discovered:
+
+- An operator stores literals of settings or of boolean inputs only. An
+  operator that several conditions declare (Is set and If set both store
+  `is_set`) has the same key: the editor lists it once, with the label of
+  the lightest condition, and stores the lightest one that keeps what the
+  step holds.
+- A condition with branches names them `then` and `else`: the condition row
+  carries them over when the operator changes the transform.
+- `pattern` needs the inputs `pattern` and `text_1` …, `pairs` the inputs
+  `case_1`, `output_1` … and `default`.
+- The field kinds are `text`, `number`, `boolean`, `date`, `link`, `list`,
+  `image` and `other`: the editor tells a field's kind from the shape the
+  suggestions give it.
 
 An input whose literal visitors read as text — the `then` and `else` of a
 condition, a `default`, the forms of a plural, a prefix such as a currency —
@@ -2050,11 +2166,34 @@ computes that time.
 - Without the Time-Based Transforms module, a timestamp field (a created
   date) in a condition is a number: the condition row offers the number
   operators for it, where Compare numbers is offered, and no date operators.
-- The editor still knows the IDs of the time-based transforms
-  (`date_condition` in the tables of the condition row, `relative_date` in
-  the format select of Date conversion). It only offers what the server
-  suggests, so it works without the module, but a module that adds another
-  time-based condition cannot join the condition row.
+- What the editor reads from the declarations of the adapters (see
+  [What the editor reads](#what-the-editor-reads)) has these limits:
+  - The editor still names the inputs that its editors and the condition
+    row need: `then` and `else` of a condition, `pattern` and `text_1` … of
+    the `pattern` editor, `case_1`, `output_1` … and `default` of the
+    `pairs` editor. The attribute rejects an adapter that declares these
+    editors or a condition with other names.
+  - One rule names four operator keys of Canvas: a checkbox that replaces
+    another field of "is set" or "is not set" makes them "is on" or "is
+    off". A condition of another module that declares other keys does not
+    get it.
+  - The kinds of fields (`text`, `number`, `boolean`, `date`, `link`,
+    `list`, `image`, `other`) and the props and fields a conversion can
+    apply to (`forProp`, `fields`) are closed lists: how the editor tells
+    them apart is code of the editor. A conversion for another kind of prop
+    needs a change of Canvas.
+  - An operator that several conditions declare has the label of the
+    lightest one; the others are not checked against it.
+  - A declared default is shown as the selected value only for an input
+    with allowed values. A declared description is not shown for the field
+    and the operator of a condition row.
+  - The choices of a config entity type list the entities that are not
+    locked: a locked date format (`html_date`) is typed as Custom….
+  - The catalog lists every installed adapter in every suggestions response
+    and every component instance form of a content template, also the ones
+    that no prop of the component is offered: about 10 KB of JSON.
+  - A label that is not declared (the numbered inputs, a value of a list
+    without `enumLabels`) is the name in words, in English.
 - A Compose text built in the editor cannot leave out the text next to an
   empty field: `{1} · {2}` with an empty second field ends with ` · `. Give
   such a field a value with a Fallback step first, keep it out of the
@@ -2126,7 +2265,8 @@ computes that time.
   field tokens of a text prop holds an edit that is not applied: the edit
   is lost when the stored value changes (see above).
 - The field-first menu has these limits:
-  - It knows six conversions (see [Editor UI](#editor-ui)). Every other
+  - It knows the conversions that the transforms declare: six in Canvas
+    (see [Editor UI](#editor-ui)). Every other
     transform is picked under "Use a transform" first, and its field in the
     panel. A field is listed with one conversion: an optional list field on
     a boolean prop is offered with Equals, and Is set on it is built under
@@ -2314,13 +2454,15 @@ computes that time.
 - Moving a step of a chain removes the translations of the literals in the
   steps that move, even when a step is unchanged: their context includes
   the transforms on the way to them.
-- The labels of the inputs in the translation form are the input names in
-  words, in English (`Then`, `Text 1`), next to the transform labels. An
-  `AdapterInput` declares no label yet.
+- The labels of the inputs in the translation form are their declared
+  labels, translated. The numbered inputs of Compose text declare none: they
+  are named in words, in English (`Text 1`). A Mapping output is named by
+  its case.
 - The editor UI itself is in English only: the transform panel, the
-  prop-link menu, the condition row and the humanized input names have no
-  interface translation (`ui/src` has no `Drupal.t()` call). Adapter labels
-  come from the server through `t()`.
+  prop-link menu and the words of the condition row ("If", "Value",
+  "Condition") have no interface translation (`ui/src` has no `Drupal.t()`
+  call). The labels of the adapters, of their inputs, of the values of a
+  list and of the operators come from the server through `t()`.
 - A literal is translated as a whole: a Compose text pattern in one piece,
   a Mapping output per case. A translated pattern can reorder its
   placeholders, but not leave one out: a field that a language does not
@@ -2348,10 +2490,12 @@ computes that time.
   literal template was sent once, and before input slots that repeat were
   described once, these responses were 312 KB (9.0 KB compressed) and 2.6 MB
   (68.6 KB compressed), and a form repeated the suggestions of a prop in
-  the HTML of each of its labels. What remains can only go by sending each
-  adapter once, detached from the props. The editor would then bind the
-  inputs that mirror the prop to the shape of a prop itself, and decide
-  itself whether an adapter is offered for a prop.
+  the HTML of each of its labels. What does not depend on a prop (labels,
+  defaults, operators, conversions) is sent once, in the catalog, which
+  these figures predate (about 10 KB more). The input slots stay per prop:
+  sending them once too would have the editor bind the inputs that mirror
+  the prop to the shape of a prop itself, and decide itself whether an
+  adapter is offered for a prop.
 - The live preview validates the value for the selected preview entity, and
   the literals the transform can output unchanged. A value computed for
   another entity is not covered: for example a field in a conditional's
@@ -2362,7 +2506,7 @@ computes that time.
   `AdapterInput`: `mapping` declares 42 inputs. Nothing declares that they
   repeat: the suggestions find it from their names and declarations (see
   [The suggestions response](#the-suggestions-response)), and the editor
-  still knows the numbered inputs of `combine` and `mapping` by their IDs.
+  finds them by the declared `editor` and their names.
 - A Mapping holds at most 20 cases. A second Mapping step does not add
   cases: it maps the output of the first one. In the editor an output is a
   literal: an output from a field can be stored, but not configured in the
