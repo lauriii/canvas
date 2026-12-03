@@ -227,6 +227,24 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
   }
 
   /**
+   * {@inheritdoc}
+   *
+   * An optional input is removed. A required input cannot be, nor an input
+   * that is required when the output is (e.g. the `else` of a condition),
+   * while the output is: the transform goes as a whole.
+   */
+  public function onInputDependencyRemoval(array $input_names, array $configured_input_names, bool $output_required): ?array {
+    $declarations = $this->getInputs();
+    foreach ($input_names as $input_name) {
+      $declaration = $declarations[$input_name] ?? NULL;
+      if ($declaration === NULL || $declaration->required || ($output_required && $declaration->requiredWhenOutputRequired)) {
+        return NULL;
+      }
+    }
+    return $input_names;
+  }
+
+  /**
    * Validates a value against a schema.
    *
    * @param JsonSchema $schema

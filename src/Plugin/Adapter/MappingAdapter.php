@@ -179,6 +179,25 @@ final class MappingAdapter extends AdapterBase {
   }
 
   /**
+   * {@inheritdoc}
+   *
+   * A case goes with its output: a row without its output means nothing.
+   */
+  public function onInputDependencyRemoval(array $input_names, array $configured_input_names, bool $output_required): ?array {
+    $removed = parent::onInputDependencyRemoval($input_names, $configured_input_names, $output_required);
+    if ($removed === NULL) {
+      return NULL;
+    }
+    foreach ($removed as $input_name) {
+      [$kind, $number] = self::parsePairInputName($input_name) ?? [NULL, NULL];
+      if ($kind === 'output' && \in_array("case_$number", $configured_input_names, TRUE)) {
+        $removed[] = "case_$number";
+      }
+    }
+    return \array_values(\array_unique($removed));
+  }
+
+  /**
    * Splits the name of a pair input into its kind and its pair number.
    *
    * @return array{string, int}|null

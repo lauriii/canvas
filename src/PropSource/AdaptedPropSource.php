@@ -567,6 +567,151 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
   }
 
   /**
+   * Gets this source without what depends on a removed dependency.
+   *
+   * Called when something that this source depends on is removed: a field is
+   * deleted, a module uninstalled, a date format deleted. Only the inputs
+   * that depend on it go, at any depth, by these rules:
+   * - a nested transform keeps what does not depend on it, by these same
+   *   rules, or goes as a whole;
+   * - an input that goes, because it or its literal depends on it (see
+   *   AdapterInterface::calculateInputDependencies()), or its transform
+   *   went:
+   *   - is removed when it is optional (e.g. the `else` of a condition
+   *     whose output is optional): that branch outputs nothing;
+   *   - is a branch that the transform cannot do without (e.g. `then`, or
+   *     `else` when the output is required): it outputs $output_literal,
+   *     the default value of the targeted prop, when it has the shape of
+   *     the prop;
+   *   - else the adapter decides, with
+   *     AdapterInterface::onInputDependencyRemoval(): by default, the
+   *     transform goes as a whole when the input is required (e.g. the
+   *     primary input).
+   * - the transform goes as a whole when the module that provides its
+   *   adapter is uninstalled, or when what is left is not valid (e.g. a
+   *   Compose text pattern that references the removed pill).
+   *
+   * @param array<string, list<string>> $dependencies
+   *   The removed dependencies, keyed by type (`config`, `module` …): the
+   *   names, as ::calculateDependencies() returns them.
+   * @param bool $output_required
+   *   Whether the output must have a value.
+   * @param \Drupal\canvas\PropSource\StaticPropSource|null $output_literal
+   *   The literal that a branch outputs in place of a source that goes and
+   *   that the transform cannot do without: the default value of the
+   *   targeted prop. NULL when there is none.
+   *
+   * @return self|null
+   *   This source when nothing in it depends on the removed dependencies, a
+   *   new source without what does, or NULL when it goes as a whole.
+   *
+   * @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem::updatePropSourcesOnDependencyRemoval()
+   */
+  public function onDependencyRemoval(array $dependencies, bool $output_required, ?StaticPropSource $output_literal = NULL): ?self {
+    $plugin_definition = $this->adapter_instance->getPluginDefinition();
+    $provider = match (TRUE) {
+      $plugin_definition instanceof PluginDefinitionInterface => $plugin_definition->getProvider(),
+      \is_array($plugin_definition) => $plugin_definition['provider'] ?? NULL,
+      default => NULL,
+    };
+    if (\in_array($provider, $dependencies['module'] ?? [], TRUE)) {
+      return NULL;
+    }
+
+    $declarations = $this->adapter_instance->getInputs();
+    $adapter_inputs = $this->adapter_inputs;
+    $changed = FALSE;
+    // The inputs that cannot stay as they are.
+    $gone = [];
+    foreach (\array_keys($this->adapter_inputs) as $input_name) {
+      $input_source = $this->getInputPropSource($input_name);
+      if ($input_source instanceof self) {
+        $kept = $input_source->onDependencyRemoval(
+          $dependencies,
+          $this->inputMustHaveValue($input_name, $output_required),
+          // An input that mirrors the output has the shape of the prop.
+          $declarations[$input_name]->mirrorsOutput ? $output_literal : NULL,
+        );
+        if ($kept === NULL) {
+          $gone[] = $input_name;
+        }
+        elseif ($kept !== $input_source) {
+          $adapter_inputs[$input_name] = $kept->toArray();
+          $changed = TRUE;
+        }
+      }
+      elseif (self::dependsOnAny($input_source->calculateDependencies(), $dependencies)) {
+        $gone[] = $input_name;
+      }
+    }
+
+    // A literal can name what is removed (e.g. a date format): the inputs
+    // without which the adapter no longer depends on it go.
+    $static_input_values = \array_diff_key($this->getStaticInputValues(), \array_flip($gone));
+    if (self::dependsOnAny($this->adapter_instance->calculateInputDependencies($static_input_values), $dependencies)) {
+      foreach (\array_keys($static_input_values) as $input_name) {
+        $without = \array_diff_key($static_input_values, [$input_name => TRUE]);
+        if (!self::dependsOnAny($this->adapter_instance->calculateInputDependencies($without), $dependencies)) {
+          $gone[] = $input_name;
+        }
+      }
+      $without_gone = \array_diff_key($static_input_values, \array_flip($gone));
+      if (self::dependsOnAny($this->adapter_instance->calculateInputDependencies($without_gone), $dependencies)) {
+        return NULL;
+      }
+    }
+
+    if ($gone === [] && !$changed) {
+      return $this;
+    }
+
+    // A branch that the transform cannot do without outputs the default
+    // value of the prop instead.
+    $to_remove = [];
+    foreach ($gone as $input_name) {
+      $declaration = $declarations[$input_name];
+      $is_needed = $declaration->required || ($output_required && $declaration->requiredWhenOutputRequired);
+      if ($is_needed && $declaration->branch && $output_literal !== NULL) {
+        $adapter_inputs[$input_name] = $output_literal->toArray();
+      }
+      else {
+        $to_remove[] = $input_name;
+      }
+    }
+    if ($to_remove !== []) {
+      $removed = $this->adapter_instance->onInputDependencyRemoval($to_remove, \array_keys($this->adapter_inputs), $output_required);
+      if ($removed === NULL) {
+        return NULL;
+      }
+      \assert(\array_diff($to_remove, $removed) === []);
+      $adapter_inputs = \array_diff_key($adapter_inputs, \array_flip($removed));
+    }
+    try {
+      return self::parse(['sourceType' => $this->getSourceType(), 'adapterInputs' => $adapter_inputs]);
+    }
+    catch (\LogicException) {
+      return NULL;
+    }
+  }
+
+  /**
+   * Whether dependencies include any of the given ones.
+   *
+   * @param array<string, array<string>> $dependencies
+   *   Dependencies, keyed by type.
+   * @param array<string, array<string>> $any
+   *   The dependencies to look for, keyed by type.
+   */
+  private static function dependsOnAny(array $dependencies, array $any): bool {
+    foreach ($any as $type => $names) {
+      if (\array_intersect($names, $dependencies[$type] ?? []) !== []) {
+        return TRUE;
+      }
+    }
+    return FALSE;
+  }
+
+  /**
    * {@inheritdoc}
    */
   public function calculateDependencies(FieldableEntityInterface|FieldItemListInterface|null $host_entity = NULL): array {

@@ -962,6 +962,40 @@ Build on the existing Adapter plugin system (adopt, not build):
     - The output of both depends on the language of the page: it varies by
       `languages:language_interface` when it does.
 
+38. **Removing a dependency removes only the inputs that depend on it.**
+    A template depends on the fields that its transforms read, the modules
+    of their adapters and the date formats that their literals name. The
+    whole prop was reset when any of them was removed: deleting a field used
+    only in `else` dropped the transform and its translations.
+    - `AdaptedPropSource::onDependencyRemoval()` walks the tree. An input
+      cannot stay when its source or its literal depends on the removed item,
+      or when its nested transform went. An optional input is removed. A
+      branch that the transform cannot do without outputs the default value
+      of the prop, while every step on the way mirrors the output. Any other
+      input that it cannot do without makes the transform go as a whole, and
+      its holder reacts by the same rules, up to the prop, which gets its
+      default value as before. A transform also goes when its adapter's
+      module is uninstalled, or when what is left is not valid.
+    - The adapter says which inputs go together, with
+      `AdapterInterface::onInputDependencyRemoval()`. `AdapterBase` reads
+      the declarations (`required`, `requiredWhenOutputRequired` while the
+      output is required). `mapping` removes the case of a removed output.
+      The literal that names a dependency is found by leaving each literal
+      out of `calculateInputDependencies()` in turn, so adapters need no
+      second declaration of it.
+    - The context of a translated literal no longer includes the branches
+      of its transform (decision 25). A branch is output, not read: what it
+      holds does not change what `then` means when `else` changes. Without
+      this, removing a field from `else` would have pruned the translation of
+      `then`.
+    - Rejected: rewriting a Compose text pattern without the removed pill,
+      and replacing a Fallback by its `default` when its `value` goes. Both
+      move or change a translatable literal, so its translations would be
+      lost or no longer match; the transform goes as a whole instead. Also
+      rejected: an empty literal for a lost branch. A literal of the shape of
+      the prop cannot be built without a field type, and the default value of
+      the prop is the value that a reset prop already shows.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already
@@ -1036,6 +1070,10 @@ Resolved design questions:
 - `ComponentInputs::getPropSourcesUsingExpressionClass()` now recurses into
   adapter inputs (it previously threw once adapted sources were "actually
   used").
+- Deleting a field, uninstalling a module or deleting a date format keeps
+  the parts of a transform that do not depend on it (decision 38). A
+  branch that the transform needs can show the example value of the
+  component to visitors.
 - Literal text inside adapter inputs is translatable (decision 24). A
   translation refers to a literal by its key, and is pruned when a save
   gives that key another literal (decision 25). Each save of a translated

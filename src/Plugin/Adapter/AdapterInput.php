@@ -47,7 +47,11 @@ final class AdapterInput {
    * @param bool $required
    *   Whether the input must be configured. The first required input is the
    *   primary input: it carries the data being transformed, and an adapter is
-   *   only offered when a field can populate it.
+   *   only offered when a field can populate it. When what the source of an
+   *   input depends on is removed (e.g. its field is deleted), an optional
+   *   input is removed, and a required one makes the transform go as a
+   *   whole, unless it is a branch (see
+   *   AdapterInterface::onInputDependencyRemoval()).
    * @param bool $requiredWhenOutputRequired
    *   Whether the input must also be configured when the targeted prop is
    *   required, because without it the adapter may produce an empty output
@@ -74,7 +78,10 @@ final class AdapterInput {
    *   does not add its cacheability. Until then the adapter receives a
    *   placeholder for it. An input that the adapter reads to decide what it
    *   outputs (e.g. the `value` of a fallback) is not a branch. A branch
-   *   mirrors the output.
+   *   mirrors the output. A branch that the adapter cannot do without
+   *   outputs the default value of the targeted prop when what its source
+   *   depends on is removed (see
+   *   \Drupal\canvas\PropSource\AdaptedPropSource::onDependencyRemoval()).
    * @param bool $setting
    *   Whether the input is a setting: no field is offered for it, only a
    *   literal value populates it (e.g. a date format, an operator, a

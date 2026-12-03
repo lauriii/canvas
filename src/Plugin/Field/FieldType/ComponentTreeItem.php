@@ -8,12 +8,15 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\MissingComponentInputsException;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DataType\ComponentInputs;
 use Drupal\canvas\Plugin\DataType\ConfigEntityVersionAdapter;
 use Drupal\canvas\Plugin\DataType\ResolvedComponentInputs;
 use Drupal\canvas\PropExpressions\StructuredData\ContentAwareDependentInterface;
+use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\PropSource\StaticPropSource;
 use Drupal\Component\Plugin\DependentPluginInterface;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Block\MessagesBlockPluginInterface;
@@ -667,24 +670,65 @@ class ComponentTreeItem extends FieldItemBase {
     return FALSE;
   }
 
+  /**
+   * Updates the prop sources that depend on a removed dependency.
+   *
+   * A prop source that depends on it is replaced by the default value of the
+   * prop, if any. A transform keeps what does not depend on it, when it can:
+   * see AdaptedPropSource::onDependencyRemoval().
+   *
+   * @param string $dependency_type
+   *   The dependency type (e.g., `config`, `module`, `theme`, or `content`).
+   * @param string $dependency_name
+   *   The dependency name (for example, the full name of a config entity).
+   * @param \Drupal\Core\Entity\FieldableEntityInterface|null $host_entity
+   *   (optional) The host entity of this component instance, if applicable.
+   *
+   * @return bool
+   *   Whether a prop source was changed.
+   */
   public function updatePropSourcesOnDependencyRemoval(string $dependency_type, string $dependency_name, ?FieldableEntityInterface $host_entity = NULL): bool {
     $prop_sources_to_update = $this->get('inputs')
       ->getPropSourcesWithDependency($dependency_type, $dependency_name, $host_entity);
 
     $changed = FALSE;
     $inputs = $this->getInputs();
+    $component_source = $this->getComponent()?->getComponentSource();
+    $default_inputs = $component_source?->getDefaultExplicitInput() ?? [];
 
     foreach ($prop_sources_to_update as $name => $prop_source) {
+      // A transform keeps what does not depend on the removed dependency. A
+      // branch it cannot do without outputs the default value of the prop.
+      if ($prop_source instanceof AdaptedPropSource) {
+        $default_source = NULL;
+        if (\is_array($default_inputs[$name] ?? NULL) && \array_key_exists('sourceType', $default_inputs[$name])) {
+          try {
+            $default_source = PropSource::parse($default_inputs[$name]);
+          }
+          catch (\LogicException) {
+          }
+        }
+        $is_required = !$component_source instanceof JsonSchemaPropsComponentSourceBase
+          || \in_array($name, $component_source->getExplicitInputDefinitions()['required'], TRUE);
+        $kept = $prop_source->onDependencyRemoval(
+          [$dependency_type => [$dependency_name]],
+          $is_required,
+          $default_source instanceof StaticPropSource ? $default_source : NULL,
+        );
+        if ($kept !== NULL && $kept !== $prop_source) {
+          $inputs[$name] = $kept->toArray();
+          $changed = TRUE;
+          continue;
+        }
+      }
+
       // Remove this prop source; it depends on the removed config.
       unset($inputs[$name]);
-
-      $component_source = $this->getComponent()?->getComponentSource();
 
       // If the component source requires explicit input, replace the removed
       // prop source with a static prop source. If we don't have a component
       // source for this component instance, there's nothing else we can do;
       // end users will probably see an error message, but that's not our fault.
-      $default_inputs = $component_source?->getDefaultExplicitInput() ?? [];
       if ($component_source?->requiresExplicitInput() && isset($default_inputs[$name])) {
         $inputs[$name] = $default_inputs[$name];
       }

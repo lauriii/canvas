@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Config;
 
-// cspell:ignore GRATUIT gratuit Payant Lire suite Autre artykuł artykuły artykułów
+// cspell:ignore GRATUIT gratuit Payant Lire suite Autre artykuł artykuły artykułów gratuitement bientôt
 
 use Drupal\canvas\Config\Schema\ComponentInputsMapping;
 use Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement;
@@ -30,6 +30,8 @@ use Drupal\Core\Language\LanguageDefault;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Render\Element;
 use Drupal\Core\TypedData\TraversableTypedDataInterface;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\language\ConfigurableLanguageManagerInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\locale\PluralFormulaInterface;
@@ -271,6 +273,206 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $updated_inputs = $updated_config['component_tree']['e1f6fbca-e331-4506-9dba-5734194c1e59']['inputs'];
     self::assertSame('adapter:equals', $updated_inputs['heading']['sourceType']);
     self::assertStringNotContainsString('adapter:relative_date', (string) \json_encode($updated_inputs['subheading'] ?? NULL));
+  }
+
+  /**
+   * Removing a dependency of a transform removes only what depends on it.
+   *
+   * A field deleted as the field UI deletes it, and a module uninstalled,
+   * remove the inputs whose source depends on them: an optional branch is
+   * removed, a branch that a required prop needs outputs the default value of
+   * the prop, and a transform whose primary input goes, goes as a whole. The
+   * translations of the literals that stay are kept.
+   *
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::onDependencyRemoval()
+   * @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem::updatePropSourcesOnDependencyRemoval()
+   */
+  public function testDependencyRemovalPerInput(): void {
+    $this->enableModules(['language']);
+    $this->installConfig(['language']);
+    ConfigurableLanguage::createFromLangcode('fr')->save();
+    $language_manager = $this->container->get(LanguageManagerInterface::class);
+    \assert($language_manager instanceof ConfigurableLanguageManagerInterface);
+    FieldStorageConfig::create(['field_name' => 'field_teaser', 'entity_type' => 'node', 'type' => 'string'])->save();
+    FieldConfig::create(['field_name' => 'field_teaser', 'entity_type' => 'node', 'bundle' => 'article', 'label' => 'Teaser'])->save();
+
+    $static_string = fn (string $value): array => [
+      'sourceType' => 'static:field_item:string',
+      'value' => $value,
+      'expression' => 'ℹ︎string␟value',
+    ];
+    $title_field = [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+    ];
+    $teaser_field = [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:article␝field_teaser␞␟value',
+    ];
+    $equals = fn (string $then, array $else): array => [
+      'sourceType' => 'adapter:equals',
+      'adapterInputs' => [
+        'value' => $title_field,
+        'comparison' => $static_string('A gratis article'),
+        'then' => $static_string($then),
+        'else' => $else,
+      ],
+    ];
+    $mapping = fn (array $pairs): array => [
+      'sourceType' => 'adapter:mapping',
+      'adapterInputs' => ['value' => $title_field, ...$pairs, 'default' => $static_string('Read on')],
+    ];
+    $uuid = 'e1f6fbca-e331-4506-9dba-5734194c1e59';
+    $mapping_uuid = '0b3b2d5e-6a52-4f3e-9d2b-2f6f0a8c1d47';
+    $my_hero = Component::load('sdc.canvas_test_sdc.my-hero');
+    \assert($my_hero instanceof Component);
+    $template = ContentTemplate::create([
+      'id' => 'node.article.full',
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'article',
+      'content_entity_type_view_mode' => 'full',
+      'component_tree' => [
+        [
+          'uuid' => $uuid,
+          'component_id' => 'sdc.canvas_test_sdc.my-hero',
+          'component_version' => $my_hero->getActiveVersion(),
+          'inputs' => [
+            // A required prop: its `else` is required too.
+            'heading' => $equals('FREE!', $teaser_field),
+            // An optional prop: its `else` is optional.
+            'subheading' => $equals('Free to read', $teaser_field),
+            // The field in the primary input.
+            'cta2' => [
+              'sourceType' => 'adapter:fallback',
+              'adapterInputs' => [
+                'value' => $teaser_field,
+                'default' => $static_string('Untitled'),
+              ],
+            ],
+            // A relative date nested in a Fallback, in a branch.
+            'cta1' => $equals('Read it free', [
+              'sourceType' => 'adapter:fallback',
+              'adapterInputs' => [
+                'value' => [
+                  'sourceType' => 'adapter:relative_date',
+                  'adapterInputs' => [
+                    'date' => [
+                      'sourceType' => 'adapter:unix_to_date',
+                      'adapterInputs' => [
+                        'unix' => [
+                          'sourceType' => PropSource::EntityField->value,
+                          'expression' => 'ℹ︎␜entity:node:article␝created␞␟value',
+                        ],
+                      ],
+                    ],
+                  ],
+                ],
+                'default' => $static_string('Read soon'),
+              ],
+            ]),
+            'cta1href' => [
+              'sourceType' => PropSource::HostEntityUrl->value,
+              'absolute' => FALSE,
+            ],
+          ],
+        ],
+        [
+          'uuid' => $mapping_uuid,
+          'component_id' => 'sdc.canvas_test_sdc.my-hero',
+          'component_version' => $my_hero->getActiveVersion(),
+          'inputs' => [
+            // A Mapping output: it goes with its case.
+            'heading' => $mapping([
+              'case_1' => $static_string('A gratis article'),
+              'output_1' => $static_string('FREE!'),
+              'case_2' => $static_string('Another article'),
+              'output_2' => [
+                'sourceType' => 'adapter:fallback',
+                'adapterInputs' => [
+                  'value' => $teaser_field,
+                  'default' => $static_string('Another one'),
+                ],
+              ],
+            ]),
+            'cta1href' => [
+              'sourceType' => PropSource::HostEntityUrl->value,
+              'absolute' => FALSE,
+            ],
+          ],
+        ],
+      ],
+      'status' => TRUE,
+    ]);
+    $this->assertEntityIsValid($template);
+    $template->save();
+    $config_name = $template->getConfigDependencyName();
+    self::assertContains('field.field.node.article.field_teaser', $template->getDependencies()['config']);
+    $translation = [
+      'component_tree' => [
+        $uuid => [
+          'inputs' => [
+            'heading' => ['adapterInputs' => ['then' => ['value' => 'GRATUIT !']]],
+            'subheading' => ['adapterInputs' => ['then' => ['value' => 'Gratuit']]],
+            'cta2' => ['adapterInputs' => ['default' => ['value' => 'Sans titre']]],
+            'cta1' => ['adapterInputs' => ['then' => ['value' => 'Lire gratuitement'], 'else' => ['adapterInputs' => ['default' => ['value' => 'Lire bientôt']]]]],
+          ],
+        ],
+        $mapping_uuid => [
+          'inputs' => [
+            'heading' => ['adapterInputs' => ['output_1' => ['value' => 'GRATUIT !'], 'output_2' => ['adapterInputs' => ['default' => ['value' => 'Un autre']]]]],
+          ],
+        ],
+      ],
+    ];
+    $language_manager->getLanguageConfigOverride('fr', $config_name)->setData($translation)->save();
+    $stored_inputs = function (string $uuid) use ($config_name): array {
+      $config = $this->container->get(StorageCacheInterface::class)->read($config_name);
+      self::assertIsArray($config);
+      return $config['component_tree'][$uuid]['inputs'];
+    };
+
+    // Delete the field as the field UI does.
+    // @see \Drupal\field_ui\Form\FieldConfigDeleteForm
+    FieldConfig::loadByName('node', 'article', 'field_teaser')?->delete();
+    $template = ContentTemplate::load('node.article.full');
+    self::assertInstanceOf(ContentTemplate::class, $template);
+    self::assertNotContains('field.field.node.article.field_teaser', $template->getDependencies()['config'] ?? []);
+    $this->assertEntityIsValid($template);
+    $inputs = $stored_inputs($uuid);
+    // The `else` of the required prop outputs the default value of the prop.
+    self::assertSame($equals('FREE!', $static_string('There goes my hero')), $inputs['heading']);
+    // The `else` of the optional prop is removed: it outputs nothing.
+    $without_else = $equals('Free to read', []);
+    unset($without_else['adapterInputs']['else']);
+    self::assertSame($without_else, $inputs['subheading']);
+    // The field in the primary input: the prop gets its default value.
+    self::assertStringNotContainsString('adapter:fallback', (string) \json_encode($inputs['cta2']));
+    self::assertSame('adapter:fallback', $inputs['cta1']['adapterInputs']['else']['sourceType']);
+    self::assertSame($mapping([
+      'case_1' => $static_string('A gratis article'),
+      'output_1' => $static_string('FREE!'),
+    ]), $stored_inputs($mapping_uuid)['heading']);
+    // The translations of the literals that stay are kept.
+    unset($translation['component_tree'][$uuid]['inputs']['cta2']);
+    unset($translation['component_tree'][$mapping_uuid]['inputs']['heading']['adapterInputs']['output_2']);
+    self::assertSame($translation, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
+
+    // Uninstall the module of the relative date: the Fallback goes with its
+    // primary input, and the `else` that holds it with it.
+    // The User module deletes the user data of an uninstalled module.
+    $this->installSchema('user', ['users_data']);
+    $this->container->get(ModuleInstallerInterface::class)->uninstall(['canvas_adapters_time']);
+    $template = ContentTemplate::load('node.article.full');
+    self::assertInstanceOf(ContentTemplate::class, $template);
+    self::assertNotContains('canvas_adapters_time', $template->getDependencies()['module']);
+    $this->assertEntityIsValid($template);
+    $inputs = $stored_inputs($uuid);
+    $without_else = $equals('Read it free', []);
+    unset($without_else['adapterInputs']['else']);
+    self::assertSame($without_else, $inputs['cta1']);
+    self::assertSame($equals('FREE!', $static_string('There goes my hero')), $inputs['heading']);
+    unset($translation['component_tree'][$uuid]['inputs']['cta1']['adapterInputs']['else']);
+    self::assertSame($translation, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
   }
 
   /**

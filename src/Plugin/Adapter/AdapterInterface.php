@@ -171,4 +171,37 @@ interface AdapterInterface extends PluginInspectionInterface {
    */
   public function calculateInputDependencies(array $static_input_values): array;
 
+  /**
+   * Gets the inputs to remove when what some inputs depend on is removed.
+   *
+   * When a field is deleted, a module uninstalled or a date format deleted,
+   * the inputs whose prop source (or literal, see
+   * ::calculateInputDependencies()) depends on it cannot stay. The transform
+   * keeps its other inputs when it can do without these. Otherwise it goes as
+   * a whole, and what holds it reacts in turn: a prop gets the default value
+   * of its component, the input of another transform cannot stay either.
+   *
+   * A branch that the transform cannot do without is not passed here when
+   * the targeted prop has a default value: the branch outputs that value
+   * instead.
+   *
+   * @param list<string> $input_names
+   *   The configured inputs that cannot stay.
+   * @param list<string> $configured_input_names
+   *   All configured inputs, including those.
+   * @param bool $output_required
+   *   Whether the output must have a value: the targeted prop is required,
+   *   or the input of another transform that must have a value.
+   *
+   * @return list<string>|null
+   *   The inputs to remove: $input_names, plus any other configured input
+   *   that means nothing without them (e.g. the case of a Mapping output).
+   *   NULL when the transform cannot do without them: it goes as a whole.
+   *   The transform without the returned inputs must still be valid, or it
+   *   goes as a whole too.
+   *
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::onDependencyRemoval()
+   */
+  public function onInputDependencyRemoval(array $input_names, array $configured_input_names, bool $output_required): ?array;
+
 }

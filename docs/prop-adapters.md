@@ -366,6 +366,45 @@ whole where that is possible without evaluating: the structure when the
 template is saved, and every literal a transform can output unchanged in the
 live preview (see [Editor UI](#editor-ui)).
 
+### When a field, a module or a date format is removed
+
+A content template depends on what its transforms use: the fields that they
+read, the modules that provide their adapters, the date formats that a
+literal names. Deleting one of these (a field in the field UI, a module
+uninstalled, a date format deleted) updates the template instead of
+deleting it. Only what depends on the removed item goes, at any depth
+(`AdaptedPropSource::onDependencyRemoval()`):
+
+- An input whose source depends on it, or whose literal names it, or whose
+  nested transform went, cannot stay.
+- An optional input is removed: the `else` of a condition for an optional
+  prop, an output of a Mapping (with its case). That branch then outputs
+  nothing.
+- A branch that the transform cannot do without (`then`, the `default` of
+  a Fallback, the `else` of a condition for a required prop) outputs the
+  default value of the prop instead: the value that the component gives the
+  prop when it is added. This applies while each step from the prop to the
+  branch mirrors the output, so the branch has the shape of the prop.
+- Any other input that the transform cannot do without (a required input,
+  such as the primary input, or the format of a Date conversion) makes the
+  transform go as a whole. What holds it reacts in turn: the input of
+  another transform cannot stay either, and a prop gets the default value
+  of its component, or none, as a prop linked to a deleted field does.
+- A transform goes as a whole when the module that provides its adapter is
+  uninstalled, or when what is left is not valid: a Compose text pattern
+  that references the removed pill.
+
+The adapter decides which inputs go with the ones that cannot stay
+(`AdapterInterface::onInputDependencyRemoval()`): `AdapterBase` removes an
+optional input and refuses a required one, and `mapping` removes the case
+of a removed output. The translations of the literals that stay are kept
+(see [When the transform changes](#when-the-transform-changes)): deleting
+the field of an `else` keeps the translation of `then`.
+
+Only content templates hold transforms: the component trees of the other
+config entities (patterns, page regions) and of content entities do not
+accept them.
+
 ## Type awareness
 
 Suggestions are type-aware in three ways:
@@ -2067,6 +2106,15 @@ counted from 1 up to the first number that is missing (for `pairs`, the
 first number that lacks its `case_N` or its `output_N`): an adapter that
 declares `text_1` … `text_3` holds three pills.
 
+When a field, a module or a date format that some inputs depend on is
+removed, `onInputDependencyRemoval()` says which inputs go with them, or
+that the transform cannot do without them (see
+[When a field, a module or a date format is removed](#when-a-field-a-module-or-a-date-format-is-removed)).
+`AdapterBase` removes optional inputs. Override it when other inputs mean
+nothing without one (`mapping` removes the case of an output). A literal
+that names config (`calculateInputDependencies()`) is found by leaving
+each literal out in turn.
+
 The enum values and the input names are stored: they cannot change after
 a release. What the panel shows is declared next to them (see below).
 
@@ -2195,6 +2243,21 @@ phrase, not the time until the phrase changes: see how `relative_date`
 computes that time.
 
 ## Known limitations
+
+- When a field, a module or a date format is removed:
+  - A branch that the transform cannot do without gets the default value of
+    the prop, which is the example value of the component: visitors can see
+    it. Without such a value (an optional prop without examples), the
+    transform goes as a whole.
+  - A Fallback whose `value` goes, goes as a whole, rather than becoming
+    its `default`: that would move the literal to another key, and lose its
+    translations.
+  - A pill of a Compose text pattern whose field is deleted removes the
+    whole transform: the pattern references the pill, and a pattern
+    rewritten without it would no longer match its translations.
+  - A Date conversion whose date format is deleted goes as a whole: the
+    format is required, and no other format is picked for it.
+  - Nothing is logged: the author finds the change in the editor.
 
 - Pages with time-based results:
   - A max-age of 0 in Canvas output does not stop the Internal Page Cache,
