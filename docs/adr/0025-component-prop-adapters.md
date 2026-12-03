@@ -766,6 +766,13 @@ Build on the existing Adapter plugin system (adopt, not build):
     - Keeping the whole state in the editor's Redux store was rejected: the
       steps of a draft and the focus requests are local to the form and
       need no undo history.
+    - The menu and the panel name the link icon that opened them, by its
+      position among the link icons of the prop in the form. A prop of
+      several values has its link icon twice (with its label and in the
+      header of the table of its values): keyed by the prop only, both
+      opened their menu and their panel at once. An ID of the
+      `PropLinker` instance was rejected: the instance is mounted anew
+      with the form, and the open panel would close.
 
 32. **The editor code is split by domain, without a change of behavior.**
     `adapterSource.ts` held the logic of the editor in about 4,400 lines,

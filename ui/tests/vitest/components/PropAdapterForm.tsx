@@ -5,6 +5,10 @@
 // here the elements of a prop are rendered anew when its stored source
 // changes.
 //
+// A prop of several values gets its link icon twice, as the server renders
+// its form: with its label, and in the header of the table of its values
+// (see canvas_stark_preprocess_field_multiple_value_form()).
+//
 // Test files mock the server with propAdapterMocks.ts.
 // @see ui/src/components/ComponentInstanceForm.tsx
 // @see ui/src/components/form/components/drupal/DrupalFormElementLabel.tsx
@@ -39,7 +43,13 @@ import type { NoticePropName } from '@tests/vitest/fixtures/propSources';
 import type { AppStore } from '@/app/store';
 import type { PropSource } from '@/features/layout/layoutModelSlice';
 
-const PropField = ({ propName }: { propName: NoticePropName }) => {
+const PropField = ({
+  propName,
+  multivalue,
+}: {
+  propName: NoticePropName;
+  multivalue: boolean;
+}) => {
   const model = useAppSelector(selectModel)[NOTICE_UUID];
   const source =
     model && isEvaluatedComponentModel(model)
@@ -53,6 +63,20 @@ const PropField = ({ propName }: { propName: NoticePropName }) => {
         <label htmlFor={inputId}>{propName}</label>
         <PropLinker propName={propName} linked={linked} />
       </div>
+      {multivalue && (
+        <table>
+          <thead>
+            <tr>
+              <th>
+                <div className="canvas-linked-prop-label-wrapper--multiple-values">
+                  <h4>{propName}</h4>
+                  <PropLinker propName={propName} linked={linked} />
+                </div>
+              </th>
+            </tr>
+          </thead>
+        </table>
+      )}
       {linked ? (
         <LinkedFieldBox
           title={noticeSourceLabel(source)}
@@ -71,12 +95,18 @@ const PropField = ({ propName }: { propName: NoticePropName }) => {
 
 // Renders a prop anew when its stored source changes, like the server renders
 // the form anew.
-const Prop = ({ propName }: { propName: NoticePropName }) => {
+const Prop = ({
+  propName,
+  multivalue,
+}: {
+  propName: NoticePropName;
+  multivalue: boolean;
+}) => {
   const model = useAppSelector(selectModel)[NOTICE_UUID];
   const key = JSON.stringify(
     model && isEvaluatedComponentModel(model) ? model.source[propName] : null,
   );
-  return <PropField key={key} propName={propName} />;
+  return <PropField key={key} propName={propName} multivalue={multivalue} />;
 };
 
 // The route of the content template editor, with the entity whose values the
@@ -86,13 +116,18 @@ const TEMPLATE_PATH =
 const TEMPLATE_LOCATION = '/template/node/story/full/7';
 
 // With `undoRedo`, the Undo and Redo buttons of the editor's top bar are
-// rendered before the props.
+// rendered before the props. The props in `multivalue` hold several values.
 export const renderPropForm = (
   propNames: NoticePropName[],
   {
     store = makeStore(),
     undoRedo = false,
-  }: { store?: AppStore; undoRedo?: boolean } = {},
+    multivalue = [],
+  }: {
+    store?: AppStore;
+    undoRedo?: boolean;
+    multivalue?: NoticePropName[];
+  } = {},
 ) => {
   store.dispatch(
     setLayoutModel({
@@ -131,7 +166,11 @@ export const renderPropForm = (
       <PropLinkControllerProvider>
         <PropSourceSuggestionsContext.Provider value={noticeSuggestions}>
           {propNames.map((propName) => (
-            <Prop key={propName} propName={propName} />
+            <Prop
+              key={propName}
+              propName={propName}
+              multivalue={multivalue.includes(propName)}
+            />
           ))}
         </PropSourceSuggestionsContext.Provider>
       </PropLinkControllerProvider>

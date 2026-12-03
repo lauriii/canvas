@@ -1246,6 +1246,16 @@ the form, which is mounted anew on every undo and redo. It holds:
   redo). Each time its link icon or input is rendered anew while the focus
   is lost, the last text run takes it, else the link icon.
 
+The menu and the panel are those of one link icon. A prop of several values
+has its link icon twice: with its label, and in the header of the table of
+its values (`canvas_stark_preprocess_field_multiple_value_form()`). Each
+`PropLinker` knows which link icon of the prop it renders, by its position
+among them in the form (`usePropLinkerIndex()`), and the state names it.
+Only the link icon that was clicked opens its menu and its panel; the badge
+and the input with field tokens open those of the first one. The position,
+not an ID of the instance, names it, so the panel stays open when the form
+is mounted anew.
+
 A request lasts until it is taken, until another request replaces it, or
 until the next click (`pointerdown`): a click decides where the focus goes.
 The prop that keeps the focus is also dropped once the focus moves out of

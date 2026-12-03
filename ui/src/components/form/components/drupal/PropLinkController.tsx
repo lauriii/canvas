@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -29,6 +30,10 @@ import type { AdapterStep, AdapterSuggestion } from './adapterSource';
  *   its Cancel would.
  * - the field menu of the link icon that is open, which the badge also
  *   opens.
+ * The menu and the panel are those of one link icon: a prop of several
+ * values has its link icon twice, with its label and in the header of the
+ * table of its values. Only the one that was clicked opens them; the badge
+ * and the input with field tokens open those of the first one.
  * - where the focus goes once the form of the component is rendered anew:
  *   linking a prop, applying a transform and unlinking it render its form
  *   element anew, and the element that had the focus is gone. The focus
@@ -53,11 +58,18 @@ interface PropRef {
   propName: string;
 }
 
+// A link icon of a prop: which one of the link icons of the prop in the
+// form, from 0 (see usePropLinkerIndex()).
+interface LinkerRef extends PropRef {
+  linker: number;
+}
+
 export interface PropLinkState {
-  // The prop whose transform panel is open, and the steps it opened with.
-  panel: (PropRef & { steps: AdapterStep[] }) | null;
-  // The prop whose field menu (the one of its link icon) is open.
-  menu: PropRef | null;
+  // The link icon whose transform panel is open, and the steps it opened
+  // with.
+  panel: (LinkerRef & { steps: AdapterStep[] }) | null;
+  // The link icon whose field menu is open.
+  menu: LinkerRef | null;
   // The element that takes the focus once it is rendered anew, once.
   focus: (PropRef & { target: PropFocusTarget }) | null;
   // The prop that takes the focus back each time it is rendered anew while
@@ -105,6 +117,17 @@ const PropLinkControllerContext = createContext<PropLinkStore | null>(null);
 const isProp = (ref: PropRef | null, componentId: string, propName: string) =>
   ref?.componentId === componentId && ref.propName === propName;
 
+// Whether the menu or the panel is that of a link icon of the prop: of any
+// one of them when `linker` is undefined, of none when it is null.
+const isLinker = (
+  ref: LinkerRef | null,
+  componentId: string,
+  propName: string,
+  linker: number | null | undefined,
+) =>
+  isProp(ref, componentId, propName) &&
+  (linker === undefined || ref?.linker === linker);
+
 // The input with field tokens of a prop, and its text runs: not those of a
 // Compose text in a transform pill.
 const tokenTextSelector = (propName: string) =>
@@ -115,10 +138,10 @@ const propTextRuns = (propName: string) =>
       `${tokenTextSelector(propName)} input[data-combine-text]`,
     ),
   ].filter((input) => !input.closest('[data-testid="combine-transform"]'));
+const linkerSelector = (propName: string) =>
+  `[data-prop-linker="${CSS.escape(propName)}"]`;
 const propLinker = (propName: string) =>
-  document.querySelector<HTMLElement>(
-    `[data-prop-linker="${CSS.escape(propName)}"]`,
-  );
+  document.querySelector<HTMLElement>(linkerSelector(propName));
 
 // Whether the focus is lost: on the page, or on an element that is gone.
 // Only a focus that is lost is moved.
@@ -200,7 +223,7 @@ export const PropLinkControllerProvider = ({
       if (
         keepFocus &&
         event.target instanceof Element &&
-        event.target !== propLinker(keepFocus.propName) &&
+        !event.target.matches(linkerSelector(keepFocus.propName)) &&
         !event.target.closest(tokenTextSelector(keepFocus.propName))
       ) {
         store.update((state) => ({ ...state, keepFocus: null }));
@@ -236,12 +259,46 @@ export const storedPanelSteps = (
   (linked && !isAdaptedSource(storedSource) ? [] : null);
 
 /**
+ * Which one of the link icons of a prop in the form the element of `ref` is,
+ * from 0, in the order of the page; null until it is rendered. `rendered`
+ * tells whether the element is rendered: it is measured each time it is.
+ */
+export const usePropLinkerIndex = (
+  ref: React.RefObject<HTMLElement | null>,
+  propName: string,
+  rendered: boolean,
+) => {
+  const [index, setIndex] = useState<number | null>(null);
+  // Once the form is in the page: the link icons of a prop are rendered
+  // together.
+  useLayoutEffect(() => {
+    const linker = ref.current;
+    if (!rendered || !linker) {
+      setIndex(null);
+      return;
+    }
+    const scope = linker.closest('form') ?? linker.ownerDocument;
+    setIndex(
+      [...scope.querySelectorAll(linkerSelector(propName))].indexOf(linker),
+    );
+  }, [ref, propName, rendered]);
+  return index;
+};
+
+/**
  * The links of one prop of the selected component: its transform panel, its
  * field menu and its focus requests.
+ *
+ * `linker` is which link icon of the prop renders the menu and the panel
+ * (see usePropLinkerIndex()): they are open for that one only, and are
+ * opened for it. Null while it is not known: they are not open for it.
+ * Undefined for the badge and the input with field tokens: they open those of
+ * the first link icon, and read whether any one of them is open.
  */
 export const usePropLinkController = (
   componentId: string,
   propName: string,
+  linker?: number | null,
 ) => {
   const store = useContext(PropLinkControllerContext);
   if (!store) {
@@ -252,20 +309,22 @@ export const usePropLinkController = (
   // The selectors return the same object as long as it does not change.
   const panel = useSyncExternalStore(store.subscribe, () => {
     const state = store.getState().panel;
-    return isProp(state, componentId, propName) ? state : null;
+    return isLinker(state, componentId, propName, linker) ? state : null;
   });
   const menuOpen = useSyncExternalStore(store.subscribe, () =>
-    isProp(store.getState().menu, componentId, propName),
+    isLinker(store.getState().menu, componentId, propName, linker),
   );
+  // The link icon that the menu and the panel are opened for.
+  const owner = linker ?? 0;
 
   // Opens the panel with these steps, in place of what it shows.
   const openTransformWith = useCallback(
     (steps: AdapterStep[]) =>
       store.update((state) => ({
         ...state,
-        panel: { componentId, propName, steps },
+        panel: { componentId, propName, linker: owner, steps },
       })),
-    [store, componentId, propName],
+    [store, componentId, propName, owner],
   );
   // Opens the panel with the stored transform (see storedPanelSteps()), and
   // tells whether it is open: the panel of the prop that is open keeps what
@@ -297,15 +356,15 @@ export const usePropLinkController = (
     (open: boolean) =>
       store.update((state) => {
         if (open) {
-          return isProp(state.menu, componentId, propName)
+          return isLinker(state.menu, componentId, propName, owner)
             ? state
-            : { ...state, menu: { componentId, propName } };
+            : { ...state, menu: { componentId, propName, linker: owner } };
         }
-        return isProp(state.menu, componentId, propName)
+        return isLinker(state.menu, componentId, propName, linker)
           ? { ...state, menu: null }
           : state;
       }),
-    [store, componentId, propName],
+    [store, componentId, propName, linker, owner],
   );
 
   // The element of the prop that takes the focus once it is rendered anew,

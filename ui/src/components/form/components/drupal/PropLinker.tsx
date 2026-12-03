@@ -54,7 +54,11 @@ import {
 } from './adapterSource';
 import CandidateTreeMenuItems from './CandidateTreeMenu';
 import FieldTypeIcon from './FieldTypeIcon';
-import { isFocusLost, usePropLinkController } from './PropLinkController';
+import {
+  isFocusLost,
+  usePropLinkController,
+  usePropLinkerIndex,
+} from './PropLinkController';
 import PropSourceSuggestionsContext from './PropSourceSuggestionsContext';
 
 import type {
@@ -138,6 +142,10 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   const dispatch = useAppDispatch();
   const selectedModel: ComponentModel | EvaluatedComponentModel | boolean =
     model?.[selectedComponentId] || false;
+  const linkerRef = useRef<HTMLButtonElement>(null);
+  // A prop of several values has its link icon twice: the menu and the panel
+  // are those of the one that was clicked.
+  const linkerIndex = usePropLinkerIndex(linkerRef, propName, !!selectedModel);
   const {
     panel,
     menuOpen: linkerOpen,
@@ -148,10 +156,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     cancelFocusRequest,
     takeFocusRequest,
     restoreKeptFocus,
-  } = usePropLinkController(selectedComponentId, propName);
+  } = usePropLinkController(selectedComponentId, propName, linkerIndex);
   const [insertMenuOpen, setInsertMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const linkerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [fieldRowMenuOpen, setFieldRowMenuOpen] = useState(false);
   // Transform suggestions carry an `adapter` key instead of `source`.

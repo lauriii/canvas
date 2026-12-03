@@ -365,6 +365,35 @@ describe('PropLinker', () => {
     expect(mocks.updates).toEqual([]);
   });
 
+  it('opens the menu and the panel of the link icon that was clicked only, for a prop with its link icon twice', async () => {
+    const { user } = renderPropForm(['note'], { multivalue: ['note'] });
+    const linkIcons = screen.getAllByRole('button', {
+      name: 'Link note to an other field',
+    });
+    expect(linkIcons).toHaveLength(2);
+    // Two modal menus or panels would hide each other: they are counted in
+    // the DOM.
+    const shown = (role: string) =>
+      document.querySelectorAll(`[role="${role}"]`).length;
+
+    await user.click(linkIcons[1]);
+
+    const menu = await screen.findByRole('menu', { name: 'Fields for note' });
+    expect(shown('menu')).toBe(1);
+    expect(linkIcons[0]).toHaveAttribute('aria-expanded', 'false');
+    expect(linkIcons[1]).toHaveAttribute('aria-expanded', 'true');
+
+    await user.click(
+      within(menu).getByRole('menuitem', { name: 'Updated, Date conversion…' }),
+    );
+
+    const panel = await screen.findByRole('dialog', { name: 'Transform Note' });
+    expect(shown('dialog')).toBe(1);
+    await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(shown('dialog')).toBe(0));
+    expect(linkIcons[1]).toHaveFocus();
+  });
+
   it('inserts a field into a plain text at the caret, which stores a Compose text', async () => {
     const { store, user } = renderPropForm(['note']);
     const input = screen.getByRole('textbox', { name: 'note' });
