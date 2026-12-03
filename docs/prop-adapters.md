@@ -1136,6 +1136,24 @@ menu of the link icon and of the field row, "Fields to insert into note" for
 "Insert a field". A Radix menu is otherwise named by its trigger
 (`aria-labelledby`), so the menus set `aria-labelledby` to nothing.
 
+Component tests (Vitest and React Testing Library) cover these interactions,
+next to the components in `ui/src/components/form/components/drupal/`:
+`PropLinker.test.tsx` (the field menus, the field row, one panel at a time,
+the first field token), `LinkedFieldBox.test.tsx` (the badge, unlinking),
+`AdapterConfigPanel.test.tsx` (the preview and Apply, Cancel, Escape, the
+preview error) and `TokenTextField.test.tsx` (pills, the caret, Apply and
+Reset). They render the props of a component instance form with
+`ui/tests/vitest/components/PropAdapterForm.tsx`: each prop has its label
+with its link icon, and its badge or its plain input, and is rendered anew
+when its stored source changes, as the server renders the form anew. The
+suggestions and the stored sources are a fixture of a component in a story
+template (`ui/tests/vitest/fixtures/propSources.ts`, whose literal templates
+the unit tests in `adapter-source.test.ts` share). The server is mocked in
+`ui/tests/vitest/components/propAdapterMocks.ts`: the preview, the update of
+a prop, and the list of components. The Playwright tests in
+`tests/src/Playwright/tests/isolatedPerTest/propAdapters.spec.ts` cover what
+needs the server: configuring a transform, saving and rendering the page.
+
 Applying writes an `AdaptedPropSource` into the component tree:
 
 ```json
@@ -1946,6 +1964,13 @@ computes that time.
 - The badge names a list field by the label that the server gives the
   source: a Mapping of `Distinction (key)` shows `Distinction`, the label of
   the field. The menu says `Distinction (key)`.
+- Escape, Cancel and the close button of the transform panel discard what
+  was edited in it without asking, also an edit of several steps. Only a
+  click outside the panel does not close it.
+- The component tests of the editor do not render the form that the server
+  sends: `PropAdapterForm.tsx` stands in for it, and renders a prop anew
+  when its stored source changes. A change of how the server renders the
+  form anew (all props, or none) is only covered by the Playwright tests.
 - The Undo and Redo buttons of the editor apply while the transform panel
   is open, unlike undo and redo pressed in the panel. The edit in the panel
   is not made anew from the undone value: it is lost when the form of the

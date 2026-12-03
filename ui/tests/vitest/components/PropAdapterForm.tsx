@@ -1,0 +1,139 @@
+// The props of a component instance form, as far as the transforms ("prop
+// adapters") are concerned: each prop has its label with its link icon (see
+// PropLinker), and the badge of its link (see LinkedFieldBox) or its plain
+// input. The server renders the form anew when a prop is linked or unlinked:
+// here the elements of a prop are rendered anew when its stored source
+// changes.
+//
+// Test files mock the server with propAdapterMocks.ts.
+// @see ui/src/components/ComponentInstanceForm.tsx
+// @see ui/src/components/form/components/drupal/DrupalFormElementLabel.tsx
+import { vi } from 'vitest';
+import { render } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import AppWrapper from '@tests/vitest/components/AppWrapper';
+import { mocks } from '@tests/vitest/components/propAdapterMocks';
+import {
+  NOTICE_UUID,
+  noticeLayout,
+  noticeModel,
+  noticeSourceLabel,
+  noticeSuggestions,
+} from '@tests/vitest/fixtures/propSources';
+
+import { useAppSelector } from '@/app/hooks';
+import { makeStore } from '@/app/store';
+import LinkedFieldBox from '@/components/form/components/drupal/LinkedFieldBox';
+import PropLinker from '@/components/form/components/drupal/PropLinker';
+import PropSourceSuggestionsContext from '@/components/form/components/drupal/PropSourceSuggestionsContext';
+import { setCurrentComponent } from '@/features/form/formStateSlice';
+import {
+  isEvaluatedComponentModel,
+  selectModel,
+  setLayoutModel,
+} from '@/features/layout/layoutModelSlice';
+
+import type { NoticePropName } from '@tests/vitest/fixtures/propSources';
+import type { AppStore } from '@/app/store';
+import type { PropSource } from '@/features/layout/layoutModelSlice';
+
+const PropField = ({ propName }: { propName: NoticePropName }) => {
+  const model = useAppSelector(selectModel)[NOTICE_UUID];
+  const source =
+    model && isEvaluatedComponentModel(model)
+      ? model.source[propName]
+      : undefined;
+  const linked = !String(source?.sourceType).startsWith('static:');
+  const inputId = `edit-${propName}`;
+  return (
+    <div data-testid={`prop-${propName}`}>
+      <div className="canvas-linked-prop-label-wrapper">
+        <label htmlFor={inputId}>{propName}</label>
+        <PropLinker propName={propName} linked={linked} />
+      </div>
+      {linked ? (
+        <LinkedFieldBox
+          title={noticeSourceLabel(source)}
+          propName={propName}
+          description=""
+        />
+      ) : (
+        <input
+          id={inputId}
+          defaultValue={String(model?.resolved[propName] ?? '')}
+        />
+      )}
+    </div>
+  );
+};
+
+// Renders a prop anew when its stored source changes, like the server renders
+// the form anew.
+const Prop = ({ propName }: { propName: NoticePropName }) => {
+  const model = useAppSelector(selectModel)[NOTICE_UUID];
+  const key = JSON.stringify(
+    model && isEvaluatedComponentModel(model) ? model.source[propName] : null,
+  );
+  return <PropField key={key} propName={propName} />;
+};
+
+// The route of the content template editor, with the entity whose values the
+// preview shows.
+const TEMPLATE_PATH =
+  '/template/:entityType/:bundle/:viewMode/:previewEntityId';
+const TEMPLATE_LOCATION = '/template/node/story/full/7';
+
+export const renderPropForm = (
+  propNames: NoticePropName[],
+  { store = makeStore() }: { store?: AppStore } = {},
+) => {
+  store.dispatch(
+    setLayoutModel({
+      layout: noticeLayout(),
+      model: { [NOTICE_UUID]: noticeModel() },
+      updatePreview: false,
+    }),
+  );
+  store.dispatch(setCurrentComponent(NOTICE_UUID));
+  // The server stores a prop source, and evaluates it anew.
+  mocks.storeSource = (propName, source, resolved) => {
+    const state = store.getState().layoutModel.present;
+    const model = state.model[NOTICE_UUID];
+    if (!model || !isEvaluatedComponentModel(model)) {
+      return;
+    }
+    store.dispatch(
+      setLayoutModel({
+        layout: state.layout,
+        model: {
+          ...state.model,
+          [NOTICE_UUID]: {
+            source: { ...model.source, [propName]: source as PropSource },
+            resolved: { ...model.resolved, [propName]: resolved ?? 'Value' },
+          },
+        },
+        updatePreview: false,
+      }),
+    );
+  };
+  // Timers are faked in these tests: the user waits for them.
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const result = render(
+    <AppWrapper store={store} location={TEMPLATE_LOCATION} path={TEMPLATE_PATH}>
+      <PropSourceSuggestionsContext.Provider value={noticeSuggestions}>
+        {propNames.map((propName) => (
+          <Prop key={propName} propName={propName} />
+        ))}
+      </PropSourceSuggestionsContext.Provider>
+    </AppWrapper>,
+  );
+  return { ...result, store, user };
+};
+
+// The stored source of a prop.
+export const storedSource = (store: AppStore, propName: NoticePropName) => {
+  const model = store.getState().layoutModel.present.model[NOTICE_UUID];
+  return model && isEvaluatedComponentModel(model)
+    ? model.source[propName]
+    : undefined;
+};

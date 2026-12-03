@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import {
+  booleanStatic,
+  integerStatic,
+  stringStatic,
+} from '@tests/vitest/fixtures/propSources';
 
 import {
   bindSlotToCandidate,
@@ -116,24 +121,6 @@ import type {
   PropSourceSuggestions,
   SlotCandidate,
 } from '@/components/form/components/drupal/adapterSource';
-
-const stringStatic = {
-  sourceType: 'static:field_item:string',
-  expression: 'ℹ︎string␟value',
-  value: null,
-};
-
-const integerStatic = {
-  sourceType: 'static:field_item:integer',
-  expression: 'ℹ︎integer␟value',
-  value: null,
-};
-
-const booleanStatic = {
-  sourceType: 'static:field_item:boolean',
-  expression: 'ℹ︎boolean␟value',
-  value: null,
-};
 
 // The literal template of a URL prop. The server stores the URL that was typed
 // in the form of the link field type: `{uri: "https://…", options: []}`. It

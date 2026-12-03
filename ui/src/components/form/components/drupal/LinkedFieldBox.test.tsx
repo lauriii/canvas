@@ -1,0 +1,203 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import {
+  renderPropForm,
+  storedSource,
+} from '@tests/vitest/components/PropAdapterForm';
+import { mocks, resetMocks } from '@tests/vitest/components/propAdapterMocks';
+import { noticeComponents } from '@tests/vitest/fixtures/propSources';
+
+vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks'))
+    .componentAndLayoutMocks,
+}));
+vi.mock('@/services/preview', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks')).previewMocks,
+}));
+vi.mock('@/features/layout/layoutModelSlice', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks'))
+    .layoutModelMocks,
+}));
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  resetMocks();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('LinkedFieldBox', () => {
+  it('is one button that names the field and the transform, next to the unlink button', () => {
+    renderPropForm(['visible']);
+    const box = screen.getByTestId('linked-field-box-visible');
+
+    expect(
+      within(box)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['visible: Sponsor, Is set. Edit the link', 'Unlink visible']);
+    expect(
+      within(box).getByTestId('linked-field-label-visible'),
+    ).toHaveTextContent('Sponsor');
+    expect(
+      within(box).getByTestId('linked-field-hint-visible'),
+    ).toHaveTextContent('Is set');
+  });
+
+  it('opens the transform panel of a transform, with its field in the Field row', async () => {
+    const { user } = renderPropForm(['visible']);
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'visible: Sponsor, Is set. Edit the link',
+      }),
+    );
+
+    const panel = await screen.findByRole('dialog', {
+      name: 'Transform Visible',
+    });
+    expect(
+      within(panel).getByRole('button', { name: 'Field of visible: Sponsor' }),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('group', { name: 'Step 1: Condition' }),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: 'If: Sponsor' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('opens the field menu for a transform that the panel cannot show', async () => {
+    const { user } = renderPropForm(['label']);
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'label: Authored on, Calculate. Edit the link',
+      }),
+    );
+
+    expect(
+      await screen.findByRole('menu', { name: 'Fields for label' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens the panel with only the Field row for a field without a transform, where "Add transform" reads the field', async () => {
+    const { user } = renderPropForm(['featured']);
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'featured: Breaking news. Edit the link',
+      }),
+    );
+
+    const panel = await screen.findByRole('dialog', {
+      name: 'Transform Featured',
+    });
+    expect(
+      within(panel).getByRole('button', {
+        name: 'Field of featured: Breaking news',
+      }),
+    ).toBeInTheDocument();
+    expect(within(panel).queryByRole('group')).not.toBeInTheDocument();
+    // A field without a transform has nothing to preview, nor to apply.
+    expect(
+      within(panel).queryByTestId('adapter-preview'),
+    ).not.toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Apply' })).toBeDisabled();
+
+    await user.click(
+      within(panel).getByRole('button', { name: 'Add transform' }),
+    );
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Condition' }),
+    );
+
+    expect(
+      within(panel).getByRole('group', { name: 'Step 1: Condition' }),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: 'If: Breaking news' }),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: 'Add step' }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps what is edited in the panel when it is clicked again', async () => {
+    const { user } = renderPropForm(['visible']);
+    const badge = screen.getByRole('button', {
+      name: 'visible: Sponsor, Is set. Edit the link',
+    });
+    await user.click(badge);
+    const panel = await screen.findByRole('dialog', {
+      name: 'Transform Visible',
+    });
+    // Another field, through the Field row, and an edit of the steps.
+    await user.click(
+      within(panel).getByRole('button', { name: 'Field of visible: Sponsor' }),
+    );
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Kicker, Is set' }),
+    );
+    expect(
+      await within(panel).findByRole('button', { name: 'If: Kicker' }),
+    ).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Add step' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Fallback' }));
+    expect(within(panel).getAllByRole('group', { name: /^Step/ })).toHaveLength(
+      2,
+    );
+
+    await user.click(badge);
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(screen.getByRole('dialog', { name: 'Transform Visible' })).toBe(
+      panel,
+    );
+    expect(
+      within(panel).getByRole('button', { name: 'If: Kicker' }),
+    ).toBeInTheDocument();
+    expect(within(panel).getAllByRole('group', { name: /^Step/ })).toHaveLength(
+      2,
+    );
+    expect(mocks.updates).toEqual([]);
+  });
+
+  it('unlinks the prop: stores its default value and gives the focus to its link icon', async () => {
+    const { store, user } = renderPropForm(['visible']);
+
+    await user.click(screen.getByRole('button', { name: 'Unlink visible' }));
+
+    const { propSources } = noticeComponents['sdc.canvas_showcase.notice'];
+    expect(mocks.updates).toEqual([
+      {
+        propName: 'visible',
+        source: {
+          expression: propSources.visible.expression,
+          sourceType: propSources.visible.sourceType,
+          sourceTypeSettings: undefined,
+        },
+        resolved: true,
+      },
+    ]);
+    expect(storedSource(store, 'visible')?.sourceType).toBe(
+      'static:field_item:boolean',
+    );
+    expect(
+      screen.queryByTestId('linked-field-box-visible'),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', {
+          name: 'Link visible to an other field',
+        }),
+      ).toHaveFocus(),
+    );
+  });
+});

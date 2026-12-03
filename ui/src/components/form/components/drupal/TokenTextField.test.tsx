@@ -1,0 +1,240 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import {
+  renderPropForm,
+  storedSource,
+} from '@tests/vitest/components/PropAdapterForm';
+import { mocks, resetMocks } from '@tests/vitest/components/propAdapterMocks';
+import {
+  literal,
+  storyCandidates,
+  stringStatic,
+} from '@tests/vitest/fixtures/propSources';
+
+vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks'))
+    .componentAndLayoutMocks,
+}));
+vi.mock('@/services/preview', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks')).previewMocks,
+}));
+vi.mock('@/features/layout/layoutModelSlice', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks'))
+    .layoutModelMocks,
+}));
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  resetMocks();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// The preview is requested once the text has not changed for 400 ms.
+const waitForPreviewRequest = () => act(() => vi.advanceTimersByTimeAsync(400));
+
+// The text prop "text" holds "Paid for by [Sponsor]".
+const renderText = () => {
+  const rendered = renderPropForm(['text']);
+  const field = screen.getByRole('group', { name: 'Text of Text' });
+  const textRun = (number: number) =>
+    within(field).getByRole('textbox', {
+      name: `Text: text ${number}`,
+    }) as HTMLInputElement;
+  return { ...rendered, field, textRun };
+};
+
+const composeText = (pattern: string, inputs: Record<string, unknown>) => ({
+  sourceType: 'adapter:combine',
+  adapterInputs: { pattern: literal(stringStatic, pattern), ...inputs },
+});
+
+describe('TokenTextField', () => {
+  it('shows the text with its fields as pills, in place of a badge', () => {
+    const { field, textRun } = renderText();
+
+    expect(textRun(1)).toHaveValue('Paid for by ');
+    expect(within(field).getByText('Sponsor')).toBeInTheDocument();
+    expect(textRun(2)).toHaveValue('');
+    expect(
+      within(field)
+        .getAllByRole('button')
+        .map(
+          (button) => button.getAttribute('aria-label') ?? button.textContent,
+        ),
+    ).toEqual([
+      'Remove Sponsor',
+      'Insert field',
+      'Insert transform',
+      'Edit the text of Text in the transform panel',
+    ]);
+    expect(
+      screen.queryByTestId('linked-field-label-text'),
+    ).not.toBeInTheDocument();
+    // Nothing is edited: there is nothing to apply.
+    expect(
+      within(field).queryByRole('button', { name: 'Apply' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('inserts a field where the caret was, and the caret goes after it', async () => {
+    const { user, field, textRun } = renderText();
+    await user.click(textRun(1));
+    // The caret after "Paid ".
+    textRun(1).setSelectionRange(5, 5);
+
+    await user.click(
+      within(field).getByRole('button', { name: 'Insert field' }),
+    );
+    await user.click(await screen.findByRole('menuitem', { name: 'Kicker' }));
+
+    expect(textRun(1)).toHaveValue('Paid ');
+    expect(textRun(2)).toHaveValue('for by ');
+    expect(textRun(3)).toHaveValue('');
+    await waitFor(() => expect(textRun(2)).toHaveFocus());
+    expect(textRun(2).selectionStart).toBe(0);
+    expect(
+      within(field)
+        .getAllByRole('button', { name: /^Remove / })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Remove Kicker', 'Remove Sponsor']);
+  });
+
+  it('puts the caret where a removed pill was', async () => {
+    const { user, field, textRun } = renderText();
+
+    await user.click(
+      within(field).getByRole('button', { name: 'Remove Sponsor' }),
+    );
+
+    // The text runs around the pill are one now.
+    expect(textRun(1)).toHaveValue('Paid for by ');
+    expect(
+      within(field).queryByRole('textbox', { name: 'Text: text 2' }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(textRun(1)).toHaveFocus());
+    expect(textRun(1).selectionStart).toBe('Paid for by '.length);
+  });
+
+  it('applies an edit once its preview succeeded, and the last text run keeps the focus', async () => {
+    const { store, user, field, textRun } = renderText();
+    await user.type(textRun(2), '.');
+
+    expect(within(field).getByText('Not applied')).toBeInTheDocument();
+    const apply = within(field).getByRole('button', { name: 'Apply' });
+    expect(apply).toBeDisabled();
+    await waitForPreviewRequest();
+    await waitFor(() => expect(apply).toBeEnabled());
+    expect(
+      within(field).getByTestId('token-text-preview-text'),
+    ).toHaveTextContent('Preview value');
+
+    await user.click(apply);
+
+    const applied = composeText('Paid for by {1}.', {
+      text_1: storyCandidates.sponsor.source,
+    });
+    expect(mocks.updates).toEqual([{ propName: 'text', source: applied }]);
+    expect(storedSource(store, 'text')).toEqual(applied);
+    const rendered = screen.getByRole('group', { name: 'Text of Text' });
+    const lastRun = within(rendered).getByRole('textbox', {
+      name: 'Text: text 2',
+    }) as HTMLInputElement;
+    expect(lastRun).toHaveValue('.');
+    await waitFor(() => expect(lastRun).toHaveFocus());
+    expect(lastRun.selectionStart).toBe(1);
+  });
+
+  it('shows why an edit could not be applied', async () => {
+    const { user, field, textRun } = renderText();
+    await user.type(textRun(2), '.');
+    await waitForPreviewRequest();
+    const apply = within(field).getByRole('button', { name: 'Apply' });
+    await waitFor(() => expect(apply).toBeEnabled());
+    mocks.linkError = {
+      status: 400,
+      data: { errors: ['The text is too long.'] },
+    };
+
+    await user.click(apply);
+
+    expect(await within(field).findByRole('alert')).toHaveTextContent(
+      'The text could not be applied: The text is too long.',
+    );
+    expect(textRun(2)).toHaveValue('.');
+  });
+
+  it('stores a text without fields as the plain text of the prop', async () => {
+    const { store, user, field } = renderText();
+    await user.click(
+      within(field).getByRole('button', { name: 'Remove Sponsor' }),
+    );
+
+    // A plain text has nothing to preview.
+    await user.click(within(field).getByRole('button', { name: 'Apply' }));
+
+    expect(mocks.updates).toEqual([
+      {
+        propName: 'text',
+        source: {
+          expression: stringStatic.expression,
+          sourceType: stringStatic.sourceType,
+          sourceTypeSettings: undefined,
+        },
+        resolved: 'Paid for by ',
+      },
+    ]);
+    expect(mocks.previewRequests).toEqual([]);
+    expect(storedSource(store, 'text')?.sourceType).toBe(
+      'static:field_item:string',
+    );
+    expect(screen.getByRole('textbox', { name: 'text' })).toHaveValue(
+      'Paid for by ',
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Link text to an other field' }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it('goes back to the stored text on Reset', async () => {
+    const { user, field, textRun } = renderText();
+    await user.type(textRun(2), '.');
+
+    await user.click(within(field).getByRole('button', { name: 'Reset' }));
+
+    expect(textRun(2)).toHaveValue('');
+    expect(
+      within(field).queryByRole('button', { name: 'Apply' }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(textRun(2)).toHaveFocus());
+    expect(mocks.updates).toEqual([]);
+  });
+
+  it('opens the text as it is edited in the transform panel', async () => {
+    const { user, field, textRun } = renderText();
+    await user.type(textRun(2), '!');
+
+    await user.click(
+      within(field).getByRole('button', {
+        name: 'Edit the text of Text in the transform panel',
+      }),
+    );
+
+    const panel = await screen.findByRole('dialog', { name: 'Transform Text' });
+    const step = within(panel).getByRole('group', {
+      name: 'Step 1: Compose text',
+    });
+    expect(
+      within(step).getByRole('textbox', { name: 'Combined text 2' }),
+    ).toHaveValue('!');
+    expect(
+      within(panel).getByRole('button', { name: 'Field of text: Sponsor' }),
+    ).toBeInTheDocument();
+  });
+});

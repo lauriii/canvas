@@ -1,0 +1,291 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import {
+  renderPropForm,
+  storedSource,
+} from '@tests/vitest/components/PropAdapterForm';
+import { mocks, resetMocks } from '@tests/vitest/components/propAdapterMocks';
+import {
+  literal,
+  noticeSources,
+  storyCandidates,
+  stringStatic,
+} from '@tests/vitest/fixtures/propSources';
+
+import type { PreviewAnswer } from '@tests/vitest/components/propAdapterMocks';
+
+vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks'))
+    .componentAndLayoutMocks,
+}));
+vi.mock('@/services/preview', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks')).previewMocks,
+}));
+vi.mock('@/features/layout/layoutModelSlice', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks'))
+    .layoutModelMocks,
+}));
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  resetMocks();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+// The preview is requested once the configuration has not changed for 400 ms.
+const PREVIEW_DEBOUNCE = 400;
+const waitForPreviewRequest = () =>
+  act(() => vi.advanceTimersByTimeAsync(PREVIEW_DEBOUNCE));
+
+// Holds the answers to the previews back until the test gives them.
+const holdPreviewAnswers = () => {
+  const pending: Array<(answer: PreviewAnswer) => void> = [];
+  mocks.previewAnswer = () =>
+    new Promise<PreviewAnswer>((resolve) => pending.push(resolve));
+  return (answer: PreviewAnswer) =>
+    act(async () => {
+      pending.shift()?.(answer);
+    });
+};
+
+const openHeadingPanel = async () => {
+  const rendered = renderPropForm(['heading']);
+  await rendered.user.click(
+    screen.getByRole('button', {
+      name: 'heading: Updated, Date conversion. Edit the link',
+    }),
+  );
+  const panel = await screen.findByRole('dialog', {
+    name: 'Transform Heading',
+  });
+  return { ...rendered, panel };
+};
+
+describe('AdapterConfigPanel', () => {
+  it('names its controls', async () => {
+    const { panel } = await openHeadingPanel();
+
+    expect(
+      within(panel)
+        .getAllByRole('button')
+        .map(
+          (button) => button.getAttribute('aria-label') ?? button.textContent,
+        ),
+    ).toEqual([
+      'Close',
+      'Field of heading: Updated',
+      'Move step 1 up',
+      'Move step 1 down',
+      'Remove step 1',
+      'Date: Updated',
+      'Add step',
+      'Cancel',
+      'Apply',
+    ]);
+    expect(
+      within(panel).getByRole('group', { name: 'Step 1: Date conversion' }),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('combobox', { name: 'Format' }),
+    ).toHaveTextContent('Medium');
+  });
+
+  it('enables Apply once the preview of the configuration succeeded', async () => {
+    const answer = holdPreviewAnswers();
+    const { panel } = await openHeadingPanel();
+    const apply = within(panel).getByRole('button', { name: 'Apply' });
+    expect(apply).toBeDisabled();
+
+    await waitForPreviewRequest();
+
+    expect(mocks.previewRequests).toEqual([
+      {
+        entityTypeId: 'node',
+        entityId: '7',
+        source: noticeSources.heading,
+        target: {
+          component_id: 'sdc.canvas_showcase.notice',
+          component_version: 'abc123',
+          prop_name: 'heading',
+        },
+      },
+    ]);
+    const preview = within(panel).getByTestId('adapter-preview');
+    expect(preview).toHaveTextContent('Evaluating…');
+    expect(apply).toBeDisabled();
+
+    await answer({ data: { value: 'December 3, 2026' } });
+
+    expect(preview).toHaveTextContent('December 3, 2026');
+    expect(apply).toBeEnabled();
+  });
+
+  it('disables Apply again while the preview of an edit is pending', async () => {
+    const { user, panel } = await openHeadingPanel();
+    await waitForPreviewRequest();
+    const apply = within(panel).getByRole('button', { name: 'Apply' });
+    await waitFor(() => expect(apply).toBeEnabled());
+
+    await user.click(within(panel).getByRole('button', { name: 'Add step' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Compose text' }),
+    );
+
+    expect(apply).toBeDisabled();
+    await waitForPreviewRequest();
+    await waitFor(() => expect(apply).toBeEnabled());
+    expect(mocks.previewRequests).toHaveLength(2);
+  });
+
+  it('names the step that failed in the preview error', async () => {
+    const { user, panel } = await openHeadingPanel();
+    await user.click(within(panel).getByRole('button', { name: 'Add step' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Compose text' }),
+    );
+    mocks.previewAnswer = () => ({
+      error: {
+        status: 422,
+        data: {
+          errors: [
+            {
+              message: 'The date is not valid.',
+              path: ['combine', 'text_1', 'format_date', 'date'],
+            },
+          ],
+        },
+      },
+    });
+
+    await waitForPreviewRequest();
+
+    expect(
+      await within(panel).findByText(
+        'Step 1 (Date conversion): The date is not valid.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Apply' })).toBeDisabled();
+  });
+
+  it('applies the transform, closes, and gives the focus to the link icon of the prop', async () => {
+    const { store, user, panel } = await openHeadingPanel();
+    await user.click(within(panel).getByRole('button', { name: 'Add step' }));
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Compose text' }),
+    );
+    await waitForPreviewRequest();
+    const apply = within(panel).getByRole('button', { name: 'Apply' });
+    await waitFor(() => expect(apply).toBeEnabled());
+
+    await user.click(apply);
+
+    const applied = {
+      sourceType: 'adapter:combine',
+      adapterInputs: {
+        pattern: literal(stringStatic, '{1}'),
+        text_1: noticeSources.heading,
+      },
+    };
+    expect(mocks.updates).toEqual([{ propName: 'heading', source: applied }]);
+    expect(storedSource(store, 'heading')).toEqual(applied);
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Link heading to an other field' }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it('stays open with the message of an update that was rejected', async () => {
+    const { store, user, panel } = await openHeadingPanel();
+    await waitForPreviewRequest();
+    const apply = within(panel).getByRole('button', { name: 'Apply' });
+    await waitFor(() => expect(apply).toBeEnabled());
+    mocks.linkError = {
+      status: 400,
+      data: { errors: ['The value does not fit the prop.'] },
+    };
+
+    await user.click(apply);
+
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(
+      'The transform could not be applied: The value does not fit the prop.',
+    );
+    expect(screen.getByRole('dialog')).toBe(panel);
+    expect(storedSource(store, 'heading')).toEqual(noticeSources.heading);
+
+    // The message is gone once the configuration changes.
+    await user.click(
+      within(panel).getByRole('button', { name: 'Remove step 1' }),
+    );
+    expect(within(panel).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['Cancel', 'click'],
+    ['Close', 'click'],
+    ['Escape', 'key'],
+  ] as const)('discards what was edited on %s', async (control, kind) => {
+    const { user, panel } = await openHeadingPanel();
+    await user.click(
+      within(panel).getByRole('button', { name: 'Remove step 1' }),
+    );
+    expect(within(panel).queryByRole('group')).not.toBeInTheDocument();
+
+    if (kind === 'key') {
+      await user.keyboard('{Escape}');
+    } else {
+      await user.click(within(panel).getByRole('button', { name: control }));
+    }
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    expect(mocks.updates).toEqual([]);
+    expect(
+      screen.getByRole('button', { name: 'Link heading to an other field' }),
+    ).toHaveFocus();
+    // It opens again with the stored transform.
+    await user.click(
+      screen.getByRole('button', {
+        name: 'heading: Updated, Date conversion. Edit the link',
+      }),
+    );
+    const reopened = await screen.findByRole('dialog', {
+      name: 'Transform Heading',
+    });
+    expect(
+      within(reopened).getByRole('group', { name: 'Step 1: Date conversion' }),
+    ).toBeInTheDocument();
+  });
+
+  it('binds a field picked for an input of a step', async () => {
+    const { user, panel } = await openHeadingPanel();
+
+    await user.click(
+      within(panel).getByRole('button', { name: 'Date: Updated' }),
+    );
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'Authored on' }),
+    );
+
+    expect(
+      within(panel).getByRole('button', { name: 'Date: Authored on' }),
+    ).toBeInTheDocument();
+    await waitForPreviewRequest();
+    expect(mocks.previewRequests.at(-1)?.source).toEqual({
+      sourceType: 'adapter:format_date',
+      adapterInputs: {
+        date: storyCandidates.created.source,
+        format: literal(stringStatic, 'medium'),
+      },
+    });
+  });
+});

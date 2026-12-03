@@ -697,6 +697,37 @@ Build on the existing Adapter plugin system (adopt, not build):
       same project. Proving the API for third parties is left to a later
       submodule for `calculate` and `build_url`.
 
+30. **The interactions of the editor are covered by component tests.** The
+    link icon, the badge, the input with field tokens and the transform
+    panel had no component tests: three Playwright tests covered them,
+    slowly, and these interactions change with every round of product
+    feedback.
+    - Vitest and React Testing Library tests sit next to the components
+      (`PropLinker.test.tsx`, `LinkedFieldBox.test.tsx`,
+      `TokenTextField.test.tsx`, `AdapterConfigPanel.test.tsx`). They query
+      the controls by role and accessible name, so the names are tested
+      too.
+    - They render the props of a form with a harness
+      (`ui/tests/vitest/components/PropAdapterForm.tsx`) in place of the
+      form that the server sends. A prop is rendered anew when its stored
+      source changes, as the server renders the form anew, so the focus
+      that a new link icon or text run takes is tested.
+    - The server is mocked at the hooks that reach it: the preview mutation,
+      the thunk that links a prop, `usePatchProp()` and the list of
+      components (`propAdapterMocks.ts`). A test holds a preview or an
+      update back to see the state while it is in flight. Fake timers that
+      advance with the clock skip the debounce of the preview. Mocking
+      `fetch` was rejected: the update of a prop goes through the
+      component instance form endpoint and the preview of the layout, which
+      the tests do not need.
+    - The suggestions are a pooled fixture
+      (`ui/tests/vitest/fixtures/propSources.ts`) of a component in a story
+      template, with a field linked as it is, Is set, a Date conversion, a
+      Compose text, a plain text and a transform that the panel cannot
+      show. The unit tests share its literal templates.
+    - Playwright keeps the journeys that need the server: configuring a
+      transform, saving and rendering.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already

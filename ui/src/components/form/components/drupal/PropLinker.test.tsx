@@ -1,0 +1,368 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import {
+  renderPropForm,
+  storedSource,
+} from '@tests/vitest/components/PropAdapterForm';
+import { mocks, resetMocks } from '@tests/vitest/components/propAdapterMocks';
+import {
+  literal,
+  noticeSources,
+  storyCandidates,
+  stringStatic,
+} from '@tests/vitest/fixtures/propSources';
+
+vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks'))
+    .componentAndLayoutMocks,
+}));
+vi.mock('@/services/preview', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks')).previewMocks,
+}));
+vi.mock('@/features/layout/layoutModelSlice', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...(await import('@tests/vitest/components/propAdapterMocks'))
+    .layoutModelMocks,
+}));
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  resetMocks();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const menuItemNames = (menu: HTMLElement) =>
+  within(menu)
+    .getAllByRole('menuitem')
+    .map((item) => item.getAttribute('aria-label') ?? item.textContent);
+
+describe('PropLinker', () => {
+  describe('the field menu of the link icon', () => {
+    it('lists the fields that fit, then the ones that fit through a conversion, and marks the current one', async () => {
+      const { user } = renderPropForm(['featured']);
+
+      await user.click(
+        screen.getByRole('button', { name: 'Link featured to an other field' }),
+      );
+
+      const menu = await screen.findByRole('menu', {
+        name: 'Fields for featured',
+      });
+      expect(menuItemNames(menu)).toEqual([
+        'Breaking news, current',
+        'Published',
+        'Kicker, Is set',
+        'Sponsor, Is set',
+        'Updated, Is set',
+        'Use a transform',
+      ]);
+    });
+
+    it('links a field that fits as it is, and the link icon of the prop rendered anew takes the focus', async () => {
+      const { store, user } = renderPropForm(['featured']);
+      await user.click(
+        screen.getByRole('button', { name: 'Link featured to an other field' }),
+      );
+
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Published' }),
+      );
+
+      expect(mocks.updates).toEqual([
+        { propName: 'featured', source: storyCandidates.published.source },
+      ]);
+      expect(storedSource(store, 'featured')).toEqual(
+        storyCandidates.published.source,
+      );
+      expect(
+        screen.getByRole('button', {
+          name: 'featured: Published. Edit the link',
+        }),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', {
+            name: 'Link featured to an other field',
+          }),
+        ).toHaveFocus(),
+      );
+    });
+
+    it('applies a conversion that needs nothing more at once', async () => {
+      const { user } = renderPropForm(['featured']);
+      await user.click(
+        screen.getByRole('button', { name: 'Link featured to an other field' }),
+      );
+
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Sponsor, Is set' }),
+      );
+
+      expect(mocks.updates).toEqual([
+        {
+          propName: 'featured',
+          source: {
+            sourceType: 'adapter:is_set',
+            adapterInputs: { value: storyCandidates.sponsor.source },
+          },
+        },
+      ]);
+      expect(
+        screen.getByRole('button', {
+          name: 'featured: Sponsor, Is set. Edit the link',
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('opens the panel for a conversion that needs more, with the field bound, and stores nothing', async () => {
+      const { user } = renderPropForm(['note']);
+      await user.click(
+        screen.getByRole('button', { name: 'Link note to an other field' }),
+      );
+
+      await user.click(
+        await screen.findByRole('menuitem', {
+          name: 'Updated, Date conversion…',
+        }),
+      );
+
+      const panel = await screen.findByRole('dialog', {
+        name: 'Transform Note',
+      });
+      expect(
+        within(panel).getByRole('group', { name: 'Step 1: Date conversion' }),
+      ).toBeInTheDocument();
+      expect(
+        within(panel).getByRole('button', { name: 'Date: Updated' }),
+      ).toBeInTheDocument();
+      expect(
+        within(panel).getByRole('combobox', { name: 'Format' }),
+      ).toHaveTextContent('Medium');
+      expect(mocks.updates).toEqual([]);
+    });
+
+    it('opens the stored transform for the field that it reads: "Edit transform" and the current field', async () => {
+      const { user } = renderPropForm(['heading']);
+      const linkIcon = screen.getByRole('button', {
+        name: 'Link heading to an other field',
+      });
+      await user.click(linkIcon);
+      const menu = await screen.findByRole('menu', {
+        name: 'Fields for heading',
+      });
+      expect(menuItemNames(menu)).toEqual([
+        'Edit transform',
+        'Title',
+        'Kicker',
+        'Sponsor',
+        'Updated, Date conversion…, current',
+        'Authored on, Date conversion',
+        'Use a transform',
+      ]);
+
+      await user.click(
+        within(menu).getByRole('menuitem', {
+          name: 'Updated, Date conversion…, current',
+        }),
+      );
+
+      const panel = await screen.findByRole('dialog', {
+        name: 'Transform Heading',
+      });
+      expect(
+        within(panel).getByRole('button', { name: 'Date: Updated' }),
+      ).toBeInTheDocument();
+      expect(mocks.updates).toEqual([]);
+
+      await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
+      await user.click(linkIcon);
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Edit transform' }),
+      );
+
+      expect(
+        await screen.findByRole('dialog', { name: 'Transform Heading' }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('the Field row of the panel', () => {
+    const openHeadingFieldRow = async () => {
+      const rendered = renderPropForm(['heading']);
+      const { user } = rendered;
+      await user.click(
+        screen.getByRole('button', {
+          name: 'heading: Updated, Date conversion. Edit the link',
+        }),
+      );
+      const panel = await screen.findByRole('dialog', {
+        name: 'Transform Heading',
+      });
+      await user.click(
+        within(panel).getByRole('button', {
+          name: 'Field of heading: Updated',
+        }),
+      );
+      const menu = await screen.findByRole('menu', {
+        name: 'Fields for heading',
+      });
+      return { ...rendered, panel, menu };
+    };
+
+    it('lists the fields of the menu of the link icon, without "Edit transform"', async () => {
+      const { menu } = await openHeadingFieldRow();
+
+      expect(menuItemNames(menu)).toEqual([
+        'Title',
+        'Kicker',
+        'Sponsor',
+        'Updated, Date conversion…, current',
+        'Authored on, Date conversion',
+        'Use a transform',
+      ]);
+    });
+
+    it('replaces the steps with a conversion, which is stored on Apply only', async () => {
+      const { user, panel, menu } = await openHeadingFieldRow();
+
+      await user.click(
+        within(menu).getByRole('menuitem', {
+          name: 'Authored on, Date conversion',
+        }),
+      );
+
+      expect(
+        await within(panel).findByRole('button', {
+          name: 'Date: Authored on',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(panel).getByRole('button', {
+          name: 'Field of heading: Authored on',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(panel).getAllByRole('group', { name: /^Step/ }),
+      ).toHaveLength(1);
+      expect(screen.getByRole('dialog')).toBe(panel);
+      expect(mocks.updates).toEqual([]);
+    });
+
+    it('links a field that fits as it is, and closes the panel', async () => {
+      const { store, user, menu } = await openHeadingFieldRow();
+      let storeUpdate = () => {};
+      mocks.linkHold = new Promise((resolve) => {
+        storeUpdate = resolve;
+      });
+
+      await user.click(within(menu).getByRole('menuitem', { name: 'Title' }));
+
+      expect(mocks.updates).toEqual([
+        { propName: 'heading', source: storyCandidates.title.source },
+      ]);
+      // The panel closes at once, not once the update is stored.
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
+      expect(storedSource(store, 'heading')).toEqual(noticeSources.heading);
+      await act(async () => storeUpdate());
+      expect(storedSource(store, 'heading')).toEqual(
+        storyCandidates.title.source,
+      );
+      expect(
+        screen.getByRole('button', { name: 'heading: Title. Edit the link' }),
+      ).toBeInTheDocument();
+    });
+
+    it('changes nothing for the current field', async () => {
+      const { user, panel, menu } = await openHeadingFieldRow();
+      // Escape closes the menu, not the panel.
+      await user.keyboard('{Escape}');
+      expect(menu).not.toBeInTheDocument();
+      // An edit of the steps, which the current field keeps.
+      await user.click(within(panel).getByRole('button', { name: 'Add step' }));
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Compose text' }),
+      );
+      expect(
+        within(panel).getAllByRole('group', { name: /^Step/ }),
+      ).toHaveLength(2);
+      await user.click(
+        within(panel).getByRole('button', {
+          name: 'Field of heading: Updated',
+        }),
+      );
+
+      await user.click(
+        await within(
+          await screen.findByRole('menu', { name: 'Fields for heading' }),
+        ).findByRole('menuitem', {
+          name: 'Updated, Date conversion…, current',
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(200);
+
+      expect(screen.getByRole('dialog')).toBe(panel);
+      expect(
+        within(panel).getAllByRole('group', { name: /^Step/ }),
+      ).toHaveLength(2);
+      expect(mocks.updates).toEqual([]);
+    });
+  });
+
+  it('closes the panel of a prop when the panel of another prop opens', async () => {
+    const { user } = renderPropForm(['visible', 'heading']);
+    await user.click(
+      screen.getByRole('button', {
+        name: 'visible: Sponsor, Is set. Edit the link',
+      }),
+    );
+    expect(
+      await screen.findByRole('dialog', { name: 'Transform Visible' }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'heading: Updated, Date conversion. Edit the link',
+      }),
+    );
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Transform Heading' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1));
+    expect(mocks.updates).toEqual([]);
+  });
+
+  it('inserts a field into a plain text at the caret, which stores a Compose text', async () => {
+    const { store, user } = renderPropForm(['note']);
+    const input = screen.getByRole('textbox', { name: 'note' });
+    // The caret after "Hello ".
+    (input as HTMLInputElement).setSelectionRange(6, 6);
+
+    await user.click(
+      screen.getByRole('button', { name: 'Insert a field into note' }),
+    );
+    await user.click(await screen.findByRole('menuitem', { name: 'Sponsor' }));
+
+    expect(storedSource(store, 'note')).toEqual({
+      sourceType: 'adapter:combine',
+      adapterInputs: {
+        pattern: literal(stringStatic, 'Hello {1}world'),
+        text_1: noticeSources.text.adapterInputs.text_1,
+      },
+    });
+    // The input with field tokens shows it: the text after the field takes
+    // the focus, with the caret at its start.
+    const text = screen.getByRole('group', { name: 'Text of Note' });
+    const after = within(text).getByRole('textbox', { name: 'Note: text 2' });
+    expect(after).toHaveValue('world');
+    await waitFor(() => expect(after).toHaveFocus());
+    expect((after as HTMLInputElement).selectionStart).toBe(0);
+  });
+});
