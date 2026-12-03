@@ -24,6 +24,7 @@ import {
 import { useAppSelector } from '@/app/hooks';
 import { makeStore } from '@/app/store';
 import LinkedFieldBox from '@/components/form/components/drupal/LinkedFieldBox';
+import { PropLinkControllerProvider } from '@/components/form/components/drupal/PropLinkController';
 import PropLinker from '@/components/form/components/drupal/PropLinker';
 import PropSourceSuggestionsContext from '@/components/form/components/drupal/PropSourceSuggestionsContext';
 import { setCurrentComponent } from '@/features/form/formStateSlice';
@@ -120,11 +121,13 @@ export const renderPropForm = (
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const result = render(
     <AppWrapper store={store} location={TEMPLATE_LOCATION} path={TEMPLATE_PATH}>
-      <PropSourceSuggestionsContext.Provider value={noticeSuggestions}>
-        {propNames.map((propName) => (
-          <Prop key={propName} propName={propName} />
-        ))}
-      </PropSourceSuggestionsContext.Provider>
+      <PropLinkControllerProvider>
+        <PropSourceSuggestionsContext.Provider value={noticeSuggestions}>
+          {propNames.map((propName) => (
+            <Prop key={propName} propName={propName} />
+          ))}
+        </PropSourceSuggestionsContext.Provider>
+      </PropLinkControllerProvider>
     </AppWrapper>,
   );
   return { ...result, store, user };

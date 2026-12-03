@@ -10,6 +10,7 @@ import { Text } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import EmptyStateCallout from '@/components/EmptyStateCallout';
+import { PropLinkControllerProvider } from '@/components/form/components/drupal/PropLinkController';
 import PropSourceSuggestionsContext from '@/components/form/components/drupal/PropSourceSuggestionsContext';
 import { getPropsValues } from '@/components/form/react-hook-form/fields/componentFormData';
 import twigToJSXComponentMap from '@/components/form/twig-to-jsx-component-map';
@@ -282,7 +283,13 @@ const ComponentInstanceFormRenderer: React.FC<
       >
         {persistentTransforms.current && (
           <TransformsContext.Provider value={persistentTransforms.current}>
-            {jsxFormContent}
+            {/* The props of the form share which transform panel is open
+                and where the focus goes once the form is rendered anew.
+                The form is mounted anew on every undo and redo: the state
+                lives above it. */}
+            <PropLinkControllerProvider>
+              {jsxFormContent}
+            </PropLinkControllerProvider>
           </TransformsContext.Provider>
         )}
       </div>

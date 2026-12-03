@@ -29,20 +29,12 @@ import {
   textTokensPlainText,
   textTokensToSteps,
 } from './adapterSource';
-import {
-  focusPropLinkerWhenRendered,
-  focusTokenTextWhenRendered,
-  keepFocusInProp,
-  OPEN_TRANSFORM_PANEL_EVENT,
-  restorePropFocus,
-  takeTokenTextFocus,
-} from './PropLinker';
+import { isFocusLost, usePropLinkController } from './PropLinkController';
 import PropSourceSuggestionsContext from './PropSourceSuggestionsContext';
 
 import type { PropSource } from '@/features/layout/layoutModelSlice';
 import type { PropSourceComponent } from '@/types/Component';
 import type { AdapterStep, AdapterSuggestion } from './adapterSource';
-import type { OpenTransformPanelDetail } from './PropLinker';
 
 import styles from './TokenTextField.module.css';
 
@@ -101,29 +93,37 @@ const TokenTextField = ({
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const {
+    openTransformWith,
+    requestFocus,
+    cancelFocusRequest,
+    takeFocusRequest,
+    keepFocus,
+    restoreKeptFocus,
+  } = usePropLinkController(selectedComponent, propName);
 
   // Another stored value (an Apply from the panel, an undo) is shown as it
   // is: what was edited here and not applied is dropped. The editor is
   // rendered anew, and a text run that had the focus is gone: the focus stays
-  // in the prop (see keepFocusInProp).
+  // in the prop (see PropLinkState::keepFocus).
   const storedJson = JSON.stringify(storedSource ?? null);
   const seededFrom = useRef(storedJson);
   useEffect(() => {
     if (seededFrom.current !== storedJson) {
       seededFrom.current = storedJson;
       if (containerRef.current?.contains(document.activeElement)) {
-        keepFocusInProp(selectedComponent, propName);
+        keepFocus();
       }
       setDraft([storedStep]);
       setSeedKey((previous) => previous + 1);
       setApplyError(null);
     }
-  }, [storedJson, storedStep, propName, selectedComponent]);
+  }, [storedJson, storedStep, keepFocus]);
   // The editor that is seeded anew, and the input that is rendered anew with
   // the form of the component.
   useEffect(() => {
-    restorePropFocus(selectedComponent, propName);
-  }, [selectedComponent, propName, seedKey]);
+    restoreKeptFocus();
+  }, [restoreKeptFocus, seedKey]);
   // A stored value that this input does not show (an undo to the plain text
   // or to a chain) removes it, with the element that had the focus. This
   // runs before the input leaves the page.
@@ -131,10 +131,10 @@ const TokenTextField = ({
     const container = containerRef.current;
     return () => {
       if (container?.contains(document.activeElement)) {
-        keepFocusInProp(selectedComponent, propName);
+        keepFocus();
       }
     };
-  }, [propName, selectedComponent]);
+  }, [keepFocus]);
 
   // The text run that takes the focus: after the first token was inserted
   // into the plain text, and after an Apply, whose button is gone. The focus
@@ -159,15 +159,20 @@ const TokenTextField = ({
     input.setSelectionRange(position, position);
     input.scrollLeft = caret === 'start' ? 0 : input.scrollWidth;
   };
+  // See PropLinkController: the request is taken by the input that is
+  // rendered (anew) with the stored value.
   useEffect(() => {
-    const textRun = takeTokenTextFocus(selectedComponent, propName);
-    if (textRun !== null) {
+    const request = takeFocusRequest('text');
+    if (request) {
       // After the menu or the button that had the focus has given it back.
-      setTimeout(() =>
-        focusTextRun(textRun, textRun === 'last' ? 'end' : 'start'),
-      );
+      setTimeout(() => {
+        if (isFocusLost()) {
+          const { textRun } = request;
+          focusTextRun(textRun, textRun === 'last' ? 'end' : 'start');
+        }
+      });
     }
-  }, [selectedComponent, propName, storedJson]);
+  }, [takeFocusRequest, storedJson]);
 
   const [step] = draft;
   const plainText = textTokensPlainText(step);
@@ -192,7 +197,7 @@ const TokenTextField = ({
     if (!propData) {
       return 'The prop has no plain text value.';
     }
-    focusPropLinkerWhenRendered(selectedComponent, propName);
+    requestFocus({ kind: 'linker' });
     // The form keeps the value that the plain input of the prop had before
     // the prop held tokens. The input that is rendered anew must show the
     // text that is stored: it takes it from the form element once the form
@@ -222,7 +227,7 @@ const TokenTextField = ({
       if (plainText !== null) {
         error = await applyPlainText(plainText);
       } else if (draftSource) {
-        focusTokenTextWhenRendered(selectedComponent, propName, 'last');
+        requestFocus({ kind: 'text', textRun: 'last' });
         const result = await dispatch(
           _linkPropToEntityValue({
             componentToUpdateId: selectedComponent,
@@ -234,7 +239,7 @@ const TokenTextField = ({
         error = result ? normalizeError(result).message : null;
       }
       if (error) {
-        takeTokenTextFocus(selectedComponent, propName);
+        cancelFocusRequest();
         setApplyError(error);
       }
     } finally {
@@ -248,14 +253,9 @@ const TokenTextField = ({
     // Reset and Apply go: the last text run takes the focus.
     setTimeout(() => focusTextRun('last', 'end'));
   };
-  const openAdvanced = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.currentTarget.dispatchEvent(
-      new CustomEvent<OpenTransformPanelDetail>(OPEN_TRANSFORM_PANEL_EVENT, {
-        bubbles: true,
-        detail: { propName, steps },
-      }),
-    );
-  };
+  // The panel of the prop, rendered with its link icon (see PropLinker),
+  // opens with the text as it is edited.
+  const openAdvanced = () => openTransformWith(steps);
   return (
     <div
       ref={containerRef}

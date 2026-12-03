@@ -1028,12 +1028,13 @@ configuration panel:
     prop (`linkedFieldKind()`). A field that a date conversion reads shows
     a date icon, like in the menu.
   - The badge is one button, named `<prop>: <field>, <transform>. Edit the
-    link`. It opens the transform panel (`OPEN_TRANSFORM_PANEL_EVENT`),
-    whose field row changes the field; when the panel cannot show the
-    stored transform, it opens the menu of the prop instead
-    (`OPEN_PROP_LINKER_EVENT`). The badge and the link icon are rendered
-    apart: the badge sends an event that names its prop. Hovering the badge
-    darkens it.
+    link`. It opens the transform panel, whose field row changes the
+    field; when the panel cannot show the stored transform, it opens the
+    menu of the link icon instead. The badge and the link icon are rendered
+    apart, from the form that the server sends: they share which panel and
+    which menu are open through the prop link controller (see
+    [The prop link controller](#the-prop-link-controller)). Hovering the
+    badge darkens it.
   - The button that unlinks the prop is named `Unlink <prop>`.
   - A Compose text that the input of the prop can show has no badge: the
     input shows it (see
@@ -1112,8 +1113,8 @@ The panel closes only after the layout update succeeds. When the server
 rejects the update, the panel stays open with the configuration and shows the
 server's message. Closing the panel returns focus to the prop's link icon.
 Linking a prop, applying a transform and unlinking render the form element
-of the prop anew: its new link icon takes the focus
-(`focusPropLinkerWhenRendered()`), so that it does not drop to the page.
+of the prop anew: its new link icon takes the focus (a focus request of the
+prop link controller), so that it does not drop to the page.
 A control that removes itself keeps the focus in the panel, where Backspace
 and Delete do not delete the selected component: "Use a transform" moves it
 to the box of the transform, removing that transform to the row of its
@@ -1139,7 +1140,8 @@ menu of the link icon and of the field row, "Fields to insert into note" for
 Component tests (Vitest and React Testing Library) cover these interactions,
 next to the components in `ui/src/components/form/components/drupal/`:
 `PropLinker.test.tsx` (the field menus, the field row, one panel at a time,
-the first field token), `LinkedFieldBox.test.tsx` (the badge, unlinking),
+the first field token, a focus that the author moved),
+`LinkedFieldBox.test.tsx` (the badge, unlinking),
 `AdapterConfigPanel.test.tsx` (the preview and Apply, Cancel, Escape, the
 preview error) and `TokenTextField.test.tsx` (pills, the caret, Apply and
 Reset). They render the props of a component instance form with
@@ -1171,6 +1173,51 @@ Applying writes an `AdaptedPropSource` into the component tree:
 The flat `adapter` key on `EntityFieldPropSource` (a single-input shortcut,
 e.g. the hard-coded created/changed → `unix_to_date` suggestions) remains
 read-supported, but the UI always writes the nested form above.
+
+### The prop link controller
+
+The link icon of a prop (`PropLinker`), its badge (`LinkedFieldBox`) and
+its input with field tokens (`TokenTextField`) are rendered apart, from the
+form that the server sends. They share state through one React context,
+`PropLinkControllerProvider`
+(`ui/src/components/form/components/drupal/PropLinkController.tsx`). It is
+provided once, above the form in `ComponentInstanceForm.tsx`, so it outlives
+the form, which is mounted anew on every undo and redo. It holds:
+
+- **The open transform panel**: the prop, its component and the steps it
+  opened with. There is room for one, so opening the panel of another prop
+  closes the open one, as its Cancel would. The badge calls
+  `openTransform()`, which tells whether the panel opened: it keeps the
+  draft of a panel of the same prop that is open, and returns false when
+  the panel cannot show the stored transform; the badge then opens the
+  menu. "Advanced…" of the input with field tokens and the menu items call
+  `openTransformWith()` with their steps.
+- **The open field menu** of a link icon, which the badge also opens.
+- **A focus request**: the element of a prop that takes the focus once it
+  is rendered anew, once: its link icon after a link, an Apply or an
+  unlink, a text run of its input with field tokens after the first field
+  token or an Apply there. It is taken in an effect of the element that is
+  rendered (anew) for that prop and component: the link icon when it mounts
+  or its linked state changes, the input with field tokens when it mounts or
+  its stored value changes. It moves only a focus that is lost (on the page,
+  or on an element that is gone): an author who moved the focus while the
+  update was stored keeps it there. An update that fails drops the request.
+- **The prop that keeps the focus**: set when the stored value of a prop
+  changes while the focus is in its input with field tokens (an undo, a
+  redo). Each time its link icon or input is rendered anew while the focus
+  is lost, the last text run takes it, else the link icon.
+
+A request lasts until it is taken, until another request replaces it, until
+another component is selected, or until the next click (`pointerdown`): a
+click decides where the focus goes. The prop that keeps the focus is also
+dropped once the focus moves out of its link icon and input. No request
+expires after a time.
+
+A menu item that opens the panel opens it once its menu has closed: from
+`onCloseAutoFocus` of the menu, which then does not give the focus back to
+its trigger, as the panel takes it. A panel that opened while the menu
+closed would take the dismissal of the menu as its own and close at once.
+An item in the field row of an open panel replaces its steps at once.
 
 ### One condition row
 
@@ -1325,10 +1372,11 @@ stored as the transforms that exist, and nothing else
   editor's shortcuts, as nowhere in the Settings panel, and neither do
   undo and redo while an edit is not applied (`data-canvas-unapplied-draft`). An undo or a redo with the focus in the input renders it anew:
   its last text run takes the focus, or the link icon of the prop when the
-  stored value is no text with tokens any more, such as the plain text
-  (`keepFocusInProp()`). The prop takes the focus back again when the form
-  of the component is rendered anew a moment later, but only while the
-  focus is on the page (`restorePropFocus()`). The input is a group named `Text of <prop>`, its
+  stored value is no text with tokens any more, such as the plain text. The
+  prop takes the focus back again when the form of the component is
+  rendered anew a moment later, but only while the focus is on the page
+  (the prop that keeps the focus, see
+  [The prop link controller](#the-prop-link-controller)). The input is a group named `Text of <prop>`, its
   text runs are named `<prop>: text 1`, `<prop>: text 2`, and the buttons
   of the pills `Remove <field>`. The buttons wrap in a narrow Settings
   panel.

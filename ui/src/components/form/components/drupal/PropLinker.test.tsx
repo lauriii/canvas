@@ -92,6 +92,32 @@ describe('PropLinker', () => {
       );
     });
 
+    it('leaves the focus where the author put it while the link was stored', async () => {
+      const { user } = renderPropForm(['featured', 'note']);
+      let storeUpdate = () => {};
+      mocks.linkHold = new Promise((resolve) => {
+        storeUpdate = resolve;
+      });
+      await user.click(
+        screen.getByRole('button', { name: 'Link featured to an other field' }),
+      );
+      await user.click(
+        await screen.findByRole('menuitem', { name: 'Published' }),
+      );
+
+      const note = screen.getByRole('textbox', { name: 'note' });
+      await user.click(note);
+      await act(async () => storeUpdate());
+
+      expect(
+        screen.getByRole('button', {
+          name: 'featured: Published. Edit the link',
+        }),
+      ).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(note).toHaveFocus();
+    });
+
     it('applies a conversion that needs nothing more at once', async () => {
       const { user } = renderPropForm(['featured']);
       await user.click(

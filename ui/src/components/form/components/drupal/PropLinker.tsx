@@ -54,6 +54,7 @@ import {
 } from './adapterSource';
 import CandidateTreeMenuItems from './CandidateTreeMenu';
 import FieldTypeIcon from './FieldTypeIcon';
+import { isFocusLost, usePropLinkController } from './PropLinkController';
 import PropSourceSuggestionsContext from './PropSourceSuggestionsContext';
 
 import type {
@@ -75,6 +76,9 @@ import styles from './PropLinker.module.css';
 
 export type LinkSuggestion = PropSuggestion;
 
+// The steps of a panel that is closed.
+const NO_STEPS: AdapterStep[] = [];
+
 export interface PropLinkerProps {
   propName: string;
   linked: boolean;
@@ -86,140 +90,6 @@ interface FieldMenuContext {
   current: unknown;
   inPanel: boolean;
 }
-
-// The event that the badge of a linked prop dispatches to open the menu of
-// its prop: the badge and the link icon are rendered apart.
-// @see ui/src/components/form/components/drupal/LinkedFieldBox.tsx
-export const OPEN_PROP_LINKER_EVENT = 'canvas:open-prop-linker';
-
-// The event that the input with field tokens of a text prop dispatches to
-// open its transform in the panel ("Advanced"). Its detail names the prop,
-// and holds the steps to open with: the text as it is being edited, so that
-// nothing typed there is lost. Without steps, the panel opens with the
-// stored transform.
-// @see ui/src/components/form/components/drupal/TokenTextField.tsx
-export const OPEN_TRANSFORM_PANEL_EVENT = 'canvas:open-transform-panel';
-export interface OpenTransformPanelDetail {
-  propName: string;
-  steps: AdapterStep[] | null;
-}
-
-// One transform panel is open at a time: the panel does not close on a click
-// outside it, so opening the panel of another prop closes the open one, as
-// its Cancel would.
-let closeOpenTransformPanel: (() => void) | null = null;
-
-// Linking or unlinking a prop renders its form element anew, with a new link
-// icon: the element that had the focus is gone, and the focus would drop to
-// the page, where Backspace deletes the selected component. The prop that
-// was (un)linked last is kept here, with its component, and its new link
-// icon takes the focus. The link icon of a prop of another component, or one
-// rendered later than the form is, does not.
-let pendingFocus: {
-  componentId: string;
-  propName: string;
-  until: number;
-} | null = null;
-export const focusPropLinkerWhenRendered = (
-  componentId: string,
-  propName: string,
-) => {
-  pendingFocus = { componentId, propName, until: Date.now() + 10000 };
-};
-
-// Inserting the first field into the plain text of a prop renders its form
-// element anew, as the input with field tokens: the text run after the
-// token takes the focus there (see TokenTextField), with the caret at its
-// start. Applying a text with tokens does the same for its last text run.
-let pendingTokenFocus: {
-  componentId: string;
-  propName: string;
-  // The number of the text run, from 1, or `last`.
-  textRun: number | 'last';
-  until: number;
-} | null = null;
-export const focusTokenTextWhenRendered = (
-  componentId: string,
-  propName: string,
-  textRun: number | 'last',
-) => {
-  pendingTokenFocus = {
-    componentId,
-    propName,
-    textRun,
-    until: Date.now() + 10000,
-  };
-};
-// The stored value of a prop changed while the focus was in its input with
-// field tokens (an undo, a redo): it is rendered anew, or gives way to a
-// badge or the plain input, and the element that had the focus is gone. The
-// form of the component can be rendered anew once more a moment later, with
-// a new link icon. The focus would drop to the page, where Backspace deletes
-// the selected component. The prop takes it back each time it is rendered
-// (see restorePropFocus()): the last text run of its input with field
-// tokens, else its link icon. Only a focus that is lost is moved.
-// @see ui/src/components/form/components/drupal/TokenTextField.tsx
-let keepFocus: {
-  componentId: string;
-  propName: string;
-  until: number;
-} | null = null;
-export const keepFocusInProp = (componentId: string, propName: string) => {
-  keepFocus = { componentId, propName, until: Date.now() + 10000 };
-  restorePropFocus(componentId, propName);
-};
-// Called once the link icon or the input with field tokens of a prop is
-// rendered (anew).
-export const restorePropFocus = (componentId: string, propName: string) => {
-  if (
-    keepFocus?.componentId !== componentId ||
-    keepFocus.propName !== propName ||
-    keepFocus.until <= Date.now()
-  ) {
-    return;
-  }
-  // After the render, and after a menu or a button gave the focus back.
-  window.setTimeout(() => {
-    const active = document.activeElement;
-    if (active && active !== document.body && active.isConnected) {
-      return;
-    }
-    const name = CSS.escape(propName);
-    const runs = [
-      ...document.querySelectorAll<HTMLElement>(
-        `[data-testid="token-text-${name}"] input[data-combine-text]`,
-      ),
-    ].filter(
-      // Not the text runs of a Compose text in a transform pill.
-      (input) => !input.closest('[data-testid="combine-transform"]'),
-    );
-    const element =
-      runs[runs.length - 1] ??
-      document.querySelector<HTMLElement>(`[data-prop-linker="${name}"]`);
-    element?.focus();
-    if (element instanceof HTMLInputElement) {
-      const end = element.value.length;
-      element.setSelectionRange(end, end);
-    }
-  });
-};
-
-// The text run of a prop that takes the focus once it is rendered, once.
-export const takeTokenTextFocus = (
-  componentId: string,
-  propName: string,
-): number | 'last' | null => {
-  if (
-    pendingTokenFocus?.componentId !== componentId ||
-    pendingTokenFocus.propName !== propName ||
-    pendingTokenFocus.until <= Date.now()
-  ) {
-    return null;
-  }
-  const { textRun } = pendingTokenFocus;
-  pendingTokenFocus = null;
-  return textRun;
-};
 
 /**
  * Appears as a link icon. When clicked, a menu lists the fields that can
@@ -235,8 +105,9 @@ export const takeTokenTextFocus = (
  * entry (see transformMenuItems), and a prop that holds a transform offers
  * "Edit transform". The panel that they open is also opened by the badge of
  * the prop, and by the input with field tokens of a text prop, as
- * "Advanced" (see OPEN_TRANSFORM_PANEL_EVENT). The same menu is the field
- * row of the panel (see renderFieldRow).
+ * "Advanced": which panel is open is shared state of the form (see
+ * PropLinkController). The same menu is the field row of the panel (see
+ * renderFieldRow).
  *
  * A plain text prop that is not linked also gets "Insert a field": it puts a
  * field token into its text, at the caret, which stores the text as a
@@ -254,6 +125,7 @@ export const takeTokenTextFocus = (
  *   Whether the field is currently linked.
  *
  * @see ui/src/components/form/components/drupal/PropSourceSuggestionsContext.ts
+ * @see ui/src/components/form/components/drupal/PropLinkController.tsx
  */
 const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   const propSourceSuggestions = useContext(PropSourceSuggestionsContext);
@@ -266,28 +138,22 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   const dispatch = useAppDispatch();
   const selectedModel: ComponentModel | EvaluatedComponentModel | boolean =
     model?.[selectedComponentId] || false;
-  const [linkerOpen, setLinkerOpen] = useState(false);
+  const {
+    panel,
+    menuOpen: linkerOpen,
+    setMenuOpen: setLinkerOpen,
+    openTransformWith,
+    closeTransform,
+    requestFocus,
+    cancelFocusRequest,
+    takeFocusRequest,
+    restoreKeptFocus,
+  } = usePropLinkController(selectedComponentId, propName);
+  const [insertMenuOpen, setInsertMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
   const linkerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const [adapterPanelOpen, setAdapterPanelOpen] = useState(false);
   const [fieldRowMenuOpen, setFieldRowMenuOpen] = useState(false);
-  const [adapterInitialSteps, setAdapterInitialSteps] = useState<AdapterStep[]>(
-    [],
-  );
-  useEffect(() => {
-    if (!adapterPanelOpen) {
-      return;
-    }
-    const close = () => setAdapterPanelOpen(false);
-    closeOpenTransformPanel?.();
-    closeOpenTransformPanel = close;
-    return () => {
-      if (closeOpenTransformPanel === close) {
-        closeOpenTransformPanel = null;
-      }
-    };
-  }, [adapterPanelOpen]);
   // Transform suggestions carry an `adapter` key instead of `source`.
   const fieldSuggestions = useMemo(
     () => suggestions.filter((item) => !item.adapter),
@@ -359,48 +225,6 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     [combineSuggestion],
   );
 
-  // The badge of the prop opens this menu.
-  useEffect(() => {
-    const open = (event: Event) => {
-      if ((event as CustomEvent).detail?.propName === propName) {
-        setLinkerOpen(true);
-      }
-    };
-    document.addEventListener(OPEN_PROP_LINKER_EVENT, open);
-    return () => document.removeEventListener(OPEN_PROP_LINKER_EVENT, open);
-  }, [propName]);
-
-  // The input with field tokens ("Advanced") and the badge of a transform
-  // open the panel. No menu closes first: the panel opens at once. The event
-  // is canceled when the panel opened, so that the badge can open the menu
-  // when the panel cannot show the stored transform.
-  useEffect(() => {
-    const open = (event: Event) => {
-      const detail = (event as CustomEvent<OpenTransformPanelDetail>).detail;
-      if (detail?.propName !== propName) {
-        return;
-      }
-      // The badge of a prop whose panel is open keeps what is being edited.
-      if (!detail.steps && adapterPanelOpen) {
-        event.preventDefault();
-        return;
-      }
-      // A prop linked to a field without a transform opens with no step: the
-      // panel shows its field row.
-      const steps =
-        detail.steps ??
-        currentAdapterSteps ??
-        (linked && !isAdaptedSource(storedSource) ? [] : null);
-      if (steps) {
-        event.preventDefault();
-        setAdapterInitialSteps(steps);
-        setAdapterPanelOpen(true);
-      }
-    };
-    document.addEventListener(OPEN_TRANSFORM_PANEL_EVENT, open);
-    return () => document.removeEventListener(OPEN_TRANSFORM_PANEL_EVENT, open);
-  }, [propName, currentAdapterSteps, linked, storedSource, adapterPanelOpen]);
-
   // The search field takes the focus when the menu opens, after the menu
   // focused itself or its first item.
   useEffect(() => {
@@ -411,18 +235,50 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     return () => window.clearTimeout(timer);
   }, [linkerOpen, fieldRowMenuOpen]);
 
-  // See focusPropLinkerWhenRendered() and keepFocusInProp().
+  // Linking or unlinking a prop renders its form element anew, with a new
+  // link icon: the element that had the focus is gone. The link icon takes
+  // the focus (see PropLinkController), once the menu or the button that had
+  // it has given it back.
   useEffect(() => {
-    if (
-      pendingFocus?.propName === propName &&
-      pendingFocus.componentId === selectedComponentId &&
-      pendingFocus.until > Date.now()
-    ) {
-      pendingFocus = null;
-      linkerRef.current?.focus();
+    if (takeFocusRequest('linker')) {
+      window.setTimeout(() => {
+        if (isFocusLost()) {
+          linkerRef.current?.focus();
+        }
+      });
     }
-    restorePropFocus(selectedComponentId, propName);
-  }, [selectedComponentId, propName, linked]);
+    restoreKeptFocus();
+  }, [takeFocusRequest, restoreKeptFocus, linked]);
+
+  // A menu item that opens the panel opens it once its menu has closed (see
+  // closeMenu()): a panel that opens while the menu closes would take the
+  // dismissal of the menu as its own, and close at once.
+  const menuShownRef = useRef(false);
+  const panelAfterMenuRef = useRef<AdapterStep[] | null>(null);
+  useEffect(() => {
+    if (linkerOpen || insertMenuOpen) {
+      menuShownRef.current = true;
+    }
+  }, [linkerOpen, insertMenuOpen]);
+  const openAdapterPanel = (steps: AdapterStep[]) => {
+    if (menuShownRef.current) {
+      panelAfterMenuRef.current = steps;
+      return;
+    }
+    openTransformWith(steps);
+  };
+  // The menu of the link icon or "Insert a field" has closed, and gives the
+  // focus back to its trigger, unless an item of it opens the panel: the
+  // panel takes the focus.
+  const closeMenu = (event: Event) => {
+    menuShownRef.current = false;
+    const steps = panelAfterMenuRef.current;
+    if (steps) {
+      panelAfterMenuRef.current = null;
+      event.preventDefault();
+      openTransformWith(steps);
+    }
+  };
 
   if (!selectedModel) {
     return null;
@@ -431,9 +287,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   // false: something else takes the focus then.
   const linkSource = async (newSource: PropSource, focus: boolean = true) => {
     if (focus) {
-      focusPropLinkerWhenRendered(selectedComponentId, propName);
+      requestFocus({ kind: 'linker' });
     }
-    return dispatch(
+    const error = await dispatch(
       _linkPropToEntityValue({
         componentToUpdateId: selectedComponentId,
         propName,
@@ -441,14 +297,11 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         inputUIData,
       }),
     );
-  };
-  // TRICKY: the panel is a popover opened from a dropdown menu item.
-  // Opening it synchronously loses a race: the closing menu's dismissal
-  // events land on the freshly mounted popover and immediately close it.
-  // Defer the open until the menu teardown has completed.
-  const openAdapterPanel = (steps: AdapterStep[]) => {
-    setAdapterInitialSteps(steps);
-    window.setTimeout(() => setAdapterPanelOpen(true), 150);
+    // The form element of the prop is not rendered anew.
+    if (error) {
+      cancelFocusRequest();
+    }
+    return error;
   };
   const handleEditTransformClick = () => {
     if (currentAdapterSteps) {
@@ -475,7 +328,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     }
     if (!entry.conversion) {
       if (entry.source) {
-        setAdapterPanelOpen(false);
+        closeTransform();
         linkSource(entry.source);
       }
       return;
@@ -485,8 +338,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       conversion: entry.conversion,
     });
     const source = stepsToSource([step]);
+    // The panel is open: its steps are replaced at once.
     if (menu.inPanel) {
-      openAdapterPanel([step]);
+      openTransformWith([step]);
       return;
     }
     if (
@@ -554,13 +408,8 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       return;
     }
     const before = text.slice(0, caret?.start ?? text.length);
-    focusTokenTextWhenRendered(
-      selectedComponentId,
-      propName,
-      before === '' ? 1 : 2,
-    );
+    requestFocus({ kind: 'text', textRun: before === '' ? 1 : 2 });
     if (await linkSource(source, false)) {
-      pendingTokenFocus = null;
       openAdapterPanel(steps);
     }
   };
@@ -579,7 +428,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     if (error) {
       return normalizeError(error).message;
     }
-    setAdapterPanelOpen(false);
+    closeTransform();
     return null;
   };
 
@@ -882,7 +731,10 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   return (
     <>
       {takesTokens && tokenCandidates.length > 0 && (
-        <DropdownMenu.Root>
+        <DropdownMenu.Root
+          open={insertMenuOpen}
+          onOpenChange={setInsertMenuOpen}
+        >
           <DropdownMenu.Trigger>
             <button
               type="button"
@@ -902,6 +754,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
             // its trigger unless it is told otherwise.
             aria-labelledby={undefined}
             aria-label={`Fields to insert into ${propName}`}
+            onCloseAutoFocus={closeMenu}
           >
             <CandidateTreeMenuItems
               candidates={tokenCandidates}
@@ -967,15 +820,20 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
           // its trigger unless it is told otherwise.
           aria-labelledby={undefined}
           aria-label={`Fields for ${propName}`}
+          onCloseAutoFocus={closeMenu}
         >
           {renderFieldMenu({ current: storedSource, inPanel: false })}
         </DropdownMenu.Content>
       </DropdownMenu.Root>
       <AdapterConfigPanel
-        open={adapterPanelOpen}
-        onOpenChange={setAdapterPanelOpen}
+        open={panel !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            closeTransform();
+          }
+        }}
         propName={propName}
-        initialSteps={adapterInitialSteps}
+        initialSteps={panel?.steps ?? NO_STEPS}
         adapterSuggestions={adapterSuggestions}
         onApply={handleAdapterApply}
         returnFocusRef={linkerRef}

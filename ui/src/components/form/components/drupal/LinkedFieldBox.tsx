@@ -13,10 +13,9 @@ import {
 import FieldTypeIcon from '@/components/form/components/drupal/FieldTypeIcon';
 import InputDescription from '@/components/form/components/drupal/InputDescription';
 import {
-  focusPropLinkerWhenRendered,
-  OPEN_PROP_LINKER_EVENT,
-  OPEN_TRANSFORM_PANEL_EVENT,
-} from '@/components/form/components/drupal/PropLinker';
+  storedPanelSteps,
+  usePropLinkController,
+} from '@/components/form/components/drupal/PropLinkController';
 import PropSourceSuggestionsContext from '@/components/form/components/drupal/PropSourceSuggestionsContext';
 import TokenTextField from '@/components/form/components/drupal/TokenTextField';
 import { isEvaluatedComponentModel } from '@/features/layout/layoutModelSlice';
@@ -24,7 +23,6 @@ import useInputUIData from '@/hooks/useInputUIData';
 import { usePatchProp } from '@/services/preview';
 
 import type { AdapterSuggestion } from '@/components/form/components/drupal/adapterSource';
-import type { OpenTransformPanelDetail } from '@/components/form/components/drupal/PropLinker';
 import type {
   CanvasComponent,
   DefaultValues,
@@ -107,8 +105,10 @@ const LinkedFieldBox = ({
   );
   const name = badge.field ?? title;
 
+  const { openTransform, setMenuOpen, requestFocus, cancelFocusRequest } =
+    usePropLinkController(selectedComponent, propName);
   const patchProp = usePatchProp();
-  const unlinkField = () => {
+  const unlinkField = async () => {
     const component: CanvasComponent | undefined =
       components?.[selectedComponentType];
     if (!component) {
@@ -123,8 +123,8 @@ const LinkedFieldBox = ({
     }
     const default_values: DefaultValues = propData?.default_values || {};
     // The badge goes away with the button that has the focus.
-    focusPropLinkerWhenRendered(selectedComponent, propName);
-    patchProp(
+    requestFocus({ kind: 'linker' });
+    const result = await patchProp(
       inputUIData,
       propName,
       {
@@ -134,27 +134,18 @@ const LinkedFieldBox = ({
       },
       default_values.resolved,
     );
+    if (result && 'error' in result && result.error) {
+      cancelFocusRequest();
+    }
   };
-  const openLinker = (event: React.MouseEvent<HTMLButtonElement>) => {
-    event.currentTarget.dispatchEvent(
-      new CustomEvent(OPEN_PROP_LINKER_EVENT, {
-        bubbles: true,
-        detail: { propName },
-      }),
-    );
-  };
-  // The prop linker cancels the event when it opened the panel. When the
-  // panel cannot show the stored transform, the menu opens instead.
-  const openTransform = (event: React.MouseEvent<HTMLButtonElement>) => {
-    const panelOpened = !event.currentTarget.dispatchEvent(
-      new CustomEvent<OpenTransformPanelDetail>(OPEN_TRANSFORM_PANEL_EVENT, {
-        bubbles: true,
-        cancelable: true,
-        detail: { propName, steps: null },
-      }),
-    );
-    if (!panelOpened) {
-      openLinker(event);
+  // The panel of the prop, rendered with its link icon (see PropLinker),
+  // opens with the stored transform. When it cannot show it, the field menu
+  // of the link icon opens instead.
+  const editLink = () => {
+    if (
+      !openTransform(storedPanelSteps(storedSource, adapterSuggestions, true))
+    ) {
+      setMenuOpen(true);
     }
   };
 
@@ -181,7 +172,7 @@ const LinkedFieldBox = ({
               className={styles.badgeButton}
               aria-haspopup="dialog"
               aria-label={`${propName}: ${[badge.fieldPath ?? name, badge.hint].filter(Boolean).join(', ')}. Edit the link`}
-              onClick={openTransform}
+              onClick={editLink}
             >
               <span className={clsx(styles.linkIcon, styles.iconBox)}>
                 <FieldTypeIcon kind={kind} />
