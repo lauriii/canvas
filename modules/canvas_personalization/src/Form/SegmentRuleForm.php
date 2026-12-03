@@ -103,7 +103,7 @@ final class SegmentRuleForm extends EntityForm {
 
   public function save(array $form, FormStateInterface $form_state) {
     $result = parent::save($form, $form_state);
-    $message_args = ['%label' => $this->entity->label()];
+    $message_args = ['%label' => (string) $this->entity->label()];
     $this->messenger()->addStatus(
       match($result) {
         \SAVED_NEW => $this->t('Created new personalization segment %label.', $message_args),

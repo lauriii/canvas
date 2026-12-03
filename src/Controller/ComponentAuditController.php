@@ -34,7 +34,7 @@ final class ComponentAuditController {
   ) {}
 
   public function auditTitle(Component $component): \Stringable {
-    return $this->t('Audit of %component usages', ['%component' => $component->label()]);
+    return $this->t('Audit of %component usages', ['%component' => (string) $component->label()]);
   }
 
   public function audit(Component $component): array {

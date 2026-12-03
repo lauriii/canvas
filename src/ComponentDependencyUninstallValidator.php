@@ -49,7 +49,7 @@ final class ComponentDependencyUninstallValidator implements ModuleUninstallVali
         'Is required by the %component component, that is in use in the 1 content entity - <a href=":url">View usage</a>',
         'Is required by the %component component, that is in use in the @count content entities - <a href=":url">View usage</a>',
         [
-          '%component' => $component->label(),
+          '%component' => (string) $component->label(),
           ':url' => Url::fromRoute('entity.component.audit', ['component' => $component->id()])->toString(),
         ],
       );

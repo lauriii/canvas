@@ -100,7 +100,7 @@ final class ComponentConfigImportValidator extends ConfigImportValidateEventSubs
         continue;
       }
       $config_importer->logError((string) $this->t('Unable to import: the configuration change would delete the in-use Canvas component %label (%id), or configuration it depends on. Deleting it via configuration import bypasses Canvas safeguards and would break existing content. Remove the component instances first, or delete the component through the UI so its fallback can be applied.', [
-        '%label' => $component->label(),
+        '%label' => (string) $component->label(),
         '%id' => $component->id(),
       ]));
     }

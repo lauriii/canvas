@@ -40,7 +40,7 @@ variables:
   DRUPAL_CORE_NEXT_MINOR: 11.4.13
   # @todo Remove `DRUPAL_CORE_NEXT_NEXT_MINOR` in https://git.drupalcode.org/project/canvas/-/work_items/3592438: without the Drupal 11.3 jobs, `DRUPAL_CORE` is 11.4 and `DRUPAL_CORE_NEXT_MINOR` is 11.5.
   DRUPAL_CORE_NEXT_NEXT_MINOR: 11.5.0-beta1
-  DRUPAL_CORE_NEXT_MAJOR: 12.0.0-beta2
+  DRUPAL_CORE_NEXT_MAJOR: 12.0.0-rc1
 
   DRUPAL_TEST_WEBSERVER_USER: www-data
 

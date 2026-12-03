@@ -69,7 +69,7 @@ final class PageTemplateComponentUninstallValidator implements ModuleUninstallVa
         'The %component component is used in 1 page variant. Remove it from that variant first.',
         'The %component component is used in @count page variants. Remove it from those variants first.',
         [
-          '%component' => $component->label(),
+          '%component' => (string) $component->label(),
         ],
       );
     }

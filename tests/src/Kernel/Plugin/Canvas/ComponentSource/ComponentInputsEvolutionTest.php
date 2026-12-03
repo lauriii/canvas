@@ -548,7 +548,7 @@ final class ComponentInputsEvolutionTest extends CanvasKernelTestBase {
     $audit = $this->container->get(ComponentAudit::class);
     \assert($audit instanceof ComponentAudit);
     $updated_component = Component::load('block.canvas_test_block_input_schema_change_poc');
-    self::assertNotNull($updated_component);
+    self::assertInstanceOf(Component::class, $updated_component);
     // The new version of the component does not have any uses.
     self::assertSame([], $audit->getContentRevisionsUsingAuditTarget($updated_component, [$new_version]));
     // Only the old version has uses that need to be updated.

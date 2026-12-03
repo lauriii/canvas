@@ -738,7 +738,7 @@ abstract class ComponentSourceTestBase extends CanvasKernelTestBase implements L
       (string) new TranslatableMarkup(
         'Is required by the %component component, that is in use in the 1 content entity - <a href=":url">View usage</a>',
         [
-          '%component' => $component_label,
+          '%component' => (string) $component_label,
           ':url' => Url::fromRoute('entity.component.audit', ['component' => $used_component->id()])->toString(),
         ],
       ),

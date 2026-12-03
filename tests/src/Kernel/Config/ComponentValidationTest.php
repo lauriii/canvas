@@ -8,7 +8,6 @@ use Drupal\canvas\ComponentDoesNotMeetRequirementsException;
 use Drupal\canvas\ComponentSource\ComponentSourceInterface;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Component;
-use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\Folder;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\VersionedConfigEntityBase;
@@ -259,7 +258,6 @@ class ComponentValidationTest extends BetterConfigEntityValidationTestBase {
     $target = $invalid_settings_due_to_missing_prop_field_definition['prop_field_definitions']['target'];
     unset($invalid_settings_due_to_missing_prop_field_definition['prop_field_definitions']['target']);
     try {
-      \assert($this->entity instanceof ComponentInterface);
       $this->entity->createVersion('abcdef12343fa3dc')
         ->setSettings($invalid_settings_due_to_missing_prop_field_definition)
         ->save();
@@ -271,7 +269,6 @@ class ComponentValidationTest extends BetterConfigEntityValidationTestBase {
     }
     // But an invalid version hash doesn't matter for old versions.
     $invalid_settings_due_to_missing_prop_field_definition['prop_field_definitions']['target'] = $target;
-    \assert($this->entity instanceof ComponentInterface);
     $this->entity->createVersion(
       'c3aed5021bdabae0'
     )->setSettings($invalid_settings_due_to_missing_prop_field_definition)->save();

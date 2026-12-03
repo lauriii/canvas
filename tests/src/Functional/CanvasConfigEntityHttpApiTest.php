@@ -3076,7 +3076,6 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $this->assertExpectedResponse('POST', $list_url, $request_options, 201, NULL, NULL, NULL, NULL);
     $body = \json_decode((string) $this->makeApiRequest('GET', $list_url, [])->getBody(), TRUE);
     self::assertIsArray($body);
-    \assert($this->loggedInUser instanceof UserInterface);
     self::assertSame((int) $this->loggedInUser->id(), $body['user']['bundles']['user']['viewModes']['full']['suggestedPreviewEntityId']);
     $this->assertExpectedResponse('DELETE', Url::fromUri('base:/canvas/api/v0/config/content_template/user.user.full'), [], 204, NULL, NULL, NULL, NULL);
   }
