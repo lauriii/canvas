@@ -15,7 +15,7 @@ import styles from './FieldTypeIcon.module.css';
  * The icon of the kind of value of a field, in the prop-link menu and on the
  * badge of a linked prop. It is decoration: the label of the field names it.
  *
- * @see fieldValueKind() in adapterSource.ts
+ * @see fieldValueKind() in adapters/model/fieldMenu.ts
  */
 const FieldTypeIcon = ({
   kind,

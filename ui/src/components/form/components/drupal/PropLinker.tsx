@@ -100,7 +100,7 @@ interface FieldMenuContext {
  * that it applies when the field is picked: "Is set" for a text field on a
  * boolean prop, a date format for a date on a text prop, a Mapping for a
  * list field on a prop with allowed values (see FIELD_CONVERSIONS in
- * adapterSource.ts). Every transform stays reachable through "Use a
+ * adapters/model/fieldMenu.ts). Every transform stays reachable through "Use a
  * transform", where the transforms that test a value are one "Condition"
  * entry (see transformMenuItems), and a prop that holds a transform offers
  * "Edit transform". The panel that they open is also opened by the badge of

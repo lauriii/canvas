@@ -1332,7 +1332,7 @@ final readonly class PropSourceSuggester {
    *
    * @see \Drupal\canvas\Controller\ApiUiContentTemplateControllers::suggestPropSources()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::buildComponentInstanceForm()
-   * @see ui/src/components/form/components/drupal/adapterSource.ts
+   * @see ui/src/components/form/components/drupal/adapters/model/suggestions.ts
    */
   public static function structureSuggestionsForHierarchicalResponse(array $suggestions): array {
     $flat_response_structure = self::structureSuggestionsForResponse($suggestions);

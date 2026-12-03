@@ -81,7 +81,7 @@ final class DateConditionAdapter extends AdapterBase implements ContainerFactory
    * The transform panel does not rely on it: it shows `days` for the two
    * `within_*` conditions only, and requires a number there.
    *
-   * @see ui/src/components/form/components/drupal/adapterSource.ts
+   * @see ui/src/components/form/components/drupal/adapters/model/slots.ts
    */
   public const int DEFAULT_DAYS = 1;
 

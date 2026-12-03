@@ -601,7 +601,7 @@ the HTML only name their prop. `openapi.yml` describes the structure
 
 `PropSourceSuggester::structureSuggestionsForHierarchicalResponse()` builds
 this structure. The editor expands it in one place,
-`expandPropSuggestions()` in `adapterSource.ts`: every input slot is then
+`expandPropSuggestions()` in `adapters/model/suggestions.ts`: every input slot is then
 listed and holds the candidates of its candidate set and its literal
 template again, and the rest of the editor does not know the response. A
 slot keeps `requiredCandidatesOnly`: which candidates it offers depends on
@@ -619,7 +619,7 @@ picked by choosing a transform first.
 
 - **The fields that fit the prop come first**, in the order of the
   suggestions. Then the fields that fit through a conversion
-  (`FIELD_CONVERSIONS` in `adapterSource.ts`), conversion by conversion:
+  (`FIELD_CONVERSIONS` in `adapters/model/fieldMenu.ts`), conversion by conversion:
 
   | Conversion | For a prop that is | For the fields | On pick |
   |---|---|---|---|
@@ -883,7 +883,7 @@ configuration panel:
   thousands once the decimal separator is `comma`). A default is not
   stored. Picking another value stores it, picking the default again
   removes it. The panel holds these two rules for single inputs in one
-  table (`INPUT_PANEL_RULES` in `adapterSource.ts`).
+  table (`INPUT_PANEL_RULES` in `adapters/model/slots.ts`).
 - A literal is edited as the text that was typed, also when the server
   stores it in the form of its field type: the URL of a URL prop is stored
   as `{"uri": "https://…", "options": []}`, the text of an HTML prop as
@@ -1268,7 +1268,7 @@ its own.
   needs no kind of field is listed. The operator of the step is always
   listed, also when the kind of the field does not offer it.
 - **Each operator is stored as a transform with its settings**
-  (`CONDITION_OPERATORS` in `adapterSource.ts`):
+  (`CONDITION_OPERATORS` in `adapters/model/condition.ts`):
 
   | Operator | Stored as |
   |---|---|
@@ -1491,7 +1491,8 @@ of the previous step.
 
 The rule is implemented by `chainInputNames()`, `chainLinkInputName()`,
 `chainInputBlockedBy()`, `canHoldNestedTransform()` and
-`combineCanHoldTransformPills()` in `adapterSource.ts`. Code that lets an author put another transform into a
+`combineCanHoldTransformPills()` in `adapters/model/chain.ts` and
+`adapters/model/combine.ts`. Code that lets an author put another transform into a
 step must keep to it. The same tree can always be built the other way
 round: with the transform of the earlier input as the steps of the list.
 
