@@ -56,6 +56,18 @@ const testMediaLibraryInEntityForm = (cy, loadOptions = {}, title) => {
         disabled !== undefined && disabled !== false && disabled !== 'false';
       expect(isDisabled, 'Button should not be disabled').to.be.false;
     });
+    // Expand the collapsed group the widget is in, such as "SEO settings" on
+    // the page data form.
+    cy.get(addIt)
+      .first()
+      .then(($button) => {
+        const $trigger = $button
+          .closest('[data-state="closed"]')
+          .prev('[aria-expanded="false"]');
+        if ($trigger.length) {
+          cy.wrap($trigger).click();
+        }
+      });
     cy.reasonableWait();
     cy.get(addIt).first().click();
 
