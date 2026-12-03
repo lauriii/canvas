@@ -1,0 +1,809 @@
+{
+  "description": [
+    "The chain link rule: which input of a stored transform holds the previous step of the list of steps that the editor shows. See docs/prop-adapters.md, \"The chain link rule\".",
+    "Each case has a stored source and its steps, the first step first: the adapter of each step, and the input of its transform that holds the previous step (null for the first step).",
+    "AdaptedPropSourceTest::testChainLinkRule() checks these cases against AdaptedPropSource::getChainLinkInputName(), and the declarations in `adapters` against those of the adapters. ui/tests/vitest/unit/adapters/chainLinkRule.test.ts checks them against sourceToSteps() and stepsToSource() of the editor, with these declarations."
+  ],
+  "adapters": {
+    "combine": {
+      "editor": "pattern",
+      "inputs": [
+        {
+          "name": "text_1",
+          "required": true
+        },
+        {
+          "name": "text_2"
+        },
+        {
+          "name": "text_3"
+        },
+        {
+          "name": "text_4"
+        },
+        {
+          "name": "text_5"
+        },
+        {
+          "name": "text_6"
+        },
+        {
+          "name": "text_7"
+        },
+        {
+          "name": "text_8"
+        },
+        {
+          "name": "text_9"
+        },
+        {
+          "name": "text_10"
+        },
+        {
+          "name": "separator"
+        },
+        {
+          "name": "pattern"
+        }
+      ]
+    },
+    "contains": {
+      "editor": null,
+      "inputs": [
+        {
+          "name": "text",
+          "required": true
+        },
+        {
+          "name": "needle",
+          "required": true
+        },
+        {
+          "name": "position"
+        },
+        {
+          "name": "negate"
+        },
+        {
+          "name": "then",
+          "required": true,
+          "mirrorsOutput": true
+        },
+        {
+          "name": "else",
+          "mirrorsOutput": true
+        }
+      ]
+    },
+    "equals": {
+      "editor": null,
+      "inputs": [
+        {
+          "name": "value",
+          "required": true
+        },
+        {
+          "name": "comparison",
+          "required": true
+        },
+        {
+          "name": "then",
+          "required": true,
+          "mirrorsOutput": true
+        },
+        {
+          "name": "else",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "negate"
+        }
+      ]
+    },
+    "fallback": {
+      "editor": null,
+      "inputs": [
+        {
+          "name": "value",
+          "required": true,
+          "mirrorsOutput": true
+        },
+        {
+          "name": "default",
+          "required": true,
+          "mirrorsOutput": true
+        }
+      ]
+    },
+    "format_number": {
+      "editor": null,
+      "inputs": [
+        {
+          "name": "number",
+          "required": true
+        },
+        {
+          "name": "decimals"
+        },
+        {
+          "name": "thousands_separator"
+        },
+        {
+          "name": "decimal_separator"
+        },
+        {
+          "name": "prefix"
+        },
+        {
+          "name": "suffix"
+        }
+      ]
+    },
+    "is_set": {
+      "editor": null,
+      "inputs": [
+        {
+          "name": "value",
+          "required": true
+        },
+        {
+          "name": "negate"
+        }
+      ]
+    },
+    "mapping": {
+      "editor": "pairs",
+      "inputs": [
+        {
+          "name": "value",
+          "required": true
+        },
+        {
+          "name": "case_1"
+        },
+        {
+          "name": "output_1",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_2"
+        },
+        {
+          "name": "output_2",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_3"
+        },
+        {
+          "name": "output_3",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_4"
+        },
+        {
+          "name": "output_4",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_5"
+        },
+        {
+          "name": "output_5",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_6"
+        },
+        {
+          "name": "output_6",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_7"
+        },
+        {
+          "name": "output_7",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_8"
+        },
+        {
+          "name": "output_8",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_9"
+        },
+        {
+          "name": "output_9",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_10"
+        },
+        {
+          "name": "output_10",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_11"
+        },
+        {
+          "name": "output_11",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_12"
+        },
+        {
+          "name": "output_12",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_13"
+        },
+        {
+          "name": "output_13",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_14"
+        },
+        {
+          "name": "output_14",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_15"
+        },
+        {
+          "name": "output_15",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_16"
+        },
+        {
+          "name": "output_16",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_17"
+        },
+        {
+          "name": "output_17",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_18"
+        },
+        {
+          "name": "output_18",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_19"
+        },
+        {
+          "name": "output_19",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "case_20"
+        },
+        {
+          "name": "output_20",
+          "mirrorsOutput": true
+        },
+        {
+          "name": "default",
+          "mirrorsOutput": true
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "label": "A transform without a nested transform is the first step",
+      "source": {
+        "sourceType": "adapter:fallback",
+        "adapterInputs": {
+          "value": {
+            "sourceType": "entity-field",
+            "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+          },
+          "default": {
+            "sourceType": "static:field_item:string",
+            "value": "Untitled",
+            "expression": "ℹ︎string␟value"
+          }
+        }
+      },
+      "steps": [
+        {
+          "adapter": "fallback",
+          "chainInput": null
+        }
+      ]
+    },
+    {
+      "label": "The previous step in the primary input",
+      "source": {
+        "sourceType": "adapter:fallback",
+        "adapterInputs": {
+          "value": {
+            "sourceType": "adapter:format_number",
+            "adapterInputs": {
+              "number": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝nid␞␟value"
+              },
+              "suffix": {
+                "sourceType": "static:field_item:string",
+                "value": " items",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          },
+          "default": {
+            "sourceType": "static:field_item:string",
+            "value": "None",
+            "expression": "ℹ︎string␟value"
+          }
+        }
+      },
+      "steps": [
+        {
+          "adapter": "format_number",
+          "chainInput": null
+        },
+        {
+          "adapter": "fallback",
+          "chainInput": "value"
+        }
+      ]
+    },
+    {
+      "label": "The previous step in a branch, when the primary input holds a field",
+      "source": {
+        "sourceType": "adapter:equals",
+        "adapterInputs": {
+          "value": {
+            "sourceType": "entity-field",
+            "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+          },
+          "comparison": {
+            "sourceType": "static:field_item:string",
+            "value": "Breaking",
+            "expression": "ℹ︎string␟value"
+          },
+          "then": {
+            "sourceType": "static:field_item:string",
+            "value": "Breaking",
+            "expression": "ℹ︎string␟value"
+          },
+          "else": {
+            "sourceType": "adapter:mapping",
+            "adapterInputs": {
+              "value": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+              },
+              "case_1": {
+                "sourceType": "static:field_item:string",
+                "value": "News",
+                "expression": "ℹ︎string␟value"
+              },
+              "output_1": {
+                "sourceType": "static:field_item:string",
+                "value": "Read the news",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "adapter": "mapping",
+          "chainInput": null
+        },
+        {
+          "adapter": "equals",
+          "chainInput": "else"
+        }
+      ]
+    },
+    {
+      "label": "Of two branches with a transform, the one declared first holds the previous step, the other its own transform",
+      "source": {
+        "sourceType": "adapter:equals",
+        "adapterInputs": {
+          "value": {
+            "sourceType": "entity-field",
+            "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+          },
+          "comparison": {
+            "sourceType": "static:field_item:string",
+            "value": "Breaking",
+            "expression": "ℹ︎string␟value"
+          },
+          "then": {
+            "sourceType": "adapter:mapping",
+            "adapterInputs": {
+              "value": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+              },
+              "case_1": {
+                "sourceType": "static:field_item:string",
+                "value": "News",
+                "expression": "ℹ︎string␟value"
+              },
+              "output_1": {
+                "sourceType": "static:field_item:string",
+                "value": "Read the news",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          },
+          "else": {
+            "sourceType": "adapter:fallback",
+            "adapterInputs": {
+              "value": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+              },
+              "default": {
+                "sourceType": "static:field_item:string",
+                "value": "Untitled",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "adapter": "mapping",
+          "chainInput": null
+        },
+        {
+          "adapter": "equals",
+          "chainInput": "then"
+        }
+      ]
+    },
+    {
+      "label": "The order in which the inputs are stored does not count",
+      "source": {
+        "sourceType": "adapter:equals",
+        "adapterInputs": {
+          "else": {
+            "sourceType": "adapter:fallback",
+            "adapterInputs": {
+              "value": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+              },
+              "default": {
+                "sourceType": "static:field_item:string",
+                "value": "Untitled",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          },
+          "then": {
+            "sourceType": "adapter:mapping",
+            "adapterInputs": {
+              "value": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+              },
+              "case_1": {
+                "sourceType": "static:field_item:string",
+                "value": "News",
+                "expression": "ℹ︎string␟value"
+              },
+              "output_1": {
+                "sourceType": "static:field_item:string",
+                "value": "Read the news",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          },
+          "comparison": {
+            "sourceType": "static:field_item:string",
+            "value": "Breaking",
+            "expression": "ℹ︎string␟value"
+          },
+          "value": {
+            "sourceType": "entity-field",
+            "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+          }
+        }
+      },
+      "steps": [
+        {
+          "adapter": "mapping",
+          "chainInput": null
+        },
+        {
+          "adapter": "equals",
+          "chainInput": "then"
+        }
+      ]
+    },
+    {
+      "label": "The primary input comes before the branches",
+      "source": {
+        "sourceType": "adapter:equals",
+        "adapterInputs": {
+          "then": {
+            "sourceType": "adapter:mapping",
+            "adapterInputs": {
+              "value": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+              },
+              "case_1": {
+                "sourceType": "static:field_item:string",
+                "value": "News",
+                "expression": "ℹ︎string␟value"
+              },
+              "output_1": {
+                "sourceType": "static:field_item:string",
+                "value": "Read the news",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          },
+          "value": {
+            "sourceType": "adapter:fallback",
+            "adapterInputs": {
+              "value": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+              },
+              "default": {
+                "sourceType": "static:field_item:string",
+                "value": "Untitled",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          },
+          "comparison": {
+            "sourceType": "static:field_item:string",
+            "value": "Untitled",
+            "expression": "ℹ︎string␟value"
+          }
+        }
+      },
+      "steps": [
+        {
+          "adapter": "fallback",
+          "chainInput": null
+        },
+        {
+          "adapter": "equals",
+          "chainInput": "value"
+        }
+      ]
+    },
+    {
+      "label": "A transform in an input that cannot hold the previous step is not a step",
+      "source": {
+        "sourceType": "adapter:contains",
+        "adapterInputs": {
+          "text": {
+            "sourceType": "entity-field",
+            "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+          },
+          "needle": {
+            "sourceType": "adapter:format_number",
+            "adapterInputs": {
+              "number": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝nid␞␟value"
+              },
+              "suffix": {
+                "sourceType": "static:field_item:string",
+                "value": " items",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          },
+          "then": {
+            "sourceType": "static:field_item:string",
+            "value": "Counted",
+            "expression": "ℹ︎string␟value"
+          }
+        }
+      },
+      "steps": [
+        {
+          "adapter": "contains",
+          "chainInput": null
+        }
+      ]
+    },
+    {
+      "label": "The default of a Mapping can hold the previous step, its outputs cannot",
+      "source": {
+        "sourceType": "adapter:mapping",
+        "adapterInputs": {
+          "value": {
+            "sourceType": "entity-field",
+            "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+          },
+          "case_1": {
+            "sourceType": "static:field_item:string",
+            "value": "News",
+            "expression": "ℹ︎string␟value"
+          },
+          "output_1": {
+            "sourceType": "static:field_item:string",
+            "value": "Read the news",
+            "expression": "ℹ︎string␟value"
+          },
+          "default": {
+            "sourceType": "adapter:fallback",
+            "adapterInputs": {
+              "value": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+              },
+              "default": {
+                "sourceType": "static:field_item:string",
+                "value": "Untitled",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "adapter": "fallback",
+          "chainInput": null
+        },
+        {
+          "adapter": "mapping",
+          "chainInput": "default"
+        }
+      ]
+    },
+    {
+      "label": "A condition without branches holds the previous step in its primary input",
+      "source": {
+        "sourceType": "adapter:is_set",
+        "adapterInputs": {
+          "value": {
+            "sourceType": "adapter:fallback",
+            "adapterInputs": {
+              "value": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝title␞␟value"
+              },
+              "default": {
+                "sourceType": "static:field_item:string",
+                "value": "None",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "adapter": "fallback",
+          "chainInput": null
+        },
+        {
+          "adapter": "is_set",
+          "chainInput": "value"
+        }
+      ]
+    },
+    {
+      "label": "Compose text: the text input with the lowest number that holds a transform holds the previous step, the others are transform pills",
+      "source": {
+        "sourceType": "adapter:combine",
+        "adapterInputs": {
+          "pattern": {
+            "sourceType": "static:field_item:string",
+            "value": "{2} – {1}",
+            "expression": "ℹ︎string␟value"
+          },
+          "text_2": {
+            "sourceType": "adapter:format_number",
+            "adapterInputs": {
+              "number": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝nid␞␟value"
+              },
+              "suffix": {
+                "sourceType": "static:field_item:string",
+                "value": " pages",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          },
+          "text_1": {
+            "sourceType": "adapter:format_number",
+            "adapterInputs": {
+              "number": {
+                "sourceType": "entity-field",
+                "expression": "ℹ︎␜entity:node:article␝nid␞␟value"
+              },
+              "suffix": {
+                "sourceType": "static:field_item:string",
+                "value": " items",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "adapter": "format_number",
+          "chainInput": null
+        },
+        {
+          "adapter": "combine",
+          "chainInput": "text_1"
+        }
+      ]
+    },
+    {
+      "label": "A chain of three steps",
+      "source": {
+        "sourceType": "adapter:is_set",
+        "adapterInputs": {
+          "value": {
+            "sourceType": "adapter:fallback",
+            "adapterInputs": {
+              "value": {
+                "sourceType": "adapter:format_number",
+                "adapterInputs": {
+                  "number": {
+                    "sourceType": "entity-field",
+                    "expression": "ℹ︎␜entity:node:article␝nid␞␟value"
+                  },
+                  "suffix": {
+                    "sourceType": "static:field_item:string",
+                    "value": " items",
+                    "expression": "ℹ︎string␟value"
+                  }
+                }
+              },
+              "default": {
+                "sourceType": "static:field_item:string",
+                "value": "None",
+                "expression": "ℹ︎string␟value"
+              }
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "adapter": "format_number",
+          "chainInput": null
+        },
+        {
+          "adapter": "fallback",
+          "chainInput": "value"
+        },
+        {
+          "adapter": "is_set",
+          "chainInput": "value"
+        }
+      ]
+    }
+  ]
+}

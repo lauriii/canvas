@@ -1019,6 +1019,25 @@ Build on the existing Adapter plugin system (adopt, not build):
       leaves the client to find the field and the labels of the transforms
       again.
 
+40. **The server implements the chain link rule, and both
+    implementations run the same cases.** The rule (decision 16) existed
+    only in the editor. A transform written by other code (a recipe, an
+    agent, the CLI) could parse and still reopen in the panel with other
+    steps than its author meant, and nothing checked that the editor and the
+    documentation agreed.
+    - `AdaptedPropSource::getChainInputNames()` and
+      `getChainLinkInputName()` read a stored source by the rule. The
+      server does not use them to evaluate: a stored tree is evaluated as it
+      is, whatever its steps.
+    - `tests/fixtures/prop-adapters/chain-link.json` holds the cases: a
+      stored source and its steps. A kernel test and a Vitest test read the
+      same file. It lists the declarations of the adapters that its cases
+      use, which the kernel test compares with the plugins: the editor test
+      reads the cases with the declarations that the server has.
+    - Rejected: sending the steps of each stored source in a response. The
+      editor reads the steps itself from the source and the catalog, and the
+      rule is about what a writer stores, not about what the server sends.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already

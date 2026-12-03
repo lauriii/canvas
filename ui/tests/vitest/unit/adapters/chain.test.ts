@@ -44,6 +44,8 @@ import {
   stepsToSource,
 } from '@/components/form/components/drupal/adapterSource';
 
+import chainLinkFixture from '../../../../../tests/fixtures/prop-adapters/chain-link.json';
+
 import type {
   AdapterInputSlot,
   AdapterStep,
@@ -1654,5 +1656,47 @@ describe('comparing sources', () => {
     expect(sameSource({ a: 1 }, { a: 2 })).toBe(false);
     expect(sameSource(null, undefined)).toBe(true);
     expect(sameSource([1, 2], [2, 1])).toBe(false);
+  });
+});
+
+// The cases of the chain link rule that the server checks too, with the
+// declarations of the adapters that it checks against the plugins: the two
+// implementations of the rule cannot drift apart.
+// @see tests/fixtures/prop-adapters/chain-link.json
+// @see \Drupal\Tests\canvas\Kernel\PropSource\AdaptedPropSourceTest::testChainLinkRule()
+describe('the chain link rule, as the server implements it', () => {
+  const fixtureSuggestions: AdapterSuggestion[] = Object.entries(
+    chainLinkFixture.adapters,
+  ).map(([id, declaration]) => ({
+    label: id,
+    adapter: {
+      id,
+      ...(declaration.editor === null
+        ? {}
+        : { editor: declaration.editor as 'pattern' | 'pairs' }),
+      inputs: declaration.inputs.map((input) =>
+        makeSlot(input.name, 'required' in input && input.required === true, {
+          mirrorsOutput:
+            'mirrorsOutput' in input && input.mirrorsOutput === true,
+          candidates: [],
+        }),
+      ),
+    },
+  }));
+
+  it.each(chainLinkFixture.cases)('$label', ({ source, steps }) => {
+    const read = sourceToSteps(source, fixtureSuggestions);
+    expect(
+      read?.map((step, index) => ({
+        adapter: step.adapter.id,
+        chainInput:
+          step.adapter.editor === 'pattern' && index > 0
+            ? // The text input of the pill of the previous step.
+              `text_${step.parts?.find((part) => part.kind === 'previous')?.slot}`
+            : (step.chainInput ?? null),
+      })),
+    ).toEqual(steps);
+    // The steps are written back as they were read.
+    expect(sameSource(stepsToSource(read!), source)).toBe(true);
   });
 });

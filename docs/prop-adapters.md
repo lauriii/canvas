@@ -1697,6 +1697,21 @@ The rule is implemented by `chainInputNames()`, `chainLinkInputName()`,
 step must keep to it. The same tree can always be built the other way
 round: with the transform of the earlier input as the steps of the list.
 
+The server implements how the rule reads a stored source too, for code
+that writes transforms outside the editor (a recipe, a migration, an
+agent): `AdaptedPropSource::getChainInputNames()` lists the inputs that can
+hold the previous step, in the order in which the rule reads them, and
+`AdaptedPropSource::getChainLinkInputName()` names the one that holds it.
+Both implementations run the same cases,
+`tests/fixtures/prop-adapters/chain-link.json`: each is a stored source and
+its steps, the first step first, with the input of each step that holds the
+previous one. `AdaptedPropSourceTest::testChainLinkRule()` checks them
+against the server, and the declarations of the adapters that the file
+lists against the plugins. `chain.test.ts` reads them with those
+declarations into steps (`sourceToSteps()`) and writes the steps back
+(`stepsToSource()`) unchanged. A case that one implementation reads
+otherwise fails in its test.
+
 ## Translation
 
 The literals of a transform that visitors read are translated with the

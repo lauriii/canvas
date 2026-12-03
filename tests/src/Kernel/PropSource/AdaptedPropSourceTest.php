@@ -6,9 +6,12 @@ namespace Drupal\Tests\canvas\Kernel\PropSource;
 
 use Drupal\canvas\Element\RenderSafeComponentContainer;
 use Drupal\canvas\Exception\AdapterInputException;
+use Drupal\canvas\Plugin\Adapter\AdapterInput;
+use Drupal\canvas\Plugin\AdapterManager;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\Component\Serialization\Json;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\TypedData\EntityDataDefinition;
@@ -423,6 +426,38 @@ class AdaptedPropSourceTest extends PropSourceTestBase {
     $this->config('system.logging')->set('error_level', ERROR_REPORTING_DISPLAY_VERBOSE)->save();
     $build = RenderSafeComponentContainer::handleComponentException(new \RuntimeException('Rendering failed.', previous: $e), 'test', FALSE, 'some-uuid', new CacheableMetadata());
     $this->assertStringContainsString(Xss::filterAdmin('Rendering failed. (transform: fallback > value > combine > text_1 > format_number > number)'), (string) $build['#markup']);
+  }
+
+  /**
+   * The chain link rule, by the cases that the editor is tested with too.
+   *
+   * @see tests/fixtures/prop-adapters/chain-link.json
+   * @see ui/tests/vitest/unit/adapters/chain.test.ts
+   */
+  public function testChainLinkRule(): void {
+    $fixture = Json::decode((string) \file_get_contents(\dirname(__DIR__, 3) . '/fixtures/prop-adapters/chain-link.json'));
+    // The editor reads the cases with these declarations of the adapters:
+    // they are the ones of the plugins.
+    $adapter_manager = $this->container->get(AdapterManager::class);
+    foreach ($fixture['adapters'] as $adapter_id => $expected) {
+      $definition = $adapter_manager->getDefinition($adapter_id);
+      $inputs = [];
+      foreach ($definition['inputs'] as $input_name => $input) {
+        \assert($input instanceof AdapterInput);
+        $inputs[] = ['name' => $input_name] + \array_filter(['required' => $input->required, 'mirrorsOutput' => $input->mirrorsOutput]);
+      }
+      $this->assertSame($expected, ['editor' => $definition['editor'] ?? NULL, 'inputs' => $inputs], $adapter_id);
+    }
+    foreach ($fixture['cases'] as ['label' => $label, 'source' => $source, 'steps' => $expected_steps]) {
+      $steps = [];
+      $current = PropSource::parse($source);
+      while ($current instanceof AdaptedPropSource) {
+        $chain_input = $current->getChainLinkInputName();
+        \array_unshift($steps, ['adapter' => $current->asChoice(), 'chainInput' => $chain_input]);
+        $current = $chain_input === NULL ? NULL : $current->getInputPropSource($chain_input);
+      }
+      $this->assertSame($expected_steps, $steps, $label);
+    }
   }
 
   /**

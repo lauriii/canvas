@@ -674,6 +674,80 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
     return NULL;
   }
 
+  /**
+   * Gets the inputs that can hold the previous step of a chain.
+   *
+   * This is the first part of the chain link rule: a stored transform is a
+   * tree, and the editor shows it as a list of steps. Only these inputs can
+   * hold the previous step, in this order:
+   * - for an adapter with the `pattern` editor (Compose text): its text
+   *   inputs, in the order of their numbers;
+   * - else the primary input (the first required input, or the first input
+   *   when none is required), then the inputs that mirror the output in the
+   *   order in which the adapter declares them (`then` before `else`). The
+   *   cases and outputs of the `pairs` editor (Mapping) are not among them:
+   *   its rows hold literals.
+   *
+   * @return list<string>
+   *
+   * @see ::getChainLinkInputName()
+   * @see docs/prop-adapters.md
+   * @see ui/src/components/form/components/drupal/adapters/model/chain.ts
+   */
+  public function getChainInputNames(): array {
+    $definition = $this->adapter_instance->getPluginDefinition();
+    \assert(\is_array($definition));
+    $editor = $definition['editor'] ?? NULL;
+    $declarations = $this->adapter_instance->getInputs();
+    if ($editor === 'pattern') {
+      $numbers = [];
+      foreach (\array_keys($declarations) as $input_name) {
+        if (\preg_match('/^text_(\d+)$/', $input_name, $matches)) {
+          $numbers[] = (int) $matches[1];
+        }
+      }
+      \sort($numbers);
+      return \array_map(static fn (int $number): string => "text_$number", $numbers);
+    }
+    $required = \array_keys(\array_filter($declarations, static fn (AdapterInput $input): bool => $input->required));
+    $primary = $required[0] ?? \array_key_first($declarations);
+    $names = $primary === NULL ? [] : [$primary];
+    foreach ($declarations as $input_name => $input) {
+      if ($input->mirrorsOutput && $input_name !== $primary && !($editor === 'pairs' && \preg_match('/^(?:case|output)_\d+$/', $input_name))) {
+        $names[] = $input_name;
+      }
+    }
+    return $names;
+  }
+
+  /**
+   * Gets the input that holds the previous step of a chain.
+   *
+   * This is the chain link rule: the previous step is the nested transform
+   * in the first of the inputs that can hold it (see ::getChainInputNames())
+   * that holds one. Nothing else counts: not the order in which the inputs
+   * are stored, and not the kind of the nested transform. Every other nested
+   * transform belongs to this step.
+   *
+   * A writer of a stored source that the editor is to show as the steps it
+   * was built with keeps to it: it puts the previous step there, and no
+   * other transform into an input that the rule reads before that one.
+   *
+   * @return string|null
+   *   The input name, or NULL when none of those inputs holds a transform:
+   *   this source is the first step of its chain.
+   *
+   * @see tests/fixtures/prop-adapters/chain-link.json
+   */
+  public function getChainLinkInputName(): ?string {
+    foreach ($this->getChainInputNames() as $input_name) {
+      if (\array_key_exists($input_name, $this->adapter_inputs) && $this->getInputPropSource($input_name) instanceof self) {
+        return $input_name;
+      }
+    }
+    return NULL;
+  }
+
   public function getInputPropSource(string $input_name) : PropSourceBase {
     return $this->inputPropSources[$input_name] ??= PropSource::parse($this->adapter_inputs[$input_name]);
   }
