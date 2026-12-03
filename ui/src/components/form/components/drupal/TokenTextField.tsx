@@ -18,9 +18,9 @@ import { normalizeError } from '@/utils/rtkQuery-error';
 
 import {
   AdapterPreviewRow,
-  AdapterStepsEditor,
   useAdapterPreview,
-} from './AdapterConfigPanel';
+} from './adapters/AdapterPreview';
+import { AdapterStepsEditor } from './adapters/AdapterStepsEditor';
 import {
   expandPropSuggestions,
   humanizeInputName,
