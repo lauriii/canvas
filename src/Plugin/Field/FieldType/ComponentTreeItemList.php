@@ -27,6 +27,7 @@ use Drupal\Core\Form\EnforcedResponseException;
 use Drupal\Core\Form\FormAjaxException;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\Render\RenderableInterface;
+use Twig\Error\RuntimeError;
 
 /**
  * A component tree: a list item class for ComponentTreeItem.
@@ -479,6 +480,17 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
           throw $e;
         }
         catch (\Throwable $e) {
+          // Twig wraps exceptions thrown while rendering a template in a
+          // RuntimeError. Unwrap the form control-flow exceptions rethrown
+          // above, so that Ajax form submissions keep working in component
+          // slots.
+          // @todo Remove when https://www.drupal.org/i/2367555 is fixed.
+          if ($e instanceof RuntimeError) {
+            $previous = $e->getPrevious();
+            if ($previous instanceof EnforcedResponseException || $previous instanceof FormAjaxException) {
+              throw $previous;
+            }
+          }
           // @todo Remove all the wrapping-in-RenderSafeComponentContainer complexity and make ComponentSourceInterface::renderComponent() for that instead in https://www.drupal.org/i/3521041
           $build[$component_subtree_uuid][$component_instance_uuid] = RenderSafeComponentContainer::handleComponentException(
             $e,
