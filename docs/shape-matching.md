@@ -265,6 +265,14 @@ one `component`'s `component input`, but optional for another. So an additional 
 versus required occurrences of a `prop shape`:
 3. if a `component input` is required, the matching `entity field`s must also be marked as required
 
+ℹ️ A plain `type: string` `prop shape` (without `format`, `enum`, `pattern` …) is interpreted as prose. It only
+matches field properties with a `StringSemantics` validation constraint whose semantic is `prose`. Without it, strings
+are `structured` (URIs, dates, codes …), to avoid suggesting those for text, captions, button labels et cetera.
+Canvas adds this constraint to core field types (see `\Drupal\canvas\Hook\ShapeMatchingHooks::fieldInfoAlter()`).
+Other modules declare it in the `canvas_string_semantics` key of their field type plugin definition, without depending
+on Canvas. A `StringSemantics` constraint that a specific field
+already has wins. See `canvas.api.php` and `\Drupal\canvas\Plugin\Validation\Constraint\StringSemanticsConstraint`.
+
 The found `entity field`s can then be used in a `entity field prop source`, that can be _evaluated_ to retrieve the
 stored value that fits in the `prop shape`.
 ℹ️ An `entity field prop source` may specify a single "adapter" plugin (which must take a single input), which allows
