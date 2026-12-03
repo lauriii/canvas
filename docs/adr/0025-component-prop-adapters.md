@@ -138,7 +138,7 @@ Build on the existing Adapter plugin system (adopt, not build):
     permanently cacheable. The Internal Page Cache ignores a max-age (core
     issue 2352009), so a page served to anonymous visitors kept a stale
     result until one of its cache tags was invalidated. Canvas expires the
-    pages it renders when a time-based result goes stale (decision 26).
+    pages that show a time-based result when it goes stale (decision 26).
 14. **Input candidates are curated in the suggester, direct matches are
     not**: the shape matcher keeps deciding which fields match a prop. For
     the inputs of an adapter the suggester adds what a transform needs and
@@ -517,34 +517,36 @@ Build on the existing Adapter plugin system (adopt, not build):
       label. The editor UI's own strings stay in English: it has no
       interface translation yet.
 
-26. **A page expires when the output Canvas rendered in it goes stale.**
+26. **A page expires when the output of a transform in it goes stale.**
     The Internal Page Cache stores a page until a cache tag is invalidated
     and ignores its max-age, but honors its `Expires` header. Proxies and
     browsers follow `Cache-Control`, whose max-age is a site setting.
     Leaving this to site configuration and documenting it was rejected: a
     posting kept "Closing soon" after its deadline, which is the
     contradiction the transform is for.
-    - Each component instance that Canvas renders records when its output
-      goes stale, as an absolute time: the request time plus the max-age
-      that its rendering bubbled. A max-age is relative to the moment it
-      was computed, and a render cache or Dynamic Page Cache hit repeats it
-      unchanged, so a page computed from the response's max-age could
-      expire up to that max-age late.
+    - Each transform whose adapter returns a max-age records when its
+      result goes stale, as an absolute time: the request time plus that
+      max-age (`AdaptedPropSource::evaluate()`). A max-age is relative to
+      the moment it was computed, and a render cache or Dynamic Page Cache
+      hit repeats it unchanged, so a page computed from the response's
+      max-age could expire up to that max-age late. A transform with
+      nested ones carries the earliest of their times.
     - The time travels as an internal HTTP header attachment
-      (`X-Canvas-Output-Expires`): attachments are the only part of
-      rendered output that render cache and Dynamic Page Cache hits keep,
-      and `http_header` is the one kind that every attachments processor
-      accepts. `CanvasOutputExpirySubscriber` removes it, and for a
-      response that the Internal Page Cache may store, sets `Expires` to
+      (`X-Canvas-Output-Expires`) of the evaluated prop: attachments are the
+      only part of rendered output that render cache and Dynamic Page Cache
+      hits keep, and `http_header` is the one kind that every attachments
+      processor accepts. `CanvasOutputExpirySubscriber` removes it, and for
+      a response that the Internal Page Cache may store, sets `Expires` to
       the earliest time and lowers a `Cache-Control` max-age that lasts
       longer. It runs after `FinishResponseSubscriber`, which overwrites
       `Expires` when the site's maximum age is 0, and never raises what
       core set: the lifetime is the shorter of the two.
-    - Only Canvas output counts, not the whole response: a page without
-      Canvas output keeps core's behavior, and a block outside Canvas with
-      a max-age does not start expiring pages because Canvas is installed.
-      Within Canvas output every max-age counts, also one that is not a
-      transform's.
+    - Only the max-age that a transform adds itself counts. A max-age that
+      is finite for another reason, of a component, a block (a Views block
+      with time-based caching) or a field that a transform reads, does not
+      change the headers of the page: that is core's behavior, and core
+      issue 2352009 is where it changes. The subscriber is a polyfill for
+      that issue, marked with a `@todo` to remove it.
     - A max-age of 0 is left to core: an `Expires` that is not in the
       future makes the Internal Page Cache store the page permanently, and
       stopping it with the kill switch would end page caching for every
@@ -552,6 +554,14 @@ Build on the existing Adapter plugin system (adopt, not build):
     - A response policy that denies the Internal Page Cache for a page with
       a finite max-age was rejected: such pages would never be stored,
       while most results stay accurate for hours or days.
+    - Amended: at first each component instance that Canvas rendered
+      recorded the max-age of everything rendered in it, so within Canvas
+      output every max-age counted, also one that was not a transform's.
+      That changed HTTP caching for every Canvas page with such a block, a
+      site-wide change that a page builder should not make, and its time
+      was late by up to the max-age of a part with a render cache entry of
+      its own. The time of a transform is exact: it is computed where the
+      adapter returns its max-age.
 27. **The editor's shortcuts leave the keys of a control to it.** The
     shortcuts listen on the document and skipped form fields only, so
     Backspace on a button of a prop (its link icon, its badge, a pill)

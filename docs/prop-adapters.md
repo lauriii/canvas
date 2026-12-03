@@ -1631,17 +1631,19 @@ render cache and the Dynamic Page Cache expire it then. Canvas expires the
 page that shows it at the same time, for the Internal Page Cache, proxies
 and browsers:
 
-- Each component instance that Canvas renders records when its output goes
-  stale: the time of the request plus the max-age of everything rendered in
-  it (`RenderSafeComponentContainer::renderComponent()`). This applies to
-  every component tree that Canvas renders: content templates, also as a
-  teaser in a list on another page, Canvas pages, page regions. A max-age
-  that is not a transform's counts as well, such as a Views block with
-  time-based caching in a Canvas page.
+- Each transform whose adapter returns a max-age records when its result goes
+  stale: the time of the request plus that max-age
+  (`AdaptedPropSource::evaluate()`). This applies wherever a transform is
+  rendered: content templates, also as a teaser in a list on another page.
+  A transform with nested ones carries the earliest of their times.
+- Only the max-age that a transform adds itself counts. A max-age that is
+  finite for another reason does not change the headers of a page, as
+  anywhere else in Drupal: a component or block with one (a Views block with
+  time-based caching, for example), or a field that a transform reads.
 - The time is absolute: a render cache or Dynamic Page Cache hit repeats a
   max-age as it was computed, without the time that has passed since. It is
-  attached to the output as an internal `X-Canvas-Output-Expires` header, so
-  cached output keeps it.
+  attached to the evaluated prop as an internal `X-Canvas-Output-Expires`
+  header, so cached output keeps it.
 - `CanvasOutputExpirySubscriber` removes that header from the main response.
   When the Internal Page Cache may store the response (an anonymous `GET` or
   `HEAD` without a session, and no response policy denies it):
@@ -1654,9 +1656,11 @@ and browsers:
     The site's "Browser and proxy cache maximum age" applies when it is
     shorter. A response that may not be cached (`no-cache, private`, which
     is what a maximum age of 0 sends) stays that way.
-- A page whose Canvas output is cacheable permanently, and a page without
-  Canvas output, keep the headers of Drupal core. The Internal Page Cache
-  stores them until a cache tag is invalidated.
+- A page without a time-based transform keeps the headers of Drupal core.
+  The Internal Page Cache stores it until a cache tag is invalidated.
+- This is a polyfill for core issue
+  [#2352009](https://www.drupal.org/project/drupal/issues/2352009). It is
+  removed when that issue is fixed.
 
 A posting with "Closing soon" expires when its deadline comes, and "Posted 3
 hours ago" expires within an hour. For example, with a maximum age of one
@@ -1787,11 +1791,10 @@ that time. Canvas expires the pages that show the result, see
     as anywhere else in Drupal: Canvas only shortens a positive lifetime.
     (An `Expires` that is not in the future makes the Internal Page Cache
     store a page permanently.)
-  - A part of a component that has a render cache entry of its own (a Views
-    block, for example) repeats its max-age when the entry is reused. Its
-    component instance counts that max-age from the current request, so
-    the page can expire up to that max-age late. Transforms are evaluated
-    with their component, so their time is exact.
+  - Only transforms expire a page. A component, block or field whose own
+    max-age is finite (a Views block with time-based caching, for example)
+    leaves the page in the Internal Page Cache until a cache tag is
+    invalidated, as anywhere else in Drupal (core issue 2352009).
   - The Internal Page Cache sends a stored page with the `Cache-Control`
     max-age computed when it was stored. A proxy that receives it later can
     keep it until up to that max-age after the result went stale: at most

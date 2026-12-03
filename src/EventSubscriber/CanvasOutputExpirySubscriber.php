@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\canvas\EventSubscriber;
 
 use Drupal\Component\Datetime\TimeInterface;
-use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableResponseInterface;
 use Drupal\Core\PageCache\RequestPolicyInterface;
 use Drupal\Core\PageCache\ResponsePolicyInterface;
@@ -14,9 +13,9 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
- * Expires a response when the output that Canvas rendered in it goes stale.
+ * Expires a response when the output of a transform in it goes stale.
  *
- * A component's output can be accurate for a limited time only: a relative
+ * A transform's output can be accurate for a limited time only: a relative
  * date ("3 hours ago"), or a condition on the current time ("Closing soon").
  * Its bubbled cacheability then has a max-age. The render cache and the
  * Dynamic Page Cache honor it, but the Internal Page Cache stores a page until
@@ -25,25 +24,27 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * `Cache-Control` header, whose max-age is the site's "Browser and proxy cache
  * maximum age".
  *
- * So each component instance that Canvas renders records when its output goes
- * stale, as an absolute time: a max-age is relative to the moment it was
+ * So each transform whose adapter returns a max-age records when its output
+ * goes stale, as an absolute time: a max-age is relative to the moment it was
  * computed, and a render cache or Dynamic Page Cache hit repeats it unchanged.
  * The time is attached as an internal HTTP header, the one kind of attachment
  * that every response type accepts. This subscriber removes that header from
  * the main response. For a response that the Internal Page Cache may store, it
  * sets `Expires` to the earliest of those times and lowers a `Cache-Control`
- * max-age that lasts longer. Responses without Canvas output, and Canvas
- * output that is cacheable permanently, are left as they are.
+ * max-age that lasts longer. Responses without such a transform are left as
+ * they are, also when other output in them has a max-age: that stays the
+ * business of Drupal core.
  *
- * @see \Drupal\canvas\Element\RenderSafeComponentContainer::renderComponent()
+ * @todo Remove when https://www.drupal.org/node/2352009 is fixed.
+ *
+ * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
  * @see \Drupal\page_cache\StackMiddleware\PageCache::storeResponse()
  * @see \Drupal\Core\EventSubscriber\FinishResponseSubscriber::onRespond()
- * @see https://www.drupal.org/project/drupal/issues/2352009
  */
 final readonly class CanvasOutputExpirySubscriber implements EventSubscriberInterface {
 
   /**
-   * The internal header that carries when Canvas output goes stale.
+   * The internal header that carries when the output of a transform goes stale.
    *
    * Its value is a UNIX timestamp. It never reaches a client.
    */
@@ -56,22 +57,24 @@ final readonly class CanvasOutputExpirySubscriber implements EventSubscriberInte
   ) {}
 
   /**
-   * Records when a rendered component instance goes stale, if it ever does.
+   * Records when the output of a transform goes stale in its attachments.
    *
-   * Replaces the times that the instance's descendants attached by the
-   * earliest one, so a page carries few of them.
+   * Replaces the times that nested transforms attached by the earliest one,
+   * so a prop carries at most one.
    *
-   * @param array $element
-   *   A rendered render array, with the bubbled cacheability and attachments
-   *   of its subtree.
-   * @param int $request_time
-   *   The time its max-age counts from.
+   * @param array<string, mixed> $attachments
+   *   The attachments of the transform's output, with those of its inputs.
+   * @param int|null $expires
+   *   When the transform's own result goes stale, as a UNIX timestamp, or
+   *   NULL when it never does.
+   *
+   * @return array<string, mixed>
+   *   The attachments, with at most one time.
    */
-  public static function attachExpiry(array &$element, int $request_time): void {
-    $max_age = $element['#cache']['max-age'] ?? Cache::PERMANENT;
-    $expiries = [];
+  public static function addExpiry(array $attachments, ?int $expires): array {
+    $expiries = $expires === NULL ? [] : [$expires];
     $headers = [];
-    foreach ($element['#attached']['http_header'] ?? [] as $header) {
+    foreach ($attachments['http_header'] ?? [] as $header) {
       if (\strcasecmp($header[0], self::HEADER) === 0) {
         $expiries[] = (int) $header[1];
       }
@@ -79,21 +82,16 @@ final readonly class CanvasOutputExpirySubscriber implements EventSubscriberInte
         $headers[] = $header;
       }
     }
-    // A max-age of 0 is left to Drupal core, as anywhere else: the Internal
-    // Page Cache cannot store a page for less than a second, and Canvas does
-    // not stop it from storing a page.
-    if ($max_age > 0) {
-      $expiries[] = $request_time + $max_age;
-    }
-    if ($expiries === []) {
-      return;
+    if ($expiries === [] || ($expires === NULL && \count($expiries) === 1)) {
+      return $attachments;
     }
     $headers[] = [self::HEADER, (string) \min($expiries), FALSE];
-    $element['#attached']['http_header'] = $headers;
+    $attachments['http_header'] = $headers;
+    return $attachments;
   }
 
   /**
-   * Expires the response when its Canvas output goes stale.
+   * Expires the response when the output of a transform in it goes stale.
    *
    * Runs after FinishResponseSubscriber has set the cache headers that follow
    * the site's settings, and after the attachments became headers.

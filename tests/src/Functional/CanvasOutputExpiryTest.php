@@ -16,9 +16,9 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
- * Tests that a page expires when the output Canvas rendered in it goes stale.
+ * Tests that a page expires when the output of a transform in it goes stale.
  *
- * @see \Drupal\canvas\Element\RenderSafeComponentContainer::renderComponent()
+ * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
  */
 #[CoversClass(CanvasOutputExpirySubscriber::class)]
 #[Group('canvas')]
@@ -166,7 +166,10 @@ final class CanvasOutputExpiryTest extends FunctionalTestBase {
       ],
       'status' => TRUE,
     ])->save();
-    // A page shows its title only: cacheable permanently.
+    // A page shows its title, and a block that is accurate for ten minutes
+    // without any transform.
+    $block = Component::load('block.canvas_test_time_ten_minutes');
+    \assert($block instanceof Component);
     ContentTemplate::create([
       'id' => 'node.page.full',
       'content_entity_type_id' => 'node',
@@ -180,6 +183,15 @@ final class CanvasOutputExpiryTest extends FunctionalTestBase {
           'inputs' => [
             'heading' => $field('page', 'title'),
             'cta1href' => $url,
+          ],
+        ],
+        [
+          'uuid' => 'a1b0c3a8-8f3e-4a8e-9a37-0d3f2c1f6e04',
+          'component_id' => $block->id(),
+          'component_version' => $block->getActiveVersion(),
+          'inputs' => [
+            'label' => '',
+            'label_display' => '0',
           ],
         ],
       ],
@@ -211,12 +223,14 @@ final class CanvasOutputExpiryTest extends FunctionalTestBase {
     $assert_session->responseHeaderContains('Cache-Control', 'public');
     self::assertSame($expires, $this->getPageCacheExpire($article));
 
-    // A page whose Canvas output is cacheable permanently keeps the headers
-    // that follow the site's settings, and is stored permanently.
+    // A page without a time-based transform keeps the headers that follow the
+    // site's settings, and is stored permanently. A max-age that no transform
+    // set, here the block's, is left to Drupal core.
     self::assertSame(\strtotime('19 Nov 1978 05:00:00 GMT'), $this->getExpires($page));
     $assert_session->pageTextContains('Timeless');
+    $assert_session->pageTextContains('Accurate for ten minutes');
     $assert_session->responseHeaderEquals('X-Drupal-Cache', 'MISS');
-    $assert_session->responseHeaderEquals('X-Drupal-Cache-Max-Age', '-1 (Permanent)');
+    $assert_session->responseHeaderEquals('X-Drupal-Cache-Max-Age', '600');
     self::assertSame(86400, $this->getCacheControlMaxAge());
     self::assertSame(CacheBackendInterface::CACHE_PERMANENT, $this->getPageCacheExpire($page));
 
@@ -246,7 +260,8 @@ final class CanvasOutputExpiryTest extends FunctionalTestBase {
     $assert_session->pageTextContains('4 hours ago');
     $assert_session->pageTextNotContains('3 hours ago');
     self::assertSame($created + 5 * 3600, $expires);
-    // The permanent page is still stored.
+    // The page is still stored, although the max-age of its block has passed:
+    // that is core's behavior (core issue 2352009).
     $this->getExpires($page);
     $assert_session->responseHeaderEquals('X-Drupal-Cache', 'HIT');
 

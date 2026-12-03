@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Plugin\Adapter;
 
 // cspell:ignore Aalert Cevil Fjavascript
 
+use Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber;
 use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\Plugin\Adapter\Adapter;
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
@@ -1274,15 +1275,29 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     $this->assertSame('Own account', $result->value);
     $this->assertSame(Cache::PERMANENT, $result->getCacheMaxAge());
     $this->assertContains('user:' . $user->id(), $result->getCacheTags());
+    // Nor does it expire the page that shows the result.
+    // @see \Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber
+    $this->assertSame([], $result->attachments);
     $result = PropSource::parse($name_is('Jane Doe', $own_name, $relative_date))->evaluate($user, is_required: TRUE);
     $this->assertNotSame('Own account', $result->value);
     $this->assertNotSame(Cache::PERMANENT, $result->getCacheMaxAge());
+    // The transform in the selected branch records when its result goes stale,
+    // as an absolute time: the page that shows it expires then.
+    $request_time = \Drupal::time()->getRequestTime();
+    $this->assertSame(['http_header' => [[CanvasOutputExpirySubscriber::HEADER, (string) ($request_time + $result->getCacheMaxAge()), FALSE]]], $result->attachments);
     // What a condition adds itself applies whichever branch it selects: the
     // max-age until the result of a date condition changes.
-    $user->set('created', \Drupal::time()->getRequestTime() + 3600)->save();
+    $user->set('created', $request_time + 3600)->save();
     $result = PropSource::parse(['sourceType' => 'adapter:date_condition', 'adapterInputs' => ['date' => $field('created'), 'condition' => self::staticString('is_past'), 'then' => $relative_date, 'else' => $name_field]])->evaluate($user, is_required: TRUE);
     $this->assertSame('John Doe', $result->value);
     $this->assertSame(3600, $result->getCacheMaxAge());
+    $this->assertSame(['http_header' => [[CanvasOutputExpirySubscriber::HEADER, (string) ($request_time + 3600), FALSE]]], $result->attachments);
+    // A transform with nested ones carries one time, the earliest.
+    $nested = $name_is('John Doe', $relative_date, $own_name);
+    $nested_expires = (int) PropSource::parse($nested)->evaluate($user, is_required: TRUE)->attachments['http_header'][0][1];
+    $this->assertGreaterThan($request_time, $nested_expires);
+    $result = PropSource::parse(['sourceType' => 'adapter:date_condition', 'adapterInputs' => ['date' => $field('created'), 'condition' => self::staticString('is_past'), 'then' => $own_name, 'else' => $nested]])->evaluate($user, is_required: TRUE);
+    $this->assertSame(['http_header' => [[CanvasOutputExpirySubscriber::HEADER, (string) \min($nested_expires, $request_time + 3600), FALSE]]], $result->attachments);
     $user->set('created', $created)->save();
     // An empty optional field in the other branch is not evaluated either,
     // also for a required prop. The selected branch is evaluated as before,

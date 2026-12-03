@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\PropSource;
 
+use Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber;
 use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
 use Drupal\canvas\Plugin\Adapter\DeferredInput;
@@ -228,6 +229,7 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    *   source has none. It passes through as it is, without a path.
    *
    * @see \Drupal\canvas\PropExpressions\StructuredData\Evaluator::doEvaluate()
+   * @see \Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber
    */
   public function evaluate(?FieldableEntityInterface $host_entity, bool $is_required): EvaluationResult {
     // Fail with a clear error when a required input is not configured, rather
@@ -311,6 +313,10 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
     catch (\LogicException $e) {
       throw $this->adapterException($e);
     }
+    // The max-age that the adapter returned itself, e.g. until a date
+    // condition changes. Only this one expires the page that shows the
+    // result: a max-age of an input or of the component is left to core.
+    $own_max_age = $adapted->getCacheMaxAge();
     // The adapter outputs one of its branches: evaluate that one. What the
     // adapter adds itself (e.g. the max-age until a date condition changes)
     // still applies.
@@ -329,11 +335,24 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       $adapted = new EvaluationResult($branch, $adapted, $adapted->attachments);
     }
 
-    return new EvaluationResult(
+    $result = new EvaluationResult(
       $adapted,
       $inputs_cacheability,
       $inputs_attachments,
     );
+    // Record when the result goes stale as an absolute time, so that the page
+    // that shows it can expire then, also when the render cache or the Dynamic
+    // Page Cache repeats the result later. A max-age of 0 is left to core, as
+    // anywhere else: the Internal Page Cache cannot store a page for less than
+    // a second, and Canvas does not stop it from storing a page.
+    // @todo Remove when https://www.drupal.org/node/2352009 is fixed.
+    $attachments = CanvasOutputExpirySubscriber::addExpiry(
+      $result->attachments,
+      $own_max_age > 0 ? \Drupal::time()->getRequestTime() + $own_max_age : NULL,
+    );
+    return $attachments === $result->attachments
+      ? $result
+      : new EvaluationResult($result->value, $result, $attachments);
   }
 
   /**

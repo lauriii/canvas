@@ -199,7 +199,7 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     self::assertStringContainsString('FREE!', $html);
     // The chained Date conversion adapter produced a relative phrase.
     self::assertStringContainsString('2 days ago', $html);
-    // That phrase is accurate until the next day starts. Its component records
+    // That phrase is accurate until the next day starts. Its transform records
     // that time, so that a page that shows it expires then.
     // @see \Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber
     \assert(\is_array($build));

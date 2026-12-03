@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Element;
 
-use Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber;
 use Drupal\canvas\Exception\AdapterInputException;
-use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Form\EnforcedResponseException;
@@ -31,7 +29,7 @@ final class RenderSafeComponentContainer extends RenderElementBase implements Co
   /**
    * Constructs a new RenderSafeComponentContainer.
    */
-  public function __construct(array $configuration, $plugin_id, $plugin_definition, protected RendererInterface $renderer, protected TimeInterface $time) {
+  public function __construct(array $configuration, $plugin_id, $plugin_definition, protected RendererInterface $renderer) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
 
@@ -44,7 +42,6 @@ final class RenderSafeComponentContainer extends RenderElementBase implements Co
       $plugin_id,
       $plugin_definition,
       $container->get('renderer'),
-      $container->get(TimeInterface::class),
     );
   }
 
@@ -104,11 +101,6 @@ final class RenderSafeComponentContainer extends RenderElementBase implements Co
     unset($element['#pre_render']);
     if (!$context->isEmpty()) {
       $context->pop()->applyTo($element);
-    }
-    // Record when the output goes stale, so the page that shows it can expire
-    // then. A preview is never cached as a page.
-    if (!$element['#is_preview']) {
-      CanvasOutputExpirySubscriber::attachExpiry($element, $this->time->getRequestTime());
     }
     return $element;
   }
