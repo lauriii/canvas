@@ -127,6 +127,25 @@ const literalValueOfInput = (
     : undefined;
 };
 
+// The value that the adapter uses for an input that another input depends
+// on: the literal it holds in the panel, else, when it is not stored, its
+// declared default. The panel does not store a value that equals the
+// default (see convertConditionStep and the select of a step input), so the
+// default counts as picked. `undefined` for an input that holds a field.
+const configuredValueOfInput = (
+  step: AdapterStep,
+  inputName: string,
+): LiteralEditorValue | undefined => {
+  const literal = literalValueOfInput(step, inputName);
+  if (literal !== undefined || step.bindings[inputName]?.enabled) {
+    return literal;
+  }
+  const declared = step.adapter.inputs.find(
+    (slot) => slot.name === inputName,
+  )?.default;
+  return declared === null ? undefined : declared;
+};
+
 // Whether an input applies to the step as it is configured. One that does
 // not is neither shown nor written: the `days` of Compare date with now while
 // its condition is not one of the two "within" conditions.
@@ -135,11 +154,13 @@ export const isSlotApplicable = (
   step: AdapterStep,
   slot: AdapterInputSlot,
 ): boolean =>
-  Object.entries(slot.appliesWhen ?? {}).every(([input, values]) =>
-    values.some(
-      (value) => String(value) === String(literalValueOfInput(step, input)),
-    ),
-  );
+  Object.entries(slot.appliesWhen ?? {}).every(([input, values]) => {
+    const configured = configuredValueOfInput(step, input);
+    return (
+      configured !== undefined &&
+      values.some((value) => String(value) === String(configured))
+    );
+  });
 
 // Whether the panel needs a value for an input: an input that the adapter
 // requires, and one that only applies to some configurations, when it
@@ -155,8 +176,9 @@ export const isSlotRequired = (
 // for an input with a list of allowed values: the panel shows it as the
 // selected value of the input, and stores nothing until another value is
 // picked. It is the declared default of the input, or the one it declares
-// for the literal that another input holds (the thousands separator of
-// Format number is a period while the decimal separator is a comma).
+// for the value that another input holds, stored or by default (the
+// thousands separator of Format number is a period while the decimal
+// separator is a comma).
 // `undefined` for any other input.
 // @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$default
 export const slotDefaultValue = (
@@ -167,7 +189,7 @@ export const slotDefaultValue = (
     return undefined;
   }
   for (const [input, byValue] of Object.entries(slot.defaultWhen ?? {})) {
-    const literal = literalValueOfInput(step, input);
+    const literal = configuredValueOfInput(step, input);
     const value = literal === undefined ? undefined : byValue[String(literal)];
     if (value !== undefined && value !== null) {
       return String(value);

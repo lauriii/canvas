@@ -906,6 +906,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       pills, 20 rows): an adapter of another module with fewer inputs got
       rows that the server rejected, and one with more was capped. A
       stored input above the count is read, not dropped.
+    - An input that `appliesWhen` or `defaultWhen` depends on counts as
+      holding its declared `default` while it is not stored: the panel does
+      not store a default, so an input that applies for the default value
+      of another one was hidden and never configured.
     - Proven by a test module: `canvas_test_adapters` declares a condition,
       `text_length`, and a component test edits it in the condition row,
       with its operators, labels and description, without code of its own.

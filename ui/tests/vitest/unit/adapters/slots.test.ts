@@ -620,6 +620,46 @@ describe('inputs that the panel knows more about', () => {
     expect(isSlotRequired(past, slotOf(past, 'then'))).toBe(true);
   });
 
+  it('applies an input while the input it depends on holds its default', () => {
+    // A condition whose declared default counts days: the panel does not
+    // store the default, and the days still apply.
+    const adapter = {
+      ...dateConditionSuggestion.adapter,
+      inputs: dateConditionSuggestion.adapter.inputs.map((slot) =>
+        slot.name === 'condition'
+          ? { ...slot, required: false, default: 'within_next' }
+          : slot,
+      ),
+    };
+    const step = createStep({ ...dateConditionSuggestion, adapter });
+    step.bindings.date = titleBinding;
+    step.bindings.then = { mode: 'literal', enabled: true, value: 'Soon' };
+    step.bindings.condition = {
+      mode: 'literal',
+      enabled: false,
+      value: undefined,
+    };
+    const days = slotOf(step, 'days');
+    expect(isSlotApplicable(step, days)).toBe(true);
+    expect(isSlotRequired(step, days)).toBe(true);
+    expect(isChainComplete([step])).toBe(false);
+    step.bindings.days = { mode: 'literal', enabled: true, value: 7 };
+    expect(stepsToSource([step])?.adapterInputs).toEqual({
+      date: titleCandidate.source,
+      days: { ...integerStatic, value: 7 },
+      then: { ...stringStatic, value: 'Soon' },
+    });
+    // A stored condition decides, not the default.
+    step.bindings.condition = {
+      mode: 'literal',
+      enabled: true,
+      value: 'is_past',
+    };
+    expect(isSlotApplicable(step, days)).toBe(false);
+    // An input without a default that is not stored: the days do not apply.
+    expect(isSlotApplicable(dateConditionStep('is_future'), days)).toBe(false);
+  });
+
   it('does not write the days of a date condition that counts none', () => {
     const stored = {
       sourceType: 'adapter:date_condition',

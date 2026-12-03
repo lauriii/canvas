@@ -2078,7 +2078,7 @@ it knows no adapter ID.
 | `description` | shows it under the input. |
 | `enumLabels` | names the allowed values with them. Without: the value in words, not translated. |
 | `default`, `defaultWhen` | shows the default as the selected value of a list, and does not store it. `adapt()` must use the same default: `Phase1AdapterPluginsTest::testDeclaredDefaults()` checks the core adapters. |
-| `appliesWhen` | shows and requires the input only while another input holds one of the listed literals. |
+| `appliesWhen` | shows and requires the input only while another input holds one of the listed literals. An input that is not stored counts as holding its declared `default`, and so does it for `defaultWhen`: the panel does not store a default. |
 | `configEntityType` | lists the config entities of that type to pick from, by label, and takes a typed ID. Only for a setting. |
 | `pluralForms` | shows a text field per plural form of the site's default language, and stores them as one text. Config translation shows one per plural form of the translation language. |
 
