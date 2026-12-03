@@ -1153,7 +1153,7 @@ with its link icon, and its badge or its plain input, and is rendered anew
 when its stored source changes, as the server renders the form anew. The
 suggestions and the stored sources are a fixture of a component in a story
 template (`ui/tests/vitest/fixtures/propSources.ts`, whose literal templates
-the unit tests in `adapter-source.test.ts` share). The server is mocked in
+the unit tests in `ui/tests/vitest/unit/adapters/` share). The server is mocked in
 `ui/tests/vitest/components/propAdapterMocks.ts`: the preview, the update of
 a prop, and the list of components. The Playwright tests in
 `tests/src/Playwright/tests/isolatedPerTest/propAdapters.spec.ts` cover what
