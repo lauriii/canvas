@@ -74,6 +74,7 @@ final readonly class PropSourceSuggester {
     private Labeler $labeler,
     private EntityTypeManagerInterface $entityTypeManager,
     private EphemeralPropShapeRepository $propShapeRepository,
+    private AdapterCatalog $adapterCatalog,
   ) {}
 
   /**
@@ -1320,21 +1321,27 @@ final readonly class PropSourceSuggester {
    * inputs of `combine`. Such slots are alike, so they are described once,
    * with the number of times they repeat.
    *
+   * Next to them, `adapters` describes every installed adapter once: what the
+   * editor needs to know about an adapter besides the fields its inputs offer
+   * for a prop (see AdapterCatalog).
+   *
    * The same structure is the response of the suggestions endpoint and is
    * attached once to a component instance form of a content template.
    *
    * @param array<string, array{required: bool, entity-field: array<string, \Drupal\canvas\PropSource\EntityFieldPropSource>, adapter: list<AdapterSuggestion>, host-entity-url: array<string, \Drupal\canvas\PropSource\HostEntityUrlPropSource>, host-entity: array<string, \Drupal\canvas\PropSource\HostEntityPropSource>}> $suggestions
    *   The suggestions, as returned by ::suggest().
    *
-   * @return array{props: array<string, list<array<string, mixed>>>, candidates: array<string, array<string, mixed>>, candidateSets: array<string, list<string>>, staticTemplates: array<string, array{source: array<string, mixed>, textProperty: string|null}>}
-   *   The suggestions per prop name, and what their adapter input slots refer
-   *   to. Every value is an array: encode an empty one as a JSON object.
+   * @return array{props: array<string, list<array<string, mixed>>>, candidates: array<string, array<string, mixed>>, candidateSets: array<string, list<string>>, staticTemplates: array<string, array{source: array<string, mixed>, textProperty: string|null}>, adapters: array<string, array<string, mixed>>}
+   *   The suggestions per prop name, what their adapter input slots refer
+   *   to, and the catalog of the adapters. Every value is an array: encode an
+   *   empty one as a JSON object.
    *
    * @see \Drupal\canvas\Controller\ApiUiContentTemplateControllers::suggestPropSources()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::buildComponentInstanceForm()
    * @see ui/src/components/form/components/drupal/adapters/model/suggestions.ts
+   * @see \Drupal\canvas\ShapeMatcher\AdapterCatalog::build()
    */
-  public static function structureSuggestionsForHierarchicalResponse(array $suggestions): array {
+  public function structureSuggestionsForHierarchicalResponse(array $suggestions): array {
     $flat_response_structure = self::structureSuggestionsForResponse($suggestions);
 
     $hierarchical_response = [];
@@ -1410,7 +1417,7 @@ final readonly class PropSourceSuggester {
       }
     }
 
-    return ['props' => $hierarchical_response] + $pool;
+    return ['props' => $hierarchical_response] + $pool + ['adapters' => $this->adapterCatalog->build()];
   }
 
   /**

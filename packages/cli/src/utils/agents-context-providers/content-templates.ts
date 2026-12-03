@@ -35,7 +35,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * Drupal Canvas sends one of two forms, by its version:
  * - The suggestions in `props`, next to what the input slots of the
  *   suggested adapters refer to (`candidates`, `candidateSets`,
- *   `staticTemplates`).
+ *   `staticTemplates`) and the catalog of the adapters (`adapters`). Only
+ *   `props` is read.
  * - An earlier version: the suggestions at the top level, a list for every
  *   prop name.
  *

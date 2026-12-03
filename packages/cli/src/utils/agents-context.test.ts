@@ -109,6 +109,8 @@ describe('pullAgentsContext', () => {
         },
         candidates: { a: { label: 'Title', source: titleSource } },
         candidateSets: { s1: ['a'] },
+        staticTemplates: {},
+        adapters: { fallback: { label: 'Fallback', inputs: {} } },
       })),
     } as unknown as ApiService;
     const messages: string[] = [];

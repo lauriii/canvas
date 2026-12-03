@@ -57,6 +57,7 @@ services:
 
   # Shape matching.
   Drupal\canvas\ShapeMatcher\PropSourceSuggester: {}
+  Drupal\canvas\ShapeMatcher\AdapterCatalog: {}
   Drupal\canvas\ShapeMatcher\AdaptedPropSourceMatcher:
     public: false
   Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher:

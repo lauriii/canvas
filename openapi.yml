@@ -4395,6 +4395,7 @@ paths:
                     candidates: {}
                     candidateSets: {}
                     staticTemplates: {}
+                    adapters: {}
                 Suggestions with an adapter for the `text` prop of a 'canvas_test_sdc.heading' SDC component instance in the context of an article node:
                   summary: "An adapter suggestion for a required prop: its two input slots refer to the same candidate set and to the same template for a literal value, and one of them only offers the candidate that is never empty"
                   value:
@@ -4457,6 +4458,20 @@ paths:
                           value: null
                           expression: "ℹ︎string␟value"
                         textProperty: null
+                    adapters:
+                      fallback:
+                        label: Fallback
+                        inputs:
+                          value:
+                            label: Value
+                          default:
+                            label: Default
+                            branch: true
+                        fieldConversion:
+                          weight: -60
+                          forProp: any
+                          fields: optional
+                          opensPanel: true
                 Suggestions for a 'canvas_test_sdc.video' SDC component instance in the context of an article node:
                   summary: "There may be no suggestions at all"
                   value:
@@ -4466,6 +4481,7 @@ paths:
                     candidates: {}
                     candidateSets: {}
                     staticTemplates: {}
+                    adapters: {}
                 Suggestions for the `test_string_format_uri` prop in the 'sdc_test_all_props.all-props' SDC component instance in the context of an article node:
                   summary: "Edge case: several suggestions, but with each level in the hierarchy selectable"
                   description: "Edge case: several suggestions, but with each level in the hierarchy selectable (possible by matching a main property or one derived from the main property, following a reference and matching its main property, and matching a non-main property on that same reference)"
@@ -4495,6 +4511,7 @@ paths:
                     candidates: {}
                     candidateSets: {}
                     staticTemplates: {}
+                    adapters: {}
         # @todo fix in https://www.drupal.org/project/canvas/issues/3541366
         '401':
           description: Unauthorized (unauthenticated) response.
@@ -5973,13 +5990,14 @@ components:
           description: The machine name of the page variant that renders pages without an explicit selection; null means no default (pages render through core block layout).
     PropSourceSuggestions:
       title: Suggested prop sources for the props of a component, in the context of an entity type and bundle
-      description: The input slots of the suggested adapters refer to their field candidates, so that every candidate and every list of candidates is sent once.
+      description: The input slots of the suggested adapters refer to their field candidates, so that every candidate and every list of candidates is sent once. What an editor needs to know about each adapter besides the fields that its inputs offer for a prop is sent once too, in `adapters`.
       type: object
       required:
         - props
         - candidates
         - candidateSets
         - staticTemplates
+        - adapters
       properties:
         props:
           type: object
@@ -6062,6 +6080,155 @@ components:
                   - 'null'
                 description: The property of `value` that holds the text a human types, when the value is stored as an object of field properties (`uri` for a URL, which is stored as `{"uri":"https://…","options":[]}`). Null when the value is stored as it is typed.
             additionalProperties: false
+        adapters:
+          type: object
+          description: Every installed adapter, keyed by its ID, with what its plugin declares for an editor. It does not depend on the props. Which adapters are offered for a prop, and the fields of their inputs, are in `props`. Labels are in the interface language.
+          additionalProperties:
+            $ref: '#/components/schemas/AdapterCatalogEntry'
+      additionalProperties: false
+    AdapterCatalogEntry:
+      title: What an adapter declares for an editor
+      type: object
+      required:
+        - label
+        - inputs
+      properties:
+        label:
+          type: string
+        inputs:
+          type: object
+          description: Every input of the adapter, keyed by its name, in the declared order.
+          additionalProperties:
+            type: object
+            required:
+              - label
+            properties:
+              label:
+                type: string
+                description: The declared label, else the input name in words.
+              description:
+                type: string
+              enumLabels:
+                type: object
+                description: The label of every value that the schema of the input allows, keyed by the value as text.
+                additionalProperties:
+                  type: string
+              default:
+                type: [string, number, integer, boolean]
+                description: The value that the adapter uses when the input is not configured.
+              defaultWhen:
+                type: object
+                description: Another default while another input holds a literal value, keyed by that input, then by its value.
+                additionalProperties:
+                  type: object
+              appliesWhen:
+                type: object
+                description: The input only applies while another input holds one of the listed literal values, keyed by that input.
+                additionalProperties:
+                  type: array
+              choices:
+                type: array
+                description: The values to pick from (the config entities that the literal can name, by label), and the adapters that a step becomes in place of a value.
+                items:
+                  type: object
+                  required:
+                    - label
+                  properties:
+                    value:
+                      type: string
+                    adapter:
+                      type: string
+                    label:
+                      type: string
+                  additionalProperties: false
+              branch:
+                type: boolean
+                enum: [true]
+                description: Present when the adapter outputs the value of the input as it is.
+            additionalProperties: false
+        condition:
+          type: object
+          description: Present when the adapter tests a value. An editor shows it with an operator.
+          required:
+            - weight
+            - operators
+          properties:
+            weight:
+              type: integer
+            operand:
+              type: string
+              description: The input that holds what the field is compared with.
+            operators:
+              type: object
+              description: Keyed by operator, in the declared order.
+              additionalProperties:
+                type: object
+                required:
+                  - label
+                  - settings
+                properties:
+                  label:
+                    type: string
+                  settings:
+                    type: object
+                    description: The literal value of each setting input that the operator stores.
+                  operandValue:
+                    type: string
+                    description: The literal that the operator stores in the operand input.
+                  fieldKinds:
+                    type: array
+                    description: The kinds of fields that the operator is offered for. Absent for every kind.
+                    items:
+                      type: string
+                      enum: [text, number, boolean, date, link, list, image, other]
+                additionalProperties: false
+          additionalProperties: false
+        fieldConversion:
+          type: object
+          description: Present when a field that does not fit a prop can be linked to it through this adapter.
+          required:
+            - weight
+            - forProp
+            - fields
+            - opensPanel
+          properties:
+            weight:
+              type: integer
+            forProp:
+              type: string
+              enum: [any, text, boolean, list]
+            fields:
+              type: string
+              enum: [any, optional, list, choices]
+            prefersKeys:
+              type: boolean
+            literals:
+              type: object
+            opensPanel:
+              type: boolean
+            appliesAtOnceFor:
+              type: array
+              items:
+                type: string
+            hint:
+              type: string
+          additionalProperties: false
+        editor:
+          type: string
+          enum: [pattern, pairs]
+          description: The editor of the numbered inputs of the adapter.
+        choiceOf:
+          type: object
+          description: The input of another adapter whose choices offer this adapter.
+          required:
+            - adapter
+            - input
+          properties:
+            adapter:
+              type: string
+            input:
+              type: string
+          additionalProperties: false
       additionalProperties: false
     SuggestedPropSources:
       title: A list of suggested prop sources (a level in the tree of hierarchical suggestions)

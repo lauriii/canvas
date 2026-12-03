@@ -182,9 +182,10 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
       expected_dynamic_page_cache: 'UNCACHEABLE (no cacheability)',
     );
     // The suggestions are keyed by prop name. Next to them is what the input
-    // slots of the adapter suggestions refer to.
+    // slots of the adapter suggestions refer to, and the catalog of the
+    // adapters.
     self::assertIsArray($json);
-    self::assertSame(['props', 'candidates', 'candidateSets', 'staticTemplates'], \array_keys($json));
+    self::assertSame(['props', 'candidates', 'candidateSets', 'staticTemplates', 'adapters'], \array_keys($json));
     self::assertPoolIsConsistent($json);
     $json = $json['props'];
     // Adapter suggestions are appended after all direct matches for every
@@ -229,7 +230,12 @@ final class ApiUiContentTemplateControllersTest extends HttpApiTestBase {
         foreach ($suggestion['adapter']['inputs'] ?? [] as $input) {
           $inputs = [...$inputs, ...($input['inputs'] ?? [$input])];
         }
+        // The catalog describes every suggested adapter and its inputs.
+        if (isset($suggestion['adapter'])) {
+          self::assertArrayHasKey($suggestion['adapter']['id'], $json['adapters'], $prop_name);
+        }
         foreach ($inputs as $input) {
+          self::assertArrayHasKey($input['name'], $json['adapters'][$suggestion['adapter']['id']]['inputs'], "$prop_name: {$suggestion['adapter']['id']}");
           if ($input['candidates'] !== NULL) {
             self::assertArrayHasKey($input['candidates'], $json['candidateSets'], "$prop_name: {$suggestion['adapter']['id']}: {$input['name']}");
             $used_sets[$input['candidates']] = TRUE;

@@ -983,7 +983,7 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::structureSuggestionsForHierarchicalResponse()
     $suggestions = NULL;
     if ($entity instanceof ContentTemplate) {
-      $suggestions = PropSourceSuggester::structureSuggestionsForHierarchicalResponse($this->propSourceSuggester->suggest(
+      $suggestions = $this->propSourceSuggester->structureSuggestionsForHierarchicalResponse($this->propSourceSuggester->suggest(
         $this->getSourceSpecificComponentId(),
         $this->getMetadata(),
         $entity->getTargetEntityDataDefinition(),

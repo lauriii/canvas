@@ -1,0 +1,120 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Drupal\Tests\canvas\Kernel\ShapeMatcher;
+
+use Drupal\canvas\ShapeMatcher\AdapterCatalog;
+use Drupal\Core\Datetime\Entity\DateFormat;
+use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+
+/**
+ * The editor learns what it needs about each adapter from its declarations.
+ *
+ * @see \Drupal\canvas\ShapeMatcher\AdapterCatalog
+ * @see ui/tests/vitest/fixtures/adapterCatalog.ts
+ */
+#[CoversClass(AdapterCatalog::class)]
+#[Group('canvas')]
+#[Group('canvas_data_model')]
+#[RunTestsInSeparateProcesses]
+final class AdapterCatalogTest extends CanvasKernelTestBase {
+
+  /**
+   * {@inheritdoc}
+   */
+  protected static $modules = ['canvas_adapters_time', 'canvas_test_adapters'];
+
+  public function testCatalog(): void {
+    $this->installConfig(['system']);
+    DateFormat::create(['id' => 'story_date', 'label' => 'Story date', 'pattern' => 'F j, Y'])->save();
+    $catalog = $this->container->get(AdapterCatalog::class)->build();
+
+    // Every installed adapter, by ID: those of Canvas, of its submodule and
+    // of another module alike.
+    $this->assertSame([
+      'build_url', 'calculate', 'combine', 'compare', 'contains', 'date_condition', 'day_count', 'days_from_today',
+      'equals', 'fallback', 'format_date', 'format_number', 'image_apply_style', 'image_extract_url',
+      'image_url_rel_to_abs', 'is_set', 'mapping', 'plural', 'relative_date', 'text_length', 'unix_to_date', 'when_set',
+    ], \array_keys($catalog));
+
+    // An adapter of another module gets the editor of a condition from its
+    // declarations: its input labels and description, the labels of its
+    // values, its default and its operators.
+    $this->assertSame([
+      'label' => 'Text length',
+      'inputs' => [
+        'text' => ['label' => 'Text'],
+        'comparison' => [
+          'label' => 'Comparison',
+          'enumLabels' => ['shorter_than' => 'Shorter than', 'longer_than' => 'Longer than'],
+          'default' => 'shorter_than',
+        ],
+        'length' => ['label' => 'Number of characters', 'description' => 'Counted in characters, not bytes.'],
+        'then' => ['label' => 'Then', 'branch' => TRUE],
+        'else' => ['label' => 'Else', 'branch' => TRUE],
+      ],
+      'condition' => [
+        'weight' => 0,
+        'operand' => 'length',
+        'operators' => [
+          'shorter_than' => ['label' => 'is shorter than', 'settings' => ['comparison' => 'shorter_than'], 'fieldKinds' => ['text']],
+          'longer_than' => ['label' => 'is longer than', 'settings' => ['comparison' => 'longer_than'], 'fieldKinds' => ['text']],
+        ],
+      ],
+    ], $catalog['text_length']);
+
+    // An operator that decides the operand, and one for every kind of field.
+    $this->assertSame(['label' => 'is on', 'settings' => ['negate' => FALSE], 'operandValue' => 'true', 'fieldKinds' => ['boolean']], $catalog['equals']['condition']['operators']['is_on']);
+    $this->assertSame(['label' => 'is set', 'settings' => ['negate' => FALSE]], $catalog['when_set']['condition']['operators']['is_set']);
+    // The conditions in the order in which a new condition tries them.
+    $weights = \array_map(static fn (array $entry): int => $entry['condition']['weight'], \array_filter($catalog, static fn (array $entry): bool => isset($entry['condition'])));
+    \asort($weights);
+    $this->assertSame(['is_set', 'when_set', 'equals', 'contains', 'compare', 'date_condition', 'text_length'], \array_keys($weights));
+
+    // The field conversions, in the order in which the field menu tries them.
+    $conversions = \array_filter($catalog, static fn (array $entry): bool => isset($entry['fieldConversion']));
+    \uasort($conversions, static fn (array $a, array $b): int => $a['fieldConversion']['weight'] <=> $b['fieldConversion']['weight']);
+    $this->assertSame(['fallback', 'format_date', 'format_number', 'equals', 'is_set', 'mapping'], \array_keys($conversions));
+    $this->assertSame([
+      'weight' => -50,
+      'forProp' => 'text',
+      'fields' => 'any',
+      'literals' => ['format' => 'medium'],
+      'opensPanel' => TRUE,
+      'appliesAtOnceFor' => ['number'],
+    ], $catalog['format_date']['fieldConversion']);
+    $this->assertSame('Is set', $catalog['is_set']['fieldConversion']['hint']);
+
+    // The format of Date conversion lists the date formats of the site that
+    // are meant for display, by label, after Relative date, which is a
+    // choice of it.
+    $this->assertSame([
+      ['adapter' => 'relative_date', 'label' => 'Relative ("2 days ago")'],
+      ['value' => 'long', 'label' => 'Default long date'],
+      ['value' => 'medium', 'label' => 'Default medium date'],
+      ['value' => 'short', 'label' => 'Default short date'],
+      ['value' => 'story_date', 'label' => 'Story date'],
+    ], $catalog['format_date']['inputs']['format']['choices']);
+    $this->assertSame(['adapter' => 'format_date', 'input' => 'format'], $catalog['relative_date']['choiceOf']);
+
+    // The editors of numbered inputs, the defaults that depend on another
+    // input, and an input that only applies to some values of another.
+    $this->assertSame('pattern', $catalog['combine']['editor']);
+    $this->assertSame('pairs', $catalog['mapping']['editor']);
+    $this->assertSame([
+      'label' => 'Thousands separator',
+      'enumLabels' => ['comma' => 'Comma', 'period' => 'Period', 'space' => 'Space', 'apostrophe' => 'Apostrophe', 'none' => 'None'],
+      'default' => 'comma',
+      'defaultWhen' => ['decimal_separator' => ['comma' => 'period']],
+    ], $catalog['format_number']['inputs']['thousands_separator']);
+    $this->assertSame(['condition' => ['within_next', 'within_last']], $catalog['date_condition']['inputs']['days']['appliesWhen']);
+    // An input without a declared label is named by its name in words.
+    $this->assertSame(['label' => 'Text 2'], $catalog['combine']['inputs']['text_2']);
+    $this->assertSame(['label' => 'Output 20', 'branch' => TRUE], $catalog['mapping']['inputs']['output_20']);
+  }
+
+}
