@@ -1841,7 +1841,8 @@ computes that time.
 
 - Pages with time-based results:
   - A max-age of 0 in Canvas output does not stop the Internal Page Cache,
-    as anywhere else in Drupal: Canvas only shortens a positive lifetime.
+    as anywhere else in Drupal: the Time-Based Transforms module only
+    shortens a positive lifetime.
     (An `Expires` that is not in the future makes the Internal Page Cache
     store a page permanently.)
   - Only the transforms of the Time-Based Transforms module expire a page.
@@ -1853,6 +1854,13 @@ computes that time.
   - Each time-based transform of a prop carries its own internal header: a
     prop with nested ones carries several. The subscriber takes the
     earliest.
+  - The Internal Page Cache sends a stored page with the `Cache-Control`
+    max-age computed when it was stored. A proxy that receives it later can
+    keep it until up to that max-age after the result went stale: at most
+    the site's "Browser and proxy cache maximum age".
+  - The `Expires` in the future replaces the past one that Drupal core
+    sends to keep HTTP/1.0 caches, which ignore `Vary`, from storing a
+    page. Such a cache can store an anonymous page until it expires.
 - Without the Time-Based Transforms module, a timestamp field (a created
   date) in a condition is a number: the condition row offers the number
   operators for it, where Compare numbers is offered, and no date operators.
@@ -1861,13 +1869,6 @@ computes that time.
   the format select of Date conversion). It only offers what the server
   suggests, so it works without the module, but a module that adds another
   time-based condition cannot join the condition row.
-  - The Internal Page Cache sends a stored page with the `Cache-Control`
-    max-age computed when it was stored. A proxy that receives it later can
-    keep it until up to that max-age after the result went stale: at most
-    the site's "Browser and proxy cache maximum age".
-  - The `Expires` in the future replaces the past one that Drupal core
-    sends to keep HTTP/1.0 caches, which ignore `Vary`, from storing a
-    page. Such a cache can store an anonymous page until it expires.
 - A Compose text built in the editor cannot leave out the text next to an
   empty field: `{1} · {2}` with an empty second field ends with ` · `. Give
   such a field a value with a Fallback step first, keep it out of the
