@@ -341,8 +341,7 @@ export const usePropLinkController = (
     if (!isProp(store.getState().keepFocus, componentId, propName)) {
       return;
     }
-    // After the render, and after a menu or a button gave the focus back.
-    window.setTimeout(() => {
+    const give = () => {
       if (!isFocusLost()) {
         return;
       }
@@ -353,7 +352,11 @@ export const usePropLinkController = (
         const end = element.value.length;
         element.setSelectionRange(end, end);
       }
-    });
+    };
+    // At once, so that no key reaches the page meanwhile, and again after a
+    // menu or a button gave the focus back.
+    give();
+    window.setTimeout(give);
   }, [store, componentId, propName]);
 
   // See PropLinkState::keepFocus. The prop takes the focus at once if it is

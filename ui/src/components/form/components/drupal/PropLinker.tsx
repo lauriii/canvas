@@ -237,15 +237,18 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
 
   // Linking or unlinking a prop renders its form element anew, with a new
   // link icon: the element that had the focus is gone. The link icon takes
-  // the focus (see PropLinkController), once the menu or the button that had
-  // it has given it back.
+  // the focus (see PropLinkController).
   useEffect(() => {
     if (takeFocusRequest('linker')) {
-      window.setTimeout(() => {
+      const give = () => {
         if (isFocusLost()) {
           linkerRef.current?.focus();
         }
-      });
+      };
+      // At once, so that no key reaches the page meanwhile, and again after
+      // a menu or a button gave the focus back.
+      give();
+      window.setTimeout(give);
     }
     restoreKeptFocus();
   }, [takeFocusRequest, restoreKeptFocus, linked]);
