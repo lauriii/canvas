@@ -282,8 +282,7 @@ final class ContentTemplateHooks {
       // Add list cache tags to invalidate when entity ContentTemplate is
       // created/deleted. This ensures menu local tasks rebuild when template
       // availability changes.
-      $storage = $this->entityTypeManager->getStorage(ContentTemplate::ENTITY_TYPE_ID);
-      $cacheability->addCacheableDependency($storage);
+      $cacheability->addCacheTags($this->entityTypeManager->getDefinition(ContentTemplate::ENTITY_TYPE_ID)->getListCacheTags());
     }
   }
 

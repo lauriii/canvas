@@ -279,7 +279,10 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    */
   public function createDuplicate() {
     $duplicate = parent::createDuplicate();
-    unset($duplicate->typedData);
+    // Assign NULL instead of unsetting the property, because
+    // EntityBase::getTypedData() may read it without isset().
+    // @phpstan-ignore-next-line assign.propertyType
+    $duplicate->typedData = NULL;
     return $duplicate;
   }
 
@@ -335,7 +338,10 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    * @todo Works around Typed Data static caching bugs in core's EntityBase, remove after https://www.drupal.org/project/drupal/issues/3571532 is fixed.
    */
   public function postSave(EntityStorageInterface $storage, $update = TRUE): void {
-    unset($this->typedData);
+    // Assign NULL instead of unsetting the property, because
+    // EntityBase::getTypedData() may read it without isset().
+    // @phpstan-ignore-next-line assign.propertyType
+    $this->typedData = NULL;
     parent::postSave($storage, $update);
   }
 

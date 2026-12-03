@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasNotificationHandler;
 use Drupal\canvas\Health\HealthCheck;
 use Drupal\canvas\Health\HealthRecords;
@@ -10,35 +9,6 @@ use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Extension\Requirement\RequirementSeverity;
 use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
-use Drupal\Core\StreamWrapper\StreamWrapperManagerInterface;
-
-/**
- * Implements hook_module_preinstall().
- */
-function canvas_module_preinstall(string $module): void {
-  if ($module !== 'canvas') {
-    return;
-  }
-
-  // Register the JSON schema definitions stream wrapper *prior* to installing
-  // default config and hence prior to config validation. Otherwise validation
-  // fails.
-  // @see \Drupal\canvas\JsonSchemaDefinitionsStreamwrapper
-  // @see \Drupal\Core\Extension\ModuleInstaller::install()
-  // @todo Remove this after https://www.drupal.org/project/drupal/issues/3352063 lands.
-  \Drupal::service(StreamWrapperManagerInterface::class)->register();
-}
-
-/**
- * Implements hook_module_preuninstall().
- */
-function canvas_module_preuninstall(string $module, bool $is_syncing): void {
-  if ($module !== 'canvas') {
-    return;
-  }
-
-  \Drupal::service(AutoSaveManager::class)->deleteAll();
-}
 
 /**
  * Implements hook_uninstall().

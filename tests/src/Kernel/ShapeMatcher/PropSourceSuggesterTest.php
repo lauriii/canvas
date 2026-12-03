@@ -1740,7 +1740,7 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       'path' => '',
       'template' => 'phony',
     ];
-    $metadata = new ComponentMetadata($definition, app_root: '', enforce_schemas: FALSE);
+    $metadata = new ComponentMetadata($definition, '', FALSE);
     $suggestions = $this->container->get(PropSourceSuggester::class)
       ->suggest($plugin_id, $metadata, $host_entity_type);
     $cpe = "⿲{$plugin_id}␟{$prop_name}";
