@@ -18,6 +18,7 @@ use Drupal\canvas\Plugin\Field\FieldTypeOverride\ListIntegerItemOverride;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\ListStringItemOverride;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\StringItemOverride;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\StringLongItemOverride;
+use Drupal\canvas\Plugin\Field\FieldTypeOverride\TelephoneItemOverride;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\TextItemOverride;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\TextLongItemOverride;
 use Drupal\canvas\Plugin\Field\FieldTypeOverride\TextWithSummaryItemOverride;
@@ -106,6 +107,7 @@ class ShapeMatchingHooks {
       'list_string' => ListStringItemOverride::class,
       'string' => StringItemOverride::class,
       'string_long' => StringLongItemOverride::class,
+      'telephone' => TelephoneItemOverride::class,
       'text' => TextItemOverride::class,
       'text_long' => TextLongItemOverride::class,
       // Drupal 11.5 added the text_with_summary module with its own class for

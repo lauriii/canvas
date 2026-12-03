@@ -1140,6 +1140,38 @@ class EntityFieldPropSourceMatcherTest extends PropSourceMatcherTestBase {
   }
 
   /**
+   * Tests matching the `telephone` field type's properties.
+   *
+   * @see \Drupal\canvas\Plugin\Field\FieldTypeOverride\TelephoneItemOverride
+   */
+  public function testTelephone(): void {
+    FieldStorageConfig::create([
+      'entity_type' => 'node',
+      'field_name' => 'field_phone',
+      'type' => 'telephone',
+    ])->save();
+    FieldConfig::create([
+      'entity_type' => 'node',
+      'field_name' => 'field_phone',
+      'bundle' => 'foo',
+      'required' => TRUE,
+    ])->save();
+
+    $matcher = \Drupal::service(EntityFieldPropSourceMatcher::class);
+    \assert($matcher instanceof EntityFieldPropSourceMatcher);
+    $field_phone_matches = fn (bool $required, array $prop_schema): array => \array_values(\array_filter(
+      \array_map(
+        fn (EntityFieldPropSource $s): string => (string) $s->expression,
+        $matcher->match($required, PropShape::normalize($prop_schema), 'node', 'foo'),
+      ),
+      fn (string $match): bool => \str_starts_with($match, 'ℹ︎␜entity:node:foo␝field_phone␞'),
+    ));
+
+    // A plain string prop gets the telephone number as entered.
+    self::assertSame(['ℹ︎␜entity:node:foo␝field_phone␞␟value'], $field_phone_matches(TRUE, ['type' => 'string']));
+  }
+
+  /**
    * Creates a File media type whose source field allows the given extensions.
    */
   private function createFileMediaTypeWithExtensions(string $id, string $file_extensions): void {
