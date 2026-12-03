@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Adapter;
 
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\Core\Plugin\PluginBase;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
@@ -26,12 +27,37 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
       // @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
       // @see \Drupal\Core\Theme\Component\ComponentValidator
       $value = static::numberAsText($json_schema_type, $value);
-      if ($value !== NULL && $json_schema_type !== [] && !$this->validateConformanceToJsonSchemaType($json_schema_type, $value)) {
-        throw new \LogicException('…');
+      if ($value !== NULL && $json_schema_type !== []) {
+        $this->validateInputValue($input, $json_schema_type, $value);
       }
       $this->$input = $value;
     }
     return $this;
+  }
+
+  /**
+   * Validates the value of an input against a schema.
+   *
+   * @param string $input
+   *   The input name.
+   * @param JsonSchema $schema
+   *   The schema the value must match: the input's own, or a narrower one.
+   * @param mixed $value
+   *   The value.
+   * @param string $value_description
+   *   What the value is, for the error message: "its value" (evaluated) or
+   *   "its configured value" (a literal, when parsing).
+   *
+   * @throws \Drupal\canvas\Exception\AdapterInputException
+   *   When the value does not match the schema.
+   */
+  protected function validateInputValue(string $input, array $schema, mixed $value, string $value_description = 'its value'): void {
+    try {
+      static::validateConformanceToJsonSchemaType($schema, $value);
+    }
+    catch (\InvalidArgumentException $e) {
+      throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter does not accept %s: %s.', $input, $this->getPluginId(), $value_description, $e->getMessage()), $this->getPluginId(), $input, $e);
+    }
   }
 
   /**
@@ -214,14 +240,7 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
       if ($is_number_input && \is_string($value) && \is_numeric($value)) {
         $value = $value + 0;
       }
-      try {
-        static::validateConformanceToJsonSchemaType($json_schema_type, static::numberAsText($json_schema_type, $value));
-      }
-      catch (\Exception $e) {
-        // The validated value is not an object: drop the empty property path.
-        $reason = \str_starts_with($e->getMessage(), '[] ') ? \substr($e->getMessage(), 3) : $e->getMessage();
-        throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter does not accept its configured value: %s.', $input, $this->getPluginId(), $reason), previous: $e);
-      }
+      $this->validateInputValue($input, $json_schema_type, static::numberAsText($json_schema_type, $value), 'its configured value');
     }
   }
 
@@ -233,29 +252,37 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
   }
 
   /**
+   * Validates a value against a schema.
+   *
    * @param JsonSchema $schema
+   *   The schema.
    * @param mixed $value
+   *   The value.
    *
    * @return bool
-   * @throws \Exception
+   *   TRUE: a value that does not match throws.
+   *
+   * @throws \InvalidArgumentException
+   *   When the value does not match the schema. The message lists each
+   *   violation on a line of its own, after the property it is about, if
+   *   any: `[src] The property src is required`.
+   *
+   * @see ::validateInputValue()
    */
   public static function validateConformanceToJsonSchemaType(array $schema, mixed $value): bool {
     $schema = Validator::arrayToObjectRecursive($schema);
     $validator = new Validator();
     $validator->validate($value, $schema, Constraint::CHECK_MODE_TYPE_CAST);
-    $validator->getErrors();
     if ($validator->isValid()) {
       return TRUE;
     }
 
     $message_parts = \array_map(
-      static function (array $error): string {
-        return \sprintf("[%s] %s", $error['property'], $error['message']);
-      },
+      // A value that is not an object has no property path.
+      static fn (array $error): string => $error['property'] === '' ? $error['message'] : \sprintf('[%s] %s', $error['property'], $error['message']),
       $validator->getErrors()
     );
-    $message = implode("/n", $message_parts);
-    throw new \Exception($message);
+    throw new \InvalidArgumentException(\implode("\n", $message_parts));
   }
 
   /**

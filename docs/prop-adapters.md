@@ -1107,6 +1107,20 @@ The preview endpoint responds with:
 - `500` with a generic message for any other failure. The actual error is
   logged, not sent to the client.
 
+The errors of transforms are `AdapterInputException`s
+(`src/Exception/AdapterInputException.php`, a `\LogicException`). An adapter
+throws one with its plugin ID and the input. Each transform that holds the
+failing one prefixes the path with its own adapter ID and the input that
+holds it, while the exception passes through `AdaptedPropSource::parse()` or
+`::evaluate()`. Any other `\LogicException` that an adapter or a nested prop
+source throws becomes one there, for the input it was thrown for (or for the
+adapter as a whole). The message of a nested transform's error starts with
+the path to that transform, so a validation error or a log line that shows
+only the message still says where it is: it starts with
+`equals > then > combine: ` for an error of the Compose text in the `then`
+of an Equals. A component that fails to render logs the full path too:
+`… (transform: fallback > value > format_number > number)`.
+
 The panel closes only after the layout update succeeds. When the server
 rejects the update, the panel stays open with the configuration and shows the
 server's message. Closing the panel returns focus to the prop's link icon.
@@ -1717,7 +1731,13 @@ of its input there: declare the allowed values (`enum`) and the range
 without more code. When another rule must hold for every entity, not only for
 the one that is evaluated — a literal that must be safe whatever the fields
 contain, an input that only a literal may populate — override
-`validateConfiguredInputs()`, call the parent and throw a `\LogicException`.
+`validateConfiguredInputs()`, call the parent and throw an
+`AdapterInputException` with the adapter's plugin ID and the input the rule
+is about (none for a rule across inputs). The same holds for `addInput()` and
+`adapt()`: the exception says which input of which transform failed. A plain
+`\LogicException` is reported for the input being added, or for the adapter
+as a whole. `AdapterBase::validateInputValue()` checks a value against a
+schema and throws the exception with a message.
 Parsing is also part of rendering: keep the check cheap, and check again in
 `addInput()` or `adapt()` what must never be trusted.
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Adapter;
 
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 
@@ -198,8 +199,8 @@ final class MappingAdapter extends AdapterBase {
       return $this;
     }
     $value = static::numberAsText(self::CASE_SCHEMA, $value);
-    if ($value !== NULL && !$this->validateConformanceToJsonSchemaType(self::CASE_SCHEMA, $value)) {
-      throw new \LogicException('…');
+    if ($value !== NULL) {
+      $this->validateInputValue($input, self::CASE_SCHEMA, $value);
     }
     $this->cases[$number] = $value;
     return $this;
@@ -221,20 +222,20 @@ final class MappingAdapter extends AdapterBase {
       if ($has_case !== $has_output) {
         $configured_input = $has_case ? "case_$number" : "output_$number";
         $missing_input = $has_case ? "output_$number" : "case_$number";
-        throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter requires the `%s` input to be configured.', $configured_input, self::PLUGIN_ID, $missing_input));
+        throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter requires the `%s` input to be configured.', $configured_input, self::PLUGIN_ID, $missing_input), self::PLUGIN_ID, $configured_input);
       }
       // Only a literal populates a case: the text to compare with.
       if (\in_array("case_$number", $other_input_names, TRUE)) {
-        throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter must be a literal value.', "case_$number", self::PLUGIN_ID));
+        throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter must be a literal value.', "case_$number", self::PLUGIN_ID), self::PLUGIN_ID, "case_$number");
       }
       // The parent validated the type of a value. No value is not a case.
       if ($has_case && $static_input_values["case_$number"] === NULL) {
-        throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter must be text.', "case_$number", self::PLUGIN_ID));
+        throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter must be text.', "case_$number", self::PLUGIN_ID), self::PLUGIN_ID, "case_$number");
       }
       $has_pair = $has_pair || $has_case;
     }
     if (!$has_pair) {
-      throw new \LogicException(\sprintf('The `%s` adapter requires at least one case with its output (`case_1` and `output_1`) to be configured.', self::PLUGIN_ID));
+      throw new AdapterInputException(\sprintf('The `%s` adapter requires at least one case with its output (`case_1` and `output_1`) to be configured.', self::PLUGIN_ID), self::PLUGIN_ID);
     }
   }
 

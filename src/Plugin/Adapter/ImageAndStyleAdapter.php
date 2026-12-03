@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Adapter;
 
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaObjectRef;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Core\Cache\CacheableMetadata;
@@ -69,7 +70,7 @@ final class ImageAndStyleAdapter extends AdapterBase implements ContainerFactory
       ->loadByProperties(['filename' => urldecode(basename($this->image['src']))]);
     $image = reset($files);
     if (!$image instanceof FileInterface) {
-      throw new \Exception('No image file found');
+      throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter does not refer to an existing image file.', 'image', self::PLUGIN_ID), self::PLUGIN_ID, 'image');
     }
     $adaptation_cacheability->addCacheableDependency($image);
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Adapter;
 
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 
@@ -75,7 +76,7 @@ final class BuildUrlAdapter extends AdapterBase {
     parent::validateConfiguredInputs($static_input_values, $other_input_names);
     $not_literal = \array_values(\array_intersect(self::LITERAL_INPUTS, $other_input_names));
     if ($not_literal !== []) {
-      throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter must be a literal value.', $not_literal[0], self::PLUGIN_ID));
+      throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter must be a literal value.', $not_literal[0], self::PLUGIN_ID), self::PLUGIN_ID, $not_literal[0]);
     }
     if (\array_key_exists('prefix', $static_input_values)) {
       self::assertSafePrefix($static_input_values['prefix']);
@@ -96,11 +97,11 @@ final class BuildUrlAdapter extends AdapterBase {
   /**
    * Asserts that a prefix fixes the scheme and the host of the built URL.
    *
-   * @throws \LogicException
+   * @throws \Drupal\canvas\Exception\AdapterInputException
    */
   private static function assertSafePrefix(mixed $prefix): void {
     if (!\is_string($prefix) || $prefix === '') {
-      throw new \LogicException(\sprintf('The `prefix` input of the `%s` adapter must be text.', self::PLUGIN_ID));
+      throw new AdapterInputException(\sprintf('The `prefix` input of the `%s` adapter must be text.', self::PLUGIN_ID), self::PLUGIN_ID, 'prefix');
     }
     self::assertNoUnsafeCharacters('prefix', $prefix);
     // A root-relative path. Two slashes would be a protocol-relative URL,
@@ -114,20 +115,20 @@ final class BuildUrlAdapter extends AdapterBase {
     if (\preg_match('#^https?://[^/?\#@]+[/?\#]#i', $prefix) === 1) {
       return;
     }
-    throw new \LogicException(\sprintf('The `prefix` input of the `%s` adapter must be a path that starts with a single `/`, or an `http://` or `https://` URL whose host is followed by `/`, `?` or `#`.', self::PLUGIN_ID));
+    throw new AdapterInputException(\sprintf('The `prefix` input of the `%s` adapter must be a path that starts with a single `/`, or an `http://` or `https://` URL whose host is followed by `/`, `?` or `#`.', self::PLUGIN_ID), self::PLUGIN_ID, 'prefix');
   }
 
   /**
    * Asserts that a suffix is text a URL can end with.
    *
-   * @throws \LogicException
+   * @throws \Drupal\canvas\Exception\AdapterInputException
    */
   private static function assertSafeSuffix(mixed $suffix): void {
     if ($suffix === NULL || $suffix === '') {
       return;
     }
     if (!\is_string($suffix)) {
-      throw new \LogicException(\sprintf('The `suffix` input of the `%s` adapter must be text.', self::PLUGIN_ID));
+      throw new AdapterInputException(\sprintf('The `suffix` input of the `%s` adapter must be text.', self::PLUGIN_ID), self::PLUGIN_ID, 'suffix');
     }
     self::assertNoUnsafeCharacters('suffix', $suffix);
   }
@@ -139,11 +140,11 @@ final class BuildUrlAdapter extends AdapterBase {
    * spaces and control characters around it, and read a backslash as a slash
    * (`/\host` is `//host`).
    *
-   * @throws \LogicException
+   * @throws \Drupal\canvas\Exception\AdapterInputException
    */
   private static function assertNoUnsafeCharacters(string $input_name, string $text): void {
     if (\preg_match('/[\x00-\x20\x7F\\\\]/', $text) === 1) {
-      throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter must not contain spaces, control characters or backslashes.', $input_name, self::PLUGIN_ID));
+      throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter must not contain spaces, control characters or backslashes.', $input_name, self::PLUGIN_ID), self::PLUGIN_ID, $input_name);
     }
   }
 

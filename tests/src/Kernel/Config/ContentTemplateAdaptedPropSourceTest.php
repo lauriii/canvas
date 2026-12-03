@@ -566,7 +566,7 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     // The form builder gives the group its parents.
     $element = $build['subheading'] + ['#parents' => ['translation', ...$parents, 'subheading']];
     CanvasAdaptedPropSourceFormElement::validateTranslatedLiterals($element, $form_state);
-    self::assertSame(['The translation of <em class="placeholder">Sub-heading (Equals: Title)</em> is not valid: The `then` input of the `equals` adapter is not a valid prop source: The `text_1` input of the `combine` adapter requires the `pattern` input to reference it as `{1}`.'], \array_values(\array_map('strval', $form_state->getErrors())));
+    self::assertSame(['The translation of <em class="placeholder">Sub-heading (Equals: Title)</em> is not valid: equals &gt; then &gt; combine: The `text_1` input of the `combine` adapter requires the `pattern` input to reference it as `{1}`.'], \array_values(\array_map('strval', $form_state->getErrors())));
     $form_state = new FormState();
     $form_state->setValue(['translation', ...$parents, 'subheading', 'adapterInputs', 'then', 'adapterInputs', 'pattern', 'value'], [0 => ['value' => '{1} gratuit']]);
     CanvasAdaptedPropSourceFormElement::validateTranslatedLiterals($element, $form_state);
@@ -738,7 +738,7 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $template = ContentTemplate::load('node.article.full');
     \assert($template instanceof ContentTemplate);
     self::assertSame([
-      '' => \sprintf('[<em class="placeholder">fr</em>] [<em class="placeholder">component_tree.%s.inputs.subheading.adapterInputs.then.adapterInputs.pattern.value</em>] The translation is not accepted by its transform: <em class="placeholder">The `then` input of the `contains` adapter is not a valid prop source: The `text_1` input of the `combine` adapter requires the `pattern` input to reference it as `{1}`.</em>', $uuid),
+      '' => \sprintf('[<em class="placeholder">fr</em>] [<em class="placeholder">component_tree.%s.inputs.subheading.adapterInputs.then.adapterInputs.pattern.value</em>] The translation is not accepted by its transform: <em class="placeholder">contains &gt; then &gt; combine: The `text_1` input of the `combine` adapter requires the `pattern` input to reference it as `{1}`.</em>', $uuid),
     ], self::violationsToArray($template->getTypedData()->validate()));
     [$html] = $render('fr');
     self::assertStringContainsString('A gratis article for free', $html);

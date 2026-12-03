@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Element;
 
 use Drupal\canvas\EventSubscriber\CanvasOutputExpirySubscriber;
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Component\Utility\Xss;
 use Drupal\Core\Cache\CacheableMetadata;
@@ -114,6 +115,13 @@ final class RenderSafeComponentContainer extends RenderElementBase implements Co
 
   public static function handleComponentException(\Throwable $e, string $componentContext, bool $isPreview, string $componentUuid, CacheableMetadata $component_exception_cacheability): array {
     $error_message = \sprintf('%s occurred during rendering of component %s in %s: %s', $e::class, $componentUuid, $componentContext, $e->getMessage());
+    // A transform of a prop failed: say which one, with the path that the
+    // preview of the transform reports too.
+    // @see \Drupal\canvas\Controller\ApiUiContentTemplateControllers::previewPropSource()
+    $adapter_exception = AdapterInputException::find($e);
+    if ($adapter_exception !== NULL) {
+      $error_message .= \sprintf(' (transform: %s)', \implode(' > ', $adapter_exception->getLocation()));
+    }
     \Drupal::logger('canvas')->error($error_message);
     $is_verbose = \Drupal::configFactory()->get('system.logging')->get('error_level') === ERROR_REPORTING_DISPLAY_VERBOSE;
     if ($isPreview) {

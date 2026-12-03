@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\PropSource;
 
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
 use Drupal\canvas\Plugin\Adapter\DeferredInput;
 use Drupal\canvas\Plugin\AdapterManager;
@@ -96,7 +97,9 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    * @param AdaptedPropSourceArray $sdc_prop_source
    *
    * @throws \LogicException
-   *   When the structure is invalid.
+   *   When the structure is invalid. Once the adapter is known, this is an
+   *   \Drupal\canvas\Exception\AdapterInputException with the path to
+   *   the failing transform.
    *
    * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::validateConfiguredInputs()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::validateComponentInput()
@@ -128,24 +131,24 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
     $declared_input_names = \array_keys($adapter_instance->getInputs());
     $unknown_input_names = array_diff(\array_keys($adapter_inputs), $declared_input_names);
     if (!empty($unknown_input_names)) {
-      throw new \LogicException(\sprintf('The `%s` adapter does not have the input(s) `%s`.', $adapter_id, implode('`, `', $unknown_input_names)));
+      throw new AdapterInputException(\sprintf('The `%s` adapter does not have the input(s) `%s`.', $adapter_id, implode('`, `', $unknown_input_names)), $adapter_id, \count($unknown_input_names) === 1 ? (string) \reset($unknown_input_names) : NULL);
     }
     foreach ($declared_input_names as $input_name) {
       if ($adapter_instance->inputIsRequired($input_name) && !\array_key_exists($input_name, $adapter_inputs)) {
-        throw new \LogicException(\sprintf('The `%s` adapter requires the `%s` input to be configured.', $adapter_id, $input_name));
+        throw new AdapterInputException(\sprintf('The `%s` adapter requires the `%s` input to be configured.', $adapter_id, $input_name), $adapter_id, $input_name);
       }
     }
 
     $source = new AdaptedPropSource($adapter_instance, $adapter_inputs);
     foreach ($adapter_inputs as $input_name => $input) {
       if (!\is_array($input) || !\is_string($input['sourceType'] ?? NULL)) {
-        throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter must be a prop source.', $input_name, $adapter_id));
+        throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter must be a prop source.', $input_name, $adapter_id), $adapter_id, $input_name);
       }
       try {
         $source->getInputPropSource($input_name);
       }
       catch (\LogicException $e) {
-        throw new \LogicException(\sprintf('The `%s` input of the `%s` adapter is not a valid prop source: %s', $input_name, $adapter_id, $e->getMessage()), previous: $e);
+        throw $source->inputException($e, $input_name, 'The `%2$s` input of the `%1$s` adapter is not a valid prop source: %3$s');
       }
     }
     // Rules an adapter has for how its inputs are configured, e.g. a literal
@@ -161,19 +164,72 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
         $other_input_names[] = $input_name;
       }
     }
-    $adapter_instance->validateConfiguredInputs($static_input_values, $other_input_names);
+    try {
+      $adapter_instance->validateConfiguredInputs($static_input_values, $other_input_names);
+    }
+    catch (\LogicException $e) {
+      throw $source->adapterException($e);
+    }
     return $source;
   }
 
   /**
+   * Gets the error of a transform for an exception that an input threw.
+   *
+   * @param \LogicException $e
+   *   The exception thrown while parsing or evaluating the prop source of
+   *   the input.
+   * @param string $input_name
+   *   The input.
+   * @param string $message_format
+   *   The message of an exception that is not the error of a transform:
+   *   `%1$s` is the adapter ID, `%2$s` the input name and `%3$s` the message
+   *   of the exception.
+   *
+   * @return \Drupal\canvas\Exception\AdapterInputException
+   *   The error of the transform in the input, with this transform and the
+   *   input prefixed to its path, or else an error of this adapter for the
+   *   input.
+   */
+  private function inputException(\LogicException $e, string $input_name, string $message_format = '%3$s'): AdapterInputException {
+    $adapter_id = $this->adapter_instance->getPluginId();
+    return $e instanceof AdapterInputException
+      ? $e->prefixPath($adapter_id, $input_name)
+      : new AdapterInputException(\sprintf($message_format, $adapter_id, $input_name, $e->getMessage()), $adapter_id, $input_name, $e);
+  }
+
+  /**
+   * Gets the error of this transform for an exception that its adapter threw.
+   *
+   * @param \LogicException $e
+   *   The exception, e.g. thrown by ::addInput() or ::adapt().
+   * @param string|null $input_name
+   *   The input it was thrown for, if any.
+   *
+   * @return \Drupal\canvas\Exception\AdapterInputException
+   *   The exception if it is the error of a transform, else an error of this
+   *   adapter for the input, or for the adapter as a whole.
+   */
+  private function adapterException(\LogicException $e, ?string $input_name = NULL): AdapterInputException {
+    return $e instanceof AdapterInputException
+      ? $e
+      : new AdapterInputException($e->getMessage(), $this->adapter_instance->getPluginId(), $input_name, $e);
+  }
+
+  /**
    * {@inheritdoc}
+   *
+   * @throws \Drupal\canvas\Exception\AdapterInputException
+   *   When a transform of the tree cannot use one of its inputs: its path
+   *   says which transform it is. Other exceptions (e.g. access denied to a
+   *   field) pass through as they are.
    */
   public function evaluate(?FieldableEntityInterface $host_entity, bool $is_required): EvaluationResult {
     // Fail with a clear error when a required input is not configured, rather
     // than letting the adapter read an uninitialized property.
     foreach (\array_keys($this->adapter_instance->getInputs()) as $input_name) {
       if ($this->adapter_instance->inputIsRequired($input_name) && !\array_key_exists($input_name, $this->adapter_inputs)) {
-        throw new \LogicException(\sprintf('The `%s` adapter requires the `%s` input to be configured.', $this->adapter_instance->getPluginId(), $input_name));
+        throw new AdapterInputException(\sprintf('The `%s` adapter requires the `%s` input to be configured.', $this->adapter_instance->getPluginId(), $input_name), $this->adapter_instance->getPluginId(), $input_name);
       }
     }
 
@@ -195,8 +251,13 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
         $this->adapter_instance->addInput($input_name, new DeferredInput($input_name));
         continue;
       }
-      $value_object = $this->getInputPropSource($input_name);
-      $input = $value_object->evaluate($host_entity, $this->inputMustHaveValue($input_name, $is_required));
+      try {
+        $value_object = $this->getInputPropSource($input_name);
+        $input = $value_object->evaluate($host_entity, $this->inputMustHaveValue($input_name, $is_required));
+      }
+      catch (\LogicException $e) {
+        throw $this->inputException($e, $input_name);
+      }
       $inputs_cacheability->addCacheableDependency($input);
       $inputs_attachments = BubbleableMetadata::mergeAttachments($inputs_attachments, $input->attachments);
       // An empty object-shaped field (e.g. an image field without an image)
@@ -220,6 +281,9 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
         // @see \Drupal\canvas\PropSource\EntityFieldPropSource::evaluate()
         $adaptable = FALSE;
       }
+      catch (\LogicException $e) {
+        throw $this->adapterException($e, $input_name);
+      }
     }
 
     // Literals that only decorate the other inputs have nothing to decorate.
@@ -228,13 +292,23 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       $adaptable = FALSE;
     }
 
-    $adapted = $adaptable ? $this->adapter_instance->adapt() : new EvaluationResult(NULL);
+    try {
+      $adapted = $adaptable ? $this->adapter_instance->adapt() : new EvaluationResult(NULL);
+    }
+    catch (\LogicException $e) {
+      throw $this->adapterException($e);
+    }
     // The adapter outputs one of its branches: evaluate that one. What the
     // adapter adds itself (e.g. the max-age until a date condition changes)
     // still applies.
     if ($adapted->value instanceof DeferredInput) {
       $branch_input_name = $adapted->value->inputName;
-      $branch = $this->getInputPropSource($branch_input_name)->evaluate($host_entity, $this->inputMustHaveValue($branch_input_name, $is_required));
+      try {
+        $branch = $this->getInputPropSource($branch_input_name)->evaluate($host_entity, $this->inputMustHaveValue($branch_input_name, $is_required));
+      }
+      catch (\LogicException $e) {
+        throw $this->inputException($e, $branch_input_name);
+      }
       $adapted = new EvaluationResult($branch, $adapted, $adapted->attachments);
     }
 

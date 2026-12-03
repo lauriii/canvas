@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Adapter;
 
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
@@ -33,7 +34,7 @@ final class ImageUriAdapter extends AdapterBase implements ContainerFactoryPlugi
       ->loadByProperties(['filename' => urldecode(basename($this->imageUri))]);
     $image = reset($files);
     if (!$image instanceof FileInterface) {
-      throw new \Exception('No image file found');
+      throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter does not refer to an existing image file.', 'imageUri', self::PLUGIN_ID), self::PLUGIN_ID, 'imageUri');
     }
 
     return new EvaluationResult(

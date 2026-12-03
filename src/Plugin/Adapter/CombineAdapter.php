@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Adapter;
 
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 
@@ -95,8 +96,8 @@ final class CombineAdapter extends AdapterBase {
     // valid property names per the coding standards.
     if (\str_starts_with($input, 'text_') && \array_key_exists($input, $this->getInputs())) {
       $value = static::numberAsText($this->getInputs()[$input], $value);
-      if ($value !== NULL && !$this->validateConformanceToJsonSchemaType($this->getInputs()[$input], $value)) {
-        throw new \LogicException('…');
+      if ($value !== NULL) {
+        $this->validateInputValue($input, $this->getInputs()[$input], $value);
       }
       $this->texts[$input] = $value;
       return $this;
@@ -118,25 +119,25 @@ final class CombineAdapter extends AdapterBase {
     }
     // Only a literal populates the pattern: it decides which slots are read.
     if (\in_array('pattern', $other_input_names, TRUE)) {
-      throw new \LogicException(\sprintf('The `pattern` input of the `%s` adapter must be a literal value.', self::PLUGIN_ID));
+      throw new AdapterInputException(\sprintf('The `pattern` input of the `%s` adapter must be a literal value.', self::PLUGIN_ID), self::PLUGIN_ID, 'pattern');
     }
     // The parent validated the type of a value. No value is not a pattern.
     $pattern = $static_input_values['pattern'];
     if (!\is_string($pattern)) {
-      throw new \LogicException(\sprintf('The `pattern` input of the `%s` adapter must be text.', self::PLUGIN_ID));
+      throw new AdapterInputException(\sprintf('The `pattern` input of the `%s` adapter must be text.', self::PLUGIN_ID), self::PLUGIN_ID, 'pattern');
     }
     if (\in_array('separator', $configured, TRUE)) {
-      throw new \LogicException(\sprintf('The `separator` input of the `%s` adapter cannot be configured together with the `pattern` input: the pattern holds the text between the parts.', self::PLUGIN_ID));
+      throw new AdapterInputException(\sprintf('The `separator` input of the `%s` adapter cannot be configured together with the `pattern` input: the pattern holds the text between the parts.', self::PLUGIN_ID), self::PLUGIN_ID, 'separator');
     }
     $referenced = \array_filter(self::parsePattern($pattern), \is_int(...));
     for ($number = 1; $number <= self::SLOT_COUNT; $number++) {
       $is_configured = \in_array("text_$number", $configured, TRUE);
       $is_referenced = \in_array($number, $referenced, TRUE);
       if ($is_referenced && !$is_configured) {
-        throw new \LogicException(\sprintf('The `pattern` input of the `%s` adapter references `{%d}`, which requires the `text_%d` input to be configured.', self::PLUGIN_ID, $number, $number));
+        throw new AdapterInputException(\sprintf('The `pattern` input of the `%s` adapter references `{%d}`, which requires the `text_%d` input to be configured.', self::PLUGIN_ID, $number, $number), self::PLUGIN_ID, 'pattern');
       }
       if ($is_configured && !$is_referenced) {
-        throw new \LogicException(\sprintf('The `text_%d` input of the `%s` adapter requires the `pattern` input to reference it as `{%d}`.', $number, self::PLUGIN_ID, $number));
+        throw new AdapterInputException(\sprintf('The `text_%d` input of the `%s` adapter requires the `pattern` input to reference it as `{%d}`.', $number, self::PLUGIN_ID, $number), self::PLUGIN_ID, "text_$number");
       }
     }
   }
@@ -218,7 +219,7 @@ final class CombineAdapter extends AdapterBase {
    *   In the order of the pattern: a string for literal text, an integer for
    *   the number of a placeholder.
    *
-   * @throws \LogicException
+   * @throws \Drupal\canvas\Exception\AdapterInputException
    *   When a brace is neither doubled nor part of a placeholder.
    */
   private static function parsePattern(string $pattern): array {
@@ -229,7 +230,7 @@ final class CombineAdapter extends AdapterBase {
     $text = '';
     foreach ($matches[0] as $token) {
       if ($token === '{' || $token === '}') {
-        throw new \LogicException(\sprintf('The `pattern` input of the `%s` adapter does not accept its configured value: a `%s` must be part of a placeholder (`{1}` to `{%d}`) or doubled (`{{`, `}}`).', self::PLUGIN_ID, $token, self::SLOT_COUNT));
+        throw new AdapterInputException(\sprintf('The `pattern` input of the `%s` adapter does not accept its configured value: a `%s` must be part of a placeholder (`{1}` to `{%d}`) or doubled (`{{`, `}}`).', self::PLUGIN_ID, $token, self::SLOT_COUNT), self::PLUGIN_ID, 'pattern');
       }
       if ($token[0] === '{' && $token !== '{{') {
         if ($text !== '') {

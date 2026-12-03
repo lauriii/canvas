@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Plugin\Adapter;
 
 // cspell:ignore Aalert Cevil Fjavascript
 
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\Plugin\Adapter\Adapter;
 use Drupal\canvas\Plugin\Adapter\AdapterInterface;
 use Drupal\canvas\Plugin\Adapter\BuildUrlAdapter;
@@ -1260,8 +1261,10 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       PropSource::parse($name_is('Jane Doe', $own_name, $not_a_number))->evaluate($user, is_required: TRUE);
       $this->fail('A text was formatted as a number.');
     }
-    catch (\LogicException $e) {
-      $this->assertSame('The `number` input must be a number.', $e->getMessage());
+    catch (AdapterInputException $e) {
+      // The error names the transform in the branch.
+      $this->assertSame('equals > else > format_number: The `number` input must be a number.', $e->getMessage());
+      $this->assertSame(['equals', 'else', 'format_number', 'number'], $e->getLocation());
     }
     // The cacheability of a branch applies only when it is selected: a
     // relative date in the other branch does not limit the max-age. What

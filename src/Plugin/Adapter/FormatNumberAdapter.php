@@ -87,7 +87,7 @@ final class FormatNumberAdapter extends AdapterBase {
     if ($input === 'thousands_separator' || $input === 'decimal_separator') {
       $value = static::isEmptyValue($value) ? NULL : $value;
       if ($value !== NULL) {
-        $this->validateConformanceToJsonSchemaType($this->getInputs()[$input], $value);
+        $this->validateInputValue($input, $this->getInputs()[$input], $value);
       }
       if ($input === 'thousands_separator') {
         $this->thousandsSeparator = $value;

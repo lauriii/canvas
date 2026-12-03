@@ -16,15 +16,32 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 interface AdapterInterface extends PluginInspectionInterface {
 
   /**
+   * Receives the evaluated value of an input.
+   *
    * @param string $input
+   *   The input name.
    * @param mixed $value
+   *   The evaluated value.
    *
    * @return self
+   *
+   * @throws \LogicException
+   *   When the adapter cannot use the value. Throw an
+   *   \Drupal\canvas\Exception\AdapterInputException to say which input
+   *   it is: any other \LogicException is reported for the input given here.
    */
   public function addInput(string $input, mixed $value): self;
 
   /**
+   * Computes the output from the received inputs.
+   *
    * @return \Drupal\canvas\PropExpressions\StructuredData\EvaluationResult
+   *
+   * @throws \LogicException
+   *   When the adapter cannot compute an output from its inputs. Throw an
+   *   \Drupal\canvas\Exception\AdapterInputException to say which input
+   *   it is about: any other \LogicException is reported for the adapter as
+   *   a whole.
    */
   public function adapt(): EvaluationResult;
 
@@ -164,7 +181,10 @@ interface AdapterInterface extends PluginInspectionInterface {
    *   values are known only at evaluation time.
    *
    * @throws \LogicException
-   *   When the configuration can never be accepted.
+   *   When the configuration can never be accepted. Throw an
+   *   \Drupal\canvas\Exception\AdapterInputException to say which input
+   *   it is about: any other \LogicException is reported for the adapter as
+   *   a whole.
    *
    * @see \Drupal\canvas\PropSource\AdaptedPropSource::parse()
    */
