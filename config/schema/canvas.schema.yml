@@ -610,9 +610,11 @@ canvas.component_tree_node:
       constraints:
         NotBlank: ~
         ValidComponentStyles: ~
+      # An option ID, or a map of breakpoint to option ID for a responsive
+      # style. ValidComponentStyles validates both shapes.
       sequence:
-        type: string
-        label: 'Option ID'
+        type: ignore
+        label: 'Option ID, or option IDs keyed by breakpoint'
 
 # Based on core/assets/schemas/v1/metadata-full.schema.json#$defs.slotDefinition
 canvas.slot_definition:
@@ -1803,6 +1805,13 @@ canvas.style_library_style:
       requiredKey: false
     custom:
       type: canvas.style_custom
+      requiredKey: false
+    # Library styles vary by breakpoint with Tailwind's prefixes; false turns
+    # that off.
+    # @see \Drupal\canvas\Style\ComponentStyles::LIBRARY_RESPONSIVE_CLASS
+    responsive:
+      type: boolean
+      label: 'Responsive'
       requiredKey: false
 
 # Canvas extensions to core styles. Themes and modules declare these in

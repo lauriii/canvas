@@ -53,16 +53,16 @@ final class StyleUsage {
     $counts = [];
     $seen = [];
     $count = static function (string $instance, array $styles) use (&$counts, &$seen): void {
-      foreach ($styles as $key => $option_id) {
-        if (!\is_string($option_id)) {
-          continue;
-        }
+      foreach ($styles as $key => $value) {
         // A part's choice (`heading.text_size`) uses the style's options.
         $style_id = ComponentStyles::splitKey((string) $key)[1];
-        $seen_key = "$instance:$key:$option_id";
-        if (!isset($seen[$seen_key])) {
-          $seen[$seen_key] = TRUE;
-          $counts[$style_id][$option_id] = ($counts[$style_id][$option_id] ?? 0) + 1;
+        // An option used at several breakpoints of one instance counts once.
+        foreach (\array_unique(ComponentStyles::breakpointValues($value)) as $option_id) {
+          $seen_key = "$instance:$key:$option_id";
+          if (!isset($seen[$seen_key])) {
+            $seen[$seen_key] = TRUE;
+            $counts[$style_id][$option_id] = ($counts[$style_id][$option_id] ?? 0) + 1;
+          }
         }
       }
     };

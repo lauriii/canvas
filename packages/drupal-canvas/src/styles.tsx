@@ -35,11 +35,30 @@ import type { ClassValue } from 'clsx';
 
 export interface CanvasStyleRegistry {}
 
+/** The breakpoint whose value applies at every width. */
+export const STYLE_BASE = 'base';
+
 /**
- * A stored style value: an option ID for all screen sizes, or (reserved for
- * per-breakpoint styles) a map of breakpoint ID to option ID with a `base`.
+ * Breakpoints a responsive style's value can differ at, smallest first.
+ * Values cascade up from `base`, mobile first.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::BREAKPOINTS
  */
-export type StyleValue = string | ({ base: string } & Record<string, string>);
+export const STYLE_BREAKPOINTS = ['md', 'xl'] as const;
+
+/**
+ * How a style library's classes vary by breakpoint: libraries are built with
+ * Tailwind, so with its prefixes, unless a style sets `responsive: false`.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::LIBRARY_RESPONSIVE_CLASS
+ */
+export const STYLE_LIBRARY_RESPONSIVE_CLASS = '{breakpoint}:{value}';
+
+/**
+ * A stored style value: an option ID for every width, or, for a responsive
+ * style, option IDs keyed by breakpoint (`base`, `md`, `xl`).
+ */
+export type StyleValue = string | Partial<Record<string, string>>;
 
 /** A selection: style ID to value. */
 export type StyleSelection = Record<string, StyleValue>;
@@ -91,9 +110,34 @@ export interface StyleDefinition {
   providerType?: string;
   options: Record<string, StyleOptionDefinition>;
   /** When brand kit colors are choices: the class and custom property. */
-  tokens?: { value: string; property: string } | null;
+  tokens?: { value: string; property: string; onDark?: string } | null;
   custom?: StyleCustomDefinition | null;
+  /** How classes vary by breakpoint (`{breakpoint}:{value}`), or null. */
+  responsive?: string | null;
 }
+
+/**
+ * What one stored option ID adds to an element. Declarations use CSS
+ * property names.
+ */
+export interface StyleContribution {
+  attribute?: string;
+  value?: string;
+  declarations: Record<string, string>;
+}
+
+/**
+ * The parts of a definition a contribution needs. Options may be keyed by ID,
+ * as in `.canvas/styles.json`, or listed, as the Canvas API sends them.
+ */
+export type ContributingStyleDefinition = Pick<
+  StyleDefinition,
+  'tokens' | 'custom' | 'responsive'
+> & {
+  options:
+    | Record<string, StyleOptionDefinition & { dark?: boolean }>
+    | Array<StyleOptionDefinition & { dark?: boolean }>;
+};
 
 const CUSTOM_VALUE = /^=(-?\d+(?:\.\d+)?)([a-z%]*)$/;
 
@@ -137,6 +181,163 @@ export interface ResolvedStyles {
   className?: string;
   style?: CSSProperties;
 }
+
+/**
+ * A stored value's option IDs by breakpoint, `base` first. A string applies
+ * at every width, so it is the `base` value.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::breakpointValues()
+ */
+export function styleBreakpointValues(
+  value: StyleValue | null | undefined,
+): Array<[string, string]> {
+  if (typeof value === 'string') return [[STYLE_BASE, value]];
+  if (!value || typeof value !== 'object') return [];
+  return [STYLE_BASE, ...STYLE_BREAKPOINTS].flatMap((breakpoint) => {
+    const option = value[breakpoint];
+    return typeof option === 'string' ? [[breakpoint, option]] : [];
+  });
+}
+
+const escapeRegExp = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * What one option ID of a style adds to an element at a breakpoint, as the
+ * server renders it, or null when it adds nothing there.
+ *
+ * Off `base`, only classes vary: each goes through the style's `responsive`
+ * pattern, and each custom property gets the breakpoint as a suffix, so the
+ * base value and the breakpoint's value can both be set inline.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::resolveValue()
+ * @see \Drupal\canvas\Style\ComponentStyles::atBreakpoint()
+ */
+export function styleContribution(
+  definition: ContributingStyleDefinition,
+  value: string,
+  breakpoint: string = STYLE_BASE,
+): StyleContribution | null {
+  const base = baseContribution(definition, value);
+  if (!base || breakpoint === STYLE_BASE) return base;
+  if (!definition.responsive || base.attribute !== 'class') return null;
+  const moved = styleClassesAtBreakpoint(
+    definition.responsive,
+    breakpoint,
+    base.value ?? '',
+    Object.keys(base.declarations),
+  );
+  return {
+    attribute: 'class',
+    value: moved.classes,
+    declarations: Object.fromEntries(
+      Object.entries(base.declarations).map(([property, declaration]) => [
+        moved.properties[property] ?? property,
+        declaration,
+      ]),
+    ),
+  };
+}
+
+/**
+ * Moves classes to a breakpoint through a `responsive` pattern, renaming the
+ * custom properties they read: `p-(--space)` becomes `md:p-(--space-md)`.
+ * The CSS build uses it too, so the classes it compiles are the ones that
+ * render.
+ *
+ * @returns The classes, and each renamed custom property's new name.
+ */
+export function styleClassesAtBreakpoint(
+  pattern: string,
+  breakpoint: string,
+  classes: string,
+  properties: string[] = [],
+): { classes: string; properties: Record<string, string> } {
+  const renamed: Record<string, string> = {};
+  for (const property of properties) {
+    if (!property.startsWith('--')) continue;
+    renamed[property] = `${property}-${breakpoint}`;
+    classes = classes.replace(
+      new RegExp(`(?<![\\w-])${escapeRegExp(property)}(?![\\w-])`, 'g'),
+      renamed[property],
+    );
+  }
+  return {
+    classes: classes
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((name) =>
+        pattern.replace('{breakpoint}', breakpoint).replace('{value}', name),
+      )
+      .join(' '),
+    properties: renamed,
+  };
+}
+
+function baseContribution(
+  definition: ContributingStyleDefinition,
+  value: string,
+): StyleContribution | null {
+  if (value.startsWith('=')) {
+    const css = definition.custom
+      ? parseCustomStyleValue(value, definition.custom)
+      : undefined;
+    if (!css || !definition.custom) return null;
+    return {
+      attribute: 'class',
+      value: definition.custom.value,
+      declarations: { [definition.custom.property]: css },
+    };
+  }
+  const option = Array.isArray(definition.options)
+    ? definition.options.find(({ id }) => id === value)
+    : definition.options[value];
+  if (!option) return null;
+  if (option.kind === 'token' && definition.tokens) {
+    return {
+      attribute: 'class',
+      // A dark color brings the library's classes for readable text.
+      value:
+        option.dark && definition.tokens.onDark
+          ? `${definition.tokens.value} ${definition.tokens.onDark}`
+          : definition.tokens.value,
+      declarations: {
+        [definition.tokens.property]:
+          `var(${option.cssVariable}, ${option.swatch})`,
+      },
+    };
+  }
+  if (option.attribute === 'style') {
+    return { declarations: parseDeclarations(option.value) };
+  }
+  return {
+    attribute: option.attribute,
+    value: option.value.trim(),
+    declarations: {},
+  };
+}
+
+/** Inline declarations with CSS property names, lowercased like the server. */
+function parseDeclarations(value: string): Record<string, string> {
+  const parsed: Record<string, string> = {};
+  for (const declaration of value.split(';')) {
+    const index = declaration.indexOf(':');
+    if (index === -1) continue;
+    const property = declaration.slice(0, index).trim().toLowerCase();
+    const propertyValue = declaration.slice(index + 1).trim();
+    if (property !== '' && propertyValue !== '')
+      parsed[property] = propertyValue;
+  }
+  return parsed;
+}
+
+/** React's name for a CSS property: custom properties keep theirs. */
+const reactProperty = (property: string) =>
+  property.startsWith('--')
+    ? property
+    : property.replace(/-([a-z])/g, (_, letter: string) =>
+        letter.toUpperCase(),
+      );
 
 /**
  * Reduces stored values to option IDs: per-breakpoint values return `base`.
@@ -201,21 +402,12 @@ export function useStyleOptions<
  * @see \Drupal\canvas\Style\ComponentStyles::parseInlineStyle()
  */
 export function parseInlineStyle(value: string): Record<string, string> {
-  const parsed: Record<string, string> = {};
-  for (const declaration of value.split(';')) {
-    const index = declaration.indexOf(':');
-    if (index === -1) continue;
-    let property = declaration.slice(0, index).trim();
-    const propertyValue = declaration.slice(index + 1).trim();
-    if (property === '' || propertyValue === '') continue;
-    if (!property.startsWith('--')) {
-      property = property
-        .toLowerCase()
-        .replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
-    }
-    parsed[property] = propertyValue;
-  }
-  return parsed;
+  return Object.fromEntries(
+    Object.entries(parseDeclarations(value)).map(([property, declaration]) => [
+      reactProperty(property),
+      declaration,
+    ]),
+  );
 }
 
 /**
@@ -229,7 +421,6 @@ export function resolveStyles(
   selection: StyleSelection | null | undefined,
   definitions: Record<string, StyleDefinition> | StyleDefinition[],
 ): ResolvedStyles {
-  const options = styleOptionsFromSelection(selection);
   const list = (
     Array.isArray(definitions) ? definitions : Object.values(definitions)
   )
@@ -241,41 +432,20 @@ export function resolveStyles(
     );
   const classes: string[] = [];
   const style: Record<string, string> = {};
-  // The first style to set a property wins, like the server.
-  const declare = (property: string, value: string) => {
-    if (!(property in style)) style[property] = value;
-  };
   for (const definition of list) {
-    const selected = options[definition.id];
-    if (!selected) continue;
-    if (selected.startsWith('=')) {
-      const css = definition.custom
-        ? parseCustomStyleValue(selected, definition.custom)
-        : undefined;
-      if (!css || !definition.custom) continue;
-      classes.push(definition.custom.value);
-      declare(definition.custom.property, css);
-      continue;
-    }
-    const option = definition.options[selected];
-    if (!option) continue;
-    if (option.kind === 'token' && definition.tokens) {
-      classes.push(definition.tokens.value);
-      declare(
-        definition.tokens.property,
-        `var(${option.cssVariable}, ${option.swatch})`,
-      );
-      continue;
-    }
-    const value = option.value.trim();
-    if (!value) continue;
-    if (option.attribute === 'class') {
-      classes.push(value);
-    } else if (option.attribute === 'style') {
-      for (const [property, propertyValue] of Object.entries(
-        parseInlineStyle(value),
+    for (const [breakpoint, selected] of styleBreakpointValues(
+      selection?.[definition.id],
+    )) {
+      const contribution = styleContribution(definition, selected, breakpoint);
+      if (!contribution) continue;
+      if (contribution.attribute === 'class' && contribution.value) {
+        classes.push(contribution.value);
+      }
+      // The first style to set a property wins, like the server.
+      for (const [property, declaration] of Object.entries(
+        contribution.declarations,
       )) {
-        declare(property, propertyValue);
+        style[reactProperty(property)] ??= declaration;
       }
     }
   }

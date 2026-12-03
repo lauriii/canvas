@@ -8,6 +8,7 @@ import {
   parseCustomStyleValue,
   parseInlineStyle,
   resolveStyles,
+  STYLE_BREAKPOINTS,
   styleOptionsFromSelection,
   StyleOptionsProvider,
   useStyleOptions,
@@ -97,6 +98,10 @@ describe('resolveStyles', () => {
     );
     expect(resolved.className ?? null).toEqual(expected.className);
     expect(resolved.style ?? null).toEqual(expected.style);
+  });
+
+  it('knows the same breakpoints as the server', () => {
+    expect([...STYLE_BREAKPOINTS]).toEqual(fixtures.breakpoints);
   });
 });
 

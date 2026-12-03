@@ -32,7 +32,10 @@ final class ComponentStylesTest extends UnitTestCase {
       'empty option ID' => [['spacing' => ''], ['The option for "spacing" is not a valid option ID.']],
       'option ID 0' => [['spacing' => '0'], ['The option for "spacing" is not a valid option ID.']],
       'markup is never accepted' => [['spacing' => '"><script>'], ['The option for "spacing" is not a valid option ID.']],
-      'per-breakpoint values are reserved' => [['spacing' => ['base' => 'large', 'md' => 'small']], ['Per-breakpoint values are not supported yet. Set "spacing" to a single option ID.']],
+      'per-breakpoint values' => [['spacing' => ['base' => 'large', 'md' => 'small'], 'gap' => ['xl' => '=24px']], []],
+      'unknown breakpoint' => [['spacing' => ['base' => 'large', 'sm' => 'small']], ['The value of "spacing" must be an option ID, or a map of breakpoint (base, md, xl) to option ID.']],
+      'empty breakpoint map' => [['spacing' => []], ['The value of "spacing" must be an option ID, or a map of breakpoint (base, md, xl) to option ID.']],
+      'invalid option at a breakpoint' => [['spacing' => ['md' => '"><script>']], ['The value of "spacing" must be an option ID, or a map of breakpoint (base, md, xl) to option ID.']],
     ];
   }
 
@@ -69,6 +72,7 @@ final class ComponentStylesTest extends UnitTestCase {
       self::assertSame($case['expected']['style'], $resolved['style'], $case['name']);
     }
     self::assertSame(['my_theme/backgrounds'], ComponentStyles::resolveWithDefinitions(['background_color' => 'primary'], $definitions)['libraries']);
+    self::assertSame($fixtures['breakpoints'], \array_keys(ComponentStyles::BREAKPOINTS));
   }
 
 }

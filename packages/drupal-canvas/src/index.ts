@@ -35,7 +35,13 @@ import {
   parseCustomStyleValue,
   parseInlineStyle,
   resolveStyles,
+  STYLE_BASE,
+  STYLE_BREAKPOINTS,
+  STYLE_LIBRARY_RESPONSIVE_CLASS,
   STYLE_OPTIONS_ISLAND_PROP,
+  styleBreakpointValues,
+  styleClassesAtBreakpoint,
+  styleContribution,
   styleOptionsFromSelection,
   StyleOptionsProvider,
   useStyleOptions,
@@ -66,7 +72,9 @@ export type { CanvasDataV0 } from './drupal-settings.js';
 export type { CanvasRuntimeEnvironment } from './runtime.js';
 export type {
   CanvasStyleRegistry,
+  ContributingStyleDefinition,
   ResolvedStyles,
+  StyleContribution,
   StyleDefinition,
   StyleOptionDefinition,
   StyleOptions,
@@ -94,6 +102,12 @@ export {
   parseInlineStyle,
   parseCustomStyleValue,
   styleOptionsFromSelection,
+  styleBreakpointValues,
+  styleClassesAtBreakpoint,
+  styleContribution,
+  STYLE_BASE,
+  STYLE_BREAKPOINTS,
+  STYLE_LIBRARY_RESPONSIVE_CLASS,
   STYLE_OPTIONS_ISLAND_PROP,
 
   // Runtime integration (Drupal and Workbench integrations only)

@@ -44,6 +44,11 @@ final class ApiStylesController {
         $unbranded ? $this->componentStyles->availableDefinitions() : $this->componentStyles->definitions(),
       )),
       'hiddenStyles' => (object) ($unbranded ? [] : $this->componentStyles->hiddenStyles()),
+      'breakpoints' => \array_map(
+        static fn (string $id, array $breakpoint): array => ['id' => $id, ...$breakpoint],
+        \array_keys(ComponentStyles::BREAKPOINTS),
+        ComponentStyles::BREAKPOINTS,
+      ),
     ];
     $data = $preview ? $this->componentStyles->runInPreview($build) : $build();
     $cacheability = $this->componentStyles->definitionsCacheability();

@@ -149,6 +149,7 @@ final class PolyfillStyleSource implements StyleSourceInterface {
       // Canvas extensions (style libraries); themes use a sidecar file.
       'tokens' => $definition['tokens'] ?? NULL,
       'custom' => $definition['custom'] ?? NULL,
+      'responsive' => $definition['responsive'] ?? NULL,
     ];
   }
 

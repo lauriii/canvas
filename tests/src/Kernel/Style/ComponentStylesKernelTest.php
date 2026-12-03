@@ -213,8 +213,8 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertInstanceOf(ComponentTreeItem::class, $item);
     $item->setStyles(['Bad' => '']);
     self::assertCount(1, $page->validate()->filterByFields(['path']));
-    $item->setStyles(['spacing' => ['base' => 'large']]);
-    self::assertStringContainsString('Per-breakpoint values are not supported yet', (string) $page->validate()->filterByFields(['path'])->get(0)->getMessage());
+    $item->setStyles(['spacing' => ['base' => 'large', 'sm' => 'small']]);
+    self::assertStringContainsString('must be an option ID, or a map of breakpoint (base, md, xl) to option ID', (string) $page->validate()->filterByFields(['path'])->get(0)->getMessage());
 
     $page = self::loadPage((int) $page->id());
     $build = self::tree($page)->toRenderable($page);
@@ -504,6 +504,15 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $library->set('styles', $styles)->save();
     self::assertSame('bg-slate-950', $this->styles->definitions()['surface']['options']['dark']['value']);
 
+    // Library styles vary by breakpoint with Tailwind's prefixes, unless they
+    // opt out. Theme styles without a `responsive` declaration render base
+    // only.
+    self::assertSame('{breakpoint}:{value}', $this->styles->definitions()['surface']['responsive']);
+    self::assertNull($this->styles->definitions()['spacing']['responsive']);
+    self::assertSame('bg-slate-950 xl:bg-slate-950', $this->styles->resolve(['surface' => ['base' => 'dark', 'xl' => 'dark']])['className']);
+    self::assertSame('p-8', $this->styles->resolve(['spacing' => ['base' => 'large', 'md' => 'small']])['className']);
+    self::assertSame([], $messages($create(['surface' => ['label' => 'Surface', 'responsive' => FALSE, 'options' => ['dark' => ['label' => 'Dark']]]])));
+
     // A draft (from the brand kit) shows in previews only, until published.
     $draft = clone $library;
     $draft->set('styles', $styles + ['shimmer' => ['label' => 'Shimmer', 'options' => ['on' => ['label' => 'On', 'value' => 'animate-pulse']]]]);
@@ -524,13 +533,13 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
         'component_id' => self::component('sdc.canvas_test_styles.teaser')->id(),
         'component_version' => self::component('sdc.canvas_test_styles.teaser')->getActiveVersion(),
         'inputs' => ['heading' => 'Hello'],
-        'styles' => ['surface' => 'dark'],
+        'styles' => ['surface' => ['base' => 'dark', 'md' => 'dark']],
       ],
       ],
     ]);
     $page->save();
     // Styles set before the first save are stored, not "Array".
-    self::assertSame(['surface' => 'dark'], self::tree(self::loadPage((int) $page->id()))->get(0)->getStyles());
+    self::assertSame(['surface' => ['base' => 'dark', 'md' => 'dark']], self::tree(self::loadPage((int) $page->id()))->get(0)->getStyles());
     $without_dark = $library->getStyles();
     $without_dark['surface']['options'] = ['light' => ['label' => 'Light', 'value' => 'bg-white']];
     self::assertSame(['styles.surface.options.dark: The option "dark" of style "surface" is used 1 time in content or drafts. Remove it there first, or turn it off in the brand kit.'], $messages((clone $library)->set('styles', $without_dark)));

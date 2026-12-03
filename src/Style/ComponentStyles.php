@@ -38,9 +38,9 @@ use Drupal\Core\Session\AccountInterface;
  * @see docs/adr/0027-component-styles-on-the-core-style-api.md
  * @see docs/adr/0031-per-site-style-options-live-in-the-brand-kit.md
  *
- * @phpstan-type StyleSelection array<string, string>
+ * @phpstan-type StyleSelection array<string, string|array<string, string>>
  * @phpstan-type StyleOptionArray array{id: string, label: string, originalLabel: string, description: string, value: string, attribute: string, status: string, icon: ?string, kind: 'option'|'token', swatch: ?string, dark?: bool, cssVariable: ?string, folder: ?string}
- * @phpstan-type StyleDefinitionArray array{id: string, label: string, originalLabel: string, description: string, category: string, weight: int, status: string, provider: string, providerLabel: string, providerType: string, library: string, options: array<string, StyleOptionArray>, fallbacks: array<string, string>, notOffered: array<string, string>, tokens: ?array{type: string, folders: list<string>, value: string, onDark: string, property: string}, custom: ?\Drupal\canvas\Style\StyleValues::CustomSpec}
+ * @phpstan-type StyleDefinitionArray array{id: string, label: string, originalLabel: string, description: string, category: string, weight: int, status: string, provider: string, providerLabel: string, providerType: string, library: string, options: array<string, StyleOptionArray>, fallbacks: array<string, string>, notOffered: array<string, string>, tokens: ?array{type: string, folders: list<string>, value: string, onDark: string, property: string}, custom: ?\Drupal\canvas\Style\StyleValues::CustomSpec, responsive: ?string}
  * @phpstan-type StyleLimits array{folders?: list<string>, colors?: list<string>, options?: list<string>, custom?: bool}
  * @phpstan-type BrandKitStyleEntry array{label?: string, options?: list<string>, labels?: array<string, string>, fallbacks?: array<string, string>, custom?: bool}
  * @phpstan-type ResolvedStyles array{className: ?string, style: ?array<string, string>, libraries: list<string>, attributes: list<array{attribute: string, value: string}>, parts?: array<string, array{className: ?string, style: ?array<string, string>, libraries: list<string>, attributes: list<array{attribute: string, value: string}>}>}
@@ -121,6 +121,30 @@ final class ComponentStyles {
   private const array CODE_COMPONENT_ATTRIBUTES = ['class', 'style'];
 
   /**
+   * The selection key for the value at every width.
+   */
+  public const string BASE = 'base';
+
+  /**
+   * Breakpoints a responsive style's value can differ at, smallest first.
+   *
+   * Values cascade up from `base`, mobile first, as in Tailwind. Each one is
+   * what an editor viewport previews: Tablet (1024px wide by default) shows
+   * `md`, Desktop and wider show `xl`.
+   *
+   * @see docs/adr/0034-responsive-style-values.md
+   */
+  public const array BREAKPOINTS = [
+    'md' => ['label' => 'Tablet', 'minWidth' => 768],
+    'xl' => ['label' => 'Desktop', 'minWidth' => 1280],
+  ];
+
+  /**
+   * How a style library's classes vary by breakpoint: Tailwind's prefixes.
+   */
+  public const string LIBRARY_RESPONSIVE_CLASS = '{breakpoint}:{value}';
+
+  /**
    * Available definitions before the brand kit, built once per request.
    *
    * @var array<string, StyleDefinitionArray>|null
@@ -130,7 +154,7 @@ final class ComponentStyles {
   /**
    * Canvas extension declarations, built once per request.
    *
-   * @var array<string, array{tokens?: mixed, custom?: mixed}>|null
+   * @var array<string, array{tokens?: mixed, custom?: mixed, responsive?: mixed}>|null
    */
   private ?array $extensions = NULL;
 
@@ -304,6 +328,7 @@ final class ComponentStyles {
       $extension = $this->extensionDeclarations()[(string) $id] ?? [];
       $tokens = self::normalizeTokens($definition['tokens'] ?? $extension['tokens'] ?? NULL);
       $custom = StyleValues::normalizeCustom($definition['custom'] ?? $extension['custom'] ?? NULL);
+      $responsive = self::normalizeResponsive($definition['responsive'] ?? $extension['responsive'] ?? NULL, $provider_type === 'site');
       if ($tokens !== NULL) {
         $options += $this->tokenOptions($tokens);
       }
@@ -327,6 +352,7 @@ final class ComponentStyles {
         'notOffered' => [],
         'tokens' => $tokens,
         'custom' => $custom,
+        'responsive' => $responsive,
       ];
     }
     \uasort($available, static fn (array $a, array $b): int => [$a['weight'], $a['id']] <=> [$b['weight'], $b['id']]);
@@ -669,7 +695,8 @@ final class ComponentStyles {
       $allowed = $may_style ? $submitted : $old;
       if (!$may_use_custom) {
         foreach ($allowed as $key => $value) {
-          if (\is_string($value) && StyleValues::isCustom($value) && ($old[$key] ?? NULL) !== $value) {
+          $uses_custom = \array_filter(self::breakpointValues($value), StyleValues::isCustom(...)) !== [];
+          if ($uses_custom && ($old[$key] ?? NULL) !== $value) {
             if (\array_key_exists($key, $old)) {
               $allowed[$key] = $old[$key];
             }
@@ -715,10 +742,17 @@ final class ComponentStyles {
         continue;
       }
       if (\is_array($option_id)) {
-        $errors[] = [
-          'key' => $style_id,
-          'message' => \sprintf('Per-breakpoint values are not supported yet. Set "%s" to a single option ID.', $style_id),
-        ];
+        $breakpoints = [self::BASE, ...\array_keys(self::BREAKPOINTS)];
+        $valid = $option_id !== []
+          && !array_is_list($option_id)
+          && \array_diff(\array_map('strval', \array_keys($option_id)), $breakpoints) === []
+          && \array_filter($option_id, static fn (mixed $value): bool => !\is_string($value) || !StyleValues::hasValidShape($value)) === [];
+        if (!$valid) {
+          $errors[] = [
+            'key' => $style_id,
+            'message' => \sprintf('The value of "%s" must be an option ID, or a map of breakpoint (%s) to option ID.', $style_id, implode(', ', $breakpoints)),
+          ];
+        }
         continue;
       }
       if (!\is_string($option_id) || !StyleValues::hasValidShape($option_id)) {
@@ -748,28 +782,81 @@ final class ComponentStyles {
     $filtered = [];
     // Root styles and part styles alike; each element has its own limits.
     foreach ($this->acceptedKeys($component) as $key => $style_id) {
-      $option_id = $selection[$key] ?? NULL;
       $definition = $definitions[$style_id] ?? NULL;
-      if (!\is_string($option_id) || $definition === NULL) {
+      if ($definition === NULL) {
         continue;
       }
       $limit = self::limitFor($component, $key);
-      if (StyleValues::isCustom($option_id)) {
-        if (self::customAllowed($definition, $limit) && StyleValues::parseCustom($option_id, $definition['custom']) !== NULL) {
-          $filtered[$key] = $option_id;
+      $values = [];
+      foreach (self::breakpointValues($selection[$key] ?? NULL) as $breakpoint => $option_id) {
+        // A style that can't vary by breakpoint renders its base value only.
+        if ($breakpoint !== self::BASE && $definition['responsive'] === NULL) {
+          continue;
+        }
+        $renders = self::rendersAs($definition, $limit, $option_id);
+        if ($renders !== NULL) {
+          $values[$breakpoint] = $renders;
         }
       }
-      elseif (isset($definition['options'][$option_id])) {
-        if (self::allowedHere($definition['options'][$option_id], $limit)) {
-          $filtered[$key] = $option_id;
-        }
-      }
-      // One fallback step: the stored value stays, the site's option renders.
-      elseif (isset($definition['fallbacks'][$option_id]) && self::allowedHere($definition['options'][$definition['fallbacks'][$option_id]], $limit)) {
-        $filtered[$key] = $definition['fallbacks'][$option_id];
+      if ($values !== []) {
+        $filtered[$key] = \array_keys($values) === [self::BASE] ? $values[self::BASE] : $values;
       }
     }
     return $filtered;
+  }
+
+  /**
+   * The option ID a stored value renders as, or NULL when it does not render.
+   */
+  private static function rendersAs(array $definition, ?array $limit, string $option_id): ?string {
+    if (StyleValues::isCustom($option_id)) {
+      return self::customAllowed($definition, $limit) && StyleValues::parseCustom($option_id, $definition['custom']) !== NULL ? $option_id : NULL;
+    }
+    if (isset($definition['options'][$option_id])) {
+      return self::allowedHere($definition['options'][$option_id], $limit) ? $option_id : NULL;
+    }
+    // One fallback step: the stored value stays, the site's option renders.
+    $fallback = $definition['fallbacks'][$option_id] ?? NULL;
+    return $fallback !== NULL && self::allowedHere($definition['options'][$fallback], $limit) ? $fallback : NULL;
+  }
+
+  /**
+   * A stored value as option IDs keyed by breakpoint, `base` first.
+   *
+   * A string applies at every width, so it is the `base` value.
+   *
+   * @return array<string, string>
+   *   Empty when the value has no valid shape.
+   */
+  public static function breakpointValues(mixed $value): array {
+    if (\is_string($value)) {
+      return [self::BASE => $value];
+    }
+    if (!\is_array($value)) {
+      return [];
+    }
+    $values = [];
+    foreach ([self::BASE, ...\array_keys(self::BREAKPOINTS)] as $breakpoint) {
+      if (isset($value[$breakpoint]) && \is_string($value[$breakpoint])) {
+        $values[$breakpoint] = $value[$breakpoint];
+      }
+    }
+    return $values;
+  }
+
+  /**
+   * Normalizes a `responsive` declaration to its class pattern, or NULL.
+   *
+   * Style libraries are built with Tailwind, so their styles vary by
+   * breakpoint unless they set `responsive: false`. Themes and modules
+   * declare a class pattern: `responsive: { class: '{breakpoint}:{value}' }`.
+   */
+  private static function normalizeResponsive(mixed $responsive, bool $library): ?string {
+    if ($library) {
+      return $responsive === FALSE ? NULL : self::LIBRARY_RESPONSIVE_CLASS;
+    }
+    $class = \is_array($responsive) ? ($responsive['class'] ?? NULL) : NULL;
+    return \is_string($class) && str_contains($class, '{breakpoint}') && str_contains($class, '{value}') ? $class : NULL;
   }
 
   /**
@@ -795,11 +882,12 @@ final class ComponentStyles {
     $hidden = $this->hiddenStyles();
     $accepted = $this->acceptedKeys($component);
     $degraded = [];
-    foreach ($selection as $key => $option_id) {
+    foreach ($selection as $key => $value) {
       $key = (string) $key;
       [, $style_id] = self::splitKey($key);
       $definition = $definitions[$style_id] ?? NULL;
-      if (!\is_string($option_id)) {
+      $values = self::breakpointValues($value);
+      if ($values === []) {
         $degraded[$key] = 'unavailable';
       }
       elseif ($definition === NULL) {
@@ -808,27 +896,40 @@ final class ComponentStyles {
       elseif (!isset($accepted[$key])) {
         $degraded[$key] = 'not_accepted';
       }
-      elseif (StyleValues::isCustom($option_id)) {
-        $limit = self::limitFor($component, $key);
-        if (!self::customAllowed($definition, $limit)) {
-          $degraded[$key] = $definition['custom'] === NULL ? 'not_offered' : 'not_allowed_here';
+      else {
+        // Each breakpoint's value can degrade; the first that does is
+        // reported.
+        foreach ($values as $option_id) {
+          $reason = self::degradedValue($definition, self::limitFor($component, $key), $option_id);
+          if ($reason !== NULL) {
+            $degraded[$key] = $reason;
+            break;
+          }
         }
-        elseif (StyleValues::parseCustom($option_id, $definition['custom']) === NULL) {
-          $degraded[$key] = 'invalid';
-        }
-      }
-      elseif (isset($definition['options'][$option_id]) && !self::allowedHere($definition['options'][$option_id], self::limitFor($component, $key))) {
-        $degraded[$key] = 'not_allowed_here';
-      }
-      elseif (!isset($definition['options'][$option_id])) {
-        $degraded[$key] = match (TRUE) {
-          isset($definition['fallbacks'][$option_id]) => 'fallback',
-          isset($definition['notOffered'][$option_id]) => 'not_offered',
-          default => 'unavailable',
-        };
       }
     }
     return $degraded;
+  }
+
+  /**
+   * Why one stored option ID does not render as stored, or NULL if it does.
+   */
+  private static function degradedValue(array $definition, ?array $limit, string $option_id): ?string {
+    if (StyleValues::isCustom($option_id)) {
+      return match (TRUE) {
+        !self::customAllowed($definition, $limit) => $definition['custom'] === NULL ? 'not_offered' : 'not_allowed_here',
+        StyleValues::parseCustom($option_id, $definition['custom']) === NULL => 'invalid',
+        default => NULL,
+      };
+    }
+    if (isset($definition['options'][$option_id])) {
+      return self::allowedHere($definition['options'][$option_id], $limit) ? NULL : 'not_allowed_here';
+    }
+    return match (TRUE) {
+      isset($definition['fallbacks'][$option_id]) => 'fallback',
+      isset($definition['notOffered'][$option_id]) => 'not_offered',
+      default => 'unavailable',
+    };
   }
 
   /**
@@ -880,60 +981,41 @@ final class ComponentStyles {
     $libraries = [];
     $attributes = [];
     foreach ($definitions as $style_id => $definition) {
-      $selected = $selection[$style_id] ?? NULL;
-      if (!\is_string($selected)) {
+      $values = self::breakpointValues($selection[$style_id] ?? NULL);
+      if ($values === []) {
         continue;
       }
-      // Each choice contributes at most one value for one attribute, plus
-      // inline declarations, which are combined into one `style` at the end.
-      $attribute = NULL;
-      $value = '';
-      $declarations = [];
-      if (StyleValues::isCustom($selected)) {
-        $parsed = isset($definition['custom']) ? StyleValues::parseCustom($selected, $definition['custom']) : NULL;
-        if ($parsed === NULL) {
+      foreach ($values as $breakpoint => $selected) {
+        $resolved = self::resolveValue($definition, $selected);
+        if ($resolved === NULL) {
           continue;
         }
-        [$attribute, $value] = ['class', $definition['custom']['value']];
-        $declarations[$definition['custom']['property']] = $parsed['css'];
-      }
-      else {
-        $option = $definition['options'][$selected] ?? NULL;
-        if ($option === NULL) {
-          continue;
-        }
-        if (($option['kind'] ?? 'option') === 'token' && isset($definition['tokens'])) {
-          [$attribute, $value] = ['class', $definition['tokens']['value']];
-          // A dark color brings the library's classes for readable text.
-          if (!empty($option['dark']) && $definition['tokens']['onDark'] !== '') {
-            $value .= ' ' . $definition['tokens']['onDark'];
+        [$attribute, $value, $declarations] = $resolved;
+        if ($breakpoint !== self::BASE) {
+          // Only classes vary by breakpoint: an inline style or another
+          // attribute has no media query.
+          $pattern = $definition['responsive'] ?? NULL;
+          if ($pattern === NULL || $attribute !== 'class') {
+            continue;
           }
-          // Built from the brand kit color, never from the stored reference.
-          // The color's value is the fallback where brand kit CSS is absent.
-          $declarations[$definition['tokens']['property']] = \sprintf('var(%s, %s)', $option['cssVariable'], $option['swatch']);
+          [$value, $declarations] = self::atBreakpoint($pattern, $breakpoint, $value, $declarations);
         }
-        elseif ($option['attribute'] === 'style') {
-          $declarations += self::parseDeclarations($option['value']);
+        if ($definition['library'] !== '') {
+          $libraries[] = $definition['library'];
         }
-        else {
-          [$attribute, $value] = [$option['attribute'], trim($option['value'])];
+        // An empty value is logic-only: read through useStyleOptions(), no
+        // markup.
+        if ($attribute !== NULL && $value !== '') {
+          $attributes[] = ['attribute' => $attribute, 'value' => $value];
+          if ($attribute === 'class') {
+            $classes[] = $value;
+          }
         }
-      }
-      if ($definition['library'] !== '') {
-        $libraries[] = $definition['library'];
-      }
-      // An empty value is logic-only: read through useStyleOptions(), no
-      // markup.
-      if ($attribute !== NULL && $value !== '') {
-        $attributes[] = ['attribute' => $attribute, 'value' => $value];
-        if ($attribute === 'class') {
-          $classes[] = $value;
-        }
-      }
-      foreach ($declarations as $property => $declaration) {
-        if (!isset($style[$property])) {
-          $style[$property] = $declaration;
-          $style_parts[] = $property . ': ' . $declaration;
+        foreach ($declarations as $property => $declaration) {
+          if (!isset($style[$property])) {
+            $style[$property] = $declaration;
+            $style_parts[] = $property . ': ' . $declaration;
+          }
         }
       }
     }
@@ -950,6 +1032,69 @@ final class ComponentStyles {
       'libraries' => \array_values(\array_unique($libraries)),
       'attributes' => $attributes,
     ];
+  }
+
+  /**
+   * Resolves one option ID of a style to what it adds.
+   *
+   * @return array{0: ?string, 1: string, 2: array<string, string>}|null
+   *   The attribute (NULL for inline declarations only), its value, and
+   *   inline declarations. NULL when the option ID does not resolve.
+   */
+  private static function resolveValue(array $definition, string $selected): ?array {
+    if (StyleValues::isCustom($selected)) {
+      $parsed = isset($definition['custom']) ? StyleValues::parseCustom($selected, $definition['custom']) : NULL;
+      if ($parsed === NULL) {
+        return NULL;
+      }
+      return ['class', $definition['custom']['value'], [$definition['custom']['property'] => $parsed['css']]];
+    }
+    $option = $definition['options'][$selected] ?? NULL;
+    if ($option === NULL) {
+      return NULL;
+    }
+    if (($option['kind'] ?? 'option') === 'token' && isset($definition['tokens'])) {
+      $value = $definition['tokens']['value'];
+      // A dark color brings the library's classes for readable text.
+      if (!empty($option['dark']) && $definition['tokens']['onDark'] !== '') {
+        $value .= ' ' . $definition['tokens']['onDark'];
+      }
+      // Built from the brand kit color, never from the stored reference.
+      // The color's value is the fallback where brand kit CSS is absent.
+      $declaration = \sprintf('var(%s, %s)', $option['cssVariable'], $option['swatch']);
+      return ['class', $value, [$definition['tokens']['property'] => $declaration]];
+    }
+    if ($option['attribute'] === 'style') {
+      return [NULL, '', self::parseDeclarations($option['value'])];
+    }
+    return [$option['attribute'], trim($option['value']), []];
+  }
+
+  /**
+   * Moves a resolved class value and its custom properties to a breakpoint.
+   *
+   * Each class goes through the style's pattern (`md:p-4` in Tailwind), and
+   * each custom property gets the breakpoint as a suffix, so the base value
+   * and the breakpoint's value can both be set inline:
+   * `md:p-(--space-md)` with `--space-md: 2rem`.
+   *
+   * @param array<string, string> $declarations
+   *
+   * @return array{0: string, 1: array<string, string>}
+   */
+  public static function atBreakpoint(string $pattern, string $breakpoint, string $value, array $declarations): array {
+    $moved = [];
+    foreach ($declarations as $property => $declaration) {
+      if (str_starts_with($property, '--')) {
+        $value = (string) preg_replace('/(?<![\w-])' . preg_quote($property, '/') . '(?![\w-])/', $property . '-' . $breakpoint, $value);
+        $property .= '-' . $breakpoint;
+      }
+      $moved[$property] = $declaration;
+    }
+    $classes = preg_split('/\s+/', trim($value), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    $at = static fn (string $class): string => strtr($pattern, ['{breakpoint}' => $breakpoint, '{value}' => $class]);
+    $value = implode(' ', \array_map($at, $classes));
+    return [$value, $moved];
   }
 
   /**
@@ -1062,7 +1207,7 @@ final class ComponentStyles {
    * `tokens` and `custom` here, keyed by style ID. Later providers win, as in
    * core. Style libraries declare them on the style itself.
    *
-   * @return array<string, array{tokens?: mixed, custom?: mixed}>
+   * @return array<string, array{tokens?: mixed, custom?: mixed, responsive?: mixed}>
    */
   public function extensionDeclarations(): array {
     if ($this->extensions !== NULL) {
@@ -1076,7 +1221,8 @@ final class ComponentStyles {
     foreach ((new YamlDiscovery('canvas.styles', $directories))->findAll() as $styles) {
       foreach ((array) $styles as $style_id => $declaration) {
         if (\is_array($declaration)) {
-          $declarations[(string) $style_id] = \array_intersect_key($declaration, ['tokens' => TRUE, 'custom' => TRUE]);
+          $keys = ['tokens' => TRUE, 'custom' => TRUE, 'responsive' => TRUE];
+          $declarations[(string) $style_id] = \array_intersect_key($declaration, $keys);
         }
       }
     }

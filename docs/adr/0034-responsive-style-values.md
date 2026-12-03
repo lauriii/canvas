@@ -4,7 +4,7 @@ Date: 2026-11-22
 
 ## Status
 
-Proposed (depends on ADR 0027, ADR 0032, and ADR 0033). Not implemented: this records the shape so parts, tokens, and custom values don't paint it into a corner.
+Accepted. Implemented for class patterns (`responsive: property` is not implemented yet).
 
 ## Context
 
@@ -25,6 +25,14 @@ The hard part is rendering, not storage. Core's options are fixed strings: `ts-d
 4. **Editing:** the viewport selector in the toolbar sets the breakpoint being edited. A row with a value at the current breakpoint shows it set there. A row whose value comes from a smaller breakpoint shows where it comes from. Reset clears the current breakpoint only.
 5. **Resolution stays in one place:** `ComponentStyles::resolveWithDefinitions()` and its two client copies resolve per breakpoint against the shared test cases (ADR 0033 follow-up), so the server, the editor, and drupal-canvas agree.
 
+## Implementation notes
+
+- `base` is optional: `{"md": "row"}` sets a value from Tablet up only.
+- Breakpoints are `md` (768px, Tablet preview) and `xl` (1280px, Desktop and wider previews). The default Tablet preview is 1024px wide, so the desktop breakpoint can't be Tailwind's `lg` (1024px). `ComponentStyles::BREAKPOINTS` and `STYLE_BREAKPOINTS` in drupal-canvas list them, and the shared fixtures check they match.
+- Style library styles are built with Tailwind, so they default to `{breakpoint}:{value}`; `responsive: false` opts out.
+- One transform moves a value to a breakpoint: `ComponentStyles::atBreakpoint()` on the server and `styleClassesAtBreakpoint()` in drupal-canvas, which the editor's preview, `resolveStyles()`, and every Tailwind build (code editor, brand kit, CLI) share.
+- `useStyleOptions()` still returns `base` values.
+
 ## Consequences
 
 - Responsive styles need theme or framework cooperation, declared once per style. Styles without it keep working, base only.
@@ -33,7 +41,6 @@ The hard part is rendering, not storage. Core's options are fixed strings: `ts-d
 
 ## Open questions
 
-- Should `base` be allowed to be empty (only set from `md` up)? Tailwind allows it.
 - Do states (hover, focus) follow the same object shape (`{"base": "x", "hover": "y"}`), or a separate key?
 - How much of this belongs in a core proposal, since core's `#styles` would need the same shape?
 

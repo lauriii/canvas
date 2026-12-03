@@ -753,7 +753,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [active, styles, hiddenStyles, permissions]
+                required: [active, styles, hiddenStyles, breakpoints, permissions]
                 additionalProperties: false
                 properties:
                   active:
@@ -768,6 +768,20 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/StyleDefinition'
+                  breakpoints:
+                    type: array
+                    description: Breakpoints a responsive style's value can differ at, smallest first. Values cascade up from `base`.
+                    items:
+                      type: object
+                      required: [id, label, minWidth]
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                        label:
+                          type: string
+                        minWidth:
+                          type: integer
                   permissions:
                     type: object
                     required: [use, administer, custom]
@@ -5246,19 +5260,30 @@ components:
       unevaluatedProperties: false
     StyleSelection:
       title: StyleSelection
-      description: Experimental. A core Style API selection, keyed by style ID, or by `part.style_id` for a named part. Values are option IDs, custom values (`=24px`), or brand kit color references (`canvas-color:<uuid>`). Omitted when empty.
+      description: Experimental. A core Style API selection, keyed by style ID, or by `part.style_id` for a named part. Values are option IDs, custom values (`=24px`), or brand kit color references (`canvas-color:<uuid>`), or for a responsive style a map of breakpoint (`base`, then the IDs in `breakpoints` of the styles endpoint) to one of those. Omitted when empty.
       type: object
       minProperties: 1
       propertyNames:
         pattern: '^([a-z][a-z0-9_]*\.)?[a-z0-9_]+$'
       additionalProperties:
-        type: string
-        pattern: '^((?!0$)[a-zA-Z0-9_ -]+|=-?\d+(\.\d+)?[a-z%]*|canvas-color:[0-9a-f-]{36})$'
+        oneOf:
+          - $ref: '#/components/schemas/StyleValue'
+          - type: object
+            minProperties: 1
+            propertyNames:
+              pattern: '^[a-z0-9]+$'
+            additionalProperties:
+              $ref: '#/components/schemas/StyleValue'
+    StyleValue:
+      title: StyleValue
+      description: Experimental. An option ID, a custom value, or a brand kit color reference.
+      type: string
+      pattern: '^((?!0$)[a-zA-Z0-9_ -]+|=-?\d+(\.\d+)?[a-z%]*|canvas-color:[0-9a-f-]{36})$'
     StyleDefinition:
       title: StyleDefinition
       description: Experimental. An available core Style API style, normalized for Canvas.
       type: object
-      required: [id, label, originalLabel, description, category, weight, status, provider, providerLabel, providerType, library, options, fallbacks, notOffered, tokens, custom]
+      required: [id, label, originalLabel, description, category, weight, status, provider, providerLabel, providerType, library, options, fallbacks, notOffered, tokens, custom, responsive]
       additionalProperties: false
       properties:
         id:
@@ -5340,6 +5365,9 @@ components:
                   type: string
                 property:
                   type: string
+        responsive:
+          description: How the style's classes vary by breakpoint, with `{breakpoint}` and `{value}` placeholders, such as `{breakpoint}:{value}`. Null when the style takes one value for every width.
+          type: [string, "null"]
         description:
           type: string
         category:

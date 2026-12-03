@@ -102,6 +102,7 @@ final class CoreStyleSource implements StyleSourceInterface {
       // Canvas extensions (style libraries); themes use a sidecar file.
       'tokens' => $definition->getDefinition()['tokens'] ?? NULL,
       'custom' => $definition->getDefinition()['custom'] ?? NULL,
+      'responsive' => $definition->getDefinition()['responsive'] ?? NULL,
     ];
   }
 

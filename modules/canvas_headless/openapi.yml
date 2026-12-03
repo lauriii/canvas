@@ -696,8 +696,8 @@ components:
         styles:
           type: object
           description: >-
-            Experimental. The instance's core Style API selection: style ID to option ID, or (reserved for
-            per-breakpoint styles) an object of breakpoint ID to option ID with a `base` key. Present only on code
+            Experimental. The instance's core Style API selection: style ID to option ID, or, for a
+            responsive style, an object of breakpoint ID (`base`, `md`, `xl`) to option ID. Present only on code
             component elements, when the client sends the `styles` capability in `Canvas-Client-Capabilities` and the
             selection is not empty.
           additionalProperties:

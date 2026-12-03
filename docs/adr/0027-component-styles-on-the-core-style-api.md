@@ -41,9 +41,8 @@ stores per-node selections in the same shape: a map of style ID to option ID.
    `hook_update_N` rather than a post-update, because field tables are built
    from code and any entity load selects the column once the code is
    deployed. Config trees store `styles` as an optional mapping, sorted and
-   omitted when empty, so exports do not change for unstyled instances. The
-   value shape reserves per-breakpoint objects with a `base` key; validation
-   rejects them until a later change.
+   omitted when empty, so exports do not change for unstyled instances. A
+   value is an option ID, or option IDs keyed by breakpoint (ADR 0034).
 3. **Which components accept styles.** Component settings `styles` holds a
    list of style IDs or `['*']`. Every component opts in: a missing value
    means none, so editors only see styles the component's author chose, and

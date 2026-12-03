@@ -16,7 +16,7 @@ namespace Drupal\canvas\Style;
  * @see docs/adr/0027-component-styles-on-the-core-style-api.md
  *
  * @phpstan-type SourceOption array{label: string, description: string, value: string, attribute: string, target: string, status: string, icon: ?string}
- * @phpstan-type SourceDefinition array{id: string, provider: string, canvas_library: ?string, enabled: bool, label: string, description: string, category: string, weight: int, status: string, library: string, options: array<string, SourceOption>, tokens?: mixed, custom?: mixed}
+ * @phpstan-type SourceDefinition array{id: string, provider: string, canvas_library: ?string, enabled: bool, label: string, description: string, category: string, weight: int, status: string, library: string, options: array<string, SourceOption>, tokens?: mixed, custom?: mixed, responsive?: mixed}
  *
  * @internal
  */
