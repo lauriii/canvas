@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { compileCss } from 'tailwindcss-in-browser';
+import { compileCss, extractClassNameCandidates } from 'tailwindcss-in-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { transformCss } from '../lib/transform-css';
@@ -22,7 +22,8 @@ vi.mock('../lib/transform-css', () => ({
 
 vi.mock('../config', () => ({
   getConfig: vi.fn(() => ({
-    componentDir: process.cwd(),
+    componentDir: 'src/components',
+    aliasBaseDir: 'src',
   })),
 }));
 
@@ -105,5 +106,42 @@ describe('buildTailwindCss', () => {
         },
       ],
     });
+  });
+
+  it('collects class candidates from the local modules a component imports', async () => {
+    process.chdir(temporaryDirectory);
+    await fs.mkdir('src/components/card', { recursive: true });
+    await fs.mkdir('src/lib', { recursive: true });
+    await fs.writeFile('src/global.css', '@theme {}', 'utf-8');
+    await fs.writeFile(
+      'src/components/card/index.tsx',
+      'import { Layer } from \'@/lib/layer\';\nexport default () => <div className="card-root"><Layer /></div>;\n',
+      'utf-8',
+    );
+    await fs.writeFile(
+      'src/lib/layer.tsx',
+      'export const Layer = () => <div className="layer-behind" />;\n',
+      'utf-8',
+    );
+    vi.mocked(extractClassNameCandidates).mockImplementation((source) =>
+      [...source.matchAll(/className="([^"]+)"/g)].map((match) => match[1]),
+    );
+
+    const result = await buildTailwindForComponents(
+      [
+        {
+          name: 'card',
+          jsEntryPath: path.resolve('src/components/card/index.tsx'),
+        } as Parameters<typeof buildTailwindForComponents>[0][number],
+      ],
+      'dist',
+    );
+
+    expect(result.success).toBe(true);
+    expect(compileCss).toHaveBeenCalledWith(
+      expect.arrayContaining(['card-root', 'layer-behind']),
+      expect.any(String),
+      expect.any(Object),
+    );
   });
 });

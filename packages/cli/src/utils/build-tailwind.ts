@@ -6,6 +6,7 @@ import { UNLAYERED_DISPLAY_UTILITIES } from '@drupal-canvas/ui/features/code-edi
 import { resolveHostGlobalCssPath } from '@drupal-canvas/vite-compat';
 
 import { getConfig } from '../config';
+import { analyzeImports } from '../lib/import-analyzer';
 import { readLocalStyleLibraries } from '../lib/styles/style-library';
 import {
   collectOptionClasses,
@@ -60,8 +61,26 @@ async function upsertClassNameCandidatesForComponent(
   nextSource: string;
   nextClassNameCandidates: string[];
 }> {
-  const jsSource = await fs.readFile(jsEntryPath, 'utf-8');
-  const classNameCandidates = extractClassNameCandidates(jsSource);
+  // The entry and the local modules it imports (`@/lib/…`, relative files),
+  // so classes in a shared helper are built too.
+  const config = getConfig();
+  const { files } = await analyzeImports(
+    [jsEntryPath],
+    path.resolve(config.componentDir),
+    path.resolve(config.aliasBaseDir),
+  );
+  const sources = files.size > 0 ? [...files.keys()] : [jsEntryPath];
+  const classNameCandidates = [
+    ...new Set(
+      (
+        await Promise.all(
+          sources.map(async (source) =>
+            extractClassNameCandidates(await fs.readFile(source, 'utf-8')),
+          ),
+        )
+      ).flat(),
+    ),
+  ];
 
   // Add it to our globally tracked index of class name candidates, which
   // are extracted from all local code components. They're stored as a JS comment
