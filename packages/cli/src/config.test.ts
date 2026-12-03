@@ -313,6 +313,31 @@ describe('config', () => {
       );
     });
 
+    it('should prefer sync.brandKit in canvas.config.json over CANVAS_INCLUDE_BRAND_KIT', async () => {
+      vi.stubEnv('CANVAS_INCLUDE_BRAND_KIT', 'true');
+      vi.mocked(fs.existsSync).mockReturnValue(true);
+      vi.mocked(fs.readFileSync).mockReturnValue(
+        JSON.stringify({ sync: { brandKit: false } }),
+      );
+
+      const { getConfig } = await import('./config');
+
+      expect(getConfig().includeBrandKit).toBe(false);
+      expect(getConfig().scope).not.toContain('canvas:brand_kit');
+    });
+
+    it('should use CANVAS_INCLUDE_BRAND_KIT when sync.brandKit is omitted', async () => {
+      vi.stubEnv('CANVAS_INCLUDE_BRAND_KIT', 'false');
+      vi.mocked(fs.existsSync).mockReturnValue(true);
+      vi.mocked(fs.readFileSync).mockReturnValue(
+        JSON.stringify({ componentDir: 'src/components' }),
+      );
+
+      const { getConfig } = await import('./config');
+
+      expect(getConfig().includeBrandKit).toBe(false);
+    });
+
     it('should use deprecated env vars when sync settings are omitted from canvas.config.json', async () => {
       vi.stubEnv('CANVAS_INCLUDE_PAGES', 'false');
       vi.stubEnv('CANVAS_INCLUDE_CONTENT_TEMPLATES', 'false');

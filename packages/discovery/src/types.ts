@@ -124,6 +124,7 @@ export interface CanvasSyncConfig {
   pages: boolean;
   contentTemplates: boolean;
   pageTemplates: boolean;
+  brandKit: boolean;
 }
 
 /**

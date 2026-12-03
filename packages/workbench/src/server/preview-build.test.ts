@@ -120,6 +120,7 @@ function makeCanvasConfig(): CanvasConfig {
       pages: true,
       contentTemplates: true,
       pageTemplates: true,
+      brandKit: true,
     },
   };
 }
