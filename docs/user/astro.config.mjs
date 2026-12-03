@@ -159,6 +159,7 @@ export default defineConfig({
               label: 'Managing component changes',
               slug: 'headless/managing-component-changes',
             },
+            { label: 'Brand Kit', slug: 'headless/brand-kit' },
             { label: 'FAQ', slug: 'headless/faq' },
           ],
         },

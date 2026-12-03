@@ -2,34 +2,38 @@
 title: Code Components - Brand Kit
 ---
 
-Brand Kit fonts can be managed from a local codebase with the Canvas CLI. This
-lets you keep the fonts used by Canvas in source control alongside Code
-Components and pages.
+Brand Kit fonts and colors can be managed from a local codebase with the Canvas
+CLI. This lets you keep the fonts and colors used by Canvas in source control
+alongside Code Components and pages.
 
-Brand Kit font sync is optional. Enable it with the `--include-brand-kit` flag
-or the `CANVAS_INCLUDE_BRAND_KIT=true` environment variable.
+`canvas pull` and `canvas push` include the Brand Kit by default. Use
+`--no-include-brand-kit`, or set `CANVAS_INCLUDE_BRAND_KIT=false`, to skip it
+for a run.
 
 ```bash
-npx canvas pull --include-brand-kit
-npx canvas push --include-brand-kit
+npx canvas pull
+npx canvas push
+npx canvas push --no-include-brand-kit
 ```
 
-## Pull Brand Kit fonts
+To copy the Brand Kit into a headless frontend app, see
+[Headless - Brand Kit](/headless/brand-kit).
 
-Use `canvas pull --include-brand-kit` to download fonts from the global Brand
-Kit into the local codebase.
+## Pull the Brand Kit
 
-The command writes font configuration to `canvas.brand-kit.json` and downloads
-font files into a local `fonts/` directory.
+`canvas pull` writes the Brand Kit fonts and colors to `canvas.brand-kit.json`
+and downloads font files into a local `fonts/` directory.
 
-## Push Brand Kit fonts
+## Push the Brand Kit
 
-Use `canvas push --include-brand-kit` to sync local font configuration to the
-global Brand Kit.
+`canvas push` reads `canvas.brand-kit.json` and updates the global Brand Kit.
 
-The command reads `canvas.brand-kit.json`, resolves configured font families,
-uploads font files, and updates the global Brand Kit. The pushed configuration
-replaces the remote Brand Kit font set.
+For fonts, the command resolves configured font families, uploads font files,
+and replaces the remote Brand Kit font set.
+
+For colors, the command creates and updates colors on the site. Colors that are
+on the site but not in the file are kept unless you pass `--prune-colors`.
+Colors in use by a component instance or template can't be deleted.
 
 ## Configure fonts
 
@@ -67,8 +71,31 @@ relative to the project root.
 Supported providers include `google`, `bunny`, `fontshare`, `fontsource`,
 `npm`, and `adobe`.
 
-For the full CLI schema and advanced font options, see the
+For the full CLI schema and advanced font and color options, see the
 [`@drupal-canvas/cli` README](https://www.npmjs.com/package/@drupal-canvas/cli).
+
+## Configure colors
+
+Add a `colors` map to `canvas.brand-kit.json`. Each key becomes a CSS variable
+name: `brand-red` becomes `--brand-red`. Values are CSS color strings, or an
+object when the color needs a display name other than the key in title case.
+
+```json
+{
+  "colors": {
+    "brand-red": "#cc0000",
+    "overlay": "hsla(220, 60%, 50%, 0.5)",
+    "deep-sea": {
+      "value": "#003366",
+      "name": "Ocean Deep"
+    }
+  }
+}
+```
+
+Supported color formats are `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`,
+and `hsla()`. Color names must be unique. Color folders are managed in the
+Canvas UI.
 
 ## Use fonts in Code Components
 
@@ -82,3 +109,36 @@ import '@fontsource/inter';
 Use Brand Kit fonts for fonts that should be available in Canvas. Put component
 styles in the component CSS file, and put shared global styles in the project
 global CSS file.
+
+## Color props
+
+The Brand Kit is the site's palette. A color prop is an input on a single
+component, where an editor picks a color for that instance: one from the
+palette, or any other color.
+
+When an editor picks a Brand Kit color, Canvas stores a reference to that
+color, not its value. Drupal resolves the reference when it renders the
+component, and the component receives an object:
+
+```json
+{
+  "cssColorValue": "rgb(204, 0, 0)",
+  "cssVariable": "--brand-red",
+  "colorName": "Brand Red"
+}
+```
+
+It also has a `value` key holding the color as a design token object, with
+`colorSpace`, `components`, `alpha`, and `hex`, not as a CSS color string.
+
+A component can use either of the first two keys:
+
+- `cssColorValue` is the color's current value in the Brand Kit. If a site
+  builder changes the color, the component gets the new value.
+- `cssVariable` is the name of the CSS variable. `var(--brand-red)` uses the
+  value that the page's CSS defines. On a headless app, that's the value you
+  copied into the app's CSS, as described in
+  [Headless - Brand Kit](/headless/brand-kit).
+
+For a color that isn't from the Brand Kit, `cssVariable` and `colorName` are
+`null`, so use `cssColorValue`.
