@@ -7,10 +7,13 @@ import {
 import { mocks, resetMocks } from '@tests/vitest/components/propAdapterMocks';
 import {
   literal,
+  NOTICE_UUID,
   noticeSources,
   storyCandidates,
   stringStatic,
 } from '@tests/vitest/fixtures/propSources';
+
+import { setCurrentComponent } from '@/features/form/formStateSlice';
 
 vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -363,6 +366,63 @@ describe('PropLinker', () => {
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1));
     expect(mocks.updates).toEqual([]);
+  });
+
+  describe('when another component is selected', () => {
+    const OTHER_UUID = 'other-1';
+
+    it('closes the panel and the menu of a prop, which stay closed when the component is selected again', async () => {
+      const { store, user } = renderPropForm(['heading'], { undoRedo: true });
+      const select = (uuid: string) =>
+        act(() => {
+          store.dispatch(setCurrentComponent(uuid));
+        });
+      await user.click(
+        screen.getByRole('button', {
+          name: 'heading: Updated, Date conversion. Edit the link',
+        }),
+      );
+      await screen.findByRole('dialog', { name: 'Transform Heading' });
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+
+      await select(OTHER_UUID);
+      await select(NOTICE_UUID);
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled();
+
+      await user.click(
+        screen.getByRole('button', { name: 'Link heading to an other field' }),
+      );
+      await screen.findByRole('menu', { name: 'Fields for heading' });
+
+      await select(OTHER_UUID);
+      await select(NOTICE_UUID);
+
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    });
+
+    it('keeps them while the selection is cleared for a moment', async () => {
+      const { store, user } = renderPropForm(['heading'], { undoRedo: true });
+      await user.click(
+        screen.getByRole('button', {
+          name: 'heading: Updated, Date conversion. Edit the link',
+        }),
+      );
+      await screen.findByRole('dialog', { name: 'Transform Heading' });
+
+      act(() => {
+        store.dispatch(setCurrentComponent(''));
+      });
+      act(() => {
+        store.dispatch(setCurrentComponent(NOTICE_UUID));
+      });
+
+      expect(
+        await screen.findByRole('dialog', { name: 'Transform Heading' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    });
   });
 
   it('opens the menu and the panel of the link icon that was clicked only, for a prop with its link icon twice', async () => {
