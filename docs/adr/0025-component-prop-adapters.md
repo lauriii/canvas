@@ -508,7 +508,8 @@ Build on the existing Adapter plugin system (adopt, not build):
     - The context of a literal is the transforms on the way to it, the
       label of each input on that way (a Mapping output is labeled with its
       case) and what its own transform reads (fields and nested transforms,
-      not literals). Literal values are not part of it: a changed text,
+      not literals, and not its branches, which are output, not read).
+      Literal values are not part of it: a changed text,
       comparison or setting keeps the translations, as a changed static
       value of a prop keeps its translation in core. Comparing the whole
       transform was rejected: adding a Mapping row would drop the

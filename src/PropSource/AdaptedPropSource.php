@@ -433,7 +433,9 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    * - each transform on the way to the literal, with the label of the input
    *   that leads to it (the label of a Mapping output names its case);
    * - what the transform that holds the literal reads: its fields and nested
-   *   transforms, not its literals.
+   *   transforms, not its literals, nor its branches: a branch is output as
+   *   it is, not read, so another field or no field there does not change
+   *   what the other literals mean.
    * The values of literals are not part of it: a changed text or comparison
    * keeps the translation, as a changed static value of a prop keeps its own.
    *
@@ -457,9 +459,16 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
         }
         $source = $next;
       }
+      $owner_declarations = $owner->adapter_instance->getInputs();
+      $reads = $owner->toArray();
+      $reads['adapterInputs'] = \array_filter(
+        $reads['adapterInputs'],
+        static fn (string $input_name): bool => !$owner_declarations[$input_name]->branch,
+        ARRAY_FILTER_USE_KEY,
+      );
       $contexts[\implode('.', $path)] = Json::encode([
         'steps' => $steps,
-        'reads' => self::withoutLiterals($owner->toArray()),
+        'reads' => self::withoutLiterals($reads),
       ]);
     }
     return $contexts;

@@ -814,15 +814,36 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $template->save();
     self::assertSame($translated_override, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
 
+    // A field in a branch keeps the translations of the other literals of
+    // its transform: a branch is output as it is, not read. Here the default
+    // of the Mapping: the translation of its literal goes, the translation
+    // of the output stays.
+    $other_field = [
+      'sourceType' => PropSource::EntityField->value,
+      'expression' => 'ℹ︎␜entity:node:article␝uuid␞␟value',
+    ];
+    $other_branch = $edited_literals;
+    $other_branch['heading']['adapterInputs']['default'] = $other_field;
+    $template = ContentTemplate::load('node.article.full');
+    \assert($template instanceof ContentTemplate);
+    $tree = $template->get('component_tree');
+    $tree[$uuid]['inputs'] = $other_branch;
+    $template->set('component_tree', \array_values($tree));
+    $this->assertEntityIsValid($template);
+    $template->save();
+    $without_default = $translated_override;
+    unset($without_default['component_tree'][$uuid]['inputs']['heading']['adapterInputs']['default']);
+    self::assertSame($without_default, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
+    $tree[$uuid]['inputs'] = $edited_literals;
+    $template->set('component_tree', \array_values($tree));
+    $template->save();
+    $language_manager->getLanguageConfigOverride('fr', $config_name)->setData($translated_override)->save();
+
     // Changing only the field that a transform reads gives its literals
     // another meaning: the Mapping looks up another field, the Compose text
     // inserts another field. The transforms, the inputs and their labels stay
     // the same. Their translations are neither merged into a draft nor
     // validated, and they are removed once it is saved.
-    $other_field = [
-      'sourceType' => PropSource::EntityField->value,
-      'expression' => 'ℹ︎␜entity:node:article␝uuid␞␟value',
-    ];
     $other_reads = $edited_literals;
     $other_reads['heading']['adapterInputs']['value'] = $other_field;
     $other_reads['subheading']['adapterInputs']['then']['adapterInputs']['text_1'] = $other_field;

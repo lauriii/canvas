@@ -1783,8 +1783,10 @@ A translation is therefore kept only while its literal keeps its
   that way: a Mapping output is labeled with its case, so a row number
   reused for another case is another literal;
 - what the transform that holds the literal reads: its fields and its
-  nested transforms, not its literals. A Compose text pattern whose pills
-  change is another literal.
+  nested transforms, not its literals, nor its branches. A Compose text
+  pattern whose pills change is another literal. A branch is output as it
+  is, not read: another field in `else`, or none, keeps the translation of
+  `then`.
 
 The text of a literal, its comparison and its settings are not part of its
 context: editing them keeps the translations, as editing the static value of
