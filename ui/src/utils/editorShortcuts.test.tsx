@@ -24,7 +24,7 @@ const ComponentShortcuts = ({ onShortcut }: { onShortcut: () => void }) => {
   return null;
 };
 
-const renderEditor = () => {
+const renderEditor = ({ draft = true } = {}) => {
   const store = makeStore();
   // An edit to undo.
   store.dispatch(
@@ -39,10 +39,12 @@ const renderEditor = () => {
       <button>On the canvas</button>
       <div data-canvas-skip-component-shortcuts>
         <button>In the Settings panel</button>
-        <div data-canvas-unapplied-draft>
-          <button>In an edit that is not applied</button>
-          <input aria-label="Text that is not applied" />
-        </div>
+        {draft && (
+          <div data-canvas-unapplied-draft>
+            <button>In an edit that is not applied</button>
+            <input aria-label="Text that is not applied" />
+          </div>
+        )}
       </div>
       <div role="dialog" aria-label="A popover">
         <button>In a dialog</button>
@@ -125,5 +127,29 @@ describe('editor shortcuts', () => {
     expect(selectPageData(store.getState()).title).toBe('Before');
     await userEvent.keyboard('{Control>}y{/Control}');
     expect(selectPageData(store.getState()).title).toBe('After');
+  });
+
+  // The menus and selects of the edit are portaled out of it: those of the
+  // test are outside the element of the edit.
+  it.each([
+    ['menuitem', 'In a menu'],
+    ['option', 'In a select'],
+  ] as const)(
+    'leave undo and redo to an edit that is not applied, in its %s "%s"',
+    async (role, name) => {
+      const { store } = renderEditor();
+      screen.getByRole(role, { name }).focus();
+
+      await userEvent.keyboard('{Control>}z{/Control}');
+      expect(selectPageData(store.getState()).title).toBe('After');
+    },
+  );
+
+  it('undo in a menu when no edit is open', async () => {
+    const { store } = renderEditor({ draft: false });
+    screen.getByRole('menuitem', { name: 'In a menu' }).focus();
+
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(selectPageData(store.getState()).title).toBe('Before');
   });
 });

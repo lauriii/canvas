@@ -25,16 +25,17 @@ export const SKIP_COMPONENT_SHORTCUTS_ATTRIBUTE =
 // @see ui/src/components/form/components/drupal/AdapterConfigPanel.tsx
 export const UNAPPLIED_DRAFT_ATTRIBUTE = 'data-canvas-unapplied-draft';
 
-const CONTROLS = [
-  `[${SKIP_COMPONENT_SHORTCUTS_ATTRIBUTE}]`,
-  // Dialogs and popovers, such as the transform panel of a prop. Most of
-  // them are portaled out of the Settings panel.
+// Dialogs, popovers, menus and the options of a select. Most of them are
+// portaled to the end of the document, out of the element that opens them.
+const POPUPS = [
+  // E.g. the transform panel of a prop.
   '[role="dialog"]',
   '[role="alertdialog"]',
-  // Menus and the options of a select, also portaled.
   '[role="menu"]',
   '[role="listbox"]',
 ].join(', ');
+
+const CONTROLS = `[${SKIP_COMPONENT_SHORTCUTS_ATTRIBUTE}], ${POPUPS}`;
 
 const closest = (event: KeyboardEvent, selector: string): boolean =>
   event.target instanceof Element && event.target.closest(selector) !== null;
@@ -53,10 +54,14 @@ export const isKeyForControl = (event: KeyboardEvent): boolean =>
  * Tells whether a key was pressed in an edit that is not applied yet.
  *
  * Undo and redo skip it: the browser's own undo of a text input applies
- * there instead.
+ * there instead. The selects, menus and popovers of such an edit are portaled
+ * out of it, so a key pressed in any of them counts while an edit that is not
+ * applied is open.
  */
 export const isKeyInUnappliedDraft = (event: KeyboardEvent): boolean =>
-  closest(event, `[${UNAPPLIED_DRAFT_ATTRIBUTE}]`);
+  closest(event, `[${UNAPPLIED_DRAFT_ATTRIBUTE}]`) ||
+  (closest(event, POPUPS) &&
+    document.querySelector(`[${UNAPPLIED_DRAFT_ATTRIBUTE}]`) !== null);
 
 // The options of the shortcuts that act on the selected component.
 export const componentShortcutOptions: Options = {

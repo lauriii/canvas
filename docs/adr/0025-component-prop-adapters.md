@@ -571,7 +571,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       with field tokens of a text prop while it differs from the stored
       value. An undo there would change the layout under the edit, or render
       the prop anew and drop the edit without a word. The browser's own undo
-      of a text input applies there instead.
+      of a text input applies there instead. The selects, menus and
+      popovers of such an edit are portaled out of its element, so undo and
+      redo also skip a key pressed in a dialog, a menu or the options of a
+      select while an edit that is not applied is open.
     - A focus that drops to the page still reaches the shortcuts, as
       a click on the canvas does: a control that removes itself, or a prop
       that is rendered anew, still gives the focus to the prop or the

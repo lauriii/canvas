@@ -1163,8 +1163,10 @@ panel, and in a menu (`ui/src/utils/editorShortcuts.ts`, ADR 0025 decision
 items of its menus, its badge, the unlink button or a pill do not delete
 the component. Undo and redo skip the panel, which holds an edit that is not
 applied (`data-canvas-unapplied-draft`): an undo would change the layout
-under the edit, or render the prop anew and close the panel. A text input
-of the panel keeps the browser's own undo.
+under the edit, or render the prop anew and close the panel. Its selects
+and menus are portaled out of the panel: while it is open, undo and redo
+also skip a key pressed in any dialog, menu or select. A text input of the
+panel keeps the browser's own undo.
 
 Applying writes an `AdaptedPropSource` into the component tree:
 
