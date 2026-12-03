@@ -6,6 +6,7 @@ import {
 } from '@tests/vitest/components/PropAdapterForm';
 import { mocks, resetMocks } from '@tests/vitest/components/propAdapterMocks';
 import {
+  integerStatic,
   literal,
   noticeSources,
   storyCandidates,
@@ -92,7 +93,7 @@ describe('AdapterConfigPanel', () => {
     ).toBeInTheDocument();
     expect(
       within(panel).getByRole('combobox', { name: 'Format' }),
-    ).toHaveTextContent('Medium');
+    ).toHaveTextContent('Default medium date');
   });
 
   it('enables Apply once the preview of the configuration succeeded', async () => {
@@ -320,9 +321,12 @@ describe('AdapterConfigPanel', () => {
     const format = within(panel).getByRole('combobox', { name: 'Format' });
 
     await user.click(format);
-    await user.click(await screen.findByRole('option', { name: 'Long' }));
+    // The date formats of the site, by their labels.
+    await user.click(
+      await screen.findByRole('option', { name: 'Default long date' }),
+    );
 
-    expect(format).toHaveTextContent('Long');
+    expect(format).toHaveTextContent('Default long date');
     await waitForPreviewRequest();
     expect(mocks.previewRequests.at(-1)?.source).toEqual({
       sourceType: 'adapter:format_date',
@@ -374,6 +378,75 @@ describe('AdapterConfigPanel', () => {
       'Configure all required inputs to see a preview.',
     );
     expect(within(panel).getByRole('button', { name: 'Apply' })).toBeDisabled();
+  });
+
+  it('shows a condition of another module as its declarations say, with no code of its own', async () => {
+    // `text_length` of the test module canvas_test_adapters declares its
+    // operators, the labels of its inputs and a description: the editor
+    // knows nothing else about it.
+    const { store, user } = renderPropForm(['teaser']);
+    await user.click(
+      screen.getByRole('button', { name: 'Link teaser to an other field' }),
+    );
+    const menu = await screen.findByRole('menu', { name: 'Fields for teaser' });
+    // The submenu opens from the keyboard: the pointer would leave it on its
+    // way to an item, as nothing has a size here.
+    within(menu).getByRole('menuitem', { name: 'Use a transform' }).focus();
+    await user.keyboard('{ArrowRight}');
+    (await screen.findByRole('menuitem', { name: 'Condition' })).focus();
+    await user.keyboard('{Enter}');
+    const panel = await screen.findByRole('dialog', {
+      name: 'Transform Teaser',
+    });
+
+    // It joins the condition row, with the operators it declares for a text.
+    expect(
+      within(panel).getByRole('group', { name: 'Step 1: Condition' }),
+    ).toBeInTheDocument();
+    await user.click(
+      within(panel).getByRole('button', { name: 'If: Select a field' }),
+    );
+    await user.click(await screen.findByRole('menuitem', { name: 'Kicker' }));
+    const operator = within(panel).getByRole('combobox', { name: 'Operator' });
+    expect(operator).toHaveTextContent('is shorter than');
+    await user.click(operator);
+    expect(
+      (await screen.findAllByRole('option')).map(
+        (option) => option.textContent,
+      ),
+    ).toEqual(['is shorter than', 'is longer than']);
+    await user.click(screen.getByRole('option', { name: 'is longer than' }));
+
+    // What the field is compared with is its operand, a number, with the
+    // description that it declares.
+    const length = within(panel).getByRole('spinbutton', { name: 'Value' });
+    await user.type(length, '40');
+    expect(
+      within(panel).getByText('Counted in characters, not bytes.'),
+    ).toBeInTheDocument();
+    // `then` takes a text, typed.
+    await user.click(within(panel).getByRole('radio', { name: 'Value' }));
+    await user.type(
+      within(panel).getByRole('textbox', { name: 'Then' }),
+      'Long read',
+    );
+
+    const stored = {
+      sourceType: 'adapter:text_length',
+      adapterInputs: {
+        text: storyCandidates.kicker.source,
+        comparison: literal(stringStatic, 'longer_than'),
+        length: literal(integerStatic, 40),
+        then: literal(stringStatic, 'Long read'),
+      },
+    };
+    await waitForPreviewRequest();
+    expect(mocks.previewRequests.at(-1)?.source).toEqual(stored);
+    const apply = within(panel).getByRole('button', { name: 'Apply' });
+    await waitFor(() => expect(apply).toBeEnabled());
+    await user.click(apply);
+
+    expect(storedSource(store, 'teaser')).toEqual(stored);
   });
 
   it('edits the rows of a Mapping, and a row keeps its number when a row before it is removed', async () => {

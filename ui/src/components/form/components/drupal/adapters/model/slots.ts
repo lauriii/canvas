@@ -3,7 +3,7 @@
  * what the panel knows about single inputs that the suggestions do not say.
  */
 
-import { getPrimaryInputName } from './chain';
+import { isPairsAdapter } from './catalog';
 import { candidateCanBeEmpty } from './suggestions';
 
 import type {
@@ -84,19 +84,15 @@ export const isSlotBindable = (slot: AdapterInputSlot): boolean =>
   offeredCandidates(slot).length > 0 || supportsLiteralBinding(slot);
 
 // Whether an input holds what a condition tests its primary input against:
-// the `comparison` of Equals and of Compare numbers, the `needle` of
-// Contains. The suggestions do not say this, so it is read from the slots:
-// the adapter selects between outputs (it has inputs that mirror the prop),
-// and the input is required without being the primary input or an output.
-// Such a value is typed far more often than it is read from a field.
+// the operand that the condition declares (the `comparison` of Equals and of
+// Compare numbers, the `needle` of Contains). Such a value is typed far more
+// often than it is read from a field.
 export const isConditionOperandSlot = (
   adapter: AdapterDefinition,
   slot: AdapterInputSlot,
 ): boolean =>
-  slot.required &&
-  !slot.mirrorsOutput &&
-  slot.name !== getPrimaryInputName(adapter) &&
-  adapter.inputs.some((input) => input.mirrorsOutput);
+  adapter.condition?.operand !== undefined &&
+  adapter.condition.operand === slot.name;
 
 // Whether a transform can be completed in the panel. The suggester offers
 // every adapter whose output shape matches the prop, but some cannot be
@@ -106,7 +102,7 @@ export const isConditionOperandSlot = (
 // shapes).
 export const isAdapterConfigurable = (adapter: AdapterDefinition): boolean =>
   adapter.inputs.every((slot) => !slot.required || isSlotBindable(slot)) &&
-  (adapter.id !== 'mapping' ||
+  (!isPairsAdapter(adapter) ||
     adapter.inputs.every(
       (slot) => !slot.mirrorsOutput || supportsLiteralBinding(slot),
     ));
@@ -119,52 +115,6 @@ export const getMirroredOutputType = (adapter: AdapterDefinition): string => {
   );
   return mirrored?.schema?.type ?? 'string';
 };
-
-// What the panel knows about single inputs of single adapters, and the
-// suggestions do not say.
-interface InputPanelRule {
-  // The input only applies while another input of the step holds one of
-  // these literal values. It is required then. Otherwise it is neither shown
-  // nor written.
-  appliesWhen?: { input: string; values: string[] };
-  // The value that the adapter uses for the input when it is not stored,
-  // given the literal values of the other inputs. The panel shows such an
-  // input with that value selected, in place of a button that reveals it. It
-  // is only stored once another value is picked.
-  defaultValue?: (
-    literalOf: (input: string) => LiteralEditorValue | undefined,
-  ) => string;
-}
-
-// @see \Drupal\canvas\Plugin\Adapter\DateConditionAdapter
-// @see \Drupal\canvas\Plugin\Adapter\FormatNumberAdapter::adapt()
-const INPUT_PANEL_RULES: Record<string, Record<string, InputPanelRule>> = {
-  date_condition: {
-    // The number of days only means something for the two "within"
-    // conditions. The adapter counts 1 day when it is not stored: the panel
-    // asks for the number instead.
-    days: {
-      appliesWhen: {
-        input: 'condition',
-        values: ['within_next', 'within_last'],
-      },
-    },
-  },
-  format_number: {
-    decimal_separator: { defaultValue: () => 'period' },
-    // The adapter never defaults to the same character for both separators.
-    thousands_separator: {
-      defaultValue: (literalOf) =>
-        literalOf('decimal_separator') === 'comma' ? 'period' : 'comma',
-    },
-  },
-};
-
-const inputPanelRule = (
-  step: AdapterStep,
-  slot: AdapterInputSlot,
-): InputPanelRule | undefined =>
-  INPUT_PANEL_RULES[step.adapter.id]?.[slot.name];
 
 // The literal value that an input of a step holds in the panel, if any.
 const literalValueOfInput = (
@@ -180,18 +130,16 @@ const literalValueOfInput = (
 // Whether an input applies to the step as it is configured. One that does
 // not is neither shown nor written: the `days` of Compare date with now while
 // its condition is not one of the two "within" conditions.
+// @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$appliesWhen
 export const isSlotApplicable = (
   step: AdapterStep,
   slot: AdapterInputSlot,
-): boolean => {
-  const appliesWhen = inputPanelRule(step, slot)?.appliesWhen;
-  return (
-    !appliesWhen ||
-    appliesWhen.values.includes(
-      String(literalValueOfInput(step, appliesWhen.input)),
-    )
+): boolean =>
+  Object.entries(slot.appliesWhen ?? {}).every(([input, values]) =>
+    values.some(
+      (value) => String(value) === String(literalValueOfInput(step, input)),
+    ),
   );
-};
 
 // Whether the panel needs a value for an input: an input that the adapter
 // requires, and one that only applies to some configurations, when it
@@ -201,16 +149,31 @@ export const isSlotRequired = (
   slot: AdapterInputSlot,
 ): boolean =>
   slot.required ||
-  (inputPanelRule(step, slot)?.appliesWhen !== undefined &&
-    isSlotApplicable(step, slot));
+  (slot.appliesWhen !== undefined && isSlotApplicable(step, slot));
 
 // The value that the adapter uses for an optional input that is not stored,
-// when the panel knows it: it shows the input with this value selected.
+// for an input with a list of allowed values: the panel shows it as the
+// selected value of the input, and stores nothing until another value is
+// picked. It is the declared default of the input, or the one it declares
+// for the literal that another input holds (the thousands separator of
+// Format number is a period while the decimal separator is a comma).
 // `undefined` for any other input.
+// @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$default
 export const slotDefaultValue = (
   step: AdapterStep,
   slot: AdapterInputSlot,
-): string | undefined =>
-  inputPanelRule(step, slot)?.defaultValue?.((input) =>
-    literalValueOfInput(step, input),
-  );
+): string | undefined => {
+  if (!Array.isArray(slot.schema?.enum)) {
+    return undefined;
+  }
+  for (const [input, byValue] of Object.entries(slot.defaultWhen ?? {})) {
+    const literal = literalValueOfInput(step, input);
+    const value = literal === undefined ? undefined : byValue[String(literal)];
+    if (value !== undefined && value !== null) {
+      return String(value);
+    }
+  }
+  return slot.default === undefined || slot.default === null
+    ? undefined
+    : String(slot.default);
+};

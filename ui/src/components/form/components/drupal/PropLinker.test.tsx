@@ -178,7 +178,7 @@ describe('PropLinker', () => {
       ).toBeInTheDocument();
       expect(
         within(panel).getByRole('combobox', { name: 'Format' }),
-      ).toHaveTextContent('Medium');
+      ).toHaveTextContent('Default medium date');
       expect(mocks.updates).toEqual([]);
     });
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { catalogAdapter } from '@tests/vitest/fixtures/adapterCatalog';
 import {
   allSuggestions,
   altCandidate,
@@ -281,14 +282,14 @@ describe('field tokens in a text prop', () => {
     // required.
     const requiredCombine: AdapterSuggestion = {
       ...combineSuggestion,
-      adapter: {
+      adapter: catalogAdapter({
         ...combineSuggestion.adapter,
         inputs: combineSuggestion.adapter.inputs.map((slot) =>
           slot.name === 'text_1'
             ? { ...slot, requiredCandidatesOnly: true }
             : slot,
         ),
-      },
+      }),
     };
     const parts = [pill(wrapStep('a')), text(' · '), pill(wrapStep('b'))];
     const required = { ...createStep(requiredCombine), parts };

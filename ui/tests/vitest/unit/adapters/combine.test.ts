@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { catalogAdapter } from '@tests/vitest/fixtures/adapterCatalog';
 import {
   allSuggestions,
   altCandidate,
@@ -1255,7 +1256,7 @@ describe('combine pill editor helpers', () => {
     it('needs a part that is never empty when the prop is required', () => {
       const step = createStep({
         ...combineSuggestion,
-        adapter: { id: 'combine', inputs: requiredPropSlots },
+        adapter: catalogAdapter({ id: 'combine', inputs: requiredPropSlots }),
       });
       // Only optional fields: empty for an entity that has none of them.
       step.parts = [altPill, { kind: 'text', text: '' }, altPill];

@@ -9,13 +9,13 @@ import {
   TextField,
 } from '@radix-ui/themes';
 
+import { humanizeEnumValue } from './model/catalog';
 import {
   MAPPING_MAX_ROWS,
   mappingDuplicateRowSlots,
   mappingRowSlotsWithoutCase,
   nextMappingRowSlot,
 } from './model/mapping';
-import { humanizeEnumValue } from './model/suggestions';
 import { isValueAmongChoices } from './model/values';
 
 import type { MappingRow } from './model/types';

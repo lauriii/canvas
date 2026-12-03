@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { catalogAdapter } from '@tests/vitest/fixtures/adapterCatalog';
 import {
   altCandidate,
   equalsSuggestion,
@@ -71,7 +72,7 @@ describe('fields that can be empty', () => {
   const formatNumberSuggestion: AdapterSuggestion = {
     id: 'suggestion-format-number',
     label: 'Format number',
-    adapter: {
+    adapter: catalogAdapter({
       id: 'format_number',
       inputs: [
         makeSlot('number', true, {
@@ -80,13 +81,13 @@ describe('fields that can be empty', () => {
           requiredCandidatesOnly: true,
         }),
       ],
-    },
+    }),
   };
   // An empty value is what Fallback handles; its default must have a value.
   const requiredFallbackSuggestion: AdapterSuggestion = {
     id: 'suggestion-fallback',
     label: 'Fallback',
-    adapter: {
+    adapter: catalogAdapter({
       id: 'fallback',
       inputs: [
         makeSlot('value', true, {
@@ -101,12 +102,12 @@ describe('fields that can be empty', () => {
           requiredCandidatesOnly: true,
         }),
       ],
-    },
+    }),
   };
   const requiredCombineSuggestion: AdapterSuggestion = {
     id: 'suggestion-combine',
     label: 'Compose text',
-    adapter: {
+    adapter: catalogAdapter({
       id: 'combine',
       inputs: [
         makeSlot('text_1', true, {
@@ -120,7 +121,7 @@ describe('fields that can be empty', () => {
         }),
         makeSlot('pattern', false, { candidates: [] }),
       ],
-    },
+    }),
   };
   const bind = (candidate: SlotCandidate) => ({
     mode: 'field' as const,
@@ -237,7 +238,7 @@ describe('fields that can be empty', () => {
     // numbers are all optional: the chain needs a later step.
     const optionalOnly: AdapterSuggestion = {
       ...formatNumberSuggestion,
-      adapter: {
+      adapter: catalogAdapter({
         id: 'format_number',
         inputs: [
           makeSlot('number', true, {
@@ -250,7 +251,7 @@ describe('fields that can be empty', () => {
             candidates: [],
           }),
         ],
-      },
+      }),
     };
     const [number, prefix] = optionalOnly.adapter.inputs;
     expect(isAdapterConfigurable(optionalOnly.adapter)).toBe(true);
@@ -341,7 +342,7 @@ describe('fields that can be empty', () => {
     const requiredEqualsSuggestion: AdapterSuggestion = {
       id: 'suggestion-equals',
       label: 'Equals',
-      adapter: {
+      adapter: catalogAdapter({
         id: 'equals',
         inputs: [
           makeSlot('value', true, { candidates: texts }),
@@ -349,7 +350,7 @@ describe('fields that can be empty', () => {
           makeSlot('then', true, mustNotBeEmpty),
           makeSlot('else', true, mustNotBeEmpty),
         ],
-      },
+      }),
     };
     // Fallback with the previous step as its value handles an empty value…
     const inValue = fallbackStep();
@@ -420,7 +421,7 @@ describe('fields that can be empty', () => {
     const requiredEqualsSuggestion: AdapterSuggestion = {
       id: 'suggestion-equals',
       label: 'Equals',
-      adapter: {
+      adapter: catalogAdapter({
         id: 'equals',
         inputs: [
           valueSlot,
@@ -428,7 +429,7 @@ describe('fields that can be empty', () => {
           thenSlot,
           makeSlot('else', true, mustNotBeEmpty),
         ],
-      },
+      }),
     };
     // "If the formatted price equals x then Yes, else …" with a transform
     // in `else`.
@@ -521,7 +522,7 @@ describe('inputs that the panel knows more about', () => {
   const dateConditionSuggestion: AdapterSuggestion = {
     id: 'suggestion-date-condition',
     label: 'Compare date with now',
-    adapter: {
+    adapter: catalogAdapter({
       id: 'date_condition',
       inputs: [
         makeSlot('date', true, {
@@ -535,12 +536,12 @@ describe('inputs that the panel knows more about', () => {
         makeSlot('then', true, mirror),
         makeSlot('else', false, mirror),
       ],
-    },
+    }),
   };
   const formatNumberSuggestion: AdapterSuggestion = {
     id: 'suggestion-format-number',
     label: 'Format number',
-    adapter: {
+    adapter: catalogAdapter({
       id: 'format_number',
       inputs: [
         makeSlot('number', true, { schema: { type: 'number' } }),
@@ -560,7 +561,7 @@ describe('inputs that the panel knows more about', () => {
         }),
         setting('prefix', false, { type: 'string' }, stringStatic),
       ],
-    },
+    }),
   };
   const slotOf = (step: AdapterStep, name: string) =>
     step.adapter.inputs.find((slot) => slot.name === name)!;
@@ -780,10 +781,12 @@ describe('isAdapterConfigurable', () => {
 
   it('rejects a mapping whose outputs cannot be typed as text', () => {
     expect(
-      isAdapterConfigurable({
-        id: 'mapping',
-        inputs: makeMappingSlots({ ...videoSlot, static: null }),
-      }),
+      isAdapterConfigurable(
+        catalogAdapter({
+          id: 'mapping',
+          inputs: makeMappingSlots({ ...videoSlot, static: null }),
+        }),
+      ),
     ).toBe(false);
     expect(isAdapterConfigurable(mappingSuggestion.adapter)).toBe(true);
     expect(isAdapterConfigurable(integerMappingSuggestion.adapter)).toBe(true);

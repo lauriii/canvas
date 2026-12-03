@@ -1,6 +1,7 @@
 /**
  * The field-first prop-link menu: its entries, the conversions it applies
- * (FIELD_CONVERSIONS), date formats, and the badge of a linked prop.
+ * (see FieldConversionDeclaration), the choices of an input that turn a step
+ * into another transform, and the badge of a linked prop.
  */
 
 import { getPrimaryInputName, sameSource } from './chain';
@@ -20,9 +21,12 @@ import type {
   PropSource,
 } from '@/features/layout/layoutModelSlice';
 import type {
+  AdapterDefinition,
+  AdapterInputSlot,
   AdapterStep,
   AdapterSuggestion,
-  LiteralEditorValue,
+  FieldConversionDeclaration,
+  InputChoice,
   PropSuggestion,
   SlotCandidate,
   SlotSchema,
@@ -33,7 +37,8 @@ import type {
 // The menu next to a prop lists the fields that can populate the prop: the
 // ones that fit it as they are (the direct suggestions), and the ones that
 // fit through a conversion that the menu applies when the field is picked
-// (FIELD_CONVERSIONS). A conversion is stored as the transform that exists
+// (the transforms that declare a field conversion, see
+// FieldConversionDeclaration). A conversion is stored as the transform that exists
 // for it, with the field in its primary input: nothing is stored that the
 // transform panel could not have built. Every other transform stays
 // reachable through "Use a transform".
@@ -69,164 +74,154 @@ export const propOutputSchema = (
 };
 
 // A conversion that the menu applies when the author picks a field that does
-// not fit the prop as it is.
-export interface FieldConversion {
-  // The transform that is stored, with the field in its primary input.
-  adapterId: string;
-  // Which props it applies to, by their shape (see propOutputSchema).
-  forProp: (schema: SlotSchema | undefined) => boolean;
-  // Which of the fields that the primary input offers it is listed for.
-  offers: (candidate: SlotCandidate) => boolean;
-  // A list field is offered twice: by the labels of its options and by its
-  // stored keys (see SlotCandidate.options). A conversion lists it once: by
-  // its keys when this is set, else by its labels. A condition on a key
-  // keeps working after an option label is edited.
-  prefersKeys?: boolean;
-  // Literal values of other inputs that the conversion sets.
-  literals?: Record<string, LiteralEditorValue>;
-  // Whether the conversion needs more from the author (Fallback's `default`,
-  // the cases of a Mapping), for every field or for the given one: the
-  // transform panel then opens with the field bound. Otherwise the
-  // conversion is applied at once (see conversionOpensPanel).
-  opensPanel: boolean | ((candidate: SlotCandidate) => boolean);
-  // What the menu and the badge say it does, when it is not the label of the
-  // transform.
-  hint?: string;
-}
+// not fit the prop as it is: the transform declares it.
+export type FieldConversion = FieldConversionDeclaration;
 
-// The date format that a date conversion starts with. It exists on every
-// site: Drupal core provides it.
-export const DEFAULT_DATE_FORMAT = 'medium';
+// Whether a conversion applies to a prop, by its shape (see propOutputSchema).
+const conversionAppliesToProp = (
+  conversion: FieldConversion,
+  schema: SlotSchema | undefined,
+): boolean => {
+  switch (conversion.forProp) {
+    case 'text':
+      return isPlainTextSchema(schema);
+    case 'boolean':
+      return isBooleanSchema(schema);
+    case 'list':
+      return isEnumSchema(schema);
+    default:
+      return true;
+  }
+};
 
-// Date formats
-// ------------
-// A date is displayed by Date conversion (`format_date`), in a date format of
-// the site, or by Relative date (`relative_date`: "2 days ago"). Relative
-// date belongs to the optional module of the transforms whose output depends
-// on the current time: the server only suggests it when that module is
-// installed. The panel shows both as one transform with a format select, in
-// which "relative" stands for Relative date. Nothing is stored for it: the
-// step becomes the other transform (see convertDateFormatStep).
+// Whether a conversion lists one of the fields that the primary input of its
+// transform offers.
+const conversionListsField = (
+  conversion: FieldConversion,
+  candidate: SlotCandidate,
+): boolean => {
+  switch (conversion.fields) {
+    case 'optional':
+      return candidateCanBeEmpty(candidate);
+    case 'list':
+      return (candidate.options ?? []).length > 0;
+    case 'choices':
+      return candidateValueChoices(candidate) !== null;
+    default:
+      return true;
+  }
+};
 
-// The value of the format select that stands for Relative date.
-export const RELATIVE_DATE_FORMAT = 'relative';
+// The transforms among the suggestions that declare a field conversion, in
+// the order in which the conversions are tried: a field is listed with the
+// first one that applies.
+const conversionSuggestions = (
+  adapterSuggestions: AdapterSuggestion[],
+): AdapterSuggestion[] =>
+  adapterSuggestions
+    .filter((suggestion) => suggestion.adapter.fieldConversion !== undefined)
+    .sort(
+      (a, b) =>
+        a.adapter.fieldConversion!.weight - b.adapter.fieldConversion!.weight ||
+        a.adapter.id.localeCompare(b.adapter.id),
+    );
 
-const FORMAT_DATE_ADAPTER_ID = 'format_date';
+// The slot of the primary input of a transform.
+const primarySlot = (adapter: AdapterDefinition) =>
+  adapter.inputs.find((slot) => slot.name === getPrimaryInputName(adapter));
 
-const RELATIVE_DATE_ADAPTER_ID = 'relative_date';
+// Whether a transform reads a date: its primary input takes one. The field
+// that it reads is a date to the author, also a timestamp, which the server
+// describes as a number.
+const readsDate = (adapter: AdapterDefinition | undefined): boolean =>
+  adapter !== undefined &&
+  fieldValueKind(primarySlot(adapter)?.schema) === 'date';
 
-// Whether the server suggests Relative date for the prop: the format select
-// then offers it.
-export const offersRelativeDate = (suggestions: AdapterSuggestion[]): boolean =>
-  suggestions.some(
-    (suggestion) => suggestion.adapter.id === RELATIVE_DATE_ADAPTER_ID,
+// Choices of an input
+// -------------------
+// An input can list values to pick from (the date formats of the site), and
+// transforms that the step becomes in place of a value (see
+// AdapterCatalogInput.choices): "Relative" in the format of Date conversion
+// makes the step a Relative date, and a date format makes a Relative date
+// step a Date conversion again. A transform declares which input of which
+// other transform it is a choice of (see AdapterCatalogEntry.choiceOf).
+// Nothing is stored for such a choice: the step is the other transform.
+
+// The key of a choice in the select of an input.
+export const inputChoiceKey = (choice: InputChoice): string =>
+  'adapter' in choice ? `adapter:${choice.adapter}` : choice.value;
+
+// The choices that the select of an input offers: its values, and the
+// transforms that the server suggests for the prop.
+export const offeredInputChoices = (
+  slot: AdapterInputSlot,
+  suggestions: AdapterSuggestion[],
+): InputChoice[] =>
+  (slot.choices ?? []).filter(
+    (choice) =>
+      !('adapter' in choice) ||
+      suggestions.some(
+        (suggestion) => suggestion.adapter.id === choice.adapter,
+      ),
   );
 
-// Whether a step is Relative date with Date conversion suggested for the
-// prop: the panel shows it with the format select, which can turn it into
-// Date conversion.
-export const showsDateFormatOfRelativeDate = (
+// The input of another transform whose choices the transform of a step is one
+// of, when the server suggests that transform for the prop: the panel shows
+// that input in the step, with the transform of the step picked. `undefined`
+// for any other step.
+export const choiceHostSlot = (
   step: AdapterStep,
   suggestions: AdapterSuggestion[],
-): boolean =>
-  step.adapter.id === RELATIVE_DATE_ADAPTER_ID &&
-  suggestions.some(
-    (suggestion) => suggestion.adapter.id === FORMAT_DATE_ADAPTER_ID,
-  );
+): AdapterInputSlot | undefined => {
+  const { choiceOf } = step.adapter;
+  return choiceOf
+    ? suggestions
+        .find((suggestion) => suggestion.adapter.id === choiceOf.adapter)
+        ?.adapter.inputs.find((slot) => slot.name === choiceOf.input)
+    : undefined;
+};
 
-// Turns a step that displays a date into the transform of another format:
-// Date conversion into Relative date for RELATIVE_DATE_FORMAT, and Relative
-// date into Date conversion with the date format `format`. The date (a field,
-// or the previous step) carries over. `null` when the step is neither, when
-// it already is that transform, or when the server does not suggest the other
-// transform for the prop.
-export const convertDateFormatStep = (
+// Turns a step into the transform of a choice: into the transform that the
+// choice stands for, or, for a value, from such a transform back into the
+// transform whose input lists it, with that value. What the primary input
+// reads (a field, or the previous step) carries over. `null` when the choice
+// does not turn the step into another transform, or when the server does
+// not suggest that transform for the prop.
+export const convertChoiceStep = (
   step: AdapterStep,
-  format: string,
+  choice: InputChoice,
   suggestions: AdapterSuggestion[],
 ): AdapterStep | null => {
-  const toRelative = format === RELATIVE_DATE_FORMAT;
-  const [fromId, toId] = toRelative
-    ? [FORMAT_DATE_ADAPTER_ID, RELATIVE_DATE_ADAPTER_ID]
-    : [RELATIVE_DATE_ADAPTER_ID, FORMAT_DATE_ADAPTER_ID];
+  const { choiceOf } = step.adapter;
+  const toId = 'adapter' in choice ? choice.adapter : choiceOf?.adapter;
   const suggestion = suggestions.find((item) => item.adapter.id === toId);
-  if (step.adapter.id !== fromId || !suggestion) {
+  if (
+    !suggestion ||
+    ('adapter' in choice
+      ? suggestion.adapter.choiceOf?.adapter !== step.adapter.id
+      : choiceOf === undefined)
+  ) {
     return null;
   }
   const next = createStep(suggestion);
-  if (step.bindings.date) {
-    next.bindings.date = { ...step.bindings.date };
+  const from = getPrimaryInputName(step.adapter);
+  const to = getPrimaryInputName(next.adapter);
+  if (step.bindings[from] && next.bindings[to]) {
+    next.bindings[to] = { ...step.bindings[from] };
   }
-  // The previous step stays in the date input, which takes it by default.
+  // The previous step stays in the primary input, which takes it by default.
   if (step.chainInput !== undefined) {
     next.chainInput = step.chainInput;
   }
-  if (!toRelative) {
-    next.bindings.format = { mode: 'literal', enabled: true, value: format };
+  if (!('adapter' in choice) && choiceOf) {
+    next.bindings[choiceOf.input] = {
+      mode: 'literal',
+      enabled: true,
+      value: choice.value,
+    };
   }
   return next;
 };
-
-// The conversions, in the order in which they are tried: a field is listed
-// with the first one that applies.
-export const FIELD_CONVERSIONS: FieldConversion[] = [
-  // An optional field into a required prop. A field that is never empty has
-  // no use for a default.
-  {
-    adapterId: 'fallback',
-    forProp: () => true,
-    offers: candidateCanBeEmpty,
-    opensPanel: true,
-  },
-  // A date or a timestamp into a text prop. A timestamp always has a time
-  // of day: it is applied at once. A date text may be a date only, which
-  // the suggestions do not tell apart from a date with a time (both are
-  // `format: date-time`), and the format `medium` would show a time of
-  // 00:00 that the field does not hold: the panel opens, with the preview,
-  // for the author to pick the format.
-  {
-    adapterId: 'format_date',
-    forProp: isPlainTextSchema,
-    offers: () => true,
-    literals: { format: DEFAULT_DATE_FORMAT },
-    opensPanel: (candidate) =>
-      candidate.schema?.type !== 'integer' &&
-      candidate.schema?.type !== 'number',
-  },
-  // A number into a text prop.
-  {
-    adapterId: 'format_number',
-    forProp: isPlainTextSchema,
-    offers: () => true,
-    opensPanel: false,
-  },
-  // A list field into a boolean prop: true for the option that is picked.
-  {
-    adapterId: 'equals',
-    forProp: isBooleanSchema,
-    offers: (candidate) => (candidate.options ?? []).length > 0,
-    prefersKeys: true,
-    literals: { then: true, else: false },
-    opensPanel: true,
-  },
-  // Any other field into a boolean prop: true when it has a value. A field
-  // that is never empty would always be true.
-  {
-    adapterId: 'is_set',
-    forProp: isBooleanSchema,
-    offers: candidateCanBeEmpty,
-    opensPanel: false,
-    hint: 'Is set',
-  },
-  // A list field or a checkbox into a prop with a list of allowed values.
-  {
-    adapterId: 'mapping',
-    forProp: isEnumSchema,
-    offers: (candidate) => candidateValueChoices(candidate) !== null,
-    prefersKeys: true,
-    opensPanel: true,
-  },
-];
 
 // Whether a list field candidate is the one by its stored keys.
 const isKeyCandidate = (candidate: SlotCandidate): boolean =>
@@ -303,24 +298,18 @@ export const fieldMenuEntries = (
     '',
   );
   const propSchema = propOutputSchema(adapterSuggestions);
-  FIELD_CONVERSIONS.forEach((conversion) => {
-    const suggestion = adapterSuggestions.find(
-      (item) => item.adapter.id === conversion.adapterId,
-    );
+  conversionSuggestions(adapterSuggestions).forEach((suggestion) => {
+    const conversion = suggestion.adapter.fieldConversion!;
     if (
-      !suggestion ||
-      !conversion.forProp(propSchema) ||
+      !conversionAppliesToProp(conversion, propSchema) ||
       !isAdapterConfigurable(suggestion.adapter)
     ) {
       return;
     }
-    const primary = getPrimaryInputName(suggestion.adapter);
-    const slot = suggestion.adapter.inputs.find(
-      (input) => input.name === primary,
-    );
+    const slot = primarySlot(suggestion.adapter);
     const candidates = slot ? offeredCandidates(slot) : [];
     candidates
-      .filter(conversion.offers)
+      .filter((candidate) => conversionListsField(conversion, candidate))
       .filter(
         (candidate) =>
           isKeyCandidate(candidate) === !!conversion.prefersKeys ||
@@ -345,12 +334,11 @@ export const fieldMenuEntries = (
 // applying the conversion at once.
 export const conversionOpensPanel = (
   conversion: NonNullable<FieldMenuEntry['conversion']>,
-): boolean => {
-  const { opensPanel } = conversion.conversion;
-  return typeof opensPanel === 'function'
-    ? opensPanel(conversion.candidate)
-    : opensPanel;
-};
+): boolean =>
+  conversion.conversion.opensPanel &&
+  !(conversion.conversion.appliesAtOnceFor ?? []).includes(
+    fieldValueKind(conversion.candidate.schema, conversion.candidate.options),
+  );
 
 // What the menu says an entry does, next to the field: nothing for a field
 // that fits the prop, else the conversion. An ellipsis says that the panel
@@ -519,13 +507,13 @@ export const fieldValueKind = (
 
 // The kind of value of a field of the menu: what the server says about it,
 // else, for a field that fits the prop as it is, the shape of the prop. A
-// field that a date conversion is offered for is a date to the author, also
-// a timestamp, which the server describes as a number.
+// field that a conversion reads as a date (see readsDate) is a date to the
+// author, also a timestamp, which the server describes as a number.
 export const fieldMenuEntryKind = (
   entry: FieldMenuEntry,
   propSchema: SlotSchema | undefined,
 ): FieldValueKind => {
-  if (entry.conversion?.suggestion.adapter.id === 'format_date') {
+  if (readsDate(entry.conversion?.suggestion.adapter)) {
     return 'date';
   }
   return fieldValueKind(
@@ -568,6 +556,41 @@ export interface LinkedSourceBadge {
   fieldTransform?: string;
 }
 
+// The label of the operator of a stored condition that has no branches (Is
+// set), which says what it outputs better than the label of its transform
+// (`Is set / not set`): "Is set", "Is not set". `null` for any other
+// transform, and for settings that no operator stores.
+const testOperatorLabel = (
+  adapter: AdapterDefinition,
+  transform: AdaptedPropSource,
+): string | null => {
+  const { condition } = adapter;
+  if (!condition || adapter.inputs.some((slot) => slot.mirrorsOutput)) {
+    return null;
+  }
+  const stored = (input: string): unknown => {
+    const value = (
+      transform.adapterInputs[input] as { value?: unknown } | undefined
+    )?.value;
+    const declared = adapter.inputs.find((slot) => slot.name === input);
+    if (value === undefined || value === null) {
+      return declared?.default;
+    }
+    // A stored boolean can be its text.
+    return declared?.schema?.type === 'boolean'
+      ? value === true || value === '1' || value === 1
+      : value;
+  };
+  const operator = Object.values(condition.operators).find((item) =>
+    Object.entries(item.settings).every(
+      ([input, value]) => stored(input) === value,
+    ),
+  );
+  return operator
+    ? operator.label.charAt(0).toUpperCase() + operator.label.slice(1)
+    : null;
+};
+
 // What the badge of a linked prop says, from the label of the stored source
 // and the source. The label of a transform starts with the labels of the
 // transforms, the outermost one first, and ends with the label of the field
@@ -578,6 +601,7 @@ export interface LinkedSourceBadge {
 export const linkedSourceBadge = (
   label: string,
   source: unknown,
+  adapterSuggestions: AdapterSuggestion[] = [],
 ): LinkedSourceBadge => {
   const transforms: AdaptedPropSource[] = [];
   let current: unknown = source;
@@ -606,13 +630,10 @@ export const linkedSourceBadge = (
     const adapterId = transform.sourceType.slice(
       ADAPTER_SOURCE_TYPE_PREFIX.length,
     );
-    if (adapterId === 'is_set') {
-      const negate = (
-        transform.adapterInputs.negate as { value?: unknown } | undefined
-      )?.value;
-      return negate === true || negate === '1' ? 'Is not set' : 'Is set';
-    }
-    return parts[index];
+    const adapter = adapterSuggestions.find(
+      (suggestion) => suggestion.adapter.id === adapterId,
+    )?.adapter;
+    return (adapter && testOperatorLabel(adapter, transform)) ?? parts[index];
   });
   return {
     field: candidateShortLabel(fieldLabel),
@@ -630,16 +651,21 @@ export const linkedSourceBadge = (
 // The kind of value of the field of a badge, for its icon: what the server
 // says about the field (its candidate with the same source), else, for a
 // field that is linked as it is, the shape of the prop. Like in the menu (see
-// fieldMenuEntryKind), a field that a date conversion or a relative date
-// reads is a date.
+// fieldMenuEntryKind), a field that a transform reads as a date (Date
+// conversion, Relative date) is a date.
 export const linkedFieldKind = (
   badge: LinkedSourceBadge,
   candidate: Pick<SlotCandidate, 'schema' | 'options'> | undefined,
   propSchema: SlotSchema | undefined,
+  adapterSuggestions: AdapterSuggestion[] = [],
 ): FieldValueKind => {
   if (
-    badge.fieldTransform === FORMAT_DATE_ADAPTER_ID ||
-    badge.fieldTransform === RELATIVE_DATE_ADAPTER_ID
+    badge.fieldTransform !== undefined &&
+    readsDate(
+      adapterSuggestions.find(
+        (suggestion) => suggestion.adapter.id === badge.fieldTransform,
+      )?.adapter,
+    )
   ) {
     return 'date';
   }

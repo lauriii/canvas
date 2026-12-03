@@ -88,11 +88,14 @@ test.describe('Prop adapters', () => {
     await expect(page.getByTestId('transform-field-heading')).toHaveText(
       'Authored on',
     );
+    // The format lists the date formats of the site, by their labels.
     const format = panel.getByRole('combobox', { name: 'Format' });
-    await expect(format).toHaveText('Medium');
+    await expect(format).toHaveText('Default medium date');
     // An edit is applied once its preview succeeded.
     await format.click();
-    await page.getByRole('option', { name: 'Short', exact: true }).click();
+    await page
+      .getByRole('option', { name: 'Default short date', exact: true })
+      .click();
     await expect(page.getByTestId('adapter-apply')).toBeEnabled();
     await page.getByTestId('adapter-apply').click();
     await expect(panel).toBeHidden();
@@ -133,7 +136,7 @@ test.describe('Prop adapters', () => {
     await expect(page.getByTestId('linked-field-box-heading')).toBeVisible();
     // The undo restored the stored format.
     await editTransform();
-    await expect(format).toHaveText('Medium');
+    await expect(format).toHaveText('Default medium date');
     await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(panel).toBeHidden();
 

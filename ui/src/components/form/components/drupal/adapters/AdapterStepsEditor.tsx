@@ -22,17 +22,15 @@ import {
 
 import CandidateTreeMenuItems from '../CandidateTreeMenu';
 import { CombinePillEditor, ensureTrailingText } from './CombinePillEditor';
-import {
-  DATE_FORMAT_OPTIONS,
-  DateFormatSelect,
-  RELATIVE_DATE_OPTION,
-} from './DateFormatSelect';
+import { InputChoiceSelect } from './InputChoiceSelect';
 import { choicesKey, MappingRowsEditor } from './MappingRowsEditor';
+import { enumValueLabel, inputLabel, isPatternAdapter } from './model/catalog';
 import {
   canHoldNestedTransform,
   canHoldPreviousStep,
   chainInputBlockedBy,
   chainInputNames,
+  getPrimaryInputName,
   nestedTransformMustHaveValue,
   stepChainInputName,
 } from './model/chain';
@@ -57,11 +55,11 @@ import {
   stepDisplayLabel,
 } from './model/condition';
 import {
-  convertDateFormatStep,
-  offersRelativeDate,
+  choiceHostSlot,
+  convertChoiceStep,
+  inputChoiceKey,
+  offeredInputChoices,
   propOutputSchema,
-  RELATIVE_DATE_FORMAT,
-  showsDateFormatOfRelativeDate,
   withPrimaryField,
 } from './model/fieldMenu';
 import { isMappingPairSlot, mappingPairSlots } from './model/mapping';
@@ -83,11 +81,7 @@ import {
   stepMustHaveValue,
   transformMenuItems,
 } from './model/steps';
-import {
-  candidateShortLabel,
-  humanizeEnumValue,
-  humanizeInputName,
-} from './model/suggestions';
+import { candidateShortLabel } from './model/suggestions';
 import { textTokenMustHaveValue } from './model/textTokens';
 import {
   bindSlotToCandidate,
@@ -104,6 +98,7 @@ import type {
   AdapterStep,
   AdapterSuggestion,
   CombinePart,
+  InputChoice,
   SlotBinding,
   SlotCandidate,
   SlotMode,
@@ -381,10 +376,6 @@ export const AdapterStepsEditor = ({
     propSchema,
   };
   const menuItems = transformMenuItems(conditionContext);
-  // The formats of a date: Relative date only where the server suggests it.
-  const dateFormatOptions = offersRelativeDate(configurableSuggestions)
-    ? [RELATIVE_DATE_OPTION, ...DATE_FORMAT_OPTIONS]
-    : DATE_FORMAT_OPTIONS;
   // The operator of a step that the condition row shows, else `null`.
   const conditionOf = (view: StepView): ConditionOperator | null =>
     conditionOperatorOf(view.step, view.chainIndex, propSchema);
@@ -392,7 +383,7 @@ export const AdapterStepsEditor = ({
   // it is compared with "Value".
   const slotLabel = (view: StepView, slot: AdapterInputSlot): string =>
     (conditionOf(view) !== null && conditionInputLabel(view.step, slot.name)) ||
-    humanizeInputName(slot.name);
+    inputLabel(slot);
 
   const renderFieldControl = (
     view: StepView,
@@ -533,18 +524,20 @@ export const AdapterStepsEditor = ({
   ) => {
     const { step, at } = view;
     const label = slotLabel(view, slot);
-    if (step.adapter.id === 'format_date' && slot.name === 'format') {
+    // An input that lists choices (the date formats of the site), and the
+    // transforms that the step can become in their place.
+    if (slot.choices) {
       return (
-        <DateFormatSelect
+        <InputChoiceSelect
           label={label}
           value={binding.value}
-          options={dateFormatOptions}
-          onChange={(value) => {
-            if (value === RELATIVE_DATE_FORMAT) {
-              changeDateFormat(view, value);
+          choices={offeredInputChoices(slot, configurableSuggestions)}
+          onChange={(choice) => {
+            if ('adapter' in choice) {
+              changeChoice(view, choice, slot.name);
               return;
             }
-            updateBinding(at, slot.name, { value });
+            updateBinding(at, slot.name, { value: choice.value });
           }}
         />
       );
@@ -628,7 +621,7 @@ export const AdapterStepsEditor = ({
           <Select.Content>
             {slot.schema.enum.map((option) => (
               <Select.Item key={String(option)} value={String(option)}>
-                {humanizeEnumValue(String(option))}
+                {enumValueLabel(slot, option)}
               </Select.Item>
             ))}
           </Select.Content>
@@ -761,42 +754,47 @@ export const AdapterStepsEditor = ({
     );
   };
 
-  // Picks the format of a step that displays a date, where that makes it the
-  // other transform: Relative date, or back to Date conversion (see
-  // convertDateFormatStep). The focus stays on the format.
-  const changeDateFormat = (view: StepView, format: string) => {
+  // Picks a choice of an input that makes the step another transform:
+  // Relative date for the format of a Date conversion, a date format for a
+  // Relative date (see convertChoiceStep). The focus stays on the input.
+  const changeChoice = (
+    view: StepView,
+    choice: InputChoice,
+    slotName: string,
+  ) => {
     updateStep(
       view.at,
       (step) =>
-        convertDateFormatStep(step, format, configurableSuggestions) ?? step,
+        convertChoiceStep(step, choice, configurableSuggestions) ?? step,
     );
-    moveFocusAfterRender(focusKey('row', view.at, 'format'));
+    moveFocusAfterRender(focusKey('row', view.at, slotName));
   };
 
-  // The format of a Relative date step, in place of the format input that
-  // Date conversion has.
-  const renderRelativeDateFormat = (view: StepView) => (
+  // The input of another transform that the transform of a step is a choice
+  // of (the format of Date conversion, in a Relative date step), with that
+  // transform picked: the other choices make the step the other transform.
+  const renderChoiceHost = (view: StepView, host: AdapterInputSlot) => (
     <Flex
-      key="format"
+      key={host.name}
       direction="column"
       gap="1"
       ref={(element: HTMLDivElement | null) => {
-        focusTargets.current.set(focusKey('row', view.at, 'format'), element);
+        focusTargets.current.set(focusKey('row', view.at, host.name), element);
       }}
       className={styles.slotRow}
-      data-testid={viewTestId(view, 'input-format')}
+      data-testid={viewTestId(view, `input-${host.name}`)}
     >
       <Text size="1" weight="medium">
-        Format
+        {inputLabel(host)}
       </Text>
-      <DateFormatSelect
-        label="Format"
-        value={RELATIVE_DATE_FORMAT}
-        options={dateFormatOptions}
+      <InputChoiceSelect
+        label={inputLabel(host)}
+        value={inputChoiceKey({ adapter: view.step.adapter.id, label: '' })}
+        choices={offeredInputChoices(host, configurableSuggestions)}
         allowCustom={false}
-        onChange={(format) => {
-          if (format !== RELATIVE_DATE_FORMAT) {
-            changeDateFormat(view, format);
+        onChange={(choice) => {
+          if (!('adapter' in choice)) {
+            changeChoice(view, choice, host.name);
           }
         }}
       />
@@ -845,7 +843,7 @@ export const AdapterStepsEditor = ({
           conditionContext,
         ).map((choice) => (
           <Select.Item key={choice} value={choice}>
-            {conditionOperatorLabel(choice)}
+            {conditionOperatorLabel(choice, conditionContext, view.step)}
           </Select.Item>
         ))}
       </Select.Content>
@@ -1032,6 +1030,11 @@ export const AdapterStepsEditor = ({
             : binding.mode === 'field'
               ? renderFieldControl(view, slot, binding)
               : renderLiteralControl(view, slot, binding))
+        )}
+        {slot.description && conditionOperator === undefined && (
+          <Text size="1" color="gray">
+            {slot.description}
+          </Text>
         )}
         {offersTransform && (
           <Box>
@@ -1245,12 +1248,12 @@ export const AdapterStepsEditor = ({
     const { step, at } = view;
     // The input that holds the previous step's output, if any.
     const chainInput = stepChainInputName(step, view.chainIndex);
-    if (step.adapter.id === 'combine') {
+    if (isPatternAdapter(step.adapter)) {
       return renderCombineEditor(view);
     }
     // The rows editor takes the place of the first slot of a pair.
     const firstPairSlotName = step.adapter.inputs.find((slot) =>
-      isMappingPairSlot(step.adapter.id, slot.name),
+      isMappingPairSlot(step.adapter, slot.name),
     )?.name;
     // A condition shows its field and its operator in one row, in place of
     // the field and the settings that the operator decides. What the field
@@ -1268,7 +1271,7 @@ export const AdapterStepsEditor = ({
       if (conditionOwnInputs.includes(slot.name)) {
         return null;
       }
-      if (isMappingPairSlot(step.adapter.id, slot.name)) {
+      if (isMappingPairSlot(step.adapter, slot.name)) {
         return slot.name === firstPairSlotName ? renderMappingRows(view) : null;
       }
       const isChainInput = slot.name === chainInput;
@@ -1307,21 +1310,25 @@ export const AdapterStepsEditor = ({
               }}
             >
               <PlusIcon />
-              {humanizeInputName(slot.name)}
+              {inputLabel(slot)}
             </Button>
           </Box>
         );
       }
       return renderSlotRow(view, slot, isChainInput);
     });
-    // The format follows the date, as in Date conversion.
-    if (showsDateFormatOfRelativeDate(step, configurableSuggestions)) {
-      const afterDate =
-        step.adapter.inputs.findIndex((slot) => slot.name === 'date') + 1;
+    // The input whose choice the transform is follows the primary input, as
+    // in the other transform: the format follows the date.
+    const host = choiceHostSlot(step, configurableSuggestions);
+    if (host) {
+      const afterPrimary =
+        step.adapter.inputs.findIndex(
+          (slot) => slot.name === getPrimaryInputName(step.adapter),
+        ) + 1;
       return [
-        ...inputRows.slice(0, afterDate),
-        renderRelativeDateFormat(view),
-        ...inputRows.slice(afterDate),
+        ...inputRows.slice(0, afterPrimary),
+        renderChoiceHost(view, host),
+        ...inputRows.slice(afterPrimary),
       ];
     }
     return conditionField && operator !== null
@@ -1391,7 +1398,7 @@ export const AdapterStepsEditor = ({
         </Flex>
         {renderStepInputs(view)}
         {stepIndex > 0 &&
-          step.adapter.id !== 'combine' &&
+          !isPatternAdapter(step.adapter) &&
           stepChainInputName(step, stepIndex) === null && (
             // The author took the previous step out of its input: Apply is
             // disabled until an input holds it again (see isStepComplete).

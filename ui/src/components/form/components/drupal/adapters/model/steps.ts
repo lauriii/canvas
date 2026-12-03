@@ -3,6 +3,7 @@
  * a chain is complete.
  */
 
+import { isPairsAdapter, isPatternAdapter } from './catalog';
 import {
   canHoldNestedTransform,
   chainInputBlockedBy,
@@ -84,12 +85,12 @@ export const createStep = (suggestion: AdapterSuggestion): AdapterStep => {
   };
   // The combine adapter is edited as a pill editor rather than per-slot rows;
   // it starts with a single empty text run to type into.
-  if (suggestion.adapter.id === 'combine') {
+  if (isPatternAdapter(suggestion.adapter)) {
     step.parts = [{ kind: 'text', text: '' }];
   }
   // The mapping adapter's pairs are edited as rows; it starts with one empty
   // row.
-  if (suggestion.adapter.id === 'mapping') {
+  if (isPairsAdapter(suggestion.adapter)) {
     step.rows = [{ slot: 1, key: '', value: '' }];
   }
   return step;
@@ -105,7 +106,7 @@ export const createStep = (suggestion: AdapterSuggestion): AdapterStep => {
 // step is the first one.
 export const normalizeChainSteps = (steps: AdapterStep[]): AdapterStep[] =>
   steps.map((step, index) => {
-    if (step.adapter.id !== 'combine') {
+    if (!isPatternAdapter(step.adapter)) {
       return step;
     }
     const parts = step.parts ?? [{ kind: 'text', text: '' }];
@@ -141,7 +142,7 @@ export const transformMenuItems = (
 ): TransformMenuItem[] => {
   const items: TransformMenuItem[] = [];
   context.suggestions.forEach((suggestion) => {
-    if (!isConditionAdapter(suggestion.adapter.id)) {
+    if (!isConditionAdapter(suggestion.adapter)) {
       items.push({
         id: suggestion.adapter.id,
         label: suggestion.label,
@@ -165,8 +166,9 @@ export const transformMenuItems = (
 // (see stepChainInputName). For Compose text it is the pill of the previous
 // step, which can be stored as `text_1`.
 const chainInputSlot = (step: AdapterStep): AdapterInputSlot | undefined => {
-  const name =
-    step.adapter.id === 'combine' ? 'text_1' : stepChainInputName(step, 1);
+  const name = isPatternAdapter(step.adapter)
+    ? 'text_1'
+    : stepChainInputName(step, 1);
   return step.adapter.inputs.find((slot) => slot.name === name);
 };
 
@@ -226,7 +228,7 @@ export const isStepComplete = (
   // holds no transform in a branch and no transform pill itself.
   isNested: boolean = false,
 ): boolean => {
-  if (step.adapter.id === 'combine') {
+  if (isPatternAdapter(step.adapter)) {
     // A later chain step must place the previous step's output somewhere
     // (the pill can be moved, but removing it breaks the chain); the first
     // step needs at least one part, which must be one that is never empty
@@ -256,7 +258,7 @@ export const isStepComplete = (
       : combineHasContent(parts, mustHaveValue ? step.adapter.inputs : []);
   }
   // No slot of a pair is required by itself: the rows are checked as a whole.
-  if (step.adapter.id === 'mapping' && !mappingRowsComplete(step)) {
+  if (isPairsAdapter(step.adapter) && !mappingRowsComplete(step)) {
     return false;
   }
   // A later step must hold the previous step in one of its inputs, and what

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { catalogAdapter } from '@tests/vitest/fixtures/adapterCatalog';
 import {
   allSuggestions,
   altCandidate,
@@ -318,7 +319,7 @@ describe('the chain link', () => {
     propSchema: AdapterInputSlot['schema'],
   ): AdapterSuggestion => ({
     label: id,
-    adapter: {
+    adapter: catalogAdapter({
       id,
       inputs: [
         primary,
@@ -326,7 +327,7 @@ describe('the chain link', () => {
         makeSlot('then', true, { mirrorsOutput: true, schema: propSchema }),
         makeSlot('else', false, { mirrorsOutput: true, schema: propSchema }),
       ],
-    },
+    }),
   });
   const text = { type: 'string' };
   const number = makeSlot('value', true, { schema: { type: 'number' } });
@@ -366,15 +367,17 @@ describe('the chain link', () => {
     ]);
     // Compose text: its text inputs, by their numbers.
     expect(
-      chainInputNames({
-        id: 'combine',
-        inputs: [
-          makeSlot('text_1', true),
-          makeSlot('text_10', false),
-          makeSlot('text_2', false),
-          makeSlot('pattern', false),
-        ],
-      }),
+      chainInputNames(
+        catalogAdapter({
+          id: 'combine',
+          inputs: [
+            makeSlot('text_1', true),
+            makeSlot('text_10', false),
+            makeSlot('text_2', false),
+            makeSlot('pattern', false),
+          ],
+        }),
+      ),
     ).toEqual(['text_1', 'text_2', 'text_10']);
   });
 
@@ -1341,7 +1344,7 @@ describe('sourceToSteps', () => {
     });
     const suggestion: AdapterSuggestion = {
       label: 'Equals',
-      adapter: {
+      adapter: catalogAdapter({
         id: 'equals',
         inputs: [
           makeSlot('value', true),
@@ -1349,7 +1352,7 @@ describe('sourceToSteps', () => {
           then,
           { ...then, name: 'else', required: false },
         ],
-      },
+      }),
     };
     const html = (value: unknown) => ({ ...htmlStatic, value });
     const source = {

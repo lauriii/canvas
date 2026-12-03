@@ -3,6 +3,8 @@
  * an adapted source, and the labels and menu tree of field candidates.
  */
 
+import { withAdapterCatalog } from './catalog';
+
 import type { AdaptedPropSource } from '@/features/layout/layoutModelSlice';
 import type {
   AdapterInputSlot,
@@ -45,7 +47,9 @@ const expandRepeatedInputSlots = (
 // sends them into the form the editor uses: every input slot of an adapter
 // is listed, also the ones the server describes once because they repeat,
 // and gets the candidates of the candidate set and the literal template it
-// refers to. This is the only place that reads the server's form.
+// refers to, and what the catalog declares about the adapter and its inputs
+// (see withAdapterCatalog). This is the only place that reads the server's
+// form.
 //
 // A slot holds every candidate of its candidate set, also when it only offers
 // the ones that are never empty (`requiredCandidatesOnly`): which of them it
@@ -92,23 +96,26 @@ export const expandPropSuggestions = (
     }
     return {
       ...rest,
-      adapter: {
-        id: adapter.id,
-        inputs: adapter.inputs
-          .flatMap(expandRepeatedInputSlots)
-          .map((slot): AdapterInputSlot => {
-            const template =
-              slot.static === null
-                ? undefined
-                : suggestions.staticTemplates?.[slot.static];
-            return {
-              ...slot,
-              candidates: candidatesOfSet(slot.candidates),
-              static: template?.source ?? null,
-              staticTextProperty: template?.textProperty ?? null,
-            };
-          }),
-      },
+      adapter: withAdapterCatalog(
+        {
+          id: adapter.id,
+          inputs: adapter.inputs
+            .flatMap(expandRepeatedInputSlots)
+            .map((slot): AdapterInputSlot => {
+              const template =
+                slot.static === null
+                  ? undefined
+                  : suggestions.staticTemplates?.[slot.static];
+              return {
+                ...slot,
+                candidates: candidatesOfSet(slot.candidates),
+                static: template?.source ?? null,
+                staticTextProperty: template?.textProperty ?? null,
+              };
+            }),
+        },
+        suggestions.adapters?.[adapter.id],
+      ),
     } as PropSuggestion;
   });
 };
@@ -127,27 +134,6 @@ export const isAdaptedSource = (
     candidate.adapterInputs !== null
   );
 };
-
-// Turns an enum value into a display label, e.g. "starts_with" → "Starts
-// with". Capitals are kept as they are: a value can be a name ("YouTube").
-export const humanizeEnumValue = (value: string): string => {
-  const spaced = value.replace(/_+/g, ' ').trim();
-  if (spaced === '') {
-    return value;
-  }
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-};
-
-// Turns an input machine name into a display label, e.g. "text_1" → "Text 1"
-// and "imageStyle" → "Image style". Only a capital that starts a lowercase
-// word is split off, so acronyms stay intact.
-export const humanizeInputName = (name: string): string =>
-  humanizeEnumValue(
-    name.replace(
-      /([a-z])([A-Z])(?=[a-z])/g,
-      (_, a, b) => `${a} ${b.toLowerCase()}`,
-    ),
-  );
 
 // The backend suggester joins the segments of a candidate's hierarchical
 // label with this exact separator (space, arrow, space), e.g.

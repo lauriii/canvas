@@ -2,6 +2,7 @@
  * The case/output rows of a Mapping step.
  */
 
+import { isPairsAdapter } from './catalog';
 import { literalEditorValue, literalValueToStore } from './literals';
 import { supportsLiteralBinding } from './slots';
 
@@ -26,10 +27,10 @@ const MAPPING_PAIR_SLOT_PATTERN = /^(?:case|output)_\d+$/;
 // The mapping adapter's `case_N` and `output_N` slots are edited together as
 // case/output rows rather than as one row per slot.
 export const isMappingPairSlot = (
-  adapterId: string,
+  adapter: AdapterDefinition,
   slotName: string,
 ): boolean =>
-  adapterId === 'mapping' && MAPPING_PAIR_SLOT_PATTERN.test(slotName);
+  isPairsAdapter(adapter) && MAPPING_PAIR_SLOT_PATTERN.test(slotName);
 
 // The text form of a mapping output, used both to populate the rows editor
 // and to detect whether a row has been edited.

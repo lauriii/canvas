@@ -3,7 +3,7 @@
  * value transforms).
  *
  * This file is the entry point of that logic. The code is split by domain
- * into the modules of adapters/model/ (types, suggestions, literals, slots,
+ * into the modules of adapters/model/ (types, catalog, suggestions, literals, slots,
  * mapping, combine, chain, steps, values, fieldMenu, condition,
  * previewErrors, textTokens), and each of them is re-exported here. None of
  * them depends on React or on the editor's state.
@@ -74,6 +74,7 @@
  */
 
 export * from './adapters/model/types';
+export * from './adapters/model/catalog';
 export * from './adapters/model/suggestions';
 export * from './adapters/model/literals';
 export * from './adapters/model/slots';

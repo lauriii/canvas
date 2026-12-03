@@ -2,6 +2,7 @@
 // transform editor's logic share (ui/tests/vitest/unit/adapters/).
 // @see ui/src/components/form/components/drupal/adapterSource.ts
 
+import { withCatalog } from '@tests/vitest/fixtures/adapterCatalog';
 import {
   booleanStatic,
   integerStatic,
@@ -144,7 +145,7 @@ export const makeSlot = (
   ...overrides,
 });
 
-export const equalsSuggestion: AdapterSuggestion = {
+export const equalsSuggestion: AdapterSuggestion = withCatalog({
   id: 'suggestion-equals',
   label: 'Equals',
   adapter: {
@@ -167,9 +168,9 @@ export const equalsSuggestion: AdapterSuggestion = {
       }),
     ],
   },
-};
+});
 
-export const wrapSuggestion: AdapterSuggestion = {
+export const wrapSuggestion: AdapterSuggestion = withCatalog({
   id: 'suggestion-wrap',
   label: 'Wrap',
   adapter: {
@@ -180,7 +181,7 @@ export const wrapSuggestion: AdapterSuggestion = {
       makeSlot('suffix', false),
     ],
   },
-};
+});
 
 // The slots of a mapping: `value`, the case/output pairs in declaration
 // order (the suggester declares 20 of them), and `default`. A case is a
@@ -206,17 +207,17 @@ export const makeMappingSlots = (
 ];
 
 // A mapping for a text prop.
-export const mappingSuggestion: AdapterSuggestion = {
+export const mappingSuggestion: AdapterSuggestion = withCatalog({
   id: 'suggestion-mapping',
   label: 'Mapping',
   adapter: {
     id: 'mapping',
     inputs: makeMappingSlots({ schema: { type: 'string' } }),
   },
-};
+});
 
 // A mapping for an integer prop: the output slots type the outputs.
-export const integerMappingSuggestion: AdapterSuggestion = {
+export const integerMappingSuggestion: AdapterSuggestion = withCatalog({
   id: 'suggestion-mapping',
   label: 'Mapping',
   adapter: {
@@ -226,12 +227,12 @@ export const integerMappingSuggestion: AdapterSuggestion = {
       static: integerStatic,
     }),
   },
-};
+});
 
 // A mapping for a URL prop: the server stores its outputs as link values.
 export const linkSchema = { type: 'string', format: 'uri-reference' };
 
-export const linkMappingSuggestion: AdapterSuggestion = {
+export const linkMappingSuggestion: AdapterSuggestion = withCatalog({
   id: 'suggestion-mapping',
   label: 'Mapping',
   adapter: {
@@ -242,7 +243,7 @@ export const linkMappingSuggestion: AdapterSuggestion = {
       staticTextProperty: 'uri',
     }),
   },
-};
+});
 
 // A mapping step with its value bound to the Title field.
 export const buildMappingStep = (
@@ -260,7 +261,7 @@ export const buildMappingStep = (
   return step;
 };
 
-export const combineSuggestion: AdapterSuggestion = {
+export const combineSuggestion: AdapterSuggestion = withCatalog({
   id: 'suggestion-combine',
   label: 'Combine',
   adapter: {
@@ -274,11 +275,11 @@ export const combineSuggestion: AdapterSuggestion = {
       makeSlot('pattern', false, { candidates: [] }),
     ],
   },
-};
+});
 
 // A bridging adapter: `value` (required, the primary input) plus a required
 // `default` that the user must still fill after picking a field.
-export const fallbackSuggestion: AdapterSuggestion = {
+export const fallbackSuggestion: AdapterSuggestion = withCatalog({
   id: 'suggestion-fallback',
   label: 'Fallback',
   adapter: {
@@ -288,7 +289,7 @@ export const fallbackSuggestion: AdapterSuggestion = {
       makeSlot('default', true, { mirrorsOutput: true }),
     ],
   },
-};
+});
 
 export const allSuggestions = [
   equalsSuggestion,

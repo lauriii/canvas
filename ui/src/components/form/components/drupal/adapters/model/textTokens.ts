@@ -3,6 +3,7 @@
  * step.
  */
 
+import { isPatternAdapter } from './catalog';
 import { sameSource, sourceToSteps, stepsToSource } from './chain';
 import { combineTransformPillSteps } from './combine';
 import { isAdapterConfigurable } from './slots';
@@ -121,7 +122,7 @@ export const textTokenStep = (
     return null;
   }
   const composed = steps[steps.length - 1];
-  if (composed.adapter.id !== 'combine') {
+  if (!isPatternAdapter(composed.adapter)) {
     return null;
   }
   // A transform that a pill holds: a single one, as in the panel.

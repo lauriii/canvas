@@ -26,6 +26,7 @@ import useInputUIData from '@/hooks/useInputUIData';
 import { normalizeError } from '@/utils/rtkQuery-error';
 
 import AdapterConfigPanel from './AdapterConfigPanel';
+import { isPatternAdapter } from './adapters/model/catalog';
 import {
   buildCandidateTree,
   candidateShortLabel,
@@ -103,10 +104,11 @@ interface FieldMenuContext {
  * are (the direct suggestions), and the ones that fit through a conversion
  * that it applies when the field is picked: "Is set" for a text field on a
  * boolean prop, a date format for a date on a text prop, a Mapping for a
- * list field on a prop with allowed values (see FIELD_CONVERSIONS in
- * adapters/model/fieldMenu.ts). Every transform stays reachable through "Use a
- * transform", where the transforms that test a value are one "Condition"
- * entry (see transformMenuItems), and a prop that holds a transform offers
+ * list field on a prop with allowed values: each transform declares its
+ * conversion (see fieldMenuEntries in adapters/model/fieldMenu.ts). Every
+ * transform stays reachable through "Use a transform", where the transforms
+ * that test a value are one "Condition" entry (see transformMenuItems), and
+ * a prop that holds a transform offers
  * "Edit transform". The panel that they open is also opened by the badge of
  * the prop, and by the input with field tokens of a text prop, as
  * "Advanced": which panel is open is shared state of the form (see
@@ -214,8 +216,8 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   // and the prop holds its static value.
   const combineSuggestion = useMemo(
     () =>
-      configurableAdapterSuggestions.find(
-        (item) => item.adapter.id === 'combine',
+      configurableAdapterSuggestions.find((item) =>
+        isPatternAdapter(item.adapter),
       ),
     [configurableAdapterSuggestions],
   );

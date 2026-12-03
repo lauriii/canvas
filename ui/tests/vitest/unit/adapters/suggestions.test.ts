@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { adapterCatalog } from '@tests/vitest/fixtures/adapterCatalog';
 import {
   altCandidate,
   linkSchema,
@@ -161,6 +162,40 @@ describe('expandPropSuggestions', () => {
     ]);
   });
 
+  it('adds what the catalog declares about each adapter and its inputs', () => {
+    const [, , equals] = expandPropSuggestions(
+      { ...pooled, adapters: adapterCatalog },
+      'heading',
+    );
+    const { adapter } = equals as AdapterSuggestion;
+    // The condition row shows Equals with its declared operators.
+    expect(adapter.condition?.operand).toBe('comparison');
+    expect(Object.keys(adapter.condition?.operators ?? {})).toEqual([
+      'is_on',
+      'is_off',
+      'equals',
+      'not_equals',
+    ]);
+    expect(adapter.fieldConversion?.forProp).toBe('boolean');
+    // Each slot has its label, and the default the adapter uses.
+    expect(adapter.inputs.map((slot) => slot.label)).toEqual([
+      'Value',
+      'Comparison',
+      'Then',
+      'Negate',
+    ]);
+    expect(adapter.inputs[3].default).toBe(false);
+    // What the server says about the slot for the prop is kept.
+    expect(adapter.inputs[2].candidates).toEqual([expandedTitle]);
+    // An adapter that the catalog does not describe keeps its slots.
+    const [, , unknown] = expandPropSuggestions(
+      { ...pooled, adapters: {} },
+      'heading',
+    );
+    expect(unknown).toEqual(expandPropSuggestions(pooled, 'heading')[2]);
+    expect(unknown.adapter?.inputs[0].label).toBeUndefined();
+  });
+
   it('shares the candidates between the slots that offer them', () => {
     const [, , equals] = expandPropSuggestions(pooled, 'heading');
     const [value, comparison, then] = equals.adapter!.inputs;
@@ -253,6 +288,8 @@ describe('expandPropSuggestions', () => {
     const [mapping] = expandPropSuggestions(
       {
         ...pooled,
+        // The catalog says that the pairs are edited as rows.
+        adapters: adapterCatalog,
         props: {
           heading: [
             {
@@ -296,10 +333,18 @@ describe('expandPropSuggestions', () => {
       'output_20',
       'default',
     ]);
-    // A repeated slot differs from the described one in its name only.
-    expect(slots[39]).toEqual(makeSlot('case_20', false, { candidates: [] }));
+    // A repeated slot differs from the described one in its name only, and
+    // the catalog describes each by its name.
+    expect(slots[39]).toEqual(
+      makeSlot('case_20', false, { candidates: [], label: 'Case 20' }),
+    );
     expect(slots[40]).toEqual(
-      makeSlot('output_20', false, { candidates: [], mirrorsOutput: true }),
+      makeSlot('output_20', false, {
+        candidates: [],
+        mirrorsOutput: true,
+        label: 'Output 20',
+        branch: true,
+      }),
     );
     // The expanded adapter is what the rows editor works with.
     const step = createStep(mapping as AdapterSuggestion);

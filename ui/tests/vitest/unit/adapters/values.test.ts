@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { catalogAdapter } from '@tests/vitest/fixtures/adapterCatalog';
 import {
   availabilityKeyCandidate,
   availabilityLabelCandidate,
@@ -39,7 +40,7 @@ describe('the values a condition compares with', () => {
   const conditionEqualsSuggestion: AdapterSuggestion = {
     id: 'suggestion-equals',
     label: 'Equals',
-    adapter: {
+    adapter: catalogAdapter({
       id: 'equals',
       inputs: [
         makeSlot('value', true, { candidates: comparableCandidates }),
@@ -52,12 +53,12 @@ describe('the values a condition compares with', () => {
           static: booleanStatic,
         }),
       ],
-    },
+    }),
   };
   const compareSuggestion: AdapterSuggestion = {
     id: 'suggestion-compare',
     label: 'Compare numbers',
-    adapter: {
+    adapter: catalogAdapter({
       id: 'compare',
       inputs: [
         makeSlot('value', true, { schema: { type: 'number' } }),
@@ -69,12 +70,12 @@ describe('the values a condition compares with', () => {
         makeSlot('then', true, mirror),
         makeSlot('else', false, mirror),
       ],
-    },
+    }),
   };
   const containsSuggestion: AdapterSuggestion = {
     id: 'suggestion-contains',
     label: 'Contains',
-    adapter: {
+    adapter: catalogAdapter({
       id: 'contains',
       inputs: [
         makeSlot('text', true, { schema: { type: 'string' } }),
@@ -82,18 +83,18 @@ describe('the values a condition compares with', () => {
         makeSlot('then', true, mirror),
         makeSlot('else', false, mirror),
       ],
-    },
+    }),
   };
   const conditionMappingSuggestion: AdapterSuggestion = {
     ...mappingSuggestion,
-    adapter: {
+    adapter: catalogAdapter({
       id: 'mapping',
       inputs: mappingSuggestion.adapter.inputs.map((slot) =>
         slot.name === 'value'
           ? { ...slot, candidates: comparableCandidates }
           : slot,
       ),
-    },
+    }),
   };
   const slotOf = (suggestion: AdapterSuggestion, name: string) =>
     suggestion.adapter.inputs.find((slot) => slot.name === name)!;

@@ -68,7 +68,7 @@ const AdapterConfigPanel = ({
   const [applyError, setApplyError] = useState<string | null>(null);
   // Incremented each time the panel is (re)seeded. Used as the key of the
   // editor so literal editor components with local state (e.g.
-  // DateFormatSelect's custom mode) remount instead of leaking state between
+  // InputChoiceSelect's custom mode) remount instead of leaking state between
   // transforms.
   const [seedKey, setSeedKey] = useState(0);
   const panelRef = useRef<HTMLDivElement | null>(null);

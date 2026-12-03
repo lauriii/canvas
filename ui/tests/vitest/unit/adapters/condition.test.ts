@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { withCatalog } from '@tests/vitest/fixtures/adapterCatalog';
 import {
   fallbackSuggestion,
   makeSlot,
@@ -241,7 +242,7 @@ describe('one condition row', () => {
         },
       });
     }
-    return suggestions;
+    return suggestions.map(withCatalog);
   };
   const textProp: ConditionContext = {
     suggestions: conditionSuggestions({ type: 'string' }, stringStatic),
@@ -1031,7 +1032,7 @@ describe('one condition row', () => {
         'is_on',
       ),
     ).toEqual(['value', 'negate', 'comparison']);
-    expect(conditionOperatorLabel('within_next')).toBe(
+    expect(conditionOperatorLabel('within_next', textProp)).toBe(
       'is within the next … days',
     );
     expect(stepDisplayLabel(createStep(wrapSuggestion), 0, undefined)).toBe(

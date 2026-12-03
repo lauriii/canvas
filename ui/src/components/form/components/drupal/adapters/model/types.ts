@@ -63,13 +63,128 @@ export interface AdapterInputSlot {
   // properties: `uri` for the URL of a link prop, which is stored as
   // `{uri: "https://…", options: []}`. `null` when the value is stored as it
   // is typed.
-  staticTextProperty: string | null;
+  staticTextProperty: string | null; // What the catalog says about the input (see AdapterCatalogInput).
+  // Absent for an adapter that the catalog does not describe.
+  label?: string;
+  description?: string;
+  enumLabels?: Record<string, string>;
+  default?: LiteralEditorValue;
+  defaultWhen?: Record<string, Record<string, LiteralEditorValue>>;
+  appliesWhen?: Record<string, LiteralEditorValue[]>;
+  choices?: InputChoice[];
+  branch?: boolean;
 }
 
 export interface AdapterDefinition {
   id: string;
   // Ordered (declaration order).
   inputs: AdapterInputSlot[];
+  // What the catalog declares about the adapter (see AdapterCatalogEntry),
+  // when it declares it.
+  editor?: AdapterCatalogEntry['editor'];
+  condition?: AdapterConditionDeclaration;
+  fieldConversion?: FieldConversionDeclaration;
+  choiceOf?: AdapterCatalogEntry['choiceOf'];
+}
+
+// A value to pick for an input (see AdapterCatalogInput.choices): a literal
+// value, or an adapter that the step becomes (see AdapterCatalogEntry.choiceOf).
+export type InputChoice =
+  { value: string; label: string } | { adapter: string; label: string };
+
+// What the catalog says about an input of an adapter. Only `label` is always
+// there.
+// @see \Drupal\canvas\Plugin\Adapter\AdapterInput
+export interface AdapterCatalogInput {
+  label: string;
+  // Shown under the input.
+  description?: string;
+  // The label of each value that the schema allows, keyed by the value as
+  // text.
+  enumLabels?: Record<string, string>;
+  // The value that the adapter uses when the input is not stored.
+  default?: LiteralEditorValue;
+  // Another default while another input holds a literal: by that input, then
+  // by its literal value.
+  defaultWhen?: Record<string, Record<string, LiteralEditorValue>>;
+  // The input only applies while another input holds one of these literal
+  // values, by that input. It is required then.
+  appliesWhen?: Record<string, LiteralEditorValue[]>;
+  // The values to pick from (the date formats of the site), and the adapters
+  // that the step can become in their place. Any other value can be typed.
+  choices?: InputChoice[];
+  // Whether the adapter outputs the value of the input as it is.
+  branch?: boolean;
+}
+
+// An operator of a condition (see AdapterConditionDeclaration).
+// @see \Drupal\canvas\Plugin\Adapter\ConditionOperator
+export interface ConditionOperatorDeclaration {
+  // What follows the field, in lowercase ("is set").
+  label: string;
+  // The literal of each setting input that it stores. A setting that is not
+  // listed, or that has its default, is not stored.
+  settings: Record<string, LiteralEditorValue>;
+  // The literal that it stores in the operand input, which the author then
+  // does not set: "is on" is Equals with `true`.
+  operandValue?: string;
+  // The kinds of fields it is offered for (see FieldValueKind). Absent: every
+  // kind. Empty: only shown for a condition that stores it.
+  fieldKinds?: string[];
+}
+
+// How an adapter that tests a value is shown as a condition row.
+// @see \Drupal\canvas\Plugin\Adapter\AdapterCondition
+export interface AdapterConditionDeclaration {
+  // The order of the conditions: a new condition is the lightest one.
+  weight: number;
+  // The input that holds what the field is compared with.
+  operand?: string;
+  // By operator key, in the order of the operator list.
+  operators: Record<string, ConditionOperatorDeclaration>;
+}
+
+// How the field menu of a prop lists fields that fit it through an adapter.
+// @see \Drupal\canvas\Plugin\Adapter\FieldConversion
+export interface FieldConversionDeclaration {
+  // The order in which the conversions are tried.
+  weight: number;
+  // Which props it applies to: any, plain text, boolean, or a prop with a
+  // list of allowed values.
+  forProp: 'any' | 'text' | 'boolean' | 'list';
+  // Which of the fields of the primary input it lists: any, the ones that
+  // can be empty, the list fields, the fields with values to pick from (a
+  // list field or a checkbox).
+  fields: 'any' | 'optional' | 'list' | 'choices';
+  // A list field is listed once: by its keys when this is set, else by its
+  // labels.
+  prefersKeys?: boolean;
+  // The literals of other inputs that it sets.
+  literals?: Record<string, LiteralEditorValue>;
+  // Whether the panel opens with the field bound, rather than the conversion
+  // being stored at once.
+  opensPanel: boolean;
+  // The kinds of fields for which it is stored at once all the same.
+  appliesAtOnceFor?: string[];
+  // What the menu and the badge say it does, when it is not the label of the
+  // adapter.
+  hint?: string;
+}
+
+// What the catalog says about an installed adapter, besides the fields that
+// its inputs offer for a prop: it is the same for every prop.
+// @see \Drupal\canvas\ShapeMatcher\AdapterCatalog::build()
+export interface AdapterCatalogEntry {
+  label: string;
+  // By input name.
+  inputs: Record<string, AdapterCatalogInput>;
+  condition?: AdapterConditionDeclaration;
+  fieldConversion?: FieldConversionDeclaration;
+  // The editor of its numbered inputs: a text with placeholders (`pattern`,
+  // `text_1` …) or rows of a case and an output (`case_1`, `output_1` …).
+  editor?: 'pattern' | 'pairs';
+  // The setting of another adapter whose choices offer this adapter.
+  choiceOf?: { adapter: string; input: string };
 }
 
 // A per-prop suggestion item describing an adapter (it carries an `adapter`
@@ -99,7 +214,7 @@ export interface PropSuggestion {
 // `null` when the slot's shape is not storable as a static value.
 export interface PooledAdapterInputSlot extends Omit<
   AdapterInputSlot,
-  'candidates' | 'static' | 'staticTextProperty'
+  'candidates' | 'static' | 'staticTextProperty' | keyof AdapterCatalogInput
 > {
   candidates: string | null;
   static: string | null;
@@ -130,7 +245,8 @@ export interface PooledPropSuggestion extends Omit<
 // the response of the suggestions endpoint, and once in every component
 // instance form of a content template. Many input slots offer the same field
 // candidates, so each candidate and each ordered list of candidates (a
-// candidate set) is sent once, and so is each literal template. The IDs of
+// candidate set) is sent once, and so is each literal template, and what
+// the editor needs to know about each adapter. The IDs of
 // the candidate sets and of the static templates only have a meaning within
 // one response.
 // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::structureSuggestionsForHierarchicalResponse()
@@ -148,6 +264,9 @@ export interface PropSourceSuggestions {
     string,
     { source: StaticSlotTemplate; textProperty: string | null }
   >;
+  // Keyed by adapter ID: every installed adapter, once (see
+  // AdapterCatalogEntry).
+  adapters?: Record<string, AdapterCatalogEntry>;
 }
 
 // One case/output row of the mapping rows editor. It is stored as the pair of

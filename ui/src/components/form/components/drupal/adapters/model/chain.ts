@@ -4,6 +4,7 @@
  * (stepsToSource, sourceToSteps). It has no UI dependencies.
  */
 
+import { isPairsAdapter, isPatternAdapter } from './catalog';
 import {
   COMBINE_TEXT_SLOT_PATTERN,
   combineChainInputName,
@@ -58,7 +59,7 @@ export const getPrimaryInputName = (adapter: AdapterDefinition): string => {
 // order. The outputs of a Mapping are not among them: the rows editor holds
 // literals. For Compose text: its text inputs, in the order of their numbers.
 export const chainInputNames = (adapter: AdapterDefinition): string[] => {
-  if (adapter.id === 'combine') {
+  if (isPatternAdapter(adapter)) {
     return adapter.inputs
       .map((slot) => slot.name)
       .filter((name) => COMBINE_TEXT_SLOT_PATTERN.test(name))
@@ -72,7 +73,7 @@ export const chainInputNames = (adapter: AdapterDefinition): string[] => {
         (slot) =>
           slot.mirrorsOutput &&
           slot.name !== primary &&
-          !isMappingPairSlot(adapter.id, slot.name),
+          !isMappingPairSlot(adapter, slot.name),
       )
       .map((slot) => slot.name),
   ];
@@ -138,7 +139,7 @@ export const stepChainInputName = (
   step: AdapterStep,
   stepIndex: number,
 ): string | null => {
-  if (stepIndex === 0 || step.adapter.id === 'combine') {
+  if (stepIndex === 0 || isPatternAdapter(step.adapter)) {
     return null;
   }
   return step.chainInput === undefined
@@ -156,7 +157,7 @@ export const canHoldPreviousStep = (
   stepIndex: number,
   slotName: string,
 ): boolean => {
-  if (stepIndex === 0 || step.adapter.id === 'combine') {
+  if (stepIndex === 0 || isPatternAdapter(step.adapter)) {
     return false;
   }
   const names = chainInputNames(step.adapter);
@@ -208,7 +209,7 @@ export const canHoldNestedTransform = (
   stepIndex: number,
   slotName: string,
 ): boolean => {
-  if (step.adapter.id === 'combine') {
+  if (isPatternAdapter(step.adapter)) {
     return false;
   }
   const names = chainInputNames(step.adapter);
@@ -305,7 +306,7 @@ export const stepsToSource = (
   steps.forEach((step, index) => {
     const chainInput = stepChainInputName(step, index);
     let adapterInputs: Record<string, PropSource>;
-    if (step.adapter.id === 'combine') {
+    if (isPatternAdapter(step.adapter)) {
       // Combine is serialized from its pill-editor parts. As a later chain
       // step, the previous step's output lands at the `previous` part's
       // position.
@@ -325,7 +326,7 @@ export const stepsToSource = (
           }
           return;
         }
-        if (isMappingPairSlot(step.adapter.id, slot.name)) {
+        if (isMappingPairSlot(step.adapter, slot.name)) {
           // Mapping's pairs are serialized from its rows, each to the pair of
           // its own number: the case at its `case_N` slot, directly followed
           // by its output. A row without a case text, or (in an incomplete
@@ -407,7 +408,7 @@ export const chainLinkInputName = (
   source: AdaptedPropSource,
   adapter: AdapterDefinition,
 ): string | null =>
-  adapter.id === 'combine'
+  isPatternAdapter(adapter)
     ? combineChainInputName(source)
     : (chainInputNames(adapter).find((name) =>
         isAdaptedSource(source.adapterInputs?.[name]),
@@ -424,7 +425,7 @@ export const suggestionForSource = (
   const adapterId = source.sourceType.slice(ADAPTER_SOURCE_TYPE_PREFIX.length);
   const suggestion = suggestions.find((item) => item.adapter.id === adapterId);
   return suggestion &&
-    (adapterId !== 'combine' || isCombineSourceEditable(source))
+    (!isPatternAdapter(suggestion.adapter) || isCombineSourceEditable(source))
     ? suggestion
     : undefined;
 };
@@ -454,7 +455,7 @@ export const stepFromSource = (
   // bindings. As a later chain step, the input holding the previous step's
   // output becomes the movable `previous` part, and the other transforms in
   // its text inputs become transform pills.
-  if (suggestion.adapter.id === 'combine') {
+  if (isPatternAdapter(suggestion.adapter)) {
     step.parts = combineSourceToParts(
       source,
       suggestion.adapter.inputs,
@@ -468,7 +469,7 @@ export const stepFromSource = (
   }
   // Mapping reconstructs its rows from the pairs rather than per-slot
   // bindings.
-  if (suggestion.adapter.id === 'mapping') {
+  if (isPairsAdapter(suggestion.adapter)) {
     step.rows = mappingSourceToRows(source, suggestion.adapter);
   }
   const firstTransformInput = chainLinkInputName(source, suggestion.adapter);
@@ -478,7 +479,7 @@ export const stepFromSource = (
     // user-bound.
     if (
       slot.name === chainInput ||
-      isMappingPairSlot(suggestion.adapter.id, slot.name)
+      isMappingPairSlot(suggestion.adapter, slot.name)
     ) {
       return;
     }

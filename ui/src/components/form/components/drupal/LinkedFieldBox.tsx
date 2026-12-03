@@ -82,8 +82,8 @@ const LinkedFieldBox = ({
     [propSourceSuggestions, propName],
   );
   const badge = useMemo(
-    () => linkedSourceBadge(title, storedSource),
-    [title, storedSource],
+    () => linkedSourceBadge(title, storedSource, adapterSuggestions),
+    [title, storedSource, adapterSuggestions],
   );
   const kind = useMemo(() => {
     const key = JSON.stringify(badge.fieldSource);
@@ -96,6 +96,7 @@ const LinkedFieldBox = ({
       badge,
       candidate,
       propOutputSchema(adapterSuggestions),
+      adapterSuggestions,
     );
   }, [badge, propSourceSuggestions, adapterSuggestions]);
   // The text step that the input with field tokens shows, if it can.

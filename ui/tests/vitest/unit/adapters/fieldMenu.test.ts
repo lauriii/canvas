@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  catalogAdapter,
+  withCatalog,
+} from '@tests/vitest/fixtures/adapterCatalog';
+import {
   altCandidate,
   availabilityKeyCandidate,
   availabilityLabelCandidate,
@@ -19,12 +23,12 @@ import {
 } from '@tests/vitest/fixtures/propSources';
 
 import {
+  choiceHostSlot,
   conversionOpensPanel,
-  convertDateFormatStep,
+  convertChoiceStep,
   createConversionStep,
   createStep,
   createStepWithPrimaryField,
-  DEFAULT_DATE_FORMAT,
   FIELD_MENU_SEARCH_MIN,
   fieldMenuEntries,
   fieldMenuEntryHint,
@@ -36,10 +40,8 @@ import {
   isStepComplete,
   linkedFieldKind,
   linkedSourceBadge,
-  offersRelativeDate,
+  offeredInputChoices,
   propOutputSchema,
-  RELATIVE_DATE_FORMAT,
-  showsDateFormatOfRelativeDate,
   sourceToSteps,
   stepsToSource,
 } from '@/components/form/components/drupal/adapterSource';
@@ -75,7 +77,7 @@ describe('createStepWithPrimaryField', () => {
     const formatDateSuggestion: AdapterSuggestion = {
       id: 'suggestion-format-date',
       label: 'Date conversion',
-      adapter: {
+      adapter: catalogAdapter({
         id: 'format_date',
         inputs: [
           makeSlot('date', true, { schema: { type: 'string' } }),
@@ -84,7 +86,7 @@ describe('createStepWithPrimaryField', () => {
             candidates: [],
           }),
         ],
-      },
+      }),
     };
     const step = createStepWithPrimaryField(
       formatDateSuggestion,
@@ -111,10 +113,10 @@ describe('createStepWithPrimaryField', () => {
     const dateSlot = makeSlot('date', true, {
       schema: { type: 'string', format: 'date-time' },
     });
-    const formatDateSuggestion: AdapterSuggestion = {
+    const formatDateSuggestion: AdapterSuggestion = withCatalog({
       id: 'suggestion-format-date',
       label: 'Date conversion',
-      adapter: {
+      adapter: catalogAdapter({
         id: 'format_date',
         inputs: [
           dateSlot,
@@ -123,12 +125,12 @@ describe('createStepWithPrimaryField', () => {
             candidates: [],
           }),
         ],
-      },
-    };
-    const relativeDateSuggestion: AdapterSuggestion = {
+      }),
+    });
+    const relativeDateSuggestion: AdapterSuggestion = withCatalog({
       id: 'suggestion-relative-date',
       label: 'Relative date',
-      adapter: {
+      adapter: catalogAdapter({
         id: 'relative_date',
         inputs: [
           dateSlot,
@@ -138,30 +140,34 @@ describe('createStepWithPrimaryField', () => {
             static: integerStatic,
           }),
         ],
-      },
-    };
+      }),
+    });
     const withTime = [formatDateSuggestion, relativeDateSuggestion];
-    // Without the module of the transforms whose output depends on the
-    // current time, the server suggests no Relative date: the format select
-    // does not offer it, and a step cannot become one.
+    // The format lists the date formats of the site. Relative date declares
+    // that it is a choice of it: without the module of the transforms whose
+    // output depends on the current time, the server suggests no Relative
+    // date, and the format select does not offer it.
     const withoutTime = [formatDateSuggestion];
-    expect(offersRelativeDate(withoutTime)).toBe(false);
-    expect(offersRelativeDate(withTime)).toBe(true);
+    const format = formatDateSuggestion.adapter.inputs[1];
+    const relativeChoice = {
+      adapter: 'relative_date',
+      label: 'Relative ("2 days ago")',
+    };
+    expect(offeredInputChoices(format, withoutTime)).toEqual([
+      { value: 'long', label: 'Default long date' },
+      { value: 'medium', label: 'Default medium date' },
+      { value: 'short', label: 'Default short date' },
+    ]);
+    expect(offeredInputChoices(format, withTime)[0]).toEqual(relativeChoice);
     const absolute = createStepWithPrimaryField(
       formatDateSuggestion,
       titleCandidate,
     );
-    absolute.bindings.format.value = DEFAULT_DATE_FORMAT;
-    expect(
-      convertDateFormatStep(absolute, RELATIVE_DATE_FORMAT, withoutTime),
-    ).toBeNull();
+    absolute.bindings.format.value = 'medium';
+    expect(convertChoiceStep(absolute, relativeChoice, withoutTime)).toBeNull();
 
     // "Relative" makes the step a Relative date of the same date.
-    const relative = convertDateFormatStep(
-      absolute,
-      RELATIVE_DATE_FORMAT,
-      withTime,
-    )!;
+    const relative = convertChoiceStep(absolute, relativeChoice, withTime)!;
     expect(relative.adapter.id).toBe('relative_date');
     expect(relative.label).toBe('Relative date');
     expect(isStepComplete(relative, 0)).toBe(true);
@@ -169,18 +175,21 @@ describe('createStepWithPrimaryField', () => {
       sourceType: 'adapter:relative_date',
       adapterInputs: { date: titleCandidate.source },
     });
-    expect(showsDateFormatOfRelativeDate(relative, withTime)).toBe(true);
-    expect(showsDateFormatOfRelativeDate(absolute, withTime)).toBe(false);
+    // A Relative date step shows the format of Date conversion.
+    expect(choiceHostSlot(relative, withTime)?.name).toBe('format');
+    expect(choiceHostSlot(absolute, withTime)).toBeUndefined();
     // A stored Relative date opens as it was stored.
     const reopened = sourceToSteps(stepsToSource([relative]), withTime)!;
     expect(reopened[0].adapter.id).toBe('relative_date');
     // Already a Relative date: nothing to turn it into.
-    expect(
-      convertDateFormatStep(relative, RELATIVE_DATE_FORMAT, withTime),
-    ).toBeNull();
+    expect(convertChoiceStep(relative, relativeChoice, withTime)).toBeNull();
 
     // Another format makes it a Date conversion in that format again.
-    const long = convertDateFormatStep(relative, 'long', withTime)!;
+    const long = convertChoiceStep(
+      relative,
+      { value: 'long', label: 'Default long date' },
+      withTime,
+    )!;
     expect(long.adapter.id).toBe('format_date');
     expect(stepsToSource([long])).toEqual({
       sourceType: 'adapter:format_date',
@@ -190,15 +199,13 @@ describe('createStepWithPrimaryField', () => {
       },
     });
     // Without Date conversion for the prop, the format select is not shown.
-    expect(
-      showsDateFormatOfRelativeDate(relative, [relativeDateSuggestion]),
-    ).toBe(false);
+    expect(choiceHostSlot(relative, [relativeDateSuggestion])).toBeUndefined();
 
     // In a later step, the previous step stays where it is.
     const later = { ...absolute, chainInput: 'date' };
-    expect(
-      convertDateFormatStep(later, RELATIVE_DATE_FORMAT, withTime)!.chainInput,
-    ).toBe('date');
+    expect(convertChoiceStep(later, relativeChoice, withTime)!.chainInput).toBe(
+      'date',
+    );
   });
 
   it('is incomplete until the remaining required input is filled', () => {
@@ -288,7 +295,7 @@ describe('the field-first menu', () => {
   ): AdapterSuggestion => ({
     id: `suggestion-${id}`,
     label,
-    adapter: { id, inputs },
+    adapter: catalogAdapter({ id, inputs }),
   });
   const mirror = (
     name: string,
@@ -464,8 +471,8 @@ describe('the field-first menu', () => {
       ...date,
       conversion: date.conversion!,
     });
-    // A date conversion starts with a date format that every site has.
-    expect(DEFAULT_DATE_FORMAT).toBe('medium');
+    // A date conversion starts with a date format that every site has: the
+    // conversion of Date conversion declares it.
     expect(stepsToSource([dateStep])).toEqual({
       sourceType: 'adapter:format_date',
       adapterInputs: {
@@ -766,6 +773,35 @@ describe('the field-first menu', () => {
 });
 
 describe('linkedSourceBadge', () => {
+  // The transforms that the badges below name: what the catalog declares
+  // about them decides what a badge says.
+  const badgeSuggestions = [
+    withCatalog({
+      label: 'Is set / not set',
+      adapter: {
+        id: 'is_set',
+        inputs: [
+          makeSlot('value', true),
+          makeSlot('negate', false, {
+            schema: { type: 'boolean' },
+            static: booleanStatic,
+          }),
+        ],
+      },
+    }),
+    withCatalog({
+      label: 'Date conversion',
+      adapter: {
+        id: 'format_date',
+        inputs: [
+          makeSlot('date', true, {
+            schema: { type: 'string', format: 'date-time' },
+          }),
+          makeSlot('format', true, { candidates: [] }),
+        ],
+      },
+    }),
+  ];
   const sponsor = {
     sourceType: 'entity-field',
     expression: 'ℹ︎␜entity:node:story␝field_story_sponsor␞␟value',
@@ -788,10 +824,14 @@ describe('linkedSourceBadge', () => {
 
   it('names the field of a transform, and the transform as a hint', () => {
     expect(
-      linkedSourceBadge('Is set / not set: Sponsor', {
-        sourceType: 'adapter:is_set',
-        adapterInputs: { value: sponsor },
-      }),
+      linkedSourceBadge(
+        'Is set / not set: Sponsor',
+        {
+          sourceType: 'adapter:is_set',
+          adapterInputs: { value: sponsor },
+        },
+        badgeSuggestions,
+      ),
     ).toEqual({
       field: 'Sponsor',
       fieldPath: 'Sponsor',
@@ -801,14 +841,26 @@ describe('linkedSourceBadge', () => {
       fieldTransform: 'is_set',
     });
     expect(
+      linkedSourceBadge(
+        'Is set / not set: Sponsor',
+        {
+          sourceType: 'adapter:is_set',
+          adapterInputs: {
+            value: sponsor,
+            negate: { ...booleanStatic, value: true },
+          },
+        },
+        badgeSuggestions,
+      ).hint,
+    ).toBe('Is not set');
+    // Without the declarations of the transform, the badge names it by the
+    // label of the source.
+    expect(
       linkedSourceBadge('Is set / not set: Sponsor', {
         sourceType: 'adapter:is_set',
-        adapterInputs: {
-          value: sponsor,
-          negate: { ...booleanStatic, value: true },
-        },
+        adapterInputs: { value: sponsor },
       }).hint,
-    ).toBe('Is not set');
+    ).toBe('Is set / not set');
     expect(
       linkedSourceBadge('Fallback: Image → Alternative text', {
         sourceType: 'adapter:fallback',
@@ -885,9 +937,14 @@ describe('linkedSourceBadge', () => {
       },
     );
     expect(formatted.field).toBe('Authored on');
-    expect(linkedFieldKind(formatted, timestamp, { type: 'string' })).toBe(
-      'date',
-    );
+    expect(
+      linkedFieldKind(
+        formatted,
+        timestamp,
+        { type: 'string' },
+        badgeSuggestions,
+      ),
+    ).toBe('date');
     // A field that is linked as it is has the shape of the prop.
     const title = linkedSourceBadge('Title', titleCandidate.source);
     expect(linkedFieldKind(title, undefined, { type: 'string' })).toBe('text');

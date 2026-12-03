@@ -33,226 +33,122 @@ import type {
 // stored as the transforms that exist: the operator decides which one is
 // stored, and with which settings (`negate`, `position`, `operator`,
 // `condition`). Nothing is stored that the panel could not build with the
-// separate transforms.
+// separate transforms. Each transform declares its operators and settings
+// (see AdapterConditionDeclaration).
 
-// The transforms of the condition row, in the order in which a new condition
-// tries them: Is set first, so that a new condition needs no value to compare
-// with. Is set outputs a boolean: it is only offered for a boolean prop.
-export const CONDITION_ADAPTER_IDS = [
-  'is_set',
-  'when_set',
-  'equals',
-  'contains',
-  'compare',
-  'date_condition',
-];
+// The transforms of the condition row are the adapters that declare a
+// condition (see AdapterConditionDeclaration): its operators, the input that
+// holds what the field is compared with (the operand), and the settings that
+// an operator stores. The editor knows none of them by its ID.
 
-// The inputs of each transform of the condition row that its operator
-// decides: they are not shown as inputs of their own.
-const CONDITION_SETTING_INPUTS: Record<string, string[]> = {
-  is_set: ['negate'],
-  when_set: ['negate'],
-  equals: ['negate'],
-  contains: ['negate', 'position'],
-  compare: ['operator'],
-  date_condition: ['condition'],
-};
-
-// The value that a transform uses for a setting that is not stored.
-// @see \Drupal\canvas\Plugin\Adapter\ContainsAdapter::adapt()
-const CONDITION_SETTING_DEFAULTS: Record<string, LiteralEditorValue> = {
-  negate: false,
-  position: 'contains',
-};
-
-// The input of each transform that holds what the field is compared with.
-const CONDITION_OPERAND_INPUTS: Record<string, string> = {
-  equals: 'comparison',
-  contains: 'needle',
-  compare: 'comparison',
-};
-
-// An operator of the condition row, and how it is stored.
+// An operator of the condition row, as the operator list shows it: the
+// operators that several transforms declare with the same key (Is set and
+// If set both store "is set") are one.
 export interface ConditionOperatorDefinition {
-  // What the author sees.
+  key: ConditionOperator;
+  // What the author sees, as the first transform that declares it says it.
   label: string;
-  // The transforms that store it, the preferred one first. A step that is
-  // one of them stays that transform (see convertConditionStep).
+  // The transforms that store it, the preferred one (the lightest) first. A
+  // step that is one of them stays that transform (see convertConditionStep).
   adapterIds: string[];
-  // The settings that it stores, by input. A setting that is not listed, or
-  // that has its default value (see CONDITION_SETTING_DEFAULTS), is not
-  // stored.
-  settings: Record<string, LiteralEditorValue>;
-  // The value that a checkbox field is compared with: Is on and Is off are
-  // Equals with a fixed comparison.
-  comparison?: string;
+  // Whether it decides the operand: "is on" is Equals with `true`.
+  decidesOperand: boolean;
+  // The kinds of fields it is offered for. `undefined`: every kind.
+  fieldKinds?: string[];
 }
 
-// The operators, in the order of the operator list.
-export const CONDITION_OPERATORS = {
-  is_on: {
-    label: 'is on',
-    adapterIds: ['equals'],
-    settings: { negate: false },
-    comparison: 'true',
-  },
-  is_off: {
-    label: 'is off',
-    adapterIds: ['equals'],
-    settings: { negate: false },
-    comparison: 'false',
-  },
-  is_set: {
-    label: 'is set',
-    adapterIds: ['is_set', 'when_set'],
-    settings: { negate: false },
-  },
-  is_not_set: {
-    label: 'is not set',
-    adapterIds: ['is_set', 'when_set'],
-    settings: { negate: true },
-  },
-  equals: {
-    label: 'equals',
-    adapterIds: ['equals'],
-    settings: { negate: false },
-  },
-  not_equals: {
-    label: 'does not equal',
-    adapterIds: ['equals'],
-    settings: { negate: true },
-  },
-  contains: {
-    label: 'contains',
-    adapterIds: ['contains'],
-    settings: { negate: false, position: 'contains' },
-  },
-  not_contains: {
-    label: 'does not contain',
-    adapterIds: ['contains'],
-    settings: { negate: true, position: 'contains' },
-  },
-  starts_with: {
-    label: 'starts with',
-    adapterIds: ['contains'],
-    settings: { negate: false, position: 'starts_with' },
-  },
-  not_starts_with: {
-    label: 'does not start with',
-    adapterIds: ['contains'],
-    settings: { negate: true, position: 'starts_with' },
-  },
-  ends_with: {
-    label: 'ends with',
-    adapterIds: ['contains'],
-    settings: { negate: false, position: 'ends_with' },
-  },
-  not_ends_with: {
-    label: 'does not end with',
-    adapterIds: ['contains'],
-    settings: { negate: true, position: 'ends_with' },
-  },
-  greater_than: {
-    label: 'is greater than',
-    adapterIds: ['compare'],
-    settings: { operator: 'greater_than' },
-  },
-  at_least: {
-    label: 'is at least',
-    adapterIds: ['compare'],
-    settings: { operator: 'at_least' },
-  },
-  less_than: {
-    label: 'is less than',
-    adapterIds: ['compare'],
-    settings: { operator: 'less_than' },
-  },
-  at_most: {
-    label: 'is at most',
-    adapterIds: ['compare'],
-    settings: { operator: 'at_most' },
-  },
-  is_past: {
-    label: 'is in the past',
-    adapterIds: ['date_condition'],
-    settings: { condition: 'is_past' },
-  },
-  is_future: {
-    label: 'is in the future',
-    adapterIds: ['date_condition'],
-    settings: { condition: 'is_future' },
-  },
-  within_next: {
-    label: 'is within the next … days',
-    adapterIds: ['date_condition'],
-    settings: { condition: 'within_next' },
-  },
-  within_last: {
-    label: 'was within the last … days',
-    adapterIds: ['date_condition'],
-    settings: { condition: 'within_last' },
-  },
-} satisfies Record<string, ConditionOperatorDefinition>;
+// The key of an operator, as the transforms declare it.
+export type ConditionOperator = string;
 
-export type ConditionOperator = keyof typeof CONDITION_OPERATORS;
+// The transforms of the condition row among `adapters`, lightest first: a new
+// condition is the first one, so Is set (which needs no value to compare
+// with, and is only offered for a boolean prop) comes before the others.
+const conditionAdapters = (
+  adapters: AdapterDefinition[],
+): AdapterDefinition[] =>
+  adapters
+    .filter((adapter) => adapter.condition !== undefined)
+    .sort(
+      (a, b) =>
+        a.condition!.weight - b.condition!.weight || a.id.localeCompare(b.id),
+    );
 
-const ALL_CONDITION_OPERATORS = Object.keys(
-  CONDITION_OPERATORS,
-) as ConditionOperator[];
+// The operators of a transform, in the order in which they are read: the
+// ones that decide the operand first. They are the more specific ones: "is
+// on" is "equals" with a fixed value.
+const operatorKeysOf = (adapter: AdapterDefinition): ConditionOperator[] => {
+  const operators = adapter.condition?.operators ?? {};
+  const keys = Object.keys(operators);
+  return [
+    ...keys.filter((key) => operators[key].operandValue !== undefined),
+    ...keys.filter((key) => operators[key].operandValue === undefined),
+  ];
+};
 
-const conditionOperator = (
-  operator: ConditionOperator,
-): ConditionOperatorDefinition => CONDITION_OPERATORS[operator];
+// The operators of the transforms of the condition row among `adapters`, in
+// the order of the operator list: the ones that decide the operand first,
+// then by transform, lightest first, in the order in which each declares
+// them.
+export const conditionOperatorDefinitions = (
+  adapters: AdapterDefinition[],
+): ConditionOperatorDefinition[] => {
+  const definitions = new Map<ConditionOperator, ConditionOperatorDefinition>();
+  conditionAdapters(adapters).forEach((adapter) =>
+    Object.entries(adapter.condition!.operators).forEach(([key, operator]) => {
+      const known = definitions.get(key);
+      if (known) {
+        known.adapterIds.push(adapter.id);
+        return;
+      }
+      definitions.set(key, {
+        key,
+        label: operator.label,
+        adapterIds: [adapter.id],
+        decidesOperand: operator.operandValue !== undefined,
+        fieldKinds: operator.fieldKinds,
+      });
+    }),
+  );
+  const all = [...definitions.values()];
+  return [
+    ...all.filter((definition) => definition.decidesOperand),
+    ...all.filter((definition) => !definition.decidesOperand),
+  ];
+};
 
-const IS_SET_OPERATORS: ConditionOperator[] = ['is_set', 'is_not_set'];
-
-const TEXT_OPERATORS: ConditionOperator[] = [
-  ...IS_SET_OPERATORS,
-  'equals',
-  'not_equals',
-  'contains',
-  'not_contains',
-  'starts_with',
-  'ends_with',
+// The inputs of a transform of the condition row that its operator decides:
+// they are not shown as inputs of their own.
+const conditionSettingInputs = (adapter: AdapterDefinition): string[] => [
+  ...new Set(
+    Object.values(adapter.condition?.operators ?? {}).flatMap((operator) =>
+      Object.keys(operator.settings),
+    ),
+  ),
 ];
 
-// The operators that the list offers for a kind of value. A stored operator
-// that is not among them is listed too (see conditionOperatorChoices): the
-// negated "starts with" and "ends with" are only listed then. A checkbox
-// also offers "does not equal": Yes with `negate` is the test that a
-// checkbox without a value passes too, which "is off" does not.
-const CONDITION_OPERATORS_BY_KIND: Record<FieldValueKind, ConditionOperator[]> =
-  {
-    boolean: ['is_on', 'is_off', ...IS_SET_OPERATORS, 'not_equals'],
-    text: TEXT_OPERATORS,
-    link: TEXT_OPERATORS,
-    list: TEXT_OPERATORS,
-    number: [
-      ...IS_SET_OPERATORS,
-      'equals',
-      'not_equals',
-      'greater_than',
-      'at_least',
-      'less_than',
-      'at_most',
-    ],
-    date: [
-      ...IS_SET_OPERATORS,
-      'is_past',
-      'is_future',
-      'within_next',
-      'within_last',
-    ],
-    image: IS_SET_OPERATORS,
-    other: IS_SET_OPERATORS,
-  };
+// The value that a transform uses for a setting that is not stored.
+const conditionSettingDefault = (
+  adapter: AdapterDefinition,
+  input: string,
+): LiteralEditorValue | undefined =>
+  adapter.inputs.find((slot) => slot.name === input)?.default;
 
-// The operators for a condition whose field is not picked yet: every one
-// that needs no particular kind of field.
-const ANY_FIELD_CONDITION_OPERATORS = ALL_CONDITION_OPERATORS.filter(
-  (operator) =>
-    !['is_on', 'is_off', 'not_starts_with', 'not_ends_with'].includes(operator),
-);
+// Whether an operator is offered for a kind of value. A stored operator that
+// is not is listed too (see conditionOperatorChoices): the negated "starts
+// with" and "ends with" are only listed then.
+const isOperatorForKind = (
+  definition: ConditionOperatorDefinition,
+  kind: FieldValueKind,
+): boolean =>
+  definition.fieldKinds === undefined || definition.fieldKinds.includes(kind);
+
+// Whether an operator is offered for a condition whose field is not picked
+// yet: it needs no particular kind of field.
+const isOperatorForAnyField = (
+  definition: ConditionOperatorDefinition,
+): boolean =>
+  !definition.decidesOperand &&
+  (definition.fieldKinds === undefined || definition.fieldKinds.length > 0);
 
 // What the transforms of the condition row need besides a step: the
 // transforms that the panel can configure for the prop, and the shape of the
@@ -262,8 +158,20 @@ export interface ConditionContext {
   propSchema: SlotSchema | undefined;
 }
 
-export const isConditionAdapter = (adapterId: string): boolean =>
-  CONDITION_ADAPTER_IDS.includes(adapterId);
+export const isConditionAdapter = (adapter: AdapterDefinition): boolean =>
+  adapter.condition !== undefined;
+
+// The adapters that a step and a context of the condition row know of: the
+// one of the step, and the ones that are offered.
+const knownAdapters = (
+  context: ConditionContext,
+  step?: AdapterStep,
+): AdapterDefinition[] => [
+  ...(step ? [step.adapter] : []),
+  ...context.suggestions
+    .map((suggestion) => suggestion.adapter)
+    .filter((adapter) => adapter.id !== step?.adapter.id),
+];
 
 const inputSlot = (
   adapter: AdapterDefinition,
@@ -279,13 +187,14 @@ const readConditionSetting = (
   input: string,
 ): { value: LiteralEditorValue | undefined } | null => {
   const binding = step.bindings[input];
+  const fallback = conditionSettingDefault(step.adapter, input);
   if (!binding?.enabled) {
-    return { value: CONDITION_SETTING_DEFAULTS[input] };
+    return { value: fallback };
   }
   if (binding.mode !== 'literal') {
     return null;
   }
-  return { value: binding.value ?? CONDITION_SETTING_DEFAULTS[input] };
+  return { value: binding.value ?? fallback };
 };
 
 // The candidate of a slot that stands for a field: the candidate itself, or
@@ -340,26 +249,25 @@ const conditionSubject = (
   return binding?.source === undefined ? { kind: 'none' } : { kind: 'other' };
 };
 
-// The kind of value of a field that a condition tests. A field that Compare
-// date with now offers is a date, also a timestamp, which the server
-// describes as a number.
+// The kind of value of a field that a condition tests. A field that a
+// condition offers for a primary input that takes a date (Compare date with
+// now) is a date, also a timestamp, which the server describes as a number.
 export const conditionFieldKind = (
   candidate: SlotCandidate,
   context: ConditionContext,
 ): FieldValueKind => {
-  const dateCondition = context.suggestions.find(
-    (suggestion) => suggestion.adapter.id === 'date_condition',
-  );
-  const dateSlot =
-    dateCondition &&
-    inputSlot(
-      dateCondition.adapter,
-      getPrimaryInputName(dateCondition.adapter),
+  const testsAsDate = conditionAdapters(
+    context.suggestions.map((suggestion) => suggestion.adapter),
+  ).some((adapter) => {
+    const slot = inputSlot(adapter, getPrimaryInputName(adapter));
+    return (
+      fieldValueKind(slot?.schema) === 'date' &&
+      conditionFieldIn(slot, candidate) !== undefined
     );
-  if (conditionFieldIn(dateSlot, candidate)) {
-    return 'date';
-  }
-  return fieldValueKind(candidate.schema, candidate.options);
+  });
+  return testsAsDate
+    ? 'date'
+    : fieldValueKind(candidate.schema, candidate.options);
 };
 
 // The operator of a condition step, from the transform and its settings.
@@ -372,8 +280,8 @@ export const conditionOperatorOf = (
   stepIndex: number,
   propSchema: SlotSchema | undefined,
 ): ConditionOperator | null => {
-  const settingInputs = CONDITION_SETTING_INPUTS[step.adapter.id];
-  if (!settingInputs) {
+  const { condition } = step.adapter;
+  if (!condition) {
     return null;
   }
   const subject = conditionSubject(step, stepIndex);
@@ -381,6 +289,7 @@ export const conditionOperatorOf = (
   if (subject.kind !== 'previous' && step.bindings[primary]?.mode !== 'field') {
     return null;
   }
+  const settingInputs = conditionSettingInputs(step.adapter);
   const settings: Record<string, LiteralEditorValue | undefined> = {};
   for (const input of settingInputs) {
     const setting = readConditionSetting(step, input);
@@ -395,36 +304,36 @@ export const conditionOperatorOf = (
       ? propSchema?.type === 'boolean'
       : subject.kind === 'field' &&
         subject.candidate.schema?.type === 'boolean';
-  const comparison = step.bindings.comparison;
-  const comparisonValue =
-    comparison?.enabled && comparison.mode === 'literal'
-      ? comparison.value
-      : undefined;
+  const operand =
+    condition.operand === undefined
+      ? undefined
+      : step.bindings[condition.operand];
+  const operandValue =
+    operand?.enabled && operand.mode === 'literal' ? operand.value : undefined;
   return (
-    ALL_CONDITION_OPERATORS.find((operator) => {
-      const definition = conditionOperator(operator);
-      if (!definition.adapterIds.includes(step.adapter.id)) {
-        return false;
-      }
+    operatorKeysOf(step.adapter).find((key) => {
+      const operator = condition.operators[key];
       if (
         !settingInputs.every(
           (input) =>
             settings[input] ===
-            (definition.settings[input] ?? CONDITION_SETTING_DEFAULTS[input]),
+            (operator.settings[input] ??
+              conditionSettingDefault(step.adapter, input)),
         )
       ) {
         return false;
       }
       return (
-        definition.comparison === undefined ||
-        (comparesBoolean && comparisonValue === definition.comparison)
+        operator.operandValue === undefined ||
+        (comparesBoolean && operandValue === operator.operandValue)
       );
     }) ?? null
   );
 };
 
-// Whether a condition with `then` and `else` says the same as Is set on a
-// boolean prop: `then` is true and `else` is false.
+// Whether a condition with `then` and `else` says the same as a condition
+// without branches (Is set) on a boolean prop: `then` is true and `else` is
+// false.
 const branchesAreTrueAndFalse = (step: AdapterStep): boolean => {
   const isLiteral = (name: string, value: boolean) => {
     const binding = step.bindings[name];
@@ -437,43 +346,51 @@ const branchesAreTrueAndFalse = (step: AdapterStep): boolean => {
   return isLiteral('then', true) && isLiteral('else', false);
 };
 
+// Whether a transform has branches: inputs that mirror the prop.
+const hasBranches = (adapter: AdapterDefinition): boolean =>
+  adapter.inputs.some((slot) => slot.mirrorsOutput);
+
 // The transform that stores an operator for a step: the transform of the
 // step when it stores the operator, else the first one that does and that is
-// offered. Is set is only taken for a step whose `then` and `else` say the
-// same (true and false): it has neither.
+// offered. A transform without branches (Is set) is only taken for a step
+// whose `then` and `else` say the same (true and false): it has neither.
 const conditionAdapterFor = (
   step: AdapterStep,
   stepIndex: number,
   operator: ConditionOperator,
   context: ConditionContext,
 ): AdapterSuggestion | undefined => {
-  const { adapterIds } = conditionOperator(operator);
-  const offered = (adapterId: string) =>
-    context.suggestions.find(
-      (suggestion) => suggestion.adapter.id === adapterId,
+  const offered = conditionAdapters(
+    context.suggestions.map((suggestion) => suggestion.adapter),
+  )
+    .filter((adapter) => adapter.condition!.operators[operator] !== undefined)
+    .map((adapter) =>
+      context.suggestions.find(
+        (suggestion) => suggestion.adapter.id === adapter.id,
+      ),
+    )
+    .filter((suggestion) => suggestion !== undefined);
+  if (step.adapter.condition?.operators[operator] !== undefined) {
+    return offered.find(
+      (suggestion) => suggestion.adapter.id === step.adapter.id,
     );
-  if (adapterIds.includes(step.adapter.id)) {
-    return offered(step.adapter.id);
   }
   const chainInput = stepChainInputName(step, stepIndex);
-  return adapterIds
-    .filter(
-      (adapterId) =>
-        adapterId !== 'is_set' ||
-        ((chainInput === null ||
-          chainInput === getPrimaryInputName(step.adapter)) &&
-          branchesAreTrueAndFalse(step)),
-    )
-    .map(offered)
-    .find((suggestion) => suggestion !== undefined);
+  return offered.find(
+    (suggestion) =>
+      hasBranches(suggestion.adapter) ||
+      ((chainInput === null ||
+        chainInput === getPrimaryInputName(step.adapter)) &&
+        branchesAreTrueAndFalse(step)),
+  );
 };
 
 // Carries what a field is compared with over to another transform: a typed
 // value, as a number for Compare numbers, and a field that the other
 // transform offers for it.
 const carryConditionOperand = (step: AdapterStep, next: AdapterStep): void => {
-  const fromName = CONDITION_OPERAND_INPUTS[step.adapter.id];
-  const toName = CONDITION_OPERAND_INPUTS[next.adapter.id];
+  const fromName = step.adapter.condition?.operand;
+  const toName = next.adapter.condition?.operand;
   const binding = fromName ? step.bindings[fromName] : undefined;
   const slot = toName ? inputSlot(next.adapter, toName) : undefined;
   if (!binding || !slot || !toName) {
@@ -552,9 +469,9 @@ export const convertConditionStep = (
   ) {
     return step;
   }
-  const definition = conditionOperator(operator);
   const suggestion = conditionAdapterFor(step, stepIndex, operator, context);
-  if (!suggestion) {
+  const definition = suggestion?.adapter.condition?.operators[operator];
+  if (!suggestion || !definition) {
     return null;
   }
   const from = step.adapter;
@@ -597,7 +514,7 @@ export const convertConditionStep = (
       if (step.bindings[name]) {
         next.bindings[name] = step.bindings[name];
       } else if (context.propSchema?.type === 'boolean') {
-        // Is set has no branches: it says true when the field is set.
+        // A condition without branches (Is set) says true when it holds.
         next.bindings[name] = {
           mode: 'literal',
           enabled: true,
@@ -616,27 +533,28 @@ export const convertConditionStep = (
     // Aligns what a checkbox or a list field is compared with.
     next = bindSlotToCandidate(next, stepIndex, toPrimary, fieldInTarget);
   }
-  CONDITION_SETTING_INPUTS[to.id].forEach((input) => {
+  conditionSettingInputs(to).forEach((input) => {
     const slot = inputSlot(to, input);
     if (!slot) {
       return;
     }
-    const wanted =
-      definition.settings[input] ?? CONDITION_SETTING_DEFAULTS[input];
+    const fallback = conditionSettingDefault(to, input);
+    const wanted = definition.settings[input] ?? fallback;
     if (readConditionSetting(next, input)?.value === wanted) {
       return;
     }
     next.bindings[input] =
-      wanted === CONDITION_SETTING_DEFAULTS[input] && !slot.required
+      wanted === fallback && !slot.required
         ? { ...defaultBindingForSlot(to, slot), enabled: false }
-        : { mode: 'literal', enabled: true, value: wanted };
+        : { mode: 'literal', enabled: true, value: wanted ?? null };
   });
-  if (definition.comparison !== undefined) {
-    next.bindings.comparison = {
-      ...next.bindings.comparison,
+  const operand = to.condition?.operand;
+  if (definition.operandValue !== undefined && operand !== undefined) {
+    next.bindings[operand] = {
+      ...next.bindings[operand],
       mode: 'literal',
       enabled: true,
-      value: definition.comparison,
+      value: definition.operandValue,
       originalValue: undefined,
     };
   }
@@ -644,8 +562,8 @@ export const convertConditionStep = (
 };
 
 // The operators that the operator list of a condition step offers: the ones
-// for the kind of value that it tests (see CONDITION_OPERATORS_BY_KIND) that
-// a transform which is offered stores for it (see convertConditionStep), and
+// for the kind of value that it tests (see isOperatorForKind) that a
+// transform which is offered stores for it (see convertConditionStep), and
 // the operator of the step. The previous step has the shape of the prop. A
 // condition without a field offers every operator that needs no particular
 // kind of field.
@@ -656,24 +574,34 @@ export const conditionOperatorChoices = (
 ): ConditionOperator[] => {
   const current = conditionOperatorOf(step, stepIndex, context.propSchema);
   const subject = conditionSubject(step, stepIndex);
-  const forKind =
+  const kind =
     subject.kind === 'field'
-      ? CONDITION_OPERATORS_BY_KIND[
-          conditionFieldKind(subject.candidate, context)
-        ]
+      ? conditionFieldKind(subject.candidate, context)
       : subject.kind === 'previous'
-        ? CONDITION_OPERATORS_BY_KIND[fieldValueKind(context.propSchema)]
-        : ANY_FIELD_CONDITION_OPERATORS;
-  return ALL_CONDITION_OPERATORS.filter(
-    (operator) =>
-      operator === current ||
-      (forKind.includes(operator) &&
-        convertConditionStep(step, stepIndex, operator, context) !== null),
-  );
+        ? fieldValueKind(context.propSchema)
+        : null;
+  return conditionOperatorDefinitions(knownAdapters(context, step))
+    .filter(
+      (definition) =>
+        definition.key === current ||
+        ((kind === null
+          ? isOperatorForAnyField(definition)
+          : isOperatorForKind(definition, kind)) &&
+          convertConditionStep(step, stepIndex, definition.key, context) !==
+            null),
+    )
+    .map((definition) => definition.key);
 };
 
-export const conditionOperatorLabel = (operator: ConditionOperator): string =>
-  conditionOperator(operator).label;
+// The label of an operator, as the first transform that declares it says it.
+export const conditionOperatorLabel = (
+  operator: ConditionOperator,
+  context: ConditionContext,
+  step?: AdapterStep,
+): string =>
+  conditionOperatorDefinitions(knownAdapters(context, step)).find(
+    (definition) => definition.key === operator,
+  )?.label ?? operator;
 
 // The fields that a condition can test: the ones that the transforms of the
 // condition row offer for their primary input, each once. A field that the
@@ -684,13 +612,10 @@ export const conditionFieldCandidates = (
   emptyAllowed: boolean = false,
 ): SlotCandidate[] => {
   const candidates = new Map<string, SlotCandidate>();
-  CONDITION_ADAPTER_IDS.forEach((adapterId) => {
-    const suggestion = context.suggestions.find(
-      (item) => item.adapter.id === adapterId,
-    );
-    const slot =
-      suggestion &&
-      inputSlot(suggestion.adapter, getPrimaryInputName(suggestion.adapter));
+  conditionAdapters(
+    context.suggestions.map((suggestion) => suggestion.adapter),
+  ).forEach((adapter) => {
+    const slot = inputSlot(adapter, getPrimaryInputName(adapter));
     (slot ? offeredCandidates(slot, emptyAllowed) : []).forEach((candidate) => {
       if (!candidates.has(candidate.label)) {
         candidates.set(candidate.label, candidate);
@@ -757,13 +682,14 @@ export const pickConditionField = (
       offered,
     );
   }
-  for (const operator of CONDITION_OPERATORS_BY_KIND[
-    conditionFieldKind(candidate, context)
-  ]) {
+  const kind = conditionFieldKind(candidate, context);
+  for (const definition of conditionOperatorDefinitions(
+    knownAdapters(context, step),
+  ).filter((item) => isOperatorForKind(item, kind))) {
     const next = convertConditionStep(
       step,
       stepIndex,
-      operator,
+      definition.key,
       context,
       candidate,
     );
@@ -779,9 +705,12 @@ export const pickConditionField = (
 export const createConditionStep = (
   context: ConditionContext,
 ): AdapterStep | null => {
-  const suggestion = CONDITION_ADAPTER_IDS.map((adapterId) =>
-    context.suggestions.find((item) => item.adapter.id === adapterId),
-  ).find((item) => item !== undefined);
+  const [adapter] = conditionAdapters(
+    context.suggestions.map((suggestion) => suggestion.adapter),
+  );
+  const suggestion = context.suggestions.find(
+    (item) => item.adapter.id === adapter?.id,
+  );
   if (!suggestion) {
     return null;
   }
@@ -789,10 +718,12 @@ export const createConditionStep = (
   if (conditionOperatorOf(step, 0, context.propSchema) !== null) {
     return step;
   }
-  const operator = ALL_CONDITION_OPERATORS.find((item) =>
-    conditionOperator(item).adapterIds.includes(suggestion.adapter.id),
+  const [operator] = operatorKeysOf(suggestion.adapter);
+  return (
+    (operator === undefined
+      ? null
+      : convertConditionStep(step, 0, operator, context)) ?? step
   );
-  return (operator && convertConditionStep(step, 0, operator, context)) ?? step;
 };
 
 // The label of a step in the panel: "Condition" for a step that the
@@ -818,9 +749,7 @@ export const conditionInputLabel = (
   if (slotName === getPrimaryInputName(step.adapter)) {
     return 'If';
   }
-  return CONDITION_OPERAND_INPUTS[step.adapter.id] === slotName
-    ? 'Value'
-    : null;
+  return step.adapter.condition?.operand === slotName ? 'Value' : null;
 };
 
 // The inputs of a step that the condition row shows in its first line or
@@ -829,10 +758,14 @@ export const conditionInputLabel = (
 export const conditionRowOwnInputs = (
   step: AdapterStep,
   operator: ConditionOperator,
-): string[] => [
-  getPrimaryInputName(step.adapter),
-  ...CONDITION_SETTING_INPUTS[step.adapter.id],
-  ...(conditionOperator(operator).comparison !== undefined
-    ? ['comparison']
-    : []),
-];
+): string[] => {
+  const operand = step.adapter.condition?.operand;
+  return [
+    getPrimaryInputName(step.adapter),
+    ...conditionSettingInputs(step.adapter),
+    ...(operand !== undefined &&
+    step.adapter.condition?.operators[operator]?.operandValue !== undefined
+      ? [operand]
+      : []),
+  ];
+};

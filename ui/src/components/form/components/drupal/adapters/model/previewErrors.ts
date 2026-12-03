@@ -2,9 +2,9 @@
  * The text of a preview error, and the step, pill or branch it is about.
  */
 
+import { inputLabel } from './catalog';
 import { stepsToSource } from './chain';
 import { transformPillName } from './combine';
-import { humanizeInputName } from './suggestions';
 
 import type { AdapterStep } from './types';
 
@@ -71,7 +71,9 @@ export const previewErrorLocation = (
     // The transform in a branch.
     const nested = step.bindings[inputName]?.nested;
     if (step.bindings[inputName]?.mode === 'transform' && nested) {
-      return `${stepName}, the transform of ${humanizeInputName(inputName)} (${nested.label})`;
+      const slot = step.adapter.inputs.find((item) => item.name === inputName);
+      const branchLabel = inputLabel(slot ?? { name: inputName });
+      return `${stepName}, the transform of ${branchLabel} (${nested.label})`;
     }
     // A transform that the panel keeps as it is stored, without editing it:
     // the step that holds it.

@@ -4,6 +4,8 @@
 // linked prop, the input with field tokens and the transform panel.
 // @see ui/src/components/form/components/drupal/adapterSource.ts
 
+import { adapterCatalog } from '@tests/vitest/fixtures/adapterCatalog';
+
 import type {
   PooledAdapterInputSlot,
   PooledPropSuggestion,
@@ -273,6 +275,38 @@ const mappingPropSuggestions: PooledPropSuggestion[] = [
   },
 ];
 
+// The suggestions of a text prop that a transform of another module tests:
+// `text_length` of the test module canvas_test_adapters. The editor shows it
+// as the catalog declares it, with no code of its own.
+const teaserPropSuggestions: PooledPropSuggestion[] = [
+  fieldSuggestion('title'),
+  fieldSuggestion('kicker'),
+  {
+    id: 'text_length',
+    label: 'Text length',
+    adapter: {
+      id: 'text_length',
+      inputs: [
+        slot('text', true, 'texts', 'string', { schema: { type: 'string' } }),
+        slot('comparison', false, null, 'string', {
+          schema: { type: 'string', enum: ['shorter_than', 'longer_than'] },
+        }),
+        slot('length', true, null, 'integer', {
+          schema: { type: 'integer', minimum: 0 },
+        }),
+        slot('then', true, 'texts', 'string', {
+          mirrorsOutput: true,
+          schema: { type: 'string' },
+        }),
+        slot('else', false, 'texts', 'string', {
+          mirrorsOutput: true,
+          schema: { type: 'string' },
+        }),
+      ],
+    },
+  },
+];
+
 export const noticeSuggestions: PropSourceSuggestions = {
   props: {
     visible: booleanPropSuggestions,
@@ -282,6 +316,7 @@ export const noticeSuggestions: PropSourceSuggestions = {
     note: textPropSuggestions,
     label: textPropSuggestions,
     tone: mappingPropSuggestions,
+    teaser: teaserPropSuggestions,
   },
   candidates: storyCandidates,
   candidateSets: {
@@ -302,7 +337,9 @@ export const noticeSuggestions: PropSourceSuggestions = {
     string: { source: stringStatic, textProperty: null },
     boolean: { source: booleanStatic, textProperty: null },
     datetime: { source: datetimeStatic, textProperty: null },
+    integer: { source: integerStatic, textProperty: null },
   },
+  adapters: adapterCatalog,
 };
 
 // The labels of the transforms, by adapter ID, as the server writes them in
@@ -314,6 +351,7 @@ const ADAPTER_LABELS: Record<string, string> = {
   fallback: 'Fallback',
   calculate: 'Calculate',
   mapping: 'Mapping',
+  text_length: 'Text length',
 };
 
 const isAdapted = (
@@ -356,7 +394,8 @@ export const NOTICE_TYPE = 'sdc.canvas_showcase.notice';
 // - note: a plain text;
 // - label: a transform that the prop is not suggested, which the panel
 //   cannot show;
-// - tone: a Mapping of Kicker, whose case "Breaking" gives "Urgent".
+// - tone: a Mapping of Kicker, whose case "Breaking" gives "Urgent";
+// - teaser: a plain text, which a transform of another module can test.
 export const noticeSources = {
   visible: {
     sourceType: 'adapter:is_set',
@@ -394,6 +433,7 @@ export const noticeSources = {
       output_1: literal(stringStatic, 'Urgent'),
     },
   },
+  teaser: literal(stringStatic, 'Read more'),
 } satisfies Record<string, PropSource>;
 
 export type NoticePropName = keyof typeof noticeSources;
@@ -408,6 +448,7 @@ export const noticeModel = (): EvaluatedComponentModel => ({
     note: 'Hello world',
     label: '1',
     tone: 'Urgent',
+    teaser: 'Read more',
   },
 });
 
@@ -448,6 +489,7 @@ export const noticeComponents = {
       note: propSourceOf(stringStatic, 'A note'),
       label: propSourceOf(stringStatic, 'A label'),
       tone: propSourceOf(stringStatic, 'Calm'),
+      teaser: propSourceOf(stringStatic, 'Read more'),
     },
   },
 };
