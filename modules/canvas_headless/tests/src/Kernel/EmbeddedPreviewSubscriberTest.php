@@ -305,7 +305,10 @@ final class EmbeddedPreviewSubscriberTest extends CanvasKernelTestBase {
       'status' => FALSE,
     ]);
     $template->save();
-    self::assertSame('simple_page', $this->selectVariant($node)->getPluginId());
+    // A variable, so that PHPStan does not keep this narrowed type for the
+    // same call after the template is enabled.
+    $disabled_template_variant_id = $this->selectVariant($node)->getPluginId();
+    self::assertSame('simple_page', $disabled_template_variant_id);
     $template->enable()->save();
     self::assertSame(EmbeddedHeadlessPreviewPageVariant::PLUGIN_ID, $this->selectVariant($node)->getPluginId());
 

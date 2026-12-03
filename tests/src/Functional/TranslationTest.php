@@ -532,7 +532,6 @@ class TranslationTest extends FunctionalTestBase {
     $translation = $node->addTranslation('fr');
     $this->assertInstanceOf(Node::class, $translation);
     $this->container->get(BundleTranslationSettingsInterface::class)->getTranslationMetadata($translation)->setSource($node->language()->getId());
-    // @phpstan-ignore-next-line
     $translation->title = 'The French title';
     $translation->save();
     $translation = $node->getTranslation('fr');

@@ -48,6 +48,13 @@
   # @todo Stop installing the text_with_summary and telephone modules once Canvas requires Drupal 12.
   - |
     if [ "${DRUPAL_CORE%%.*}" -ge 12 ]; then composer require drupal/text_with_summary drupal/telephone drupal/contact drupal/toolbar drupal/claro drupal/olivero --dev --no-update; fi
+  # Drupal 12 release packages leave out core's tests directories. These hold the
+  # test base classes and the helper classes run-tests.sh needs. Installing core
+  # from git keeps them. Drupal 11 release packages still contain them, and are
+  # faster to install.
+  # @see https://www.drupal.org/project/drupal/issues/3067979
+  - |
+    if [ "${DRUPAL_CORE%%.*}" -ge 12 ]; then composer config preferred-install.drupal/core source; fi
   - composer require "drupal/core-dev:$DRUPAL_CORE" "drupal/$CI_PARENT_PROJECT_NAME @dev" --with-all-dependencies --no-install
 
 .drupal-restore-git: &drupal-restore-git

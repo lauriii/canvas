@@ -71,8 +71,8 @@ final class ColorConfigImportValidator extends ConfigImportValidateEventSubscrib
         continue;
       }
       $config_importer->logError((string) $this->t('Unable to import: the configuration change would delete the in-use Brand Kit color %label (%id). Deleting it via configuration import bypasses Canvas safeguards and would leave dangling color references in existing content. Remove those usages first, or delete the color through the UI so its value can be inlined.', [
-        '%label' => $color->label(),
-        '%id' => $color->id(),
+        '%label' => (string) $color->label(),
+        '%id' => (string) $color->id(),
       ]));
     }
   }

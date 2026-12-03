@@ -186,7 +186,7 @@ final class JsComponent extends JsonSchemaPropsComponentSourceBase implements Ur
     try {
       $js_component = $this->getJavaScriptComponent();
       return new TranslatableMarkup('Code component: %name', [
-        '%name' => $js_component->label(),
+        '%name' => (string) $js_component->label(),
       ]);
     }
     catch (\Exception) {

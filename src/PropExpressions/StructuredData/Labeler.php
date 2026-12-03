@@ -88,8 +88,9 @@ final class Labeler {
         StructuredDataPropExpressionInterface::PREFIX_FIELD_ITEM_LEVEL,
         t('@field-item-delta item'),
       ];
+      $ordinal = (new \NumberFormatter('en_US', \NumberFormatter::ORDINAL))->format($human_delta);
       $label_item_delta_arguments = [
-        '@field-item-delta' => (new \NumberFormatter('en_US', \NumberFormatter::ORDINAL))->format($human_delta),
+        '@field-item-delta' => $ordinal === FALSE ? (string) $human_delta : $ordinal,
       ];
     }
     else {
@@ -104,7 +105,7 @@ final class Labeler {
         ...$label_item_delta_parts,
       ];
       $label_arguments = [
-        '@field-label' => $field_definition->getLabel(),
+        '@field-label' => (string) $field_definition->getLabel(),
         ...$label_item_delta_arguments,
       ];
 
@@ -179,7 +180,7 @@ final class Labeler {
           ]),
           [
             ...$label_arguments,
-            '@referenced-entity-type-bundle-label' => $expr->getTargetExpression()->getHostEntityDataDefinition()->getLabel(),
+            '@referenced-entity-type-bundle-label' => (string) $expr->getTargetExpression()->getHostEntityDataDefinition()->getLabel(),
           ],
         ),
       };
@@ -202,7 +203,7 @@ final class Labeler {
         '@field-item-properties-labels',
       ]),
       [
-        '@field-label' => $field_definition->getLabel(),
+        '@field-label' => (string) $field_definition->getLabel(),
         ...$label_item_delta_arguments,
         '@field-item-properties-labels' => implode(', ', \array_map(
           fn (string $field_property_name): string => (string) $field_definition->getItemDefinition()

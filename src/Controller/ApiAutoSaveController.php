@@ -523,7 +523,8 @@ final class ApiAutoSaveController extends ApiControllerBase {
             'source' => [
               'pointer' => 'error',
             ],
-            'meta' => [
+            // No entity was evaluated if starting the transaction failed.
+            'meta' => $lastEntityEvaluated === NULL ? [] : [
               'entity_type' => $lastEntityEvaluated->getEntityTypeId(),
               'entity_id' => $lastEntityEvaluated->id(),
               'label' => $lastEntityEvaluated->label(),

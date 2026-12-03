@@ -83,8 +83,8 @@ class CanvasPageVariantTest extends FunctionalTestBase {
 
     // Register a second session for an authenticated user that can access the
     // Canvas UI, to allow testing that independently.
-    $this->mink?->registerSession('canvas_ui', new Session($this->getDefaultDriverInstance()));
-    $this->mink?->setDefaultSessionName('canvas_ui');
+    $this->mink->registerSession('canvas_ui', new Session($this->getDefaultDriverInstance()));
+    $this->mink->setDefaultSessionName('canvas_ui');
     /** @var \Drupal\user\UserInterface $admin_user */
     $admin_user = $this->createUser(name: 'Eddy the Admin');
     // cspell:ignore canvaspageadmin

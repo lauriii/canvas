@@ -272,12 +272,14 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
 
     $variables = [
       '@entities' => $entity_type->getCollectionLabel(),
-      '@mode' => $this->getViewMode()->label(),
+      '@mode' => (string) $this->getViewMode()->label(),
     ];
 
     if ($entity_type->getBundleEntityType()) {
       $variables['@entities'] = $entity_type->getPluralLabel();
-      $variables['@bundle'] = $bundle_info[$bundle]['label'] ?? throw new \RuntimeException("The '$bundle' bundle of the {$entity_type->id()} entity type has no label.");
+      $bundle_label = $bundle_info[$bundle]['label'] ?? throw new \RuntimeException("The '$bundle' bundle of the {$entity_type->id()} entity type has no label.");
+      \assert(\is_string($bundle_label) || $bundle_label instanceof \Stringable);
+      $variables['@bundle'] = $bundle_label;
       return new TranslatableMarkup('@bundle @entities — @mode view', $variables);
     }
     return new TranslatableMarkup('@entities — @mode view', $variables);

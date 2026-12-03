@@ -62,6 +62,8 @@ Options passed through to run-tests.sh (parallel mode):
                       PHPUnit-Unit
                       PHPUnit-Kernel
                       PHPUnit-Functional
+                    On Drupal 12 and later, these are converted to the
+                    new names (unit, kernel, functional).
   <directory>       Run tests in a specific directory (parallel via run-tests.sh)
 
 Options passed through to phpunit directly (single-file mode):
@@ -141,6 +143,25 @@ CONCURRENCY="${DRUPAL_TEST_CONCURRENCY:-$(available_cpus)}"
 
 DRUPAL_VERSION=$(sed -n "s/.*const VERSION = '\([^']*\)'.*/\1/p" "$DRUPAL_WEB_ROOT/core/lib/Drupal.php")
 DRUPAL_MINOR=$(echo "$DRUPAL_VERSION" | cut -d. -f1,2)
+DRUPAL_MAJOR=$(echo "$DRUPAL_VERSION" | cut -d. -f1)
+
+# Converts old test type names to the ones Drupal 12 uses, like "PHPUnit-Unit"
+# to "unit" and "PHPUnit-FunctionalJavascript" to "functional-javascript".
+# Drupal 11 only accepts the old names when --directory is used, which this
+# script always does.
+# @see https://www.drupal.org/project/drupal/issues/3581399
+convert_test_types() {
+  echo "$1" | sed -e 's/PHPUnit-//g' -e 's/\([a-z]\)\([A-Z]\)/\1-\2/g' | tr '[:upper:]' '[:lower:]'
+}
+
+# @todo Remove this, and use the new test type names everywhere, once Canvas requires Drupal 12.
+if [ "$DRUPAL_MAJOR" -ge 12 ]; then
+  for i in "${!PASSTHROUGH_ARGS[@]}"; do
+    if [[ "${PASSTHROUGH_ARGS[$i]}" == *PHPUnit-* ]]; then
+      PASSTHROUGH_ARGS[$i]=$(convert_test_types "${PASSTHROUGH_ARGS[$i]}")
+    fi
+  done
+fi
 
 RUN_TESTS_ARGS=(
   php "$DRUPAL_WEB_ROOT/core/scripts/run-tests.sh"

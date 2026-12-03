@@ -240,7 +240,7 @@ final class CanvasDoctorTest extends CanvasKernelTestBase {
       $iterations++;
       self::assertLessThan(1000, $iterations, 'The cron cursor never wrapped.');
     } while ($cursor !== 0);
-    self::assertSame(0, (int) $state->get(HealthHooks::CURSOR_STATE_KEY, 0));
+    self::assertSame(0, $state->get(HealthHooks::CURSOR_STATE_KEY, 0));
 
     // With more items than one batch, the cursor must advance before wrapping.
     if ($total > Settings::get('entity_update_batch_size', 50)) {
