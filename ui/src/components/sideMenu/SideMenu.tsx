@@ -16,7 +16,7 @@ import { Button, Flex, Tooltip } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { unsetActiveExtension } from '@/features/extensions/extensionsSlice';
-import { selectDialogOpen, setDialogClosed } from '@/features/ui/dialogSlice';
+import { setDialogClosed } from '@/features/ui/dialogSlice';
 import {
   selectActivePanel,
   setActivePanel,
@@ -57,7 +57,6 @@ interface SideMenuProps {}
 
 export const SideMenu: React.FC<SideMenuProps> = () => {
   const activePanel = useAppSelector(selectActivePanel);
-  const { extension: extensionDialogOpen } = useAppSelector(selectDialogOpen);
   let hasLegacyExtensions = false;
   if (drupalSettings && drupalSettings.canvasExtension) {
     hasLegacyExtensions =
@@ -80,21 +79,15 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
     (segments.includes('template') && params.previewEntityId !== undefined);
   const isOnExtensionPage = segments[0] === 'app';
 
-  const closeExtension = useCallback(() => {
-    if (extensionDialogOpen) {
-      dispatch(setDialogClosed('extension'));
-      dispatch(unsetActiveExtension());
-    }
-  }, [dispatch, extensionDialogOpen]);
-
+  // Page extensions replace the editor, so a modal extension is closed too.
   const handlePageExtensionClick = useCallback(() => {
     dispatch(unsetActivePanel());
-    closeExtension();
-  }, [dispatch, closeExtension]);
+    dispatch(setDialogClosed('extension'));
+    dispatch(unsetActiveExtension());
+  }, [dispatch]);
 
   const handleMenuClick = useCallback(
     (panelId: string) => {
-      closeExtension();
       if (isOnExtensionPage) {
         dispatch(setActivePanel(panelId));
         navigate('/');
@@ -106,7 +99,7 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       }
       dispatch(setActivePanel(panelId));
     },
-    [dispatch, activePanel, closeExtension, isOnExtensionPage, navigate],
+    [dispatch, activePanel, isOnExtensionPage, navigate],
   );
 
   const menuItems: SideMenuItem[] = [
