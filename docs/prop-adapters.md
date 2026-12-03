@@ -2315,7 +2315,8 @@ computes that time.
   steps that move, even when a step is unchanged: their context includes
   the transforms on the way to them.
 - The labels of the inputs in the translation form are the input names in
-  words, in English (`Then`, `Text 1`), next to the transform labels.
+  words, in English (`Then`, `Text 1`), next to the transform labels. An
+  `AdapterInput` declares no label yet.
 - The editor UI itself is in English only: the transform panel, the
   prop-link menu, the condition row and the humanized input names have no
   interface translation (`ui/src` has no `Drupal.t()` call). Adapter labels
@@ -2357,6 +2358,11 @@ computes that time.
   `else` whose value is not a valid value of the prop, when the preview
   entity evaluates to `then`. Such a value is only detected when that entity
   is rendered.
+- An adapter with numbered inputs declares each of them with its own
+  `AdapterInput`: `mapping` declares 42 inputs. Nothing declares that they
+  repeat: the suggestions find it from their names and declarations (see
+  [The suggestions response](#the-suggestions-response)), and the editor
+  still knows the numbered inputs of `combine` and `mapping` by their IDs.
 - A Mapping holds at most 20 cases. A second Mapping step does not add
   cases: it maps the output of the first one. In the editor an output is a
   literal: an output from a field can be stored, but not configured in the
