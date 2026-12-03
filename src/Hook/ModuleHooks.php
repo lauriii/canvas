@@ -19,10 +19,12 @@ use Drupal\Core\Hook\Order\Order;
 use Drupal\Core\Hook\Order\OrderAfter;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\Core\StreamWrapper\StreamWrapperManager;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\Core\Url;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Validator\Constraints\NotEqualTo;
 use Symfony\Component\Validator\Constraints\Unique;
@@ -39,8 +41,28 @@ class ModuleHooks {
     private readonly AccountInterface $currentUser,
     private readonly CanvasUiAccessCheck $canvasUiAccessCheck,
     TranslationInterface $string_translation,
+    #[Autowire(service: 'stream_wrapper_manager')]
+    private readonly StreamWrapperManager $streamWrapperManager,
   ) {
     $this->setStringTranslation($string_translation);
+  }
+
+  /**
+   * Implements hook_module_preinstall().
+   */
+  #[Hook('module_preinstall')]
+  public function modulePreinstall(string $module): void {
+    if ($module !== 'canvas') {
+      return;
+    }
+
+    // Register the JSON schema definitions stream wrapper *prior* to installing
+    // default config and hence prior to config validation. Otherwise validation
+    // fails.
+    // @see \Drupal\canvas\JsonSchemaDefinitionsStreamwrapper
+    // @see \Drupal\Core\Extension\ModuleInstaller::install()
+    // @todo Remove this after https://www.drupal.org/project/drupal/issues/3352063 lands.
+    $this->streamWrapperManager->register();
   }
 
   /**

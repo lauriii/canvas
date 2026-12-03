@@ -15,10 +15,13 @@ use Drupal\canvas\Entity\Page;
 use Drupal\canvas\EntityHandlers\ContentTemplateAwareViewBuilder;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\Component\Utility\NestedArray;
+use Drupal\Core\Cache\Cache;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\ConfigException;
 use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\Entity\Entity\EntityViewMode;
 use Drupal\Core\Entity\EntityTypeInterface;
+use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\language\ConfigurableLanguageManagerInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
@@ -541,6 +544,22 @@ final class ContentTemplateTest extends CanvasKernelTestBase {
     ], $build['#cache']['tags']);
     // Verify the specialized cache context is present.
     $this->assertContains('route.name.is_canvas_editor_ui', $build['#cache']['contexts']);
+  }
+
+  /**
+   * Tests the cacheability that content templates add to menu local tasks.
+   *
+   * @legacy-covers \Drupal\canvas\Hook\ContentTemplateHooks::menuLocalTasksAlter
+   */
+  #[TestWith(['entity.entity_view_display.node.default', ['config:content_template_list']])]
+  #[TestWith(['entity.entity_view_display_overview.node', ['config:content_template_list']])]
+  #[TestWith(['entity.node.canonical', []])]
+  public function testMenuLocalTasksCacheability(string $route_name, array $expected_cache_tags): void {
+    $data = [];
+    $cacheability = new CacheableMetadata();
+    $this->container->get(ModuleHandlerInterface::class)->alter('menu_local_tasks', $data, $route_name, $cacheability);
+    $this->assertSame($expected_cache_tags, $cacheability->getCacheTags());
+    $this->assertSame(Cache::PERMANENT, $cacheability->getCacheMaxAge());
   }
 
   /**

@@ -245,7 +245,8 @@ class PersistentPropShapeRepository extends CacheCollector implements PropShapeR
     // time. This must be checked before the queued prop shapes are re-resolved.
     $has_invalidated_prop_shapes = $this->resolveBeforeWrite !== [];
     $this->resolveInvalidatedPropShapes();
-    if (!$has_invalidated_prop_shapes && !isset($this->cacheCreated)) {
+    // Drupal 12 no longer sets $cacheCreated, but sets $loadedData instead.
+    if (!$has_invalidated_prop_shapes && !isset($this->cacheCreated) && !isset($this->loadedData)) {
       // Nothing in this process changed how props are stored: the prop shapes
       // were only resolved for the first time. So whatever regenerated
       // Components to populate this cache entry already saw their final

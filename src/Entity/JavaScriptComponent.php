@@ -872,7 +872,7 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
    */
   public function checkRequirements(): void {
     $definition = $this->toSdcDefinition();
-    $metadata = new ComponentMetadata($definition, app_root: '', enforce_schemas: TRUE);
+    $metadata = new ComponentMetadata($definition, '', TRUE);
     $messages = [];
     try {
       ComponentMetadataRequirementsChecker::check(

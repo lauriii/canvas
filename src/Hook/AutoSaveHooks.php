@@ -29,6 +29,18 @@ class AutoSaveHooks {
   }
 
   /**
+   * Implements hook_module_preuninstall().
+   */
+  #[Hook('module_preuninstall')]
+  public function modulePreuninstall(string $module, bool $is_syncing): void {
+    if ($module !== 'canvas') {
+      return;
+    }
+
+    $this->autoSaveManager->deleteAll();
+  }
+
+  /**
    * Implements hook_entity_delete().
    */
   #[Hook('entity_delete')]

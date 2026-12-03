@@ -458,11 +458,21 @@ final class Evaluator {
 
           // Required and empty: evaluation failed; infer access was forbidden.
           $access_error_cache = new CacheableMetadata();
+          // A raw value that is not a cacheable dependency, such as NULL, makes
+          // the access error uncacheable.
+          $add_raw_value_cacheability = static function (mixed $raw_value) use ($access_error_cache): void {
+            if ($raw_value instanceof CacheableDependencyInterface) {
+              $access_error_cache->addCacheableDependency($raw_value);
+            }
+            else {
+              $access_error_cache->mergeCacheMaxAge(0);
+            }
+          };
           if (!\is_array($result)) {
-            $access_error_cache->addCacheableDependency($raw_result);
+            $add_raw_value_cacheability($raw_result);
           }
           else {
-            array_walk($raw_result, $access_error_cache->addCacheableDependency(...));
+            array_walk($raw_result, $add_raw_value_cacheability);
           }
           throw new CacheableAccessDeniedHttpException(
             $access_error_cache, \sprintf(
