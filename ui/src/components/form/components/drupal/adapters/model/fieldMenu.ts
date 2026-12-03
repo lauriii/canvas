@@ -593,25 +593,27 @@ export interface LinkedSourceDescription {
   field: { label: string; source: PropSource; path: string[] } | null;
 }
 
-// Reads the description that the server renders with the badge, as JSON.
+// Reads the description that the server renders with the badge, as JSON in
+// an attribute. The form turns an attribute that holds JSON into its value
+// (see hyperscriptify's propsify): it can be the parsed value already.
 // `null` when there is none, or it is not one.
 export const parseLinkedSourceDescription = (
-  json: string | undefined,
+  value: unknown,
 ): LinkedSourceDescription | null => {
-  if (!json) {
-    return null;
+  let parsed: unknown = value;
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return null;
+    }
   }
-  try {
-    const parsed: unknown = JSON.parse(json);
-    return typeof parsed === 'object' &&
-      parsed !== null &&
-      Array.isArray((parsed as LinkedSourceDescription).transforms) &&
-      'field' in parsed
-      ? (parsed as LinkedSourceDescription)
-      : null;
-  } catch {
-    return null;
-  }
+  return typeof parsed === 'object' &&
+    parsed !== null &&
+    Array.isArray((parsed as LinkedSourceDescription).transforms) &&
+    'field' in parsed
+    ? (parsed as LinkedSourceDescription)
+    : null;
 };
 
 // What the badge of a linked prop says, from the description of the stored

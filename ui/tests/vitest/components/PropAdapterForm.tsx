@@ -83,7 +83,7 @@ const PropField = ({
       {linked ? (
         <LinkedFieldBox
           title={noticeSourceLabel(source)}
-          sourceDescription={JSON.stringify(noticeSourceDescription(source))}
+          sourceDescription={noticeSourceDescription(source)}
           propName={propName}
           description=""
         />

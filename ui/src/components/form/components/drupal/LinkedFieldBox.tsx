@@ -61,9 +61,9 @@ const LinkedFieldBox = ({
   descriptionDisplay,
 }: {
   title: string;
-  // What the title names, part by part, as JSON (see
-  // LinkedSourceDescription).
-  sourceDescription?: string;
+  // What the title names, part by part (see LinkedSourceDescription): the
+  // JSON of the attribute, which the form parses.
+  sourceDescription?: unknown;
   propName: string;
   description: string;
   descriptionDisplay?: 'before' | 'after' | 'invisible';

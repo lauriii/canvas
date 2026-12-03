@@ -1002,5 +1002,8 @@ describe('linkedSourceBadge', () => {
     expect(parseLinkedSourceDescription(JSON.stringify(description))).toEqual(
       description,
     );
+    // The form parses an attribute that holds JSON.
+    expect(parseLinkedSourceDescription(description)).toBe(description);
+    expect(parseLinkedSourceDescription({ transforms: 'x' })).toBeNull();
   });
 });
