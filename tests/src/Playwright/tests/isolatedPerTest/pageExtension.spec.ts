@@ -40,6 +40,61 @@ test.describe('Page extensions', () => {
     await expect(page.getByRole('heading', { name: 'Pages' })).toBeVisible();
   });
 
+  test('modal extension stays open until a page extension is opened', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    await drupal.login({ username: 'editor', password: 'editor' });
+    const otherPage = await canvas.createCanvas({ title: 'Other page' });
+    await canvas.openCanvas(await canvas.createCanvas({ title: 'Test page' }));
+
+    const sideMenu = page.getByTestId('canvas-side-menu');
+    await sideMenu.getByLabel('Extensions').click();
+    await page
+      .getByTestId('canvas-primary-panel')
+      .getByText('Canvas Test Extension')
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Canvas Test Extension' });
+    await expect(dialog).toBeVisible();
+    const iframe = page.locator(
+      '#canvas-extension-iframe-canvas_test_extension',
+    );
+    await expect(
+      iframe.contentFrame().locator('#canvas-data-subscribe'),
+    ).toHaveText('No component selected');
+
+    // Opening side menu panels leaves the modal extension open.
+    await canvas.openLibraryPanel();
+    await expect(dialog).toBeVisible();
+    await canvas.openPagesPanel();
+    await expect(dialog).toBeVisible();
+
+    // Switching to another page keeps the same extension iframe loaded.
+    await iframe.evaluate((el: HTMLIFrameElement) => {
+      (el.contentWindow as Window & { loadedOnce?: boolean }).loadedOnce = true;
+    });
+    await page
+      .getByTestId('canvas-page-list')
+      .locator(`[data-canvas-page-id="${otherPage.entity_id}"]`)
+      .click();
+    await expect(page).toHaveURL(
+      new RegExp(`/canvas/editor/canvas_page/${otherPage.entity_id}$`),
+    );
+    await expect(dialog).toBeVisible();
+    expect(
+      await iframe.evaluate(
+        (el: HTMLIFrameElement) =>
+          (el.contentWindow as Window & { loadedOnce?: boolean }).loadedOnce,
+      ),
+    ).toBe(true);
+
+    // A page extension replaces the editor, so it closes the modal extension.
+    await sideMenu.getByLabel('Test Page Extension').click();
+    await expect(page).toHaveURL(/\/canvas\/app\/canvas_test_page/);
+    await expect(dialog).toBeHidden();
+  });
+
   test('deep link with subpath renders the inner view on first mount', async ({
     page,
     drupal,
