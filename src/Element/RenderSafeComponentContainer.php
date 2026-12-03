@@ -16,6 +16,7 @@ use Drupal\Core\Render\RenderContext;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Twig\Error\RuntimeError;
 
 /**
  * Defines a render element that provides safety against an exception.
@@ -70,6 +71,17 @@ final class RenderSafeComponentContainer extends RenderElementBase implements Co
         throw $e;
       }
       catch (\Throwable $e) {
+        // Twig wraps exceptions thrown while rendering a template in a
+        // RuntimeError. Unwrap the form control-flow exceptions rethrown
+        // above, so that Ajax form submissions keep working in component
+        // slots.
+        // @todo Remove when https://www.drupal.org/i/2367555 is fixed.
+        if ($e instanceof RuntimeError) {
+          $previous = $e->getPrevious();
+          if ($previous instanceof EnforcedResponseException || $previous instanceof FormAjaxException) {
+            throw $previous;
+          }
+        }
         // In this scenario because rendering fails the context isn't updated or
         // bubbled.
         // TRICKY: depending on where an exception is thrown, it is possible
