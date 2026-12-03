@@ -592,6 +592,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       adapter or a nested prop source throws becomes one, for the input it
       was thrown for. A contrib adapter that throws a plain
       `\LogicException` is therefore still reported inline, with a path.
+      Except the `\OutOfRangeException` of a nested input that
+      must have a value and has none: it keeps its type, because the client
+      model omits a required prop on exactly that type and leaves the error
+      to validation.
     - The preview endpoint catches types, not class names: an
       `AdapterInputException` is a `422` with
       `{errors: [{message, path}]}`, where the path is the location of the

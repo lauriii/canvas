@@ -1134,7 +1134,11 @@ failing one prefixes the path with its own adapter ID and the input that
 holds it, while the exception passes through `AdaptedPropSource::parse()` or
 `::evaluate()`. Any other `\LogicException` that an adapter or a nested prop
 source throws becomes one there, for the input it was thrown for (or for the
-adapter as a whole). The message of a nested transform's error starts with
+adapter as a whole), except the `\OutOfRangeException` of an input
+that must have a value and has none (`Evaluator::doEvaluate()`): it passes
+through as it is, without a path, because callers catch exactly that type
+(`clientModelToInput()` omits the prop and leaves the required-prop error to
+validation). The message of a nested transform's error starts with
 the path to that transform, so a validation error or a log line that shows
 only the message still says where it is: it starts with
 `equals > then > combine: ` for an error of the Compose text in the `then`

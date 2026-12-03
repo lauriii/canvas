@@ -388,6 +388,19 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
         self::assertSame("model.$uuid.heading", $violations->get(0)->getPropertyPath(), $case);
       }
     }
+
+    // A well-formed transform of a required prop whose required input is an
+    // empty literal has no value: the client model omits the prop, and
+    // validation reports it. This holds also for a transform in a branch.
+    $empty_number = ['sourceType' => 'adapter:format_number', 'adapterInputs' => ['number' => ['sourceType' => 'static:field_item:integer', 'value' => NULL, 'expression' => 'ℹ︎integer␟value']]];
+    $empty_sources = [
+      'empty required input' => $empty_number,
+      'empty required input of a transform in a branch' => ['sourceType' => 'adapter:fallback', 'adapterInputs' => ['value' => $static_string(''), 'default' => $empty_number]],
+    ];
+    foreach ($empty_sources as $case => $empty_source) {
+      $input = $my_hero->getComponentSource()->clientModelToInput($uuid, $my_hero, ['source' => ['heading' => $empty_source], 'resolved' => []], NULL);
+      self::assertArrayNotHasKey('heading', $input, $case);
+    }
   }
 
   /**

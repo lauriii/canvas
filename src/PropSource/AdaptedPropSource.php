@@ -223,6 +223,11 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    *   When a transform of the tree cannot use one of its inputs: its path
    *   says which transform it is. Other exceptions (e.g. access denied to a
    *   field) pass through as they are.
+   * @throws \OutOfRangeException
+   *   When an input of a transform of the tree must have a value and its prop
+   *   source has none. It passes through as it is, without a path.
+   *
+   * @see \Drupal\canvas\PropExpressions\StructuredData\Evaluator::doEvaluate()
    */
   public function evaluate(?FieldableEntityInterface $host_entity, bool $is_required): EvaluationResult {
     // Fail with a clear error when a required input is not configured, rather
@@ -254,6 +259,14 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       try {
         $value_object = $this->getInputPropSource($input_name);
         $input = $value_object->evaluate($host_entity, $this->inputMustHaveValue($input_name, $is_required));
+      }
+      catch (\OutOfRangeException $e) {
+        // A required value without data: not an error of this transform.
+        // Callers catch exactly this type, e.g. to leave a required prop to
+        // validation.
+        // @see \Drupal\canvas\PropExpressions\StructuredData\Evaluator::doEvaluate()
+        // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::clientModelToInput()
+        throw $e;
       }
       catch (\LogicException $e) {
         throw $this->inputException($e, $input_name);
@@ -305,6 +318,10 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       $branch_input_name = $adapted->value->inputName;
       try {
         $branch = $this->getInputPropSource($branch_input_name)->evaluate($host_entity, $this->inputMustHaveValue($branch_input_name, $is_required));
+      }
+      catch (\OutOfRangeException $e) {
+        // As for the other inputs: a required value without data.
+        throw $e;
       }
       catch (\LogicException $e) {
         throw $this->inputException($e, $branch_input_name);
