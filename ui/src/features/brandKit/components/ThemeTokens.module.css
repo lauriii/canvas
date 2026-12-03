@@ -1,0 +1,376 @@
+/*
+ * Theme design values: the same row, group, and popover shapes as site colors
+ * (ColorRow, SidebarFolder, ColorFormPopover), so both read as one list.
+ */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-2);
+}
+
+.sectionHeader {
+  min-height: var(--space-6);
+  padding: 0 var(--space-1) var(--space-1) 0;
+}
+
+.turnOnCard {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--gray-4);
+  border-radius: var(--radius-3);
+  background: var(--gray-2);
+  gap: var(--space-2);
+}
+
+.groupTrigger {
+  all: unset;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2);
+  cursor: pointer;
+  border-radius: var(--radius-2);
+  gap: var(--space-2);
+}
+
+.groupTrigger:hover {
+  background-color: var(--blue-3);
+}
+
+.groupTrigger:focus-visible,
+.row:focus-visible {
+  outline: 2px solid var(--blue-8);
+  outline-offset: -2px;
+}
+
+.groupIcon {
+  flex-shrink: 0;
+  color: var(--slate-a9);
+}
+
+.groupName {
+  flex-grow: 1;
+  min-width: 0;
+}
+
+.groupCount {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-1);
+  background-color: var(--gray-3);
+}
+
+.chevron {
+  flex-shrink: 0;
+  transition: transform 200ms ease-in-out;
+  color: var(--slate-12);
+}
+
+.groupTrigger[data-state="open"] .chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}
+
+.groupDescription {
+  padding: 0 var(--space-2) var(--space-1) var(--space-6);
+  color: var(--gray-11);
+}
+
+.loneDescription {
+  padding: 0 var(--space-2) var(--space-1);
+  color: var(--gray-11);
+}
+
+.groupRows {
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--space-5);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  min-height: var(--space-6);
+  padding: 0 var(--space-2);
+  cursor: pointer;
+  border-radius: var(--radius-2);
+  gap: var(--space-2);
+}
+
+.row:hover,
+.row[data-popover-open] {
+  background-color: var(--blue-3);
+}
+
+.row[data-readonly] {
+  cursor: default;
+}
+
+.name {
+  overflow: hidden;
+  flex: 1 1 auto;
+  min-width: 4em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.value {
+  overflow: hidden;
+  flex: 0 1 auto;
+  max-width: 45%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--gray-11);
+}
+
+/* Colors show their value on hover, like site colors. */
+.row[data-type="color"] .value {
+  display: none;
+}
+
+.row[data-type="color"]:hover .value,
+.row[data-type="color"][data-popover-open] .value {
+  display: block;
+}
+
+.dots {
+  all: unset;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  cursor: pointer;
+  opacity: 0;
+  color: var(--slate-12);
+  border-radius: var(--radius-1);
+}
+
+.row:hover .dots,
+.row[data-popover-open] .dots,
+.dots[data-state="open"],
+.dots:focus-visible {
+  opacity: 1;
+}
+
+.dots:hover {
+  background-color: var(--blue-5);
+}
+
+/* Draft and Customized: a dot, with the word for screen readers and tests. */
+.status {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.status[data-status="Draft"] {
+  background: var(--amber-9);
+}
+
+.status[data-status="Customized"] {
+  background: var(--blue-9);
+}
+
+.visuallyHidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Leading visuals: 16px, like the site color swatch. */
+.swatch {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--gray-6);
+  border-radius: var(--radius-1);
+}
+
+.glyph {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--gray-12);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.barFill {
+  height: 8px;
+  border-radius: 1px;
+  background: var(--blue-9);
+}
+
+/* The editor popover: ColorFormPopover's frame, a little wider. */
+.popover {
+  z-index: 6;
+  overflow-y: auto;
+  width: 280px;
+  max-height: min(calc(100vh - 16px), var(--radix-popover-content-available-height, 100vh));
+  border: 1px solid var(--gray-4);
+  border-radius: 8px;
+  background-color: var(--color-panel-solid);
+  box-shadow: 4px 4px 60px 0 rgb(34, 34, 34, 0.15);
+}
+
+.popoverHeader {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--gray-4);
+}
+
+.popoverBody {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3);
+  gap: var(--space-3);
+}
+
+.popoverFooter {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--gray-4);
+}
+
+.variable {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--gray-11);
+  font-family: var(--code-font-family);
+}
+
+.fieldLabel {
+  color: var(--slate-11);
+  font-size: var(--font-size-1);
+  font-weight: var(--font-weight-bold);
+}
+
+.fieldGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.fullWidth {
+  grid-column: 1 / -1;
+}
+
+.specimen {
+  overflow: hidden;
+  padding: var(--space-3);
+  border: 1px solid var(--gray-5);
+  border-radius: var(--radius-2);
+  background: var(--gray-1);
+  overflow-wrap: anywhere;
+}
+
+.specimenLarge {
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+.specimenSmall {
+  margin-top: var(--space-1);
+  color: var(--gray-11);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* A dimension at its size, up to the editor's width. */
+.ruler {
+  height: 8px;
+  border-radius: 2px;
+  background: var(--gray-3);
+}
+
+.ruler > div {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--blue-9);
+}
+
+.noShrink {
+  flex-shrink: 0;
+}
+
+.familyList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--gray-5);
+  border-radius: var(--radius-2);
+}
+
+.family {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  gap: 2px;
+}
+
+.family + .family {
+  border-top: 1px solid var(--gray-4);
+}
+
+.family[data-invalid] {
+  background: var(--red-2);
+}
+
+.familyName {
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.familyActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  opacity: 0;
+}
+
+.family:hover .familyActions,
+.family:focus-within .familyActions,
+.family[data-invalid] .familyActions {
+  opacity: 1;
+}
+
+.readOnly {
+  display: flex;
+  align-items: center;
+  padding: var(--space-2);
+  border-radius: var(--radius-2);
+  background: var(--gray-3);
+  gap: var(--space-2);
+}

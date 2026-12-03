@@ -16,6 +16,8 @@ import type { Page } from '@playwright/test';
 
 const PRIMARY = '[data-token-path="color.semantic.primary"]';
 const BODY_FONT = '[data-token-path="font.body"]';
+const SPACING_MD = '[data-token-path="spacing.md"]';
+const TYPE_HEADING = '[data-token-path="type.heading"]';
 
 /** The theme's own value, from its CSS and its tokens.yml. */
 const THEME_PRIMARY = '#0055aa';
@@ -46,6 +48,43 @@ const openBrandKitTab = async (
       .getByTestId(`canvas-brand-kit-${tab}-tab-content`)
       .getByTestId('canvas-theme-tokens'),
   ).toBeVisible();
+};
+
+/** Opens a theme value's editor, next to its row. */
+const edit = async (page: Page, row: string) => {
+  await page.locator(row).click();
+  const editor = page.getByTestId('canvas-theme-token-popover');
+  await expect(editor).toBeVisible();
+  return editor;
+};
+
+const closeEditor = async (page: Page) => {
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('canvas-theme-token-popover')).toBeHidden();
+};
+
+const turnOn = async (page: Page) => {
+  await page
+    .getByTestId('canvas-style-guide-banner')
+    .getByRole('button', { name: 'Turn on' })
+    .click();
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Turn on' })
+    .click();
+};
+
+/** Discards one pending change from the Review changes popover. */
+const discardChange = async (page: Page, label: string) => {
+  await page.getByRole('button', { name: /Review \d+ changes?/ }).click();
+  const review = page.getByTestId('canvas-publish-reviews-content');
+  await expect(review).toContainText('Style guide');
+  const change = review.locator('[data-testid="pending-change-row"]', {
+    hasText: label,
+  });
+  await change.hover();
+  await change.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitem', { name: 'Discard changes' }).click();
 };
 
 test.describe('brand kit style guide', () => {
@@ -83,8 +122,8 @@ test.describe('brand kit style guide', () => {
     await canvas.openCanvas(await canvas.createCanvas());
     await openBrandKitTab(page, 'colors');
 
-    // Off: the theme's colors are shown read-only after the site colors, with
-    // an offer to turn the style guide on. Other values get their own tab.
+    // Off: the theme's colors are listed after the site colors, read-only,
+    // with an offer to turn them on. Other values get their own tab.
     await expect(
       page.getByTestId('canvas-brand-kit-colors-tab-content'),
     ).toContainText('Site colors');
@@ -92,25 +131,35 @@ test.describe('brand kit style guide', () => {
       page.getByTestId('canvas-brand-kit-spacing-tab-select'),
     ).toBeVisible();
     const banner = page.getByTestId('canvas-style-guide-banner');
-    await expect(banner).toContainText(
-      'defines 7 design values, including 2 colors and 2 font stacks',
+    await expect(banner).toContainText('defines 7 design values');
+    await expect(await edit(page, PRIMARY)).toContainText(
+      'Turn on theme values to change this.',
     );
-    await expect(page.locator(PRIMARY)).toContainText('Turn on to change');
+    await closeEditor(page);
     await banner.getByRole('button', { name: 'Turn on' }).click();
     const confirm = page.getByRole('alertdialog');
     await expect(confirm).toContainText('This changes your live site now.');
     await confirm.getByRole('button', { name: 'Turn on' }).click();
 
     // On: turning it on changes no value.
-    const hex = page.locator(PRIMARY).getByLabel('Primary hex value');
-    await expect(hex).toHaveValue(THEME_PRIMARY);
+    let editor = await edit(page, PRIMARY);
+    await expect(editor.getByLabel('Red value')).toHaveValue('0');
     expect(await frontEndVariable(page, '--color-semantic-primary')).toBe(
       THEME_PRIMARY,
     );
 
     // A draft previews at once, but is not live.
-    await hex.fill('#ff0000');
+    for (const [channel, value] of [
+      ['Red', '255'],
+      ['Green', '0'],
+      ['Blue', '0'],
+    ]) {
+      await editor.getByLabel(`${channel} value`).fill(value);
+      await editor.getByLabel(`${channel} value`).press('Tab');
+    }
+    await expect(editor).toContainText('Draft');
     await expect(page.locator(PRIMARY)).toContainText('Draft');
+    await closeEditor(page);
     await canvas.testInPreviewFrame('html', async (html) => {
       expect(
         await html.evaluate((el) =>
@@ -132,10 +181,11 @@ test.describe('brand kit style guide', () => {
     }).toPass();
 
     // Reset to default is a draft too, published like any other.
-    await page.locator(PRIMARY).getByLabel('Primary options').click();
-    await page.getByRole('menuitem', { name: 'Reset to default' }).click();
+    editor = await edit(page, PRIMARY);
+    await editor.getByRole('button', { name: 'Reset to default' }).click();
     await expect(page.locator(PRIMARY)).toContainText('Draft');
-    await expect(hex).toHaveValue(THEME_PRIMARY);
+    await expect(editor.getByLabel('Red value')).toHaveValue('0');
+    await closeEditor(page);
     await canvas.publishAllChanges(['Color / Semantic / Primary']);
     await expect(page.locator(PRIMARY)).not.toContainText('Customized');
     await expect(async () => {
@@ -151,38 +201,80 @@ test.describe('brand kit style guide', () => {
   }) => {
     await canvas.openCanvasRoot();
     await openBrandKitTab(page, 'fonts');
-    await page
-      .getByTestId('canvas-style-guide-banner')
-      .getByRole('button', { name: 'Turn on' })
-      .click();
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', { name: 'Turn on' })
-      .click();
+    await turnOn(page);
     const row = page.locator(BODY_FONT);
 
     // The theme declares "Font 3", which core would emit unquoted.
-    await expect(row).toContainText(
+    const editor = await edit(page, BODY_FONT);
+    await expect(editor).toContainText(
       "Family names with digits at the start of a word or with punctuation aren't supported yet.",
     );
     await expect(row).not.toContainText('Draft');
 
     // Once it is removed, the stack saves as a draft.
-    await row.getByRole('button', { name: 'Remove Font 3' }).click();
+    await editor.getByRole('button', { name: 'Remove Font 3' }).click();
     await expect(row).toContainText('Draft');
+    await closeEditor(page);
 
     // Discarding it in Review changes removes the draft. Nothing went live.
-    await page.getByRole('button', { name: /Review \d+ changes?/ }).click();
-    const review = page.getByTestId('canvas-publish-reviews-content');
-    await expect(review).toContainText('Style guide');
-    const change = review.locator('[data-testid="pending-change-row"]', {
-      hasText: 'Font / Body',
-    });
-    await change.hover();
-    await change.getByRole('button', { name: 'More options' }).click();
-    await page.getByRole('menuitem', { name: 'Discard changes' }).click();
+    await discardChange(page, 'Font / Body');
     await expect(row).not.toContainText('Draft');
     await expect(row).toContainText('Font 3');
     expect(await frontEndVariable(page, '--font-body')).toBe('');
+  });
+
+  test('spacing and typography drafts', async ({ page, canvas }) => {
+    await canvas.openCanvas(await canvas.createCanvas());
+    await openBrandKitTab(page, 'spacing');
+    await turnOn(page);
+    const previewVariable = async (variable: string, expected: string) =>
+      canvas.testInPreviewFrame('html', async (html) => {
+        expect(
+          await html.evaluate(
+            (el, name) => getComputedStyle(el).getPropertyValue(name).trim(),
+            variable,
+          ),
+        ).toBe(expected);
+      });
+
+    // Switching the unit converts the value, at 16px per rem.
+    const spacing = page.locator(SPACING_MD);
+    let editor = await edit(page, SPACING_MD);
+    const md = editor.getByLabel('md value');
+    await expect(md).toHaveValue('16');
+    await editor.getByRole('radio', { name: 'rem' }).click();
+    await expect(md).toHaveValue('1');
+    await expect(editor).toContainText('= 16px, at 16px per rem.');
+
+    // Invalid input stays in the field, and stages nothing.
+    await md.fill('1..5');
+    await expect(editor).toContainText('Enter a number.');
+    await md.fill('1.5');
+    await expect(spacing).toContainText('Draft');
+    await expect(spacing).toContainText('1.5rem');
+    await expect(editor).toContainText(/Theme default\s*16px/);
+    await closeEditor(page);
+    await previewVariable('--spacing-md', '1.5rem');
+    expect(await frontEndVariable(page, '--spacing-md')).toBe('');
+
+    // Typography is the `font` shorthand; letter spacing is kept, not output.
+    await page.getByTestId('canvas-brand-kit-fonts-tab-select').click();
+    const heading = page.locator(TYPE_HEADING);
+    editor = await edit(page, TYPE_HEADING);
+    await expect(editor.getByLabel('Letter spacing')).toHaveValue('-0.5px');
+    await editor.getByLabel('Heading size value').fill('40');
+    await editor.getByLabel('Heading line height').fill('1.3');
+    await expect(heading).toContainText('Draft');
+    await expect(heading).toContainText('700 · 40px/1.3');
+    await closeEditor(page);
+    await previewVariable('--type-heading', '700 40px/1.3 Georgia, serif');
+
+    // Discarding the spacing draft restores the theme's value in the preview.
+    await discardChange(page, 'Spacing / md');
+    await page.getByTestId('canvas-brand-kit-spacing-tab-select').click();
+    await expect(spacing).not.toContainText('Draft');
+    await expect(spacing).toContainText('16px');
+    await previewVariable('--spacing-md', '16px');
+    expect(await frontEndVariable(page, '--type-heading')).toBe('');
   });
 });
