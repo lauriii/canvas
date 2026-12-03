@@ -26,7 +26,6 @@ class FolderValidationTest extends BetterConfigEntityValidationTestBase {
 
   protected static $modules = [
     'canvas',
-    'sdc',
     // Canvas's dependencies (modules providing field types + widgets).
     'datetime',
     'file',

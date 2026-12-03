@@ -76,6 +76,8 @@ final class ContentCreatorVisibleCanvasConfigEntityAccessControlHandlerTest exte
       ->willReturn(Cache::PERMANENT);
     $configManager = $this->createMock(ConfigManagerInterface::class);
     $account = $this->createMock(AccountInterface::class);
+    // The access cache uses the account ID as an array key.
+    $account->method('id')->willReturn(1);
     $account->expects($this->never())->method('hasPermission')->willReturn(TRUE);
     $language = $this->createMock(LanguageInterface::class);
     $language->expects($this->any())->method('getId')->willReturn('en');
@@ -132,6 +134,8 @@ final class ContentCreatorVisibleCanvasConfigEntityAccessControlHandlerTest exte
     $entity->expects($this->once())->method('getConfigDependencyName')->willReturn("canvas.$entityTypeId.test");
     $configManager = $this->createMock(ConfigManagerInterface::class);
     $account = $this->createMock(AccountInterface::class);
+    // The access cache uses the account ID as an array key.
+    $account->method('id')->willReturn(1);
     $account->expects($this->once())->method('hasPermission')->willReturn(TRUE);
     $language = $this->createMock(LanguageInterface::class);
     $language->expects($this->any())->method('getId')->willReturn('en');

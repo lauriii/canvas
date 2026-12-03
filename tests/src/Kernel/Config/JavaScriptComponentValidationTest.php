@@ -722,7 +722,8 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
       'some_object' => JsonSchemaObjectRef::Image->asPropShapeArray() + [
         'title' => $this->randomString(),
         'enum' => [NULL],
-        'meta:enum' => [NULL => 'Test'],
+        // PHP converts a NULL array key to '', and PHP 8.5 deprecates NULL keys.
+        'meta:enum' => ['' => 'Test'],
         'examples' => [
           [],
           NULL,

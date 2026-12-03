@@ -30,6 +30,16 @@ abstract class FunctionalTestBase extends BrowserTestBase {
   /**
    * {@inheritdoc}
    *
+   * Before Drupal 12, the testing install profile installed these modules.
+   */
+  protected static $modules = [
+    'page_cache',
+    'dynamic_page_cache',
+  ];
+
+  /**
+   * {@inheritdoc}
+   *
    * Registers LanguageConfigOverrideSchemaChecker analogously to how
    * FunctionalTestSetupTrait::prepareSettings() registers ConfigSchemaChecker:
    * by injecting it into the test site's services.yml.
