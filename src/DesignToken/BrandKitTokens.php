@@ -21,6 +21,7 @@ use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Extension\ModuleUninstallValidatorInterface;
 use Drupal\Core\Extension\ThemeHandlerInterface;
+use Drupal\Core\Lock\LockBackendInterface;
 use Drupal\Core\State\StateInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\Theme\DesignToken\DesignToken as DesignTokenDefinition;
@@ -124,6 +125,8 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
     private readonly ModuleExtensionList $moduleExtensionList,
     private readonly AutoSaveManager $autoSaveManager,
     private readonly StateInterface $state,
+    #[Autowire(service: 'lock')]
+    private readonly LockBackendInterface $lock,
     #[Autowire(service: 'cache_tags.invalidator.checksum')]
     private readonly CacheTagsChecksumInterface $checksum,
     #[Autowire(service: 'logger.channel.canvas')]
@@ -550,9 +553,15 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
    * @return array<string, array{value: mixed, base: mixed}>
    */
   public function stagedValues(): array {
-    if (!$this->isEnabled()) {
-      return [];
-    }
+    return $this->isEnabled() ? $this->allStagedValues() : [];
+  }
+
+  /**
+   * Pending drafts, keyed by path, also while the feature is off.
+   *
+   * @return array<string, array{value: mixed, base: mixed}>
+   */
+  private function allStagedValues(): array {
     // Every auto-save write invalidates this tag: its checksum says when the
     // list must be scanned again, so a form with many design value widgets
     // scans it once.
@@ -702,12 +711,18 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   /**
    * Values added in the brand kit: type and value at creation, by path.
    *
+   * A path a theme or module declares too is theirs: their declaration wins,
+   * and a published site value becomes an override of it.
+   *
    * @return array<string, array{type: string, value: mixed}>
    */
   public function siteDeclarations(): array {
+    $declared_elsewhere = $this->state->get(self::RAW_PATHS_STATE, []);
     $declarations = [];
     foreach ($this->configFactory->get(self::SITE_CONFIG)->get('tokens') ?? [] as $item) {
-      $declarations[$item['path']] = ['type' => $item['type'], 'value' => $item['value']];
+      if (!isset($declared_elsewhere[$item['path']])) {
+        $declarations[$item['path']] = ['type' => $item['type'], 'value' => $item['value']];
+      }
     }
     return $declarations;
   }
@@ -873,16 +888,58 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
     if ($errors !== []) {
       return \array_combine(\array_map(static fn (string $at): string => $at === '' ? 'value' : "value.$at", \array_keys($errors)), $errors);
     }
-    $config = $this->configFactory->getEditable(self::SITE_CONFIG);
-    $kept = $this->keptSiteDeclarations();
-    $config->set('tokens', [...$kept, ['path' => $path, 'type' => $type, 'value' => $normalized]])->save();
-    if ($this->listedType($path) !== $type) {
-      // Declared under a tree Canvas cannot add to: undo.
-      $config->set('tokens', $kept)->save();
-      return ['path' => (string) $this->t('This name is taken.')];
+    try {
+      return $this->changeSiteDeclarations(function () use ($path, $type, $normalized): array {
+        // Checked again: another request may have added it meanwhile.
+        $path_error = $this->sitePathError($path);
+        if ($path_error !== NULL) {
+          return ['path' => $path_error];
+        }
+        $config = $this->configFactory->getEditable(self::SITE_CONFIG);
+        $kept = $this->keptSiteDeclarations();
+        $config->set('tokens', [...$kept, ['path' => $path, 'type' => $type, 'value' => $normalized]])->save();
+        if ($this->listedType($path) !== $type) {
+          // Declared under a tree Canvas cannot add to: undo.
+          $config->set('tokens', $kept)->save();
+          return ['path' => (string) $this->t('Values cannot be added to this group. Choose another group.')];
+        }
+        $this->stage($path, $type, $normalized);
+        return [];
+      });
     }
-    $this->stage($path, $type, $normalized);
-    return [];
+    catch (\RuntimeException) {
+      return ['' => (string) $this->t('Design values are being changed elsewhere. Try again.')];
+    }
+  }
+
+  /**
+   * Runs a read-modify-write of the site's declarations, one at a time.
+   *
+   * @param callable(): T $change
+   *   The change.
+   *
+   * @return T
+   *   What the change returns.
+   *
+   * @template T
+   *
+   * @throws \RuntimeException
+   *   When another request holds the lock for too long.
+   */
+  private function changeSiteDeclarations(callable $change): mixed {
+    $name = self::SITE_CONFIG;
+    if (!$this->lock->acquire($name) && ($this->lock->wait($name) || !$this->lock->acquire($name))) {
+      throw new \RuntimeException('Another request is changing the site design values.');
+    }
+    try {
+      // Read what the request holding the lock before saved.
+      $this->configFactory->reset($name);
+      $this->resetIndex();
+      return $change();
+    }
+    finally {
+      $this->lock->release($name);
+    }
   }
 
   /**
@@ -901,7 +958,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   private function isAbandoned(string $path): bool {
     return isset($this->siteDeclarations()[$path])
       && $this->findByPath($path) === NULL
-      && !\array_key_exists($path, $this->stagedValues());
+      && !\array_key_exists($path, $this->allStagedValues());
   }
 
   /**
@@ -965,9 +1022,17 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       \array_keys($this->siteDeclarations()),
     );
     $taken = \array_filter($taken, fn (string $existing): bool => !$this->isAbandoned($existing));
+    $variable = self::cssVariable($path);
     foreach ($taken as $existing) {
-      if ($existing === $path || \str_starts_with($existing, "$path.") || \str_starts_with($path, "$existing.")) {
+      if ($existing === $path || \str_starts_with($existing, "$path.") || \str_starts_with($path, "$existing.") || self::cssVariable($existing) === $variable) {
         return (string) $this->t('This name is taken.');
+      }
+    }
+    // `-` and `_` both become `-`, so different paths can share a variable.
+    foreach ($this->entityTypeManager->getStorage(Color::ENTITY_TYPE_ID)->loadMultiple() as $color) {
+      \assert($color instanceof Color);
+      if ($color->getCssVariable() === $variable) {
+        return (string) $this->t('A site color already uses @variable.', ['@variable' => $variable]);
       }
     }
     return NULL;
@@ -1004,8 +1069,10 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
    */
   public function removeSiteToken(string $path): void {
     $this->resetRootValue($path);
-    $kept = \array_filter($this->keptSiteDeclarations(), static fn (array $item): bool => $item['path'] !== $path);
-    $this->configFactory->getEditable(self::SITE_CONFIG)->set('tokens', \array_values($kept))->save();
+    $this->changeSiteDeclarations(function () use ($path): void {
+      $kept = \array_filter($this->keptSiteDeclarations(), static fn (array $item): bool => $item['path'] !== $path);
+      $this->configFactory->getEditable(self::SITE_CONFIG)->set('tokens', \array_values($kept))->save();
+    });
   }
 
   /**
@@ -1100,8 +1167,13 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
     }
     $options = [];
     $drafts = $this->stagedValues();
+    $site = $this->siteDeclarations();
     foreach ($this->listedDefinitions() as $path => $definition) {
       if ($definition->getType() !== $type || !self::isStorablePath($path) || $this->isAbandoned($path)) {
+        continue;
+      }
+      // A site-defined value with a NULL draft is being deleted.
+      if (isset($site[$path]) && \array_key_exists($path, $drafts) && $drafts[$path]['value'] === NULL) {
         continue;
       }
       $label = \implode(' / ', \array_map(self::displayName(...), \explode('.', $path)));

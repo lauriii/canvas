@@ -14,6 +14,7 @@ use Drupal\canvas\DesignToken\ColorValue;
 use Drupal\canvas\DesignToken\TokenValue;
 use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\Entity\BrandKit;
+use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\Pattern;
@@ -278,6 +279,18 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     }
     self::assertArrayHasKey('value.unit', $this->tokens->addSiteToken('spacing.xxl', 'dimension', ['value' => 1, 'unit' => 'em']));
     self::assertCount(2, $this->tokens->siteDeclarations());
+    // `_` and `-` both become `-` in the CSS variable: a path is taken when
+    // its variable is, also by a site color.
+    self::assertSame([], $this->tokens->addSiteToken('layout.top_margin', 'dimension', $px(1)));
+    self::assertSame(['path' => 'This name is taken.'], $this->tokens->addSiteToken('layout.top-margin', 'dimension', $px(1)));
+    self::assertTrue($this->tokens->deleteSiteToken('layout.top_margin'));
+    Color::create([
+      'name' => 'Brand primary',
+      'cssVariable' => '--brand-primary',
+      'value' => ['colorSpace' => 'srgb', 'components' => [0.8, 0.0, 0.0], 'hex' => '#cc0000'],
+      'weight' => 0,
+    ])->save();
+    self::assertSame(['path' => 'A site color already uses --brand-primary.'], $this->tokens->addSiteToken('brand.primary', 'dimension', $px(1)));
 
     // Changes are drafts, like any other value.
     $this->stage('spacing.xl', 'dimension', $px(40));
@@ -288,6 +301,8 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertTrue($this->tokens->deleteSiteToken('spacing.xl'));
     self::assertFalse($this->tokens->deleteSiteToken('spacing.md'));
     self::assertNull($this->tokens->stagedValues()['spacing.xl']['value']);
+    // Props no longer offer a value that is being deleted.
+    self::assertArrayNotHasKey('{spacing.xl}', $this->tokens->designValueOptions('dimension'));
     self::assertStringContainsString('--spacing-xl:32px;', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
     self::assertStringNotContainsString('--spacing-xl', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getDraftCss());
     self::assertSame(200, $this->makePublishAllRequest()->getStatusCode());
@@ -303,10 +318,24 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertArrayNotHasKey('layout.margin', $this->tokens->siteDeclarations());
     self::assertSame([], $this->tokens->stagedValues());
 
+    // While off, removing a value keeps unpublished ones that have drafts.
+    self::assertSame([], $this->tokens->addSiteToken('layout.margin', 'dimension', $px(4)));
+    $this->tokens->setEnabled(FALSE);
+    $this->tokens->removeSiteToken('layout.gutter');
+    self::assertSame(['layout.margin'], \array_keys($this->tokens->siteDeclarations()));
+    $this->tokens->setEnabled(TRUE);
+
+    // A path the theme declares too is the theme's, such as when the theme
+    // adds a value the site added first.
+    $config = $this->config('canvas.site_design_tokens');
+    $config->set('tokens', [...$config->get('tokens'), ['path' => 'spacing.md', 'type' => 'dimension', 'value' => ['value' => 2.0, 'unit' => 'px']]])->save();
+    self::assertArrayNotHasKey('spacing.md', $this->tokens->siteDeclarations());
+    self::assertFalse(\array_column($this->tokens->themeTokens(), NULL, 'path')['spacing.md']['siteDefined']);
+
     // Deleting the declarations, as a config import may, drops them.
-    self::assertSame('dimension', $this->tokens->listedType('layout.gutter'));
+    self::assertSame('dimension', $this->tokens->listedType('layout.margin'));
     $this->config('canvas.site_design_tokens')->delete();
-    self::assertNull($this->tokens->listedType('layout.gutter'));
+    self::assertNull($this->tokens->listedType('layout.margin'));
   }
 
   public function testDesignValueProps(): void {
