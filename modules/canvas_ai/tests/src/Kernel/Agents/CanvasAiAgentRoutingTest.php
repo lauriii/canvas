@@ -12,7 +12,7 @@ use Drupal\Component\Plugin\PluginManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
-use Drupal\Tests\canvas_ai\Kernel\Traits\CanvasAiDevHopTrait;
+use Drupal\Tests\canvas_ai\Kernel\Traits\CanvasAiHopTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,15 +27,13 @@ use PHPUnit\Framework\MockObject\MockObject;
  * the ID it was asked for in $requestedAgentId. No agent runs.
  *
  * @see https://git.drupalcode.org/project/canvas/-/work_items/3591777
- *
- * @todo Rename to CanvasAiAgentRoutingTest, see https://git.drupalcode.org/project/canvas/-/work_items/3592376
  */
 #[Group('canvas_ai')]
 #[CoversClass(CanvasBuilder::class)]
 #[RunTestsInSeparateProcesses]
-final class CanvasDevAiAgentRoutingTest extends CanvasKernelTestBase {
+final class CanvasAiAgentRoutingTest extends CanvasKernelTestBase {
 
-  use CanvasAiDevHopTrait;
+  use CanvasAiHopTrait;
   use RequestTrait;
   use UserCreationTrait;
 
@@ -71,7 +69,7 @@ final class CanvasDevAiAgentRoutingTest extends CanvasKernelTestBase {
     $this->container->get(ModuleHandlerInterface::class)->loadInclude('canvas_ai', 'install');
     canvas_ai_install(FALSE);
     $this->setUpCurrentUser(permissions: [CanvasAiPermissions::USE_CANVAS_AI]);
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
 
     $this->agentStub = $this->createMock(AiAgentEntityWrapper::class);
     $agent_manager = $this->createMock(PluginManagerInterface::class);

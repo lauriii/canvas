@@ -111,7 +111,7 @@ class CanvasAiRequestInterceptor implements EventSubscriberInterface {
   /**
    * Records that a chat turn made another request, and returns its hop number.
    *
-   * The dev chat runs a turn as several requests under one request ID, each
+   * The chat runs a turn as several requests under one request ID, each
    * re-POSTing the same messages. Counting them is what lets a turn be served a
    * different fixture per hop.
    *

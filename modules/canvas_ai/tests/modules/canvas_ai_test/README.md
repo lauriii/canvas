@@ -26,7 +26,7 @@ the `message` the chat renders as the answer. A turn whose final hop is missing
 never terminates: the loop falls back to `<slug>.json` and keeps hopping.
 
 @see \Drupal\canvas_ai_test\EventSubscriber\CanvasAiRequestInterceptor
-@see tests/src/Playwright/tests/isolatedPerTest/aiDev.spec.ts
+@see tests/src/Playwright/tests/isolatedPerTest/ai.spec.ts
 
 ## Components
 

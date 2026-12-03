@@ -58,7 +58,7 @@ final class DrupalCanvasPageAgentConfigTest extends CanvasKernelTestBase {
     $agent = $this->container->get(EntityTypeManagerInterface::class)
       ->getStorage('ai_agent')
       ->load(self::AGENT_ID);
-    $this->assertInstanceOf(ConfigEntityInterface::class, $agent, 'The dev page builder agent entity exists.');
+    $this->assertInstanceOf(ConfigEntityInterface::class, $agent, 'The page builder agent entity exists.');
 
     $this->assertSame('Drupal Canvas Page Agent', (string) $agent->label());
     $this->assertSame(50, $agent->get('max_loops'));
