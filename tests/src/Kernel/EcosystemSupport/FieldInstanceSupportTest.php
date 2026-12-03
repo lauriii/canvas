@@ -85,12 +85,12 @@ final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
    *
    * (For example: the `password` field type never makes sense to match.)
    */
-  public const float MATCHING_ALL_FIELD_TYPE_PROPERTIES = 84 / 108;
+  public const float MATCHING_ALL_FIELD_TYPE_PROPERTIES = 86 / 110;
 
   /**
    * Drupal 11.3 doesn't have `resolvable_uri` on the `link` field type.
    */
-  public const float MATCHING_ALL_FIELD_TYPE_PROPERTIES_11_3 = 84 / 106;
+  public const float MATCHING_ALL_FIELD_TYPE_PROPERTIES_11_3 = 86 / 108;
 
   /**
    * Supported field types (keys), with explicitly unsupported props (values).
