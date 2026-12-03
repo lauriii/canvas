@@ -226,6 +226,10 @@ test.describe('brand kit style guide', () => {
     await expect(dragged).toHaveCount(1);
     await page.keyboard.press('ArrowUp');
     await expect(dragged).toHaveAttribute('style', /translate/);
+    // The family it moved over makes room: the drop has a target.
+    await expect(
+      editor.locator('li:not([data-dragging])', { hasText: 'serif' }),
+    ).toHaveAttribute('style', /translate3d\(0px, [1-9]/);
     await page.keyboard.press('Enter');
     await expect(row).toContainText('Verdana, serif');
     await closeEditor(page);
@@ -234,7 +238,11 @@ test.describe('brand kit style guide', () => {
     await discardChange(page, 'Font / Body');
     await expect(row).not.toContainText('Draft');
     await expect(row).toContainText('Font 3');
-    expect(await frontEndVariable(page, '--font-body')).toBe('');
+    // While on, the live site has the declared value, at zero specificity.
+    // Aggregated CSS drops the space after a comma.
+    expect(await frontEndVariable(page, '--font-body')).toMatch(
+      /^Font 3, ?serif$/,
+    );
   });
 
   test('spacing and typography drafts', async ({ page, canvas }) => {
@@ -271,7 +279,7 @@ test.describe('brand kit style guide', () => {
     await expect(editor).toContainText(/Theme default\s*16px/);
     await closeEditor(page);
     await previewVariable('--spacing-md', '1.5rem');
-    expect(await frontEndVariable(page, '--spacing-md')).toBe('');
+    expect(await frontEndVariable(page, '--spacing-md')).toBe('16px');
 
     // Typography is the `font` shorthand. Arrow keys step number fields.
     await page.getByTestId('canvas-brand-kit-fonts-tab-select').click();
@@ -294,7 +302,9 @@ test.describe('brand kit style guide', () => {
     await expect(spacing).not.toContainText('Draft');
     await expect(spacing).toContainText('16px');
     await previewVariable('--spacing-md', '16px');
-    expect(await frontEndVariable(page, '--type-heading')).toBe('');
+    expect(await frontEndVariable(page, '--type-heading')).toMatch(
+      /^700 32px\/1\.2 Georgia, ?serif$/,
+    );
 
     // A value of the site's own joins the theme's scale, as a draft.
     await page.getByRole('button', { name: 'Add a value' }).click();
