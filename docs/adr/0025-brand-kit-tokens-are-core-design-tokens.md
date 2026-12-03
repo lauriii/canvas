@@ -42,7 +42,8 @@ A module library's stylesheet always loads before theme stylesheets, whatever it
    - An override writes only the `:root` value of the entity at the token's path.
    - Reset removes that value, and deletes the entity only if Canvas created it and it has no other selector.
    - Canvas never writes other selectors, and preserves selectors other tools wrote.
-   - Canvas does not emit declared defaults, because the theme's CSS owns them.
+   - Canvas emits only the values it stores. Declared values are the theme's to set in its own CSS.
+   - Tokens core drops (aliases, a bad `$type` or value) and declared values Canvas cannot save are listed in the status report.
 6. **The brand kit permission allows only those `:root` writes, through Canvas's API.** Every other change needs core's restricted design token permission. Canvas validates the font family names it writes, because core's font family type neither validates nor quotes them.
 7. **A theme token reference is the DTCG alias of its path (`{path}`), and the server tells the client which reference string to store for every pickable color.**
    - The resolved value components receive does not change shape.
@@ -62,7 +63,7 @@ A module library's stylesheet always loads before theme stylesheets, whatever it
    - Delete the old entities with literal inlining suppressed.
 10. **The style guide's structure is the theme's `tokens.yml`.**
     - Groups become sections and descriptions become help text, in declaration order.
-    - Canvas has no form builder and stores no structure.
+    - Canvas has no form builder, and stores no structure beyond the values site builders add (see 17).
     - Each type gets one editor: colors and font families first, the other types after a separate demand gate. Canvas validates the units, numbers, weights, family names, and complete typography values that core does not, for every type from the start.
     - Canvas polyfills only the color type. Other types wait for core.
 11. **Changes in the style guide are drafts.**
@@ -88,6 +89,16 @@ A module library's stylesheet always loads before theme stylesheets, whatever it
     - The editor sends draft values to the app's preview iframe at once.
 16. **Setting up a site happens in a full-canvas style guide workspace.**
     - It has a specimen and a page preview, editing by group, and DTCG import staged as drafts.
+17. **Site builders can add values of their own,** of every type except color, which site colors already cover.
+    - Canvas stores each as a path, a type and its value when added, in `canvas.site_design_tokens`, and hands them to core as raw DTCG through core's alter hook, so core parses them like theme tokens.
+    - A value joins the `tokens.yml` tree of its first path segment, so `spacing.xl` extends the theme's spacing scale. A path any provider declares is refused, and if a theme later declares it, the theme's definition wins.
+    - The current value is a Canvas-managed `design_token` entity, so drafts, publishing and CSS work as for any override. A site-defined value has no default: a reset deletes it.
+    - Adding and deleting a value are drafts, like edits, so every Brand Kit change to design values goes live from Review changes. Adding declares the path at once, so the value can be listed, edited and picked, but its value is a draft. A declaration whose draft is discarded before it was ever published is abandoned: hidden, and its name free again.
+    - Deleting a published value stages a reset, which publishing turns into a deletion. Deleting a value never published drops it at once. The confirmation counts the pages, templates, patterns, regions and drafts that use it (`DesignTokenAudit`).
+18. **Component props can pick design values of other types,** through one `$ref` per type: `json-schema-definitions://canvas.module/dimension`, `font-family`, `font-weight` and `typography`.
+    - Like color, each is a self-referential definition on a `string` prop, stored as the `{path}` reference.
+    - Templates receive `var(--path)`, not the value, so drafts and published values apply through the brand kit stylesheet and no render cache depends on them.
+    - References are validated by syntax only, like theme colors, so a value that stops being listed never fails a save.
 
 ## Consequences
 
@@ -104,7 +115,7 @@ In order of importance, with the following markers:
 7. `-B` **Semantic theme tokens that use aliases stay invisible until core supports aliases.** Theme authors must use literal values in the meantime.
 8. `-T` **Workarounds for core gaps until they are fixed upstream:** a polyfilled color type, saving in syncing mode to remove a selector, read-only listing of declared paths the entity cannot store, and a CSS group change.
 9. `+O` **Style guide changes can be previewed before they go live.** Drafts publish with other Canvas changes.
-10. `+B` **Typed design values without a form builder.** Site builders get typed, previewed values, and themers keep structure in code. Adding a token still needs a themer.
+10. `+B` **Typed design values without a form builder.** Site builders get typed, previewed values, and themers keep structure in code. Site builders can also add values to it, so a theme without a `tokens.yml` still gets a style guide.
 11. `-B` **No per-theme values, no editor hints, and no types beyond core's five plus color.** A site with several front-end themes shares one value per path. Range limits and options wait for core to keep `$extensions`.
 12. `-T` **Typography tokens copy font stacks instead of linking them,** and letter spacing is not output, until core adds aliases and fixes its serializer.
 13. `+T` **One token format across themes, code projects, the CLI, and design tools.** They share DTCG files and paths. Import reads the export forms that a spike against real design tool files confirms.

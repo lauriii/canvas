@@ -24,7 +24,7 @@ final class DesignTokenStagedValueConstraint extends SymfonyConstraint {
 
   public string $targetMessage = 'Style guide drafts must target @target.';
   public string $idMessage = 'The ID of a style guide draft must be @id.';
-  public string $disabledMessage = 'Turn on the style guide to publish this.';
+  public string $disabledMessage = 'Turn on design values to publish this.';
   public string $notListedMessage = 'This design value is not defined by the theme, or cannot be saved.';
   public string $shapeMessage = 'Expected exactly path, type, value and base.';
   public string $typeMessage = 'The theme defines this design value as @type.';

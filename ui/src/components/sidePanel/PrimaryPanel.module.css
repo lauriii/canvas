@@ -10,7 +10,8 @@
   border-bottom: 1px solid var(--gray-5);
 }
 .scrollArea {
-  height: calc(100% - 41px);
+  /* Fills what the header and any footer leave. */
+  min-height: 0;
   * {
     max-width: 100%;
   }

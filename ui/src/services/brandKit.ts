@@ -368,6 +368,57 @@ export const brandKitApi = createApi({
         { type: 'BrandKits', id: BRAND_KIT_ID },
       ],
     }),
+    // Adding and deleting a site-defined value are drafts, like edits.
+    addSiteToken: builder.mutation<
+      { path: string },
+      { path: string; type: string; value: unknown }
+    >({
+      query: (body) => ({
+        url: 'canvas/api/v0/brand-kit/design-tokens/site',
+        method: 'POST',
+        body,
+      }),
+      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(setUpdatePreview(true));
+          dispatch(
+            pendingChangesApi.util.invalidateTags([
+              { type: 'PendingChanges', id: 'LIST' },
+            ]),
+          );
+        } catch {
+          // The form shows the error.
+        }
+      },
+      invalidatesTags: [{ type: 'BrandKits', id: BRAND_KIT_ID }],
+    }),
+    deleteSiteToken: builder.mutation<void, string>({
+      query: (path) => ({
+        url: `canvas/api/v0/brand-kit/design-tokens/site/${encodeURIComponent(path)}`,
+        method: 'DELETE',
+      }),
+      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(setUpdatePreview(true));
+          // Its draft is deleted too.
+          dispatch(
+            pendingChangesApi.util.invalidateTags([
+              { type: 'PendingChanges', id: 'LIST' },
+            ]),
+          );
+        } catch (err) {
+          console.error(err);
+        }
+      },
+      invalidatesTags: [{ type: 'BrandKits', id: BRAND_KIT_ID }],
+    }),
+    getSiteTokenUsage: builder.query<{ count: number }, string>({
+      query: (path) =>
+        `canvas/api/v0/brand-kit/design-tokens/site/${encodeURIComponent(path)}/usage`,
+      keepUnusedDataFor: 0,
+    }),
     getColorUsageDetails: builder.query<ColorUsageDetailsResponse, string>({
       query: (colorId) => `canvas/api/v0/usage/color/${colorId}/details`,
       providesTags: (result, error, id) => [{ type: 'ColorUsageDetails', id }],
@@ -387,4 +438,7 @@ export const {
   useGetColorUsageDetailsQuery,
   useStageThemeTokenMutation,
   useSetDesignTokensEnabledMutation,
+  useAddSiteTokenMutation,
+  useDeleteSiteTokenMutation,
+  useGetSiteTokenUsageQuery,
 } = brandKitApi;

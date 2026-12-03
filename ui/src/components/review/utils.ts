@@ -63,7 +63,7 @@ export function getGroupLabel(entityType: string): string {
     case 'staged_config_update':
       return 'Configuration updates';
     case STYLE_GUIDE_GROUP:
-      return 'Style guide';
+      return 'Design values';
     case 'content_template':
       return 'Content templates';
     case 'pattern':
@@ -98,8 +98,9 @@ export function getReviewGroupKey(
 export function getChangeLabel(
   change: Pick<UnpublishedChange, 'entity_type' | 'label'>,
 ): string {
-  // "Style guide: Olivero / Spacing / md" is shown as "Spacing / md".
-  if (change.label.startsWith('Style guide: ')) {
+  // "Design values: Olivero / Spacing / md" is shown as "Spacing / md".
+  // Drafts saved before the rename say "Style guide: ".
+  if (/^(Design values|Style guide): /.test(change.label)) {
     return change.label.split(' / ').slice(1).join(' / ') || change.label;
   }
   switch (change.entity_type) {

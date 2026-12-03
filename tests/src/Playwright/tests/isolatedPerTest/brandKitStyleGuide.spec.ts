@@ -78,7 +78,7 @@ const turnOn = async (page: Page) => {
 const discardChange = async (page: Page, label: string) => {
   await page.getByRole('button', { name: /Review \d+ changes?/ }).click();
   const review = page.getByTestId('canvas-publish-reviews-content');
-  await expect(review).toContainText('Style guide');
+  await expect(review).toContainText('Design values');
   const change = review.locator('[data-testid="pending-change-row"]', {
     hasText: label,
   });
@@ -133,7 +133,7 @@ test.describe('brand kit style guide', () => {
     const banner = page.getByTestId('canvas-style-guide-banner');
     await expect(banner).toContainText('defines 7 design values');
     await expect(await edit(page, PRIMARY)).toContainText(
-      'Turn on theme values to change this.',
+      'Turn on design values to change this.',
     );
     await closeEditor(page);
     await banner.getByRole('button', { name: 'Turn on' }).click();
@@ -195,7 +195,7 @@ test.describe('brand kit style guide', () => {
     }).toPass();
   });
 
-  test('a font stack Canvas cannot save, and discarding a draft', async ({
+  test('a font family Canvas cannot save, and discarding a draft', async ({
     page,
     canvas,
   }) => {
@@ -204,16 +204,34 @@ test.describe('brand kit style guide', () => {
     await turnOn(page);
     const row = page.locator(BODY_FONT);
 
-    // The theme declares "Font 3", which core would emit unquoted.
+    // The theme declares "Font 3", which core would emit unquoted: the
+    // theme's to fix, or the site builder's to remove.
     const editor = await edit(page, BODY_FONT);
     await expect(editor).toContainText(
-      "Family names with digits at the start of a word or with punctuation aren't supported yet.",
+      "From the theme, and browsers can't read this name.",
     );
     await expect(row).not.toContainText('Draft');
 
     // Once it is removed, the stack saves as a draft.
     await editor.getByRole('button', { name: 'Remove Font 3' }).click();
     await expect(row).toContainText('Draft');
+
+    // Families are added from a menu, and reordered from their handle.
+    await editor.getByRole('combobox', { name: /Add a family/ }).fill('dana');
+    await page.getByRole('option', { name: 'Verdana' }).click();
+    await expect(row).toContainText('serif, Verdana');
+    await editor.getByRole('button', { name: 'Reorder Verdana' }).focus();
+    await page.keyboard.press('Enter');
+    const dragged = editor.locator('li[data-dragging]');
+    await expect(dragged).toHaveCount(1);
+    await page.keyboard.press('ArrowUp');
+    await expect(dragged).toHaveAttribute('style', /translate/);
+    // The family it moved over makes room: the drop has a target.
+    await expect(
+      editor.locator('li:not([data-dragging])', { hasText: 'serif' }),
+    ).toHaveAttribute('style', /translate3d\(0px, [1-9]/);
+    await page.keyboard.press('Enter');
+    await expect(row).toContainText('Verdana, serif');
     await closeEditor(page);
 
     // Discarding it in Review changes removes the draft. Nothing went live.
@@ -242,9 +260,11 @@ test.describe('brand kit style guide', () => {
     let editor = await edit(page, SPACING_MD);
     const md = editor.getByLabel('md value');
     await expect(md).toHaveValue('16');
-    await editor.getByRole('radio', { name: 'rem' }).click();
+    await editor.getByLabel('md unit').click();
+    await page.getByRole('option', { name: 'rem' }).click();
     await expect(md).toHaveValue('1');
-    await expect(editor).toContainText('= 16px, at 16px per rem.');
+    // A rem value shows its px size inside the field.
+    await expect(editor).toContainText('16px');
 
     // Invalid input stays in the field, and stages nothing.
     await md.fill('1..5');
@@ -257,17 +277,20 @@ test.describe('brand kit style guide', () => {
     await previewVariable('--spacing-md', '1.5rem');
     expect(await frontEndVariable(page, '--spacing-md')).toBe('');
 
-    // Typography is the `font` shorthand; letter spacing is kept, not output.
+    // Typography is the `font` shorthand. Arrow keys step number fields.
     await page.getByTestId('canvas-brand-kit-fonts-tab-select').click();
     const heading = page.locator(TYPE_HEADING);
     editor = await edit(page, TYPE_HEADING);
-    await expect(editor.getByLabel('Letter spacing')).toHaveValue('-0.5px');
-    await editor.getByLabel('Heading size value').fill('40');
+    await editor.getByLabel('Heading size value').fill('39');
+    await editor.getByLabel('Heading size value').press('ArrowUp');
+    await expect(editor.getByLabel('Heading size value')).toHaveValue('40');
     await editor.getByLabel('Heading line height').fill('1.3');
+    // Weights step by 100.
+    await editor.getByLabel('Heading weight', { exact: true }).press('ArrowUp');
     await expect(heading).toContainText('Draft');
-    await expect(heading).toContainText('700 · 40px/1.3');
+    await expect(heading).toContainText('800 · 40px/1.3');
     await closeEditor(page);
-    await previewVariable('--type-heading', '700 40px/1.3 Georgia, serif');
+    await previewVariable('--type-heading', '800 40px/1.3 Georgia, serif');
 
     // Discarding the spacing draft restores the theme's value in the preview.
     await discardChange(page, 'Spacing / md');
@@ -276,5 +299,81 @@ test.describe('brand kit style guide', () => {
     await expect(spacing).toContainText('16px');
     await previewVariable('--spacing-md', '16px');
     expect(await frontEndVariable(page, '--type-heading')).toBe('');
+
+    // A value of the site's own joins the theme's scale, as a draft.
+    await page.getByRole('button', { name: 'Add a value' }).click();
+    const form = page.getByTestId('canvas-theme-token-add');
+    await form.getByLabel('Name').fill('xl');
+    await expect(form).toContainText('--spacing-xl');
+    await form.getByLabel('xl value').fill('48');
+    await form.getByRole('button', { name: 'Add' }).click();
+    const xl = page.locator('[data-token-path="spacing.xl"]');
+    await expect(xl).toContainText('48px');
+    await expect(xl).toContainText('New');
+    await previewVariable('--spacing-xl', '48px');
+    expect(await frontEndVariable(page, '--spacing-xl')).toBe('');
+    // A taken name is refused.
+    await page.getByRole('button', { name: 'Add a value' }).click();
+    await form.getByLabel('Name').fill('md');
+    await form.getByRole('button', { name: 'Add' }).click();
+    await expect(form.getByRole('alert')).toHaveText('This name is taken.');
+    await page.keyboard.press('Escape');
+
+    // Deleting a value never published removes it at once, after a
+    // confirmation that says what uses it.
+    editor = await edit(page, '[data-token-path="spacing.xl"]');
+    await expect(editor).toContainText('Added in the Brand Kit');
+    await editor.getByRole('button', { name: 'Delete' }).click();
+    const confirmDelete = page.getByRole('alertdialog');
+    await expect(confirmDelete).toContainText('never published');
+    await expect(confirmDelete).toContainText('Nothing uses it.');
+    await confirmDelete.getByRole('button', { name: 'Delete' }).click();
+    await expect(xl).toHaveCount(0);
+  });
+
+  test('a component prop picks a design value', async ({
+    page,
+    canvas,
+    drupal,
+  }) => {
+    // Components of a new default theme are generated on a cache rebuild.
+    await drupal.clearCache();
+    await canvas.openCanvas(await canvas.createCanvas());
+    await openBrandKitTab(page, 'spacing');
+    await turnOn(page);
+    // A value the site adds is offered too, while it is a draft.
+    await page.getByRole('button', { name: 'Add a value' }).click();
+    const form = page.getByTestId('canvas-theme-token-add');
+    await form.getByLabel('Name').fill('xl');
+    await form.getByLabel('xl value').fill('48');
+    await form.getByRole('button', { name: 'Add' }).click();
+    await expect(page.locator('[data-token-path="spacing.xl"]')).toBeVisible();
+
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({
+      id: 'sdc.canvas_test_design_tokens_theme.spaced-box',
+    });
+    const box = async (style: string) =>
+      canvas.testInPreviewFrame('[data-spaced-box]', async (element) => {
+        await expect(element).toHaveAttribute('style', style);
+      });
+
+    // The prop stores a reference, and the template gets the CSS variable.
+    await box('padding: var(--spacing-md);');
+    // The picker lists values with their visuals and values, drafts included.
+    const padding = page.getByRole('button', { name: /^Padding:/ });
+    await expect(padding).toContainText('md');
+    await padding.click();
+    await expect(
+      page.getByRole('menuitemradio', { name: /^md/ }),
+    ).toHaveAttribute('aria-checked', 'true');
+    await page.getByRole('menuitemradio', { name: /^xl/ }).click();
+    await expect(padding).toContainText('xl48px');
+    await box('padding: var(--spacing-xl);');
+    await canvas.testInPreviewFrame('[data-spaced-box]', async (element) => {
+      expect(
+        await element.evaluate((el) => getComputedStyle(el).paddingTop),
+      ).toBe('48px');
+    });
   });
 });

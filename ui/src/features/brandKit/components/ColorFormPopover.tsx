@@ -491,6 +491,7 @@ const ColorFormPopover = ({
             <Popover.Close asChild>
               <IconButton
                 variant="ghost"
+                color="gray"
                 size="1"
                 aria-label="Close"
                 data-testid="color-form-close-button"

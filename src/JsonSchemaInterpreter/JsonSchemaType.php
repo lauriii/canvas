@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\JsonSchemaInterpreter;
 
+use Drupal\canvas\DesignToken\BrandKitTokens;
 use Drupal\canvas\Plugin\Validation\Constraint\StringSemanticsConstraint;
 use Drupal\canvas\PropExpressions\StructuredData\FieldPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\FieldTypeObjectPropsExpression;
@@ -67,6 +68,41 @@ enum JsonSchemaType: string {
    * @see config/schema/canvas.json_schema.yml
    */
   public const string COLOR_SCHEMA_REF = 'json-schema-definitions://canvas.module/color';
+
+  /**
+   * Design value props: the design token type each `$ref` picks from.
+   *
+   * Stored as a `{path}` reference, and given to templates as `var(--path)`.
+   *
+   * @see \Drupal\canvas\DesignToken\BrandKitTokens
+   */
+  public const array DESIGN_VALUE_REFS = [
+    'json-schema-definitions://canvas.module/dimension' => 'dimension',
+    'json-schema-definitions://canvas.module/font-family' => 'fontFamily',
+    'json-schema-definitions://canvas.module/font-weight' => 'fontWeight',
+    'json-schema-definitions://canvas.module/typography' => 'typography',
+  ];
+
+  /**
+   * A design value prop's stored `{path}` as the CSS that uses it, or NULL.
+   *
+   * A `var(--path)` is returned as is. Anything else is NULL.
+   *
+   * Templates get `var(--path)`, so published and draft values apply through
+   * the brand kit stylesheet, and a removed value falls back to whatever the
+   * theme sets. The variable name follows core's rule.
+   *
+   * @see \Drupal\canvas\DesignToken\BrandKitTokens::cssVariable()
+   */
+  public static function designValueCss(string $value): ?string {
+    // Only characters that are safe inside `var()`: word characters, `-`,
+    // `.` and single spaces.
+    if (\preg_match('/^\{([\w\-.]+(?: [\w\-.]+)*)\}$/', $value, $matches)) {
+      return 'var(' . BrandKitTokens::cssVariable($matches[1]) . ')';
+    }
+    // The value a reference renders as.
+    return \preg_match('/^var\(--[\w\-]+\)$/', $value) ? $value : NULL;
+  }
 
   case String = 'string';
   case Number = 'number';
@@ -329,6 +365,12 @@ enum JsonSchemaType: string {
           shape: $shape,
           fieldTypeProp: new FieldTypePropExpression('string', 'value'),
           fieldWidget: 'canvas_color_picker',
+        ),
+        // Design value: a `{path}` reference to a design token of one type.
+        \array_key_exists('$ref', $schema) && isset(self::DESIGN_VALUE_REFS[$schema['$ref']]) => new StorablePropShape(
+          shape: $shape,
+          fieldTypeProp: new FieldTypePropExpression('string', 'value'),
+          fieldWidget: 'canvas_design_value_select',
         ),
         // Require $ref to be resolved, because that might add some of the other
         // keywords.

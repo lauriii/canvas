@@ -1,21 +1,21 @@
 ---
-title: Theme style guide
+title: Theme design values
 ---
 
-The theme style guide lists the design values a theme declares, such as its
-colors and font stacks, next to the Brand Kit's own colors and fonts. Site
+Brand Kit lists the design values a theme declares, such as its
+colors and font families, next to the Brand Kit's own colors and fonts. Site
 builders change them in the Brand Kit, preview the changes, and publish them
 from Review changes. The theme's CSS, its
 components, and Code Components then use the new values.
 
-The style guide is experimental. It needs Drupal core 11.5 or later, which
+Design values are experimental. It needs Drupal core 11.5 or later, which
 provides the design tokens API it is built on.
 
 ## Declare design values in a theme
 
 A theme declares its design values in `{theme}.tokens.yml`, in the Design
-Tokens Community Group (DTCG) format. Groups become sections of the style
-guide, and `$description` becomes help text.
+Tokens Community Group (DTCG) format. Groups become sections in Brand
+Kit, and a group's `$description` shows when you point at its name.
 
 ```yaml
 color:
@@ -35,8 +35,9 @@ spacing:
 ```
 
 Each value is a CSS variable named after its path: `color.semantic.primary`
-is `--color-semantic-primary`. Set the same variables in the theme's CSS, so
-the theme has its defaults when the style guide is off:
+is `--color-semantic-primary`. Canvas outputs only the values you change in
+Brand Kit. Set every declared value in the theme's CSS too, so the theme has
+its defaults:
 
 ```css
 :root {
@@ -44,14 +45,15 @@ the theme has its defaults when the style guide is off:
 }
 ```
 
-The style guide lists values of the types `color`, `fontFamily`,
+Brand Kit lists values of the types `color`, `fontFamily`,
 `fontWeight`, `dimension`, `number`, and `typography`, from the default theme,
 its base themes, and enabled modules.
 
 - Declare literal values. Aliases such as `{color.palette.blue}` are not
   supported yet, and core drops those values.
-- Declare all five typography properties: `fontFamily`, `fontSize`,
-  `fontWeight`, `letterSpacing`, and `lineHeight`.
+- Declare `fontFamily`, `fontSize`, `fontWeight`, and `lineHeight` for
+  typography. `letterSpacing` is optional: core's `font` shorthand leaves it
+  out.
 - Use lowercase paths. Canvas lists paths with uppercase letters, but cannot
   save new values for them.
 - Write font family names as CSS identifiers, such as `Noto Sans JP` or
@@ -59,29 +61,42 @@ its base themes, and enabled modules.
 - Core merges `tokens.yml` files by their top-level key: when two themes or
   modules declare `color:`, only one of them is used.
 
-## Turn on the style guide
+The status report (**Reports** > **Status report**) lists declared values
+Canvas cannot use, with the reason: values core could not read, such as
+aliases, and values Canvas cannot save, such as a font name that needs
+quotes.
+
+## Turn on design values
 
 The Brand Kit lists the theme's values in the tab for their type, even while
-the style guide is off:
+design values are off:
 
 - **Colors:** theme colors, after the site colors.
-- **Fonts:** font stacks, font weights, and typography, after the font files.
+- **Fonts:** font families, font weights, and text styles, after the font files.
 - **Spacing:** dimensions and numbers. The tab is shown when the theme
-  declares any.
+  declares any, or when design values are available.
 
-Within a tab, the theme's groups are listed like site color folders. A tab
-with a single group lists its values without a folder.
+Within a tab, the theme's groups are listed under headings. A tab with a
+single group lists its values without a heading. A group that holds one kind
+of font value is named for it: Font families, Text styles, or Font weights,
+each with its own icon. Font families and text styles show their name in their
+own font, and sizes show a bar against the largest size in the tab.
 
-To change the values, select **Turn on** in **Edit theme values**, in any of
+To change the values, select **Turn on** in **Edit design values**, in any of
 these tabs, and confirm.
 
 This changes the live site at once: the Brand Kit stylesheet then loads after
 the theme's CSS, so values set in Canvas, and site colors that use the same
 CSS variables as the theme, win over the theme's defaults.
 
+A theme without a `tokens.yml` can use design values too: select **Turn on**
+in **Add design values**, in the **Fonts** or **Spacing** tab, and add values
+of your own.
+
 To turn it off, open the menu next to the theme's heading in a tab, such as
-**Theme colors**, and select **Turn off theme values**. Changed values return to the theme's defaults, and
-come back when it is turned on again.
+**Theme colors**, and select **Turn off design values**. Changed values return
+to the theme's defaults, and values you added are not output. Both come back
+when it is turned on again.
 
 ## Change and publish values
 
@@ -91,27 +106,34 @@ editor. A changed value also shows the theme's default at the bottom, next
 to **Reset**.
 
 - **Colors:** the site color picker.
-- **Font stacks:** an ordered list of families, with a sample of the stack.
-  Uploaded Brand Kit fonts and generic families are suggested when you add
-  a family.
-- **Font weights:** a named weight, or a custom whole number from 1 to 1000.
+- **Font families:** an ordered list of families, with a sample of the stack.
+  The add field opens a menu of uploaded Brand Kit fonts, common system
+  fonts, and generic families, each in its own face; Enter adds the
+  highlighted family, or the name you typed. Drag a family by its handle to
+  reorder it, or focus the handle, press Enter, move it with the Up and Down
+  arrow keys, and press Enter again.
+- **Font weights:** a whole number from 1 to 1000, which the arrow keys step
+  by 100, with the named weights in a menu inside the field.
   When the first family of a typography value is an uploaded Brand Kit font,
   weights without a file are marked: browsers imitate them.
-- **Dimensions:** a number in px or rem, with a bar at its size. Switching
-  the unit converts the number at 16px per rem, and a rem value shows its px
-  size.
+- **Dimensions:** a number in px or rem. Switching the unit converts the
+  number at 16px per rem, and a rem value shows its px size.
+- **Number fields** step with the Up and Down arrow keys (Shift for ten
+  steps). Drag the icon inside the field left or right to scrub the value.
 - **Numbers:** a number field.
 - **Typography:** the family, size, weight, and line height. Letter spacing is
-  shown but cannot be changed yet, because core does not output it. The family
-  can start from one of the theme's font stacks; it is a copy, and does not
-  follow later changes to that stack.
+  kept as the theme declares it, because core does not output it yet. The
+  button at the end of the family list copies one of the theme's font families;
+  the copy does not follow later changes to that stack.
 
 Invalid input stays in its field with an error, and is not saved.
 
-- Every change is a draft, marked with a dot in the list. The editor preview
-  shows it at once. The live site
-  changes only when the draft is published from **Review changes**, where
-  drafts are listed under **Style guide**.
+- Every change is a draft, marked with a dot at the end of its row. The editor
+  preview shows it at once. The live site changes only when the draft is
+  published from **Review changes**, where drafts are listed under **Design
+  values**. A legend under the list says what each mark means: a filled dot for
+  **New** and **Draft**, a ring for **Customized**, and a dash for
+  **Deleted**.
 - **Reset** restores the theme's value, as a draft too.
 - Discarding a draft in Review changes removes it.
 - When a value was changed elsewhere after a draft was created, for example by
@@ -122,11 +144,103 @@ Published values are configuration (`core.design_token.*`). When a site's
 configuration is deployed from code, a deploy replaces them, unless that
 configuration is ignored.
 
+## Add your own values
+
+In the **Fonts** and **Spacing** tabs, select **+** next to the heading to add
+a value: a font family, a text style, a font weight, a size, or a number.
+
+- Choose a group and a name. The form shows the CSS variable you get, such as
+  `--spacing-xl`. A group the theme declares adds the value to the theme's
+  own scale; otherwise the value gets a group of the site's.
+- Set its value with the same editor as the theme's values.
+- A name the theme or a module already uses is refused.
+- A new value is a draft, marked **New**, until you publish it from **Review
+  changes**. Discarding it there removes it.
+- Colors are added as site colors, in the **Colors** tab.
+
+Values you added say **Added in the Brand Kit** in their editor. They have no
+default to reset to: select **Delete** instead. The confirmation says how many
+pages, templates and patterns use it. Deleting a published value is a draft,
+marked **Deleted**, until you publish it; **Undo delete** keeps the value.
+Anything that uses its CSS variable then loses the value. A value never
+published is removed at once.
+
+Canvas stores the values you added in the `canvas.site_design_tokens`
+configuration, and each current value as a core `design_token` entity. Whether
+design values are on is the `experimental_design_tokens` setting in
+`canvas.settings`.
+
+## Deploy and switch themes
+
+- All three are configuration. A configuration import replaces them with the
+  exported ones: values published on the live site since the last export are
+  lost, and props that use a value the import removes lose it. If people edit
+  design values on the live site, export them before each deploy, or exclude
+  `canvas.site_design_tokens` and `core.design_token.*` from the import with
+  a configuration-ignore module.
+- A draft whose value a deploy changed is not published: Review changes says
+  it was changed elsewhere.
+- Values set in Canvas stay when the default theme changes. Those the new
+  theme declares too keep applying to it. The others are listed under **Other
+  values**: they still set their CSS variables until you reset them there.
+
 ## Use design values
 
 - Color props in the component form offer the theme colors under **Theme
-  colors**. A picked theme color follows the value set in the style guide.
+  colors**. A picked theme color follows the value set in Brand Kit.
+- Size, font family, font weight, and text style props offer the values of
+  their type, from the theme and the ones you added. The component gets the
+  CSS variable, such as `var(--spacing-md)`, so it follows the value set in
+  Brand Kit, drafts included in the editor preview.
 - In CSS, use the variable: `color: var(--color-semantic-primary)`. The menu
   of each value has **Copy CSS variable**.
 - Typography values are `font` shorthands: `font: var(--type-heading)`. The
   shorthand has no letter spacing.
+
+## Design value props in components
+
+A single-directory component declares a prop that picks a design value with
+one of these `$ref`s, on a `string` prop:
+
+| `$ref` | Picks |
+| --- | --- |
+| `json-schema-definitions://canvas.module/dimension` | Sizes, such as a spacing step |
+| `json-schema-definitions://canvas.module/font-family` | Font families |
+| `json-schema-definitions://canvas.module/font-weight` | Font weights |
+| `json-schema-definitions://canvas.module/typography` | Text styles |
+
+```yaml
+props:
+  type: object
+  properties:
+    padding:
+      type: string
+      title: Padding
+      $ref: 'json-schema-definitions://canvas.module/dimension'
+      examples:
+        - '{spacing.md}'
+```
+
+The prop stores the value's reference, such as `{spacing.md}`, and the
+template receives `var(--spacing-md)`. Use it in CSS directly:
+`style="padding: {{ padding }}"`. A text style is a `font` shorthand:
+`style="font: {{ type_style }}"`.
+
+The prop form shows a menu of the values of that type, grouped as in the
+Brand Kit, each with its preview and its value as the preview shows it,
+drafts included.
+
+The values are offered while design values are on. A stored reference keeps
+rendering while it is off: the variable then has the theme's own value, if
+the theme sets one.
+
+- Only Canvas turns `{spacing.md}` into `var(--spacing-md)`. A template that
+  includes or embeds the component itself, and the component's `examples`
+  outside Canvas, pass the reference as it is: pass `var(--spacing-md)` there.
+- The variables are declared by the Brand Kit stylesheet that Drupal pages
+  load. Another front end, such as a decoupled app, must load that stylesheet,
+  or the variables are undefined.
+- Color props get the published color, resolved on the server. A color draft
+  shows in the editor preview through CSS variables, but a component that
+  prints the color prop's value shows it once it is published.
+

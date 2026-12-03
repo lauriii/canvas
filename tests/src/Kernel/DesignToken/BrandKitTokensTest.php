@@ -4,22 +4,33 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\DesignToken;
 
+use Drupal\canvas\Audit\DesignTokenAudit;
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Controller\ApiStagedConfigUpdateAutoSaveController;
 use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\DesignToken\BrandKitTokens;
 use Drupal\canvas\DesignToken\ColorValue;
+use Drupal\canvas\DesignToken\TokenValue;
 use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\Entity\BrandKit;
+use Drupal\canvas\Entity\Color;
+use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\Page;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Entity\StagedConfigUpdate;
 use Drupal\canvas\Exception\ConstraintViolationException;
+use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
 use Drupal\canvas\Plugin\ConfigAction\DesignTokenValue;
+use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\Utility\ColorResolver;
 use Drupal\Core\Cache\CacheTagsChecksumInterface;
 use Drupal\Core\Config\Action\ConfigActionException;
 use Drupal\Core\DependencyInjection\ClassResolverInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\File\FileSystemInterface;
+use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\Theme\Entity\DesignToken;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
@@ -74,6 +85,12 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertTrue($this->tokens->isAvailable());
     self::assertFalse($this->tokens->isEnabled());
 
+    // What the theme declares but Canvas cannot use, for the status report.
+    $problems = $this->tokens->unusableTokens();
+    self::assertSame(['color.semantic.accent', 'font.body'], \array_keys($problems));
+    self::assertStringStartsWith('Core could not read it', $problems['color.semantic.accent']);
+    self::assertStringStartsWith('It cannot be changed in Canvas', $problems['font.body']);
+
     $tokens = \array_column($this->tokens->themeTokens(), NULL, 'path');
     // The alias is dropped: core has no alias support yet. Every other token
     // is listed, in declaration order.
@@ -125,7 +142,7 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
   }
 
   public function testValueValidation(): void {
-    $errors = static fn (string $type, mixed $value): array => BrandKitTokens::validateValue($type, $value)[1];
+    $errors = static fn (string $type, mixed $value): array => TokenValue::validate($type, $value)[1];
     self::assertSame([], $errors('fontFamily', ['-apple-system', 'Noto Sans JP', 'ui-sans-serif']));
     self::assertArrayHasKey('0', $errors('fontFamily', ['Font 3']));
     self::assertArrayHasKey('0', $errors('fontFamily', ['x;}body{display:none']));
@@ -138,8 +155,15 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
       'fontWeight' => 700,
       'letterSpacing' => ['value' => 0, 'unit' => 'px'],
     ]));
-    self::assertSame(0.3, BrandKitTokens::validateValue('number', 0.1 + 0.2)[0]);
-    self::assertTrue(BrandKitTokens::sameValue('number', 1, 1.0));
+    // Core's `font` shorthand has no letter spacing: it may be left out.
+    self::assertSame([], $errors('typography', [
+      'fontFamily' => ['Inter'],
+      'fontSize' => ['value' => 32, 'unit' => 'px'],
+      'fontWeight' => 700,
+      'lineHeight' => 1.2,
+    ]));
+    self::assertSame(0.3, TokenValue::validate('number', 0.1 + 0.2)[0]);
+    self::assertTrue(TokenValue::same('number', 1, 1.0));
 
     // IDs depend on the path alone, and never collide when lossy.
     self::assertSame('color__semantic__primary', BrandKitTokens::entityId('color.semantic.primary'));
@@ -163,6 +187,8 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
 
     $css = BrandKit::load(BrandKit::GLOBAL_ID)?->getCss();
     self::assertStringContainsString(':root{--color-semantic-primary:#ff0000;}', (string) $css);
+    // Declared values are the theme's to set.
+    self::assertStringNotContainsString('--spacing-sm', (string) $css);
     self::assertStringContainsString('--font-heading:Inter, -apple-system, ui-sans-serif;', (string) $css);
 
     // Turning it off emits nothing, and deletes nothing.
@@ -200,6 +226,173 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertFalse($other['resettable']);
   }
 
+  public function testSiteDefinedValues(): void {
+    $px = static fn (int $value): array => ['value' => $value, 'unit' => 'px'];
+    // Off: nothing can be added.
+    self::assertSame(['' => 'Turn on design values first.'], $this->tokens->addSiteToken('spacing.xl', 'dimension', $px(32)));
+    $this->tokens->setEnabled(TRUE);
+
+    // A step joins the theme's own scale; a new group is the site's.
+    self::assertSame([], $this->tokens->addSiteToken('spacing.xl', 'dimension', $px(32)));
+    self::assertSame([], $this->tokens->addSiteToken('layout.gutter', 'dimension', $px(24)));
+    $tokens = \array_column($this->tokens->themeTokens(), NULL, 'path');
+    $xl = $tokens['spacing.xl'];
+    self::assertSame(self::THEME, $xl['provider']['name']);
+    self::assertSame(['spacing'], $xl['groupPath']);
+    self::assertTrue($xl['siteDefined']);
+    self::assertTrue($xl['isNew']);
+    self::assertSame(['value' => 32.0, 'unit' => 'px'], $xl['value']);
+    // Its value is a draft until Review changes publishes it.
+    self::assertSame(['value' => ['value' => 32.0, 'unit' => 'px']], $xl['draft']);
+    self::assertNull($this->tokens->findByPath('spacing.xl'));
+    // Its value is the site's own: no default, nothing to reset.
+    self::assertNull($xl['declaredValue']);
+    self::assertFalse($xl['overridden']);
+    self::assertFalse($xl['resettable']);
+    self::assertFalse($tokens['spacing.md']['siteDefined']);
+    self::assertSame(['type' => 'site', 'name' => 'canvas', 'label' => 'Site'], $tokens['layout.gutter']['provider']);
+    self::assertContains(['provider' => 'canvas', 'path' => ['layout'], 'name' => 'Layout', 'description' => NULL], $this->tokens->themeTokenGroups());
+    // Drafts: only the draft stylesheet has them, until they are published.
+    $brand_kit = BrandKit::load(BrandKit::GLOBAL_ID);
+    self::assertStringNotContainsString('--spacing-xl', (string) $brand_kit?->getCss());
+    self::assertStringContainsString('--spacing-xl:32px;', (string) $brand_kit?->getDraftCss());
+
+    // A discarded add is abandoned: hidden, and its name can be added again.
+    $this->container->get(AutoSaveManager::class)->delete(StagedConfigUpdate::create(['id' => BrandKitTokens::stagedUpdateId('layout.gutter')]));
+    self::assertArrayNotHasKey('layout.gutter', \array_column($this->tokens->themeTokens(), NULL, 'path'));
+    self::assertSame([], $this->tokens->addSiteToken('layout.gutter', 'dimension', $px(24)));
+    self::assertSame(200, $this->makePublishAllRequest()->getStatusCode());
+    $css = (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss();
+    self::assertStringContainsString('--spacing-xl:32px;', $css);
+    self::assertStringContainsString('--layout-gutter:24px;', $css);
+
+    // Taken, invalid, or not a type the site can add.
+    foreach ([
+      ['spacing.md', 'dimension', $px(1), 'path', 'This name is taken.'],
+      ['spacing.md.x', 'dimension', $px(1), 'path', 'This name is taken.'],
+      ['spacing', 'dimension', $px(1), 'path', 'Use a group and a name, such as spacing.xl, in lowercase letters, digits, - and _.'],
+      ['spacing.Big', 'dimension', $px(1), 'path', 'Use a group and a name, such as spacing.xl, in lowercase letters, digits, - and _.'],
+      ['layout.provider', 'dimension', $px(1), 'path', 'Use a group and a name, such as spacing.xl, in lowercase letters, digits, - and _.'],
+      ['brand.accent', 'color', '#ff0000', 'type', 'This type of value cannot be added.'],
+    ] as [$path, $type, $value, $field, $message]) {
+      self::assertSame([$field => $message], $this->tokens->addSiteToken($path, $type, $value), $path);
+    }
+    self::assertArrayHasKey('value.unit', $this->tokens->addSiteToken('spacing.xxl', 'dimension', ['value' => 1, 'unit' => 'em']));
+    self::assertCount(2, $this->tokens->siteDeclarations());
+    // `_` and `-` both become `-` in the CSS variable: a path is taken when
+    // its variable is, also by a site color.
+    self::assertSame([], $this->tokens->addSiteToken('layout.top_margin', 'dimension', $px(1)));
+    self::assertSame(['path' => 'This name is taken.'], $this->tokens->addSiteToken('layout.top-margin', 'dimension', $px(1)));
+    self::assertTrue($this->tokens->deleteSiteToken('layout.top_margin'));
+    Color::create([
+      'name' => 'Brand primary',
+      'cssVariable' => '--brand-primary',
+      'value' => ['colorSpace' => 'srgb', 'components' => [0.8, 0.0, 0.0], 'hex' => '#cc0000'],
+      'weight' => 0,
+    ])->save();
+    self::assertSame(['path' => 'A site color already uses --brand-primary.'], $this->tokens->addSiteToken('brand.primary', 'dimension', $px(1)));
+
+    // Changes are drafts, like any other value.
+    $this->stage('spacing.xl', 'dimension', $px(40));
+    self::assertStringContainsString('--spacing-xl:40px;', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getDraftCss());
+
+    // Deleting a published value is a draft too: a reset, which has no
+    // default to fall back to.
+    self::assertTrue($this->tokens->deleteSiteToken('spacing.xl'));
+    self::assertFalse($this->tokens->deleteSiteToken('spacing.md'));
+    self::assertNull($this->tokens->stagedValues()['spacing.xl']['value']);
+    // Props no longer offer a value that is being deleted.
+    self::assertArrayNotHasKey('{spacing.xl}', $this->tokens->designValueOptions('dimension'));
+    self::assertStringContainsString('--spacing-xl:32px;', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
+    self::assertStringNotContainsString('--spacing-xl', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getDraftCss());
+    self::assertSame(200, $this->makePublishAllRequest()->getStatusCode());
+    self::assertArrayNotHasKey('spacing.xl', \array_column($this->tokens->themeTokens(), NULL, 'path'));
+    self::assertArrayNotHasKey('spacing.xl', $this->tokens->siteDeclarations());
+    self::assertNull($this->tokens->findByPath('spacing.xl'));
+    self::assertStringNotContainsString('--spacing-xl', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
+    self::assertStringContainsString('--layout-gutter:24px;', (string) BrandKit::load(BrandKit::GLOBAL_ID)?->getCss());
+
+    // A value never published is dropped at once, with its draft.
+    self::assertSame([], $this->tokens->addSiteToken('layout.margin', 'dimension', $px(4)));
+    self::assertTrue($this->tokens->deleteSiteToken('layout.margin'));
+    self::assertArrayNotHasKey('layout.margin', $this->tokens->siteDeclarations());
+    self::assertSame([], $this->tokens->stagedValues());
+
+    // While off, removing a value keeps unpublished ones that have drafts.
+    self::assertSame([], $this->tokens->addSiteToken('layout.margin', 'dimension', $px(4)));
+    $this->tokens->setEnabled(FALSE);
+    $this->tokens->removeSiteToken('layout.gutter');
+    self::assertSame(['layout.margin'], \array_keys($this->tokens->siteDeclarations()));
+    $this->tokens->setEnabled(TRUE);
+
+    // A path the theme declares too is the theme's, such as when the theme
+    // adds a value the site added first.
+    $config = $this->config('canvas.site_design_tokens');
+    $config->set('tokens', [...$config->get('tokens'), ['path' => 'spacing.md', 'type' => 'dimension', 'value' => ['value' => 2.0, 'unit' => 'px']]])->save();
+    self::assertArrayNotHasKey('spacing.md', $this->tokens->siteDeclarations());
+    self::assertFalse(\array_column($this->tokens->themeTokens(), NULL, 'path')['spacing.md']['siteDefined']);
+
+    // Deleting the declarations, as a config import may, drops them.
+    self::assertSame('dimension', $this->tokens->listedType('layout.margin'));
+    $this->config('canvas.site_design_tokens')->delete();
+    self::assertNull($this->tokens->listedType('layout.margin'));
+  }
+
+  public function testDesignValueProps(): void {
+    $this->tokens->setEnabled(TRUE);
+    $this->container->get(ComponentSourceManager::class)->generateComponents();
+    $component = Component::load('sdc.' . self::THEME . '.spaced-box');
+    self::assertInstanceOf(Component::class, $component);
+    $definitions = $component->getSettings()['prop_field_definitions'];
+    self::assertSame('canvas_design_value_select', $definitions['padding']['field_widget']);
+    self::assertSame('{spacing.md}', $definitions['padding']['default_value'][0]['value']);
+    self::assertSame('canvas_design_value_select', $definitions['type_style']['field_widget']);
+
+    // Each prop picks values of its type, labeled with the value the preview
+    // shows: a draft, else the published value.
+    $this->tokens->setRootValue('spacing.md', ['value' => 1.5, 'unit' => 'rem']);
+    $this->stage('spacing.sm', 'dimension', ['value' => 12, 'unit' => 'px']);
+    self::assertSame([
+      '{spacing.sm}' => 'Spacing / sm · 12px',
+      '{spacing.md}' => 'Spacing / md · 1.5rem',
+    ], $this->tokens->designValueOptions('dimension'));
+    self::assertSame(['{type.heading}' => 'Type / Heading · 700 · 32px/1.2'], $this->tokens->designValueOptions('typography'));
+    self::assertSame(['{font.heading}' => 'Font / Heading · Georgia, serif', '{font.body}' => 'Font / Body · Font 3, serif'], $this->tokens->designValueOptions('fontFamily'));
+
+    // Templates get the CSS that uses the value, so drafts and published
+    // values apply through the brand kit stylesheet.
+    $source = $component->getComponentSource();
+    \assert($source instanceof JsonSchemaPropsComponentSourceBase);
+    $build = $source->renderComponent([
+      JsonSchemaPropsComponentSourceBase::EXPLICIT_INPUT_NAME => [
+        'padding' => new EvaluationResult('{spacing.md}'),
+        'type_style' => new EvaluationResult('{type.heading}'),
+      ],
+    ], [], 'test-uuid', FALSE);
+    $html = (string) $this->container->get(RendererInterface::class)->renderInIsolation($build);
+    self::assertStringContainsString('style="padding: var(--spacing-md);font: var(--type-heading);"', $html);
+
+    // The audit counts what uses a value, by its reference.
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    $audit = $this->container->get(DesignTokenAudit::class);
+    $md = $this->tokens->findByPath('spacing.md');
+    self::assertInstanceOf(DesignToken::class, $md);
+    self::assertSame(0, $audit->usageCount($md));
+    Pattern::create([
+      'id' => 'spaced',
+      'label' => 'Spaced',
+      'component_tree' => [
+        [
+          'uuid' => $this->container->get('uuid')->generate(),
+          'component_id' => $component->id(),
+          'component_version' => $component->getActiveVersion(),
+          'inputs' => ['padding' => '{spacing.md}', 'type_style' => '{type.heading}'],
+        ],
+      ],
+    ])->save();
+    self::assertSame(1, $audit->usageCount($md));
+  }
+
   public function testReferences(): void {
     $resolver = $this->container->get(ColorResolver::class);
     $checksum = $this->container->get(CacheTagsChecksumInterface::class);
@@ -228,6 +421,13 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertNull($resolver->resolve('{color.gone}')[0]);
     self::assertSame('color.gone', ColorResolver::parseTokenPath('{color.gone}'));
     self::assertNull(ColorResolver::parseTokenPath('{}'));
+    // Color references are resolved, never put in `var()`: any path.
+    self::assertSame('color.brand/primary', ColorResolver::parseTokenPath('{color.brand/primary}'));
+    // Design values become `var()`: only characters that are safe there.
+    self::assertSame('var(--spacing-md)', JsonSchemaType::designValueCss('{spacing.md}'));
+    self::assertSame('var(--spacing-md)', JsonSchemaType::designValueCss('var(--spacing-md)'));
+    self::assertNull(JsonSchemaType::designValueCss('{x);background:url(//e);--y(}'));
+    self::assertNull(JsonSchemaType::designValueCss('0;background:url(//e)'));
   }
 
   public function testDraftsArePublishedFromReviewChanges(): void {
@@ -238,7 +438,7 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     // Staging a value: the server derives ID, target, label, and `base`.
     self::assertSame(['value' => ColorValue::parse('#123456')], $this->stage('color.semantic.primary', 'color', '#123456', ['base' => 'client-supplied']));
     $entry = $this->container->get(AutoSaveManager::class)->getAllAutoSaveList(FALSE, FALSE)['staged_config_update:' . BrandKitTokens::stagedUpdateId('color.semantic.primary')];
-    self::assertSame('Style guide: Canvas test: design tokens theme / Color / Semantic / Primary', $entry['label']);
+    self::assertSame('Design values: Canvas test: design tokens theme / Color / Semantic / Primary', $entry['label']);
     self::assertSame(DesignTokenValue::TARGET, $entry['data']['target']);
     self::assertNull($entry['data']['actions'][0]['input']['base']);
 

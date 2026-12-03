@@ -339,6 +339,30 @@
       "$ref": "json-schema-definitions://canvas.module/color",
       "$comment": "The $ref is intentionally self-referential. It acts as a named-type sentinel: downstream PHP and TypeScript code detects the URI string by equality to route to color-picker behavior. A strict resolver will see the justinrainbow/json-schema library append '#' to the URI; ComponentPluginManager::resolveJsonSchemaReferences() detects that mutation and restores the original clean URI. Do not remove the $ref. See PropShape::getWellKnownPropShapes() and JsonSchemaType::computeStorablePropShape()."
     },
+    "dimension": {
+      "title": "dimension",
+      "type": "string",
+      "$ref": "json-schema-definitions://canvas.module/dimension",
+      "$comment": "A design value reference, stored as {path} and rendered as var(--path). Self-referential, like color: the URI names the shape. See JsonSchemaType::DESIGN_VALUE_REFS."
+    },
+    "font-family": {
+      "title": "font family",
+      "type": "string",
+      "$ref": "json-schema-definitions://canvas.module/font-family",
+      "$comment": "A design value reference, stored as {path} and rendered as var(--path). Self-referential, like color: the URI names the shape. See JsonSchemaType::DESIGN_VALUE_REFS."
+    },
+    "font-weight": {
+      "title": "font weight",
+      "type": "string",
+      "$ref": "json-schema-definitions://canvas.module/font-weight",
+      "$comment": "A design value reference, stored as {path} and rendered as var(--path). Self-referential, like color: the URI names the shape. See JsonSchemaType::DESIGN_VALUE_REFS."
+    },
+    "typography": {
+      "title": "typography",
+      "type": "string",
+      "$ref": "json-schema-definitions://canvas.module/typography",
+      "$comment": "A design value reference, stored as {path} and rendered as var(--path). Self-referential, like color: the URI names the shape. See JsonSchemaType::DESIGN_VALUE_REFS."
+    },
     "config-entity-id": {
       "title": "config entity id",
       "type": "string",

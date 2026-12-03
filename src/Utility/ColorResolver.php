@@ -25,7 +25,10 @@ final class ColorResolver {
    * Extracts the token path from a `{path}` theme color reference.
    *
    * Checks syntax only: a reference that no longer resolves stays valid, so
-   * unrelated saves and config imports never fail.
+   * unrelated saves and config imports never fail. Color references are
+   * resolved to a value, never put in `var()`, so any path is allowed.
+   *
+   * @see \Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType::designValueCss()
    *
    * @return string|null
    *   The DTCG path, or NULL if this is not a theme token reference.

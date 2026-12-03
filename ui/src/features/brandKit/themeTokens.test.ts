@@ -5,7 +5,9 @@ import {
   convertDimension,
   cssVariableSnippet,
   draftEffectiveValue,
+  groupTokens,
   hasUploadedWeight,
+  hasValueShape,
   hexToColorValue,
   isValidFontFamily,
   isValidFontWeight,
@@ -33,6 +35,8 @@ const token = (
   type: 'color',
   value: hexToColorValue('#0055aa'),
   declaredValue: hexToColorValue('#0055aa'),
+  siteDefined: false,
+  isNew: false,
   draft: null,
   ...overrides,
 });
@@ -80,6 +84,15 @@ describe('draftEffectiveValue', () => {
       ),
     ).toEqual(hexToColorValue('#0055aa'));
   });
+
+  it('shows the own value of a site-defined value, which has no default', () => {
+    const red = hexToColorValue('#ff0000');
+    const own = token({ siteDefined: true, declaredValue: null, value: red });
+    expect(draftEffectiveValue(own)).toEqual(red);
+    expect(draftEffectiveValue({ ...own, draft: { value: null } })).toEqual(
+      red,
+    );
+  });
 });
 
 describe('buildTokenStyles', () => {
@@ -103,6 +116,22 @@ describe('buildTokenStyles', () => {
     expect(buildTokenStyles([token()], { includeDeclared: false })).toBe(
       ':root {\n  --color-semantic-primary: #0055aa;\n}',
     );
+  });
+
+  it('unsets a site value whose deletion is pending', () => {
+    expect(
+      buildTokenStyles(
+        [
+          token({
+            path: 'spacing.xl',
+            cssVariable: '--spacing-xl',
+            siteDefined: true,
+            draft: { value: null },
+          }),
+        ],
+        { includeDeclared: false },
+      ),
+    ).toBe(':root {\n  --spacing-xl: initial;\n}');
   });
 
   it('emits every known token for previews without theme CSS', () => {
@@ -183,5 +212,63 @@ describe('editor values', () => {
     expect(hasUploadedWeight(fonts, 'Recursive', 850)).toBe(true);
     // Not an uploaded family: nothing to flag.
     expect(hasUploadedWeight(fonts, 'Georgia', 600)).toBeNull();
+  });
+});
+
+describe('groupTokens', () => {
+  const at = (path: string, type: BrandKitThemeToken['type']) =>
+    token({ path, type, groupPath: path.split('.').slice(0, -1) });
+
+  it('names a group of one font kind for it, and a lone group not at all', () => {
+    const groups = groupTokens(
+      [at('font.heading', 'fontFamily'), at('type.heading', 'typography')],
+      [],
+    );
+    expect(groups.map((g) => g.title)).toEqual([
+      'Font families',
+      'Text styles',
+    ]);
+    expect(
+      groupTokens([at('spacing.md', 'dimension')], [])[0].title,
+    ).toBeNull();
+  });
+
+  it("keeps the theme's names for two groups of one kind", () => {
+    const groups = groupTokens(
+      [at('type.a.x', 'typography'), at('type.b.y', 'typography')],
+      [
+        {
+          provider: 'olivero',
+          path: ['type', 'a'],
+          name: 'Display',
+          description: null,
+        },
+        {
+          provider: 'olivero',
+          path: ['type', 'b'],
+          name: 'Body',
+          description: null,
+        },
+      ],
+    );
+    expect(groups.map((g) => g.title)).toEqual(['Display', 'Body']);
+  });
+});
+
+describe('hasValueShape', () => {
+  it('rejects values an editor cannot show', () => {
+    expect(hasValueShape('fontFamily', ['Inter', 'serif'])).toBe(true);
+    expect(hasValueShape('fontFamily', 'Inter, serif')).toBe(false);
+    expect(hasValueShape('dimension', { value: 16, unit: 'px' })).toBe(true);
+    expect(hasValueShape('dimension', null)).toBe(false);
+    expect(
+      hasValueShape('typography', {
+        fontFamily: ['Georgia'],
+        fontSize: { value: 32, unit: 'px' },
+        fontWeight: 700,
+        lineHeight: 1.2,
+      }),
+    ).toBe(true);
+    expect(hasValueShape('typography', { fontFamily: 'Georgia' })).toBe(false);
   });
 });

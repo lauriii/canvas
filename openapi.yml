@@ -432,6 +432,79 @@ paths:
           description: Core has no compatible design tokens API.
         '422':
           description: The confirmation flag is missing.
+  /canvas/api/v0/brand-kit/design-tokens/site:
+    post:
+      summary: Adds a design value of the site's own. Its value is a draft until published from Review changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [path, type, value]
+              properties:
+                path:
+                  type: string
+                  description: A group and a name, such as spacing.xl.
+                  pattern: '^[a-z][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)+$'
+                type:
+                  type: string
+                  enum: [fontFamily, fontWeight, dimension, number, typography]
+                value:
+                  description: The value, in stored form.
+                clientInstanceId:
+                  type: string
+      responses:
+        '201':
+          description: The value was added, with a draft of its value.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path]
+                properties:
+                  path:
+                    type: string
+        '422':
+          description: The path is taken or invalid, or the value is invalid, or design values are off.
+  /canvas/api/v0/brand-kit/design-tokens/site/{path}:
+    delete:
+      summary: Deletes a design value the site added. A published value gets a deletion draft; one never published is dropped at once.
+      parameters:
+        - name: path
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The value was deleted, or a draft deletes it on publish.
+        '404':
+          description: No design value was added at this path.
+  /canvas/api/v0/brand-kit/design-tokens/site/{path}/usage:
+    get:
+      summary: Counts the pages, templates, patterns, regions and drafts that use a design value the site added.
+      parameters:
+        - name: path
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The usage count.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [count]
+                properties:
+                  count:
+                    type: integer
+        '404':
+          description: No design value was added at this path.
   /canvas/api/v0/code-components/validate:
     post:
       summary: Validates a normalized Code Component payload without saving it
@@ -5567,7 +5640,7 @@ components:
       title: Theme design token
       type: object
       additionalProperties: false
-      required: [path, reference, cssVariable, type, value, declaredValue, overridden, draft, name, description, provider, groupPath, editable, resettable, reason]
+      required: [path, reference, cssVariable, type, value, declaredValue, overridden, draft, siteDefined, isNew, name, description, provider, groupPath, editable, resettable, reason]
       properties:
         path:
           type: string
@@ -5584,7 +5657,13 @@ components:
         value:
           description: The effective (published) value, in stored form.
         declaredValue:
-          description: The value the theme declares; null under "Other values".
+          description: The value the theme declares; null under "Other values" and for site-defined values.
+        siteDefined:
+          type: boolean
+          description: Added in the brand kit, so it can be deleted, and has no default.
+        isNew:
+          type: boolean
+          description: A value added in the brand kit that is not published yet.
         overridden:
           type: boolean
         draft:
@@ -5608,7 +5687,7 @@ components:
               properties:
                 type:
                   type: string
-                  enum: [theme, module, project]
+                  enum: [theme, module, project, site]
                 name:
                   type: string
                 label:

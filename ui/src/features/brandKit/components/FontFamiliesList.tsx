@@ -1,5 +1,5 @@
-import { DotsHorizontalIcon } from '@radix-ui/react-icons';
-import { Box, DropdownMenu, Flex, Popover, Text } from '@radix-ui/themes';
+import { DotsHorizontalIcon, FileIcon } from '@radix-ui/react-icons';
+import { Box, DropdownMenu, Popover, Text } from '@radix-ui/themes';
 
 import UnifiedMenu from '@/components/UnifiedMenu';
 import FontFamilyFlyout from '@/features/brandKit/components/FontFamilyFlyout';
@@ -100,15 +100,15 @@ const FontFamiliesList = ({
                   fontGroup.fonts,
                 )}`}
               >
-                <Flex direction="column" className={styles.familyMeta}>
-                  <Text size="1" weight="medium" className={styles.familyName}>
-                    {fontGroup.family}
-                  </Text>
-                  <Text size="1" className={styles.familyFormat}>
-                    {buildFontFamilyFormatsLabel(fontGroup.fonts)}
-                  </Text>
-                </Flex>
-                <Text size="1" weight="medium" className={styles.familyBadge}>
+                {/* One line, like the design value rows below it. */}
+                <FileIcon className={styles.familyIcon} aria-hidden />
+                <Text size="1" className={styles.familyName}>
+                  {fontGroup.family}
+                </Text>
+                <Text size="1" className={styles.familyFormat}>
+                  {buildFontFamilyFormatsLabel(fontGroup.fonts)}
+                </Text>
+                <Text size="1" className={styles.familyBadge}>
                   {isVariable ? 'Variable' : 'Static'}
                 </Text>
               </button>

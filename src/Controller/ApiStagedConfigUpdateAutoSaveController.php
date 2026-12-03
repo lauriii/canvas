@@ -6,9 +6,9 @@ namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\DesignToken\BrandKitTokens;
+use Drupal\canvas\DesignToken\TokenValue;
 use Drupal\canvas\Entity\StagedConfigUpdate;
 use Drupal\canvas\Exception\ConstraintViolationException;
-use Drupal\canvas\Plugin\ConfigAction\DesignTokenValue;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -33,7 +33,7 @@ class ApiStagedConfigUpdateAutoSaveController extends ApiControllerBase {
     $data = $decoded['data'];
     $token_input = self::designTokenInput($data);
     if ($token_input !== NULL) {
-      $data = $this->prepareDesignTokenDraft($data, $token_input);
+      $data = $this->brandKitTokens->draftData($token_input, $data);
     }
     $canvas_config_entity = StagedConfigUpdate::createFromClientSide($data);
 
@@ -62,7 +62,7 @@ class ApiStagedConfigUpdateAutoSaveController extends ApiControllerBase {
     // it instead of saving a no-op. That includes resetting a token that has
     // no override.
     $input = \array_values($canvas_config_entity->getActions())[0]['input'];
-    if (BrandKitTokens::sameValue($input['type'], $input['value'], $input['base'])) {
+    if (TokenValue::same($input['type'], $input['value'], $input['base'])) {
       $this->autoSaveManager->delete($canvas_config_entity);
       return new JsonResponse(['draft' => NULL], Response::HTTP_OK);
     }
@@ -87,48 +87,6 @@ class ApiStagedConfigUpdateAutoSaveController extends ApiControllerBase {
       return NULL;
     }
     return $action['input'];
-  }
-
-  /**
-   * The server owns a draft's ID, target, label and `base`.
-   *
-   * `base` is the token's published `:root` value when the draft was created.
-   * It is kept on later saves, so a debounced save after a CLI push never
-   * adopts the pushed value. Only discarding the draft resets it.
-   *
-   * @param array<string, mixed> $data
-   * @param array<string, mixed> $input
-   *
-   * @return array<string, mixed>
-   */
-  private function prepareDesignTokenDraft(array $data, array $input): array {
-    $path = $input['path'];
-    $id = BrandKitTokens::stagedUpdateId($path);
-    unset($input['base']);
-
-    $existing = $this->autoSaveManager->getAutoSaveEntity(StagedConfigUpdate::create(['id' => $id]))->entity;
-    if ($existing instanceof StagedConfigUpdate) {
-      $input['base'] = $existing->getActions()[0]['input']['base'] ?? NULL;
-    }
-    else {
-      $input['base'] = $this->brandKitTokens->publishedValue($path);
-    }
-    // Store the normalized value, so `1` and `1.0` compare as equal.
-    if ($input['value'] !== NULL && \is_string($input['type'] ?? NULL)) {
-      [$normalized, $errors] = BrandKitTokens::validateValue($input['type'], $input['value']);
-      if ($errors === []) {
-        $input['value'] = $normalized;
-      }
-    }
-
-    return [
-      'id' => $id,
-      'label' => $this->brandKitTokens->draftLabel($path),
-      'target' => DesignTokenValue::TARGET,
-      'actions' => [
-        ['name' => BrandKitTokens::CONFIG_ACTION, 'input' => $input],
-      ],
-    ] + $data;
   }
 
 }
