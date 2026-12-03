@@ -150,11 +150,9 @@ final class CreateComponent extends FunctionCallBase implements ExecutableFuncti
               'type' => $prop['type'],
               'examples' => [$prop['example']],
             ];
-            // 'contentMediaType' (with optional 'x-formatting-context') is what
-            // marks a string prop as formatted/rich text in Canvas; it must be
-            // preserved or the prop is stored as plain text.
-            // @see \Drupal\canvas\PropShape\PropShape
-            foreach (['format', '$ref', 'enum', 'contentMediaType', 'x-formatting-context'] as $optional) {
+            // Keep the schema keys that set the Canvas prop type, such as
+            // formatted text or a color.
+            foreach (self::PROP_SCHEMA_KEYS as $optional) {
               if (isset($prop[$optional])) {
                 $transformed[$optional] = $prop[$optional];
               }
