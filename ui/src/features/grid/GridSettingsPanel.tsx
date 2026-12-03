@@ -3,10 +3,7 @@ import { MinusIcon, PlusIcon } from '@radix-ui/react-icons';
 import { Flex, IconButton, Slider, Text, TextField } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import {
-  GRID_LIMITS,
-  gridSettingsOf,
-} from '@/features/grid/gridLayout';
+import { GRID_LIMITS, gridSettingsOf } from '@/features/grid/gridLayout';
 import {
   selectModel,
   setGridSettings,

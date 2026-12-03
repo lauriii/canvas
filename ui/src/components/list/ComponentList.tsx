@@ -128,15 +128,15 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
         </Box>
       )}
       <LibraryItemList<CanvasComponent>
-      items={siteComponents as ComponentsList}
-      folders={folders as FolderData}
-      isLoading={isLoading || foldersLoading || frontendsLoading}
-      searchTerm={searchTerm}
-      layoutType={LayoutItemType.COMPONENT}
-      topLevelLabel="Components"
-      itemType="component"
-      renderItem={renderItem}
-    />
+        items={siteComponents as ComponentsList}
+        folders={folders as FolderData}
+        isLoading={isLoading || foldersLoading || frontendsLoading}
+        searchTerm={searchTerm}
+        layoutType={LayoutItemType.COMPONENT}
+        topLevelLabel="Components"
+        itemType="component"
+        renderItem={renderItem}
+      />
     </>
   );
 };

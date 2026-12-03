@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { useDraggable } from '@dnd-kit/core';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { isGridType } from '@/features/grid/gridLayout';
 import { exposedSlotGeometryId } from '@/features/layout/exposedSlots';
 import {
   selectExposedSlots,
@@ -25,7 +26,6 @@ import {
 } from '@/features/ui/uiSlice';
 import useComponentSelection from '@/hooks/useComponentSelection';
 import useGetComponentName from '@/hooks/useGetComponentName';
-import { isGridType } from '@/features/grid/gridLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
 
 import type React from 'react';

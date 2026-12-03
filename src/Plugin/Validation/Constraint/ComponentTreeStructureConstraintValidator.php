@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Validation\Constraint;
 
-use Drupal\canvas\Plugin\Canvas\ComponentSource\Layout;
-use Drupal\canvas\Grid\GridPlacement;
-use Drupal\Component\Serialization\Json;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
+use Drupal\canvas\Grid\GridPlacement;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Layout;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\Component\Serialization\Json;
 use Drupal\Core\Config\Schema\Sequence;
 use Drupal\Core\DependencyInjection\ContainerInjectionInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;

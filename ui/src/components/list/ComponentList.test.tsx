@@ -90,7 +90,7 @@ const components: ComponentsList = {
     ...baseComponent,
     id: 'sdc.example',
     name: 'SDC component',
-    library: 'elements',
+    library: 'extension_components',
     source: 'SDC',
     propSources: {},
     metadata: {},

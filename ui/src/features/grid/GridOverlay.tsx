@@ -11,13 +11,14 @@ import {
   resetGridLayout,
   selectLayout,
   selectModel,
-  setGridSettings,
   setGridPlacements,
+  setGridSettings,
 } from '@/features/layout/layoutModelSlice';
 import { findNodePathByUuid } from '@/features/layout/layoutUtils';
 import { usePreviewDom } from '@/features/layout/preview/PreviewDomContext';
-import { usePreviewGeometry } from '@/features/layout/preview/PreviewGeometryContext';
 import { notePreviewEdit } from '@/features/layout/preview/previewEdits';
+import { usePreviewGeometry } from '@/features/layout/preview/PreviewGeometryContext';
+import { getCurrentPointer } from '@/features/layout/previewOverlay/snapRightToCursor';
 import {
   selectEditorViewPortScale,
   selectSelectedComponentUuid,
@@ -61,8 +62,6 @@ import type {
 import type { GridUpdate } from './gridLayout';
 import type { GridMetrics } from './gridMetrics';
 import type { GridArea } from './gridPlacement';
-
-import { getCurrentPointer } from '@/features/layout/previewOverlay/snapRightToCursor';
 
 import styles from './GridOverlay.module.css';
 
@@ -388,9 +387,13 @@ const GridOverlay: React.FC<GridOverlayProps> = ({ slot, grid }) => {
           cell.style.transition = 'none';
           cell.style.transform = `translate(${before.left - after.left}px, ${before.top - after.top}px)`;
           requestAnimationFrame(() => {
-            cell.style.transition = 'transform 140ms cubic-bezier(0.2, 0, 0, 1)';
+            cell.style.transition =
+              'transform 140ms cubic-bezier(0.2, 0, 0, 1)';
             cell.style.removeProperty('transform');
-            window.setTimeout(() => cell.style.removeProperty('transition'), 160);
+            window.setTimeout(
+              () => cell.style.removeProperty('transition'),
+              160,
+            );
           });
         }
         return;
@@ -539,8 +542,7 @@ const GridOverlay: React.FC<GridOverlayProps> = ({ slot, grid }) => {
         return;
       }
       const zs = others.map(([, area]) => area.z ?? 0);
-      const z =
-        direction === 1 ? Math.max(...zs) + 1 : Math.min(...zs) - 1;
+      const z = direction === 1 ? Math.max(...zs) + 1 : Math.min(...zs) - 1;
       commit(uuid, { ...own, z });
       setAnnouncement(direction === 1 ? 'Brought forward.' : 'Sent backward.');
     },
@@ -611,8 +613,7 @@ const GridOverlay: React.FC<GridOverlayProps> = ({ slot, grid }) => {
     return { columns: metrics.columns, rows };
   }, [gesture, metrics, rowsDrag, showLines]);
 
-  const footprint =
-    gesture && metrics ? areaRect(metrics, gesture.area) : null;
+  const footprint = gesture && metrics ? areaRect(metrics, gesture.area) : null;
 
   const selectedRect =
     selectedChild && geometryMap.component[selectedChild] && gridRect
@@ -817,7 +818,9 @@ const GridOverlay: React.FC<GridOverlayProps> = ({ slot, grid }) => {
                     breakpointId: breakpoint.id,
                   }),
                 );
-                setAnnouncement(`${breakpoint.label} layout reset to automatic.`);
+                setAnnouncement(
+                  `${breakpoint.label} layout reset to automatic.`,
+                );
               }}
             >
               Reset

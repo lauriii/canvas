@@ -3,6 +3,11 @@ import { v4 as uuidv4, validate as uuidValidate } from 'uuid';
 import { createSelector, createSlice } from '@reduxjs/toolkit';
 
 import {
+  applyGridUpdate,
+  clearStrayPlacements,
+  resetGridBreakpoint,
+} from '@/features/grid/gridLayout';
+import {
   DEFAULT_REGION,
   selectEditorFrameContext,
 } from '@/features/ui/uiSlice';
@@ -12,12 +17,6 @@ import {
   getCanvasSettings,
   setCanvasDrupalSetting,
 } from '@/utils/drupal-globals';
-
-import {
-  applyGridUpdate,
-  clearStrayPlacements,
-  resetGridBreakpoint,
-} from '@/features/grid/gridLayout';
 
 import { isEmptySlotMarkerNode } from './exposedSlots';
 import {

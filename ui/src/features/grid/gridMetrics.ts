@@ -181,7 +181,10 @@ export const applyLiveArea = (
   area: GridArea,
 ) => {
   if (!cell) return;
-  cell.style.setProperty(`--canvas-grid-area-${breakpointId}`, toGridArea(area));
+  cell.style.setProperty(
+    `--canvas-grid-area-${breakpointId}`,
+    toGridArea(area),
+  );
   if (area.z) {
     cell.style.setProperty(`--canvas-grid-z-${breakpointId}`, String(area.z));
   } else {
