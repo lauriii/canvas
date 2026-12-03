@@ -60,7 +60,8 @@ properties:
   "sync": {
     "pages": true,
     "contentTemplates": true,
-    "pageTemplates": true
+    "pageTemplates": true,
+    "brandKit": true
   }
 }
 ```
@@ -79,6 +80,7 @@ properties:
 | `sync.contentTemplates` | `true`                | Include content templates in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude content templates by default. |
 | `pageTemplatesDir`      | `"page-templates"`    | Directory where page templates (page variants) are stored in the filesystem.                                                |
 | `sync.pageTemplates`    | `true`                | Include page templates in `pull`, `push`, and `reconcile-media`. Set to `false` to exclude page templates by default.       |
+| `sync.brandKit`         | `true`                | Include brand kit (fonts and colors) in `pull` and `push`. Set to `false` to exclude the brand kit by default.              |
 
 If `canvas.config.json` is not present, the CLI will use the default values
 shown above. For existing projects, if `globalCssPath` is not set and
@@ -286,16 +288,17 @@ Configuration sources are applied in order of precedence from highest to lowest:
 3. **Default values** - Built-in defaults if nothing else is specified
 
 **For canvas.config.json sync properties** (`sync.pages`,
-`sync.contentTemplates`, and `sync.pageTemplates`):
+`sync.contentTemplates`, `sync.pageTemplates`, and `sync.brandKit`):
 
 Configuration sources are applied in order of precedence from highest to lowest:
 
-1. **Command-line arguments** (`--no-pages`, `--no-content-templates`, and
-   `--no-page-templates`) - Highest priority
+1. **Command-line arguments** (`--no-pages`, `--no-content-templates`,
+   `--no-page-templates`, and `--no-include-brand-kit`) - Highest priority
 2. **canvas.config.json** - Values defined in your project's config file
-3. **Sync environment variables** (the deprecated `CANVAS_INCLUDE_PAGES` and
-   `CANVAS_INCLUDE_CONTENT_TEMPLATES`; page templates have none) - Used only
-   when the matching `sync.*` key is omitted from `canvas.config.json`
+3. **Sync environment variables** (`CANVAS_INCLUDE_BRAND_KIT` and the deprecated
+   `CANVAS_INCLUDE_PAGES` and `CANVAS_INCLUDE_CONTENT_TEMPLATES`; page templates
+   have none) - Used only when the matching `sync.*` key is omitted from
+   `canvas.config.json`
 4. **Default values** - Built-in defaults if nothing else is specified
 
 Example: If you have `"componentDir": "components"` in `canvas.config.json` but

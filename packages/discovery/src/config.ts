@@ -17,6 +17,7 @@ export const DEFAULT_CANVAS_CONFIG: CanvasConfig = {
     pages: true,
     contentTemplates: true,
     pageTemplates: true,
+    brandKit: true,
   },
 };
 
@@ -105,6 +106,7 @@ export function resolveCanvasConfig(
         pageTemplates:
           parsed.sync?.pageTemplates ??
           DEFAULT_CANVAS_CONFIG.sync.pageTemplates,
+        brandKit: parsed.sync?.brandKit ?? DEFAULT_CANVAS_CONFIG.sync.brandKit,
       },
       ...(Object.keys(legacy).length > 0 ? { legacy } : {}),
     };

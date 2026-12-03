@@ -105,6 +105,7 @@ describe('resolveCanvasConfig', () => {
       pages: true,
       contentTemplates: true,
       pageTemplates: true,
+      brandKit: true,
     });
     expect(config.legacy).toBeUndefined();
   });
@@ -119,6 +120,7 @@ describe('resolveCanvasConfig', () => {
           pages: false,
           contentTemplates: false,
           pageTemplates: false,
+          brandKit: false,
         },
       }),
     );
@@ -129,6 +131,7 @@ describe('resolveCanvasConfig', () => {
       pages: false,
       contentTemplates: false,
       pageTemplates: false,
+      brandKit: false,
     });
   });
 
@@ -146,6 +149,7 @@ describe('resolveCanvasConfig', () => {
       pages: false,
       contentTemplates: true,
       pageTemplates: true,
+      brandKit: true,
     });
   });
 

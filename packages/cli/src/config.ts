@@ -264,10 +264,9 @@ const includeContentTemplates =
 // control them (no `CANVAS_INCLUDE_*` environment variable).
 const includePageTemplates = configuredSync.pageTemplates ?? sync.pageTemplates;
 
-const includeBrandKit = getEnvBoolean(
-  process.env.CANVAS_INCLUDE_BRAND_KIT,
-  DEFAULT_INCLUDE_BRAND_KIT,
-);
+const includeBrandKit =
+  configuredSync.brandKit ??
+  getEnvBoolean(process.env.CANVAS_INCLUDE_BRAND_KIT, sync.brandKit);
 
 const brandKitFile = loadBrandKitFile(process.cwd());
 
@@ -440,6 +439,7 @@ function readConfiguredSyncSettings(): Partial<{
   pages: boolean;
   contentTemplates: boolean;
   pageTemplates: boolean;
+  brandKit: boolean;
 }> {
   const { parsedConfig, configParseError } = readCanvasConfigFile();
   if (configParseError) {
@@ -464,6 +464,10 @@ function readConfiguredSyncSettings(): Partial<{
     pageTemplates:
       typeof syncConfig.pageTemplates === 'boolean'
         ? syncConfig.pageTemplates
+        : undefined,
+    brandKit:
+      typeof syncConfig.brandKit === 'boolean'
+        ? syncConfig.brandKit
         : undefined,
   };
 }
