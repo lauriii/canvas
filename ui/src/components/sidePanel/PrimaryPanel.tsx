@@ -12,6 +12,7 @@ import Library from '@/components/sidePanel/Library';
 import Pages from '@/components/sidePanel/Pages';
 import Templates from '@/components/sidePanel/Templates';
 import BrandKitPanel from '@/features/brandKit/BrandKitPanel';
+import { StatusLegend } from '@/features/brandKit/ThemeTokensSection';
 import Layers from '@/features/layout/layers/Layers';
 import {
   selectActivePanel,
@@ -138,6 +139,9 @@ export const PrimaryPanel = () => {
               </Box>
             </ScrollArea>
           </Box>
+          {activePanel === 'brandKit' && hasPermission('brandKit') && (
+            <StatusLegend />
+          )}
         </>
       )}
     </Flex>

@@ -60,8 +60,10 @@
 .legend {
   display: flex;
   flex-wrap: wrap;
-  padding: var(--space-2) var(--space-2) 0;
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-4);
   color: var(--gray-10);
+  border-top: 1px solid var(--gray-5);
   font-size: var(--font-size-1);
   gap: var(--space-3);
 }

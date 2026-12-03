@@ -173,7 +173,6 @@ export const ThemeTokensSection = ({
           </Flex>
         );
       })}
-      <StatusLegend tokens={tokens} />
     </section>
   );
 };
@@ -209,9 +208,18 @@ const TokenGroupFolder = ({
   </div>
 );
 
-/** The status dots in this list, with what each means. */
-const StatusLegend = ({ tokens }: { tokens: BrandKitThemeToken[] }) => {
-  const shown = new Set(tokens.map(tokenStatus));
+/**
+ * What the status marks on design values mean, for those any tab shows.
+ *
+ * Pinned under the Brand Kit panel, so it stays in view while lists scroll.
+ */
+export const StatusLegend = () => {
+  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
+  const shown = new Set(
+    brandKit?.designTokens?.available
+      ? (brandKit.themeTokens ?? []).map(tokenStatus)
+      : [],
+  );
   const statuses = (['New', 'Draft', 'Customized', 'Deleted'] as const).filter(
     (s) => shown.has(s),
   );
