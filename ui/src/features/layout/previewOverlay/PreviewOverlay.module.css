@@ -86,6 +86,11 @@
     outline: 1px solid var(--color-outline-component);
   }
 
+  &.element.selected,
+  &.element.hovered {
+    outline-color: var(--color-outline-element);
+  }
+
   &.dragging {
     backdrop-filter: grayscale(80%) opacity(40%);
     background: #fff;

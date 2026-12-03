@@ -1,0 +1,23 @@
+# The built-in Grid: children are placed and sized freely, with a layout per breakpoint.
+# `status: false` keeps it out of the component library while the feature is experimental. Existing grids keep
+# rendering. Enable it on the component list to offer it to content creators.
+# @see \Drupal\canvas\Plugin\Canvas\ComponentSource\Layout
+langcode: en
+status: false
+dependencies:
+  enforced:
+    module:
+      - canvas
+active_version: 824e53c69c911720
+versioned_properties:
+  active:
+    settings: {  }
+    fallback_metadata:
+      slot_definitions:
+        content:
+          title: Content
+label: Grid
+id: layout.grid
+provider: canvas
+source: layout
+source_local_id: grid

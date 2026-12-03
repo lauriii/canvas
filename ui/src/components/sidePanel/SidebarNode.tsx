@@ -13,6 +13,7 @@ import {
   DotsHorizontalIcon,
   ExclamationTriangleIcon,
   FileTextIcon,
+  GridIcon,
   HomeIcon,
   SectionIcon,
 } from '@radix-ui/react-icons';
@@ -36,6 +37,8 @@ const VARIANTS = {
   // The page variant "Page content" marker: the injection point for the
   // route's main content.
   marker: { icon: <DiscIcon /> },
+  // A layout element, such as the grid.
+  element: { icon: <GridIcon /> },
   broken: { icon: <ExclamationTriangleIcon /> },
 } as const;
 

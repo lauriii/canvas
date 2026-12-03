@@ -1,6 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
+import { Box, Text } from '@radix-ui/themes';
 
+import List from '@/components/list/List';
 import ListItem from '@/components/list/ListItem';
 import { LayoutItemType } from '@/features/ui/primaryPanelSlice';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
@@ -84,6 +86,23 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
     );
   }, [activeFrontendComponentIds, components, visibility]);
 
+  // Elements are built into Canvas, such as the grid. They are listed apart
+  // from the site's components, above its folders.
+  const [elements, siteComponents] = useMemo(() => {
+    const isElement = ([, component]: [string, CanvasComponent]) =>
+      component.library === 'elements';
+    const entries = Object.entries(visibleComponents ?? {});
+    const term = searchTerm.toLowerCase();
+    return [
+      Object.fromEntries(
+        entries
+          .filter(isElement)
+          .filter(([, c]) => c.name.toLowerCase().includes(term)),
+      ),
+      Object.fromEntries(entries.filter((entry) => !isElement(entry))),
+    ];
+  }, [searchTerm, visibleComponents]);
+
   useEffect(() => {
     if (error || foldersError || frontendsError) {
       showBoundary(error || foldersError || frontendsError);
@@ -95,8 +114,21 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
   };
 
   return (
-    <LibraryItemList<CanvasComponent>
-      items={visibleComponents as ComponentsList}
+    <>
+      {Object.keys(elements).length > 0 && (
+        <Box mb="2" data-testid="canvas-library-elements">
+          <Text as="div" size="1" weight="medium" color="gray" mx="2" my="1">
+            Elements
+          </Text>
+          <List
+            items={elements as ComponentsList}
+            type={LayoutItemType.COMPONENT}
+            renderItem={renderItem}
+          />
+        </Box>
+      )}
+      <LibraryItemList<CanvasComponent>
+      items={siteComponents as ComponentsList}
       folders={folders as FolderData}
       isLoading={isLoading || foldersLoading || frontendsLoading}
       searchTerm={searchTerm}
@@ -105,6 +137,7 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
       itemType="component"
       renderItem={renderItem}
     />
+    </>
   );
 };
 

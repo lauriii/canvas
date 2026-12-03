@@ -3,9 +3,17 @@
 declare(strict_types=1);
 
 use Drupal\canvas\CanvasNotificationHandler;
+use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Grid\GridPlacement;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Layout;
+use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Health\HealthCheck;
 use Drupal\canvas\Health\HealthRecords;
+use Drupal\Core\Config\FileStorage;
+use Drupal\Core\Config\InstallStorage;
 use Drupal\Core\Datetime\DateFormatterInterface;
+use Drupal\Core\Entity\Sql\SqlEntityStorageInterface;
+use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Extension\Requirement\RequirementSeverity;
 use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
@@ -127,5 +135,58 @@ function canvas_update_11200(): void {
 
     // No need to manually flush caches during the update.
     // @see \Drupal\system\Controller\DbUpdateController::triggerBatch()
+  }
+}
+
+/**
+ * Add the grid `placement` column, the breakpoint registry, and the Grid.
+ */
+function canvas_update_11201(): void {
+  $database_schema = \Drupal::database()->schema();
+  $entity_type_manager = \Drupal::entityTypeManager();
+  $last_installed = \Drupal::service('entity.last_installed_schema.repository');
+  $installed_schema = \Drupal::keyValue('entity.storage_schema.sql');
+  $entity_field_manager = \Drupal::service('entity_field.manager');
+  $field_map = $entity_field_manager->getFieldMapByFieldType(ComponentTreeItem::PLUGIN_ID);
+
+  foreach ($field_map as $entity_type_id => $fields) {
+    $storage = $entity_type_manager->getStorage($entity_type_id);
+    if (!$storage instanceof SqlEntityStorageInterface) {
+      continue;
+    }
+    $table_mapping = $storage->getTableMapping();
+    $definitions = $last_installed->getLastInstalledFieldStorageDefinitions($entity_type_id);
+    foreach (\array_keys($fields) as $field_name) {
+      if (!isset($definitions[$field_name])) {
+        continue;
+      }
+      $spec = ComponentTreeItem::schema($definitions[$field_name])['columns']['placement'];
+      $column = $table_mapping->getFieldColumnName($definitions[$field_name], 'placement');
+      // Keep the installed schema in sync, so no entity update is reported.
+      $key = "$entity_type_id.field_schema_data.$field_name";
+      $schema_data = $installed_schema->get($key, []);
+      foreach ($schema_data as $table => $table_schema) {
+        if ($database_schema->tableExists($table) && !$database_schema->fieldExists($table, $column)) {
+          $database_schema->addField($table, $column, $spec);
+        }
+        $schema_data[$table]['fields'][$column] = $spec;
+      }
+      $installed_schema->set($key, $schema_data);
+      // The installed definition caches its columns: without this, entity
+      // storage never loads the new column.
+      $current = $entity_field_manager->getFieldStorageDefinitions($entity_type_id)[$field_name] ?? NULL;
+      if ($current !== NULL) {
+        $last_installed->setLastInstalledFieldStorageDefinition($current);
+      }
+    }
+  }
+
+  $install_storage = new FileStorage(\Drupal::service(ModuleExtensionList::class)->getPath('canvas') . '/' . InstallStorage::CONFIG_INSTALL_DIRECTORY);
+  $breakpoints = \Drupal::configFactory()->getEditable(GridPlacement::CONFIG_NAME);
+  if ($breakpoints->isNew()) {
+    $breakpoints->setData((array) $install_storage->read(GridPlacement::CONFIG_NAME))->save();
+  }
+  if (Component::load(Layout::GRID_COMPONENT_ID) === NULL) {
+    Component::create((array) $install_storage->read('canvas.component.' . Layout::GRID_COMPONENT_ID))->save();
   }
 }

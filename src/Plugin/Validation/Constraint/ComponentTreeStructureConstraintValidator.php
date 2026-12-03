@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Validation\Constraint;
 
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Layout;
+use Drupal\canvas\Grid\GridPlacement;
+use Drupal\Component\Serialization\Json;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
@@ -267,7 +270,19 @@ final class ComponentTreeStructureConstraintValidator extends ConstraintValidato
       }
     }
 
+    $placement = $component_instance['placement'] ?? NULL;
+    if (\is_string($placement)) {
+      $placement = Json::decode($placement);
+    }
+    if ($placement !== NULL && $placement !== [] && !self::validatePlacementShape($placement, $context)) {
+      return;
+    }
+    $has_placement = !empty($placement);
+
     if (empty($component_instance['parent_uuid'])) {
+      if ($has_placement) {
+        self::addPlacementOutsideGridViolation($component_instance, $context);
+      }
       // The mirror image of the "a parent UUID requires a slot name" check
       // below: a slot name without a parent UUID is meaningless, because a
       // slot can only be identified relative to a parent component instance.
@@ -358,6 +373,12 @@ final class ComponentTreeStructureConstraintValidator extends ConstraintValidato
     }
 
     \assert($parent_config_entity instanceof Component);
+    // Breakpoint IDs and ranges are deliberately not checked against the
+    // registry, so a registry change never makes content unpublishable.
+    if ($has_placement && $parent_instance['component_id'] !== Layout::GRID_COMPONENT_ID) {
+      self::addPlacementOutsideGridViolation($component_instance, $context);
+      return;
+    }
     try {
       $parent_config_entity->loadVersion($parent_instance['component_version']);
     }
@@ -387,6 +408,44 @@ final class ComponentTreeStructureConstraintValidator extends ConstraintValidato
         ->atPath('slot')
         ->addViolation();
     }
+  }
+
+  /**
+   * Validates the shape of a placement: a map of breakpoint ID to grid area.
+   *
+   * @return bool
+   *   TRUE if the shape is valid.
+   */
+  private static function validatePlacementShape(mixed $placement, ExecutionContextInterface $context): bool {
+    $valid = \is_array($placement) && !\array_is_list($placement);
+    foreach (\is_array($placement) ? $placement : [] as $breakpoint_id => $area) {
+      if (!\is_string($breakpoint_id) || !\is_array($area) || \array_diff(\array_keys($area), GridPlacement::AREA_KEYS) !== []) {
+        $valid = FALSE;
+        break;
+      }
+      if (\array_key_exists('z', $area) && !\is_int($area['z'])) {
+        $valid = FALSE;
+      }
+      foreach (['column', 'row', 'column_span', 'row_span'] as $key) {
+        if (!\is_int($area[$key] ?? NULL) || $area[$key] < 1) {
+          $valid = FALSE;
+        }
+      }
+    }
+    if (!$valid) {
+      $context->buildViolation('Invalid grid placement. Each breakpoint must map to a column, row, column span, and row span of at least 1, and an optional integer z.')
+        ->atPath('placement')
+        ->addViolation();
+    }
+    return $valid;
+  }
+
+  private static function addPlacementOutsideGridViolation(array $component_instance, ExecutionContextInterface $context): void {
+    $context->buildViolation('Invalid component tree item with UUID %uuid. Only direct children of a grid may have a placement.', [
+      '%uuid' => $component_instance['uuid'],
+    ])
+      ->atPath('placement')
+      ->addViolation();
   }
 
   /**

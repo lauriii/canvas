@@ -25,6 +25,7 @@ import {
 } from '@/features/ui/uiSlice';
 import useComponentSelection from '@/hooks/useComponentSelection';
 import useGetComponentName from '@/hooks/useGetComponentName';
+import { isGridType } from '@/features/grid/gridLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
 
 import type React from 'react';
@@ -43,6 +44,9 @@ export interface ComponentOverlayProps {
   parentRegion?: RegionNode;
   index: number;
   disableDrop?: boolean;
+  // A direct child of a grid: the grid overlay handles moving, resizing and
+  // dropping, so it gets no drop zones of its own.
+  inGrid?: boolean;
 }
 
 const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
@@ -52,6 +56,7 @@ const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
     parentRegion,
     index,
     disableDrop = false,
+    inGrid = false,
   } = props;
 
   const componentsMap = usePreviewDom()?.componentsMap;
@@ -177,8 +182,10 @@ const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
       className={clsx('componentOverlay', styles.componentOverlay, {
         [styles.selected]: isSelected,
         [styles.hovered]: isHovered,
-        [styles.dragging]: isComponentDragged,
+        // In a grid, the block itself follows the pointer.
+        [styles.dragging]: isComponentDragged && !inGrid,
         [styles.updating]: isUpdating,
+        [styles.element]: isGridType(component.type),
       })}
       style={style}
     >
@@ -207,7 +214,9 @@ const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
             nodeType={
               isMarkerComponentType(component.type)
                 ? 'marker'
-                : component.nodeType
+                : isGridType(component.type)
+                  ? 'element'
+                  : component.nodeType
             }
           />
         </div>
@@ -222,7 +231,7 @@ const ComponentOverlay: React.FC<ComponentOverlayProps> = (props) => {
         />
       ))}
 
-      {!isComponentDragged && !disableDrop && !isUpdating && (
+      {!isComponentDragged && !disableDrop && !isUpdating && !inGrid && (
         <>
           {index === 0 && (
             <ComponentDropZone

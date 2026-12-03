@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Controller;
 
+use Drupal\canvas\Grid\GridPlacement;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\Config\ThemeSettingsDiscovery;
@@ -214,6 +215,7 @@ HTML;
       ->addCacheableDependency($all_content_entity_create_links)
       ->addCacheableDependency($languages_cacheability)
       ->addCacheableDependency($site_url_cacheability)
+      ->addCacheableDependency((new CacheableMetadata())->setCacheTags(['config:' . GridPlacement::CONFIG_NAME]))
       ->setAttachments([
         'library' => [
           'canvas/canvas-ui',
@@ -264,6 +266,8 @@ HTML;
             'siteUrl' => $site_url,
             'loginUrl' => $this->urlGenerator->generateFromRoute('user.login'),
             'viewports' => $theme_settings['viewports'] ?? [],
+            // Ordered from widest to narrowest. Grids store a layout per ID.
+            'breakpoints' => GridPlacement::breakpoints(),
           ],
           // Override actual `canvasData` with dummy data for code component
           // editor development purposes.

@@ -117,6 +117,9 @@ trait ClientServerConversionTrait {
     if ($name !== NULL) {
       $component['label'] = $name;
     }
+    if (!empty($layout['placement'])) {
+      $component['placement'] = $layout['placement'];
+    }
     if ($uuid !== NULL) {
       $component['inputs'] = $model[$uuid] ?? [];
     }

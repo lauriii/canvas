@@ -23,6 +23,7 @@ import {
 } from '@/features/ui/uiSlice';
 import useComponentSelection from '@/hooks/useComponentSelection';
 import useGetComponentName from '@/hooks/useGetComponentName';
+import { isGridType } from '@/features/grid/gridLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
 
 import type React from 'react';
@@ -148,7 +149,11 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
             title={nodeName}
             draggable={true}
             variant={
-              isMarkerComponentType(component.type) ? 'marker' : 'component'
+              isMarkerComponentType(component.type)
+                ? 'marker'
+                : isGridType(component.type)
+                  ? 'element'
+                  : 'component'
             }
             hovered={isHovered}
             selected={isSelected}

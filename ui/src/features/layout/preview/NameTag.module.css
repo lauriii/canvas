@@ -25,4 +25,8 @@
   &.marker {
     background-color: var(--green-9);
   }
+
+  &.element {
+    background-color: var(--color-outline-element);
+  }
 }

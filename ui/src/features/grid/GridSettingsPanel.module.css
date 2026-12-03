@@ -1,0 +1,11 @@
+.number {
+  width: 72px;
+}
+
+.rows {
+  width: 48px;
+
+  input {
+    text-align: center;
+  }
+}
