@@ -588,7 +588,14 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
       }
     }
     if ($changed) {
-      $this->setComponentTree($tree->getValue());
+      // An already-translated component tree is stored keyed by component
+      // instance UUID: those keys are what a config translation targets.
+      // @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::onDependencyRemoval()
+      $values = $tree->getValue();
+      if (\count($this->getTranslationLanguages(include_default: FALSE)) > 0) {
+        $values = self::asDeterministicallyAndTranslatableKeyedComponentTreeSequence($values);
+      }
+      $this->setComponentTree($values);
     }
 
     // Detach exposed slots whose backing `component_tree` field config is being
