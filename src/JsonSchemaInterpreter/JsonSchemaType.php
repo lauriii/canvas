@@ -16,7 +16,6 @@ use Drupal\canvas\PropShape\StorablePropShape;
 use Drupal\canvas\ShapeMatcher\DataTypeShapeRequirement;
 use Drupal\canvas\ShapeMatcher\DataTypeShapeRequirements;
 use Drupal\canvas\TypedData\BetterEntityDataDefinition;
-use Drupal\canvas\Utility\ColorResolver;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
 
 /**
@@ -87,6 +86,8 @@ enum JsonSchemaType: string {
   /**
    * A design value prop's stored `{path}` as the CSS that uses it, or NULL.
    *
+   * A `var(--path)` is returned as is. Anything else is NULL.
+   *
    * Templates get `var(--path)`, so published and draft values apply through
    * the brand kit stylesheet, and a removed value falls back to whatever the
    * theme sets. The variable name follows core's rule.
@@ -94,8 +95,13 @@ enum JsonSchemaType: string {
    * @see \Drupal\canvas\DesignToken\BrandKitTokens::cssVariable()
    */
   public static function designValueCss(string $value): ?string {
-    $path = ColorResolver::parseTokenPath($value);
-    return $path === NULL ? NULL : 'var(' . BrandKitTokens::cssVariable($path) . ')';
+    // Only characters that are safe inside `var()`: word characters, `-`,
+    // `.` and single spaces.
+    if (\preg_match('/^\{([\w\-.]+(?: [\w\-.]+)*)\}$/', $value, $matches)) {
+      return 'var(' . BrandKitTokens::cssVariable($matches[1]) . ')';
+    }
+    // The value a reference renders as.
+    return \preg_match('/^var\(--[\w\-]+\)$/', $value) ? $value : NULL;
   }
 
   case String = 'string';

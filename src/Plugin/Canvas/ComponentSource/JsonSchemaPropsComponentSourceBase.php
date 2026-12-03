@@ -593,9 +593,11 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
         [$value, $evaluation_result] = $this->colorResolver->resolve($value);
       }
       // Design value props are stored as `{path}`, and used as `var(--path)`.
+      // Anything else, such as text from a linked field, is not CSS Canvas can
+      // vouch for: it is dropped.
       elseif (\is_string($value)
         && isset(JsonSchemaType::DESIGN_VALUE_REFS[$prop_schemas[$prop_name]['$ref'] ?? ''])) {
-        $value = JsonSchemaType::designValueCss($value) ?? $value;
+        $value = JsonSchemaType::designValueCss($value);
       }
 
       // BubbleableMetadata::createFromObject() reads both cacheability and, via

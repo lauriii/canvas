@@ -90,6 +90,7 @@ final class CanvasColorStringConstraintTest extends CanvasKernelTestBase {
       '24px' => FALSE,
       'canvas-color:0a8b2a3c' => FALSE,
       '{}' => FALSE,
+      '{x);background:url(//e);--y(}' => FALSE,
     ] as $value => $expect_valid) {
       $constraint = self::buildConstraint();
       $element = (string) $value;

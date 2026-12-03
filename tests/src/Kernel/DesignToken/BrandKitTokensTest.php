@@ -393,10 +393,13 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertNull($resolver->resolve('{color.gone}')[0]);
     self::assertSame('color.gone', ColorResolver::parseTokenPath('{color.gone}'));
     self::assertNull(ColorResolver::parseTokenPath('{}'));
-    // Only characters that are safe inside `var()`.
-    self::assertNull(ColorResolver::parseTokenPath('{x);background:url(//e);--y(}'));
+    // Color references are resolved, never put in `var()`: any path.
+    self::assertSame('color.brand/primary', ColorResolver::parseTokenPath('{color.brand/primary}'));
+    // Design values become `var()`: only characters that are safe there.
     self::assertSame('var(--spacing-md)', JsonSchemaType::designValueCss('{spacing.md}'));
-    self::assertNull(JsonSchemaType::designValueCss('{a;b}'));
+    self::assertSame('var(--spacing-md)', JsonSchemaType::designValueCss('var(--spacing-md)'));
+    self::assertNull(JsonSchemaType::designValueCss('{x);background:url(//e);--y(}'));
+    self::assertNull(JsonSchemaType::designValueCss('0;background:url(//e)'));
   }
 
   public function testDraftsArePublishedFromReviewChanges(): void {

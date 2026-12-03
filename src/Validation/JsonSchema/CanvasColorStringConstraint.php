@@ -43,7 +43,7 @@ final class CanvasColorStringConstraint extends StringConstraint {
     // Design value props: a `{path}` reference, by syntax only, like theme
     // colors; or the `var(--path)` it renders as.
     if (isset(JsonSchemaType::DESIGN_VALUE_REFS[$schema->{'$ref'} ?? ''])) {
-      if ($this->isValid() && \is_string($element) && $element !== '' && ColorResolver::parseTokenPath($element) === NULL && !\preg_match('/^var\(--[\w\-]+\)$/', $element)) {
+      if ($this->isValid() && \is_string($element) && $element !== '' && JsonSchemaType::designValueCss($element) === NULL) {
         $this->addError(ConstraintError::get(ConstraintError::PATTERN), $path, ['pattern' => '{group.name}']);
       }
       return;

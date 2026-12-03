@@ -5648,7 +5648,7 @@ components:
         reference:
           type: string
           description: Stored verbatim by color props that pick this token.
-          pattern: '^\{[\w\-.]+( [\w\-.]+)*\}$'
+          pattern: '^\{[^{}]+\}$'
         cssVariable:
           type: string
         type:
