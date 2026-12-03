@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import {
   renderPropForm,
   storedSource,
@@ -169,10 +169,18 @@ describe('LinkedFieldBox', () => {
     expect(mocks.updates).toEqual([]);
   });
 
-  it('unlinks the prop: stores its default value and gives the focus to its link icon', async () => {
+  it('unlinks the prop: stores its default value and gives the focus to its link icon at once', async () => {
     const { store, user } = renderPropForm(['visible']);
+    let storeUpdate = () => {};
+    mocks.linkHold = new Promise((resolve) => {
+      storeUpdate = resolve;
+    });
 
     await user.click(screen.getByRole('button', { name: 'Unlink visible' }));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    // No timer runs before the assertions: the focus must not wait on the
+    // page meanwhile, where Backspace deletes the selected component.
+    await act(async () => storeUpdate());
 
     const { propSources } = noticeComponents['sdc.canvas_showcase.notice'];
     expect(mocks.updates).toEqual([
@@ -192,12 +200,10 @@ describe('LinkedFieldBox', () => {
     expect(
       screen.queryByTestId('linked-field-box-visible'),
     ).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', {
-          name: 'Link visible to an other field',
-        }),
-      ).toHaveFocus(),
-    );
+    expect(
+      screen.getByRole('button', {
+        name: 'Link visible to an other field',
+      }),
+    ).toHaveFocus();
   });
 });

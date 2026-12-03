@@ -38,7 +38,8 @@ interface MockState {
   previewRequests: PreviewRequest[];
   // The error that an update of a prop returns, if any.
   linkError: unknown;
-  // Holds the updates by _linkPropToEntityValue() back until it resolves.
+  // Holds the updates of props back until it resolves: those by
+  // _linkPropToEntityValue() and by usePatchProp().
   linkHold: Promise<void> | null;
   // The updates of props: by _linkPropToEntityValue() (a link to a field or
   // a transform) and by usePatchProp() (unlinking, a plain text).
@@ -155,6 +156,7 @@ export const previewMocks = {
       resolved: unknown,
     ) => {
       mocks.updates.push({ propName, source, resolved });
+      await mocks.linkHold;
       mocks.storeSource(
         propName,
         { ...source, value: resolved } as PropSource,

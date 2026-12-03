@@ -65,8 +65,12 @@ describe('PropLinker', () => {
       ]);
     });
 
-    it('links a field that fits as it is, and the link icon of the prop rendered anew takes the focus', async () => {
+    it('links a field that fits as it is, and the link icon of the prop rendered anew takes the focus at once', async () => {
       const { store, user } = renderPropForm(['featured']);
+      let storeUpdate = () => {};
+      mocks.linkHold = new Promise((resolve) => {
+        storeUpdate = resolve;
+      });
       await user.click(
         screen.getByRole('button', { name: 'Link featured to an other field' }),
       );
@@ -74,6 +78,11 @@ describe('PropLinker', () => {
       await user.click(
         await screen.findByRole('menuitem', { name: 'Published' }),
       );
+      // The menu has given the focus back to the link icon.
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      // No timer runs before the assertions: the focus must not wait on the
+      // page meanwhile, where Backspace deletes the selected component.
+      await act(async () => storeUpdate());
 
       expect(mocks.updates).toEqual([
         { propName: 'featured', source: storyCandidates.published.source },
@@ -86,13 +95,11 @@ describe('PropLinker', () => {
           name: 'featured: Published. Edit the link',
         }),
       ).toBeInTheDocument();
-      await waitFor(() =>
-        expect(
-          screen.getByRole('button', {
-            name: 'Link featured to an other field',
-          }),
-        ).toHaveFocus(),
-      );
+      expect(
+        screen.getByRole('button', {
+          name: 'Link featured to an other field',
+        }),
+      ).toHaveFocus();
     });
 
     it('leaves the focus where the author put it while the link was stored', async () => {
