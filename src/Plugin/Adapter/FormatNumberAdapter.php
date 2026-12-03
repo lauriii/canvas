@@ -51,47 +51,19 @@ final class FormatNumberAdapter extends AdapterBase {
    */
   private const int MAX_DECIMALS = 6;
 
-  protected int|float|null $number = NULL;
-
-  /**
-   * The number of decimals the received number is written with.
-   */
-  protected int $ownDecimals = 0;
-
-  protected ?int $decimals = NULL;
-
-  protected ?string $thousandsSeparator = NULL;
-
-  protected ?string $decimalSeparator = NULL;
-
-  protected ?string $prefix = NULL;
-
-  protected ?string $suffix = NULL;
-
-  public function addInput(string $input, mixed $value): AdapterBase {
-    // Numeric text is accepted next to the declared `number` shape.
+  public function processInput(string $input, mixed $value): mixed {
+    // Numeric text is accepted next to the declared `number` shape. It is
+    // kept as it is: the decimals it is written with count.
     // @see \Drupal\canvas\Plugin\Adapter\AdapterBase::numericInputValue()
+    // @see ::adapt()
     if ($input === 'number') {
-      $this->number = static::numericInputValue($input, $value);
-      $this->ownDecimals = $this->number === NULL ? 0 : self::countDecimals($value, $this->number);
-      return $this;
+      return static::numericInputValue($input, $value) === NULL ? NULL : $value;
     }
-    // These input names are not valid property names per the coding
-    // standards.
-    if ($input === 'thousands_separator' || $input === 'decimal_separator') {
-      $value = static::isEmptyValue($value) ? NULL : $value;
-      if ($value !== NULL) {
-        $this->validateInputValue($input, $this->getInputs()[$input]->schema, $value);
-      }
-      if ($input === 'thousands_separator') {
-        $this->thousandsSeparator = $value;
-      }
-      else {
-        $this->decimalSeparator = $value;
-      }
-      return $this;
+    // An empty separator means "not set".
+    if (($input === 'thousands_separator' || $input === 'decimal_separator') && static::isEmptyValue($value)) {
+      return NULL;
     }
-    return parent::addInput($input, $value);
+    return parent::processInput($input, $value);
   }
 
   /**
@@ -99,7 +71,7 @@ final class FormatNumberAdapter extends AdapterBase {
    */
   public function validateConfiguredInputs(array $static_input_values, array $other_input_names): void {
     // An empty separator means "not set".
-    // @see ::addInput()
+    // @see ::processInput()
     foreach (['thousands_separator', 'decimal_separator'] as $input) {
       if (static::isEmptyValue($static_input_values[$input] ?? NULL)) {
         unset($static_input_values[$input]);
@@ -108,19 +80,23 @@ final class FormatNumberAdapter extends AdapterBase {
     parent::validateConfiguredInputs($static_input_values, $other_input_names);
   }
 
-  public function adapt(): EvaluationResult {
-    if ($this->number === NULL || (\is_float($this->number) && !\is_finite($this->number))) {
+  public function adapt(array $inputs): EvaluationResult {
+    $raw_number = $inputs['number'] ?? NULL;
+    $number = static::numericInputValue('number', $raw_number);
+    if ($number === NULL || (\is_float($number) && !\is_finite($number))) {
       return new EvaluationResult(NULL);
     }
     // The transform panel shows these defaults as the selected separators:
     // keep `INPUT_PANEL_RULES` in adapters/model/slots.ts in line with them.
     // @see ui/src/components/form/components/drupal/adapters/model/slots.ts
-    $decimal_separator = $this->decimalSeparator ?? 'period';
+    $decimal_separator = $inputs['decimal_separator'] ?? 'period';
     // Never default to the same character for both separators.
-    $thousands_separator = $this->thousandsSeparator ?? ($decimal_separator === 'comma' ? 'period' : 'comma');
+    $thousands_separator = $inputs['thousands_separator'] ?? ($decimal_separator === 'comma' ? 'period' : 'comma');
+    $decimals = $inputs['decimals'] ?? self::countDecimals($raw_number, $number);
+    \assert(\is_int($decimals));
     $formatted = \number_format(
-      (float) $this->number,
-      $this->decimals ?? $this->ownDecimals,
+      (float) $number,
+      $decimals,
       $decimal_separator === 'comma' ? ',' : '.',
       match ($thousands_separator) {
         'period' => '.',
@@ -131,7 +107,7 @@ final class FormatNumberAdapter extends AdapterBase {
         default => ',',
       },
     );
-    return new EvaluationResult(($this->prefix ?? '') . $formatted . ($this->suffix ?? ''));
+    return new EvaluationResult(($inputs['prefix'] ?? '') . $formatted . ($inputs['suffix'] ?? ''));
   }
 
   /**

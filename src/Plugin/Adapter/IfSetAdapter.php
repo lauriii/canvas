@@ -35,20 +35,12 @@ final class IfSetAdapter extends AdapterBase {
 
   public const string PLUGIN_ID = 'if_set';
 
-  protected mixed $value = NULL;
-
-  protected ?bool $negate = NULL;
-
-  protected mixed $then = NULL;
-
-  protected mixed $else = NULL;
-
-  public function adapt(): EvaluationResult {
-    $is_set = !static::isEmptyValue($this->value);
-    if ($this->negate) {
+  public function adapt(array $inputs): EvaluationResult {
+    $is_set = !static::isEmptyValue($inputs['value'] ?? NULL);
+    if ($inputs['negate'] ?? NULL) {
       $is_set = !$is_set;
     }
-    return new EvaluationResult($is_set ? $this->then : $this->else);
+    return new EvaluationResult($is_set ? ($inputs['then'] ?? NULL) : ($inputs['else'] ?? NULL));
   }
 
 }

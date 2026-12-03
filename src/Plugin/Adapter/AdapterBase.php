@@ -18,21 +18,29 @@ use JsonSchema\Validator;
  */
 abstract class AdapterBase extends PluginBase implements AdapterInterface {
 
-  public function addInput(string $input, mixed $value): AdapterBase {
-    if (\array_key_exists($input, $this->getInputs())) {
-      $json_schema_type = $this->getInputs()[$input]->schema;
-      // An empty schema means "any shape": accept the value as-is.
-      // NULL means "no value" (e.g. an empty optional field): there is no
-      // shape to validate, the adapter decides what an absent input means.
-      // @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$schema
-      // @see \Drupal\Core\Theme\Component\ComponentValidator
-      $value = static::numberAsText($json_schema_type, $value);
-      if ($value !== NULL && $json_schema_type !== []) {
-        $this->validateInputValue($input, $json_schema_type, $value);
-      }
-      $this->$input = $value;
+  /**
+   * {@inheritdoc}
+   *
+   * Validates the value against the schema of the input. A number for an
+   * input of plain text becomes text. An adapter that accepts more than the
+   * schema of an input (a date in several forms, a number as text)
+   * overrides this for that input.
+   */
+  public function processInput(string $input, mixed $value): mixed {
+    if (!\array_key_exists($input, $this->getInputs())) {
+      throw new AdapterInputException(\sprintf('The `%s` adapter does not have the input `%s`.', $this->getPluginId(), $input), $this->getPluginId(), $input);
     }
-    return $this;
+    $json_schema_type = $this->getInputs()[$input]->schema;
+    // An empty schema means "any shape": accept the value as-is.
+    // NULL means "no value" (e.g. an empty optional field): there is no
+    // shape to validate, the adapter decides what an absent input means.
+    // @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$schema
+    // @see \Drupal\Core\Theme\Component\ComponentValidator
+    $value = static::numberAsText($json_schema_type, $value);
+    if ($value !== NULL && $json_schema_type !== []) {
+      $this->validateInputValue($input, $json_schema_type, $value);
+    }
+    return $value;
   }
 
   /**
@@ -184,7 +192,7 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
    * Validates the literal value of every setting against the schema of its
    * input: an operator that is not in the list, or a number outside its
    * range, is rejected when the prop source is parsed. Without this, such a
-   * value is only detected by ::addInput(), when an entity is rendered.
+   * value is only detected by ::processInput(), when an entity is rendered.
    *
    * An adapter that overrides this must call the parent.
    */
@@ -194,7 +202,7 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
       // Only a setting is validated. Any other input accepts more than its
       // schema (a date in several forms, a number as text), and the stored
       // value of its literal is not always the value it evaluates to.
-      // NULL means "no value", as in ::addInput().
+      // NULL means "no value", as in ::processInput().
       if ($value === NULL || $declaration === NULL || $declaration->schema === [] || !$declaration->setting) {
         continue;
       }

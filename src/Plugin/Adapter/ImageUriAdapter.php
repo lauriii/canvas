@@ -28,12 +28,14 @@ final class ImageUriAdapter extends AdapterBase implements ContainerFactoryPlugi
 
   public const string PLUGIN_ID = 'image_extract_url';
 
-  protected string $imageUri;
-
-  public function adapt(): EvaluationResult {
+  public function adapt(array $inputs): EvaluationResult {
+    // Without an image there is nothing to adapt.
+    if (!\is_string($inputs['imageUri'] ?? NULL)) {
+      return new EvaluationResult(NULL);
+    }
     $files = $this->entityTypeManager
       ->getStorage('file')
-      ->loadByProperties(['filename' => urldecode(basename($this->imageUri))]);
+      ->loadByProperties(['filename' => urldecode(basename($inputs['imageUri']))]);
     $image = reset($files);
     if (!$image instanceof FileInterface) {
       throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter does not refer to an existing image file.', 'imageUri', self::PLUGIN_ID), self::PLUGIN_ID, 'imageUri');

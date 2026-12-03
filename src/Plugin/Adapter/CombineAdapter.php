@@ -69,31 +69,6 @@ final class CombineAdapter extends AdapterBase {
   public const int SLOT_COUNT = 10;
 
   /**
-   * The received text slot values, keyed by input name (`text_1`…`text_10`).
-   *
-   * @var array<string, string|null>
-   */
-  protected array $texts = [];
-
-  protected ?string $separator = NULL;
-
-  protected ?string $pattern = NULL;
-
-  public function addInput(string $input, mixed $value): AdapterBase {
-    // The text slots are collected into one array: their input names are not
-    // valid property names per the coding standards.
-    if (\str_starts_with($input, 'text_') && \array_key_exists($input, $this->getInputs())) {
-      $value = static::numberAsText($this->getInputs()[$input]->schema, $value);
-      if ($value !== NULL) {
-        $this->validateInputValue($input, $this->getInputs()[$input]->schema, $value);
-      }
-      $this->texts[$input] = $value;
-      return $this;
-    }
-    return parent::addInput($input, $value);
-  }
-
-  /**
    * {@inheritdoc}
    *
    * A pattern is a literal that can be read, it takes the place of the
@@ -153,13 +128,15 @@ final class CombineAdapter extends AdapterBase {
     return $has_text ? $translatable : \array_values(\array_diff($translatable, ['pattern']));
   }
 
-  public function adapt(): EvaluationResult {
-    if ($this->pattern !== NULL) {
-      return new EvaluationResult($this->applyPattern($this->pattern));
+  public function adapt(array $inputs): EvaluationResult {
+    $pattern = $inputs['pattern'] ?? NULL;
+    if ($pattern !== NULL) {
+      \assert(\is_string($pattern));
+      return new EvaluationResult(self::applyPattern($pattern, $inputs));
     }
     $parts = [];
     for ($i = 1; $i <= self::SLOT_COUNT; $i++) {
-      $part = $this->texts["text_$i"] ?? NULL;
+      $part = $inputs["text_$i"] ?? NULL;
       if (!static::isEmptyValue($part)) {
         $parts[] = $part;
       }
@@ -167,17 +144,22 @@ final class CombineAdapter extends AdapterBase {
     if ($parts === []) {
       return new EvaluationResult(NULL);
     }
-    return new EvaluationResult(\implode($this->separator ?? ' ', $parts));
+    return new EvaluationResult(\implode($inputs['separator'] ?? ' ', $parts));
   }
 
   /**
    * Replaces the placeholders of a pattern by the values of the text slots.
    *
+   * @param string $pattern
+   *   The pattern.
+   * @param array<string, mixed> $inputs
+   *   The values of the inputs, keyed by input name.
+   *
    * @return string|null
    *   The text, or NULL when every referenced slot is empty: the text of the
    *   pattern only decorates the values.
    */
-  private function applyPattern(string $pattern): ?string {
+  private static function applyPattern(string $pattern, array $inputs): ?string {
     $output = '';
     $has_value = FALSE;
     foreach (self::parsePattern($pattern) as $segment) {
@@ -187,7 +169,7 @@ final class CombineAdapter extends AdapterBase {
       }
       // An empty value leaves nothing behind: the text around its placeholder
       // stays as it is.
-      $part = $this->texts["text_$segment"] ?? NULL;
+      $part = $inputs["text_$segment"] ?? NULL;
       if ($part !== NULL && $part !== '') {
         $output .= $part;
         $has_value = TRUE;

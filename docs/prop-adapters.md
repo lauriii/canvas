@@ -1863,6 +1863,21 @@ declare either `output` (a JSON schema) or inputs that mirror the output
 picked up by `AdapterManager` and offered automatically wherever its output
 shape matches; no UI work is needed.
 
+Adaptation is pure: an adapter keeps no state between calls, so one instance
+can evaluate any number of prop sources.
+
+- `AdaptedPropSource::evaluate()` evaluates each configured input and passes
+  its value to `processInput()`, which checks it and returns the value that
+  `adapt()` gets. `AdapterBase` validates the value against the input's
+  `schema`, and turns a number into text for a plain text input. Override it
+  for an input that accepts more than its schema: `compare` accepts a numeric
+  text for its numbers, `format_date` a date in several forms.
+- `adapt(array $inputs)` then gets the value of every declared input, keyed
+  by input name: `NULL` for an input that is not configured or has no value
+  (an empty optional field). It returns an `EvaluationResult`. Handle `NULL`
+  for every input, also a required one: a required input that a field
+  populates is empty when the field is.
+
 ```php
 #[Adapter(
   id: 'compare',
@@ -1903,8 +1918,8 @@ mirroring inputs whose value `adapt()` returns as it is, without reading it
 (`then` and `else`, a `default`). Only the branch that `adapt()` returns is
 evaluated, see
 [Only the selected branch is evaluated](#only-the-selected-branch-is-evaluated).
-Until then the property of such an input holds a `DeferredInput`: do not
-compare it, test it for emptiness or convert it. A mirroring input that the
+Until then `adapt()` gets a `DeferredInput` for such an input: do not
+compare it, test it for emptiness or convert it; return it. A mirroring input that the
 adapter does read (the `value` of `fallback`) is not a branch, and is
 evaluated before `adapt()` like every other input. A branch input declares no
 `schema`.
@@ -1932,7 +1947,7 @@ can populate that input.
 Adapter inputs are a fixed dictionary. An adapter with a variable number of
 inputs declares a fixed number of optional, numbered inputs (`combine`:
 `text_1` … `text_10`; `mapping`: `case_1`, `output_1` … `case_20`,
-`output_20`), collects them in an `addInput()` override, and checks the rules
+`output_20`), reads them by their names in `adapt()`, and checks the rules
 across them in `validateConfiguredInputs()`. The suggestions describe such
 numbered inputs once when they are declared one after the other and differ
 in nothing but their number (see
@@ -1974,14 +1989,14 @@ the one that is evaluated — a literal that must be safe whatever the fields
 contain, an input that only a literal may populate — override
 `validateConfiguredInputs()`, call the parent and throw an
 `AdapterInputException` with the adapter's plugin ID and the input the rule
-is about (none for a rule across inputs). The same holds for `addInput()` and
-`adapt()`: the exception says which input of which transform failed, and the
-editor names that step or pill (see the preview endpoint in
-[Editor UI](#editor-ui)). A plain `\LogicException` is reported for the input
-being added, or for the adapter as a whole. `AdapterBase::validateInputValue()`
+is about (none for a rule across inputs). The same holds for
+`processInput()` and `adapt()`: the exception says which input of which
+transform failed, and the editor names that step or pill (see the preview
+endpoint in [Editor UI](#editor-ui)). A plain `\LogicException` is reported
+for the input being processed, or for the adapter as a whole. `AdapterBase::validateInputValue()`
 checks a value against a schema and throws the exception with a message.
 Parsing is also part of rendering: keep the check cheap, and check again in
-`addInput()` or `adapt()` what must never be trusted.
+`processInput()` or `adapt()` what must never be trusted.
 
 A result that depends on the current time must say for how long it is
 accurate: a max-age, and the `timezone` cache context when the current day

@@ -502,7 +502,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       $adapter = $adapter_manager->createInstance('build_url');
       \assert($adapter instanceof AdapterInterface);
       try {
-        $adapter->addInput('prefix', $prefix);
+        $adapter->processInput('prefix', $prefix);
         $this->fail('Not rejected at evaluation: ' . \json_encode($prefix));
       }
       catch (\LogicException $e) {
@@ -1063,6 +1063,73 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     }
     catch (\LogicException $e) {
       $this->assertSame('The `then` input is a branch input: its value is not evaluated until the adapter outputs it.', $e->getMessage());
+    }
+  }
+
+  /**
+   * Adaptation is pure: an adapter instance keeps nothing between calls.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::processInput()
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::adapt()
+   */
+  public function testAdaptIsPure(): void {
+    $adapter_manager = $this->container->get(AdapterManager::class);
+    \assert($adapter_manager instanceof AdapterManager);
+    $create = function (string $adapter_id) use ($adapter_manager): AdapterInterface {
+      $adapter = $adapter_manager->createInstance($adapter_id);
+      \assert($adapter instanceof AdapterInterface);
+      return $adapter;
+    };
+
+    // No adapter class has a property of its own other than the services it
+    // gets in its constructor: there is nowhere to keep an input.
+    foreach ($adapter_manager->getDefinitions() as $adapter_id => $definition) {
+      $class = new \ReflectionClass($definition['class']);
+      foreach ($class->getProperties() as $property) {
+        if ($property->getDeclaringClass()->getName() !== $class->getName() || $property->isStatic()) {
+          continue;
+        }
+        $this->assertTrue($property->isPromoted(), \sprintf('The `%s` adapter keeps the property `%s`.', $adapter_id, $property->getName()));
+      }
+    }
+
+    // One instance computes each output from the values it gets only: the
+    // second call does not see the inputs of the first.
+    $combine = $create(CombineAdapter::PLUGIN_ID);
+    $this->assertSame('Ada Lovelace', $combine->adapt(['text_1' => 'Ada', 'text_2' => 'Lovelace'])->value);
+    $this->assertSame('Grace', $combine->adapt(['text_1' => 'Grace'])->value);
+    $mapping = $create(MappingAdapter::PLUGIN_ID);
+    $this->assertSame('Sold out', $mapping->adapt(['value' => 'sold_out', 'case_1' => 'sold_out', 'output_1' => 'Sold out', 'default' => 'In stock'])->value);
+    $this->assertNull($mapping->adapt(['value' => 'sold_out'])->value);
+    $format_number = $create(FormatNumberAdapter::PLUGIN_ID);
+    $this->assertSame('14.50', $format_number->adapt(['number' => $format_number->processInput('number', '14.50')])->value);
+    $this->assertSame('3', $format_number->adapt(['number' => $format_number->processInput('number', 3)])->value);
+
+    // ::processInput() returns the value that ::adapt() gets: checked, and
+    // converted where the input accepts more than its schema.
+    $compare = $create(CompareAdapter::PLUGIN_ID);
+    $this->assertSame(3.5, $compare->processInput('value', ' 3.5 '));
+    $this->assertNull($compare->processInput('comparison', ''));
+    $this->assertSame('5', $combine->processInput('text_1', 5));
+    $this->assertNull($combine->processInput('text_2', NULL));
+    try {
+      $combine->processInput('text_3', ['not', 'text']);
+      $this->fail('Not rejected.');
+    }
+    catch (AdapterInputException $e) {
+      $this->assertSame('text_3', $e->inputName);
+    }
+    try {
+      $combine->processInput('nope', 'a');
+      $this->fail('Not rejected.');
+    }
+    catch (AdapterInputException $e) {
+      $this->assertSame('The `combine` adapter does not have the input `nope`.', $e->getMessage());
+    }
+
+    // An adapter whose required input has no value outputs nothing.
+    foreach (['day_count' => 'oldest', 'unix_to_date' => 'unix', 'image_url_rel_to_abs' => 'image', 'image_apply_style' => 'image', 'image_extract_url' => 'imageUri'] as $adapter_id => $input_name) {
+      $this->assertNull($create($adapter_id)->adapt([$input_name => NULL])->value, $adapter_id);
     }
   }
 

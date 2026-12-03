@@ -40,38 +40,29 @@ final class CompareAdapter extends AdapterBase {
 
   public const string PLUGIN_ID = 'compare';
 
-  protected int|float|null $value = NULL;
-
-  protected ?string $operator = NULL;
-
-  protected int|float|null $comparison = NULL;
-
-  protected mixed $then = NULL;
-
-  protected mixed $else = NULL;
-
-  public function addInput(string $input, mixed $value): AdapterBase {
+  public function processInput(string $input, mixed $value): mixed {
     // Numeric text is accepted next to the declared `number` shape.
     // @see \Drupal\canvas\Plugin\Adapter\AdapterBase::numericInputValue()
     if ($input === 'value' || $input === 'comparison') {
-      $this->$input = static::numericInputValue($input, $value);
-      return $this;
+      return static::numericInputValue($input, $value);
     }
-    return parent::addInput($input, $value);
+    return parent::processInput($input, $value);
   }
 
-  public function adapt(): EvaluationResult {
-    if ($this->value === NULL || $this->comparison === NULL) {
-      return new EvaluationResult($this->else);
+  public function adapt(array $inputs): EvaluationResult {
+    $value = $inputs['value'] ?? NULL;
+    $comparison = $inputs['comparison'] ?? NULL;
+    if ($value === NULL || $comparison === NULL) {
+      return new EvaluationResult($inputs['else'] ?? NULL);
     }
-    $matches = match ($this->operator) {
-      'greater_than' => $this->value > $this->comparison,
-      'at_least' => $this->value >= $this->comparison,
-      'less_than' => $this->value < $this->comparison,
-      'at_most' => $this->value <= $this->comparison,
+    $matches = match ($inputs['operator'] ?? NULL) {
+      'greater_than' => $value > $comparison,
+      'at_least' => $value >= $comparison,
+      'less_than' => $value < $comparison,
+      'at_most' => $value <= $comparison,
       default => FALSE,
     };
-    return new EvaluationResult($matches ? $this->then : $this->else);
+    return new EvaluationResult($matches ? ($inputs['then'] ?? NULL) : ($inputs['else'] ?? NULL));
   }
 
 }

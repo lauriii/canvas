@@ -83,16 +83,6 @@ final class DateConditionAdapter extends AdapterBase implements ContainerFactory
    */
   public const int DEFAULT_DAYS = 1;
 
-  protected string|int|null $date = NULL;
-
-  protected ?string $condition = NULL;
-
-  protected ?int $days = NULL;
-
-  protected mixed $then = NULL;
-
-  protected mixed $else = NULL;
-
   public function __construct(
     array $configuration,
     string $plugin_id,
@@ -113,31 +103,38 @@ final class DateConditionAdapter extends AdapterBase implements ContainerFactory
     );
   }
 
-  public function addInput(string $input, mixed $value): AdapterBase {
+  public function processInput(string $input, mixed $value): mixed {
+    // A date is accepted in more forms than the declared `date-time` format.
+    // @see \Drupal\canvas\Plugin\Adapter\DateInputTrait::validateDateInput()
     if ($input === 'date') {
-      $this->date = static::validateDateInput($input, $value);
-      return $this;
+      return static::validateDateInput($input, $value);
     }
-    return parent::addInput($input, $value);
+    return parent::processInput($input, $value);
   }
 
-  public function adapt(): EvaluationResult {
-    $parsed = static::parseDateInput($this->date);
-    if ($parsed === NULL || $this->condition === NULL) {
-      return new EvaluationResult($this->else);
+  public function adapt(array $inputs): EvaluationResult {
+    $date = $inputs['date'] ?? NULL;
+    \assert($date === NULL || \is_string($date) || \is_int($date));
+    $condition = $inputs['condition'] ?? NULL;
+    $parsed = static::parseDateInput($date);
+    if ($parsed === NULL || !\is_string($condition)) {
+      return new EvaluationResult($inputs['else'] ?? NULL);
     }
     [$timestamp, $is_date_only] = $parsed;
-    $days = $this->days ?? self::DEFAULT_DAYS;
+    $days = $inputs['days'] ?? self::DEFAULT_DAYS;
+    \assert(\is_int($days));
     $cacheability = new CacheableMetadata();
     $matches = $is_date_only
-      ? $this->dayMatches($timestamp, $days, $cacheability)
-      : $this->momentMatches($timestamp, $days, $cacheability);
-    return $this->timeBasedResult($matches ? $this->then : $this->else, $cacheability);
+      ? $this->dayMatches($condition, $timestamp, $days, $cacheability)
+      : $this->momentMatches($condition, $timestamp, $days, $cacheability);
+    return $this->timeBasedResult($matches ? ($inputs['then'] ?? NULL) : ($inputs['else'] ?? NULL), $cacheability);
   }
 
   /**
    * Tests the condition for a date with a time of day.
    *
+   * @param string $condition
+   *   The condition.
    * @param int $timestamp
    *   The moment to compare with the current time.
    * @param int $days
@@ -145,12 +142,12 @@ final class DateConditionAdapter extends AdapterBase implements ContainerFactory
    * @param \Drupal\Core\Cache\CacheableMetadata $cacheability
    *   Receives the max-age until the result changes.
    */
-  private function momentMatches(int $timestamp, int $days, CacheableMetadata $cacheability): bool {
+  private function momentMatches(string $condition, int $timestamp, int $days, CacheableMetadata $cacheability): bool {
     $now = $this->time->getRequestTime();
     $window = $days * 86400;
     // Per condition: whether it matches now, and the first moment at which
     // that changes.
-    [$matches, $changes_at] = match ($this->condition) {
+    [$matches, $changes_at] = match ($condition) {
       'is_past' => [$timestamp <= $now, $timestamp],
       'is_future' => [$timestamp > $now, $timestamp],
       // Matches from `$window` before the moment until the moment.
@@ -176,6 +173,8 @@ final class DateConditionAdapter extends AdapterBase implements ContainerFactory
   /**
    * Tests the condition for a date without a time of day.
    *
+   * @param string $condition
+   *   The condition.
    * @param int $date_timestamp
    *   Midnight UTC of the date.
    * @param int $days
@@ -184,14 +183,14 @@ final class DateConditionAdapter extends AdapterBase implements ContainerFactory
    *   Receives the `timezone` cache context, and the max-age until the result
    *   changes.
    */
-  private function dayMatches(int $date_timestamp, int $days, CacheableMetadata $cacheability): bool {
+  private function dayMatches(string $condition, int $date_timestamp, int $days, CacheableMetadata $cacheability): bool {
     $today = $this->getCurrentDay();
     // The number of days from the current day to the date: 0 is today, 1 is
     // tomorrow, -1 is yesterday.
     $distance = \intdiv($date_timestamp - $today->getTimestamp(), 86400);
     // Per condition: whether it matches today, and the day on which that
     // changes, counted from the date (0: on the date, 1: the day after it).
-    [$matches, $changes_on] = match ($this->condition) {
+    [$matches, $changes_on] = match ($condition) {
       'is_past' => [$distance < 0, 1],
       'is_future' => [$distance > 0, 0],
       // Matches from `$days` days before the date until the date, inclusive.

@@ -39,8 +39,6 @@ final class DaysFromTodayAdapter extends AdapterBase implements ContainerFactory
 
   public const string PLUGIN_ID = 'days_from_today';
 
-  protected string $date;
-
   public function __construct(
     array $configuration,
     string $plugin_id,
@@ -61,10 +59,14 @@ final class DaysFromTodayAdapter extends AdapterBase implements ContainerFactory
     );
   }
 
-  public function adapt(): EvaluationResult {
+  public function adapt(array $inputs): EvaluationResult {
+    // Without a date there is nothing to count.
+    if (!\is_string($inputs['date'] ?? NULL)) {
+      return new EvaluationResult(NULL);
+    }
     // The `!` resets the time of day: without it the parsed date gets the
     // time of the request, and the count depends on the clock.
-    $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $this->date, new \DateTimeZone('UTC'));
+    $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $inputs['date'], new \DateTimeZone('UTC'));
     // Note: $date is already guaranteed to be valid, so this assertion exists
     // only to satisfy PHPStan.
     \assert($date !== FALSE);

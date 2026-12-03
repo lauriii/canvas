@@ -28,12 +28,9 @@ final class FallbackAdapter extends AdapterBase {
 
   public const string PLUGIN_ID = 'fallback';
 
-  protected mixed $value = NULL;
-
-  protected mixed $default = NULL;
-
-  public function adapt(): EvaluationResult {
-    return new EvaluationResult(static::isEmptyValue($this->value) ? $this->default : $this->value);
+  public function adapt(array $inputs): EvaluationResult {
+    $value = $inputs['value'] ?? NULL;
+    return new EvaluationResult(static::isEmptyValue($value) ? ($inputs['default'] ?? NULL) : $value);
   }
 
 }

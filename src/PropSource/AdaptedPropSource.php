@@ -202,7 +202,7 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    * Gets the error of this transform for an exception that its adapter threw.
    *
    * @param \LogicException $e
-   *   The exception, e.g. thrown by ::addInput() or ::adapt().
+   *   The exception, e.g. thrown by ::processInput() or ::adapt().
    * @param string|null $input_name
    *   The input it was thrown for, if any.
    *
@@ -244,7 +244,8 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       $inputs_cacheability->addCacheableDependency($host_entity);
     }
     $inputs_attachments = [];
-    $adaptable = TRUE;
+    // The value of every declared input: NULL for one that is not configured.
+    $input_values = \array_fill_keys(\array_keys($declarations), NULL);
     $has_non_literal_input = FALSE;
     $has_non_literal_value = FALSE;
     foreach (\array_keys($this->adapter_inputs) as $input_name) {
@@ -253,7 +254,7 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       // branch that is not selected can therefore not fail the prop, and its
       // cacheability (e.g. the max-age of a relative date) does not apply.
       if ($declarations[$input_name]->branch) {
-        $this->adapter_instance->addInput($input_name, new DeferredInput($input_name));
+        $input_values[$input_name] = new DeferredInput($input_name);
         continue;
       }
       try {
@@ -282,17 +283,7 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
         $has_non_literal_value = $has_non_literal_value || !\in_array($input_value, [NULL, '', []], TRUE);
       }
       try {
-        $this->adapter_instance->addInput($input_name, $input_value);
-      }
-      catch (\TypeError $e) {
-        if ($input_value !== NULL) {
-          throw $e;
-        }
-        // The adapter cannot represent the absence of this input (e.g. an
-        // empty optional field populating `unix_to_date`'s `int $unix`):
-        // there is nothing to adapt.
-        // @see \Drupal\canvas\PropSource\EntityFieldPropSource::evaluate()
-        $adaptable = FALSE;
+        $input_values[$input_name] = $this->adapter_instance->processInput($input_name, $input_value);
       }
       catch (\LogicException $e) {
         throw $this->adapterException($e, $input_name);
@@ -301,12 +292,10 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
 
     // Literals that only decorate the other inputs have nothing to decorate.
     // @see \Drupal\canvas\Plugin\Adapter\Adapter::$literalsOnlyDecorate
-    if ($has_non_literal_input && !$has_non_literal_value && $this->adapter_instance->literalsOnlyDecorate()) {
-      $adaptable = FALSE;
-    }
+    $adaptable = !($has_non_literal_input && !$has_non_literal_value && $this->adapter_instance->literalsOnlyDecorate());
 
     try {
-      $adapted = $adaptable ? $this->adapter_instance->adapt() : new EvaluationResult(NULL);
+      $adapted = $adaptable ? $this->adapter_instance->adapt($input_values) : new EvaluationResult(NULL);
     }
     catch (\LogicException $e) {
       throw $this->adapterException($e);

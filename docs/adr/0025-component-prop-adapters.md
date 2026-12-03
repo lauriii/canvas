@@ -821,6 +821,29 @@ Build on the existing Adapter plugin system (adopt, not build):
       will live).
     - The API stays `@internal` until an adapter outside Canvas proves it.
 
+34. **Adaptation is pure.** An adapter received each input with
+    `addInput()`, which set a property of the same name, and `adapt()` read
+    those properties. Every input name had to be a typed property, the
+    numbered inputs of Compose text and Mapping needed overrides that
+    collected them into arrays, and an instance carried the inputs of its
+    last evaluation.
+    - `processInput($input, $value)` checks and converts the value of one
+      input and returns it. `adapt(array $inputs)` gets the value of every
+      declared input, `NULL` when an input is not configured or has no
+      value, and returns the output. Neither keeps anything: an instance can
+      evaluate any number of prop sources.
+    - Two methods, not one `adapt()` that also checks: an error that
+      `processInput()` throws is reported for that input without the
+      adapter naming it.
+    - An adapter whose typed property could not hold `NULL` had its output
+      set to nothing by `AdaptedPropSource`, which caught the `TypeError`.
+      Each such adapter (`day_count`, `unix_to_date`, the image adapters,
+      `days_from_today`) now returns nothing for a missing value itself. An
+      empty `imageStyle` of `image_apply_style` now falls back to the
+      original image, as its documentation says, instead of giving nothing.
+    - An array, not a typed object of input values: the names are the
+      stored keys, and the declarations already describe each value.
+
 Resolved design questions:
 
 - Absolute date formats use Drupal date format config entities (already

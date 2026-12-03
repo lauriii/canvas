@@ -19,11 +19,13 @@ final class UnixTimestampToDateAdapter extends AdapterBase {
 
   public const string PLUGIN_ID = 'unix_to_date';
 
-  protected int $unix;
-
-  public function adapt(): EvaluationResult {
+  public function adapt(array $inputs): EvaluationResult {
+    // Without a timestamp there is nothing to convert.
+    if (!\is_int($inputs['unix'] ?? NULL)) {
+      return new EvaluationResult(NULL);
+    }
     // @todo Ensure that the `unix` input is constrained to the appropriate range.
-    $datetime = \DateTime::createFromFormat('U', (string) $this->unix);
+    $datetime = \DateTime::createFromFormat('U', (string) $inputs['unix']);
     \assert($datetime !== FALSE);
     return new EvaluationResult($datetime->format('Y-m-d'));
   }

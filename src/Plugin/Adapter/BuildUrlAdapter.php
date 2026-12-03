@@ -49,22 +49,16 @@ final class BuildUrlAdapter extends AdapterBase {
    */
   private const array LITERAL_INPUTS = ['prefix', 'suffix'];
 
-  protected ?string $value = NULL;
-
-  protected ?string $prefix = NULL;
-
-  protected ?string $suffix = NULL;
-
-  public function addInput(string $input, mixed $value): AdapterBase {
-    parent::addInput($input, $value);
+  public function processInput(string $input, mixed $value): mixed {
+    $value = parent::processInput($input, $value);
     // Never trust that the prop source was validated when it was stored.
     if ($input === 'prefix') {
-      self::assertSafePrefix($this->prefix);
+      self::assertSafePrefix($value);
     }
     if ($input === 'suffix') {
-      self::assertSafeSuffix($this->suffix);
+      self::assertSafeSuffix($value);
     }
-    return $this;
+    return $value;
   }
 
   /**
@@ -84,12 +78,14 @@ final class BuildUrlAdapter extends AdapterBase {
     }
   }
 
-  public function adapt(): EvaluationResult {
-    if (static::isEmptyValue($this->value) || $this->prefix === NULL) {
+  public function adapt(array $inputs): EvaluationResult {
+    $value = $inputs['value'] ?? NULL;
+    $prefix = $inputs['prefix'] ?? NULL;
+    if (static::isEmptyValue($value) || $prefix === NULL) {
       return new EvaluationResult(NULL);
     }
-    \assert(\is_string($this->value));
-    return new EvaluationResult($this->prefix . \rawurlencode($this->value) . ($this->suffix ?? ''));
+    \assert(\is_string($value) && \is_string($prefix));
+    return new EvaluationResult($prefix . \rawurlencode($value) . ($inputs['suffix'] ?? ''));
   }
 
   /**

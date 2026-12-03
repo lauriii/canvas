@@ -32,22 +32,12 @@ final class EqualsAdapter extends AdapterBase {
 
   public const string PLUGIN_ID = 'equals';
 
-  protected mixed $value = NULL;
-
-  protected mixed $comparison = NULL;
-
-  protected mixed $then = NULL;
-
-  protected mixed $else = NULL;
-
-  protected ?bool $negate = NULL;
-
-  public function adapt(): EvaluationResult {
-    $matches = self::valuesAreEqual($this->value, $this->comparison);
-    if ($this->negate) {
+  public function adapt(array $inputs): EvaluationResult {
+    $matches = self::valuesAreEqual($inputs['value'] ?? NULL, $inputs['comparison'] ?? NULL);
+    if ($inputs['negate'] ?? NULL) {
       $matches = !$matches;
     }
-    return new EvaluationResult($matches ? $this->then : $this->else);
+    return new EvaluationResult($matches ? ($inputs['then'] ?? NULL) : ($inputs['else'] ?? NULL));
   }
 
   /**

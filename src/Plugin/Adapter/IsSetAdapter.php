@@ -25,13 +25,9 @@ final class IsSetAdapter extends AdapterBase {
 
   public const string PLUGIN_ID = 'is_set';
 
-  protected mixed $value = NULL;
-
-  protected ?bool $negate = NULL;
-
-  public function adapt(): EvaluationResult {
-    $is_set = !static::isEmptyValue($this->value);
-    return new EvaluationResult($this->negate ? !$is_set : $is_set);
+  public function adapt(array $inputs): EvaluationResult {
+    $is_set = !static::isEmptyValue($inputs['value'] ?? NULL);
+    return new EvaluationResult(($inputs['negate'] ?? NULL) ? !$is_set : $is_set);
   }
 
 }

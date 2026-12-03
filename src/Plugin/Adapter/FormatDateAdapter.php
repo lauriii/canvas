@@ -50,10 +50,6 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
 
   public const string PLUGIN_ID = 'format_date';
 
-  protected string|int|null $date = NULL;
-
-  protected ?string $format = NULL;
-
   public function __construct(
     array $configuration,
     string $plugin_id,
@@ -76,29 +72,31 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
     );
   }
 
-  public function addInput(string $input, mixed $value): AdapterBase {
+  public function processInput(string $input, mixed $value): mixed {
     // A date is accepted in more forms than the declared `date-time` format.
     // @see \Drupal\canvas\Plugin\Adapter\DateInputTrait::validateDateInput()
     if ($input === 'date') {
-      $this->date = static::validateDateInput($input, $value);
-      return $this;
+      return static::validateDateInput($input, $value);
     }
-    return parent::addInput($input, $value);
+    return parent::processInput($input, $value);
   }
 
-  public function adapt(): EvaluationResult {
-    if (static::isEmptyValue($this->date) || static::isEmptyValue($this->format)) {
+  public function adapt(array $inputs): EvaluationResult {
+    $date = $inputs['date'] ?? NULL;
+    $format = $inputs['format'] ?? NULL;
+    if (static::isEmptyValue($date) || static::isEmptyValue($format)) {
       return new EvaluationResult(NULL);
     }
-    \assert(\is_string($this->format) && $this->format !== '');
+    \assert(\is_string($format) && $format !== '');
+    \assert(\is_string($date) || \is_int($date));
 
-    $parsed = static::parseDateInput($this->date);
+    $parsed = static::parseDateInput($date);
     if ($parsed === NULL) {
       // Unparseable input: adapt to nothing rather than failing the render.
       return new EvaluationResult(NULL);
     }
     [$timestamp, $is_date_only] = $parsed;
-    $date_format = $this->entityTypeManager->getStorage('date_format')->load($this->format);
+    $date_format = $this->entityTypeManager->getStorage('date_format')->load($format);
     if ($date_format === NULL) {
       // An unknown date format config entity: adapt to nothing rather than
       // failing the render.
@@ -115,7 +113,7 @@ final class FormatDateAdapter extends AdapterBase implements ContainerFactoryPlu
       $cacheability->addCacheContexts(['timezone']);
     }
     return new EvaluationResult(
-      $this->dateFormatter->format($timestamp, $this->format, '', $is_date_only ? 'UTC' : NULL),
+      $this->dateFormatter->format($timestamp, $format, '', $is_date_only ? 'UTC' : NULL),
       $cacheability,
     );
   }

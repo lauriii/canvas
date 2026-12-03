@@ -95,24 +95,6 @@ final class MappingAdapter extends AdapterBase {
    */
   private const array CASE_SCHEMA = ['type' => 'string'];
 
-  protected mixed $value = NULL;
-
-  /**
-   * The received case texts, keyed by pair number.
-   *
-   * @var array<int, string|null>
-   */
-  protected array $cases = [];
-
-  /**
-   * The received outputs, keyed by pair number.
-   *
-   * @var array<int, mixed>
-   */
-  protected array $outputs = [];
-
-  protected mixed $default = NULL;
-
   /**
    * {@inheritdoc}
    *
@@ -124,26 +106,6 @@ final class MappingAdapter extends AdapterBase {
       return new TranslatableMarkup('Output for “@case”', ['@case' => $static_input_values['case_' . $pair_input[1]]]);
     }
     return parent::getInputLabel($input, $static_input_values);
-  }
-
-  public function addInput(string $input, mixed $value): AdapterBase {
-    // The pairs are collected into two arrays: their input names are not
-    // valid property names per the coding standards.
-    $pair_input = self::parsePairInputName($input);
-    if ($pair_input === NULL) {
-      return parent::addInput($input, $value);
-    }
-    [$kind, $number] = $pair_input;
-    if ($kind === 'output') {
-      $this->outputs[$number] = $value;
-      return $this;
-    }
-    $value = static::numberAsText(self::CASE_SCHEMA, $value);
-    if ($value !== NULL) {
-      $this->validateInputValue($input, self::CASE_SCHEMA, $value);
-    }
-    $this->cases[$number] = $value;
-    return $this;
   }
 
   /**
@@ -179,23 +141,24 @@ final class MappingAdapter extends AdapterBase {
     }
   }
 
-  public function adapt(): EvaluationResult {
+  public function adapt(array $inputs): EvaluationResult {
     // A case is text: compare it with the text of the value. A boolean matches
     // the same texts as in Equals: "1" or "true", "0" or "false".
     // @see \Drupal\canvas\Plugin\Adapter\EqualsAdapter::valuesAreEqual()
+    $value = $inputs['value'] ?? NULL;
     $texts = match (TRUE) {
-      \is_bool($this->value) => $this->value ? ['1', 'true'] : ['0', 'false'],
-      \is_scalar($this->value), $this->value instanceof \Stringable => [(string) $this->value],
+      \is_bool($value) => $value ? ['1', 'true'] : ['0', 'false'],
+      \is_scalar($value), $value instanceof \Stringable => [(string) $value],
       default => [],
     };
     // The first matching case wins, in the order of the pair numbers.
     for ($number = 1; $number <= self::PAIR_COUNT; $number++) {
-      $case = $this->cases[$number] ?? NULL;
+      $case = $inputs["case_$number"] ?? NULL;
       if ($case !== NULL && \in_array($case, $texts, TRUE)) {
-        return new EvaluationResult($this->outputs[$number] ?? NULL);
+        return new EvaluationResult($inputs["output_$number"] ?? NULL);
       }
     }
-    return new EvaluationResult($this->default);
+    return new EvaluationResult($inputs['default'] ?? NULL);
   }
 
   /**

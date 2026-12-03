@@ -60,30 +60,18 @@ final class ContainsAdapter extends AdapterBase {
 
   public const string PLUGIN_ID = 'contains';
 
-  protected ?string $text = NULL;
-
-  protected ?string $needle = NULL;
-
-  protected ?string $position = NULL;
-
-  protected ?bool $negate = NULL;
-
-  protected mixed $then = NULL;
-
-  protected mixed $else = NULL;
-
-  public function adapt(): EvaluationResult {
-    $text = $this->text ?? '';
-    $needle = $this->needle ?? '';
-    $matches = match ($this->position ?? 'contains') {
+  public function adapt(array $inputs): EvaluationResult {
+    $text = (string) ($inputs['text'] ?? '');
+    $needle = (string) ($inputs['needle'] ?? '');
+    $matches = match ($inputs['position'] ?? 'contains') {
       'starts_with' => \str_starts_with($text, $needle),
       'ends_with' => \str_ends_with($text, $needle),
       default => \str_contains($text, $needle),
     };
-    if ($this->negate) {
+    if ($inputs['negate'] ?? NULL) {
       $matches = !$matches;
     }
-    return new EvaluationResult($matches ? $this->then : $this->else);
+    return new EvaluationResult($matches ? ($inputs['then'] ?? NULL) : ($inputs['else'] ?? NULL));
   }
 
 }

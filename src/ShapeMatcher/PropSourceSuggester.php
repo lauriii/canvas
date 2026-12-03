@@ -546,7 +546,7 @@ final readonly class PropSourceSuggester {
           // `format: date-time`, depending on the field type and its
           // settings. A slot declared as `date-time` accepts both, as well as
           // integer UNIX timestamps, so offer all of them as candidates.
-          // @see \Drupal\canvas\Plugin\Adapter\FormatDateAdapter::addInput()
+          // @see \Drupal\canvas\Plugin\Adapter\FormatDateAdapter::processInput()
           if (PropShape::normalizePropSchema($declared_schema) === ['type' => 'string', 'format' => 'date-time']) {
             $slot_shapes[] = PropShape::normalize(['type' => 'string', 'format' => 'date']);
             $accepts_timestamps = TRUE;

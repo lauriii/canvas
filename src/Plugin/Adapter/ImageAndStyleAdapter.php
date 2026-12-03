@@ -56,36 +56,35 @@ final class ImageAndStyleAdapter extends AdapterBase implements ContainerFactory
 
   public const string PLUGIN_ID = 'image_apply_style';
 
-  /**
-   * @var array{src:string, alt: string, width:integer, height:integer}
-   */
-  protected array $image;
-
-  /**
-   * The `imageStyle` input is optional; adapt() falls back to the plain URL.
-   */
-  protected string $imageStyle = '';
-
-  public function adapt(): EvaluationResult {
+  public function adapt(array $inputs): EvaluationResult {
+    // Without an image there is nothing to adapt.
+    if (!\is_array($inputs['image'] ?? NULL)) {
+      return new EvaluationResult(NULL);
+    }
+    /** @var array{src:string, alt: string, width:integer, height:integer} $input_image */
+    $input_image = $inputs['image'];
+    // The `imageStyle` input is optional: without it, the plain URL.
+    $image_style_id = $inputs['imageStyle'] ?? '';
+    \assert(\is_string($image_style_id));
     $adaptation_cacheability = new CacheableMetadata();
 
     $files = $this->entityTypeManager
       ->getStorage('file')
-      ->loadByProperties(['filename' => urldecode(basename($this->image['src']))]);
+      ->loadByProperties(['filename' => urldecode(basename($input_image['src']))]);
     $image = reset($files);
     if (!$image instanceof FileInterface) {
       throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter does not refer to an existing image file.', 'image', self::PLUGIN_ID), self::PLUGIN_ID, 'image');
     }
     $adaptation_cacheability->addCacheableDependency($image);
 
-    $image_style = ImageStyle::load($this->imageStyle);
+    $image_style = ImageStyle::load($image_style_id);
     // No derivative image can be generated for a file whose extension the image
     // toolkit does not support (for example SVG): fall back to the original.
     // @see \Drupal\image\Entity\ImageStyle::supportsUri()
     if ($image_style instanceof ImageStyleInterface && $image_style->supportsUri((string) $image->getFileUri())) {
       $src = $image_style->buildUrl((string) $image->getFileUri());
-      $dimensions = ['width' => $this->image['width'], 'height' => $this->image['height']];
-      $image_style->transformDimensions($dimensions, $this->image['src']);
+      $dimensions = ['width' => $input_image['width'], 'height' => $input_image['height']];
+      $image_style->transformDimensions($dimensions, $input_image['src']);
       ['width' => $width, 'height' => $height] = $dimensions;
     }
     else {
@@ -94,14 +93,14 @@ final class ImageAndStyleAdapter extends AdapterBase implements ContainerFactory
       // site served by this Drupal instance.
       // @see \Drupal\Core\Cache\Context\SiteCacheContext
       $adaptation_cacheability->addCacheContexts(['url.site']);
-      $height = $this->image['height'];
-      $width = $this->image['width'];
+      $height = $input_image['height'];
+      $width = $input_image['width'];
     }
 
     return new EvaluationResult(
       [
         'src' => $src,
-        'alt' => $this->image['alt'],
+        'alt' => $input_image['alt'],
         'width' => $width,
         'height' => $height,
       ],

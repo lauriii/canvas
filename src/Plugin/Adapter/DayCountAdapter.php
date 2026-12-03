@@ -29,15 +29,17 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 final class DayCountAdapter extends AdapterBase {
 
   public const string PLUGIN_ID = 'day_count';
-  protected string $oldest;
-  protected string $newest;
 
-  public function adapt(): EvaluationResult {
+  public function adapt(array $inputs): EvaluationResult {
+    // Without both dates there is nothing to count.
+    if (!\is_string($inputs['oldest'] ?? NULL) || !\is_string($inputs['newest'] ?? NULL)) {
+      return new EvaluationResult(NULL);
+    }
     $utc = new \DateTimeZone("UTC");
     // The `!` resets the time of day: without it the parsed dates get the
     // time of the request, and the count depends on the clock.
-    $oldest = \DateTimeImmutable::createFromFormat('!Y-m-d', $this->oldest, $utc);
-    $newest = \DateTimeImmutable::createFromFormat('!Y-m-d', $this->newest, $utc);
+    $oldest = \DateTimeImmutable::createFromFormat('!Y-m-d', $inputs['oldest'], $utc);
+    $newest = \DateTimeImmutable::createFromFormat('!Y-m-d', $inputs['newest'], $utc);
     // Note: $oldest and $newest are already guaranteed to be valid, so this
     // assertion exists only to satisfy PHPStan.
     \assert($oldest !== FALSE && $newest !== FALSE);

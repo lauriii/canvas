@@ -16,24 +16,41 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 interface AdapterInterface extends PluginInspectionInterface {
 
   /**
-   * Receives the evaluated value of an input.
+   * Checks and converts the evaluated value of an input.
+   *
+   * Does not keep the value: ::adapt() receives what this returns. An
+   * instance can therefore evaluate any number of prop sources.
    *
    * @param string $input
    *   The input name.
    * @param mixed $value
-   *   The evaluated value.
+   *   The evaluated value. NULL when the input has no value (e.g. an empty
+   *   optional field).
    *
-   * @return self
+   * @return mixed
+   *   The value that ::adapt() receives for the input: e.g. a number for a
+   *   numeric text.
    *
    * @throws \LogicException
    *   When the adapter cannot use the value. Throw an
    *   \Drupal\canvas\Exception\AdapterInputException to say which input
    *   it is: any other \LogicException is reported for the input given here.
    */
-  public function addInput(string $input, mixed $value): self;
+  public function processInput(string $input, mixed $value): mixed;
 
   /**
-   * Computes the output from the received inputs.
+   * Computes the output from the values of the inputs.
+   *
+   * Pure: the output depends only on the given values (and on services, e.g.
+   * the current time), never on an earlier call. An instance can therefore
+   * be reused.
+   *
+   * @param array<string, mixed> $inputs
+   *   The value of every declared input, keyed by input name, as
+   *   ::processInput() returned it: NULL when the input is not configured or
+   *   has no value. A configured branch input holds a
+   *   \Drupal\canvas\Plugin\Adapter\DeferredInput, which the adapter
+   *   must not read.
    *
    * @return \Drupal\canvas\PropExpressions\StructuredData\EvaluationResult
    *
@@ -43,7 +60,7 @@ interface AdapterInterface extends PluginInspectionInterface {
    *   it is about: any other \LogicException is reported for the adapter as
    *   a whole.
    */
-  public function adapt(): EvaluationResult;
+  public function adapt(array $inputs): EvaluationResult;
 
   /**
    * @param JsonSchema $schema

@@ -37,22 +37,18 @@ final class PluralAdapter extends AdapterBase {
    */
   public const string COUNT_PLACEHOLDER = '@count';
 
-  protected ?int $count = NULL;
-
-  protected ?string $singular = NULL;
-
-  protected ?string $plural = NULL;
-
-  public function adapt(): EvaluationResult {
-    if ($this->count === NULL) {
+  public function adapt(array $inputs): EvaluationResult {
+    $count = $inputs['count'] ?? NULL;
+    if ($count === NULL) {
       return new EvaluationResult(NULL);
     }
-    $text = $this->count === 1 ? $this->singular : $this->plural;
+    \assert(\is_int($count));
+    $text = $count === 1 ? ($inputs['singular'] ?? NULL) : ($inputs['plural'] ?? NULL);
     if (static::isEmptyValue($text)) {
       return new EvaluationResult(NULL);
     }
     \assert(\is_string($text));
-    return new EvaluationResult(\str_replace(self::COUNT_PLACEHOLDER, (string) $this->count, $text));
+    return new EvaluationResult(\str_replace(self::COUNT_PLACEHOLDER, (string) $count, $text));
   }
 
 }

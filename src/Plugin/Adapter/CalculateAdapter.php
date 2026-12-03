@@ -45,29 +45,22 @@ final class CalculateAdapter extends AdapterBase {
    */
   private const int PRECISION = 6;
 
-  protected int|float|null $a = NULL;
-
-  protected ?string $operation = NULL;
-
-  protected int|float|null $b = NULL;
-
-  public function addInput(string $input, mixed $value): AdapterBase {
+  public function processInput(string $input, mixed $value): mixed {
     // Numeric text is accepted next to the declared `number` shape.
     // @see \Drupal\canvas\Plugin\Adapter\AdapterBase::numericInputValue()
     if ($input === 'a' || $input === 'b') {
-      $this->$input = static::numericInputValue($input, $value);
-      return $this;
+      return static::numericInputValue($input, $value);
     }
-    return parent::addInput($input, $value);
+    return parent::processInput($input, $value);
   }
 
-  public function adapt(): EvaluationResult {
-    if ($this->a === NULL || $this->b === NULL) {
+  public function adapt(array $inputs): EvaluationResult {
+    if (($inputs['a'] ?? NULL) === NULL || ($inputs['b'] ?? NULL) === NULL) {
       return new EvaluationResult(NULL);
     }
-    $a = (float) $this->a;
-    $b = (float) $this->b;
-    $result = match ($this->operation) {
+    $a = (float) $inputs['a'];
+    $b = (float) $inputs['b'];
+    $result = match ($inputs['operation'] ?? NULL) {
       'add' => $a + $b,
       'subtract' => $a - $b,
       'multiply' => $a * $b,

@@ -121,9 +121,8 @@ final class EntityFieldPropSource extends PropSourceBase implements LinkableProp
       // @see ::__construct()
       // @see \Drupal\canvas\PropSource\AdaptedPropSource
       $sole_input_name = \array_keys($this->adapter->getInputs())[0];
-      $this->adapter->addInput($sole_input_name, $raw_result->value);
-      $adapted_result = new EvaluationResult($this->adapter->adapt(), $raw_result);
-      return $adapted_result;
+      $input_value = $this->adapter->processInput($sole_input_name, $raw_result->value);
+      return new EvaluationResult($this->adapter->adapt([$sole_input_name => $input_value]), $raw_result);
     }
 
     return $raw_result;

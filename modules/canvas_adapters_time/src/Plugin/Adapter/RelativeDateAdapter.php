@@ -58,10 +58,6 @@ final class RelativeDateAdapter extends AdapterBase implements ContainerFactoryP
    */
   private const int DATE_ONLY_MAX_DAYS = 13;
 
-  protected string|int|null $date = NULL;
-
-  protected ?int $granularity = NULL;
-
   public function __construct(
     array $configuration,
     string $plugin_id,
@@ -84,18 +80,21 @@ final class RelativeDateAdapter extends AdapterBase implements ContainerFactoryP
     );
   }
 
-  public function addInput(string $input, mixed $value): AdapterBase {
+  public function processInput(string $input, mixed $value): mixed {
     // A date is accepted in more forms than the declared `date-time` format.
     // @see \Drupal\canvas\Plugin\Adapter\DateInputTrait::validateDateInput()
     if ($input === 'date') {
-      $this->date = static::validateDateInput($input, $value);
-      return $this;
+      return static::validateDateInput($input, $value);
     }
-    return parent::addInput($input, $value);
+    return parent::processInput($input, $value);
   }
 
-  public function adapt(): EvaluationResult {
-    $parsed = static::parseDateInput($this->date);
+  public function adapt(array $inputs): EvaluationResult {
+    $date = $inputs['date'] ?? NULL;
+    \assert($date === NULL || \is_string($date) || \is_int($date));
+    $granularity = $inputs['granularity'] ?? 1;
+    \assert(\is_int($granularity));
+    $parsed = static::parseDateInput($date);
     if ($parsed === NULL) {
       // An empty or unparseable date: adapt to nothing rather than failing
       // the render.
@@ -103,14 +102,14 @@ final class RelativeDateAdapter extends AdapterBase implements ContainerFactoryP
     }
     [$timestamp, $is_date_only] = $parsed;
     if ($is_date_only) {
-      return $this->adaptDateOnly($timestamp);
+      return $this->adaptDateOnly($timestamp, $granularity);
     }
     $now = $this->time->getRequestTime();
-    $value = $this->formatRelative($timestamp, $now, $unit);
+    $value = $this->formatRelative($timestamp, $now, $granularity, $unit);
     // A relative phrase goes stale as time passes.
     return $this->timeBasedResult(
       $value,
-      (new CacheableMetadata())->setCacheMaxAge($this->getSecondsUntilRelativeChanges($timestamp, $now, $value, $unit)),
+      (new CacheableMetadata())->setCacheMaxAge($this->getSecondsUntilRelativeChanges($timestamp, $now, $granularity, $value, $unit)),
     );
   }
 
@@ -121,14 +120,16 @@ final class RelativeDateAdapter extends AdapterBase implements ContainerFactoryP
    *   The date.
    * @param int $now
    *   The current time.
+   * @param int $granularity
+   *   The number of units in the phrase.
    * @param int|null $unit
    *   Receives the length in seconds of the smallest unit of the phrase.
    *
    * @return string
    *   The phrase, e.g. "3 hours ago" or "in 2 days".
    */
-  private function formatRelative(int $timestamp, int $now, ?int &$unit = NULL): string {
-    $options = ['granularity' => $this->granularity ?? 1, 'return_as_object' => TRUE];
+  private function formatRelative(int $timestamp, int $now, int $granularity, ?int &$unit = NULL): string {
+    $options = ['granularity' => $granularity, 'return_as_object' => TRUE];
     // Not ::formatTimeDiffSince() or ::formatTimeDiffUntil(): they count from
     // the request's REQUEST_TIME, not from the time service.
     $diff = $timestamp > $now
@@ -156,6 +157,8 @@ final class RelativeDateAdapter extends AdapterBase implements ContainerFactoryP
    *   The date.
    * @param int $now
    *   The current time.
+   * @param int $granularity
+   *   The number of units in the phrase.
    * @param string $value
    *   The phrase at the current time.
    * @param int $unit
@@ -165,17 +168,17 @@ final class RelativeDateAdapter extends AdapterBase implements ContainerFactoryP
    * @return int
    *   The number of seconds, at least 1 and at most $unit.
    */
-  private function getSecondsUntilRelativeChanges(int $timestamp, int $now, string $value, int $unit): int {
+  private function getSecondsUntilRelativeChanges(int $timestamp, int $now, int $granularity, string $value, int $unit): int {
     // The phrase is the same after $unchanged seconds, and not after $changed.
     $unchanged = 0;
     $changed = \max(1, $unit);
-    if ($this->formatRelative($timestamp, $now + $changed) === $value) {
+    if ($this->formatRelative($timestamp, $now + $changed, $granularity) === $value) {
       // A month or a year that is longer than the unit: expire early.
       return $changed;
     }
     while ($changed - $unchanged > 1) {
       $middle = \intdiv($unchanged + $changed, 2);
-      if ($this->formatRelative($timestamp, $now + $middle) === $value) {
+      if ($this->formatRelative($timestamp, $now + $middle, $granularity) === $value) {
         $unchanged = $middle;
       }
       else {
@@ -193,8 +196,10 @@ final class RelativeDateAdapter extends AdapterBase implements ContainerFactoryP
    *
    * @param int $date_timestamp
    *   Midnight UTC of the date.
+   * @param int $granularity
+   *   The number of units in a phrase longer than a number of days.
    */
-  private function adaptDateOnly(int $date_timestamp): EvaluationResult {
+  private function adaptDateOnly(int $date_timestamp, int $granularity): EvaluationResult {
     // Both timestamps are midnight UTC: a whole number of days apart.
     $current_day = $this->getCurrentDay();
     $today = $current_day->getTimestamp();
@@ -220,7 +225,7 @@ final class RelativeDateAdapter extends AdapterBase implements ContainerFactoryP
         : $this->dateFormatter->formatDiff(
           static::getNoonInCurrentTimeZone(\min($today, $date_timestamp)),
           static::getNoonInCurrentTimeZone(\max($today, $date_timestamp)),
-          ['granularity' => $this->granularity ?? 1],
+          ['granularity' => $granularity],
         );
       $value = $days > 0
         ? $this->t('in @time', ['@time' => $time])
