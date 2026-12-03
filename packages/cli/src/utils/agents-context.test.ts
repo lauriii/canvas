@@ -9,6 +9,7 @@ import {
   formatAgentsContextProviders,
   pullAgentsContext,
 } from './agents-context';
+import { TRANSFORMS_ABOUT } from './agents-context-providers/content-templates';
 
 import type { ApiService } from '../services/api';
 
@@ -35,7 +36,7 @@ describe('pullAgentsContext', () => {
 
     expect(output).toContain('Available context providers:');
     expect(output).toMatch(
-      /content-templates\s+Writes prop source suggestions and entity view modes\./,
+      /content-templates\s+Writes prop source suggestions, the transforms offered for props and entity view modes\./,
     );
     expect(output).toContain(
       'content-entity-reference-expressions (cer-expressions)',
@@ -62,6 +63,11 @@ describe('pullAgentsContext', () => {
     const altSource = {
       sourceType: 'entity-field',
       expression: 'ℹ︎␜entity:node:article␝field_image␞␟alt',
+    };
+    const linkTemplate = {
+      sourceType: 'static:field_item:link',
+      value: null,
+      expression: 'ℹ︎link␟url',
     };
     const apiService = {
       listComponents: vi.fn(async () => ({ hero: {} })),
@@ -101,15 +107,31 @@ describe('pullAgentsContext', () => {
                     candidates: 's1',
                     static: null,
                   },
+                  {
+                    repeat: 2,
+                    inputs: [
+                      {
+                        name: 'default_1',
+                        required: false,
+                        mirrorsOutput: true,
+                        schema: { type: 'string' },
+                        candidates: null,
+                        static: 't1',
+                      },
+                    ],
+                  },
                 ],
               },
             },
           ],
           image: [],
         },
-        candidates: { a: { label: 'Title', source: titleSource } },
+        candidates: {
+          a: { label: 'Title', source: titleSource },
+          unused: { label: 'Alternative text', source: altSource },
+        },
         candidateSets: { s1: ['a'] },
-        staticTemplates: {},
+        staticTemplates: { t1: { source: linkTemplate, textProperty: 'uri' } },
         adapters: { fallback: { label: 'Fallback', inputs: {} } },
       })),
     } as unknown as ApiService;
@@ -122,6 +144,7 @@ describe('pullAgentsContext', () => {
 
     expect(messages).toEqual([
       'Saved prop source suggestions for content template component props to .agents/drupal-canvas/prop-sources.json.',
+      'Saved the transforms offered for content template component props to .agents/drupal-canvas/prop-transforms.json.',
       'Saved content template entity view modes to .agents/drupal-canvas/view-modes.json.',
     ]);
     expect(apiService.fetchPropSourceSuggestions).toHaveBeenCalledWith(
@@ -148,6 +171,62 @@ describe('pullAgentsContext', () => {
         },
       },
     });
+    // The transforms, with the fields and the literal templates that their
+    // inputs refer to, and the catalog of the adapters: what an agent needs
+    // to write a transform.
+    expect(
+      JSON.parse(
+        await fs.readFile(
+          path.join(tmpDir, '.agents', 'drupal-canvas', 'prop-transforms.json'),
+          'utf8',
+        ),
+      ),
+    ).toEqual({
+      about: TRANSFORMS_ABOUT,
+      adapters: { fallback: { label: 'Fallback', inputs: {} } },
+      transforms: {
+        node: {
+          article: {
+            'js.hero': {
+              props: {
+                title: [
+                  {
+                    label: 'Fallback',
+                    adapter: 'fallback',
+                    inputs: [
+                      {
+                        name: 'value',
+                        required: true,
+                        mirrorsOutput: true,
+                        schema: { type: 'string' },
+                        fields: ['a'],
+                        literal: null,
+                      },
+                      {
+                        repeat: 2,
+                        inputs: [
+                          {
+                            name: 'default_1',
+                            required: false,
+                            mirrorsOutput: true,
+                            schema: { type: 'string' },
+                            fields: [],
+                            literal: linkTemplate,
+                            literalTextProperty: 'uri',
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+              fields: { a: { label: 'Title', source: titleSource } },
+            },
+          },
+        },
+      },
+    });
+    expect(TRANSFORMS_ABOUT.join(' ')).toContain('chain link rule');
     await expect(
       fs.stat(path.join(tmpDir, '.agents', 'drupal-canvas', 'view-modes.json')),
     ).resolves.toBeTruthy();
@@ -196,6 +275,16 @@ describe('pullAgentsContext', () => {
         },
       },
     });
+
+    // The earlier form describes no transforms that this version reads.
+    expect(
+      JSON.parse(
+        await fs.readFile(
+          path.join(tmpDir, '.agents', 'drupal-canvas', 'prop-transforms.json'),
+          'utf8',
+        ),
+      ).transforms,
+    ).toEqual({});
 
     // A component without props, in either form.
     for (const response of [[], {}, { props: {}, candidateSets: {} }]) {

@@ -1712,6 +1712,12 @@ declarations into steps (`sourceToSteps()`) and writes the steps back
 (`stepsToSource()`) unchanged. A case that one implementation reads
 otherwise fails in its test.
 
+`canvas agents-context content-templates` of the CLI writes what an agent
+needs to write a transform to `prop-transforms.json`: the transforms offered
+for each prop with the fields and the literal templates of their inputs,
+the catalog of the adapters, and how a transform is stored, with this rule
+(`TRANSFORMS_ABOUT` in `packages/cli/src/utils/agents-context-providers/content-templates.ts`).
+
 ## Translation
 
 The literals of a transform that visitors read are translated with the

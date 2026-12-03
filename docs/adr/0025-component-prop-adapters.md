@@ -1034,6 +1034,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       same file. It lists the declarations of the adapters that its cases
       use, which the kernel test compares with the plugins: the editor test
       reads the cases with the declarations that the server has.
+    - The agents context of the CLI (`prop-transforms.json`) lists the
+      transforms offered for each prop, the catalog and the rule. It
+      dropped every suggestion without a `source`, so agents saw no
+      transform at all.
     - Rejected: sending the steps of each stored source in a response. The
       editor reads the steps itself from the source and the catalog, and the
       rule is about what a writer stores, not about what the server sends.
