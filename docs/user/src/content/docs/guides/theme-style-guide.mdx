@@ -1,21 +1,21 @@
 ---
-title: Theme style guide
+title: Theme design values
 ---
 
-The theme style guide lists the design values a theme declares, such as its
+Brand Kit lists the design values a theme declares, such as its
 colors and font families, next to the Brand Kit's own colors and fonts. Site
 builders change them in the Brand Kit, preview the changes, and publish them
 from Review changes. The theme's CSS, its
 components, and Code Components then use the new values.
 
-The style guide is experimental. It needs Drupal core 11.5 or later, which
+Design values are experimental. It needs Drupal core 11.5 or later, which
 provides the design tokens API it is built on.
 
 ## Declare design values in a theme
 
 A theme declares its design values in `{theme}.tokens.yml`, in the Design
-Tokens Community Group (DTCG) format. Groups become sections of the style
-guide, and a group's `$description` shows when you point at its name.
+Tokens Community Group (DTCG) format. Groups become sections in Brand
+Kit, and a group's `$description` shows when you point at its name.
 
 ```yaml
 color:
@@ -35,8 +35,10 @@ spacing:
 ```
 
 Each value is a CSS variable named after its path: `color.semantic.primary`
-is `--color-semantic-primary`. Set the same variables in the theme's CSS, so
-the theme has its defaults when the style guide is off:
+is `--color-semantic-primary`. While design values are on, Canvas sets each
+declared value at zero specificity, so the theme's own CSS still wins. Set the
+same variables in the theme's CSS, so the theme has its defaults when design
+values are off:
 
 ```css
 :root {
@@ -44,7 +46,7 @@ the theme has its defaults when the style guide is off:
 }
 ```
 
-The style guide lists values of the types `color`, `fontFamily`,
+Brand Kit lists values of the types `color`, `fontFamily`,
 `fontWeight`, `dimension`, `number`, and `typography`, from the default theme,
 its base themes, and enabled modules.
 
@@ -60,15 +62,20 @@ its base themes, and enabled modules.
 - Core merges `tokens.yml` files by their top-level key: when two themes or
   modules declare `color:`, only one of them is used.
 
-## Turn on the style guide
+The status report (**Reports** > **Status report**) lists declared values
+Canvas cannot use, with the reason: values core could not read, such as
+aliases, and values Canvas cannot save, such as a font name that needs
+quotes.
+
+## Turn on design values
 
 The Brand Kit lists the theme's values in the tab for their type, even while
-the style guide is off:
+design values are off:
 
 - **Colors:** theme colors, after the site colors.
 - **Fonts:** font families, font weights, and text styles, after the font files.
 - **Spacing:** dimensions and numbers. The tab is shown when the theme
-  declares any, or once the style guide is on.
+  declares any, or when design values are available.
 
 Within a tab, the theme's groups are listed under headings. A tab with a
 single group lists its values without a heading. A group that holds one kind
@@ -76,19 +83,19 @@ of font value is named for it: Font families, Text styles, or Font weights,
 each with its own icon. Font families and text styles show their name in their
 own font, and sizes show a bar against the largest size in the tab.
 
-To change the values, select **Turn on** in **Edit theme values**, in any of
+To change the values, select **Turn on** in **Edit design values**, in any of
 these tabs, and confirm.
 
 This changes the live site at once: the Brand Kit stylesheet then loads after
 the theme's CSS, so values set in Canvas, and site colors that use the same
 CSS variables as the theme, win over the theme's defaults.
 
-A theme without a `tokens.yml` can use the style guide too: select **Turn on**
+A theme without a `tokens.yml` can use design values too: select **Turn on**
 in **Add design values**, in the **Fonts** or **Spacing** tab, and add values
 of your own.
 
 To turn it off, open the menu next to the theme's heading in a tab, such as
-**Theme colors**, and select **Turn off theme values**. Changed values return
+**Theme colors**, and select **Turn off design values**. Changed values return
 to the theme's defaults, and values you added are not output. Both come back
 when it is turned on again.
 
@@ -124,8 +131,8 @@ Invalid input stays in its field with an error, and is not saved.
 
 - Every change is a draft, marked with a dot at the end of its row. The editor
   preview shows it at once. The live site changes only when the draft is
-  published from **Review changes**, where drafts are listed under **Style
-  guide**. A legend under the list says what each mark means: a filled dot for
+  published from **Review changes**, where drafts are listed under **Design
+  values**. A legend under the list says what each mark means: a filled dot for
   **New** and **Draft**, a ring for **Customized**, and a dash for
   **Deleted**.
 - **Reset** restores the theme's value, as a draft too.
@@ -161,7 +168,7 @@ published is removed at once.
 
 Canvas stores the values you added in the `canvas.site_design_tokens`
 configuration, and each current value as a core `design_token` entity. Whether
-the style guide is on is the `experimental_design_tokens` setting in
+design values are on is the `experimental_design_tokens` setting in
 `canvas.settings`.
 
 ## Deploy and switch themes
@@ -181,11 +188,11 @@ the style guide is on is the `experimental_design_tokens` setting in
 ## Use design values
 
 - Color props in the component form offer the theme colors under **Theme
-  colors**. A picked theme color follows the value set in the style guide.
+  colors**. A picked theme color follows the value set in Brand Kit.
 - Size, font family, font weight, and text style props offer the values of
   their type, from the theme and the ones you added. The component gets the
   CSS variable, such as `var(--spacing-md)`, so it follows the value set in
-  the style guide, drafts included in the editor preview.
+  Brand Kit, drafts included in the editor preview.
 - In CSS, use the variable: `color: var(--color-semantic-primary)`. The menu
   of each value has **Copy CSS variable**.
 - Typography values are `font` shorthands: `font: var(--type-heading)`. The
@@ -224,7 +231,7 @@ The prop form shows a menu of the values of that type, grouped as in the
 Brand Kit, each with its preview and its value as the preview shows it,
 drafts included.
 
-The values are offered while the style guide is on. A stored reference keeps
+The values are offered while design values are on. A stored reference keeps
 rendering while it is off: the variable then has the theme's own value, if
 the theme sets one.
 

@@ -11,6 +11,7 @@ use Drupal\canvas\Entity\StagedConfigUpdate;
 use Drupal\canvas\Plugin\ConfigAction\DesignTokenValue;
 use Drupal\Component\Plugin\PluginManagerInterface;
 use Drupal\Core\Cache\Cache;
+use Drupal\Core\Cache\CacheTagsChecksumInterface;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
 use Drupal\Core\Config\ConfigCrudEvent;
 use Drupal\Core\Config\ConfigEvents;
@@ -20,6 +21,7 @@ use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Extension\ModuleUninstallValidatorInterface;
 use Drupal\Core\Extension\ThemeHandlerInterface;
+use Drupal\Core\State\StateInterface;
 use Drupal\Core\StringTranslation\StringTranslationTrait;
 use Drupal\Core\Theme\DesignToken\DesignToken as DesignTokenDefinition;
 use Drupal\Core\Theme\DesignToken\Group;
@@ -27,7 +29,6 @@ use Drupal\Core\Theme\Entity\DesignToken;
 use Drupal\Core\Utility\Error;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 /**
@@ -48,9 +49,6 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
  * - invalidates caches and regenerates the brand kit stylesheet when the
  *   setting changes (config save event), and
  * - blocks uninstalling Canvas while `color` tokens depend on the polyfill.
- *
- * @phpstan-type TokenValue mixed
- * @phpstan-type ValidationErrors array<string, string>
  *
  * @internal
  */
@@ -79,17 +77,17 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
    */
   private const string STORABLE_PATH = '/^[a-z0-9_\s\-\.]+$/';
 
-  /**
-   * CSS identifiers separated by single spaces. Generic families match too.
-   */
-  private const string FONT_FAMILY = '/^-?[A-Za-z_][A-Za-z0-9_-]*( -?[A-Za-z_][A-Za-z0-9_-]*)*$/';
-
   private const string ROOT = ':root';
 
   /**
    * Values site builders added in the brand kit, declared by Canvas.
    */
   public const string SITE_CONFIG = 'canvas.site_design_tokens';
+
+  /**
+   * Token paths in the raw `tokens.yml` trees of the last discovery.
+   */
+  private const string RAW_PATHS_STATE = 'canvas.design_token_raw_paths';
 
   /**
    * The types site builders can add. Colors are site colors.
@@ -111,6 +109,13 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
    */
   private ?array $byPath = NULL;
 
+  /**
+   * Drafts, with the auto-save checksum they were read at.
+   *
+   * @var array{checksum: string, values: array<string, array{value: mixed, base: mixed}>}|null
+   */
+  private ?array $staged = NULL;
+
   public function __construct(
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly ConfigFactoryInterface $configFactory,
@@ -118,23 +123,21 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
     private readonly ModuleHandlerInterface $moduleHandler,
     private readonly ModuleExtensionList $moduleExtensionList,
     private readonly AutoSaveManager $autoSaveManager,
+    private readonly StateInterface $state,
+    #[Autowire(service: 'cache_tags.invalidator.checksum')]
+    private readonly CacheTagsChecksumInterface $checksum,
     #[Autowire(service: 'logger.channel.canvas')]
     private readonly LoggerInterface $logger,
     // Core's design token plugin managers exist only on core 11.5 or later.
-    #[Autowire(service: 'service_container')]
-    private readonly ContainerInterface $container,
+    private readonly ?PluginManagerInterface $designTokenManager = NULL,
+    private readonly ?PluginManagerInterface $designTokenValueManager = NULL,
   ) {}
 
   /**
    * Core's value plugin manager, or NULL on core versions without the API.
    */
   private function valueManager(): ?PluginManagerInterface {
-    if (!$this->container->has('plugin.manager.design_token_value')) {
-      return NULL;
-    }
-    $manager = $this->container->get('plugin.manager.design_token_value');
-    \assert($manager instanceof PluginManagerInterface);
-    return $manager;
+    return $this->designTokenValueManager;
   }
 
   /**
@@ -165,6 +168,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   public function resetIndex(): void {
     $this->listed = NULL;
     $this->byPath = NULL;
+    $this->staged = NULL;
   }
 
   /**
@@ -252,9 +256,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
    * @return array<string, \Drupal\Core\Theme\DesignToken\DesignToken>
    */
   private function allDefinitions(): array {
-    $manager = $this->container->get('plugin.manager.design_token');
-    \assert($manager instanceof PluginManagerInterface);
-    return \array_filter($manager->getDefinitions(), static fn ($d): bool => $d instanceof DesignTokenDefinition);
+    return \array_filter($this->designTokenManager?->getDefinitions() ?? [], static fn ($d): bool => $d instanceof DesignTokenDefinition);
   }
 
   /**
@@ -343,7 +345,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       return NULL;
     }
     $value = self::scopes($entity)[self::ROOT] ?? NULL;
-    return $value === NULL ? NULL : self::normalize($entity->get('type'), $value);
+    return $value === NULL ? NULL : TokenValue::normalize($entity->get('type'), $value);
   }
 
   /**
@@ -394,7 +396,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       }
       $type = (string) $definition->getType();
       $entity = $entities[$path] ?? NULL;
-      $declared = self::normalize($type, $definition->value->toDtcg());
+      $declared = TokenValue::normalize($type, $definition->value->toDtcg());
       $published = $enabled ? $this->publishedValue($path) : NULL;
       $segments = \explode('.', $path);
       \array_pop($segments);
@@ -422,7 +424,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       }
       $type = (string) $entity->get('type');
       $root = self::scopes($entity)[self::ROOT] ?? NULL;
-      $value = $root === NULL ? NULL : self::normalize($type, $root);
+      $value = $root === NULL ? NULL : TokenValue::normalize($type, $root);
       $reason = match (TRUE) {
         \in_array($path, $all_paths, TRUE) => $this->t('From a theme that is not the default'),
         !self::isManaged($entity) => $this->t('Set by another module'),
@@ -538,7 +540,6 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       'config:design_token_list',
       'config:core.extension',
       'config:system.theme',
-      'config:canvas.settings',
       'config:' . self::SITE_CONFIG,
     ]);
   }
@@ -551,6 +552,13 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   public function stagedValues(): array {
     if (!$this->isEnabled()) {
       return [];
+    }
+    // Every auto-save write invalidates this tag: its checksum says when the
+    // list must be scanned again, so a form with many design value widgets
+    // scans it once.
+    $checksum = (string) $this->checksum->getCurrentChecksum([AutoSaveManager::CACHE_TAG]);
+    if ($this->staged !== NULL && $this->staged['checksum'] === $checksum) {
+      return $this->staged['values'];
     }
     $prefix = StagedConfigUpdate::ENTITY_TYPE_ID . ':' . self::STAGED_ID_PREFIX;
     $values = [];
@@ -568,127 +576,12 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
         }
       }
     }
+    $this->staged = ['checksum' => $checksum, 'values' => $values];
     return $values;
   }
 
   /**
-   * Validates a value for a type, and returns it normalized (stored form).
-   *
-   * Canvas checks what core does not: font family names (which core emits
-   * unquoted), finite numbers, dimension units, weight range, and complete
-   * typography values. Numbers are rounded to 4 decimal places.
-   *
-   * @return array{0: mixed, 1: array<string, string>}
-   *   The normalized value, and error messages keyed by sub-path ('' for the
-   *   value itself).
-   */
-  public static function validateValue(string $type, mixed $value): array {
-    $errors = [];
-    $normalized = self::check($type, $value, '', $errors);
-    return [$normalized, $errors];
-  }
-
-  /**
-   * @param array<string, string> $errors
-   */
-  private static function check(string $type, mixed $value, string $at, array &$errors): mixed {
-    $number = static function (mixed $n, string $at) use (&$errors): ?float {
-      if ((!\is_int($n) && !\is_float($n)) || !\is_finite((float) $n)) {
-        $errors[$at] = 'Enter a finite number.';
-        return NULL;
-      }
-      return \round((float) $n, 4);
-    };
-    $sub = static fn (string $key): string => $at === '' ? $key : "$at.$key";
-
-    switch ($type) {
-      case 'color':
-        $color = ColorValue::parse($value);
-        if ($color === NULL) {
-          $errors[$at] = 'Enter a valid color.';
-        }
-        return $color;
-
-      case 'fontFamily':
-        if (\is_string($value)) {
-          $value = [$value];
-        }
-        if (!\is_array($value) || $value === [] || !\array_is_list($value)) {
-          $errors[$at] = 'Add at least one font family.';
-          return $value;
-        }
-        foreach ($value as $i => $family) {
-          if (!\is_string($family) || !\preg_match(self::FONT_FAMILY, $family)) {
-            $errors[$sub((string) $i)] = "Not supported yet: punctuation, or a word that starts with a digit.";
-          }
-        }
-        return $value;
-
-      case 'fontWeight':
-        if (\is_float($value) && \floor($value) === $value) {
-          $value = (int) $value;
-        }
-        if (!\is_int($value) || $value < 1 || $value > 1000) {
-          $errors[$at] = 'Enter a whole number from 1 to 1000.';
-        }
-        return $value;
-
-      case 'number':
-        return $number($value, $at);
-
-      case 'dimension':
-        if (!\is_array($value)) {
-          $errors[$at] = 'Enter a number and a unit.';
-          return $value;
-        }
-        $n = $number($value['value'] ?? NULL, $sub('value'));
-        if (!\in_array($value['unit'] ?? NULL, ['px', 'rem'], TRUE)) {
-          $errors[$sub('unit')] = 'The unit must be px or rem.';
-        }
-        return ['value' => $n, 'unit' => $value['unit'] ?? NULL];
-
-      case 'typography':
-        $properties = [
-          'fontFamily' => 'fontFamily',
-          'fontSize' => 'dimension',
-          'fontWeight' => 'fontWeight',
-          'letterSpacing' => 'dimension',
-          'lineHeight' => 'number',
-        ];
-        if (!\is_array($value)) {
-          $errors[$at] = 'Enter the typography properties.';
-          return $value;
-        }
-        // Core's `font` shorthand leaves letter spacing out, so it is optional.
-        $value += ['letterSpacing' => ['value' => 0, 'unit' => 'px']];
-        $result = [];
-        foreach ($properties as $property => $property_type) {
-          if (!\array_key_exists($property, $value)) {
-            $errors[$sub($property)] = 'This property is required.';
-            continue;
-          }
-          $result[$property] = self::check($property_type, $value[$property], $sub($property), $errors);
-        }
-        return $result;
-
-      default:
-        $errors[$at] = 'This kind of value cannot be edited.';
-        return $value;
-    }
-  }
-
-  /**
-   * Whether two values are equal once normalized: `1` equals `1.0`.
-   */
-  public static function sameValue(string $type, mixed $a, mixed $b): bool {
-    if ($a === NULL || $b === NULL) {
-      return $a === $b;
-    }
-    return self::normalize($type, $a) == self::normalize($type, $b);
-  }
-
-  /**
-   * The label of a token's draft: "Style guide: Provider / Group / Name".
+   * The label of a token's draft: "Design values: Provider / Group / Name".
    */
   public function draftLabel(string $path): string {
     $definition = $this->listedDefinitions()[$path] ?? NULL;
@@ -700,26 +593,17 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       }
     }
     $parts[] = self::tokenName($path);
-    return 'Style guide: ' . \implode(' / ', $parts);
-  }
-
-  /**
-   * Normalizes a stored or declared value for the client.
-   */
-  private static function normalize(string $type, mixed $value): mixed {
-    [$normalized, $errors] = self::validateValue($type, $value);
-    // Values other tools wrote may be invalid: pass them through as stored.
-    return $errors === [] ? $normalized : $value;
+    return 'Design values: ' . \implode(' / ', $parts);
   }
 
   /**
    * Validates a `:root` value for a token, including core's config schema.
    *
    * @return array{0: mixed, 1: array<string, string>}
-   *   The normalized value and errors, as ::validateValue() returns them.
+   *   The normalized value and errors, as TokenValue::validate() returns them.
    */
   public function validateRootValue(string $path, string $type, mixed $value): array {
-    [$normalized, $errors] = self::validateValue($type, $value);
+    [$normalized, $errors] = TokenValue::validate($type, $value);
     if ($errors !== [] || !$this->isAvailable()) {
       return [$normalized, $errors];
     }
@@ -826,6 +710,87 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       $declarations[$item['path']] = ['type' => $item['type'], 'value' => $item['value']];
     }
     return $declarations;
+  }
+
+  /**
+   * Token paths in raw `tokens.yml` trees, with their provider.
+   *
+   * Core drops a token it cannot read (an alias, a missing or unknown
+   * `$type`, a malformed value) without a message. Comparing these paths with
+   * core's definitions finds them.
+   *
+   * @param array<string, array<string, mixed>> $definitions
+   *   Raw definitions, keyed by top-level key, as the alter hook gets them.
+   *
+   * @return array<string, string>
+   *   Providers, keyed by path.
+   */
+  public static function rawTokenPaths(array $definitions): array {
+    $paths = [];
+    $walk = static function (array $node, string $path, string $provider) use (&$walk, &$paths): void {
+      if (\array_key_exists('$value', $node)) {
+        $paths[$path] = $provider;
+        return;
+      }
+      foreach ($node as $key => $child) {
+        if (\is_array($child) && !\str_starts_with((string) $key, '$')) {
+          $walk($child, "$path.$key", $provider);
+        }
+      }
+    };
+    foreach ($definitions as $root => $tree) {
+      $provider = (string) ($tree['provider'] ?? '');
+      unset($tree['id'], $tree['provider']);
+      $walk($tree, (string) $root, $provider);
+    }
+    return $paths;
+  }
+
+  /**
+   * Records the raw token paths of a discovery, for ::unusableTokens().
+   *
+   * @param array<string, array<string, mixed>> $definitions
+   *   Raw definitions, as hook_design_token_info_alter() gets them.
+   */
+  public function recordRawTokenPaths(array $definitions): void {
+    $raw = self::rawTokenPaths($definitions);
+    if ($this->state->get(self::RAW_PATHS_STATE) !== $raw) {
+      $this->state->set(self::RAW_PATHS_STATE, $raw);
+    }
+  }
+
+  /**
+   * Declared values the brand kit cannot use, with why, for theme authors.
+   *
+   * @return array<string, string>
+   *   Reasons, keyed by path.
+   */
+  public function unusableTokens(): array {
+    $providers = $this->providerOrder();
+    // Discovery first: it records the raw paths.
+    $known = \array_map(static fn (DesignTokenDefinition $d): string => $d->getPath(), $this->allDefinitions());
+    $raw_paths = $this->state->get(self::RAW_PATHS_STATE, []);
+    $site = $this->siteDeclarations();
+    $problems = [];
+    foreach ($raw_paths as $path => $provider) {
+      if (isset($providers[$provider]) && !isset($site[$path]) && !\in_array($path, $known, TRUE)) {
+        $problems[$path] = (string) $this->t('Core could not read it: check its $type and $value. Aliases are not supported yet.');
+      }
+    }
+    foreach ($this->listedDefinitions() as $path => $definition) {
+      if (isset($site[$path])) {
+        continue;
+      }
+      [, $errors] = TokenValue::validate((string) $definition->getType(), $definition->value->toDtcg());
+      if ($errors !== []) {
+        $problems[$path] = (string) $this->t('It cannot be changed in Canvas. @error', ['@error' => \reset($errors)]);
+      }
+      elseif (!self::isStorablePath($path)) {
+        $problems[$path] = (string) $this->t('It cannot be changed in Canvas. Use a lowercase path.');
+      }
+    }
+    \ksort($problems);
+    return $problems;
   }
 
   /**
@@ -964,7 +929,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       : $this->publishedValue($path);
     // Store the normalized value, so `1` and `1.0` compare as equal.
     if ($input['value'] !== NULL && \is_string($input['type'] ?? NULL)) {
-      [$normalized, $errors] = self::validateValue($input['type'], $input['value']);
+      [$normalized, $errors] = TokenValue::validate($input['type'], $input['value']);
       if ($errors === []) {
         $input['value'] = $normalized;
       }
@@ -1044,7 +1009,12 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   }
 
   /**
-   * CSS for every `design_token` entity, while the feature is on.
+   * CSS for the declared values and every `design_token` entity, while on.
+   *
+   * Declared values come first, at zero specificity (`:where(:root)`): the
+   * theme's own CSS still wins, and a variable the theme does not set still
+   * has its declared value. Values added in the brand kit are left out: they
+   * have entities once published.
    *
    * Each entity is serialized by core, on its own: one that cannot be (a
    * missing type plugin, an invalid value another tool saved) is skipped and
@@ -1056,6 +1026,13 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
   public function css(bool $with_drafts = FALSE): string {
     if (!$this->isEnabled()) {
       return '';
+    }
+    $defaults = '';
+    $site = $this->siteDeclarations();
+    foreach ($this->listedDefinitions() as $path => $definition) {
+      if (!isset($site[$path])) {
+        $defaults .= self::cssVariable($path) . ':' . $definition->value->toCss() . ';';
+      }
     }
     $entities = $this->loadEntities();
     if ($with_drafts) {
@@ -1077,7 +1054,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       }
       \ksort($entities);
     }
-    $css = '';
+    $css = $defaults === '' ? '' : ':where(:root){' . $defaults . '}';
     foreach ($entities as $entity) {
       if (!$entity instanceof DesignToken) {
         continue;
@@ -1113,7 +1090,7 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
     }
     $value = $this->isEnabled() ? $this->publishedValue($path) : NULL;
     if ($value === NULL && $this->listedType($path) === 'color') {
-      $value = self::normalize('color', $this->listedDefinitions()[$path]->value->toDtcg());
+      $value = TokenValue::normalize('color', $this->listedDefinitions()[$path]->value->toDtcg());
     }
     return ColorValue::parse($value);
   }
@@ -1138,28 +1115,14 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
       $label = \implode(' / ', \array_map(self::displayName(...), \explode('.', $path)));
       // The value the preview shows: a draft, else the published value. A
       // staged reset is the declared value.
-      $declared = self::normalize($type, $definition->value->toDtcg());
+      $declared = TokenValue::normalize($type, $definition->value->toDtcg());
       $value = \array_key_exists($path, $drafts)
-        ? ($drafts[$path]['value'] === NULL ? $declared : self::normalize($type, $drafts[$path]['value']))
+        ? ($drafts[$path]['value'] === NULL ? $declared : TokenValue::normalize($type, $drafts[$path]['value']))
         : ($this->publishedValue($path) ?? $declared);
-      $summary = self::summary($type, $value);
+      $summary = TokenValue::summary($type, $value);
       $options['{' . $path . '}'] = $summary === NULL ? $label : "$label · $summary";
     }
     return $options;
-  }
-
-  /**
-   * A short value for option labels, as the Brand Kit rows show it.
-   */
-  private static function summary(string $type, mixed $value): ?string {
-    $dimension = static fn (mixed $d): ?string => \is_array($d) && isset($d['value'], $d['unit']) ? ((float) $d['value']) . $d['unit'] : NULL;
-    return match (TRUE) {
-      $type === 'dimension' => $dimension($value),
-      $type === 'fontFamily' && \is_array($value) => \implode(', ', $value),
-      $type === 'fontWeight' && \is_scalar($value) => (string) $value,
-      $type === 'typography' && \is_array($value) => \sprintf('%s · %s/%s', $value['fontWeight'] ?? '', $dimension($value['fontSize'] ?? NULL) ?? '', $value['lineHeight'] ?? ''),
-      default => NULL,
-    };
   }
 
   /**
@@ -1192,12 +1155,8 @@ final class BrandKitTokens implements EventSubscriberInterface, ModuleUninstallV
    * Site-defined declarations are design token definitions.
    */
   private function onSiteDeclarationsChange(): void {
-    if ($this->container->has('plugin.manager.design_token')) {
-      $manager = $this->container->get('plugin.manager.design_token');
-      \assert($manager instanceof PluginManagerInterface);
-      if (\method_exists($manager, 'clearCachedDefinitions')) {
-        $manager->clearCachedDefinitions();
-      }
+    if ($this->designTokenManager !== NULL && \method_exists($this->designTokenManager, 'clearCachedDefinitions')) {
+      $this->designTokenManager->clearCachedDefinitions();
     }
     $this->resetIndex();
   }

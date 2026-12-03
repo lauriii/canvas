@@ -11,9 +11,11 @@ use Drupal\canvas\Controller\ApiStagedConfigUpdateAutoSaveController;
 use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\DesignToken\BrandKitTokens;
 use Drupal\canvas\DesignToken\ColorValue;
+use Drupal\canvas\DesignToken\TokenValue;
 use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Entity\StagedConfigUpdate;
 use Drupal\canvas\Exception\ConstraintViolationException;
@@ -82,6 +84,12 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertTrue($this->tokens->isAvailable());
     self::assertFalse($this->tokens->isEnabled());
 
+    // What the theme declares but Canvas cannot use, for the status report.
+    $problems = $this->tokens->unusableTokens();
+    self::assertSame(['color.semantic.accent', 'font.body'], \array_keys($problems));
+    self::assertStringStartsWith('Core could not read it', $problems['color.semantic.accent']);
+    self::assertStringStartsWith('It cannot be changed in Canvas', $problems['font.body']);
+
     $tokens = \array_column($this->tokens->themeTokens(), NULL, 'path');
     // The alias is dropped: core has no alias support yet. Every other token
     // is listed, in declaration order.
@@ -133,7 +141,7 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
   }
 
   public function testValueValidation(): void {
-    $errors = static fn (string $type, mixed $value): array => BrandKitTokens::validateValue($type, $value)[1];
+    $errors = static fn (string $type, mixed $value): array => TokenValue::validate($type, $value)[1];
     self::assertSame([], $errors('fontFamily', ['-apple-system', 'Noto Sans JP', 'ui-sans-serif']));
     self::assertArrayHasKey('0', $errors('fontFamily', ['Font 3']));
     self::assertArrayHasKey('0', $errors('fontFamily', ['x;}body{display:none']));
@@ -153,8 +161,8 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
       'fontWeight' => 700,
       'lineHeight' => 1.2,
     ]));
-    self::assertSame(0.3, BrandKitTokens::validateValue('number', 0.1 + 0.2)[0]);
-    self::assertTrue(BrandKitTokens::sameValue('number', 1, 1.0));
+    self::assertSame(0.3, TokenValue::validate('number', 0.1 + 0.2)[0]);
+    self::assertTrue(TokenValue::same('number', 1, 1.0));
 
     // IDs depend on the path alone, and never collide when lossy.
     self::assertSame('color__semantic__primary', BrandKitTokens::entityId('color.semantic.primary'));
@@ -178,6 +186,9 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
 
     $css = BrandKit::load(BrandKit::GLOBAL_ID)?->getCss();
     self::assertStringContainsString(':root{--color-semantic-primary:#ff0000;}', (string) $css);
+    // Declared values first, at zero specificity, so theme CSS still wins.
+    self::assertStringStartsWith(':where(:root){', (string) $css);
+    self::assertStringContainsString('--spacing-sm:8px;', (string) $css);
     self::assertStringContainsString('--font-heading:Inter, -apple-system, ui-sans-serif;', (string) $css);
 
     // Turning it off emits nothing, and deletes nothing.
@@ -293,7 +304,7 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertArrayNotHasKey('layout.margin', $this->tokens->siteDeclarations());
     self::assertSame([], $this->tokens->stagedValues());
 
-    // Deleting the declarations, as a config import may, undeclares them.
+    // Deleting the declarations, as a config import may, drops them.
     self::assertSame('dimension', $this->tokens->listedType('layout.gutter'));
     $this->config('canvas.site_design_tokens')->delete();
     self::assertNull($this->tokens->listedType('layout.gutter'));
@@ -334,6 +345,7 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     self::assertStringContainsString('style="padding: var(--spacing-md);font: var(--type-heading);"', $html);
 
     // The audit counts what uses a value, by its reference.
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
     $audit = $this->container->get(DesignTokenAudit::class);
     $md = $this->tokens->findByPath('spacing.md');
     self::assertInstanceOf(DesignToken::class, $md);
@@ -395,7 +407,7 @@ final class BrandKitTokensTest extends CanvasKernelTestBase {
     // Staging a value: the server derives ID, target, label, and `base`.
     self::assertSame(['value' => ColorValue::parse('#123456')], $this->stage('color.semantic.primary', 'color', '#123456', ['base' => 'client-supplied']));
     $entry = $this->container->get(AutoSaveManager::class)->getAllAutoSaveList(FALSE, FALSE)['staged_config_update:' . BrandKitTokens::stagedUpdateId('color.semantic.primary')];
-    self::assertSame('Style guide: Canvas test: design tokens theme / Color / Semantic / Primary', $entry['label']);
+    self::assertSame('Design values: Canvas test: design tokens theme / Color / Semantic / Primary', $entry['label']);
     self::assertSame(DesignTokenValue::TARGET, $entry['data']['target']);
     self::assertNull($entry['data']['actions'][0]['input']['base']);
 

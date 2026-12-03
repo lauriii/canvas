@@ -6,6 +6,7 @@ namespace Drupal\canvas\Plugin\Validation\Constraint;
 
 use Drupal\canvas\Controller\ErrorCodesEnum;
 use Drupal\canvas\DesignToken\BrandKitTokens;
+use Drupal\canvas\DesignToken\TokenValue;
 use Drupal\canvas\Plugin\ConfigAction\DesignTokenValue;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\DependencyInjection\ContainerInjectionInterface;
@@ -87,7 +88,7 @@ final class DesignTokenStagedValueConstraintValidator extends ConstraintValidato
       }
       // A CLI push, drush, or a config import changed the published value
       // after this draft was created: never silently overwrite it.
-      if (!BrandKitTokens::sameValue($type, $this->tokens->publishedValue($path), $input['base'])) {
+      if (!TokenValue::same($type, $this->tokens->publishedValue($path), $input['base'])) {
         $this->context->buildViolation($constraint->changedElsewhereMessage)
           ->atPath("$at.base")
           ->setCode((string) ErrorCodesEnum::DesignTokenChangedElsewhere->value)

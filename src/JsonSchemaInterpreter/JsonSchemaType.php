@@ -410,12 +410,6 @@ enum JsonSchemaType: string {
       // - `minimum`, `exclusiveMinimum`, `maximum` and `exclusiveMaximum`: https://json-schema.org/understanding-json-schema/reference/numeric#range
       // phpcs:enable
       JsonSchemaType::Integer => match (TRUE) {
-        // Design value: a `{path}` reference to a design token of one type.
-        \array_key_exists('$ref', $schema) && isset(self::DESIGN_VALUE_REFS[$schema['$ref']]) => new StorablePropShape(
-          shape: $shape,
-          fieldTypeProp: new FieldTypePropExpression('string', 'value'),
-          fieldWidget: 'canvas_design_value_select',
-        ),
         // Require $ref to be resolved, because that might add some of the other
         // keywords.
         \array_key_exists('$ref', $schema) => NULL,
@@ -441,12 +435,6 @@ enum JsonSchemaType: string {
       // - `minimum`, `exclusiveMinimum`, `maximum` and `exclusiveMaximum`: https://json-schema.org/understanding-json-schema/reference/numeric#range
       // phpcs:enable
       JsonSchemaType::Number => match (TRUE) {
-        // Design value: a `{path}` reference to a design token of one type.
-        \array_key_exists('$ref', $schema) && isset(self::DESIGN_VALUE_REFS[$schema['$ref']]) => new StorablePropShape(
-          shape: $shape,
-          fieldTypeProp: new FieldTypePropExpression('string', 'value'),
-          fieldWidget: 'canvas_design_value_select',
-        ),
         // Require $ref to be resolved, because that might add some of the other
         // keywords.
         \array_key_exists('$ref', $schema) => NULL,

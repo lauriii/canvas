@@ -6,6 +6,7 @@ namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\DesignToken\BrandKitTokens;
+use Drupal\canvas\DesignToken\TokenValue;
 use Drupal\canvas\Entity\StagedConfigUpdate;
 use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -61,7 +62,7 @@ class ApiStagedConfigUpdateAutoSaveController extends ApiControllerBase {
     // it instead of saving a no-op. That includes resetting a token that has
     // no override.
     $input = \array_values($canvas_config_entity->getActions())[0]['input'];
-    if (BrandKitTokens::sameValue($input['type'], $input['value'], $input['base'])) {
+    if (TokenValue::same($input['type'], $input['value'], $input['base'])) {
       $this->autoSaveManager->delete($canvas_config_entity);
       return new JsonResponse(['draft' => NULL], Response::HTTP_OK);
     }

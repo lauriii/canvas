@@ -55,6 +55,8 @@ final class DesignTokenHooks {
    */
   #[Hook('design_token_info_alter')]
   public function designTokenInfoAlter(array &$definitions): void {
+    // Before the site's own: only declared paths can be dropped by core.
+    $this->tokens->recordRawTokenPaths($definitions);
     $this->tokens->declareSiteTokens($definitions);
   }
 
@@ -116,14 +118,31 @@ final class DesignTokenHooks {
    */
   #[Hook('runtime_requirements')]
   public function runtimeRequirements(): array {
-    if ($this->tokens->isAvailable() || !$this->configFactory->get('canvas.settings')->get(BrandKitTokens::SETTING)) {
+    if ($this->tokens->isAvailable()) {
+      $problems = $this->tokens->unusableTokens();
+      if ($problems === []) {
+        return [];
+      }
+      return [
+        'canvas_design_tokens' => [
+          'title' => $this->t('Canvas design values'),
+          'value' => $this->formatPlural(\count($problems), '1 declared value cannot be used', '@count declared values cannot be used'),
+          'description' => [
+            '#theme' => 'item_list',
+            '#items' => \array_map(static fn (string $path, string $reason): string => "$path: $reason", \array_keys($problems), $problems),
+          ],
+          'severity' => RequirementSeverity::Warning,
+        ],
+      ];
+    }
+    if (!$this->configFactory->get('canvas.settings')->get(BrandKitTokens::SETTING)) {
       return [];
     }
     return [
       'canvas_design_tokens' => [
-        'title' => $this->t('Canvas theme design values'),
+        'title' => $this->t('Canvas design values'),
         'value' => $this->t('Unavailable'),
-        'description' => $this->t('The Canvas style guide is turned on, but this version of Drupal core has no compatible design tokens API. It behaves as if it were turned off.'),
+        'description' => $this->t('Canvas design values are turned on, but this version of Drupal core has no compatible design tokens API. It behaves as if it were turned off.'),
         'severity' => RequirementSeverity::Warning,
       ],
     ];

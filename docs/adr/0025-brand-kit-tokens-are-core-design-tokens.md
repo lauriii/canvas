@@ -42,7 +42,8 @@ A module library's stylesheet always loads before theme stylesheets, whatever it
    - An override writes only the `:root` value of the entity at the token's path.
    - Reset removes that value, and deletes the entity only if Canvas created it and it has no other selector.
    - Canvas never writes other selectors, and preserves selectors other tools wrote.
-   - Canvas does not emit declared defaults, because the theme's CSS owns them.
+   - While on, Canvas emits declared defaults first, at zero specificity (`:where(:root)`): the theme's CSS still owns them and wins, and a variable the theme does not set still resolves.
+   - Tokens core drops (aliases, a bad `$type` or value) and declared values Canvas cannot save are listed in the status report.
 6. **The brand kit permission allows only those `:root` writes, through Canvas's API.** Every other change needs core's restricted design token permission. Canvas validates the font family names it writes, because core's font family type neither validates nor quotes them.
 7. **A theme token reference is the DTCG alias of its path (`{path}`), and the server tells the client which reference string to store for every pickable color.**
    - The resolved value components receive does not change shape.

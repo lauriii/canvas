@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Plugin\ConfigAction;
 
 use Drupal\canvas\DesignToken\BrandKitTokens;
+use Drupal\canvas\DesignToken\TokenValue;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\Core\Config\Action\Attribute\ConfigAction;
 use Drupal\Core\Config\Action\ConfigActionException;
@@ -62,7 +63,7 @@ final class DesignTokenValue implements ConfigActionPluginInterface, ContainerFa
     }
     // Defensive backstop: the staged update constraint makes this
     // unreachable for drafts.
-    if (\array_key_exists('base', $value) && !BrandKitTokens::sameValue($type, $this->tokens->publishedValue($path), $value['base'])) {
+    if (\array_key_exists('base', $value) && !TokenValue::same($type, $this->tokens->publishedValue($path), $value['base'])) {
       throw new ConfigActionException(\sprintf('The design token "%s" changed since this draft was created.', $path));
     }
     if ($value['value'] === NULL) {

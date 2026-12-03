@@ -71,6 +71,9 @@ services:
   Drupal\canvas\Utility\ColorResolver: {}
   Drupal\canvas\DesignToken\BrandKitTokens:
     public: true
+    arguments:
+      $designTokenManager: '@?plugin.manager.design_token'
+      $designTokenValueManager: '@?plugin.manager.design_token_value'
     tags:
       - { name: module_install.uninstall_validator }
   Drupal\canvas\Component\Schema\PropChoiceOptionsResolver:
