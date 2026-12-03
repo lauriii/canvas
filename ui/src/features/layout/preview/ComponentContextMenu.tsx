@@ -23,6 +23,7 @@ import useGetComponentName from '@/hooks/useGetComponentName';
 import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
+import { COMPONENT_MENU_ATTRIBUTE } from '@/utils/editorShortcuts';
 
 import type React from 'react';
 import type { ReactNode } from 'react';
@@ -210,6 +211,7 @@ export const ComponentContextMenuContent: React.FC<
     <UnifiedMenu.Content
       aria-label={`Context menu for ${componentName}`}
       menuType={menuType}
+      {...{ [COMPONENT_MENU_ATTRIBUTE]: '' }}
       align="start"
       side="right"
     >

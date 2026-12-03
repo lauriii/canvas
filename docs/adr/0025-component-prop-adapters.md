@@ -563,8 +563,9 @@ Build on the existing Adapter plugin system (adopt, not build):
       a menu or in the options of a select
       (`ui/src/utils/editorShortcuts.ts`). The panel edits the selected
       component and does not act on it. The canvas, the layers and the page
-      keep the shortcuts. In the context menu of a component, Backspace no
-      longer deletes it: its Delete item does.
+      keep the shortcuts, and so does the context menu of a component
+      (`data-canvas-component-menu`): its items act on the component and
+      show the same shortcuts.
     - Undo and redo still apply in the Settings panel, as in its form
       fields, but skip an element that holds an edit that is not applied
       yet (`data-canvas-unapplied-draft`): the transform panel, and the input

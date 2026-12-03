@@ -37,6 +37,11 @@ const POPUPS = [
 
 const CONTROLS = `[${SKIP_COMPONENT_SHORTCUTS_ATTRIBUTE}], ${POPUPS}`;
 
+// The attribute of the context menu of a component: its items act on the
+// component, and show the shortcuts (⌫, ⌘C) that do the same.
+// @see ui/src/features/layout/preview/ComponentContextMenu.tsx
+export const COMPONENT_MENU_ATTRIBUTE = 'data-canvas-component-menu';
+
 const closest = (event: KeyboardEvent, selector: string): boolean =>
   event.target instanceof Element && event.target.closest(selector) !== null;
 
@@ -48,7 +53,7 @@ const closest = (event: KeyboardEvent, selector: string): boolean =>
  * Settings panel, a dialog or a menu.
  */
 export const isKeyForControl = (event: KeyboardEvent): boolean =>
-  closest(event, CONTROLS);
+  closest(event, CONTROLS) && !closest(event, `[${COMPONENT_MENU_ATTRIBUTE}]`);
 
 /**
  * Tells whether a key was pressed in an edit that is not applied yet.

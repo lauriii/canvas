@@ -54,6 +54,11 @@ const renderEditor = ({ draft = true } = {}) => {
           In a menu
         </div>
       </div>
+      <div role="menu" aria-label="Context menu" data-canvas-component-menu>
+        <div role="menuitem" tabIndex={-1}>
+          In the context menu of the component
+        </div>
+      </div>
       <div role="listbox" aria-label="A select">
         <div role="option" aria-selected={false} tabIndex={-1}>
           In a select
@@ -73,6 +78,17 @@ describe('editor shortcuts', () => {
   it('act on the selected component from the canvas', async () => {
     const { onShortcut } = renderEditor();
     screen.getByRole('button', { name: 'On the canvas' }).focus();
+
+    await pressComponentShortcuts();
+
+    expect(onShortcut).toHaveBeenCalledTimes(4);
+  });
+
+  it('act on the component from its context menu, which shows them', async () => {
+    const { onShortcut } = renderEditor();
+    screen
+      .getByRole('menuitem', { name: 'In the context menu of the component' })
+      .focus();
 
     await pressComponentShortcuts();
 
