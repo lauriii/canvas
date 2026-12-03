@@ -63,7 +63,7 @@ export function getGroupLabel(entityType: string): string {
     case 'staged_config_update':
       return 'Configuration updates';
     case STYLE_GUIDE_GROUP:
-      return 'Style guide';
+      return 'Design values';
     case 'content_template':
       return 'Content templates';
     case 'pattern':

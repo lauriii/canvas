@@ -227,7 +227,7 @@ const StatusLegend = ({ tokens }: { tokens: BrandKitThemeToken[] }) => {
   ) : null;
 };
 
-/** Offers to turn theme values on, where they are listed. */
+/** Offers to turn design values on, where they are listed. */
 const TurnOnCard = ({
   tokens,
   impact,
@@ -243,7 +243,7 @@ const TurnOnCard = ({
     <div className={styles.turnOnCard} data-testid="canvas-style-guide-banner">
       <Flex align="center" gap="2">
         <Text size="1" weight="bold">
-          {theme ? 'Edit theme values' : 'Add design values'}
+          {theme ? 'Edit design values' : 'Add design values'}
         </Text>
         <Badge size="1" color="gray">
           Experimental
@@ -319,20 +319,20 @@ const TurnOffMenu = () => {
             size="1"
             variant="ghost"
             color="gray"
-            aria-label="Theme values options"
+            aria-label="Design values options"
           >
             <DotsHorizontalIcon />
           </IconButton>
         </DropdownMenu.Trigger>
         <DropdownMenu.Content size="1">
           <DropdownMenu.Item onSelect={() => setOpen(true)}>
-            Turn off theme values
+            Turn off design values
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Root>
       <AlertDialog.Root open={open} onOpenChange={setOpen}>
         <AlertDialog.Content maxWidth="450px">
-          <AlertDialog.Title>Turn off theme values?</AlertDialog.Title>
+          <AlertDialog.Title>Turn off design values?</AlertDialog.Title>
           <AlertDialog.Description size="2">
             This changes your live site right away. Customized design values
             return to their defaults until you turn this back on. Drafts are

@@ -78,7 +78,7 @@ const turnOn = async (page: Page) => {
 const discardChange = async (page: Page, label: string) => {
   await page.getByRole('button', { name: /Review \d+ changes?/ }).click();
   const review = page.getByTestId('canvas-publish-reviews-content');
-  await expect(review).toContainText('Style guide');
+  await expect(review).toContainText('Design values');
   const change = review.locator('[data-testid="pending-change-row"]', {
     hasText: label,
   });
@@ -133,7 +133,7 @@ test.describe('brand kit style guide', () => {
     const banner = page.getByTestId('canvas-style-guide-banner');
     await expect(banner).toContainText('defines 7 design values');
     await expect(await edit(page, PRIMARY)).toContainText(
-      'Turn on theme values to change this.',
+      'Turn on design values to change this.',
     );
     await closeEditor(page);
     await banner.getByRole('button', { name: 'Turn on' }).click();

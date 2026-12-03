@@ -610,7 +610,7 @@ export const ReadOnlyValue = ({
   css: string | null;
 }) => {
   const note = !enabled
-    ? 'Turn on theme values to change this.'
+    ? 'Turn on design values to change this.'
     : (token.reason ??
       (EDITABLE_TYPES.includes(token.type)
         ? null

@@ -105,7 +105,7 @@ final class ApiDesignTokensController extends ApiControllerBase {
       return self::createJsonApiStyleErrorResponse('This version of Drupal core has no compatible design tokens API.', 'confirm', Response::HTTP_CONFLICT);
     }
     $this->brandKitTokens->setEnabled($enabled);
-    $this->logger->notice('@user turned the theme style guide @state.', [
+    $this->logger->notice('@user turned design values @state.', [
       '@user' => $this->currentUser->getAccountName(),
       '@state' => $enabled ? 'on' : 'off',
     ]);
