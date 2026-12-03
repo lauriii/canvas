@@ -796,8 +796,9 @@ test.describe('Prop adapters', () => {
       name: 'Decimal separator',
       exact: true,
     });
-    await expect(thousands).toHaveText('Comma');
-    await expect(decimal).toHaveText('Period');
+    // By default both follow the language of the page.
+    await expect(thousands).toHaveText('Per language');
+    await expect(decimal).toHaveText('Per language');
     await expect(thousandsRow.getByRole('radio')).toHaveCount(0);
     await expect(
       thousandsRow.getByRole('button', { name: 'Clear Thousands separator' }),
@@ -807,6 +808,8 @@ test.describe('Prop adapters', () => {
     await expect(thousands).toHaveText('Period');
     await pickOption(decimal, 'Period');
     await expect(thousands).toHaveText('Comma');
+    await pickOption(decimal, 'Per language');
+    await expect(thousands).toHaveText('Per language');
 
     // A Fallback step handles an empty value: the number now offers the
     // fields that can be empty.

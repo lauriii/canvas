@@ -37,9 +37,13 @@ use Drupal\Core\Cache\Cache;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Datetime\Entity\DateFormat;
 use Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException;
+use Drupal\Core\Language\Language;
+use Drupal\Core\Language\LanguageDefault;
+use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
@@ -324,6 +328,52 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // Date conversion: empty and unparseable input adapt to nothing.
     yield 'format_date: empty date' => ['format_date', ['date' => self::staticString(''), 'format' => self::staticString('medium')], NULL];
     yield 'format_date: unparseable date' => ['format_date', ['date' => self::staticString('not a date'), 'format' => self::staticString('medium')], NULL];
+  }
+
+  /**
+   * Number separators follow the language of the page.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\FormatNumberAdapter::adapt()
+   */
+  public function testLanguageDependentFormatting(): void {
+    $this->enableModules(['language']);
+    foreach (['de', 'fr'] as $langcode) {
+      ConfigurableLanguage::createFromLangcode($langcode)->save();
+    }
+    $evaluate = function (string $langcode, string $adapter_id, array $inputs): EvaluationResult {
+      // The language of the page: without a request to negotiate it from,
+      // the default language.
+      $language_default = $this->container->get(LanguageDefault::class);
+      \assert($language_default instanceof LanguageDefault);
+      $language_default->set(new Language(['id' => $langcode]));
+      $language_manager = $this->container->get(LanguageManagerInterface::class);
+      \assert($language_manager instanceof LanguageManagerInterface);
+      $language_manager->reset();
+      $this->assertSame($langcode, $language_manager->getCurrentLanguage()->getId());
+      return PropSource::parse(['sourceType' => "adapter:$adapter_id", 'adapterInputs' => $inputs])->evaluate(NULL, is_required: FALSE);
+    };
+
+    // The separators of a number follow the language of the page, by
+    // default. ICU knows them; without the intl extension they are those of
+    // English.
+    $number = ['number' => self::staticNumber(1234567.5)];
+    $result = $evaluate('de', 'format_number', $number);
+    $this->assertContains('languages:language_interface', $result->getCacheContexts());
+    $intl = \class_exists(\NumberFormatter::class);
+    $this->assertSame($intl ? '1.234.567,5' : '1,234,567.5', $result->value);
+    // French groups the digits with a narrow no-break space.
+    $this->assertSame($intl ? "1\u{202F}234\u{202F}567,5" : '1,234,567.5', $evaluate('fr', 'format_number', $number)->value);
+    $this->assertSame('1,234,567.5', $evaluate('en', 'format_number', $number)->value);
+    // Either separator can follow the language while the other is set.
+    $this->assertSame($intl ? '1.234.567.5' : '1,234,567.5', $evaluate('de', 'format_number', $number + ['decimal_separator' => self::staticString('period'), 'thousands_separator' => self::staticString('language')])->value);
+    // A separator that the template sets is the same in every language, and
+    // the other one then defaults to the other of a period and a comma.
+    $comma = $number + ['decimal_separator' => self::staticString('comma')];
+    $this->assertSame('1.234.567,5', $evaluate('en', 'format_number', $comma)->value);
+    $result = $evaluate('fr', 'format_number', $comma);
+    $this->assertSame('1.234.567,5', $result->value);
+    $this->assertNotContains('languages:language_interface', $result->getCacheContexts());
+    $this->assertSame('1,234,567.5', $evaluate('de', 'format_number', $number + ['decimal_separator' => self::staticString('period')])->value);
   }
 
   /**
@@ -1373,6 +1423,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         ['number' => 1234567.5],
         ['number' => 1234567.5, 'decimal_separator' => 'comma'],
         ['number' => 1234567.5, 'decimal_separator' => 'period'],
+        ['number' => 1234567.5, 'decimal_separator' => 'language'],
       ],
     ];
     $checked = [];

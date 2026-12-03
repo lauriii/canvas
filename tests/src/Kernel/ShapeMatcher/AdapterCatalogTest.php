@@ -107,9 +107,10 @@ final class AdapterCatalogTest extends CanvasKernelTestBase {
     $this->assertSame('pairs', $catalog['mapping']['editor']);
     $this->assertSame([
       'label' => 'Thousands separator',
-      'enumLabels' => ['comma' => 'Comma', 'period' => 'Period', 'space' => 'Space', 'apostrophe' => 'Apostrophe', 'none' => 'None'],
-      'default' => 'comma',
-      'defaultWhen' => ['decimal_separator' => ['comma' => 'period']],
+      'description' => 'Per language: the separator of the language of the page.',
+      'enumLabels' => ['language' => 'Per language', 'comma' => 'Comma', 'period' => 'Period', 'space' => 'Space', 'apostrophe' => 'Apostrophe', 'none' => 'None'],
+      'default' => 'language',
+      'defaultWhen' => ['decimal_separator' => ['comma' => 'period', 'period' => 'comma']],
     ], $catalog['format_number']['inputs']['thousands_separator']);
     $this->assertSame(['condition' => ['within_next', 'within_last']], $catalog['date_condition']['inputs']['days']['appliesWhen']);
     // An input without a declared label is named by its name in words.

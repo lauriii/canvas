@@ -5,23 +5,29 @@ declare(strict_types=1);
 namespace Drupal\canvas\Plugin\Adapter;
 
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
+use Drupal\Core\Cache\CacheableMetadata;
+use Drupal\Core\Language\LanguageManagerInterface;
+use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
  * Adapts a number to formatted text: `68,000`, `4.0`, `€1.250,00`.
  *
- * The separators are explicit settings of the template. They do not follow
- * the language of the page, like the number field formatter of Drupal core.
+ * By default the separators follow the language of the page: `1,234.5` in
+ * English, `1.234,5` in German, `1 234,5` in French. They are those of the
+ * PHP intl extension (ICU) for the language, else a period and a comma. A
+ * template can set them instead, the same for every language.
  *
  * - `decimals`: the number of decimals, 0 to 6. Not set: a whole number gets
  *   none, any other number keeps its own (at most 6). A numeric text keeps
  *   the decimals it is written with: `14.50` stays `14.50`.
- * - `thousands_separator`: `comma` (default), `period`, `space` (a no-break
- *   space), `apostrophe` or `none`. Not set while the decimal separator is a
- *   comma: `period`.
- * - `decimal_separator`: `period` (default) or `comma`.
+ * - `thousands_separator`: `language` (default), `comma`, `period`, `space`
+ *   (a no-break space), `apostrophe` or `none`. Not set while the decimal
+ *   separator is set to a comma or a period: the other one of those two.
+ * - `decimal_separator`: `language` (default), `period` or `comma`.
  * - `prefix` and `suffix`: literal text around the number, e.g. a currency
- *   sign or a unit.
+ *   sign or a unit. They are translatable.
  */
 #[Adapter(
   id: self::PLUGIN_ID,
@@ -37,26 +43,34 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
       schema: ['type' => 'integer', 'minimum' => 0, 'maximum' => 6],
       setting: TRUE,
     ),
-    // The separators are a choice from a list.
+    // The separators are a choice from a list. By default they follow the
+    // language of the page: they are not translated.
     'thousands_separator' => new AdapterInput(
       label: new TranslatableMarkup('Thousands separator'),
+      description: new TranslatableMarkup('Per language: the separator of the language of the page.'),
       enumLabels: [
+        self::LANGUAGE => new TranslatableMarkup('Per language'),
         'comma' => new TranslatableMarkup('Comma'),
         'period' => new TranslatableMarkup('Period'),
         'space' => new TranslatableMarkup('Space'),
         'apostrophe' => new TranslatableMarkup('Apostrophe'),
         'none' => new TranslatableMarkup('None'),
       ],
-      default: 'comma',
-      defaultWhen: ['decimal_separator' => ['comma' => 'period']],
-      schema: ['type' => 'string', 'enum' => ['comma', 'period', 'space', 'apostrophe', 'none']],
+      default: self::LANGUAGE,
+      defaultWhen: ['decimal_separator' => ['comma' => 'period', 'period' => 'comma']],
+      schema: ['type' => 'string', 'enum' => [self::LANGUAGE, 'comma', 'period', 'space', 'apostrophe', 'none']],
       setting: TRUE,
     ),
     'decimal_separator' => new AdapterInput(
       label: new TranslatableMarkup('Decimal separator'),
-      enumLabels: ['period' => new TranslatableMarkup('Period'), 'comma' => new TranslatableMarkup('Comma')],
-      default: 'period',
-      schema: ['type' => 'string', 'enum' => ['period', 'comma']],
+      description: new TranslatableMarkup('Per language: the separator of the language of the page.'),
+      enumLabels: [
+        self::LANGUAGE => new TranslatableMarkup('Per language'),
+        'period' => new TranslatableMarkup('Period'),
+        'comma' => new TranslatableMarkup('Comma'),
+      ],
+      default: self::LANGUAGE,
+      schema: ['type' => 'string', 'enum' => [self::LANGUAGE, 'period', 'comma']],
       setting: TRUE,
     ),
     // The prefix and the suffix (a currency, a unit) are read by visitors.
@@ -77,9 +91,32 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
   // The field menu of a text prop lists a number with it.
   fieldConversion: new FieldConversion(forProp: FieldConversion::PROP_TEXT, weight: -40),
 )]
-final class FormatNumberAdapter extends AdapterBase {
+final class FormatNumberAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
 
   public const string PLUGIN_ID = 'format_number';
+
+  /**
+   * The separator setting that follows the language of the page.
+   */
+  public const string LANGUAGE = 'language';
+
+  public function __construct(
+    array $configuration,
+    $plugin_id,
+    $plugin_definition,
+    private readonly LanguageManagerInterface $languageManager,
+  ) {
+    parent::__construct($configuration, $plugin_id, $plugin_definition);
+  }
+
+  public static function create(ContainerInterface $container, array $configuration, $plugin_id, $plugin_definition): static {
+    return new static(
+      $configuration,
+      $plugin_id,
+      $plugin_definition,
+      $container->get(LanguageManagerInterface::class),
+    );
+  }
 
   /**
    * The highest number of decimals.
@@ -123,25 +160,73 @@ final class FormatNumberAdapter extends AdapterBase {
     }
     // The declared defaults of the separators say the same: keep them in
     // line, the editor shows them as the selected separators.
-    $decimal_separator = $inputs['decimal_separator'] ?? 'period';
+    $decimal_separator = $inputs['decimal_separator'] ?? self::LANGUAGE;
     // Never default to the same character for both separators.
-    $thousands_separator = $inputs['thousands_separator'] ?? ($decimal_separator === 'comma' ? 'period' : 'comma');
+    $thousands_separator = $inputs['thousands_separator'] ?? match ($decimal_separator) {
+      'comma' => 'period',
+      'period' => 'comma',
+      default => self::LANGUAGE,
+    };
     $decimals = $inputs['decimals'] ?? self::countDecimals($raw_number, $number);
     \assert(\is_int($decimals));
+    $cacheability = new CacheableMetadata();
+    $language_separators = ['.', ','];
+    if ($decimal_separator === self::LANGUAGE || $thousands_separator === self::LANGUAGE) {
+      $language_separators = $this->getLanguageSeparators();
+      $cacheability->addCacheContexts(['languages:language_interface']);
+    }
     $formatted = \number_format(
       (float) $number,
       $decimals,
-      $decimal_separator === 'comma' ? ',' : '.',
+      match ($decimal_separator) {
+        'comma' => ',',
+        'period' => '.',
+        default => $language_separators[0],
+      },
       match ($thousands_separator) {
+        'comma' => ',',
         'period' => '.',
         // A no-break space: a number must not wrap between its digit groups.
         'space' => "\u{00A0}",
         'apostrophe' => "'",
         'none' => '',
-        default => ',',
+        default => $language_separators[1],
       },
     );
-    return new EvaluationResult(($inputs['prefix'] ?? '') . $formatted . ($inputs['suffix'] ?? ''));
+    return new EvaluationResult(($inputs['prefix'] ?? '') . $formatted . ($inputs['suffix'] ?? ''), $cacheability);
+  }
+
+  /**
+   * Gets the separators of the language of the page.
+   *
+   * @return array{string, string}
+   *   The decimal separator and the thousands separator: those of the PHP
+   *   intl extension (ICU) for the current interface language, else a period
+   *   and a comma. Only the characters follow the language: the digits are
+   *   grouped by three from 1,000 on, also in a language whose numbers are
+   *   grouped otherwise (Spanish leaves 1234 ungrouped, Hindi groups by two
+   *   above 1,000).
+   */
+  private function getLanguageSeparators(): array {
+    if (!\class_exists(\NumberFormatter::class)) {
+      return ['.', ','];
+    }
+    try {
+      $formatter = \NumberFormatter::create($this->languageManager->getCurrentLanguage()->getId(), \NumberFormatter::DECIMAL);
+    }
+    catch (\ValueError | \IntlException) {
+      // A language code that ICU does not accept.
+      $formatter = NULL;
+    }
+    if ($formatter === NULL) {
+      return ['.', ','];
+    }
+    $decimal = $formatter->getSymbol(\NumberFormatter::DECIMAL_SEPARATOR_SYMBOL);
+    $thousands = $formatter->getSymbol(\NumberFormatter::GROUPING_SEPARATOR_SYMBOL);
+    return [
+      \is_string($decimal) && $decimal !== '' ? $decimal : '.',
+      \is_string($thousands) ? $thousands : ',',
+    ];
   }
 
   /**

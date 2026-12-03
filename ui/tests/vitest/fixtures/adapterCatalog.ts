@@ -466,27 +466,32 @@ export const adapterCatalog: Record<string, AdapterCatalogEntry> = {
       },
       thousands_separator: {
         label: 'Thousands separator',
+        description: 'Per language: the separator of the language of the page.',
         enumLabels: {
+          language: 'Per language',
           comma: 'Comma',
           period: 'Period',
           space: 'Space',
           apostrophe: 'Apostrophe',
           none: 'None',
         },
-        default: 'comma',
+        default: 'language',
         defaultWhen: {
           decimal_separator: {
             comma: 'period',
+            period: 'comma',
           },
         },
       },
       decimal_separator: {
         label: 'Decimal separator',
+        description: 'Per language: the separator of the language of the page.',
         enumLabels: {
+          language: 'Per language',
           period: 'Period',
           comma: 'Comma',
         },
-        default: 'period',
+        default: 'language',
       },
       prefix: {
         label: 'Prefix',

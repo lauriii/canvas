@@ -553,11 +553,11 @@ describe('inputs that the panel knows more about', () => {
         ),
         setting('thousands_separator', false, {
           type: 'string',
-          enum: ['comma', 'period', 'space', 'apostrophe', 'none'],
+          enum: ['language', 'comma', 'period', 'space', 'apostrophe', 'none'],
         }),
         setting('decimal_separator', false, {
           type: 'string',
-          enum: ['period', 'comma'],
+          enum: ['language', 'period', 'comma'],
         }),
         setting('prefix', false, { type: 'string' }, stringStatic),
       ],
@@ -660,8 +660,9 @@ describe('inputs that the panel knows more about', () => {
     step.bindings.number = titleBinding;
     const thousands = slotOf(step, 'thousands_separator');
     const decimal = slotOf(step, 'decimal_separator');
-    expect(slotDefaultValue(step, decimal)).toBe('period');
-    expect(slotDefaultValue(step, thousands)).toBe('comma');
+    // Both follow the language of the page.
+    expect(slotDefaultValue(step, decimal)).toBe('language');
+    expect(slotDefaultValue(step, thousands)).toBe('language');
     // The panel knows no default of any other input.
     expect(slotDefaultValue(step, slotOf(step, 'decimals'))).toBeUndefined();
     expect(slotDefaultValue(step, slotOf(step, 'prefix'))).toBeUndefined();
@@ -681,6 +682,12 @@ describe('inputs that the panel knows more about', () => {
       number: titleCandidate.source,
       decimal_separator: { ...listStatic, value: 'comma' },
     });
+    step.bindings.decimal_separator = {
+      mode: 'literal',
+      enabled: true,
+      value: 'period',
+    };
+    expect(slotDefaultValue(step, thousands)).toBe('comma');
     // A separator that is not written (its input was cleared) counts as the
     // default again.
     step.bindings.decimal_separator = {
@@ -688,7 +695,7 @@ describe('inputs that the panel knows more about', () => {
       enabled: false,
       value: undefined,
     };
-    expect(slotDefaultValue(step, thousands)).toBe('comma');
+    expect(slotDefaultValue(step, thousands)).toBe('language');
   });
 
   it('keeps a stored separator that equals the default', () => {
@@ -696,14 +703,14 @@ describe('inputs that the panel knows more about', () => {
       sourceType: 'adapter:format_number',
       adapterInputs: {
         number: titleCandidate.source,
-        thousands_separator: { ...listStatic, value: 'comma' },
+        thousands_separator: { ...listStatic, value: 'language' },
       },
     };
     const [step] = sourceToSteps(stored, [formatNumberSuggestion])!;
     expect(step.bindings.thousands_separator).toEqual({
       mode: 'literal',
       enabled: true,
-      value: 'comma',
+      value: 'language',
     });
     expect(stepsToSource([step])).toEqual(stored);
   });
