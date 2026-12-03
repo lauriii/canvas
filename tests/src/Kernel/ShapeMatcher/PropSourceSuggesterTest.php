@@ -436,7 +436,7 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
       ['mapping', 'case_1', 'static:field_item:string'],
       ['mapping', 'case_20', 'static:field_item:string'],
       ['format_number', 'prefix', 'static:field_item:string'],
-      ['plural', 'singular', 'static:field_item:string'],
+      ['plural', 'forms', 'static:field_item:string'],
     ];
     foreach ($settings as [$adapter_id, $input_name, $expected_static_source_type]) {
       $setting = $slot('test_string', $adapter_id, $input_name);

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Config;
 
-// cspell:ignore GRATUIT gratuit Payant Lire suite Autre
+// cspell:ignore GRATUIT gratuit Payant Lire suite Autre artykuł artykuły artykułów
 
 use Drupal\canvas\Config\Schema\ComponentInputsMapping;
 use Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement;
@@ -26,11 +26,13 @@ use Drupal\Core\Datetime\Entity\DateFormat;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Form\FormState;
+use Drupal\Core\Language\LanguageDefault;
 use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Render\Element;
 use Drupal\Core\TypedData\TraversableTypedDataInterface;
 use Drupal\language\ConfigurableLanguageManagerInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
+use Drupal\locale\PluralFormulaInterface;
 use Drupal\node\NodeInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Traits\ConstraintViolationsTestTrait;
@@ -834,6 +836,166 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     self::assertSame('{1} for free', $translated_inputs['subheading']['adapterInputs']['then']['adapterInputs']['pattern']['value']);
     $template->save();
     self::assertSame([], $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
+  }
+
+  /**
+   * A text in each plural form is translated in the forms of each language.
+   *
+   * The template is written in English, with two forms. Polish has three: the
+   * config translation form offers three text fields, and a page in Polish
+   * picks the form by the plural formula of Polish. The separators of a
+   * number are not translated: they follow the language of the page.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$pluralForms
+   * @see \Drupal\canvas\Plugin\Adapter\PluralAdapter
+   * @see \Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement
+   */
+  public function testPluralFormsTranslation(): void {
+    $this->enableModules(['language', 'locale', 'config_translation']);
+    ConfigurableLanguage::createFromLangcode('pl')->save();
+    // Polish: 1; 2-4, 22-24 …; 0, 5-21, 25-31 ….
+    $polish = ['default' => 2];
+    foreach (\range(0, 199) as $n) {
+      $polish[$n] = $n === 1 ? 0 : ($n % 10 >= 2 && $n % 10 <= 4 && ($n % 100 < 10 || $n % 100 >= 20) ? 1 : 2);
+    }
+    $plural_formula = $this->container->get(PluralFormulaInterface::class);
+    \assert($plural_formula instanceof PluralFormulaInterface);
+    $plural_formula->setPluralFormula('pl', 3, $polish);
+    $language_manager = $this->container->get(LanguageManagerInterface::class);
+    \assert($language_manager instanceof ConfigurableLanguageManagerInterface);
+
+    $uuid = 'e1f6fbca-e331-4506-9dba-5734194c1e59';
+    $my_hero = Component::load('sdc.canvas_test_sdc.my-hero');
+    \assert($my_hero instanceof Component);
+    $template = ContentTemplate::create([
+      'id' => 'node.article.full',
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'article',
+      'content_entity_type_view_mode' => 'full',
+      'component_tree' => [
+        [
+          'uuid' => $uuid,
+          'component_id' => 'sdc.canvas_test_sdc.my-hero',
+          'component_version' => $my_hero->getActiveVersion(),
+          'inputs' => [
+            'heading' => [
+              'sourceType' => 'adapter:plural',
+              'adapterInputs' => [
+                'count' => ['sourceType' => 'static:field_item:integer', 'value' => 5, 'expression' => 'ℹ︎integer␟value'],
+                'forms' => ['sourceType' => 'static:field_item:string', 'value' => "@count article\x03@count articles", 'expression' => 'ℹ︎string␟value'],
+              ],
+            ],
+            'subheading' => [
+              'sourceType' => 'adapter:format_number',
+              'adapterInputs' => [
+                'number' => ['sourceType' => 'static:field_item:float', 'value' => 1234.5, 'expression' => 'ℹ︎float␟value'],
+                'prefix' => ['sourceType' => 'static:field_item:string', 'value' => '€', 'expression' => 'ℹ︎string␟value'],
+              ],
+            ],
+            'cta1' => 'Read more',
+            'cta1href' => [
+              'sourceType' => 'adapter:build_url',
+              'adapterInputs' => [
+                'value' => ['sourceType' => PropSource::EntityField->value, 'expression' => 'ℹ︎␜entity:node:article␝title␞␟value'],
+                'prefix' => ['sourceType' => 'static:field_item:string', 'value' => '/search?q=', 'expression' => 'ℹ︎string␟value'],
+              ],
+            ],
+          ],
+        ],
+      ],
+      'status' => TRUE,
+    ]);
+    $this->assertEntityIsValid($template);
+    $template->save();
+    $config_name = $template->getConfigDependencyName();
+
+    // The forms are one translatable string, like core's plural labels. The
+    // separators of the number are not translatable, its prefix is.
+    $typed_config = $this->container->get(TypedConfigManagerInterface::class);
+    \assert($typed_config instanceof TypedConfigManagerInterface);
+    $inputs_element = $typed_config->get($config_name)->get("component_tree.$uuid.inputs");
+    \assert($inputs_element instanceof ComponentInputsMapping);
+    $forms_element = $inputs_element->get('heading')->get('adapterInputs')->get('forms')->get('value');
+    self::assertSame('plural_label', $forms_element->getDataDefinition()->getDataType());
+    self::assertTrue($forms_element->getDataDefinition()['translatable']);
+    self::assertSame('Text (Singular or plural)', (string) $forms_element->getDataDefinition()->getLabel());
+    self::assertSame('Prefix (Format number)', (string) $inputs_element->get('subheading')->get('adapterInputs')->get('prefix')->get('value')->getDataDefinition()->getLabel());
+
+    // TMGMT extracts the forms as one text, as it does core's plural labels.
+    $extractor = $this->container->get(ComponentInputsTranslatablesExtractor::class);
+    \assert($extractor instanceof ComponentInputsTranslatablesExtractor);
+    $extracted = $extractor->extractTranslatables($inputs_element, $template->get('component_tree')[$uuid]['inputs'], "component_tree.$uuid.inputs");
+    self::assertSame("@count article\x03@count articles", $extracted['heading']['adapterInputs']['forms']['value']['#text']);
+
+    // The config translation form shows the two forms of English, and a text
+    // field for each of the three forms of Polish.
+    $form_element = ConfigTranslationFormBase::createFormElement($inputs_element);
+    \assert($form_element !== NULL);
+    $en = $language_manager->getLanguage('en');
+    $pl = $language_manager->getLanguage('pl');
+    \assert($en !== NULL && $pl !== NULL);
+    $raw_inputs = $template->get('component_tree')[$uuid]['inputs'];
+    $parents = ['config_names', $config_name, 'component_tree', $uuid, 'inputs'];
+    $build = $form_element->getTranslationBuild($en, $pl, $raw_inputs, $raw_inputs, $parents, "component_tree.$uuid.inputs");
+    $forms_build = $build['heading']['adapterInputs.forms.value'];
+    self::assertSame(['Singular form', 'First plural form'], \array_map(static fn (int $i): string => (string) $forms_build['source'][$i]['#title'], Element::children($forms_build['source'])));
+    self::assertSame(['Singular form', 'First plural form', '2. plural form'], \array_map(static fn (int $i): string => (string) $forms_build['translation'][$i]['#title'], Element::children($forms_build['translation'])));
+    self::assertSame('textfield', $forms_build['translation'][2]['#type']);
+
+    // Every form needs a text. No text at all is no translation.
+    $element = $build['heading'] + ['#parents' => ['translation', ...$parents, 'heading']];
+    $forms_parents = ['translation', ...$parents, 'heading', 'adapterInputs', 'forms', 'value'];
+    $validate = function (array $forms) use ($element, $forms_parents): array {
+      $form_state = new FormState();
+      $form_state->setValue($forms_parents, $forms);
+      CanvasAdaptedPropSourceFormElement::validateTranslatedLiterals($element, $form_state);
+      return \array_values(\array_map('strval', $form_state->getErrors()));
+    };
+    self::assertSame(['The translation of <em class="placeholder">Heading (Singular or plural)</em> is not valid: The `forms` input of the `plural` adapter has an empty plural form.'], $validate(['@count artykuł', '', '@count artykułów']));
+    self::assertSame([], $validate(['@count artykuł', '@count artykuły', '@count artykułów']));
+    self::assertSame([], $validate(['', '', '']));
+
+    // The three forms are stored as one text.
+    $pl_values = $template->toArray();
+    $forms_path = ['component_tree', $uuid, 'inputs', 'heading', 'adapterInputs', 'forms', 'value'];
+    NestedArray::setValue($pl_values, $forms_path, ['@count artykuł', '@count artykuły', '@count artykułów']);
+    $this->saveConfigEntityTranslation($template, 'pl', $pl_values);
+    $translated_forms = ['component_tree' => [$uuid => ['inputs' => ['heading' => ['adapterInputs' => ['forms' => ['value' => "@count artykuł\x03@count artykuły\x03@count artykułów"]]]]]]];
+    self::assertSame($translated_forms, $language_manager->getLanguageConfigOverride('pl', $config_name)->get());
+    // TMGMT submits the forms as one text, and saves without validating: a
+    // text with an empty form is not stored.
+    NestedArray::setValue($pl_values, $forms_path, "@count artykuł\x03\x03@count artykułów");
+    $this->saveConfigEntityTranslation($template, 'pl', $pl_values);
+    self::assertNull($language_manager->getLanguageConfigOverride('pl', $config_name)->get("component_tree.$uuid.inputs.heading"));
+    NestedArray::setValue($pl_values, $forms_path, "@count artykuł\x03@count artykuły\x03@count artykułów");
+    $this->saveConfigEntityTranslation($template, 'pl', $pl_values);
+    self::assertSame($translated_forms, $language_manager->getLanguageConfigOverride('pl', $config_name)->get());
+
+    // A page in Polish picks the form by the plural formula of Polish, and
+    // formats the number with the separators of Polish.
+    $render = function (string $langcode) use ($language_manager): string {
+      $language = $language_manager->getLanguage($langcode);
+      \assert($language !== NULL);
+      $language_default = $this->container->get(LanguageDefault::class);
+      \assert($language_default instanceof LanguageDefault);
+      $language_default->set($language);
+      $language_manager->reset();
+      $language_manager->setConfigOverrideLanguage($language);
+      $entity_type_manager = $this->container->get(EntityTypeManagerInterface::class);
+      $this->container->get(ConfigFactoryInterface::class)->reset();
+      $entity_type_manager->getStorage(ContentTemplate::ENTITY_TYPE_ID)->resetCache();
+      $this->container->get('cache.render')->deleteAll();
+      $nodes = $entity_type_manager->getStorage('node')->loadByProperties(['title' => 'Counted']);
+      $build = $entity_type_manager->getViewBuilder('node')->view(\reset($nodes), 'full');
+      return $this->crawlerForRenderArray($build)->html();
+    };
+    $this->createNode(['type' => 'article', 'title' => 'Counted', 'uid' => 1]);
+    $html = $render('en');
+    self::assertStringContainsString('5 articles', $html);
+    self::assertStringContainsString('€1,234.5', $html);
+    $html = $render('pl');
+    self::assertStringContainsString('5 artykułów', $html);
+    self::assertStringContainsString(\class_exists(\NumberFormatter::class) ? "€1\u{00A0}234,5" : '€1,234.5', $html);
   }
 
 }

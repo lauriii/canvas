@@ -383,13 +383,15 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    * not shown to visitors: a translation of its literals would no longer
    * match what it is compared with.
    *
-   * @return list<array{path: list<string>, literal: \Drupal\canvas\PropSource\StaticPropSource, input_label: \Drupal\Core\StringTranslation\TranslatableMarkup, owner: self}>
+   * @return list<array{path: list<string>, literal: \Drupal\canvas\PropSource\StaticPropSource, input_label: \Drupal\Core\StringTranslation\TranslatableMarkup, owner: self, plural_forms: bool}>
    *   In the order of the inputs, depth first:
    *   - path: the keys of the literal's static prop source in ::toArray(),
    *     e.g. `['adapterInputs', 'then']`
    *   - literal: the static prop source
    *   - input_label: the label of its input
    *   - owner: the adapted prop source whose input it populates
+   *   - plural_forms: whether it holds a text in each plural form of its
+   *     language (see AdapterInput::$pluralForms)
    *
    * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::getTranslatableInputs()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::describeAdaptedPropSource()
@@ -414,6 +416,7 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
           'literal' => $input_source,
           'input_label' => $this->adapter_instance->getInputLabel($input_name, $static_input_values),
           'owner' => $this,
+          'plural_forms' => $declarations[$input_name]->pluralForms,
         ];
       }
     }

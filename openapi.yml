@@ -6145,6 +6145,11 @@ components:
                 type: boolean
                 enum: [true]
                 description: Present when the adapter outputs the value of the input as it is.
+              pluralForms:
+                type: array
+                description: Present when the literal of the input holds a text in each plural form of its language, joined by the character U+0003. The label of each plural form of the site's default language, in which a content template is written.
+                items:
+                  type: string
             additionalProperties: false
         condition:
           type: object

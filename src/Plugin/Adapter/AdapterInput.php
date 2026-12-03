@@ -98,6 +98,14 @@ final class AdapterInput {
    *   targeted prop is translatable. An input that is compared, or that names
    *   something (an operator, a date format, a URL), is not: its value is the
    *   same in every language.
+   * @param bool $pluralForms
+   *   Whether the literal holds a text in each plural form of its language,
+   *   joined by \Drupal\Component\Gettext\PoItem::DELIMITER, like the
+   *   `plural_label` config type: English has two forms ("@count review",
+   *   "@count reviews"), Polish three, Japanese one. The editor shows a text
+   *   field per plural form of the site's default language, and config
+   *   translation one per plural form of the translation language. Only for a
+   *   translatable text setting.
    *
    * @param \Drupal\Core\StringTranslation\TranslatableMarkup|null $label
    *   The label of the input, for an author and a translator. NULL: the input
@@ -145,6 +153,7 @@ final class AdapterInput {
     public readonly bool $setting = FALSE,
     public readonly ?array $candidateSchemas = NULL,
     public readonly bool $translatable = FALSE,
+    public readonly bool $pluralForms = FALSE,
     public readonly ?TranslatableMarkup $label = NULL,
     public readonly ?TranslatableMarkup $description = NULL,
     public readonly array $enumLabels = [],

@@ -12,6 +12,7 @@ use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\PropSource\StaticPropSource;
 use Drupal\Component\Utility\NestedArray;
+use Drupal\config_translation\FormElement\PluralVariants;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 
 /**
@@ -88,11 +89,13 @@ final readonly class JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator
     // @see \Drupal\canvas\PropSource\AdaptedPropSource::getTranslatableLiterals()
     foreach (\array_keys($mapping) as $key) {
       if (\array_key_exists($key, $actual_inputs) && isset($mapping[$key]['translatable'])) {
-        $adapted = self::describeAdaptedPropSource($actual_inputs[$key], static fn (StaticPropSource $literal, array $raw_literal, TranslatableMarkup $label): array => [
-          'type' => 'ignore',
+        $adapted = self::describeAdaptedPropSource($actual_inputs[$key], static fn (StaticPropSource $literal, array $raw_literal, TranslatableMarkup $label, bool $plural_forms): array => [
+          // The plural forms of a text are translated as core's plural labels:
+          // one text field per plural form of the translation language.
+          'type' => $plural_forms ? 'plural_label' : 'ignore',
           'label' => (string) $label,
           'translatable' => TRUE,
-          'form_element_class' => CanvasStaticPropSourceFieldWidget::class,
+          'form_element_class' => $plural_forms ? PluralVariants::class : CanvasStaticPropSourceFieldWidget::class,
           // The literal has a shape of its own: not always the one of the prop
           // (e.g. the plain text of a plural on a prop that limits its length).
           '_canvas_config_translation_form_element_context' => [
@@ -100,6 +103,7 @@ final readonly class JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator
             'component_version' => $component_version,
             'prop_name' => $key,
             'static_prop_source' => ['value' => NULL] + $raw_literal,
+            'plural_forms' => $plural_forms,
           ],
         ]);
         if ($adapted !== NULL) {
@@ -146,10 +150,11 @@ final readonly class JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator
    *
    * @param mixed $value
    *   The stored value of an explicit input.
-   * @param callable(\Drupal\canvas\PropSource\StaticPropSource, array<string, mixed>, \Drupal\Core\StringTranslation\TranslatableMarkup): ?array<string, mixed> $describe_literal
+   * @param callable(\Drupal\canvas\PropSource\StaticPropSource, array<string, mixed>, \Drupal\Core\StringTranslation\TranslatableMarkup, bool): ?array<string, mixed> $describe_literal
    *   Describes the `value` of a translatable literal, given its static prop
-   *   source, the stored array of that source, and a label that names its
-   *   input and its adapter. NULL makes it not translatable.
+   *   source, the stored array of that source, a label that names its input
+   *   and its adapter, and whether it holds a text in each plural form of its
+   *   language. NULL makes it not translatable.
    *
    * @return array<string, mixed>|null
    *   A `type: mapping` definition with exactly the stored keys. Every value
@@ -176,13 +181,19 @@ final readonly class JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator
     // The definitions of the literals, keyed by the path to their `value`.
     $leaves = [];
     foreach ($source->getTranslatableLiterals() as $translatable_literal) {
-      ['path' => $path, 'literal' => $literal, 'input_label' => $input_label, 'owner' => $owner] = $translatable_literal;
+      [
+        'path' => $path,
+        'literal' => $literal,
+        'input_label' => $input_label,
+        'owner' => $owner,
+        'plural_forms' => $plural_forms,
+      ] = $translatable_literal;
       $raw_literal = NestedArray::getValue($value, $path);
       \assert(\is_array($raw_literal) && \array_key_exists('value', $raw_literal));
       $leaf = $describe_literal($literal, \array_diff_key($raw_literal, ['value' => TRUE]), new TranslatableMarkup('@input (@adapter)', [
         '@input' => $input_label,
         '@adapter' => $owner->getAdapterLabel(),
-      ]));
+      ]), $plural_forms);
       if ($leaf !== NULL) {
         $leaves[\implode('.', [...$path, 'value'])] = $leaf;
       }

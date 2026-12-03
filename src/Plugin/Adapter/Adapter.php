@@ -168,6 +168,10 @@ class Adapter extends Plugin {
     if ($input->configEntityType !== NULL && !$input->setting) {
       throw new \LogicException(\sprintf('The input `%s` of the `%s` adapter lists config entities, but is not a setting.', $input_name, $id));
     }
+    // The plural forms are typed in, and translated: one text per form.
+    if ($input->pluralForms && (!$input->setting || !$input->translatable || ($input->schema['type'] ?? NULL) !== 'string' || isset($input->schema['enum']))) {
+      throw new \LogicException(\sprintf('The input `%s` of the `%s` adapter holds plural forms, but is not a translatable text setting.', $input_name, $id));
+    }
   }
 
   /**

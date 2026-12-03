@@ -112,6 +112,9 @@ final class AdapterCatalogTest extends CanvasKernelTestBase {
       'default' => 'language',
       'defaultWhen' => ['decimal_separator' => ['comma' => 'period', 'period' => 'comma']],
     ], $catalog['format_number']['inputs']['thousands_separator']);
+    // The text of a plural has a form per plural form of the site's default
+    // language: two without the Locale module, which knows the others.
+    $this->assertSame(['Singular form', 'First plural form'], $catalog['plural']['inputs']['forms']['pluralForms']);
     $this->assertSame(['condition' => ['within_next', 'within_last']], $catalog['date_condition']['inputs']['days']['appliesWhen']);
     // An input without a declared label is named by its name in words.
     $this->assertSame(['label' => 'Text 2'], $catalog['combine']['inputs']['text_2']);

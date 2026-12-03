@@ -10,6 +10,10 @@ use Drupal\canvas\Plugin\Adapter\FieldConversion;
 use Drupal\canvas\Plugin\AdapterManager;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
+use Drupal\Core\StringTranslation\PluralTranslatableMarkup;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Drupal\locale\PluralFormulaInterface;
 
 /**
  * Describes the installed adapters to the editor, once per response.
@@ -36,6 +40,9 @@ final readonly class AdapterCatalog {
   public function __construct(
     private AdapterManager $adapterManager,
     private EntityTypeManagerInterface $entityTypeManager,
+    private LanguageManagerInterface $languageManager,
+    // Only the Locale module knows the plural forms of a language.
+    private ?PluralFormulaInterface $pluralFormula = NULL,
   ) {}
 
   /**
@@ -48,7 +55,9 @@ final readonly class AdapterCatalog {
    *     `label`, and only when declared: `description`, `enumLabels` (for
    *     every allowed value), `default`, `defaultWhen`, `appliesWhen`,
    *     `choices` (the entities of its config entity type, and the adapters
-   *     that are a choice of it) and `branch`.
+   *     that are a choice of it), `branch` and `pluralForms` (the label of
+   *     each plural form of the site's default language, in which a content
+   *     template is written).
    *   - only when declared: `condition`, `fieldConversion`, `editor` and
    *     `choiceOf`.
    *   Labels are translated into the current interface language. Every value
@@ -132,7 +141,35 @@ final readonly class AdapterCatalog {
     if ($input->branch) {
       $description['branch'] = TRUE;
     }
+    if ($input->pluralForms) {
+      $description['pluralForms'] = $this->listPluralForms();
+    }
     return $description;
+  }
+
+  /**
+   * Lists the plural forms of the site's default language, by label.
+   *
+   * A content template is written in that language: its plural texts have
+   * the forms of that language. Config translation shows the forms of each
+   * translation language, with the same labels.
+   *
+   * @return list<string>
+   *   One label per form: two for English, three for Polish. Two when the
+   *   Locale module, which knows the forms of a language, is not installed.
+   *
+   * @see \Drupal\config_translation\FormElement\PluralVariants::getTranslationElement()
+   */
+  private function listPluralForms(): array {
+    $count = $this->pluralFormula?->getNumberOfPlurals($this->languageManager->getDefaultLanguage()->getId()) ?? 2;
+    $labels = [];
+    for ($index = 0; $index < $count; $index++) {
+      // The labels of config translation, which Drupal core translates.
+      $labels[] = (string) ($index === 0
+        ? new TranslatableMarkup('Singular form')
+        : new PluralTranslatableMarkup($index, 'First plural form', '@count. plural form'));
+    }
+    return $labels;
   }
 
   /**

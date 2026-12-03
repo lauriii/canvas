@@ -8,6 +8,7 @@ use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\PropSource\StaticPropSource;
+use Drupal\Component\Gettext\PoItem;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\config_translation\Form\ConfigTranslationFormBase;
 use Drupal\config_translation\FormElement\ElementInterface;
@@ -40,7 +41,9 @@ use Drupal\language\Config\LanguageConfigOverride;
  *   got its transform cannot hold the translation of a literal.
  *
  * Each literal is translated by its own form element, so it is stored at its
- * own key: `…inputs.<prop>.adapterInputs.then.value`.
+ * own key: `…inputs.<prop>.adapterInputs.then.value`. A text in each plural
+ * form (Singular or plural) is translated by core's element for plural
+ * labels: one text field per plural form of the translation language.
  *
  * @internal
  *
@@ -105,6 +108,7 @@ final class CanvasAdaptedPropSourceFormElement implements ElementInterface {
       $literals[$dotted_path] = [
         'parents' => ['translation', ...$parents, ...$path],
         'static_prop_source' => $this->getLiteralStaticPropSourceArray($literal_element),
+        'plural_forms' => self::holdsPluralForms($literal_element),
       ];
     }
     if ($build === []) {
@@ -147,6 +151,16 @@ final class CanvasAdaptedPropSourceFormElement implements ElementInterface {
       }
       $value = \is_array($config_values) ? NestedArray::getValue($config_values, \explode('.', $dotted_path)) : NULL;
       $key = self::nestedKey($base_key, $dotted_path);
+      $plural_forms = self::holdsPluralForms($literal_element);
+      if ($plural_forms) {
+        // The form submits one text per plural form, TMGMT the forms joined.
+        // Without any text there is no translation.
+        $value = self::toPluralForms($value);
+        if ($value === NULL) {
+          $config_translation->clear($key);
+          continue;
+        }
+      }
       // A translation that the adapter does not accept would make the prop
       // fail to render in that language. The config translation form reports
       // it before it is saved, but TMGMT saves without validating: keep the
@@ -154,7 +168,7 @@ final class CanvasAdaptedPropSourceFormElement implements ElementInterface {
       // @see ::validateTranslatedLiterals()
       if (\is_array($source)) {
         try {
-          PropSource::parse(self::withTranslatedLiteral($source, $dotted_path, $this->getLiteralStaticPropSourceArray($literal_element), $value));
+          PropSource::parse(self::withTranslatedLiteral($source, $dotted_path, $this->getLiteralStaticPropSourceArray($literal_element), $value, $plural_forms));
         }
         catch (\LogicException) {
           $config_translation->clear($key);
@@ -216,8 +230,8 @@ final class CanvasAdaptedPropSourceFormElement implements ElementInterface {
       return;
     }
     foreach ($element['#canvas_literals'] as $dotted_path => $literal) {
-      ['parents' => $parents, 'static_prop_source' => $static_prop_source] = $literal;
-      $translated = self::withTranslatedLiteral($translated, $dotted_path, $static_prop_source, $form_state->getValue($parents));
+      ['parents' => $parents, 'static_prop_source' => $static_prop_source, 'plural_forms' => $plural_forms] = $literal;
+      $translated = self::withTranslatedLiteral($translated, $dotted_path, $static_prop_source, $form_state->getValue($parents), $plural_forms);
     }
     try {
       PropSource::parse($translated);
@@ -242,6 +256,9 @@ final class CanvasAdaptedPropSourceFormElement implements ElementInterface {
    * @param mixed $submitted
    *   The values submitted by the field widget of the literal (or the plain
    *   value that TMGMT submits).
+   * @param bool $plural_forms
+   *   Whether the literal holds a text in each plural form of its language:
+   *   the form submits one text per form.
    *
    * @return array<string, mixed>
    *   The adapted prop source with the translated literal. Unchanged when the
@@ -249,7 +266,14 @@ final class CanvasAdaptedPropSourceFormElement implements ElementInterface {
    *   source language is used. Unchanged too when the field widget does not
    *   accept the value: it reports that itself.
    */
-  private static function withTranslatedLiteral(array $source, string $dotted_path, ?array $static_prop_source, mixed $submitted): array {
+  private static function withTranslatedLiteral(array $source, string $dotted_path, ?array $static_prop_source, mixed $submitted, bool $plural_forms = FALSE): array {
+    if ($plural_forms) {
+      $forms = self::toPluralForms($submitted);
+      if ($forms !== NULL) {
+        NestedArray::setValue($source, \explode('.', $dotted_path), \implode(PoItem::DELIMITER, $forms));
+      }
+      return $source;
+    }
     if ($static_prop_source === NULL) {
       return $source;
     }
@@ -265,6 +289,39 @@ final class CanvasAdaptedPropSourceFormElement implements ElementInterface {
       NestedArray::setValue($source, \explode('.', $dotted_path), $value);
     }
     return $source;
+  }
+
+  /**
+   * Reads the translated plural forms of a text.
+   *
+   * @param mixed $submitted
+   *   One text per plural form, as the config translation form submits them,
+   *   or the forms joined by PoItem::DELIMITER, as TMGMT submits them.
+   *
+   * @return list<string>|null
+   *   One text per plural form. NULL when none holds text: that is no
+   *   translation.
+   *
+   * @see \Drupal\config_translation\FormElement\PluralVariants
+   */
+  private static function toPluralForms(mixed $submitted): ?array {
+    $forms = match (TRUE) {
+      \is_string($submitted) => \explode(PoItem::DELIMITER, $submitted),
+      \is_array($submitted) => \array_values(\array_map(\strval(...), \array_filter($submitted, \is_scalar(...)))),
+      default => [],
+    };
+    return \array_filter($forms, static fn (string $form): bool => \trim($form) !== '') === [] ? NULL : $forms;
+  }
+
+  /**
+   * Whether a literal holds a text in each plural form of its language.
+   *
+   * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$pluralForms
+   */
+  private static function holdsPluralForms(TypedDataInterface $literal_element): bool {
+    $definition = $literal_element->getDataDefinition();
+    return $definition instanceof DataDefinition
+      && ($definition->toArray()['_canvas_config_translation_form_element_context']['plural_forms'] ?? FALSE) === TRUE;
   }
 
   /**

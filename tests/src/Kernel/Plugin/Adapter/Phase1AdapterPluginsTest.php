@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Plugin\Adapter;
 
-// cspell:ignore Aalert Cevil Fjavascript
+// cspell:ignore Aalert Cevil Fjavascript plik pliki plików
 
 use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\Plugin\Adapter\Adapter;
@@ -44,6 +44,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\language\Entity\ConfigurableLanguage;
+use Drupal\locale\PluralFormulaInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\User;
@@ -298,13 +299,16 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     yield 'format_number: numeric text' => ['format_number', ['number' => self::staticString('14.50'), 'prefix' => self::staticString('$')], '$14.50'];
     yield 'format_number: empty number' => ['format_number', ['number' => self::staticString(''), 'prefix' => self::staticString('$')], NULL];
 
-    // Singular or plural.
-    $reviews = ['singular' => self::staticString('@count review'), 'plural' => self::staticString('@count reviews')];
+    // Singular or plural: the forms of English, without the Locale module.
+    // @see ::testLanguageDependentFormatting()
+    $reviews = ['forms' => self::staticString("@count review\x03@count reviews")];
     yield 'plural: one' => ['plural', ['count' => self::staticInteger(1)] + $reviews, '1 review'];
     yield 'plural: many' => ['plural', ['count' => self::staticInteger(128)] + $reviews, '128 reviews'];
     yield 'plural: zero' => ['plural', ['count' => self::staticInteger(0)] + $reviews, '0 reviews'];
     // Without the placeholder the output is only the word.
-    yield 'plural: without @count' => ['plural', ['count' => self::staticInteger(3), 'singular' => self::staticString('night'), 'plural' => self::staticString('nights')], 'nights'];
+    yield 'plural: without @count' => ['plural', ['count' => self::staticInteger(3), 'forms' => self::staticString("night\x03nights")], 'nights'];
+    // A text in one form only is used for every count.
+    yield 'plural: one form' => ['plural', ['count' => self::staticInteger(3), 'forms' => self::staticString('@count×')], '3×'];
 
     // Calculate.
     yield 'calculate: add, without floating point noise' => ['calculate', ['a' => self::staticNumber(0.1), 'operation' => self::staticString('add'), 'b' => self::staticNumber(0.2)], 0.3];
@@ -331,15 +335,24 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Number separators follow the language of the page.
+   * Plural forms and number separators follow the language of the page.
    *
+   * @see \Drupal\canvas\Plugin\Adapter\PluralAdapter::adapt()
    * @see \Drupal\canvas\Plugin\Adapter\FormatNumberAdapter::adapt()
    */
   public function testLanguageDependentFormatting(): void {
-    $this->enableModules(['language']);
-    foreach (['de', 'fr'] as $langcode) {
+    $this->enableModules(['language', 'locale']);
+    foreach (['pl', 'de', 'fr'] as $langcode) {
       ConfigurableLanguage::createFromLangcode($langcode)->save();
     }
+    // Polish has three plural forms: 1; 2-4, 22-24 …; 5-21, 25-31, 0 ….
+    $polish = ['default' => 2];
+    foreach (\range(0, 199) as $n) {
+      $polish[$n] = $n === 1 ? 0 : ($n % 10 >= 2 && $n % 10 <= 4 && ($n % 100 < 10 || $n % 100 >= 20) ? 1 : 2);
+    }
+    $plural_formula = $this->container->get(PluralFormulaInterface::class);
+    \assert($plural_formula instanceof PluralFormulaInterface);
+    $plural_formula->setPluralFormula('pl', 3, $polish);
     $evaluate = function (string $langcode, string $adapter_id, array $inputs): EvaluationResult {
       // The language of the page: without a request to negotiate it from,
       // the default language.
@@ -352,6 +365,25 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       $this->assertSame($langcode, $language_manager->getCurrentLanguage()->getId());
       return PropSource::parse(['sourceType' => "adapter:$adapter_id", 'adapterInputs' => $inputs])->evaluate(NULL, is_required: FALSE);
     };
+
+    // The form for a count follows the plural formula of the language.
+    $polish_files = self::staticString("@count plik\x03@count pliki\x03@count plików");
+    $outputs = [];
+    foreach ([1, 2, 4, 5, 12, 22, 25, 112, 1004] as $count) {
+      $result = $evaluate('pl', 'plural', ['count' => self::staticInteger($count), 'forms' => $polish_files]);
+      $outputs[] = $result->value;
+    }
+    $this->assertSame(['1 plik', '2 pliki', '4 pliki', '5 plików', '12 plików', '22 pliki', '25 plików', '112 plików', '1004 pliki'], $outputs);
+    $this->assertContains('languages:language_interface', $result->getCacheContexts());
+    // English has no formula of its own here: the second form is for every
+    // count but 1.
+    $english_files = self::staticString("@count file\x03@count files");
+    $this->assertSame('1 file', $evaluate('en', 'plural', ['count' => self::staticInteger(1), 'forms' => $english_files])->value);
+    $this->assertSame('5 files', $evaluate('en', 'plural', ['count' => self::staticInteger(5), 'forms' => $english_files])->value);
+    // A text in the two forms of English, on a Polish page (not translated):
+    // the second form stands in for the third.
+    $this->assertSame('5 files', $evaluate('pl', 'plural', ['count' => self::staticInteger(5), 'forms' => $english_files])->value);
+    $this->assertSame('2 files', $evaluate('pl', 'plural', ['count' => self::staticInteger(2), 'forms' => $english_files])->value);
 
     // The separators of a number follow the language of the page, by
     // default. ICU knows them; without the intl extension they are those of
@@ -626,6 +658,17 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       }
     }
 
+    // Each plural form of a text holds text: an empty one would output
+    // nothing for the counts that use it.
+    try {
+      PropSource::parse(['sourceType' => 'adapter:plural', 'adapterInputs' => ['count' => self::staticInteger(2), 'forms' => self::staticString("@count review\x03 ")]]);
+      $this->fail('Not rejected: an empty plural form.');
+    }
+    catch (AdapterInputException $e) {
+      $this->assertSame('The `forms` input of the `plural` adapter has an empty plural form.', $e->getMessage());
+      $this->assertSame(['plural', 'forms'], $e->getLocation());
+    }
+
     // A literal can store a number as text: it evaluates to the number.
     $decimals_as_text = ['sourceType' => 'static:field_item:integer', 'value' => '2', 'expression' => 'ℹ︎integer␟value'];
     $source = PropSource::parse([
@@ -853,7 +896,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // literal settings around it do not make a value.
     $this->assertNull($evaluate('format_number', ['number' => $field('field_stock'), 'prefix' => self::staticString('$')], FALSE));
     $this->assertSame('4.80 / 5', $evaluate('format_number', ['number' => $field('field_rating'), 'decimals' => self::staticInteger(2), 'suffix' => self::staticString(' / 5')], TRUE));
-    $this->assertNull($evaluate('plural', ['count' => $field('field_stock'), 'singular' => self::staticString('@count unit'), 'plural' => self::staticString('@count units')], FALSE));
+    $this->assertNull($evaluate('plural', ['count' => $field('field_stock'), 'forms' => self::staticString("@count unit\x03@count units")], FALSE));
     $this->assertNull($evaluate('calculate', ['a' => $field('field_rating'), 'operation' => self::staticString('maximum'), 'b' => $field('field_stock')], FALSE));
     $this->assertSame(9.6, $evaluate('calculate', ['a' => $field('field_rating'), 'operation' => self::staticString('multiply'), 'b' => self::staticInteger(2)], TRUE));
 
@@ -864,7 +907,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     // count is no text, not "0 units". For a required prop only `text_1` must
     // have a value: the other transforms may read a field that is empty.
     $rated = ['sourceType' => 'adapter:format_number', 'adapterInputs' => ['number' => $field('field_rating'), 'decimals' => self::staticInteger(1), 'prefix' => self::staticString('Rated ')]];
-    $units = ['sourceType' => 'adapter:plural', 'adapterInputs' => ['count' => $field('field_stock'), 'singular' => self::staticString(' · @count unit'), 'plural' => self::staticString(' · @count units')]];
+    $units = ['sourceType' => 'adapter:plural', 'adapterInputs' => ['count' => $field('field_stock'), 'forms' => self::staticString(" · @count unit\x03 · @count units")]];
     $priced = ['sourceType' => 'adapter:format_number', 'adapterInputs' => ['number' => $field('field_exact_price'), 'prefix' => self::staticString(' · $')]];
     $this->assertSame('Rated 4.8 · $14.25', $evaluate('combine', ['pattern' => self::staticString('{1}{2}{3}'), 'text_1' => $rated, 'text_2' => $units, 'text_3' => $priced], TRUE));
     // The text of the pattern stays next to an empty transform, like next to
@@ -1302,6 +1345,19 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         inputs: ['value' => new AdapterInput(required: TRUE), 'format' => new AdapterInput(configEntityType: 'date_format')],
         output: ['type' => 'string'],
       ),
+      // The plural forms of a text are typed in, and translated.
+      'The input `forms` of the `broken` adapter holds plural forms, but is not a translatable text setting.' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE), 'forms' => new AdapterInput(schema: ['type' => 'string'], setting: TRUE, pluralForms: TRUE)],
+        output: ['type' => 'string'],
+      ),
+      'The input `forms` of the `broken` adapter holds plural forms, but is not a translatable text setting. ' => fn () => new Adapter(
+        id: 'broken',
+        label: $label,
+        inputs: ['value' => new AdapterInput(required: TRUE), 'forms' => new AdapterInput(schema: ['type' => 'integer'], setting: TRUE, translatable: TRUE, pluralForms: TRUE)],
+        output: ['type' => 'string'],
+      ),
       // A condition stores its operators as the literals of its settings,
       // and names its branches as the condition row does.
       'The condition `broken` declares no operator.' => fn () => new Adapter(
@@ -1501,7 +1557,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       'image_url_rel_to_abs' => [],
       IsSetAdapter::PLUGIN_ID => [],
       MappingAdapter::PLUGIN_ID => [...$outputs, 'default'],
-      PluralAdapter::PLUGIN_ID => ['singular', 'plural'],
+      PluralAdapter::PLUGIN_ID => ['forms'],
       'unix_to_date' => [],
       WhenSetAdapter::PLUGIN_ID => ['then', 'else'],
     ], $declared);
@@ -1782,7 +1838,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       // Every case and every output: a case is text to compare with, and no
       // field is offered for an output either.
       'mapping' => \array_merge(...\array_map(fn (int $number): array => ["case_$number", "output_$number"], \range(1, MappingAdapter::PAIR_COUNT))),
-      'plural' => ['singular', 'plural'],
+      'plural' => ['forms'],
     ], $settings);
   }
 
