@@ -43,7 +43,7 @@ import styles from './ThemeTokens.module.css';
  */
 
 export const FieldError = ({ children }: { children: string }) => (
-  <Text size="1" color="red" role="alert">
+  <Text size="1" color="red" role="alert" data-field-error>
     {children}
   </Text>
 );

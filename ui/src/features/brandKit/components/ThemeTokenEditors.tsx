@@ -271,7 +271,10 @@ export const NumberEditor = ({
     const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next));
     const rounded = Math.round(clamped * 10_000) / 10_000;
     setInput(String(rounded));
-    onChange(rounded);
+    // Shown with its error, like a typed number, but not saved.
+    if (!error?.(rounded)) {
+      onChange(rounded);
+    }
   };
   const scrub = (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return;
@@ -467,8 +470,7 @@ export const TypographyEditor = ({
                 </Tooltip>
                 <DropdownMenu.Content size="1" align="end">
                   {fontStacks.map((preset) => {
-                    const stack = (preset.draft?.value ??
-                      preset.value) as string[];
+                    const stack = draftEffectiveValue(preset) as string[];
                     return (
                       <DropdownMenu.Item
                         key={preset.path}

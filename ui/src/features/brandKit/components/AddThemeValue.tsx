@@ -143,7 +143,13 @@ const AddThemeValue = ({
     setErrors({});
   };
 
+  const formRef = useRef<HTMLFormElement>(null);
   const submit = async () => {
+    // A value editor shows an error for input it did not pass on.
+    if (formRef.current?.querySelector('[data-field-error]')) {
+      setErrors({ form: 'Fix the value first.' });
+      return;
+    }
     const result = await addSiteToken({ path, type, value });
     if (!('error' in result)) {
       setOpen(false);
@@ -219,6 +225,7 @@ const AddThemeValue = ({
           }}
         >
           <form
+            ref={formRef}
             onSubmit={(e) => {
               e.preventDefault();
               submit();

@@ -15,6 +15,7 @@ import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import {
   draftEffectiveValue,
   groupTokens,
+  tokenStatus,
   tokenValueToCss,
 } from '@/features/brandKit/themeTokens';
 import { setActivePanel } from '@/features/ui/primaryPanelSlice';
@@ -66,6 +67,10 @@ const DesignValuePicker = ({
   const formContext = useSafeFormContext();
   const fieldName = String(attributes.name || '');
   const [value, setValue] = useState(String(attributes.value ?? ''));
+  // Undo and redo change the stored value.
+  useEffect(() => {
+    setValue(String(attributes.value ?? ''));
+  }, [attributes.value]);
   const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID);
   const permissions = getCanvasPermissions();
 
@@ -86,6 +91,20 @@ const DesignValuePicker = ({
       (brandKit?.themeTokens ?? []).map((t) => [t.reference as string, t]),
     );
     const listed = options.filter((o) => byReference.has(o.value));
+    // Values added in the Brand Kit after the form loaded, of the same type.
+    // ponytail: the type comes from a listed option; none listed, none added.
+    const type = listed.length ? byReference.get(listed[0].value)!.type : null;
+    for (const token of brandKit?.themeTokens ?? []) {
+      if (
+        token.type === type &&
+        token.provider &&
+        token.editable &&
+        tokenStatus(token) !== 'Deleted' &&
+        !options.some((o) => o.value === token.reference)
+      ) {
+        listed.push({ value: token.reference, label: token.name });
+      }
+    }
     const result: {
       key: string;
       name: string | null;

@@ -156,7 +156,12 @@ export const buildTokenStyles = (
     if (!emit) {
       continue;
     }
-    const css = tokenValueToCss(token.type, draftEffectiveValue(token));
+    // A pending deletion unsets the variable, also where the published
+    // stylesheet in the iframe already sets it.
+    const css =
+      tokenStatus(token) === 'Deleted'
+        ? 'initial'
+        : tokenValueToCss(token.type, draftEffectiveValue(token));
     if (css !== null) {
       if (!includeDeclared) {
         emittedPaths.add(token.path);

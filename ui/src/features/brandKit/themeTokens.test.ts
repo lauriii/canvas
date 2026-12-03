@@ -118,6 +118,22 @@ describe('buildTokenStyles', () => {
     );
   });
 
+  it('unsets a site value whose deletion is pending', () => {
+    expect(
+      buildTokenStyles(
+        [
+          token({
+            path: 'spacing.xl',
+            cssVariable: '--spacing-xl',
+            siteDefined: true,
+            draft: { value: null },
+          }),
+        ],
+        { includeDeclared: false },
+      ),
+    ).toBe(':root {\n  --spacing-xl: initial;\n}');
+  });
+
   it('emits every known token for previews without theme CSS', () => {
     expect(
       buildTokenStyles(
