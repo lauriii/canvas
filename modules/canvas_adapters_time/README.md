@@ -16,7 +16,9 @@ Internal Page Cache, in proxies and in browsers. To do that, the module sets
 the `Expires` header of those pages and lowers their `Cache-Control` max-age.
 This is a polyfill for core issue
 [#2352009](https://www.drupal.org/project/drupal/issues/2352009). Pages
-without such a transform keep the headers of Drupal core.
+without such a transform keep the headers of Drupal core. The JSON responses
+of Drupal Canvas Headless are not expired: see "Known limitations" in
+`docs/prop-adapters.md`.
 
 ## How to use
 

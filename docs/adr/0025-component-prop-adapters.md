@@ -538,8 +538,9 @@ Build on the existing Adapter plugin system (adopt, not build):
     - The time travels as an internal HTTP header attachment
       (`X-Canvas-Output-Expires`) of the evaluated prop: attachments are the
       only part of rendered output that render cache and Dynamic Page Cache
-      hits keep, and `http_header` is the one kind that every attachments
-      processor accepts. `CanvasOutputExpirySubscriber` removes it, and for
+      hits keep, and `http_header` is the kind that the attachments
+      processor of an HTML response turns into a header and that no
+      attachments processor rejects. `CanvasOutputExpirySubscriber` removes it, and for
       a response that the Internal Page Cache may store, sets `Expires` to
       the earliest time and lowers a `Cache-Control` max-age that lasts
       longer. It runs after `FinishResponseSubscriber`, which overwrites
@@ -682,6 +683,16 @@ Build on the existing Adapter plugin system (adopt, not build):
       to turn it back (`convertDateFormatStep()`), so authors keep one
       "date format" choice. Moving these tables into the adapter
       declarations is the catalog step of the follow-up program.
+    - The JSON responses of Drupal Canvas Headless are not expired, and
+      this is documented as a known limitation. They copy only the
+      cacheability of the rendered output, and the props of an external
+      component pass on only their cacheability, so the internal header is
+      dropped and the response has the site's maximum age. Carrying the
+      header onto them was not part of this split: it changes what
+      `canvas_headless` does with the attachments of every component, and
+      the external component path in `JsComponent`. The Dynamic Page Cache
+      honors the max-age, and the Internal Page Cache does not store these
+      responses.
     - The module uses the `@internal` adapter API of Canvas, as part of the
       same project. Proving the API for third parties is left to a later
       submodule for `calculate` and `build_url`.

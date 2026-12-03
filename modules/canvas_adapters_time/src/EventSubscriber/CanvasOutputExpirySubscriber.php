@@ -27,13 +27,19 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * So each of these transforms records when its output goes stale, as an
  * absolute time: a max-age is relative to the moment it was computed, and a
  * render cache or Dynamic Page Cache hit repeats it unchanged. The time is
- * attached as an internal HTTP header, the one kind of attachment that every
- * response type accepts (see ::attachments()). This subscriber removes that
- * header from the main response. For a response that the Internal Page Cache
+ * attached as an internal HTTP header (see ::attachments()), which the
+ * attachments processor of an HTML response turns into a response header, and
+ * which no attachments processor rejects. This subscriber removes that header
+ * from the main response. For a response that the Internal Page Cache
  * may store, it sets `Expires` to the earliest of those times and lowers a
  * `Cache-Control` max-age that lasts longer. Responses without such a
  * transform are left as they are, also when other output in them has a
  * max-age: that stays the business of Drupal core.
+ *
+ * A response that drops the attachments of the rendered output never carries
+ * the header, so it is not expired: the JSON responses of Drupal Canvas
+ * Headless are such responses (see "Known limitations" in
+ * docs/prop-adapters.md).
  *
  * @todo Remove when https://www.drupal.org/node/2352009 is fixed.
  *

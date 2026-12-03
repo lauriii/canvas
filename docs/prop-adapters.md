@@ -1707,6 +1707,13 @@ at the same time, for the Internal Page Cache, proxies and browsers:
 - A page without a time-based transform keeps the headers of Drupal core.
   The Internal Page Cache stores it until a cache tag is invalidated. So
   does every page while the module is not installed.
+- The JSON responses of Drupal Canvas Headless (`canvas_headless`) are not
+  expired. They keep the cacheability of the rendered output but not its
+  attachments, so the internal header never reaches them. The Dynamic Page
+  Cache honors the max-age of the result, and the Internal Page Cache does
+  not store these responses, but proxies, browsers and the cache of the
+  headless application follow the site's "Browser and proxy cache maximum
+  age". See [Known limitations](#known-limitations).
 - This is a polyfill for core issue
   [#2352009](https://www.drupal.org/project/drupal/issues/2352009). It is
   removed when that issue is fixed.
@@ -1861,6 +1868,15 @@ computes that time.
   - The `Expires` in the future replaces the past one that Drupal core
     sends to keep HTTP/1.0 caches, which ignore `Vary`, from storing a
     page. Such a cache can store an anonymous page until it expires.
+  - The JSON responses of Drupal Canvas Headless get no expiry. Its
+    controllers (`CanvasEntityController`, `CanvasContentController`) copy
+    only the cacheability of the rendered output into a
+    `CacheableJsonResponse`, which has no attachments processor, so
+    `X-Canvas-Output-Expires` is dropped. The resolved props of an external
+    component, which the headless application renders, pass on their
+    cacheability only as well (`JsComponent`). An anonymous response that
+    shows "Posted 3 hours ago" is sent with the site's maximum age, and a
+    proxy, a CDN or the application's own cache can keep it that long.
 - Without the Time-Based Transforms module, a timestamp field (a created
   date) in a condition is a number: the condition row offers the number
   operators for it, where Compare numbers is offered, and no date operators.
