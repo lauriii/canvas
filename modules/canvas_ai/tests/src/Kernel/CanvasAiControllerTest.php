@@ -26,7 +26,7 @@ use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
-use Drupal\Tests\canvas_ai\Kernel\Traits\CanvasAiDevHopTrait;
+use Drupal\Tests\canvas_ai\Kernel\Traits\CanvasAiHopTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -39,15 +39,13 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  * Tests the canvas_ai AI controller's access, settings and error paths.
  *
  * @see \Drupal\Tests\canvas_ai\Kernel\Agents\CanvasComponentAgentEndToEndTest
- *
- * @todo Rename to CanvasAiControllerTest, see https://git.drupalcode.org/project/canvas/-/work_items/3592376
  */
 #[Group('canvas_ai')]
 #[CoversClass(CanvasBuilder::class)]
 #[RunTestsInSeparateProcesses]
-final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
+final class CanvasAiControllerTest extends CanvasKernelTestBase {
 
-  use CanvasAiDevHopTrait;
+  use CanvasAiHopTrait;
   use GenerateComponentConfigTrait;
   use RequestTrait;
   use UserCreationTrait;
@@ -137,7 +135,7 @@ final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::render()
    */
   public function testDetermineSolvabilityFailureClearsStoredAgentState(): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
 
     // Seed the state a previous hop would have parked, so deletion is
     // observable. The controller resumes it through the agent's fromArray().
@@ -191,7 +189,7 @@ final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
    */
   #[DataProvider('providerNotSolvableResponse')]
   public function testNotSolvableResponseGivesExpectedError(?string $last_error, string $expected_message): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
 
     $temp_store = $this->container->get(CanvasAiTempStore::class);
     $temp_store->setStoredConversationState('test-conversation', 'turn-1', 'canvas_agent', ['looped' => 1], 1);
@@ -246,7 +244,7 @@ final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::storeConversationState()
    */
   public function testCleanTurnEndKeepsTheConversationState(): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     $this->keepToolCallsInHistory();
 
     $state = [
@@ -279,7 +277,7 @@ final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::getConversationId()
    */
   public function testTurnWithoutConversationIdKeepsNothing(): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     $this->keepToolCallsInHistory();
 
     $agent = $this->createMock(AiAgentEntityWrapper::class);
@@ -309,7 +307,7 @@ final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::prepareAgent()
    */
   public function testFirstTurnSeedsTheAgentFromTheTranscript(): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     $this->keepToolCallsInHistory();
 
     $agent = $this->createMock(AiAgentEntityWrapper::class);
@@ -348,7 +346,7 @@ final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::prepareAgent()
    */
   public function testLaterTurnResumesTheConversationState(): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     $this->keepToolCallsInHistory();
 
     $temp_store = $this->container->get(CanvasAiTempStore::class);
@@ -398,7 +396,7 @@ final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::prepareAgent()
    */
   public function testLaterTurnWithAnotherToolDoesNotResumeTheConversation(): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     $this->keepToolCallsInHistory();
 
     $temp_store = $this->container->get(CanvasAiTempStore::class);
@@ -451,7 +449,7 @@ final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::keepsToolCallsInHistory()
    */
   public function testConversationStateNeedsTheOptIn(): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     self::assertFalse($this->config('canvas_ai.settings')->get('keep_tool_calls_in_history'));
 
     $temp_store = $this->container->get(CanvasAiTempStore::class);
@@ -500,7 +498,7 @@ final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
    */
   #[DataProvider('providerNoResumableCheckpoint')]
   public function testTurnNamingNoResumableCheckpointSeedsFromTheTranscript(string $last_successful_request_id): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     $this->keepToolCallsInHistory();
 
     $temp_store = $this->container->get(CanvasAiTempStore::class);
@@ -563,7 +561,7 @@ final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas_ai\CanvasAiTempStore::setStoredConversationState()
    */
   public function testOnlyTheCheckpointTheClientNamesIsResumed(): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     $this->keepToolCallsInHistory();
 
     // Store a successful interaction: the user asks to add a hero, the agent
@@ -698,7 +696,7 @@ final class CanvasAiDevControllerTest extends CanvasKernelTestBase {
    */
   #[DataProvider('providerFallbackProgress')]
   public function testFallbackProgress(array $items, string $expected_progress): void {
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
     $this->config('canvas_ai.settings')->set('main_agent', 'drupal_canvas_page_agent')->save();
     $this->generateComponentConfig();
     // Running out of loops ends the hop before the provider is called, so the

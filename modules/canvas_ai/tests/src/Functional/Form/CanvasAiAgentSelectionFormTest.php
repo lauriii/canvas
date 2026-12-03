@@ -12,13 +12,11 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
  * Functional test for the Canvas AI Agents & Tools settings form.
- *
- * @todo Rename to CanvasAiAgentSelectionFormTest, see https://git.drupalcode.org/project/canvas/-/work_items/3592376
  */
 #[Group('canvas')]
 #[Group('canvas_ai')]
 #[RunTestsInSeparateProcesses]
-final class CanvasDevAiAgentSelectionFormTest extends BrowserTestBase {
+final class CanvasAiAgentSelectionFormTest extends BrowserTestBase {
 
   /**
    * The route name for the form.

@@ -19,7 +19,7 @@ use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
-use Drupal\Tests\canvas_ai\Kernel\Traits\CanvasAiDevHopTrait;
+use Drupal\Tests\canvas_ai\Kernel\Traits\CanvasAiHopTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -29,7 +29,7 @@ use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 /**
- * Tests drupal_canvas_page_agent turns driven through the dev controller.
+ * Tests drupal_canvas_page_agent turns driven through the AI controller.
  *
  * Provider responses come from the ai module's echoai provider, which matches
  * each hop's request against a recorded fixture under
@@ -45,7 +45,7 @@ use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 #[RunTestsInSeparateProcesses]
 final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
 
-  use CanvasAiDevHopTrait;
+  use CanvasAiHopTrait;
   use GenerateComponentConfigTrait;
   use RequestTrait;
   use UserCreationTrait;
@@ -115,7 +115,7 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
     // entity type.
     // @see \Drupal\canvas\Access\CanvasUiAccessCheck::access()
     $this->setUpCurrentUser(permissions: [CanvasAiPermissions::USE_CANVAS_AI, ContentTemplate::ADMIN_PERMISSION]);
-    $this->setUpAiDevHops();
+    $this->setUpAiHops();
 
     $this->config('ai.settings')
       ->set('default_providers.chat', [

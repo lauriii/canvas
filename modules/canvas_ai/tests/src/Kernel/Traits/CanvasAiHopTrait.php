@@ -20,15 +20,13 @@ use Symfony\Component\HttpFoundation\Request;
  * Requires \Drupal\Tests\canvas\Kernel\Traits\RequestTrait.
  *
  * @see \Drupal\canvas_ai\Controller\CanvasBuilder::render()
- *
- * @todo Rename to CanvasAiHopTrait, see https://git.drupalcode.org/project/canvas/-/work_items/3592376
  */
-trait CanvasAiDevHopTrait {
+trait CanvasAiHopTrait {
 
   /**
    * The controller path every hop is sent to.
    */
-  private const AI_DEV_PATH = '/admin/api/canvas/ai';
+  private const AI_PATH = '/admin/api/canvas/ai';
 
   /**
    * The number of hops one turn may take before the test gives up.
@@ -42,7 +40,7 @@ trait CanvasAiDevHopTrait {
    *
    * @see \Drupal\ai_agents\Service\AgentStatus\Storages\PrivateTempStatusStorage
    */
-  protected function setUpAiDevHops(): void {
+  protected function setUpAiHops(): void {
     // Starting the session keeps the CSRF token seed stable across the request.
     $this->container->get('session')->start();
     // The ai_agents status storage, which records the progress narration the
@@ -90,7 +88,7 @@ trait CanvasAiDevHopTrait {
    */
   protected function hop(array $prompt): array {
     $request = Request::create(
-      self::AI_DEV_PATH,
+      self::AI_PATH,
       'POST',
       content: Json::encode($prompt + [
         'request_id' => 'test-request',

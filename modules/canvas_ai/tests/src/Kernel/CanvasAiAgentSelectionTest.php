@@ -22,14 +22,12 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
  *
  * The same configured Tools reach the front end as JavaScript settings and an
  * agent's system prompt as a token, so both are covered here.
- *
- * @todo Rename to CanvasAiAgentSelectionTest, see https://git.drupalcode.org/project/canvas/-/work_items/3592376
  */
 #[Group('canvas_ai')]
 #[CoversClass(CanvasAiAgentSelectionForm::class)]
 #[CoversClass(CanvasAiHooks::class)]
 #[RunTestsInSeparateProcesses]
-final class CanvasDevAiAgentSelectionTest extends CanvasKernelTestBase {
+final class CanvasAiAgentSelectionTest extends CanvasKernelTestBase {
 
   /**
    * {@inheritdoc}
