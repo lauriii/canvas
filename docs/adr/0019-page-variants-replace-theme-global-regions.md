@@ -14,7 +14,7 @@ Canvas builds the page around the main content with one component tree per theme
 
 Site builders need multiple reusable full-page layouts, selectable per page: a marketing layout without navigation, a documentation layout with a sidebar, a default layout. The region model cannot express this. It is also coupled to theme `.info.yml` regions, a concept Canvas otherwise abstracts away from site builders, and it forces the editor to maintain a multi-region layout model with region-scoped focus, overlays, and access checks.
 
-Commercial visual builders (notably Framer) converged on a different model: a page template is itself a page built from components, containing a marker element that designates where each page's own content appears, and every page selects which template renders it.
+Many other page builders have chosen a different model: a page template is itself a page built from components, containing a marker element that designates where each page's own content appears, and every page selects which template renders it.
 
 ## Decision
 
