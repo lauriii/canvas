@@ -266,11 +266,14 @@ export const combineSuggestion: AdapterSuggestion = withCatalog({
   label: 'Combine',
   adapter: {
     id: 'combine',
+    // The server declares ten text inputs: a combined value holds at most
+    // ten pills (see combineMaxParts).
     inputs: [
       makeSlot('text_1', true),
       makeSlot('text_2', true),
-      makeSlot('text_3', false),
-      makeSlot('text_4', false),
+      ...Array.from({ length: 8 }, (_, index) =>
+        makeSlot(`text_${index + 3}`, false),
+      ),
       makeSlot('separator', false, { candidates: [] }),
       makeSlot('pattern', false, { candidates: [] }),
     ],

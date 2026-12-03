@@ -2,6 +2,7 @@
  * Compose text: its pills, its pattern, and the inputs it is stored in.
  */
 
+import { numberedInputCount, storedInputNumbers } from './catalog';
 import { stepFromSource, stepsToSource, suggestionForSource } from './chain';
 import {
   candidateCanBeEmpty,
@@ -23,10 +24,12 @@ import type {
   StaticSlotTemplate,
 } from './types';
 
-// combine exposes text_1…text_10, and each holds one pill: a combined value
-// can hold at most 10 different pills. Text runs are not counted: they are
-// all stored in the pattern.
-export const COMBINE_MAX_PARTS = 10;
+// The number of different pills a combined value can hold: each is stored in
+// one of the inputs `text_1` … `text_N` that the adapter declares (Compose
+// text declares 10). Text runs are not counted: they are all stored in the
+// pattern.
+export const combineMaxParts = (slots: AdapterInputSlot[]): number =>
+  numberedInputCount(slots, 'text');
 
 export const COMBINE_TEXT_SLOT_PATTERN = /^text_\d+$/;
 
@@ -59,7 +62,7 @@ export const withCombineParts = (
   return { ...rest, parts };
 };
 
-// The static template shared by combine's text_1…text_10 inputs, used to write
+// The static template shared by combine's text_1…text_N inputs, used to write
 // literal text runs.
 const combineTextStatic = (
   slots: AdapterInputSlot[],
@@ -256,7 +259,7 @@ interface CombinePillInput {
 // chain), it is the source of the `previous` part — the author decides where
 // the previous step's output lands. A missing `previous` part falls back to
 // the leading position so the chain link is never dropped. Pills beyond the
-// 10 available inputs are not written (see isStepComplete).
+// declared inputs are not written (see combineMaxParts, isStepComplete).
 //
 // Text without any pill has no input to refer to, while `text_1` is required:
 // it is written as the literal value of `text_1`, with the pattern `{1}`.
@@ -271,6 +274,7 @@ export const combinePartsToInputs = (
     return {};
   }
   const optionalIds = combineOptionalCandidateIds(slots);
+  const maxParts = combineMaxParts(slots);
   const pills = new Map<string, CombinePillInput>();
   // The pattern in the making: text, and the pills by the key of their source.
   const sequence: Array<{ text: string } | { pill: string }> = [];
@@ -321,14 +325,14 @@ export const combinePartsToInputs = (
   }
 
   // Number the pills.
-  const ordered = [...pills.values()].slice(0, COMBINE_MAX_PARTS);
+  const ordered = [...pills.values()].slice(0, maxParts);
   const taken = new Map<number, CombinePillInput>();
   ordered.forEach((pill) => {
     if (
       pill.slot !== undefined &&
       Number.isInteger(pill.slot) &&
       pill.slot >= 1 &&
-      pill.slot <= COMBINE_MAX_PARTS &&
+      pill.slot <= maxParts &&
       !taken.has(pill.slot)
     ) {
       taken.set(pill.slot, pill);
@@ -383,7 +387,7 @@ export const combinePartsToInputs = (
   ordered.forEach((pill) => {
     if (pill.slot === undefined) {
       const above = lowestFree((previousPill?.slot ?? 0) + 1);
-      assign(pill, above <= COMBINE_MAX_PARTS ? above : lowestFree(1));
+      assign(pill, above <= maxParts ? above : lowestFree(1));
     }
   });
   // The chain link rule: the previous step is the nested transform with the
@@ -443,7 +447,7 @@ export const combineTextCandidates = (
 export const combineChainInputName = (
   source: AdaptedPropSource,
 ): string | null => {
-  for (let index = 1; index <= COMBINE_MAX_PARTS; index++) {
+  for (const index of storedInputNumbers(source.adapterInputs, 'text')) {
     if (isAdaptedSource(source.adapterInputs?.[`text_${index}`])) {
       return `text_${index}`;
     }
@@ -467,8 +471,8 @@ export const isCombineSourceEditable = (source: AdaptedPropSource): boolean =>
 // placeholder `{N}` the pill of `text_N`, which keeps its number N. A literal
 // in `text_N` is text too: it joins the text runs around it.
 //
-// Without a pattern (a source written outside the editor): text_1…text_10 are
-// read in order, the same way, and the separator (a single space when the
+// Without a pattern (a source written outside the editor): the stored text_N
+// inputs are read in the order of their numbers, the same way, and the separator (a single space when the
 // source has none) becomes literal text between them. Empty literals are left
 // out, as the server skips them along with their separator. The pills get no
 // number: writing the parts stores them as a pattern, numbered anew. That
@@ -560,7 +564,7 @@ export const combineSourceToParts = (
   const separatorText =
     separator === undefined ? ' ' : String(separator.value ?? '');
   const parts: CombinePart[] = [];
-  for (let index = 1; index <= COMBINE_MAX_PARTS; index++) {
+  for (const index of storedInputNumbers(source.adapterInputs, 'text')) {
     const part = partOfInput(index, undefined);
     if (part === null || (part.kind === 'text' && part.text === '')) {
       continue;

@@ -11,7 +11,6 @@ import {
 
 import { humanizeEnumValue } from './model/catalog';
 import {
-  MAPPING_MAX_ROWS,
   mappingDuplicateRowSlots,
   mappingRowSlotsWithoutCase,
   nextMappingRowSlot,
@@ -31,12 +30,15 @@ export const choicesKey = (choices: ValueChoice[]): string =>
 // row keeps it when another row is removed (see MappingRow.slot).
 export const MappingRowsEditor = ({
   rows,
+  maxRows,
   caseChoices,
   outputOptions,
   numericOutputs,
   onChange,
 }: {
   rows: MappingRow[];
+  // The number of pairs that the adapter declares (see mappingMaxRows).
+  maxRows: number;
   // The values of the mapped field, when they are known (a checkbox or a
   // list field): a case is then picked from them. A stored case that is none
   // of them stays a text field (see isValueAmongChoices).
@@ -60,7 +62,7 @@ export const MappingRowsEditor = ({
   const withoutCase = mappingRowSlotsWithoutCase(rows);
   const invalidCase = (row: MappingRow) =>
     duplicates.has(row.slot) || withoutCase.has(row.slot);
-  const nextSlot = nextMappingRowSlot(rows);
+  const nextSlot = nextMappingRowSlot(rows, maxRows);
   return (
     <Flex direction="column" gap="1">
       {rows.map((row, index) => (
@@ -200,7 +202,7 @@ export const MappingRowsEditor = ({
         </Button>
         {nextSlot === null && (
           <Text size="1" color="gray">
-            A mapping can hold at most {MAPPING_MAX_ROWS} cases
+            A mapping can hold at most {maxRows} cases
           </Text>
         )}
       </Flex>

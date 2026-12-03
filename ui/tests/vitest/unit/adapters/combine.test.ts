@@ -15,11 +15,11 @@ import {
 import { stringStatic } from '@tests/vitest/fixtures/propSources';
 
 import {
-  COMBINE_MAX_PARTS,
   combineCanHoldTransformPills,
   combineChainInputName,
   combineHasContent,
   combineInputCount,
+  combineMaxParts,
   combinePartsToInputs,
   combineSourceToParts,
   combineTextCandidates,
@@ -499,12 +499,35 @@ describe('a transform pill', () => {
       { kind: 'previous' },
       pill(wrapStep('b')),
     ];
-    expect(combineInputCount(parts)).toBe(COMBINE_MAX_PARTS);
+    expect(combineInputCount(parts)).toBe(10);
     expect(isChainComplete([wrapStep('a'), composed(parts)])).toBe(true);
     // An eleventh pill would not be written.
     const tooMany = [...parts, pill(wrapStep('c'))];
-    expect(combineInputCount(tooMany)).toBe(COMBINE_MAX_PARTS + 1);
+    expect(combineInputCount(tooMany)).toBe(11);
     expect(isChainComplete([wrapStep('a'), composed(tooMany)])).toBe(false);
+    // An adapter that declares fewer text inputs holds fewer pills.
+    const threeTexts = {
+      ...createStep(combineSuggestion),
+      adapter: {
+        ...combineSuggestion.adapter,
+        inputs: combineSuggestion.adapter.inputs.filter(
+          (slot) => !/^text_([4-9]|10)$/.test(slot.name),
+        ),
+      },
+    };
+    expect(combineMaxParts(threeTexts.adapter.inputs)).toBe(3);
+    expect(
+      isChainComplete([
+        wrapStep('a'),
+        { ...threeTexts, parts: [...fields.slice(0, 2), { kind: 'previous' }] },
+      ]),
+    ).toBe(true);
+    expect(
+      isChainComplete([
+        wrapStep('a'),
+        { ...threeTexts, parts: [...fields.slice(0, 3), { kind: 'previous' }] },
+      ]),
+    ).toBe(false);
   });
 
   it('is labelled by its transform and the field it reads', () => {
@@ -552,7 +575,9 @@ describe('combine pill editor helpers', () => {
   // while the later slots (and so the pill editor) also offer the other ones.
   const requiredPropSlots = [
     makeSlot('text_1', true, { requiredCandidatesOnly: true }),
-    makeSlot('text_2', false),
+    ...Array.from({ length: 9 }, (_, index) =>
+      makeSlot(`text_${index + 2}`, false),
+    ),
     makeSlot('separator', false, { candidates: [] }),
     makeSlot('pattern', false, { candidates: [] }),
   ];
@@ -775,11 +800,38 @@ describe('combine pill editor helpers', () => {
       const inputs = combinePartsToInputs(parts, combineSlots);
       expect(
         inputNames(inputs).filter((key) => key.startsWith('text_')),
-      ).toHaveLength(COMBINE_MAX_PARTS);
+      ).toHaveLength(10);
       expect(inputs.text_10).toEqual(fieldSource('field_10'));
       expect(inputs.text_11).toBeUndefined();
       // The pattern refers to the pills that are written only.
       expect(inputs.pattern.value).toBe('{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}');
+    });
+
+    it('caps the pills at the text inputs that the adapter declares', () => {
+      // Two text inputs: no pill is written to an input that the adapter
+      // does not have.
+      const twoTexts = requiredPropSlots.filter(
+        (slot) => !/^text_([3-9]|10)$/.test(slot.name),
+      );
+      expect(combineMaxParts(requiredPropSlots)).toBe(10);
+      expect(combineMaxParts(twoTexts)).toBe(2);
+      const inputs = combinePartsToInputs(
+        [titlePill, fieldPill('field_a'), fieldPill('field_b')],
+        twoTexts,
+      );
+      expect(inputNames(inputs)).toEqual(['pattern', 'text_1', 'text_2']);
+      expect(inputs.pattern.value).toBe('{1}{2}');
+      // A stored number above them is not kept.
+      expect(
+        combinePartsToInputs(
+          [titlePill, { ...fieldPill('field_a'), slot: 5 }],
+          twoTexts,
+        ),
+      ).toEqual({
+        pattern: textStatic('{1}{2}'),
+        text_1: titleCandidate.source,
+        text_2: fieldSource('field_a'),
+      });
     });
 
     it('keeps the number of a pill that was read from a stored source', () => {
@@ -1015,6 +1067,16 @@ describe('combine pill editor helpers', () => {
         },
       };
       expect(combineChainInputName(source)).toBe('text_2');
+      // Also above the ten inputs that Compose text declares.
+      expect(
+        combineChainInputName({
+          sourceType: 'adapter:combine',
+          adapterInputs: {
+            pattern: textStatic('{12}'),
+            text_12: { sourceType: 'adapter:wrap', adapterInputs: {} },
+          },
+        }),
+      ).toBe('text_12');
     });
 
     it('returns null when no text input holds an adapter source', () => {

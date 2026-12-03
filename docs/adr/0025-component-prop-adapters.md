@@ -900,6 +900,12 @@ Build on the existing Adapter plugin system (adopt, not build):
     - Input labels are translatable, also in the translation form. Declaring
       them changed the context of the translations of existing literals
       (decision 25): the feature is unreleased.
+    - The `pattern` and `pairs` editors count the numbered inputs that the
+      adapter declares (`text_N`; `case_N` with `output_N`), up to the first
+      missing number, and write no more. They had Canvas's own counts (10
+      pills, 20 rows): an adapter of another module with fewer inputs got
+      rows that the server rejected, and one with more was capped. A
+      stored input above the count is read, not dropped.
     - Proven by a test module: `canvas_test_adapters` declares a condition,
       `text_length`, and a component test edits it in the condition row,
       with its operators, labels and description, without code of its own.

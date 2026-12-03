@@ -978,8 +978,9 @@ configuration panel:
   case: a row with an output only disables Apply. A case needs an output,
   except for a text prop, where an empty output maps the case to an empty
   text. A case can be listed only once. Removing a row does not renumber the
-  rows after it (see [Mapping](#mapping)), and a mapping holds at most 20
-  rows.
+  rows after it (see [Mapping](#mapping)). A mapping holds as many rows as
+  its adapter declares pairs: 20 for Mapping. A stored pair above them is
+  read, not dropped.
 - A Compose text step is edited as text runs and pills, in order, and is
   stored as a pattern (see [Compose text](#compose-text)): the text runs
   with a placeholder at the position of each pill, and one text input for
@@ -998,7 +999,8 @@ configuration panel:
     the first pill) becomes `text_1` and gives its own number to the pill
     that held `text_1`.
   - A field that is used twice is stored once, with two placeholders. A
-    value holds at most 10 different pills. Text runs do not count.
+    value holds as many different pills as its adapter declares text
+    inputs: 10 for Compose text. Text runs do not count.
   - The text inputs are written in the order in which the pills appear,
     after the pattern.
   - A stored source without a pattern opens with its separator as text
@@ -2054,7 +2056,11 @@ inputs declares a fixed number of optional, numbered inputs (`combine`:
 across them in `validateConfiguredInputs()`. The suggestions describe such
 numbered inputs once when they are declared one after the other and differ
 in nothing but their number (see
-[The suggestions response](#the-suggestions-response)).
+[The suggestions response](#the-suggestions-response)). The `pattern` and
+`pairs` editors write as many numbered inputs as the adapter declares,
+counted from 1 up to the first number that is missing (for `pairs`, the
+first number that lacks its `case_N` or its `output_N`): an adapter that
+declares `text_1` … `text_3` holds three pills.
 
 The enum values and the input names are stored: they cannot change after
 a release. What the panel shows is declared next to them (see below).
@@ -2225,7 +2231,9 @@ computes that time.
     row need: `then` and `else` of a condition, `pattern` and `text_1` … of
     the `pattern` editor, `case_1`, `output_1` … and `default` of the
     `pairs` editor. The attribute rejects an adapter that declares these
-    editors or a condition with other names.
+    editors or a condition with other names. It does not check that the
+    numbered inputs have no gap: the editors use the ones up to the first
+    missing number.
   - One rule names four operator keys of Canvas: a checkbox that replaces
     another field of "is set" or "is not set" makes them "is on" or "is
     off". A condition of another module that declares other keys does not

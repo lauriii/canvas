@@ -2,7 +2,11 @@
  * The case/output rows of a Mapping step.
  */
 
-import { isPairsAdapter } from './catalog';
+import {
+  isPairsAdapter,
+  numberedInputCount,
+  storedInputNumbers,
+} from './catalog';
 import { literalEditorValue, literalValueToStore } from './literals';
 import { supportsLiteralBinding } from './slots';
 
@@ -18,9 +22,10 @@ import type {
   MappingRow,
 } from './types';
 
-// mapping exposes case_1/output_1…case_20/output_20, so a mapping can hold at
-// most 20 rows.
-export const MAPPING_MAX_ROWS = 20;
+// The number of rows a mapping can hold: one per pair `case_N`/`output_N`
+// that its adapter declares (Mapping declares 20).
+export const mappingMaxRows = (adapter: AdapterDefinition): number =>
+  numberedInputCount(adapter.inputs, 'case', 'output');
 
 const MAPPING_PAIR_SLOT_PATTERN = /^(?:case|output)_\d+$/;
 
@@ -65,16 +70,19 @@ export const mappingPairSlots = (
 
 // The number for a new mapping row: the one after the highest number in use,
 // so a new row is also the last one when the rows are read back in the order
-// of their numbers. Only when that is past the last pair, the lowest free
-// number. The rows that exist are never renumbered. `null` when every pair is
-// in use.
-export const nextMappingRowSlot = (rows: MappingRow[]): number | null => {
+// of their numbers. Only when that is past the last pair that the adapter
+// declares (see mappingMaxRows), the lowest free number. The rows that exist
+// are never renumbered. `null` when every pair is in use.
+export const nextMappingRowSlot = (
+  rows: MappingRow[],
+  maxRows: number,
+): number | null => {
   const used = new Set(rows.map((row) => row.slot));
   const highest = Math.max(0, ...used);
-  if (highest < MAPPING_MAX_ROWS) {
+  if (highest < maxRows) {
     return highest + 1;
   }
-  for (let slot = 1; slot <= MAPPING_MAX_ROWS; slot++) {
+  for (let slot = 1; slot <= maxRows; slot++) {
     if (!used.has(slot)) {
       return slot;
     }
@@ -176,7 +184,8 @@ export const mappingRowsComplete = (step: AdapterStep): boolean => {
 
 // Reconstructs the rows of the rows editor from a stored mapping source, in
 // the order of the pair numbers: the order in which the server tests the
-// cases. A row keeps the number of its pair. An output is editable when it is
+// cases. A row keeps the number of its pair, also one above the pairs that
+// the adapter declares: it is not dropped. An output is editable when it is
 // a literal of the output slot whose value the editor has a text for (see
 // literalEditorValue); any other output is kept as it is.
 export const mappingSourceToRows = (
@@ -185,7 +194,7 @@ export const mappingSourceToRows = (
 ): MappingRow[] => {
   const { caseSlot, outputSlot } = mappingPairSlots(adapter);
   const rows: MappingRow[] = [];
-  for (let slot = 1; slot <= MAPPING_MAX_ROWS; slot++) {
+  for (const slot of storedInputNumbers(source.adapterInputs, 'case')) {
     const caseInput = source.adapterInputs?.[`case_${slot}`];
     const outputInput = source.adapterInputs?.[`output_${slot}`];
     if (caseInput === undefined) {

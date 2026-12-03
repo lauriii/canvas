@@ -13,10 +13,10 @@ import {
   stepChainInputName,
 } from './chain';
 import {
-  COMBINE_MAX_PARTS,
   combineCanHoldTransformPills,
   combineHasContent,
   combineInputCount,
+  combineMaxParts,
   combineTransformPillSteps,
   withCombineParts,
 } from './combine';
@@ -237,7 +237,7 @@ export const isStepComplete = (
     // would be dropped on serialization — possibly the chain link itself —
     // so exceeding the cap is incomplete too.
     const parts = step.parts ?? [];
-    if (combineInputCount(parts) > COMBINE_MAX_PARTS) {
+    if (combineInputCount(parts) > combineMaxParts(step.adapter.inputs)) {
       return false;
     }
     // A transform pill must be complete itself, and what is written must be

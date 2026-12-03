@@ -4,6 +4,7 @@ import {
   integerMappingSuggestion,
   linkSchema,
   linkStatic,
+  makeMappingSlots,
   makeSlot,
   mappingSuggestion,
   titleCandidate,
@@ -13,8 +14,8 @@ import { stringStatic } from '@tests/vitest/fixtures/propSources';
 import {
   createStep,
   isStepComplete,
-  MAPPING_MAX_ROWS,
   mappingDuplicateRowSlots,
+  mappingMaxRows,
   mappingRowSlotsWithoutCase,
   mappingSourceToRows,
   nextMappingRowSlot,
@@ -161,18 +162,39 @@ describe('mapping rows helpers', () => {
   it('numbers a new row after the highest number in use', () => {
     const rows = (...slots: number[]): MappingRow[] =>
       slots.map((slot) => ({ slot, key: `case ${slot}`, value: '' }));
-    expect(nextMappingRowSlot([])).toBe(1);
-    expect(nextMappingRowSlot(rows(1, 2, 3))).toBe(4);
+    expect(nextMappingRowSlot([], 20)).toBe(1);
+    expect(nextMappingRowSlot(rows(1, 2, 3), 20)).toBe(4);
     // A removed row leaves a gap: the rows after it are not renumbered, and
     // the gap is not filled while a higher number is free.
-    expect(nextMappingRowSlot(rows(1, 3))).toBe(4);
+    expect(nextMappingRowSlot(rows(1, 3), 20)).toBe(4);
     // The number of a removed last row is free again.
-    expect(nextMappingRowSlot(rows(1, 2))).toBe(3);
+    expect(nextMappingRowSlot(rows(1, 2), 20)).toBe(3);
     // Past the last pair, the lowest free number is used.
-    expect(nextMappingRowSlot(rows(1, 2, 4, MAPPING_MAX_ROWS))).toBe(3);
+    expect(nextMappingRowSlot(rows(1, 2, 4, 20), 20)).toBe(3);
     // No number is free when every pair is in use.
-    const all = Array.from({ length: MAPPING_MAX_ROWS }, (_, i) => i + 1);
-    expect(nextMappingRowSlot(rows(...all))).toBeNull();
+    const all = Array.from({ length: 20 }, (_, i) => i + 1);
+    expect(nextMappingRowSlot(rows(...all), 20)).toBeNull();
+    // An adapter that declares five pairs holds five rows.
+    expect(nextMappingRowSlot(rows(1, 2, 3, 4), 5)).toBe(5);
+    expect(nextMappingRowSlot(rows(1, 2, 3, 4, 5), 5)).toBeNull();
+    expect(nextMappingRowSlot(rows(2, 5), 5)).toBe(1);
+  });
+
+  it('holds as many rows as its adapter declares pairs', () => {
+    expect(mappingMaxRows(mappingSuggestion.adapter)).toBe(4);
+    expect(
+      mappingMaxRows({ id: 'pairs', inputs: makeMappingSlots({}, 5) }),
+    ).toBe(5);
+    // A pair counts when both of its inputs are declared, up to the first
+    // number that is missing.
+    expect(
+      mappingMaxRows({
+        id: 'pairs',
+        inputs: makeMappingSlots({}, 5).filter(
+          (slot) => slot.name !== 'output_3',
+        ),
+      }),
+    ).toBe(2);
   });
 
   it('finds the rows that repeat an earlier case', () => {
@@ -207,6 +229,23 @@ describe('mapping rows helpers', () => {
       { slot: 2, key: 'blue', value: '', originalValue: '' },
       { slot: 3, key: 'red', value: 'danger', originalValue: 'danger' },
     ]);
+  });
+
+  it('keeps a stored pair above the pairs of its adapter', () => {
+    const rows = mappingSourceToRows(
+      {
+        sourceType: 'adapter:mapping',
+        adapterInputs: {
+          value: titleCandidate.source,
+          case_25: { ...stringStatic, value: 'late' },
+          output_25: { ...stringStatic, value: 'Late' },
+          case_1: { ...stringStatic, value: 'early' },
+          output_1: { ...stringStatic, value: 'Early' },
+        },
+      },
+      mappingSuggestion.adapter,
+    );
+    expect(rows.map((row) => row.slot)).toEqual([1, 25]);
   });
 
   it('falls back to a single empty row when no pair is stored', () => {

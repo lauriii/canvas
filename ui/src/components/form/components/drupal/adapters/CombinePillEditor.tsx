@@ -4,7 +4,6 @@ import { Box, Button, DropdownMenu, Flex, Text } from '@radix-ui/themes';
 
 import CandidateTreeMenuItems from '../CandidateTreeMenu';
 import {
-  COMBINE_MAX_PARTS,
   combineInputCount,
   mergeAdjacentText,
   previousPillName,
@@ -36,7 +35,7 @@ export const ensureTrailingText = (parts: CombinePart[]): CombinePart[] =>
  * Token/pill editor for the combine adapter: the author writes free text and
  * inserts field references as inline pills. The ordered parts serialize to
  * combine's `pattern` input, which holds the text with a placeholder for
- * every pill, and to one of the text_1…text_10 inputs per pill (see
+ * every pill, and to one of the inputs text_1…text_N per pill (see
  * combinePartsToInputs). In a later chain step, the previous step's output is
  * a movable pill too — remove it and re-insert it to place it anywhere among
  * the text and fields. Such a step can also hold transform pills: each holds
@@ -50,6 +49,7 @@ export const ensureTrailingText = (parts: CombinePart[]): CombinePart[] =>
  */
 export const CombinePillEditor = ({
   parts,
+  maxParts,
   candidates,
   previousLabel,
   transformItems = [],
@@ -59,6 +59,8 @@ export const CombinePillEditor = ({
   onShowTransform,
 }: {
   parts: CombinePart[];
+  // The number of pills the adapter can store (see combineMaxParts).
+  maxParts: number;
   candidates: SlotCandidate[];
   // The transforms that can be inserted as a pill (see transformMenuItems).
   // Empty when the step can hold no transform pill (see
@@ -77,7 +79,7 @@ export const CombinePillEditor = ({
   onChange: (parts: CombinePart[]) => void;
 }) => {
   const inputCount = combineInputCount(parts);
-  const atCap = inputCount >= COMBINE_MAX_PARTS;
+  const atCap = inputCount >= maxParts;
   const hasPrevious = parts.some((part) => part.kind === 'previous');
   const inputRefs = useRef(new Map<number, HTMLInputElement | null>());
 
@@ -394,12 +396,8 @@ export const CombinePillEditor = ({
           // A step that became a later chain step gains the pill of the
           // previous step, which can exceed the cap: Apply is disabled until
           // a field is removed (see isStepComplete).
-          <Text
-            size="1"
-            color={inputCount > COMBINE_MAX_PARTS ? 'red' : 'gray'}
-          >
-            A combined value can hold at most {COMBINE_MAX_PARTS} fields and
-            transforms
+          <Text size="1" color={inputCount > maxParts ? 'red' : 'gray'}>
+            A combined value can hold at most {maxParts} fields and transforms
           </Text>
         )}
         {previousLabel !== undefined && !hasPrevious && (

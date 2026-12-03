@@ -336,7 +336,7 @@ export interface SlotBinding {
 // pill holding the previous step's output, and pills that each hold a
 // transform of their own (see "A transform pill" in the file header).
 //
-// A pill is stored as one of the inputs `text_1`…`text_10`, and the pattern
+// A pill is stored as one of the inputs `text_1`…`text_N`, and the pattern
 // refers to it by that number (`{2}`). `slot` is the number a pill was read
 // from: the pill keeps it when the value is written again, so the
 // placeholders of a stored pattern do not change when another pill is added

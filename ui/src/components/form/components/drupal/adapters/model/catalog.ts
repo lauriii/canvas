@@ -78,6 +78,37 @@ export const isPatternAdapter = (adapter: AdapterDefinition): boolean =>
 export const isPairsAdapter = (adapter: AdapterDefinition): boolean =>
   adapter.editor === 'pairs';
 
+// How many numbered inputs of the given kinds an adapter declares: N when
+// it declares `<prefix>_1` … `<prefix>_N` for every prefix, counted up to
+// the first number one of them lacks. Compose text declares `text_1` …
+// `text_10`: 10. Mapping declares `case_1`/`output_1` … `case_20`/
+// `output_20`: 20. The pattern and pairs editors write no more than that.
+export const numberedInputCount = (
+  slots: Pick<AdapterInputSlot, 'name'>[],
+  ...prefixes: string[]
+): number => {
+  const names = new Set(slots.map((slot) => slot.name));
+  let count = 0;
+  while (prefixes.every((prefix) => names.has(`${prefix}_${count + 1}`))) {
+    count++;
+  }
+  return count;
+};
+
+// The numbers N of the inputs `<prefix>_N` that a stored source holds, in
+// ascending order.
+export const storedInputNumbers = (
+  inputs: Record<string, unknown> | undefined,
+  prefix: string,
+): number[] => {
+  const pattern = new RegExp(`^${prefix}_([1-9]\\d*)$`);
+  return Object.keys(inputs ?? {})
+    .map((name) => pattern.exec(name)?.[1])
+    .filter((number): number is string => number !== undefined)
+    .map(Number)
+    .sort((a, b) => a - b);
+};
+
 // The label of an input: the one the catalog declares, else its name in
 // words.
 export const inputLabel = (

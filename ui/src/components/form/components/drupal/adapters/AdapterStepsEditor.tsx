@@ -38,6 +38,7 @@ import {
   combineCanHoldTransformPills,
   combineHasContent,
   combineInputCount,
+  combineMaxParts,
   combineTextCandidates,
   combineTransformPillSteps,
   transformPillName,
@@ -62,7 +63,11 @@ import {
   propOutputSchema,
   withPrimaryField,
 } from './model/fieldMenu';
-import { isMappingPairSlot, mappingPairSlots } from './model/mapping';
+import {
+  isMappingPairSlot,
+  mappingMaxRows,
+  mappingPairSlots,
+} from './model/mapping';
 import {
   joinPluralForms,
   pluralFormLabel,
@@ -1135,6 +1140,7 @@ export const AdapterStepsEditor = ({
         </Text>
         <MappingRowsEditor
           rows={step.rows ?? [{ slot: 1, key: '', value: '' }]}
+          maxRows={mappingMaxRows(step.adapter)}
           caseChoices={comparedValueChoices(step, view.chainIndex)}
           outputOptions={
             outputSchema?.enum ??
@@ -1220,6 +1226,7 @@ export const AdapterStepsEditor = ({
       <>
         <CombinePillEditor
           parts={parts}
+          maxParts={combineMaxParts(step.adapter.inputs)}
           candidates={combineTextCandidates(step.adapter.inputs)}
           previousLabel={
             chainIndex > 0
