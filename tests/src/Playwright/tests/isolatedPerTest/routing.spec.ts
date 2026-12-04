@@ -7,6 +7,21 @@ import type { Request } from '@playwright/test';
 test.use({ modules: ['canvas_test_sdc'], enableTestExtensions: true });
 
 test.describe('Routing', () => {
+  test('Shows no page in the navigator on the Canvas root', async ({
+    page,
+    canvas,
+    drupal,
+  }) => {
+    await drupal.login({ username: 'editor', password: 'editor' });
+    await canvas.openCanvasRoot();
+    const navigationButton = page.getByTestId('canvas-navigation-button');
+    await expect(navigationButton).toContainText('No page selected');
+    await expect(navigationButton).not.toContainText('Untitled page');
+
+    await canvas.createCanvas();
+    await expect(navigationButton).toContainText('Untitled page');
+  });
+
   test('Visits a component router URL directly', async ({
     page,
     canvas,
