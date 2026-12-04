@@ -28,3 +28,16 @@ export async function installStylePolyfill(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(checkbox).toBeDisabled();
 }
+
+/**
+ * Adds a style from its category's "+" menu in the Style tab. A component
+ * that accepts many styles shows only the ones in use.
+ */
+export async function addStyle(
+  page: Page,
+  category: string,
+  styleId: string,
+): Promise<void> {
+  await page.getByTestId(`canvas-style-add-${category}`).click();
+  await page.getByTestId(`canvas-style-add-item-${styleId}`).click();
+}

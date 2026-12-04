@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
-import { installStylePolyfill } from '../../utils/styles.js';
+import { addStyle, installStylePolyfill } from '../../utils/styles.js';
 
 import type { Page } from '@playwright/test';
 
@@ -40,7 +40,11 @@ test.describe('Component styles', () => {
     const tab = page.getByTestId('canvas-style-tab');
     await expect(tab).toBeVisible();
 
+    // The section accepts more than eight styles: only the ones in use show,
+    // and each category's "+" adds the others.
     const spacing = page.getByTestId('canvas-style-spacing');
+    await expect(spacing).toHaveCount(0);
+    await addStyle(page, 'Spacing', 'spacing');
     await pickSpacing(page, 'Large');
     await expect(spacing).toHaveAttribute('data-style-set', 'true');
     // Radix renders tab labels twice, one hidden to reserve bold width.
@@ -51,8 +55,11 @@ test.describe('Component styles', () => {
       await expect(section).toHaveClass(/\bp-8\b/);
     });
 
-    // Labels too long for the row get a select; unset is "Not set", never
-    // "Default".
+    // An added list style opens its list. Labels too long for the row get a
+    // select; unset is "Not set", never "Default".
+    await addStyle(page, 'Spacing', 'size');
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.keyboard.press('Escape');
     const size = page.getByTestId('canvas-style-size');
     await expect(size.getByRole('combobox')).toHaveText('Not set');
 
@@ -85,7 +92,9 @@ test.describe('Component styles', () => {
 
     await canvas.clickPreviewComponent(SECTION);
     await page.getByTestId('canvas-settings-tab-style').click();
+    await addStyle(page, 'Spacing', 'spacing');
     await pickSpacing(page, 'Small');
+    await addStyle(page, 'Shape', 'rounded');
     await page.getByTestId('canvas-style-rounded').getByRole('switch').click();
     await page.keyboard.press('Meta+Alt+c');
     await expect(page.getByText('Copied 2 styles.')).toBeVisible();
