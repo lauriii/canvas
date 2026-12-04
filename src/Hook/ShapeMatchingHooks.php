@@ -39,6 +39,9 @@ use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
+use Drupal\Core\Field\BaseFieldDefinition;
+use Drupal\Core\Field\FieldConfigInterface;
+use Drupal\Core\Field\FieldTypePluginManagerInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\datetime\Plugin\Field\FieldType\DateTimeItem;
@@ -91,6 +94,8 @@ class ShapeMatchingHooks {
 
   /**
    * Implements hook_field_info_alter().
+   *
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\StringSemanticsConstraint::FIELD_TYPE_DEFINITION_KEY
    */
   #[Hook('field_info_alter')]
   public static function fieldInfoAlter(array &$info): void {
@@ -124,6 +129,30 @@ class ShapeMatchingHooks {
       if (\array_key_exists($plugin_id, $info)) {
         $info[$plugin_id]['class'] = $class;
       }
+    }
+
+    // On behalf of the Address module, unless it declares string semantics
+    // itself. Prose: the parts of a postal address as printed on an envelope,
+    // which humans read as they are. Structured (the default, so not listed):
+    // `country_code`, an ISO code that the formatter replaces with the country
+    // name, and `langcode`.
+    // @see \Drupal\address\Plugin\Field\FieldType\AddressItem::propertyDefinitions()
+    // @see \Drupal\address\Plugin\Field\FieldFormatter\AddressDefaultFormatter::getValues()
+    if (($info['address']['provider'] ?? NULL) === 'address' && !isset($info['address'][StringSemanticsConstraint::FIELD_TYPE_DEFINITION_KEY])) {
+      $info['address'][StringSemanticsConstraint::FIELD_TYPE_DEFINITION_KEY] = \array_fill_keys([
+        'address_line1',
+        'address_line2',
+        'address_line3',
+        'organization',
+        'given_name',
+        'additional_name',
+        'family_name',
+        'locality',
+        'dependent_locality',
+        'administrative_area',
+        'postal_code',
+        'sorting_code',
+      ], StringSemanticsConstraint::PROSE);
     }
   }
 
@@ -165,6 +194,79 @@ class ShapeMatchingHooks {
         ],
       ]);
       $fields['uri']->setRequired(\TRUE);
+    }
+
+    self::addDeclaredStringSemantics($fields);
+  }
+
+  /**
+   * Implements hook_entity_bundle_field_info_alter().
+   */
+  #[Hook('entity_bundle_field_info_alter')]
+  public static function entityBundleFieldInfoAlter(array &$fields, EntityTypeInterface $entity_type, string $bundle): void {
+    self::addDeclaredStringSemantics($fields);
+  }
+
+  /**
+   * Adds the string semantics that field types declare to field definitions.
+   *
+   * Any module can declare the string semantics of a field type's properties
+   * in the `canvas_string_semantics` field type plugin definition key, without
+   * depending on Canvas. Canvas adds the matching `StringSemantics` constraint
+   * to every field of that type.
+   *
+   * A `StringSemantics` constraint that a property definition already has
+   * wins: one defined by the field type for the property, or one added to the
+   * field by another module or by ::entityBaseFieldInfoAlter(). Constraints
+   * that a field item class adds in its ::getConstraints() method are not
+   * taken into account. A field item class whose ::getConstraints() does not
+   * call the parent drops the declared semantics.
+   *
+   * @param array<string, \Drupal\Core\Field\FieldDefinitionInterface> $field_definitions
+   *   The base or bundle field definitions of an entity type.
+   *
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\StringSemanticsConstraint::FIELD_TYPE_DEFINITION_KEY
+   */
+  private static function addDeclaredStringSemantics(array $field_definitions): void {
+    $field_type_manager = \Drupal::service(FieldTypePluginManagerInterface::class);
+    foreach ($field_definitions as $field_definition) {
+      // Only these field definitions allow adding property constraints:
+      // - base fields and fields defined in code (BaseFieldDefinition)
+      // - configurable fields and base field overrides (FieldConfigInterface)
+      if (!$field_definition instanceof BaseFieldDefinition && !$field_definition instanceof FieldConfigInterface) {
+        continue;
+      }
+      $field_type_definition = $field_type_manager->getDefinition($field_definition->getType(), FALSE);
+      $declared_semantics = $field_type_definition[StringSemanticsConstraint::FIELD_TYPE_DEFINITION_KEY] ?? [];
+      if (!\is_array($declared_semantics) || $declared_semantics === []) {
+        continue;
+      }
+
+      $item_definition = $field_definition->getItemDefinition();
+      // Supports both the current and the deprecated `ComplexData` options.
+      // @see \Drupal\Core\Field\BaseFieldDefinition::addPropertyConstraints()
+      $complex_data_constraint = $item_definition->getConstraint('ComplexData') ?? [];
+      $item_level_property_constraints = $complex_data_constraint['properties'] ?? $complex_data_constraint;
+      foreach ($declared_semantics as $property_name => $semantic) {
+        \assert(\is_string($property_name));
+        \assert(\in_array($semantic, [
+          StringSemanticsConstraint::PROSE,
+          StringSemanticsConstraint::MARKUP,
+          StringSemanticsConstraint::STRUCTURED,
+        ], TRUE), \sprintf('The `%s` field type declares an invalid string semantic for its `%s` property.', $field_definition->getType(), $property_name));
+        $property_definition = $field_definition->getFieldStorageDefinition()->getPropertyDefinition($property_name);
+        if ($property_definition === NULL) {
+          continue;
+        }
+        if ($property_definition->getConstraint('StringSemantics') !== NULL || isset($item_level_property_constraints[$property_name]['StringSemantics'])) {
+          continue;
+        }
+        $field_definition->addPropertyConstraints($property_name, [
+          'StringSemantics' => [
+            'semantic' => $semantic,
+          ],
+        ]);
+      }
     }
   }
 

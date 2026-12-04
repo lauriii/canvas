@@ -1,0 +1,7 @@
+name: 'Canvas test: string semantics'
+type: module
+description: 'Declares string semantics for a field type, like a contributed module would.'
+package: Testing
+dependencies:
+  - canvas:canvas
+  - drupal:field
