@@ -16,6 +16,10 @@ namespace Drupal\canvas\Plugin\Adapter;
  * `\Stringable` only because it is passed on as an evaluation result, which
  * accepts no other object: reading it as text fails.
  *
+ * An adapter neither creates this nor names its class: it returns the value
+ * of a branch input as it is, or not at all. That is all the adapter API
+ * says about it.
+ *
  * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$branch
  * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
  *

@@ -73,6 +73,11 @@ final class AdapterInputException extends \LogicException {
    *   That input.
    *
    * @return $this
+   *
+   * @internal
+   *   Canvas records the path while the exception passes through the
+   *   transforms that hold the failing one: an adapter throws the exception
+   *   with its own plugin ID only.
    */
   public function prefixPath(string $adapter_id, string $input_name): static {
     $this->path = [$adapter_id, $input_name, ...$this->path];
@@ -118,6 +123,9 @@ final class AdapterInputException extends \LogicException {
    * @return self|null
    *   The exception itself or the first one of its previous exceptions that
    *   is the error of a transform, or NULL if none is.
+   *
+   * @internal
+   *   For the error handling of Canvas.
    */
   public static function find(\Throwable $e): ?self {
     for ($current = $e; $current !== NULL; $current = $current->getPrevious()) {

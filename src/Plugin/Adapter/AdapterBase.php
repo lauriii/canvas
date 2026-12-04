@@ -12,6 +12,21 @@ use JsonSchema\Constraints\Constraint;
 use JsonSchema\Validator;
 
 /**
+ * The base class of every adapter: extend it, do not implement the interface.
+ *
+ * It implements what the declarations of the `#[Adapter]` attribute say
+ * (the inputs, their schemas, the output, the translatable inputs, the
+ * dependency removal of optional inputs) and validates every value and
+ * every setting literal against the schema of its input. An adapter
+ * implements ::adapt(), and overrides ::processInput(),
+ * ::validateConfiguredInputs(), ::calculateInputDependencies(),
+ * ::getTranslatableInputs(), ::getInputLabel() or
+ * ::onInputDependencyRemoval() only when its declarations cannot say it.
+ * These helpers are for an adapter: ::validateInputValue(),
+ * ::numericInputValue(), ::isEmptyValue().
+ *
+ * @see \Drupal\canvas\Plugin\Adapter\Adapter
+ *
  * @internal
  *
  * @phpstan-import-type JsonSchema from \Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType
@@ -84,6 +99,9 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
    *   as-is otherwise.
    *
    * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::buildAdapterSuggestions()
+   *
+   * @internal
+   *   An adapter gets this from ::processInput().
    */
   protected static function numberAsText(array $json_schema_type, mixed $value): mixed {
     return $json_schema_type === ['type' => 'string'] && (\is_int($value) || \is_float($value)) ? (string) $value : $value;
@@ -261,6 +279,9 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
    *   any: `[src] The property src is required`.
    *
    * @see ::validateInputValue()
+   *
+   * @internal
+   *   An adapter calls ::validateInputValue(), which says which input failed.
    */
   public static function validateConformanceToJsonSchemaType(array $schema, mixed $value): bool {
     $schema = Validator::arrayToObjectRecursive($schema);
@@ -280,6 +301,9 @@ abstract class AdapterBase extends PluginBase implements AdapterInterface {
 
   /**
    * @return JsonSchema
+   *
+   * @internal
+   *   The declared `output`, as ::matchesOutputSchema() compares it.
    */
   public function getOutputSchema(): array {
     \assert(\is_array($this->getPluginDefinition()));

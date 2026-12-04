@@ -191,6 +191,9 @@ final class AdapterInput {
    *   Keyed by the value as text, in the order of the `enum` of the schema:
    *   the declared label, else the value in words. Empty for an input
    *   without such a list.
+   *
+   * @internal
+   *   For the catalog that describes the adapters to the editor.
    */
   public function getEnumLabels(): array {
     $labels = [];
@@ -231,6 +234,9 @@ final class AdapterInput {
    *   for an input that mirrors the output, from the targeted prop). A list
    *   of shapes otherwise: the fields matching any of them are offered. An
    *   empty list for a setting: no field is offered.
+   *
+   * @internal
+   *   For the suggestions of the fields that an input offers.
    */
   public function getCandidateSchemas(): ?array {
     return $this->setting ? [] : $this->candidateSchemas;

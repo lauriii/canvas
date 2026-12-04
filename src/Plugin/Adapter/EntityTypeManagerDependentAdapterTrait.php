@@ -8,8 +8,13 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
+ * Injects the entity type manager into an adapter of Canvas.
+ *
  * @see \Drupal\Core\Plugin\ContainerFactoryPluginInterface
+ *
  * @internal
+ *   Not part of the adapter API: an adapter of another module that needs a
+ *   service implements \Drupal\Core\Plugin\ContainerFactoryPluginInterface.
  */
 trait EntityTypeManagerDependentAdapterTrait {
 

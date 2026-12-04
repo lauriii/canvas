@@ -10,6 +10,8 @@ namespace Drupal\canvas\Plugin\Adapter;
  * @see \Drupal\canvas_adapters_time\Plugin\Adapter\CurrentTimeTrait
  *
  * @internal
+ *   For the date adapters of Canvas and of its submodules, not part of the
+ *   adapter API: an adapter of another module parses its dates itself.
  */
 trait DateInputTrait {
 
