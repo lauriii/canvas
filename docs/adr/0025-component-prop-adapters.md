@@ -1223,7 +1223,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       editor reads them from the catalog (decision 36), and the CLI and the
       shared fixtures do not name them. The tests of Canvas expect no
       adapter for `type: number` and `format: uri-reference` props of their
-      own; the catalog test and the content template test enable the module.
+      own; the catalog test, the content template test and a case of the
+      suggester test enable the module. The suggester test checks that
+      Calculate is offered for a number prop and Build URL for a URL prop,
+      and that their settings offer a literal only.
       The editor's catalog fixture keeps both entries, as the catalog of a
       site with the module.
     - Rejected: a contrib project. The submodule ships and is tested with

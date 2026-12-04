@@ -35,3 +35,7 @@ decisions 44 and 45 in `docs/adr`.
 Canvas's `composer run phpunit` runs this module's tests with its own. To run
 only these, run them by path, for example
 `composer run phpunit -- modules/canvas_adapters_extra/tests/src/Kernel/ExtraAdaptersTest.php`.
+
+Canvas's `PropSourceSuggesterTest::testTimestampFieldCandidatesForDateSlots()`
+enables the module and checks which props and fields the two transforms are
+offered for.

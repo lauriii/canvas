@@ -745,6 +745,44 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     self::assertContains('truncate', \array_column(\array_column(\array_filter($response['props']['test_string'], static fn (array $item): bool => isset($item['adapter'])), 'adapter'), 'id'));
     self::assertSame('Shorten text', $response['adapters']['truncate']['label']);
     self::assertSame(['label' => 'Maximum length', 'description' => 'In characters, including the ending.'], $response['adapters']['truncate']['inputs']['length']);
+
+    // The transforms of Extra Transforms are offered once their module is
+    // installed, as those of any other module: Calculate for a number prop,
+    // Build URL for a URL prop. Their settings offer no field, only a
+    // literal.
+    // @see \Drupal\canvas_adapters_extra\Plugin\Adapter\CalculateAdapter
+    // @see \Drupal\canvas_adapters_extra\Plugin\Adapter\BuildUrlAdapter
+    self::assertArrayNotHasKey('calculate', $offered_inputs('test_number'));
+    self::assertArrayNotHasKey('build_url', $offered_inputs('test_string_format_uri_reference'));
+    $this->enableModules(['canvas_adapters_extra']);
+    $extra_suggestions = $this->container->get(PropSourceSuggester::class)
+      ->suggest(
+        'sdc_test_all_props:all-props',
+        $all_props->metadata,
+        EntityDataDefinition::createFromDataType('entity:node:foo'),
+      );
+    $offered_extra_inputs = static fn (string $prop_name): array => \array_column(\array_column($extra_suggestions["⿲sdc_test_all_props:all-props␟$prop_name"][PropSource::Adapter->value], 'adapter'), 'inputs', 'id');
+    self::assertArrayHasKey('calculate', $offered_extra_inputs('test_number'));
+    self::assertArrayNotHasKey('calculate', $offered_extra_inputs('test_string'));
+    self::assertArrayHasKey('build_url', $offered_extra_inputs('test_string_format_uri_reference'));
+    self::assertArrayNotHasKey('build_url', $offered_extra_inputs('test_string'));
+    $calculate_slots = \array_column($offered_extra_inputs('test_number')['calculate'], NULL, 'name');
+    self::assertSame(['a', 'operation', 'b'], \array_keys($calculate_slots));
+    foreach (['a', 'b'] as $operand) {
+      self::assertContains('Units', \array_column($calculate_slots[$operand]['candidates'], 'label'), $operand);
+    }
+    $build_url_slots = \array_column($offered_extra_inputs('test_string_format_uri_reference')['build_url'], NULL, 'name');
+    self::assertSame(['value', 'prefix', 'suffix'], \array_keys($build_url_slots));
+    self::assertContains('Title', \array_column($build_url_slots['value']['candidates'], 'label'));
+    foreach ([[$calculate_slots, 'operation'], [$build_url_slots, 'prefix'], [$build_url_slots, 'suffix']] as [$slots, $setting]) {
+      self::assertSame([], $slots[$setting]['candidates'], $setting);
+      self::assertIsArray($slots[$setting]['static'], $setting);
+    }
+    $extra_response = $this->container->get(PropSourceSuggester::class)->structureSuggestionsForHierarchicalResponse($extra_suggestions);
+    self::assertSame('Calculate', (string) $extra_response['adapters']['calculate']['label']);
+    self::assertArrayHasKey('build_url', $extra_response['adapters']);
+    self::assertContains('build_url', \array_column(\array_column(\array_filter($extra_response['props']['test_string_format_uri_reference'], static fn (array $item): bool => isset($item['adapter'])), 'adapter'), 'id'));
+    self::assertContains('calculate', \array_column(\array_column(\array_filter($extra_response['props']['test_number'], static fn (array $item): bool => isset($item['adapter'])), 'adapter'), 'id'));
   }
 
   /**
