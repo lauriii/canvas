@@ -12,6 +12,7 @@ import {
   chooseControl,
   convertCustom,
   customValue,
+  degradedAt,
   degradedEntries,
   describeSkipped,
   editTarget,
@@ -203,6 +204,11 @@ describe('degradedEntries', () => {
         'spacing',
       ]),
     ).toEqual({ spacing: 'unavailable' });
+    // The notice names, and fixes, that value only.
+    expect(
+      degradedAt({ base: 'large', md: 'huge' }, definitions.spacing, undefined),
+    ).toEqual(['md', 'huge']);
+    expect(degradedAt('large', definitions.spacing, undefined)).toBeUndefined();
   });
 });
 

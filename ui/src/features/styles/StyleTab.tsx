@@ -21,6 +21,7 @@ import { useStyleDecorations } from '@/features/styles/styleDecorations';
 import { useStylePartFocus } from '@/features/styles/stylePartFocus';
 import { useStyleElements } from '@/features/styles/stylePreview';
 import {
+  degradedAt,
   editTarget,
   groupByCategory,
   isCustomValue,
@@ -305,14 +306,29 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
         const bareId = styleIdOf(styleId);
         const part = partOf(styleId);
         const definition = definitions[bareId];
+        // A style still offered and accepted degrades one value at a time:
+        // the notice is about, and its actions fix, that value only. A style
+        // that is gone or not accepted is about every value.
+        const oneValue = Boolean(definition) && reason !== 'not_accepted';
+        const [at, optionId] = (oneValue &&
+          definition &&
+          degradedAt(selection[styleId], definition, limits[styleId])) ||
+          styleBreakpointValues(selection[styleId])[0] || [STYLE_BASE, ''];
         const styleLabel = definition?.label ?? hiddenStyles[bareId] ?? bareId;
+        const range = sizeRange(selection[styleId], at, breakpointLabel);
+        const sizes = oneValue && range !== 'all sizes' ? ` (${range})` : '';
         const label =
-          part === undefined
+          (part === undefined
             ? styleLabel
-            : `${parts[part]?.label ?? part} › ${styleLabel}`;
-        // The first stored value: the one a notice is about.
-        const optionId =
-          styleBreakpointValues(selection[styleId])[0]?.[1] ?? '';
+            : `${parts[part]?.label ?? part} › ${styleLabel}`) + sizes;
+        // Removes the value the notice is about.
+        const remove = () =>
+          setValue(
+            styleId,
+            oneValue
+              ? withValueAt(selection[styleId], at, undefined)
+              : undefined,
+          );
         const optionLabel =
           definition?.options.find((o) => o.id === optionId)?.label ??
           definition?.notOffered[optionId] ??
@@ -381,7 +397,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                       size="1"
                       variant="soft"
                       color="gray"
-                      onClick={() => setValue(styleId, undefined)}
+                      onClick={remove}
                     >
                       Remove
                     </Button>
@@ -441,7 +457,14 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                   {canReplace && (
                     <Select.Root
                       size="1"
-                      onValueChange={(next) => setValue(styleId, next)}
+                      // Always the "Replace" prompt, for the next value too.
+                      value=""
+                      onValueChange={(next) =>
+                        setValue(
+                          styleId,
+                          withValueAt(selection[styleId], at, next),
+                        )
+                      }
                     >
                       <Select.Trigger
                         placeholder="Replace"
@@ -456,12 +479,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                       </Select.Content>
                     </Select.Root>
                   )}
-                  <Button
-                    size="1"
-                    variant="soft"
-                    color="gray"
-                    onClick={() => setValue(styleId, undefined)}
-                  >
+                  <Button size="1" variant="soft" color="gray" onClick={remove}>
                     Remove
                   </Button>
                 </Flex>

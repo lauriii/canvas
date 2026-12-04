@@ -169,6 +169,20 @@ export function degradedEntries(
 }
 
 /**
+ * The first breakpoint value of a style that doesn't render as stored, as
+ * `[breakpoint, option ID]`, or undefined.
+ */
+export function degradedAt(
+  stored: StyleValue | undefined,
+  definition: StyleDefinition,
+  limit: StyleLimit | undefined,
+): [string, string] | undefined {
+  return styleBreakpointValues(stored).find(([, optionId]) =>
+    degradedValue(definition, limit, optionId),
+  );
+}
+
+/**
  * Why one stored option ID does not render as stored, or undefined.
  *
  * @see \Drupal\canvas\Style\ComponentStyles::degradedValue()
