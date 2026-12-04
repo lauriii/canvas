@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useParams } from 'react-router';
 import { Box, Flex, Text } from '@radix-ui/themes';
 
@@ -27,7 +27,11 @@ export interface AdapterPreview {
   // flight. It is what checks that the targeted prop accepts the value, so a
   // value is only applied once it holds.
   settled: boolean;
-  loading: boolean;
+  // Whether the error, value or `hasValue` below belong to an earlier
+  // configuration, while the current one is debounced or in flight. They
+  // stay shown until the new result replaces them, so the row does not
+  // jump at every pause in typing.
+  stale: boolean;
   error: string | null;
   value: unknown;
   hasValue: boolean;
@@ -106,20 +110,33 @@ export const useAdapterPreview = (
   // The preview is what checks that the targeted prop accepts the value, so
   // Apply needs the preview of the current configuration: not an earlier one
   // (while an edit is debounced) and not one that is still in flight.
-  const previewSettled =
-    !entityType ||
-    !previewEntityId ||
-    (previewState.isSuccess &&
+  const available = !!entityType && !!previewEntityId;
+  const current =
+    !available ||
+    (!previewState.isLoading &&
       JSON.stringify(previewState.originalArgs?.source) === serializedJson);
+  const previewSettled = current && (!available || previewState.isSuccess);
+
+  // The last result, of this configuration or an earlier one.
+  const last = useRef<Pick<AdapterPreview, 'error' | 'value' | 'hasValue'>>({
+    error: null,
+    value: undefined,
+    hasValue: false,
+  });
+  if (previewState.isSuccess || previewState.isError) {
+    last.current = {
+      error: previewError,
+      value: previewState.data?.value,
+      hasValue: !!previewState.data,
+    };
+  }
 
   return {
-    available: !!entityType && !!previewEntityId,
+    available,
     complete,
     settled: previewSettled,
-    loading: previewState.isLoading,
-    error: previewError,
-    value: previewState.data?.value,
-    hasValue: !!previewState.data,
+    stale: complete && !current,
+    ...last.current,
   };
 };
 
@@ -151,6 +168,9 @@ const PreviewValue = ({
 // The row that shows the live preview of a value. `propName` and
 // `propSchema` say what a value means for the prop.
 //
+// While the preview of the current configuration is pending, the last result
+// stays, dimmed; "Evaluating…" shows only while there is none yet.
+//
 // With `announce`, the message of the row (the value, the error, or why there
 // is none) is a live region that a screen reader reads out as it changes.
 // The label of the row and "Evaluating…" are outside of it: each change of
@@ -169,7 +189,8 @@ export const AdapterPreviewRow = ({
   propSchema?: SlotSchema;
   announce?: boolean;
 }) => {
-  const evaluating = preview.complete && preview.loading;
+  const hasResult = preview.hasValue || !!preview.error;
+  const evaluating = preview.stale && !hasResult;
   return (
     <Flex
       direction="column"
@@ -188,6 +209,8 @@ export const AdapterPreviewRow = ({
       <Box
         role={announce ? 'status' : undefined}
         aria-live={announce ? 'polite' : undefined}
+        aria-busy={preview.stale || undefined}
+        className={preview.stale ? styles.previewStale : undefined}
       >
         {evaluating ? null : !preview.complete ? (
           <Text size="1" color="gray">

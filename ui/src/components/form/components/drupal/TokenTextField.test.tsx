@@ -156,6 +156,28 @@ describe('TokenTextField', () => {
     expect(lastRun.selectionStart).toBe(1);
   });
 
+  it('keeps the last preview, busy, while the preview of the next edit is pending', async () => {
+    let answers = 0;
+    mocks.previewAnswer = () => ({ data: { value: `Preview ${++answers}` } });
+    const { user, field, textRun } = renderText();
+    await user.type(textRun(2), '.');
+    await waitForPreviewRequest();
+    const preview = within(field).getByTestId('token-text-preview-text');
+    await waitFor(() => expect(preview).toHaveTextContent('Preview 1'));
+    const value = within(preview).getByText('Preview 1').parentElement!;
+    expect(value).not.toHaveAttribute('aria-busy');
+
+    await user.type(textRun(2), '.');
+
+    expect(preview).toHaveTextContent('Preview 1');
+    expect(preview).not.toHaveTextContent('Evaluating…');
+    expect(value).toHaveAttribute('aria-busy', 'true');
+    expect(within(field).getByRole('button', { name: 'Apply' })).toBeDisabled();
+    await waitForPreviewRequest();
+    await waitFor(() => expect(preview).toHaveTextContent('Preview 2'));
+    expect(value).not.toHaveAttribute('aria-busy');
+  });
+
   it('shows why an edit could not be applied', async () => {
     const { user, field, textRun } = renderText();
     await user.type(textRun(2), '.');

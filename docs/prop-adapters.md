@@ -1262,6 +1262,9 @@ configuration panel:
   (`role="status"`): a screen reader announces the value, the error, or
   why there is none, once per change. The label "Preview" and
   "Evaluating…" are outside of it, so they are not read with every value.
+  While the preview of an edit is debounced or in flight, the last value or
+  error stays, dimmed and `aria-busy`; "Evaluating…" shows only while there
+  is no result yet. The row does not jump at every pause in typing.
   The preview of the input with field tokens of a text prop is not
   announced: it runs anew at every pause in typing. The preview row shows
   the value as the author reads it (`propValueText()`): a boolean by what

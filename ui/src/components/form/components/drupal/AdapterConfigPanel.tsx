@@ -194,10 +194,10 @@ const AdapterConfigPanel = ({
       ? steps.length === 0
         ? 'Add a transform to apply.'
         : 'Complete the required inputs to apply.'
-      : preview.error
-        ? `The preview failed: ${preview.error}`
-        : !preview.settled
-          ? 'The preview is being evaluated.'
+      : preview.stale
+        ? 'The preview is being evaluated.'
+        : preview.error
+          ? `The preview failed: ${preview.error}`
           : null;
 
   const handleApply = async () => {

@@ -228,6 +228,13 @@
   overflow-wrap: anywhere;
 }
 
+/* The last result, while the preview of the current configuration is pending
+   (see AdapterPreviewRow). The delay keeps a quick answer from flickering. */
+.previewStale {
+  transition: opacity 150ms ease 300ms;
+  opacity: 0.5;
+}
+
 /* The pill editor of the one text step of a text prop in the Settings panel
    (see TokenTextField): no box of a step around it. */
 .inlineInputs {

@@ -1118,7 +1118,8 @@ Build on the existing Adapter plugin system (adopt, not build):
       assistive technology. In the panel, the message of the preview
       (not its label, not "Evaluating…") is a polite live region. The
       input with field tokens does not announce its preview, which runs
-      anew at every pause in typing.
+      anew at every pause in typing. While a preview is pending, the last
+      result stays, dimmed, instead of "Evaluating…".
     - A new condition starts with the operator for the kind of its field.
       Each operator declares the kinds it is the default for
       (`ConditionOperator::$defaultFor`): "is on" (checkbox), "is in the
