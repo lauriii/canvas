@@ -1050,9 +1050,28 @@ Build on the existing Adapter plugin system (adopt, not build):
       transforms offered for each prop, the catalog and the rule. It
       dropped every suggestion without a `source`, so agents saw no
       transform at all.
+    - `tests/fixtures/prop-adapters/combine-pattern.json` holds how a
+      Compose text pattern is read, which both `CombineAdapter` and the
+      editor implement. A kernel test and a Vitest test read it too.
     - Rejected: sending the steps of each stored source in a response. The
       editor reads the steps itself from the source and the catalog, and the
       rule is about what a writer stores, not about what the server sends.
+    - Deferred: moving the editor's codec (`sourceToSteps()`,
+      `stepsToSource()`, the Compose text pattern) into a package that the
+      CLI imports (decision 32 made that possible). The codec works on the
+      editor's steps: each step holds the input slots and field candidates
+      of the suggestions response, which the CLI does not build, and the CLI
+      builds no transforms: it pushes the templates that an author or an
+      agent wrote, as they are. It moves when a writer outside the editor
+      needs it. Until then the fixtures, the server methods and the rule in
+      the agents context keep writers in line.
+    - Deferred: shared cases for when the output of a step must have a value
+      (the editor's `stepMustHaveValue()`, the server's handing down of
+      "required"), and cases that evaluate a source against an entity. The
+      editor decides the former from the candidates of the suggestions
+      response, not from the stored source, so a case needs a suggestions
+      response too. The editor evaluates nothing: the preview asks the
+      server.
 
 41. **A stored transform is stored API, and a change of it ships with an
     update.** The feature is unreleased, so stored formats changed without

@@ -1723,7 +1723,17 @@ against the server, and the declarations of the adapters that the file
 lists against the plugins. `chain.test.ts` reads them with those
 declarations into steps (`sourceToSteps()`) and writes the steps back
 (`stepsToSource()`) unchanged. A case that one implementation reads
-otherwise fails in its test.
+otherwise fails in its test. The same holds for how a Compose text pattern
+is read (`tests/fixtures/prop-adapters/combine-pattern.json`):
+`CombineAdapter::parsePattern()` and the editor's `parseCombinePattern()`
+split each pattern into the same text and placeholders, and the server
+rejects the patterns with a single brace.
+
+The code that reads and writes steps (`sourceToSteps()`, `stepsToSource()`
+and the Compose text pattern) is the editor's own: the CLI does not import
+it. A writer outside the editor follows the rule as documented here and in
+the CLI's agents context, and can check its trees against the server's
+`getChainLinkInputName()`.
 
 `canvas agents-context content-templates` of the CLI writes what an agent
 needs to write a transform to `prop-transforms.json`: the transforms offered

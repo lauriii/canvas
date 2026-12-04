@@ -40,6 +40,8 @@ import {
   withCombineParts,
 } from '@/components/form/components/drupal/adapterSource';
 
+import combinePatternFixture from '../../../../../tests/fixtures/prop-adapters/combine-pattern.json';
+
 import type {
   AdapterStep,
   CombinePart,
@@ -667,6 +669,31 @@ describe('combine pill editor helpers', () => {
       expect(parseCombinePattern('{{{1}}}')).toEqual(['{', 1, '}']);
       expect(parseCombinePattern('{1}}}')).toEqual([1, '}']);
       expect(parseCombinePattern('}}{{')).toEqual(['}{']);
+    });
+
+    // The cases that the server checks too: the two readers of a pattern
+    // cannot drift apart. The server rejects a single brace, which the editor
+    // never writes.
+    // @see tests/fixtures/prop-adapters/combine-pattern.json
+    // @see \Drupal\Tests\canvas\Kernel\Plugin\Adapter\Phase1AdapterPluginsTest::testCombinePattern()
+    it.each(
+      combinePatternFixture.cases.flatMap(({ pattern, segments }) =>
+        segments === undefined ? [] : [{ pattern, segments }],
+      ),
+    )('reads $pattern as the server does', ({ pattern, segments }) => {
+      expect(parseCombinePattern(pattern)).toEqual(segments);
+      // Written back from its parts, it reads the same.
+      expect(
+        parseCombinePattern(
+          segments
+            .map((segment) =>
+              typeof segment === 'number'
+                ? `{${segment}}`
+                : escapeCombinePatternText(segment),
+            )
+            .join(''),
+        ),
+      ).toEqual(segments);
     });
 
     it('reads back any text it escaped', () => {

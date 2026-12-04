@@ -33,6 +33,7 @@ use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\PropSource\AdaptedPropSource;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\PropSource\StaticPropSource;
+use Drupal\Component\Serialization\Json;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Datetime\DateFormatterInterface;
 use Drupal\Core\Datetime\Entity\DateFormat;
@@ -1812,6 +1813,21 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       'adapterInputs' => ['text_1' => self::staticString('All {sizes}'), 'pattern' => self::staticString('{1}')],
     ]);
     $this->assertSame('All {sizes}', $source->evaluate(NULL, is_required: TRUE)->value);
+
+    // The editor reads a pattern by the same cases.
+    // @see ui/tests/vitest/unit/adapters/combine.test.ts
+    $fixture = Json::decode((string) \file_get_contents(\dirname(__DIR__, 4) . '/fixtures/prop-adapters/combine-pattern.json'));
+    $parse_pattern = new \ReflectionMethod(CombineAdapter::class, 'parsePattern');
+    foreach ($fixture['cases'] as $case) {
+      try {
+        $segments = $parse_pattern->invoke(NULL, $case['pattern']);
+        $this->assertArrayHasKey('segments', $case, $case['pattern']);
+        $this->assertSame($case['segments'], $segments, $case['pattern']);
+      }
+      catch (AdapterInputException) {
+        $this->assertTrue($case['rejected'] ?? FALSE, $case['pattern']);
+      }
+    }
   }
 
   /**

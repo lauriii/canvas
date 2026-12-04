@@ -2,7 +2,7 @@
   "description": [
     "The chain link rule: which input of a stored transform holds the previous step of the list of steps that the editor shows. See docs/prop-adapters.md, \"The chain link rule\".",
     "Each case has a stored source and its steps, the first step first: the adapter of each step, and the input of its transform that holds the previous step (null for the first step).",
-    "AdaptedPropSourceTest::testChainLinkRule() checks these cases against AdaptedPropSource::getChainLinkInputName(), and the declarations in `adapters` against those of the adapters. ui/tests/vitest/unit/adapters/chainLinkRule.test.ts checks them against sourceToSteps() and stepsToSource() of the editor, with these declarations."
+    "AdaptedPropSourceTest::testChainLinkRule() checks these cases against AdaptedPropSource::getChainLinkInputName(), and the declarations in `adapters` against those of the adapters. ui/tests/vitest/unit/adapters/chain.test.ts checks them against sourceToSteps() and stepsToSource() of the editor, with these declarations."
   ],
   "adapters": {
     "combine": {
