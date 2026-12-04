@@ -36,11 +36,13 @@ final class TelephoneUri extends Uri {
     \assert($item instanceof FieldItemInterface);
     $telephone_number = (string) $item->get('value')->getValue();
     // A telephone number without digits cannot be represented as a URI.
-    if (!preg_match('/\+?\(?[0-9][0-9\-.() ]*/', $telephone_number, $matches)) {
+    // Any horizontal whitespace may separate digits: also tabs and non-breaking
+    // spaces, and also between the `+` and the first digit.
+    if (!preg_match('/\+?\h*\(?[0-9][0-9\-.()\h]*/u', $telephone_number, $matches)) {
       return NULL;
     }
-    $global_number_prefix = str_contains($matches[0], '+') ? '+' : '';
-    $digits_and_separators = (string) preg_replace('/[^0-9\-.()]/', '', rtrim($matches[0], ' -.('));
+    $global_number_prefix = str_starts_with($matches[0], '+') ? '+' : '';
+    $digits_and_separators = rtrim((string) preg_replace('/[^0-9\-.()]/u', '', $matches[0]), '-.(');
     // Same work-around as core's TelephoneLinkFormatter: parse_url() considers
     // up to 5 digits a port number, so it would not find the `tel` scheme. A
     // dash is a visual separator, which does not change the number.

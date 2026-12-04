@@ -43,6 +43,9 @@ final class TelephoneUriTest extends UnitTestCase {
       'spaces' => [' 0800 123 456 ', 'tel:0800123456'],
       'dots' => ['555.0123', 'tel:555.0123'],
       'label before the number' => ['Tel: +32 2 555 01 23', 'tel:+3225550123'],
+      'non-breaking spaces' => ["+1\u{00A0}(555)\u{00A0}010-0123", 'tel:+1(555)010-0123'],
+      'tabs' => ["555\t0123", 'tel:5550123'],
+      'space after the plus sign' => ['+ 1 (555) 010-0123', 'tel:+1(555)010-0123'],
       // RFC 3966's `;ext=` is not allowed by the JSON Schema `format: uri`
       // validator, and appending the digits would dial a different number.
       'extension' => ['555-0123 ext. 4', 'tel:555-0123'],
