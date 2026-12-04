@@ -405,79 +405,6 @@ const StyleControl = ({
         onChange={onChange}
       />
     );
-  } else if (control === 'swatches') {
-    opensList = true;
-    const fixed = options.filter((option) => option.kind !== 'token');
-    const folders = new Map<string, StyleOption[]>();
-    for (const option of options.filter((o) => o.kind === 'token')) {
-      const folder = option.folder ?? 'Colors';
-      folders.set(folder, [...(folders.get(folder) ?? []), option]);
-    }
-    input = (
-      <Select.Root
-        size="1"
-        defaultOpen={openOnMount && !readOnly}
-        value={value ?? ''}
-        disabled={readOnly}
-        onValueChange={(next) => {
-          hover.keep();
-          pick(next);
-        }}
-        onOpenChange={onSelectOpenChange}
-      >
-        <Select.Trigger
-          aria-label={name}
-          aria-describedby={describedBy}
-          className={styles.select}
-          placeholder="Not set"
-        />
-        <Select.Content
-          onPointerMoveCapture={touchList}
-          onKeyDownCapture={touchList}
-        >
-          {isSet && (
-            <>
-              <Select.Item
-                value={UNSET}
-                className={styles.unsetItem}
-                onFocus={() => previewItem(undefined)}
-              >
-                (Unset)
-              </Select.Item>
-              <Select.Separator />
-            </>
-          )}
-          {fixed.map((option) => (
-            <Select.Item
-              key={option.id}
-              value={option.id}
-              onFocus={() => previewItem(option.id)}
-            >
-              {optionLabel(option)}
-            </Select.Item>
-          ))}
-          {[...folders].map(([folder, colors]) => (
-            <Select.Group key={folder}>
-              {(fixed.length > 0 || folders.size > 1) && (
-                <Select.Label>{folder}</Select.Label>
-              )}
-              {colors.map((option) => (
-                <Select.Item
-                  key={option.id}
-                  value={option.id}
-                  onFocus={() => previewItem(option.id)}
-                >
-                  <span className={styles.swatchItem}>
-                    <Swatch color={option.swatch} />
-                    {option.label}
-                  </span>
-                </Select.Item>
-              ))}
-            </Select.Group>
-          ))}
-        </Select.Content>
-      </Select.Root>
-    );
   } else if (control === 'switch') {
     input = (
       <Switch
@@ -534,6 +461,14 @@ const StyleControl = ({
     );
   } else {
     opensList = true;
+    // Brand kit colors are grouped in their folders, after the fixed
+    // options; a list without colors is a plain list.
+    const fixed = options.filter((option) => option.kind !== 'token');
+    const folders = new Map<string, StyleOption[]>();
+    for (const option of options.filter((o) => o.kind === 'token')) {
+      const folder = option.folder ?? 'Colors';
+      folders.set(folder, [...(folders.get(folder) ?? []), option]);
+    }
     input = (
       <Select.Root
         size="1"
@@ -570,7 +505,7 @@ const StyleControl = ({
               <Select.Separator />
             </>
           )}
-          {options.map((option) => (
+          {fixed.map((option) => (
             <Select.Item
               key={option.id}
               value={option.id}
@@ -578,6 +513,25 @@ const StyleControl = ({
             >
               {optionLabel(option)}
             </Select.Item>
+          ))}
+          {[...folders].map(([folder, colors]) => (
+            <Select.Group key={folder}>
+              {(fixed.length > 0 || folders.size > 1) && (
+                <Select.Label>{folder}</Select.Label>
+              )}
+              {colors.map((option) => (
+                <Select.Item
+                  key={option.id}
+                  value={option.id}
+                  onFocus={() => previewItem(option.id)}
+                >
+                  <span className={styles.swatchItem}>
+                    <Swatch color={option.swatch} />
+                    {option.label}
+                  </span>
+                </Select.Item>
+              ))}
+            </Select.Group>
           ))}
         </Select.Content>
       </Select.Root>
