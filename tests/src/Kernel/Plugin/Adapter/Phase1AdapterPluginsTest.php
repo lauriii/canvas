@@ -1050,6 +1050,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
    * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::adapt()
    */
   public function testAdaptIsPure(): void {
+    $this->enableModules(['canvas_adapters_time', 'canvas_adapters_extra', 'canvas_test_adapters']);
     $adapter_manager = $this->container->get(AdapterManager::class);
     \assert($adapter_manager instanceof AdapterManager);
     $create = function (string $adapter_id) use ($adapter_manager): AdapterInterface {
@@ -1059,7 +1060,9 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
     };
 
     // No adapter class has a property of its own other than the services it
-    // gets in its constructor: there is nowhere to keep an input.
+    // gets in its constructor: there is nowhere to keep an input. The
+    // adapters of the submodules and of the test module count too.
+    $this->assertArrayHasKey('calculate', $adapter_manager->getDefinitions());
     foreach ($adapter_manager->getDefinitions() as $adapter_id => $definition) {
       $class = new \ReflectionClass($definition['class']);
       foreach ($class->getProperties() as $property) {
