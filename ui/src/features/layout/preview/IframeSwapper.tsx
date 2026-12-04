@@ -88,6 +88,9 @@ const IFrameSwapper = forwardRef<HTMLIFrameElement, IFrameSwapperProps>(
     const loadingSrcDocumentRef = useRef<string | null>(null);
     const swappedSrcDocumentRef = useRef<string | null>(null);
     const activeSrcDocumentRef = useRef<string | null>(null);
+    // Counts documents loaded into the inactive iframe. A reload loads the
+    // same markup again, so the markup can't tell a superseded load apart.
+    const loadsRef = useRef(0);
 
     // Keep already-loaded preview documents in step when the styles change.
     useEffect(() => {
@@ -131,6 +134,7 @@ const IFrameSwapper = forwardRef<HTMLIFrameElement, IFrameSwapperProps>(
         iframe.style.display = '';
 
         const loadedSrcDocument = loadingSrcDocumentRef.current;
+        const load = loadsRef.current;
         const swap = () => {
           swappedSrcDocumentRef.current = loadedSrcDocument;
           // Activate the iframe that loaded rather than toggling, so a second
@@ -142,7 +146,7 @@ const IFrameSwapper = forwardRef<HTMLIFrameElement, IFrameSwapperProps>(
         const checkIFrameContent = () => {
           // A newer document has started loading into this iframe since this
           // one loaded. Its own load event swaps it in.
-          if (loadingSrcDocumentRef.current !== loadedSrcDocument) {
+          if (loadsRef.current !== load) {
             return;
           }
           // The shown preview has been edited since this one was requested: it
@@ -261,6 +265,7 @@ const IFrameSwapper = forwardRef<HTMLIFrameElement, IFrameSwapperProps>(
       }
       activeSrcDocumentRef.current = null;
       loadingSrcDocumentRef.current = srcDocument;
+      loadsRef.current += 1;
       loadedReloadsRef.current = reloads;
 
       // Important to change a state ensure parent re-renders (and re-calls hooks) once the iframe is swapped.
