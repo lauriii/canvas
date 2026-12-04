@@ -26,14 +26,14 @@ final class AdapterCatalogTest extends CanvasKernelTestBase {
   /**
    * {@inheritdoc}
    */
-  protected static $modules = ['canvas_adapters_time', 'canvas_test_adapters'];
+  protected static $modules = ['canvas_adapters_extra', 'canvas_adapters_time', 'canvas_test_adapters'];
 
   public function testCatalog(): void {
     $this->installConfig(['system']);
     DateFormat::create(['id' => 'story_date', 'label' => 'Story date', 'pattern' => 'F j, Y'])->save();
     $catalog = $this->container->get(AdapterCatalog::class)->build();
 
-    // Every installed adapter, by ID: those of Canvas, of its submodule and
+    // Every installed adapter, by ID: those of Canvas, of its submodules and
     // of another module alike.
     $this->assertSame([
       'build_url', 'calculate', 'combine', 'compare', 'contains', 'date_condition', 'day_count', 'days_from_today',

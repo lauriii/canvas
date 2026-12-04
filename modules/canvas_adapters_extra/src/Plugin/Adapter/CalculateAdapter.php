@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Drupal\canvas\Plugin\Adapter;
+namespace Drupal\canvas_adapters_extra\Plugin\Adapter;
 
+use Drupal\canvas\Plugin\Adapter\Adapter;
+use Drupal\canvas\Plugin\Adapter\AdapterBase;
+use Drupal\canvas\Plugin\Adapter\AdapterInput;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 
@@ -17,6 +20,9 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * An empty operand adapts to nothing, and so does a division by zero. The
  * result is rounded to 6 decimals, which hides binary floating point noise
  * (`0.1 + 0.2`).
+ *
+ * It uses the adapter API of Canvas only, as an adapter of another module
+ * would: see "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

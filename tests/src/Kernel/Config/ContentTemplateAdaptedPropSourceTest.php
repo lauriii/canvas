@@ -85,6 +85,8 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     'field',
     // Provides the relative date and the date condition of the template.
     'canvas_adapters_time',
+    // Provides Build URL, with the adapter API only.
+    'canvas_adapters_extra',
     // Provides a transform as another module would: Shorten text.
     'canvas_test_adapters',
   ];
@@ -183,11 +185,13 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
             // A plain entity field prop source: every content template
             // requires at least one.
             'cta1' => $title_field,
-            // TRICKY: `absolute` must be explicit: validation requires inputs
-            // in their canonical (optimized) serialization.
+            // A transform of a submodule, on a required prop.
             'cta1href' => [
-              'sourceType' => PropSource::HostEntityUrl->value,
-              'absolute' => FALSE,
+              'sourceType' => 'adapter:build_url',
+              'adapterInputs' => [
+                'value' => $title_field,
+                'prefix' => $static_string('/search?q='),
+              ],
             ],
           ],
         ],
@@ -201,6 +205,7 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     // is the module that provides an adapter, at any depth.
     self::assertContains('core.date_format.canvas_test_format', $template->getDependencies()['config']);
     self::assertContains('canvas_adapters_time', $template->getDependencies()['module']);
+    self::assertContains('canvas_adapters_extra', $template->getDependencies()['module']);
     self::assertContains('canvas_test_adapters', $template->getDependencies()['module']);
 
     $node = $this->createNode([
@@ -224,6 +229,8 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $html = $render_template($node, $build);
     // The Equals adapter matched: "FREE!" is displayed instead of the title.
     self::assertStringContainsString('FREE!', $html);
+    // Build URL linked the title.
+    self::assertStringContainsString('href="/search?q=A%20gratis%20article"', $html);
     // The chained Relative date adapter produced a relative phrase.
     self::assertStringContainsString('2 days ago', $html);
     // That phrase is accurate until the next day starts. Its transform records
@@ -345,6 +352,22 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
         'else' => $static_string('There goes my hero'),
       ],
     ], $updated_config['component_tree']['e1f6fbca-e331-4506-9dba-5734194c1e59']['inputs']['heading']);
+
+    // Uninstalling the module of the transform at the top of a required prop
+    // resets that prop to its default value.
+    self::assertContains('canvas_adapters_extra', $updated->getDependencies()['module']);
+    self::assertSame('adapter:build_url', $updated_config['component_tree']['e1f6fbca-e331-4506-9dba-5734194c1e59']['inputs']['cta1href']['sourceType']);
+    $this->container->get(ModuleInstallerInterface::class)->uninstall(['canvas_adapters_extra']);
+    $updated = ContentTemplate::load('node.article.full');
+    self::assertInstanceOf(ContentTemplate::class, $updated);
+    self::assertNotContains('canvas_adapters_extra', $updated->getDependencies()['module']);
+    $this->assertEntityIsValid($updated);
+    $updated_config = $this->container->get(StorageCacheInterface::class)->read('canvas.content_template.node.article.full');
+    self::assertIsArray($updated_config);
+    $updated_inputs = $updated_config['component_tree']['e1f6fbca-e331-4506-9dba-5734194c1e59']['inputs'];
+    self::assertStringNotContainsString('adapter:build_url', (string) \json_encode($updated_inputs['cta1href'] ?? NULL));
+    self::assertSame('adapter:equals', $updated_inputs['heading']['sourceType']);
+    self::assertStringContainsString('href="https://example.com"', $render_template($other_node));
   }
 
   /**

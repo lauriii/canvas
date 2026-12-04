@@ -1,0 +1,7 @@
+name: 'Drupal Canvas Extra Transforms'
+type: module
+description: 'Adds the transforms Calculate (two numbers to one) and Build URL (a link from a fixed prefix and a field value), written with the adapter API of Drupal Canvas only.'
+package: Drupal Canvas
+core_version_requirement: ^11.3
+dependencies:
+  - canvas:canvas

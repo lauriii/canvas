@@ -1802,7 +1802,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'build_url',
             'compare',
             'contains',
             'equals',
@@ -2152,7 +2151,6 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
             ],
           ],
           PropSource::Adapter->value => [
-            'calculate',
             'compare',
             'contains',
             'equals',

@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Drupal\canvas\Plugin\Adapter;
+namespace Drupal\canvas_adapters_extra\Plugin\Adapter;
 
 use Drupal\canvas\Exception\AdapterInputException;
+use Drupal\canvas\Plugin\Adapter\Adapter;
+use Drupal\canvas\Plugin\Adapter\AdapterBase;
+use Drupal\canvas\Plugin\Adapter\AdapterInput;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 
@@ -27,6 +30,9 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  *
  * These rules are checked when the prop source is parsed (so when a template
  * is saved or imported) and again when it is evaluated.
+ *
+ * It uses the adapter API of Canvas only, as an adapter of another module
+ * would: see "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,
