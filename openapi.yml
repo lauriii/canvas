@@ -2140,6 +2140,132 @@ paths:
                       - detail: Language can only be changed on a draft page that has never been published.
                         source:
                           pointer: '1'
+  '/canvas/api/v0/content/canvas_page/{entityId}/revisions/{revisionId}/restore':
+    description: Restores an earlier revision of a page as its draft.
+    post:
+      summary: Makes a revision the page's draft in the language being edited, replacing any draft in that language. Nothing is published.
+      description: >
+        The language being edited is the language of the page as the route
+        negotiates it. Restoring a non-default translation copies only what that
+        translation owns: its translated fields, and the translated inputs and
+        labels of the components it still has, matched by UUID. The component
+        tree structure and untranslated data stay as they are, because they are
+        shared with the other translations. The existing draft in this language
+        is deleted first, with its form violations and conflict baseline.
+        Restoring the revision that is live in this language is only allowed
+        when there is a draft: it then discards the draft.
+      parameters:
+        - $ref: '#/components/parameters/entityId'
+        - $ref: '#/components/parameters/revisionId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PageRevisionRestoreRequest'
+            examples:
+              restore:
+                value:
+                  autoSaves:
+                    'canvas_page:1:en':
+                      autoSaveStartingPoint: '12-1731661200'
+                      hash: null
+                  clientInstanceId: sample-client-instance-id
+      responses:
+        '200':
+          description: The revision is the page's draft, unless it matches the live page, in which case the page has no draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageRevisionRestoreResult'
+              examples:
+                restored:
+                  value:
+                    hasDraft: true
+                    autoSaves:
+                      'canvas_page:1:en':
+                        autoSaveStartingPoint: '12-1731661200'
+                        hash: 3c3b1f2e9a6d4b7f
+        '400':
+          description: The request body is missing `autoSaves` or `clientInstanceId`, or they have the wrong type.
+          $ref: '#/components/responses/PageHistoryErrorResponse'
+        '401':
+          description: Unauthorized (unauthenticated) response.
+          $ref: '#/components/responses/UnauthorizedErrorResponse'
+        '403':
+          description: The current user may not update the page, or may not revert to this revision.
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+        '404':
+          description: The page or revision does not exist, or the revision is not of this page.
+        '409':
+          description: >
+            The client does not have the latest changes: its `autoSaves` do not
+            match the server's, as for layout writes.
+          $ref: '#/components/responses/PageHistoryErrorResponse'
+        '422':
+          description: >
+            The revision has no translation in the language being edited, it is
+            the live revision and the page has no draft, or the request body is
+            not valid JSON.
+          $ref: '#/components/responses/PageHistoryErrorResponse'
+  '/canvas/api/v0/content/canvas_page/{entityId}/revisions':
+    description: A page's history.
+    get:
+      summary: Lists the revisions of a page that changed the language being edited, newest first, 25 at a time.
+      description: >
+        The language being edited is the language of the page as the route
+        negotiates it, which falls back to another translation when the page
+        has none in the negotiated content language.
+      parameters:
+        - $ref: '#/components/parameters/entityId'
+        - name: before
+          in: query
+          required: false
+          description: Only list revisions older than this revision ID, for the next page of the history.
+          schema:
+            type: integer
+          example: 9
+      responses:
+        '200':
+          description: The revisions, and whether the current user may restore them.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageRevisionList'
+              examples:
+                twoRevisions:
+                  value:
+                    revisions:
+                      - id: 12
+                        created: 1731661200
+                        author: Kim
+                        message: null
+                        title: About us
+                        published: true
+                        live: true
+                      - id: 9
+                        created: 1731574800
+                        author: Kim
+                        message: null
+                        title: About
+                        published: true
+                        live: false
+                    hasMore: false
+                    liveRevisionId: 12
+                    draft:
+                      updated: 1731664800
+                      author: Kim
+                    canRestore: true
+        '400':
+          description: The `before` parameter is not a revision ID.
+          $ref: '#/components/responses/PageHistoryErrorResponse'
+        '401':
+          description: Unauthorized (unauthenticated) response.
+          $ref: '#/components/responses/UnauthorizedErrorResponse'
+        '403':
+          description: The current user may not view the page's revisions.
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+        '404':
+          description: The page does not exist.
   '/canvas/api/v0/content/canvas_page/{entityId}/translations':
     description: Endpoint for deleting a specific translation of a Page content entity. Note that the path can be prefixed with a langcode to negotiate deleting that particular translation.
     delete:
@@ -2953,6 +3079,42 @@ paths:
                   error:
                     type: string
                     description: Error message indicating the conflict.
+  '/canvas/api/v0/layout/canvas_page/{entityId}/revisions/{revisionId}':
+    description: Previews of earlier revisions of a page.
+    get:
+      summary: Renders a revision of a page, for comparing it with other versions. Read-only. Unlike the layout endpoint, it never updates or auto-saves anything.
+      description: >
+        Renders the revision in the language being edited, the same language the
+        page history lists, and describes it the way the history does.
+      parameters:
+        - $ref: '#/components/parameters/entityId'
+        - $ref: '#/components/parameters/revisionId'
+      responses:
+        '200':
+          description: The rendered revision.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageRevisionPreview'
+              examples:
+                revision:
+                  value:
+                    html: '<html>The preview would be here</html>'
+                    revision: 9
+                    created: 1731574800
+                    author: Kim
+                    title: About
+                    published: true
+                    message: null
+                    live: false
+        '401':
+          description: Unauthorized (unauthenticated) response.
+          $ref: '#/components/responses/UnauthorizedErrorResponse'
+        '403':
+          description: The current user may not view the revision.
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+        '404':
+          description: The page or revision does not exist, the revision is not of this page, or it has no translation in the language being edited.
   '/canvas/api/v0/layout/{entityTypeId}/{entityId}':
     description: Entity layout and previews endpoint.
     get:
@@ -5721,6 +5883,143 @@ components:
               - string
               - 'null'
             description: Optional label for the component instance.
+    PageRevision:
+      type: object
+      description: One revision of a page, in the language being edited.
+      required:
+        - id
+        - created
+        - author
+        - message
+        - title
+        - published
+        - live
+      properties:
+        id:
+          type: integer
+        created:
+          type: integer
+          description: When the revision was made, as a Unix timestamp.
+        author:
+          type: [string, 'null']
+          description: Who made it, or NULL if their account was deleted.
+        message:
+          type: [string, 'null']
+          description: The revision log message, if any.
+        title:
+          type: string
+        published:
+          type: boolean
+        live:
+          type: boolean
+          description: >
+            Whether its content in this language is what the page shows now: the
+            default revision, or, when that only changed another translation,
+            the newest listed revision that was the default revision. At most
+            one listed revision is live. It does not depend on whether the
+            revision is published.
+      additionalProperties: false
+    PageRevisionList:
+      type: object
+      description: A page of a page's history, in the language being edited.
+      required:
+        - revisions
+        - hasMore
+        - liveRevisionId
+        - draft
+        - canRestore
+      properties:
+        revisions:
+          type: array
+          description: At most 25 revisions, newest first.
+          items:
+            $ref: '#/components/schemas/PageRevision'
+        hasMore:
+          type: boolean
+          description: Whether there are older revisions. List them with the oldest listed revision ID as the `before` parameter.
+        liveRevisionId:
+          type: [integer, 'null']
+          description: The ID of the page's default revision, which may not be listed when it only changed another translation.
+        draft:
+          description: The page's unpublished changes in the language being edited, on top of the live revision, or NULL if it has none. Restoring a revision replaces them.
+          oneOf:
+            - type: 'null'
+            - type: object
+              required:
+                - updated
+                - author
+              properties:
+                updated:
+                  type: integer
+                  description: When they were last saved, as a Unix timestamp.
+                author:
+                  type: [string, 'null']
+                  description: Who last saved them, or NULL if their account was deleted.
+              additionalProperties: false
+        canRestore:
+          type: boolean
+          description: Whether the current user may restore revisions.
+      additionalProperties: false
+    PageRevisionPreview:
+      type: object
+      description: A rendered revision of a page, in the language being edited, with the metadata the history lists for it.
+      required:
+        - html
+        - revision
+        - created
+        - author
+        - title
+        - published
+        - message
+        - live
+      properties:
+        html:
+          type: string
+        revision:
+          type: integer
+          description: The revision ID.
+        created:
+          type: integer
+          description: When the revision was made, as a Unix timestamp.
+        author:
+          type: [string, 'null']
+          description: Who made it, or NULL if their account was deleted.
+        title:
+          type: string
+        published:
+          type: boolean
+        message:
+          type: [string, 'null']
+          description: The revision log message, if any.
+        live:
+          type: boolean
+          description: Whether its content in this language is what the page shows now. TRUE for the default revision, and for the revision the history marks as live.
+    PageRevisionRestoreRequest:
+      type: object
+      required:
+        - autoSaves
+        - clientInstanceId
+      additionalProperties: false
+      properties:
+        autoSaves:
+          description: The `autoSaves` the client holds for the page's layout, as the layout endpoint returns them.
+          $ref: '#/components/schemas/AutoSaveConcurrencyControl'
+        clientInstanceId:
+          type: string
+          description: Client instance ID, as for layout writes.
+    PageRevisionRestoreResult:
+      type: object
+      required:
+        - hasDraft
+        - autoSaves
+      additionalProperties: false
+      properties:
+        hasDraft:
+          type: boolean
+          description: Whether the page now has a draft in the language being edited. FALSE when the revision matches what is live.
+        autoSaves:
+          description: The page layout's new `autoSaves`, in the shape the layout endpoint returns them, to replace the ones the client holds.
+          $ref: '#/components/schemas/AutoSaveConcurrencyControl'
     PageVariant:
       title: Page Variant
       description: A named, theme-independent, full-page component tree. Its tree must contain exactly one "Page content" marker (component ID `marker.page_content`), where the route's main content is injected.
@@ -6684,6 +6983,19 @@ components:
                 description: Error items
                 items:
                   $ref: '#/components/schemas/Error'
+    PageHistoryErrorResponse:
+      description: An error, described in plain text.
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - errors
+            properties:
+              errors:
+                type: array
+                items:
+                  type: string
     PageRegionGoneResponse:
       description: Page Regions were replaced by Page Variants. Requests carrying the `X-Canvas-CLI` header also receive CLI upgrade guidance.
       content:
@@ -6752,6 +7064,14 @@ components:
       schema:
         type: string
       example: article
+    revisionId:
+      name: revisionId
+      in: path
+      required: true
+      description: The revision ID
+      schema:
+        type: integer
+      example: 9
     entityId:
       name: entityId
       in: path

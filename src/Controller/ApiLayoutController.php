@@ -309,6 +309,36 @@ final class ApiLayoutController {
     return new PreviewEnvelope($this->buildPreviewRenderable($entity, $per_content_template, $preview_entity), $data);
   }
 
+  /**
+   * Renders a revision of a page, for comparing it with other versions.
+   *
+   * Read-only: unlike ::get(), nothing is updated or auto-saved, so looking at
+   * an old revision never turns it into a draft.
+   *
+   * @todo https://www.drupal.org/i/3498525 should generalize this to all eligible content entity types.
+   */
+  public function getRevision(Page $canvas_page, Page $canvas_page_revision): PreviewEnvelope {
+    if ((string) $canvas_page_revision->id() !== (string) $canvas_page->id()) {
+      throw new NotFoundHttpException();
+    }
+    // The translation the editor edits, as the page history lists it.
+    // @see \Drupal\canvas\Controller\ApiContentRevisionControllers::list()
+    $langcode = $canvas_page->language()->getId();
+    if (!$canvas_page_revision->hasTranslation($langcode)) {
+      throw new NotFoundHttpException('This version has no translation in the language being edited.');
+    }
+    $revision = $canvas_page_revision->getTranslation($langcode);
+    \assert($revision instanceof Page);
+    $storage = ApiContentRevisionControllers::storage($this->entityTypeManager);
+    $live = ApiContentRevisionControllers::isLive($storage, $canvas_page, (int) $revision->getRevisionId(), $langcode);
+    // The same metadata the history lists, so comparing also works for
+    // revisions the client has not listed.
+    $metadata = ApiContentRevisionControllers::describeRevision($revision, $live);
+    $data = ['revision' => $metadata['id']] + $metadata;
+    unset($data['id']);
+    return new PreviewEnvelope($this->buildPreviewRenderable($revision, NULL), $data);
+  }
+
   private function buildRegion(string $id, ?ComponentTreeItemList $items = NULL, ?array &$model = NULL, ?FieldableEntityInterface $preview_entity = NULL, ?string $client_id = NULL, ?string $name = NULL): array {
     if ($items) {
       // Auto-update component instances before serving them, which will make
@@ -716,6 +746,15 @@ final class ApiLayoutController {
       $build['#canvas_hide_page_chrome'] = TRUE;
     }
     return $build;
+  }
+
+  /**
+   * Title callback for ::getRevision(): the revision's own title.
+   */
+  public function getRevisionLabel(Page $canvas_page, Page $canvas_page_revision): string {
+    $langcode = $canvas_page->language()->getId();
+    $revision = $canvas_page_revision->hasTranslation($langcode) ? $canvas_page_revision->getTranslation($langcode) : $canvas_page_revision;
+    return (string) $revision->label();
   }
 
   public function getLabel(Request $request, (ContentEntityInterface&EntityPublishedInterface)|ComponentTreeConfigEntityBase $entity, ?ContentEntityInterface $preview_entity = NULL): string {

@@ -4,6 +4,7 @@ import { HOMEPAGE_CONFIG_ID } from '@/components/pageInfo/PageInfo';
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
 
+import type { AutoSavesHash } from '@/types/AutoSaves';
 import type { StagedConfig } from '@/types/Config';
 import type { ContentStub } from '@/types/Content';
 
@@ -49,6 +50,83 @@ export interface ContentListResult {
   totalCount: number | null;
 }
 
+/**
+ * One revision of a page, in the language being edited.
+ */
+export interface PageRevision {
+  id: number;
+  // When it was made, as a Unix timestamp.
+  created: number;
+  // Who made it, or NULL if their account was deleted.
+  author: string | null;
+  message: string | null;
+  title: string;
+  published: boolean;
+  // Whether this is what the page shows now in this language, published or
+  // not. At most one listed revision is.
+  live: boolean;
+}
+
+/**
+ * A page's unpublished changes, on top of its live revision.
+ */
+export interface PageDraft {
+  // When they were last saved, as a Unix timestamp.
+  updated: number;
+  // Who last saved them, or NULL if their account was deleted.
+  author: string | null;
+}
+
+export interface PageRevisionsRequest {
+  entityId: string;
+  // Lists the revisions older than this one, to load more of the history.
+  before?: number;
+}
+
+export interface PageRevisionsResponse {
+  // Newest first, one page of them.
+  revisions: PageRevision[];
+  // Whether there are older revisions than those listed.
+  hasMore: boolean;
+  // The page's default revision, or NULL if it has none.
+  liveRevisionId: number | null;
+  // NULL when the page has no unpublished changes.
+  draft: PageDraft | null;
+  canRestore: boolean;
+}
+
+export interface PageRevisionRequest {
+  entityId: string;
+  revisionId: number;
+}
+
+export interface PageRevisionPreviewResponse {
+  html: string;
+  revision: number;
+  // When it was made, as a Unix timestamp.
+  created: number;
+  // Who made it, or NULL if their account was deleted.
+  author: string | null;
+  title: string;
+  published: boolean;
+  message: string | null;
+  // Whether this is what the page shows now in this language.
+  live: boolean;
+}
+
+export interface RestorePageRevisionRequest extends PageRevisionRequest {
+  // The hashes the client holds for the page's layout, to detect that someone
+  // else changed the page since it was loaded.
+  autoSaves: AutoSavesHash;
+  clientInstanceId: string;
+}
+
+export interface RestorePageRevisionResponse {
+  hasDraft: boolean;
+  // The page's hashes after restoring, as the layout GET response has them.
+  autoSaves: AutoSavesHash;
+}
+
 export interface ContentListParams {
   entityType: string;
   search?: string;
@@ -71,7 +149,7 @@ const buildUpdateContentBody = ({
 export const contentApi = createApi({
   reducerPath: 'contentApi',
   baseQuery: baseQueryWithAutoSaves,
-  tagTypes: ['Content', 'StagedConfig', 'PendingChanges'],
+  tagTypes: ['Content', 'StagedConfig', 'PendingChanges', 'PageRevisions'],
   endpoints: (builder) => ({
     getContentList: builder.query<ContentListResult, ContentListParams>({
       query: ({ entityType, search, offset }) => {
@@ -296,6 +374,45 @@ export const contentApi = createApi({
         { type: 'Content', id: 'LIST' },
       ],
     }),
+    getPageRevisions: builder.query<
+      PageRevisionsResponse,
+      PageRevisionsRequest
+    >({
+      query: ({ entityId, before }) => ({
+        url: `/canvas/api/v0/content/canvas_page/${entityId}/revisions`,
+        params: before === undefined ? undefined : { before },
+      }),
+      providesTags: (_result, _error, { entityId }) => [
+        { type: 'PageRevisions', id: entityId },
+      ],
+    }),
+    // Renders a revision without touching the page's draft.
+    getPageRevisionPreview: builder.query<
+      PageRevisionPreviewResponse,
+      PageRevisionRequest
+    >({
+      query: ({ entityId, revisionId }) =>
+        `/canvas/api/v0/layout/canvas_page/${entityId}/revisions/${revisionId}`,
+      providesTags: (_result, _error, { entityId }) => [
+        { type: 'PageRevisions', id: entityId },
+      ],
+    }),
+    // Makes a revision the page's draft. Nothing is published.
+    restorePageRevision: builder.mutation<
+      RestorePageRevisionResponse,
+      RestorePageRevisionRequest
+    >({
+      query: ({ entityId, revisionId, autoSaves, clientInstanceId }) => ({
+        url: `/canvas/api/v0/content/canvas_page/${entityId}/revisions/${revisionId}/restore`,
+        method: 'POST',
+        body: { autoSaves, clientInstanceId },
+      }),
+      invalidatesTags: (_result, _error, { entityId }) => [
+        { type: 'Content', id: 'LIST' },
+        // The page's unpublished changes are now the restored version.
+        { type: 'PageRevisions', id: entityId },
+      ],
+    }),
     setLangcode: builder.mutation<SetLangcodeResponse, SetLangcodeRequest>({
       query: ({ entityId, langcode }) => ({
         url: `/canvas/api/v0/content/canvas_page/${entityId}/langcode`,
@@ -314,4 +431,8 @@ export const {
   useGetStagedConfigQuery,
   useSetStagedConfigMutation,
   useSetLangcodeMutation,
+  useGetPageRevisionsQuery,
+  useLazyGetPageRevisionsQuery,
+  useGetPageRevisionPreviewQuery,
+  useRestorePageRevisionMutation,
 } = contentApi;

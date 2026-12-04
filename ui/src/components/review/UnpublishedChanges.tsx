@@ -190,7 +190,11 @@ const UnpublishedChanges = () => {
       // After discarding, refresh the editor state from canonical server data.
       dispatch(componentAndLayoutApi.util.invalidateTags([{ type: 'Layout' }]));
       dispatch(
-        contentApi.util.invalidateTags([{ type: 'Content', id: 'LIST' }]),
+        contentApi.util.invalidateTags([
+          { type: 'Content', id: 'LIST' },
+          // A page's history says whether it has unpublished changes.
+          { type: 'PageRevisions' },
+        ]),
       );
       if (selectedChange.entity_type === 'js_component') {
         const discardedCodeComponentId = String(selectedChange.entity_id);
