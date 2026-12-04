@@ -680,9 +680,11 @@ Build on the existing Adapter plugin system (adopt, not build):
       one time per transform, and the subscriber takes the earliest.
     - A transform that uses one of these adapters makes the content
       template depend on the module, as every adapter makes it depend on its
-      provider. Uninstalling the module resets the props that use them
-      (`ContentTemplate::onDependencyRemoval()`), as deleting a date format
-      does.
+      provider. Uninstalling the module removes the transforms that use
+      them (`ContentTemplate::onDependencyRemoval()`), as deleting a date
+      format removes the transforms that name it. What holds each of them
+      reacts by decision 38: a prop is reset to its default value only when
+      the transform at its top goes.
     - The editor still names `date_condition` in the tables of the
       condition row and `relative_date` in the format select of Date
       conversion, but only offers what the server suggests, and the server

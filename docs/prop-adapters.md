@@ -153,9 +153,12 @@ Notes:
   are never converted to another time zone, so they cannot shift by a day.
 - A date format named by a literal `format` input is a config dependency of
   the content template (`core.date_format.<id>`): the template cannot be
-  deployed without it, and deleting the date format resets the props using it
-  to their default value. A date format that does not exist adapts to nothing
-  and creates no dependency.
+  deployed without it. Deleting the date format removes the transforms that
+  use it, and what holds each of them reacts as described in
+  [When a field, a module or a date format is removed](#when-a-field-a-module-or-a-date-format-is-removed):
+  a prop is reset to its default value only when the transform at its top
+  goes. A date format that does not exist adapts to nothing and creates no
+  dependency.
 - `equals` compares the way an author expects, because the compared value
   typically comes from a typed field while the comparison is entered as text:
   - a number equals a numeric text with the same value (integer `0` equals
@@ -1936,9 +1939,13 @@ header.
 
 A transform that uses one of these adapters makes its content template
 depend on the module (`AdaptedPropSource::calculateDependencies()` adds the
-provider of each adapter). Uninstalling the module resets the props that
-use them to their default values, as deleting a date format does for the
-props that use it. The other props of the template are kept.
+provider of each adapter). Uninstalling the module removes the transforms
+that use these adapters, as deleting a date format removes the transforms
+that name it. What holds each of them reacts as described in
+[When a field, a module or a date format is removed](#when-a-field-a-module-or-a-date-format-is-removed):
+an optional `else` that holds one is removed, for example, and a prop is
+reset to its default value only when the transform at its top goes. The
+other props of the template are kept.
 
 - `relative_date` renders phrases such as "2 days ago" or "in 3 hours". Its
   `date` accepts the same values as `format_date`'s. It counts a date-only
