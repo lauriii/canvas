@@ -15,6 +15,9 @@ export interface PreviewState {
   snapshotHTML: string;
   snapshotTitle: string;
   backgroundUpdate: boolean;
+  // Counts requests to load the shown html again, e.g. because the draft code
+  // component or global asset library files it loads have changed.
+  reloads: number;
 }
 
 export const initialState: PreviewState = {
@@ -24,6 +27,7 @@ export const initialState: PreviewState = {
   snapshotHTML: '',
   snapshotTitle: '',
   backgroundUpdate: false,
+  reloads: 0,
 };
 
 const setHtmlReducer: CaseReducer<
@@ -82,6 +86,9 @@ export const previewSlice = createSlice({
     setSnapshotHTML: setSnapshotHTMLReducer,
     setSnapshotTitle: setSnapshotTitleReducer,
     setPreviewBackgroundUpdate: setPreviewBackgroundUpdateReducer,
+    reloadPreview: (state) => {
+      state.reloads++;
+    },
   },
 });
 
@@ -91,6 +98,7 @@ export const {
   setSnapshotHTML,
   setSnapshotTitle,
   setPreviewBackgroundUpdate,
+  reloadPreview,
 } = previewSlice.actions;
 
 export const selectPreviewHtml = (state: RootState) =>
@@ -100,5 +108,6 @@ export const selectPreviewHtmlEditsAtRequest = (state: RootState) =>
   state.preview.snapshotHTML ? Infinity : state.preview.htmlEditsAtRequest;
 export const selectPreviewBackgroundUpdate = (state: RootState) =>
   state.preview.backgroundUpdate;
+export const selectPreviewReloads = (state: RootState) => state.preview.reloads;
 export const selectSnapshotTitle = (state: RootState) =>
   state.preview.snapshotTitle;

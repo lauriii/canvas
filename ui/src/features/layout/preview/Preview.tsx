@@ -16,6 +16,7 @@ import {
 import HeadlessPreview from '@/features/layout/preview/HeadlessPreview';
 import { PreviewDomProvider } from '@/features/layout/preview/PreviewDomContext';
 import { PreviewGeometryProvider } from '@/features/layout/preview/PreviewGeometryContext';
+import { useDraftAssetsReload } from '@/features/layout/preview/useDraftAssetsReload';
 import Viewport from '@/features/layout/preview/Viewport';
 import { selectPageData } from '@/features/pageData/pageDataSlice';
 import {
@@ -63,6 +64,7 @@ const Preview: React.FC = () => {
   const autoSavesHash = useAppSelector(selectAutoSavesHash);
   const { showBoundary } = useErrorBoundary();
   useSyncTitle();
+  useDraftAssetsReload();
 
   // Whether the model in the store belongs to the currently routed entity.
   // The loaders set this false the moment the route changes and true only once

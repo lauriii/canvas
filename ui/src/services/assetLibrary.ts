@@ -1,5 +1,6 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 
+import { notifyAutoSavesChanged } from '@/services/autoSavesBroadcast';
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
 
@@ -78,6 +79,14 @@ export const assetLibraryApi = createApi({
         method: 'PATCH',
         body: { data },
       }),
+      async onQueryStarted(arg, { queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          notifyAutoSavesChanged();
+        } catch {
+          // A failed auto-save changes nothing.
+        }
+      },
       invalidatesTags: (result, error, { id }) => [
         { type: 'AssetLibrariesAutoSave', id },
       ],

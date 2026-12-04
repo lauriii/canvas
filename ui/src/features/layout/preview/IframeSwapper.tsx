@@ -16,7 +16,10 @@ import {
 } from '@/features/layout/preview/inPlaceUpdate';
 import { PREVIEW_HEAD_STYLES_ID } from '@/features/layout/preview/optimisticPreview';
 import { isPreviewEditedSince } from '@/features/layout/preview/previewEdits';
-import { selectPreviewHtmlEditsAtRequest } from '@/features/pagePreview/previewSlice';
+import {
+  selectPreviewHtmlEditsAtRequest,
+  selectPreviewReloads,
+} from '@/features/pagePreview/previewSlice';
 import { selectDragging } from '@/features/ui/uiSlice';
 
 import type { Dispatch, Ref, SetStateAction } from 'react';
@@ -67,6 +70,12 @@ const IFrameSwapper = forwardRef<HTMLIFrameElement, IFrameSwapperProps>(
     const editsAtRequestRef = useRef(editsAtRequest);
     editsAtRequestRef.current = editsAtRequest;
     const editsAtLoadRef = useRef(0);
+    // Draft code component and asset library files have constant URLs, so the
+    // markup rendered after a draft changed can be the same as the shown
+    // markup, or differ only in place, while the shown document still has the
+    // old files. A reload loads the markup into a new document.
+    const reloads = useAppSelector(selectPreviewReloads);
+    const loadedReloadsRef = useRef(reloads);
     const [whichActive, setWhichActive] = useState(0);
     const { isDragging } = useAppSelector(selectDragging);
     // Latest-value ref, so writing a new srcdoc picks up the current styles
@@ -79,6 +88,9 @@ const IFrameSwapper = forwardRef<HTMLIFrameElement, IFrameSwapperProps>(
     const loadingSrcDocumentRef = useRef<string | null>(null);
     const swappedSrcDocumentRef = useRef<string | null>(null);
     const activeSrcDocumentRef = useRef<string | null>(null);
+    // Counts documents loaded into the inactive iframe. A reload loads the
+    // same markup again, so the markup can't tell a superseded load apart.
+    const loadsRef = useRef(0);
 
     // Keep already-loaded preview documents in step when the styles change.
     useEffect(() => {
@@ -122,6 +134,7 @@ const IFrameSwapper = forwardRef<HTMLIFrameElement, IFrameSwapperProps>(
         iframe.style.display = '';
 
         const loadedSrcDocument = loadingSrcDocumentRef.current;
+        const load = loadsRef.current;
         const swap = () => {
           swappedSrcDocumentRef.current = loadedSrcDocument;
           // Activate the iframe that loaded rather than toggling, so a second
@@ -133,7 +146,7 @@ const IFrameSwapper = forwardRef<HTMLIFrameElement, IFrameSwapperProps>(
         const checkIFrameContent = () => {
           // A newer document has started loading into this iframe since this
           // one loaded. Its own load event swaps it in.
-          if (loadingSrcDocumentRef.current !== loadedSrcDocument) {
+          if (loadsRef.current !== load) {
             return;
           }
           // The shown preview has been edited since this one was requested: it
@@ -238,7 +251,7 @@ const IFrameSwapper = forwardRef<HTMLIFrameElement, IFrameSwapperProps>(
 
       const previousSrcDocument = activeSrcDocumentRef.current;
       const inPlaceUpdate =
-        previousSrcDocument === null
+        previousSrcDocument === null || reloads !== loadedReloadsRef.current
           ? null
           : findInPlaceUpdate(previousSrcDocument, srcDocument);
       if (
@@ -252,6 +265,8 @@ const IFrameSwapper = forwardRef<HTMLIFrameElement, IFrameSwapperProps>(
       }
       activeSrcDocumentRef.current = null;
       loadingSrcDocumentRef.current = srcDocument;
+      loadsRef.current += 1;
+      loadedReloadsRef.current = reloads;
 
       // Important to change a state ensure parent re-renders (and re-calls hooks) once the iframe is swapped.
       setIsReloading(true);
@@ -296,6 +311,7 @@ const IFrameSwapper = forwardRef<HTMLIFrameElement, IFrameSwapperProps>(
       };
     }, [
       srcDocument,
+      reloads,
       setIsReloading,
       setInPlaceUpdates,
       swapIFrames,

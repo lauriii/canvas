@@ -16,6 +16,7 @@ import {
   setSnapshotHTML,
   setSnapshotTitle,
 } from '@/features/pagePreview/previewSlice';
+import { notifyAutoSavesChanged } from '@/services/autoSavesBroadcast';
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 import { brandKitApi } from '@/services/brandKit';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
@@ -807,6 +808,14 @@ export const componentAndLayoutApi = createApi({
         method: 'PATCH',
         body: { data },
       }),
+      async onQueryStarted(arg, { queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          notifyAutoSavesChanged();
+        } catch {
+          // A failed auto-save changes nothing.
+        }
+      },
       invalidatesTags: (result, error, { id }) => [
         { type: 'CodeComponentAutoSave', id },
         { type: 'Components', id: 'LIST' }, // The component list contains markup for the preview thumbnails.
