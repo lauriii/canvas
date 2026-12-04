@@ -64,13 +64,18 @@
 
 /* The label keeps its width, so that a fraction of a pixel taken for the
    hint does not cut its last letters. A long label leaves room for a part
-   of the hint. */
+   of the hint; without a hint, it takes the whole entry. */
 .entryLabel {
   overflow: hidden;
-  flex: 0 0 auto;
-  max-width: calc(100% - 96px);
+  flex: 0 1 auto;
+  min-width: 0;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.entryLabel:has(~ .hint) {
+  flex-shrink: 0;
+  max-width: calc(100% - 96px);
 }
 
 .hint {
