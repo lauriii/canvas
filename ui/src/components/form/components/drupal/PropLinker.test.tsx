@@ -416,6 +416,32 @@ describe('PropLinker', () => {
       expect(mocks.updates).toEqual([]);
     });
 
+    it('puts a transform of "Use a transform" in the place of the steps, and Escape still asks before it discards them', async () => {
+      const { user, panel, menu } = await openHeadingFieldRow();
+
+      // The submenu opens from the keyboard: the pointer would leave it on
+      // its way to an item, as nothing has a size here.
+      within(menu).getByRole('menuitem', { name: 'Use a transform' }).focus();
+      await user.keyboard('{ArrowRight}');
+      (await screen.findByRole('menuitem', { name: 'Fallback' })).focus();
+      await user.keyboard('{Enter}');
+
+      expect(
+        within(panel).getByRole('group', { name: 'Step 1: Fallback' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBe(panel);
+      expect(mocks.updates).toEqual([]);
+
+      await user.keyboard('{Escape}');
+
+      expect(screen.getByRole('dialog')).toBe(panel);
+      expect(
+        within(panel).getByRole('group', {
+          name: 'Discard the changes to Heading?',
+        }),
+      ).toBeInTheDocument();
+    });
+
     it('links a field that fits as it is, and closes the panel', async () => {
       const { store, user, menu } = await openHeadingFieldRow();
       let storeUpdate = () => {};

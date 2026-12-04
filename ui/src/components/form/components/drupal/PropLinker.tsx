@@ -707,7 +707,14 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
                   <DropdownMenu.Item
                     key={item.id}
                     data-transform-option={item.id}
-                    onSelect={() => openAdapterPanel([item.create()])}
+                    // In the field row, the transform takes the place of
+                    // the steps like a conversion does: what the panel
+                    // opened with stays, so a discard still asks.
+                    onSelect={() =>
+                      menu.inPanel
+                        ? menu.replaceSteps([item.create()])
+                        : openAdapterPanel([item.create()])
+                    }
                   >
                     {item.label}
                   </DropdownMenu.Item>

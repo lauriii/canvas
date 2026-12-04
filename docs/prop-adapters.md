@@ -1486,8 +1486,9 @@ A menu item that opens the panel opens it once its menu has closed: from
 its trigger, as the panel takes it. A panel that opened while the menu
 closed would take the dismissal of the menu as its own and close at once.
 An item in the field row of an open panel changes its steps at once: the
-field of the first step, or the steps as a whole (see
-[Editor UI](#editor-ui)). The panel keeps what it opened with, so that
+field of the first step, or the steps as a whole, with a conversion or with
+a transform of "Use a transform" (see [Editor UI](#editor-ui)). The panel
+keeps what it opened with, so that
 Escape still asks before it discards the change.
 
 ### One condition row
