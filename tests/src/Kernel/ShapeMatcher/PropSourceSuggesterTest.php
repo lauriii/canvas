@@ -709,6 +709,42 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
     self::assertSame($slot('test_REQUIRED_string', 'format_date', 'date'), $time_slot('test_REQUIRED_string', 'relative_date', 'date'));
     self::assertSame([], $time_slot('test_string', 'relative_date', 'granularity')['candidates']);
     self::assertSame('static:field_item:integer', $time_slot('test_string', 'relative_date', 'granularity')['static']['sourceType']);
+
+    // A transform of another module is offered as those of Canvas are: for
+    // the props whose shape its output matches, with the fields that its
+    // inputs accept. Its settings offer no field, only a literal. The
+    // response describes it to the editor once, with the other adapters.
+    // @see \Drupal\canvas_test_adapters\Plugin\Adapter\TruncateAdapter
+    $this->enableModules(['canvas_test_adapters']);
+    $module_suggestions = $this->container->get(PropSourceSuggester::class)
+      ->suggest(
+        'sdc_test_all_props:all-props',
+        $all_props->metadata,
+        EntityDataDefinition::createFromDataType('entity:node:foo'),
+      );
+    $offered_inputs = static fn (string $prop_name): array => \array_column(\array_column($module_suggestions["⿲sdc_test_all_props:all-props␟$prop_name"][PropSource::Adapter->value], 'adapter'), 'inputs', 'id');
+    self::assertArrayHasKey('truncate', $offered_inputs('test_string'));
+    self::assertArrayNotHasKey('truncate', $offered_inputs('test_string_format_uri'));
+    self::assertArrayNotHasKey('truncate', $offered_inputs('test_integer'));
+    $truncate_slots = \array_column($offered_inputs('test_REQUIRED_string')['truncate'], NULL, 'name');
+    self::assertSame(['text', 'length', 'ending'], \array_keys($truncate_slots));
+    // An empty text leaves the prop empty: a required prop offers the fields
+    // that are never empty.
+    self::assertTrue($truncate_slots['text']['requiredCandidatesOnly']);
+    self::assertContains('Title', \array_column(self::offeredCandidates($truncate_slots['text']), 'label'));
+    self::assertNotContains('Units', \array_column(self::offeredCandidates($truncate_slots['text']), 'label'));
+    // An optional prop offers every field that the text accepts, a number
+    // too.
+    self::assertContains('Units', \array_column(\array_column($offered_inputs('test_string')['truncate'], NULL, 'name')['text']['candidates'], 'label'));
+    foreach (['length', 'ending'] as $setting) {
+      self::assertSame([], $truncate_slots[$setting]['candidates'], $setting);
+      self::assertIsArray($truncate_slots[$setting]['static'], $setting);
+    }
+    self::assertSame('static:field_item:integer', $truncate_slots['length']['static']['sourceType']);
+    $response = $this->container->get(PropSourceSuggester::class)->structureSuggestionsForHierarchicalResponse($module_suggestions);
+    self::assertContains('truncate', \array_column(\array_column(\array_filter($response['props']['test_string'], static fn (array $item): bool => isset($item['adapter'])), 'adapter'), 'id'));
+    self::assertSame('Shorten text', $response['adapters']['truncate']['label']);
+    self::assertSame(['label' => 'Maximum length', 'description' => 'In characters, including the ending.'], $response['adapters']['truncate']['inputs']['length']);
   }
 
   /**

@@ -1479,12 +1479,15 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
    * A declared default is what the adapter uses for an input it does not get.
    *
    * The editor shows the declared default as the selected value and does not
-   * store it: the adapter must compute the same output without it.
+   * store it: the adapter must compute the same output without it. This also
+   * holds for the adapters of another module, which are discovered as those
+   * of Canvas are.
    *
    * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$default
    * @see \Drupal\canvas\Plugin\Adapter\AdapterInput::$defaultWhen
    */
   public function testDeclaredDefaults(): void {
+    $this->enableModules(['canvas_test_adapters']);
     $adapter_manager = $this->container->get(AdapterManager::class);
     \assert($adapter_manager instanceof AdapterManager);
     // The values of the other inputs, by adapter: each set of values for
@@ -1508,6 +1511,11 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         ['number' => 1234567.5, 'thousands_separator' => 'space'],
         ['number' => 1234567.5, 'thousands_separator' => 'language'],
       ],
+      'text_length' => [
+        ['text' => 'abc', 'length' => 5, 'then' => 'T', 'else' => 'E'],
+        ['text' => 'abcdef', 'length' => 5, 'then' => 'T', 'else' => 'E'],
+      ],
+      'truncate' => [['text' => 'A gratis article', 'length' => 10]],
     ];
     $checked = [];
     foreach ($adapter_manager->getDefinitions() as $adapter_id => $definition) {
@@ -1546,6 +1554,8 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
       'format_number:decimal_separator',
       'format_number:thousands_separator',
       'is_set:negate',
+      'text_length:comparison',
+      'truncate:ending',
       'when_set:negate',
     ], $checked);
   }

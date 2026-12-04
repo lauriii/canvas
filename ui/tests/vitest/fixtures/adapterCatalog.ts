@@ -1,9 +1,9 @@
 // The catalog of the adapters, as the server sends it in the suggestions
 // response: the adapters of Canvas and of its submodule Time-based
 // Transforms, on a site with the date formats of Drupal core, and
-// `text_length` of the test module canvas_test_adapters, an adapter as
-// another module would declare it. The editor knows no adapter ID: what it
-// does with an adapter follows from this.
+// `text_length` and `truncate` of the test module canvas_test_adapters,
+// adapters as another module would declare them. The editor knows no adapter
+// ID: what it does with an adapter follows from this.
 // @see \Drupal\canvas\ShapeMatcher\AdapterCatalog::build()
 // @see \Drupal\Tests\canvas\Kernel\ShapeMatcher\AdapterCatalogTest
 
@@ -814,6 +814,26 @@ export const adapterCatalog: Record<string, AdapterCatalogEntry> = {
           },
           fieldKinds: ['text'],
         },
+      },
+    },
+  },
+  truncate: {
+    label: 'Shorten text',
+    inputs: {
+      text: {
+        label: 'Text',
+      },
+      length: {
+        label: 'Maximum length',
+        description: 'In characters, including the ending.',
+      },
+      ending: {
+        label: 'Ending',
+        enumLabels: {
+          ellipsis: 'Ellipsis (…)',
+          none: 'None',
+        },
+        default: 'ellipsis',
       },
     },
   },

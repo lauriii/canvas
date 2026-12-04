@@ -9,6 +9,7 @@ namespace Drupal\Tests\canvas\Kernel\Config;
 use ColinODell\PsrTestLogger\TestLogger;
 use Drupal\canvas\Config\Schema\ComponentInputsMapping;
 use Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement;
+use Drupal\canvas\Controller\ApiUiContentTemplateControllers;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Exception\ConstraintViolationException;
@@ -49,6 +50,7 @@ use Drupal\Tests\node\Traits\NodeCreationTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Validator\ConstraintViolationInterface;
 
 /**
@@ -59,7 +61,8 @@ use Symfony\Component\Validator\ConstraintViolationInterface;
  * reported as validation errors), rendering through the regular view builder,
  * config export/import fidelity (identical rendering after a round trip
  * through raw config data), the config dependencies of literal adapter
- * inputs, and the translation of the literals that visitors read.
+ * inputs and of the modules that provide adapters, and the translation of the
+ * literals that visitors read.
  *
  * @see \Drupal\canvas\PropSource\AdaptedPropSource
  */
@@ -82,6 +85,8 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     'field',
     // Provides the relative date and the date condition of the template.
     'canvas_adapters_time',
+    // Provides a transform as another module would: Shorten text.
+    'canvas_test_adapters',
   ];
 
   /**
@@ -109,6 +114,14 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
       'sourceType' => PropSource::EntityField->value,
       'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
     ];
+    // @see \Drupal\canvas_test_adapters\Plugin\Adapter\TruncateAdapter
+    $shortened_title = [
+      'sourceType' => 'adapter:truncate',
+      'adapterInputs' => [
+        'text' => $title_field,
+        'length' => ['sourceType' => 'static:field_item:integer', 'value' => 12, 'expression' => 'ℹ︎integer␟value'],
+      ],
+    ];
     DateFormat::create([
       'id' => 'canvas_test_format',
       'label' => 'Canvas test format',
@@ -128,14 +141,15 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
           'component_version' => $my_hero->getActiveVersion(),
           'inputs' => [
             // An adapted prop source: conditional then/else on the title, fed
-            // by an entity field input and static literal inputs.
+            // by an entity field input and static literal inputs. Its `else`
+            // shortens the title, with the transform of another module.
             'heading' => [
               'sourceType' => 'adapter:equals',
               'adapterInputs' => [
                 'value' => $title_field,
                 'comparison' => $static_string('A gratis article'),
                 'then' => $static_string('FREE!'),
-                'else' => $title_field,
+                'else' => $shortened_title,
               ],
             ],
             // A chained adapted prop source: created (UNIX timestamp) → date
@@ -184,9 +198,10 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $this->assertEntityIsValid($template);
     $template->save();
     // The date format named by a literal adapter input is a dependency. So
-    // is the module that provides an adapter.
+    // is the module that provides an adapter, at any depth.
     self::assertContains('core.date_format.canvas_test_format', $template->getDependencies()['config']);
     self::assertContains('canvas_adapters_time', $template->getDependencies()['module']);
+    self::assertContains('canvas_test_adapters', $template->getDependencies()['module']);
 
     $node = $this->createNode([
       'type' => 'article',
@@ -222,6 +237,38 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     self::assertSame([[CanvasOutputExpirySubscriber::HEADER, (string) $expires, FALSE]], $build['#attached']['http_header']);
     // The Date conversion adapter used the custom date format.
     self::assertStringContainsString($this->container->get(DateFormatterInterface::class)->format($node->getCreatedTime(), 'canvas_test_format'), $html);
+    // Another title selects `else`: the transform of another module shortens
+    // it, at a word boundary, with an ellipsis, its declared default ending.
+    $other_node = $this->createNode(['type' => 'article', 'title' => 'A very long article title', 'uid' => 1]);
+    \assert($other_node instanceof NodeInterface);
+    self::assertStringContainsString('A very long…', $render_template($other_node));
+
+    // The preview of the editor evaluates that transform for an entity, and
+    // validates its value against the targeted prop and its configuration
+    // against the declarations of its inputs.
+    $preview = function (array $source) use ($other_node): array {
+      $request = Request::create('/', 'POST', content: (string) \json_encode([
+        'source' => $source,
+        'target' => ['component_id' => 'sdc.canvas_test_sdc.my-hero', 'prop_name' => 'heading'],
+      ]));
+      $response = ApiUiContentTemplateControllers::previewPropSource($request, 'node', $other_node);
+      return [$response->getStatusCode(), \json_decode((string) $response->getContent(), TRUE)];
+    };
+    self::assertSame([200, ['value' => 'A very long…', 'maxAge' => NULL]], $preview($shortened_title));
+    $without_ending = $shortened_title;
+    $without_ending['adapterInputs']['ending'] = $static_string('none');
+    self::assertSame([200, ['value' => 'A very long', 'maxAge' => NULL]], $preview($without_ending));
+    $too_short = $shortened_title;
+    $too_short['adapterInputs']['length']['value'] = 0;
+    [$status, $body] = $preview($too_short);
+    self::assertSame(422, $status);
+    self::assertSame(['truncate', 'length'], $body['errors'][0]['path']);
+    self::assertStringStartsWith('The `length` input of the `truncate` adapter does not accept its configured value', $body['errors'][0]['message']);
+    $unknown_ending = $shortened_title;
+    $unknown_ending['adapterInputs']['ending'] = $static_string('dots');
+    [$status, $body] = $preview($unknown_ending);
+    self::assertSame(422, $status);
+    self::assertSame(['truncate', 'ending'], $body['errors'][0]['path']);
 
     // Config export/import round trip: re-creating the template from its raw
     // (exportable) config data produces identical rendering.
@@ -277,6 +324,27 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     $updated_inputs = $updated_config['component_tree']['e1f6fbca-e331-4506-9dba-5734194c1e59']['inputs'];
     self::assertSame('adapter:equals', $updated_inputs['heading']['sourceType']);
     self::assertStringNotContainsString('adapter:relative_date', (string) \json_encode($updated_inputs['subheading'] ?? NULL));
+
+    // Uninstalling the module of the transform in `else` removes only that
+    // input: the `else` of a required prop outputs the default value of the
+    // prop instead.
+    self::assertContains('canvas_test_adapters', $updated->getDependencies()['module']);
+    $this->container->get(ModuleInstallerInterface::class)->uninstall(['canvas_test_adapters']);
+    $updated = ContentTemplate::load('node.article.full');
+    self::assertInstanceOf(ContentTemplate::class, $updated);
+    self::assertNotContains('canvas_test_adapters', $updated->getDependencies()['module']);
+    $this->assertEntityIsValid($updated);
+    $updated_config = $this->container->get(StorageCacheInterface::class)->read('canvas.content_template.node.article.full');
+    self::assertIsArray($updated_config);
+    self::assertSame([
+      'sourceType' => 'adapter:equals',
+      'adapterInputs' => [
+        'value' => $title_field,
+        'comparison' => $static_string('A gratis article'),
+        'then' => $static_string('FREE!'),
+        'else' => $static_string('There goes my hero'),
+      ],
+    ], $updated_config['component_tree']['e1f6fbca-e331-4506-9dba-5734194c1e59']['inputs']['heading']);
   }
 
   /**

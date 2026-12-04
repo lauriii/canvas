@@ -38,7 +38,7 @@ final class AdapterCatalogTest extends CanvasKernelTestBase {
     $this->assertSame([
       'build_url', 'calculate', 'combine', 'compare', 'contains', 'date_condition', 'day_count', 'days_from_today',
       'equals', 'fallback', 'format_date', 'format_number', 'image_apply_style', 'image_extract_url',
-      'image_url_rel_to_abs', 'is_set', 'mapping', 'plural', 'relative_date', 'text_length', 'unix_to_date', 'when_set',
+      'image_url_rel_to_abs', 'is_set', 'mapping', 'plural', 'relative_date', 'text_length', 'truncate', 'unix_to_date', 'when_set',
     ], \array_keys($catalog));
 
     // An adapter of another module gets the editor of a condition from its
@@ -66,6 +66,22 @@ final class AdapterCatalogTest extends CanvasKernelTestBase {
         ],
       ],
     ], $catalog['text_length']);
+
+    // A transform of another module, which is not a condition, gets the
+    // generic editor: its labels, its description, the labels of the values
+    // of its setting and its default.
+    $this->assertSame([
+      'label' => 'Shorten text',
+      'inputs' => [
+        'text' => ['label' => 'Text'],
+        'length' => ['label' => 'Maximum length', 'description' => 'In characters, including the ending.'],
+        'ending' => [
+          'label' => 'Ending',
+          'enumLabels' => ['ellipsis' => 'Ellipsis (…)', 'none' => 'None'],
+          'default' => 'ellipsis',
+        ],
+      ],
+    ], $catalog['truncate']);
 
     // An operator that decides the operand, and one for every kind of field.
     // It is also what a new condition on a checkbox starts with.

@@ -1,6 +1,6 @@
 name: 'Canvas test adapters'
 type: module
-description: 'Provides an adapter the way another module would: it uses only the declarations of the Adapter attribute, and the editor shows it without code of its own.'
+description: 'Provides adapters the way another module would, with the public adapter API only: a condition (Text length) and a transform (Shorten text). The editor shows them without code of its own.'
 package: Testing
 dependencies:
   - canvas:canvas
