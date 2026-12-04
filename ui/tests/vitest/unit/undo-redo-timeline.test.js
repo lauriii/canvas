@@ -696,4 +696,49 @@ describe('Undo/redo timeline works across slices', () => {
     // re-fetching of the preview so updatePreview should be true.
     expect(layoutState.present.updatePreview).to.eq(true);
   });
+
+  // @see https://www.drupal.org/i/3592395
+  it('Should undo the first component added to an empty layout', () => {
+    const emptyLayout = {
+      ...initialState,
+      isInitialized: true,
+      layout: [
+        { nodeType: 'region', id: 'content', name: 'Content', components: [] },
+      ],
+      model: {},
+    };
+    const store = makeStore({
+      layoutModel: { present: emptyLayout, past: [], future: [] },
+      ui: uiInitialState,
+    });
+
+    store.dispatch(
+      insertNodes({
+        to: [0, 0],
+        layoutModel: {
+          layout: [
+            {
+              slots: [],
+              nodeType: 'component',
+              type: 'some.block',
+              uuid: 'abc1234',
+            },
+          ],
+          model: { abc1234: { title: 'New component' } },
+        },
+        useUUID: 'abc1234',
+      }),
+    );
+    let layoutState = selectLayoutHistory(store.getState());
+    expect(Object.keys(layoutState.present.model)).to.deep.equal(['abc1234']);
+    expect(layoutState.past).to.have.lengthOf(1);
+    expect(store.getState().ui.undoStack).to.have.lengthOf(1);
+
+    store.dispatch(UndoRedoActionCreators.undo('layoutModel'));
+    layoutState = selectLayoutHistory(store.getState());
+    expect(layoutState.present.model).to.deep.equal({});
+    expect(layoutState.present.layout[0].components).to.have.lengthOf(0);
+    expect(store.getState().ui.undoStack).to.have.lengthOf(0);
+    expect(store.getState().ui.redoStack).to.have.lengthOf(1);
+  });
 });

@@ -119,16 +119,14 @@ const rootReducer = combineSlices(
         undoType: '@@redux-undo/layoutModel_UNDO',
         redoType: '@@redux-undo/layoutModel_REDO',
         clearHistoryType: '@@redux-undo/layoutModel_CLEAR_HISTORY',
-        filter: (action, currentState, previousHistory) => {
-          const { present } = previousHistory;
-          return (
-            Object.keys(present.model).length > 0 &&
-            action.type !== setInitialLayoutModel.type &&
-            action.type !== setTranslations.type &&
-            action.type !== setPreviewSlotOverrides.type &&
-            action.type !== setUpdatePreview.type
-          );
-        },
+        // Keep in sync with the actions undoRedoActionIdMiddleware ignores, so
+        // each item on the ui slice's undo stack has a history entry here.
+        filter: (action) =>
+          action.type !== setInitialLayoutModel.type &&
+          action.type !== setInitialized.type &&
+          action.type !== setTranslations.type &&
+          action.type !== setPreviewSlotOverrides.type &&
+          action.type !== setUpdatePreview.type,
         // A filtered action still changes the present state. Without syncing,
         // the next action of any slice is stored as a duplicate history entry
         // that the undo/redo stack in the ui slice does not track, so undo
