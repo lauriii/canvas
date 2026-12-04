@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\ShapeMatcher;
 
+use Drupal\canvas\Plugin\AdapterManager;
+use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\ShapeMatcher\AdapterCatalog;
+use Drupal\canvas_test_adapters_alter\TruncateAtCharacterAdapter;
 use Drupal\Core\Datetime\Entity\DateFormat;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -139,6 +142,63 @@ final class AdapterCatalogTest extends CanvasKernelTestBase {
     // An input without a declared label is named by its name in words.
     $this->assertSame(['label' => 'Text 2'], $catalog['combine']['inputs']['text_2']);
     $this->assertSame(['label' => 'Output 20', 'branch' => TRUE], $catalog['mapping']['inputs']['output_20']);
+  }
+
+  /**
+   * A site alters the adapters with hook_canvas_adapter_manager_info_alter().
+   *
+   * @see hook_canvas_adapter_manager_info_alter()
+   * @see \Drupal\canvas_test_adapters_alter\Hook\CanvasTestAdaptersAlterHooks
+   */
+  public function testAlter(): void {
+    $this->enableModules(['canvas_test_adapters_alter']);
+    $adapter_manager = $this->container->get(AdapterManager::class);
+    \assert($adapter_manager instanceof AdapterManager);
+    $adapter_manager->clearCachedDefinitions();
+    $catalog = $this->container->get(AdapterCatalog::class)->build();
+
+    // The editor shows the labels that the alter set. The rest of the
+    // declarations is kept: the description of the relabeled input, the
+    // other inputs and their order.
+    $this->assertSame([
+      'label' => 'Trim text',
+      'inputs' => [
+        'text' => ['label' => 'Text'],
+        'length' => ['label' => 'Characters', 'description' => 'In characters, including the ending.'],
+        'ending' => [
+          'label' => 'Ending',
+          'enumLabels' => ['ellipsis' => 'Ellipsis (…)', 'none' => 'None'],
+          'default' => 'ellipsis',
+        ],
+      ],
+    ], $catalog['truncate']);
+    $this->assertSame(['type' => 'integer', 'minimum' => 1], $adapter_manager->createInstance('truncate')->getInputs()['length']->schema);
+
+    // The swapped class adapts what is stored for the adapter. A content
+    // template still depends on the module that declares the adapter, not
+    // on the one that altered it.
+    $this->assertInstanceOf(TruncateAtCharacterAdapter::class, $adapter_manager->createInstance('truncate'));
+    $source = PropSource::parse([
+      'sourceType' => 'adapter:truncate',
+      'adapterInputs' => [
+        'text' => ['sourceType' => 'static:field_item:string', 'value' => 'Canvas adapters', 'expression' => 'ℹ︎string␟value'],
+        'length' => ['sourceType' => 'static:field_item:integer', 'value' => 10, 'expression' => 'ℹ︎integer␟value'],
+      ],
+    ]);
+    $this->assertSame('Canvas ad…', $source->evaluate(NULL, is_required: FALSE)->value);
+    $this->assertSame(['canvas_test_adapters'], \array_values(\array_diff($source->calculateDependencies()['module'], ['canvas'])));
+
+    // A removed adapter is not offered, and a stored transform that uses it
+    // does not parse.
+    $this->assertArrayNotHasKey('text_length', $catalog);
+    $this->assertArrayHasKey('truncate', $catalog);
+    try {
+      PropSource::parse(['sourceType' => 'adapter:text_length', 'adapterInputs' => []]);
+      $this->fail('A transform of a removed adapter parsed.');
+    }
+    catch (\LogicException $e) {
+      $this->assertSame('The `text_length` adapter does not exist.', $e->getMessage());
+    }
   }
 
 }

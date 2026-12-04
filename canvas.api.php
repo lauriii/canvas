@@ -6,6 +6,7 @@
  */
 
 use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaObjectRef;
+use Drupal\canvas\Plugin\Adapter\AdapterInput;
 use Drupal\canvas\PropExpressions\StructuredData\FieldPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\FieldTypePropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\ReferenceFieldTypePropExpression;
@@ -173,6 +174,81 @@ function hook_canvas_content_operation(EntityInterface $entity): array {
       'weight' => 50,
     ],
   ];
+}
+
+/**
+ * Alter the definitions of the adapters of all modules.
+ *
+ * Adapters are the steps of a transform in a content template. A module
+ * provides one as a class with the #[Adapter] attribute, see "Writing an
+ * adapter" in docs/prop-adapters.md. Each definition holds the arguments of
+ * that attribute by their names (`id`, `label`, `inputs`, `output`,
+ * `condition`, `fieldConversion` …), the `class` and the `provider`, the
+ * module that declares the adapter.
+ *
+ * An alter may change what the editor shows and which class adapts:
+ * - The `label` of an adapter, and the `label`, `description` and
+ *   `enumLabels` of an input. An \Drupal\canvas\Plugin\Adapter\AdapterInput
+ *   is immutable: declare the input anew, with everything else that it
+ *   declared.
+ * - The `condition` and the `fieldConversion` of an adapter, which say how
+ *   the condition row and the field menu offer it. NULL takes the adapter
+ *   out of the condition row or the field menu: it stays a transform that
+ *   "Use a transform" lists.
+ * - The `class`: another class that extends
+ *   \Drupal\canvas\Plugin\Adapter\AdapterBase and adapts the inputs that the
+ *   adapter declares, as the old class did. A content template that uses
+ *   the adapter keeps depending on the module that declares it, the
+ *   `provider`, not on the module of the class.
+ * - Remove an adapter that no content template uses: it is no longer
+ *   offered.
+ *
+ * An alter must not change what a stored transform means: an adapter ID,
+ * the names of its inputs and their order, their `schema` with its allowed
+ * values, `required`, `default`, `branch`, `mirrorsOutput` and
+ * `translatable`, and its `output`. They are stored API (see "What is
+ * stored API" in docs/prop-adapters.md): a content template stores the
+ * adapter ID and the input names, and its translations the paths of its
+ * literals by input name. A transform of an adapter that an alter removed,
+ * or that holds an input that an alter removed, no longer parses: the
+ * content template that holds it no longer validates, and its prop cannot
+ * be evaluated. Nor may an alter change the `provider`, which content
+ * templates depend on.
+ *
+ * The #[Adapter] attribute checks that the declarations of an adapter agree
+ * with each other before this alter. What an alter changes is not checked
+ * again.
+ *
+ * @param array<string, array<string, mixed>> $definitions
+ *   The adapter definitions, keyed by adapter ID.
+ *
+ * @see \Drupal\canvas\Plugin\Adapter\Adapter
+ * @see \Drupal\canvas\Plugin\AdapterManager
+ * @see \Drupal\canvas_test_adapters_alter\Hook\CanvasTestAdaptersAlterHooks
+ */
+function hook_canvas_adapter_manager_info_alter(array &$definitions): void {
+  // Name Fallback, and its default, by what they do for the authors of this
+  // site.
+  if (isset($definitions['fallback'])) {
+    $definitions['fallback']['label'] = new TranslatableMarkup('Use another value when empty');
+    $default = $definitions['fallback']['inputs']['default'];
+    \assert($default instanceof AdapterInput);
+    $definitions['fallback']['inputs']['default'] = new AdapterInput(...[
+      ...\get_object_vars($default),
+      'label' => new TranslatableMarkup('Otherwise'),
+    ]);
+  }
+
+  // This site enables Drupal Canvas Extra Transforms for Calculate only. No
+  // content template of the site uses Build URL: it is not offered.
+  unset($definitions['build_url']);
+
+  // Calculate with exact decimal numbers, with a class of this module. It is
+  // outside the Plugin\Adapter namespace of the module, so that it is not
+  // discovered as an adapter of its own.
+  if (isset($definitions['calculate'])) {
+    $definitions['calculate']['class'] = 'Drupal\my_module\Adapter\DecimalCalculateAdapter';
+  }
 }
 
 /**

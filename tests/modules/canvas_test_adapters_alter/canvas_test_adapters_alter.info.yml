@@ -1,0 +1,6 @@
+name: 'Test hook_canvas_adapter_manager_info_alter()'
+type: module
+description: 'Alters the adapters of Canvas test adapters as a site would: a label, the label of an input, a removed adapter and a swapped class.'
+package: Testing
+dependencies:
+  - canvas:canvas_test_adapters
