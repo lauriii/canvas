@@ -47,6 +47,7 @@ import {
   isChainComplete,
   isStepComplete,
   propOutputSchema,
+  sameSource,
   sourceToSteps,
   stepsFieldSource,
   stepsToSource,
@@ -342,6 +343,20 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     entry: FieldMenuEntry,
     menu: FieldMenuContext,
   ) => {
+    const entrySource = entry.conversion?.candidate.source ?? entry.source;
+    // The other shape of the field that the first step reads (a list field
+    // by its keys or by its labels) is another field to the step.
+    if (menu.inPanel && entrySource && !sameSource(entrySource, menu.current)) {
+      const replaced = withFirstStepFieldReplaced(
+        menu.steps,
+        { source: entrySource, label: entry.label },
+        conditionContext,
+      );
+      if (replaced) {
+        menu.replaceSteps(replaced);
+        return;
+      }
+    }
     if (
       fieldMenuEntryIsLinked(
         entry,
@@ -354,18 +369,6 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         handleEditTransformClick();
       }
       return;
-    }
-    const entrySource = entry.conversion?.candidate.source ?? entry.source;
-    if (menu.inPanel && entrySource) {
-      const replaced = withFirstStepFieldReplaced(
-        menu.steps,
-        { source: entrySource, label: entry.label },
-        conditionContext,
-      );
-      if (replaced) {
-        menu.replaceSteps(replaced);
-        return;
-      }
     }
     if (!entry.conversion) {
       if (entry.source) {
