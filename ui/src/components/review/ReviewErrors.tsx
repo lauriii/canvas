@@ -67,11 +67,13 @@ const getErrorPath = (error: EntityError): string | null => {
     return null;
   }
 
-  // The brand kit and Global CSS have no editor route of their own. Global CSS
-  // is only editable as a tab of the code editor for a specific component.
+  // The brand kit, Global CSS, and staged config updates have no editor route
+  // of their own. Global CSS is only editable as a tab of the code editor for a
+  // specific component.
   if (
     error.meta.entity_type === 'brand_kit' ||
-    error.meta.entity_type === 'asset_library'
+    error.meta.entity_type === 'asset_library' ||
+    error.meta.entity_type === 'staged_config_update'
   ) {
     return null;
   }

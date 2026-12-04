@@ -73,6 +73,29 @@ describe('ReviewErrors', () => {
     expect(screen.queryByTestId('publish-error-link')).not.toBeInTheDocument();
   });
 
+  it('does not render an editor link for staged config update publish errors', () => {
+    renderReviewErrors({
+      errors: [
+        {
+          code: 0,
+          detail: 'The homepage could not be updated.',
+          source: { pointer: 'staged_config_update:canvas_change_homepage' },
+          meta: {
+            entity_type: 'staged_config_update',
+            entity_id: 'canvas_change_homepage',
+            label: 'Update homepage',
+          },
+        },
+      ],
+    });
+
+    expect(screen.getByText('Update homepage')).toBeInTheDocument();
+    expect(screen.getByTestId('publish-error-detail')).toHaveTextContent(
+      'The homepage could not be updated.',
+    );
+    expect(screen.queryByTestId('publish-error-link')).not.toBeInTheDocument();
+  });
+
   it('links code component publish errors to the code editor', () => {
     renderReviewErrors({
       errors: [
