@@ -219,6 +219,11 @@
   border-top: 1px solid var(--gray-4);
 }
 
+.discardMessage {
+  flex: 1 1 auto;
+  color: var(--gray-12);
+}
+
 .previewValue {
   overflow-wrap: anywhere;
 }

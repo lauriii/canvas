@@ -465,6 +465,12 @@ test.describe('Prop adapters', () => {
     ).toBeVisible();
     await expect(page.getByTestId('adapter-apply')).toBeDisabled();
     await panel.getByRole('button', { name: 'Cancel' }).click();
+    // The steps were moved: the panel asks before it discards them.
+    await expect(panel.getByTestId('adapter-discard-confirm')).toBeVisible();
+    await expect(
+      panel.getByRole('button', { name: 'Keep editing', exact: true }),
+    ).toBeFocused();
+    await panel.getByRole('button', { name: 'Discard', exact: true }).click();
     await expect(panel).toBeHidden();
 
     await canvas.publishAllChanges();
@@ -756,6 +762,7 @@ test.describe('Prop adapters', () => {
     ).toBeVisible();
     await expect(apply).toBeDisabled();
     await panel.getByRole('button', { name: 'Cancel' }).click();
+    await panel.getByRole('button', { name: 'Discard', exact: true }).click();
     await expect(panel).toBeHidden();
 
     // A condition on a date: the operators of a date, and the number of
@@ -791,6 +798,7 @@ test.describe('Prop adapters', () => {
     await pickOption(operator, 'is in the past');
     await expect(days).toHaveCount(0);
     await panel.getByRole('button', { name: 'Cancel' }).click();
+    await panel.getByRole('button', { name: 'Discard', exact: true }).click();
     await expect(panel).toBeHidden();
 
     // Format number. `heading` is a REQUIRED prop and every number field of

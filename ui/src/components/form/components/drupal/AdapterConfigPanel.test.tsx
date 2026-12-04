@@ -316,38 +316,119 @@ describe('AdapterConfigPanel', () => {
     ['Cancel', 'click'],
     ['Close', 'click'],
     ['Escape', 'key'],
-  ] as const)('discards what was edited on %s', async (control, kind) => {
-    const { user, panel } = await openHeadingPanel();
-    await user.click(
-      within(panel).getByRole('button', { name: 'Remove step 1' }),
-    );
-    expect(within(panel).queryByRole('group')).not.toBeInTheDocument();
+  ] as const)(
+    'asks before it discards what was edited on %s',
+    async (control, kind) => {
+      const { user, panel } = await openHeadingPanel();
+      const close = async () => {
+        if (kind === 'key') {
+          await user.keyboard('{Escape}');
+        } else {
+          await user.click(
+            within(panel).getByRole('button', { name: control }),
+          );
+        }
+      };
+      await user.click(
+        within(panel).getByRole('button', { name: 'Remove step 1' }),
+      );
+      expect(within(panel).queryByRole('group')).not.toBeInTheDocument();
 
-    if (kind === 'key') {
+      await close();
+
+      // The panel stays open and asks, in the panel.
+      expect(screen.getByRole('dialog')).toBe(panel);
+      const confirm = within(panel).getByRole('group', {
+        name: 'Discard the changes to Heading?',
+      });
+      expect(within(confirm).getByRole('alert')).toBeInTheDocument();
+      const keep = within(confirm).getByRole('button', {
+        name: 'Keep editing',
+      });
+      expect(keep).toHaveFocus();
+      // Escape, like "Keep editing", goes back to the draft.
       await user.keyboard('{Escape}');
-    } else {
-      await user.click(within(panel).getByRole('button', { name: control }));
-    }
+      expect(within(panel).queryByRole('group')).not.toBeInTheDocument();
+      expect(
+        within(panel).getByRole('button', { name: 'Add transform' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBe(panel);
+
+      await close();
+      await user.click(within(panel).getByRole('button', { name: 'Discard' }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+      );
+      expect(mocks.updates).toEqual([]);
+      expect(
+        screen.getByRole('button', { name: 'Link heading to an other field' }),
+      ).toHaveFocus();
+      // It opens again with the stored transform.
+      await user.click(
+        screen.getByRole('button', {
+          name: 'heading: Updated, Date conversion. Edit the link',
+        }),
+      );
+      const reopened = await screen.findByRole('dialog', {
+        name: 'Transform Heading',
+      });
+      expect(
+        within(reopened).getByRole('group', {
+          name: 'Step 1: Date conversion',
+        }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it('closes at once on Escape while nothing was changed, also after an edit was undone', async () => {
+    const { user, panel } = await openHeadingPanel();
+    const format = within(panel).getByRole('combobox', { name: 'Format' });
+    await user.click(format);
+    await user.click(
+      await screen.findByRole('option', { name: 'Default long date' }),
+    );
+    await user.click(format);
+    await user.click(
+      await screen.findByRole('option', { name: 'Default medium date' }),
+    );
+
+    await user.keyboard('{Escape}');
 
     await waitFor(() =>
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     );
-    expect(mocks.updates).toEqual([]);
-    expect(
-      screen.getByRole('button', { name: 'Link heading to an other field' }),
-    ).toHaveFocus();
-    // It opens again with the stored transform.
-    await user.click(
-      screen.getByRole('button', {
-        name: 'heading: Updated, Date conversion. Edit the link',
-      }),
+  });
+
+  it('says why Apply is disabled', async () => {
+    const answer = holdPreviewAnswers();
+    const { user, panel } = await openHeadingPanel();
+    const apply = within(panel).getByRole('button', { name: 'Apply' });
+    expect(apply).toHaveAccessibleDescription(
+      'The preview is being evaluated.',
     );
-    const reopened = await screen.findByRole('dialog', {
-      name: 'Transform Heading',
+    await waitForPreviewRequest();
+    await answer({
+      error: {
+        status: 422,
+        data: { errors: [{ message: 'No date.', path: [] }] },
+      },
     });
-    expect(
-      within(reopened).getByRole('group', { name: 'Step 1: Date conversion' }),
-    ).toBeInTheDocument();
+    expect(apply).toHaveAccessibleDescription(
+      /^The preview failed: .*No date\.$/,
+    );
+
+    await user.click(
+      within(panel).getByRole('button', { name: 'Remove step 1' }),
+    );
+    expect(apply).toHaveAccessibleDescription('Add a transform to apply.');
+    await user.click(
+      within(panel).getByRole('button', { name: 'Add transform' }),
+    );
+    await user.click(await screen.findByRole('menuitem', { name: 'Fallback' }));
+    expect(apply).toHaveAccessibleDescription(
+      'Complete the required inputs to apply.',
+    );
   });
 
   it('binds a field picked for an input of a step', async () => {

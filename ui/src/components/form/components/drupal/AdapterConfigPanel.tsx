@@ -51,6 +51,11 @@ export interface AdapterConfigPanelProps {
   field?: PropSource;
 }
 
+// What a draft stores, to tell whether it changed: its source, or its steps
+// while they are not complete enough to make one.
+const draftKey = (steps: AdapterStep[]): string =>
+  JSON.stringify(stepsToSource(steps) ?? steps);
+
 /**
  * Floating panel for configuring component prop adapters (no-code value
  * transforms).
@@ -61,7 +66,8 @@ export interface AdapterConfigPanelProps {
  * centered blocking modal.
  *
  * Presents the transform chain as an ordered list of steps (see
- * AdapterStepsEditor).
+ * AdapterStepsEditor). Escape, Cancel and the close button ask before they
+ * discard a changed draft.
  */
 const AdapterConfigPanel = ({
   open,
@@ -95,12 +101,24 @@ const AdapterConfigPanel = ({
     },
   });
 
+  // The steps that the panel was seeded with: the draft is changed when it
+  // no longer stores the same (see draftKey).
+  const [seededSteps, setSeededSteps] = useState<AdapterStep[]>(initialSteps);
+  // Whether the panel asks before it discards a changed draft, and the
+  // element that had the focus when it started to ask.
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const focusBeforeConfirm = useRef<HTMLElement | null>(null);
+  const keepEditingRef = useRef<HTMLButtonElement | null>(null);
+
   // Re-seed the editing state each time the panel opens.
   useEffect(() => {
     if (open) {
-      setSteps(normalizeChainSteps(initialSteps));
+      const seeded = normalizeChainSteps(initialSteps);
+      setSteps(seeded);
+      setSeededSteps(seeded);
       setSeedKey((previous) => previous + 1);
     }
+    setConfirmingDiscard(false);
   }, [open, initialSteps]);
 
   // The message of a rejected Apply is stale once the configuration changes
@@ -133,6 +151,55 @@ const AdapterConfigPanel = ({
     setSeedKey((previous) => previous + 1);
   };
 
+  const isDirty = draftKey(steps) !== draftKey(seededSteps);
+
+  // Escape, Cancel and the close button close the panel at once while the
+  // draft is what it opened with. A changed draft is only discarded once the
+  // author confirms it, in the panel.
+  const requestClose = () => {
+    if (applying) {
+      return;
+    }
+    if (!isDirty) {
+      onOpenChange(false);
+      return;
+    }
+    if (!confirmingDiscard) {
+      focusBeforeConfirm.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      setConfirmingDiscard(true);
+    }
+  };
+  const keepEditing = () => {
+    setConfirmingDiscard(false);
+    const previous = focusBeforeConfirm.current;
+    setTimeout(() =>
+      (previous?.isConnected ? previous : panelRef.current)?.focus(),
+    );
+  };
+  // The confirmation takes the focus, on the choice that keeps the draft.
+  useEffect(() => {
+    if (confirmingDiscard) {
+      keepEditingRef.current?.focus();
+    }
+  }, [confirmingDiscard]);
+
+  // Why Apply is disabled, for assistive technology (see the preview row,
+  // which shows it).
+  const applyBlockedReason = applying
+    ? null
+    : !preview.complete
+      ? steps.length === 0
+        ? 'Add a transform to apply.'
+        : 'Complete the required inputs to apply.'
+      : preview.error
+        ? `The preview failed: ${preview.error}`
+        : !preview.settled
+          ? 'The preview is being evaluated.'
+          : null;
+
   const handleApply = async () => {
     const source = stepsToSource(steps);
     if (!source) {
@@ -152,8 +219,9 @@ const AdapterConfigPanel = ({
     <Popover.Root
       open={open}
       // The outcome of an Apply in flight belongs to this opening of the
-      // panel: it stays open until the layout update settles.
-      onOpenChange={(next) => !applying && onOpenChange(next)}
+      // panel: it stays open until the layout update settles. A changed
+      // draft asks first (see requestClose).
+      onOpenChange={(next) => (next ? onOpenChange(next) : requestClose())}
     >
       {/* The panel floats to the side of the form, next to the prop being
           edited, like the multivalue prop popovers: it is placed at the
@@ -172,6 +240,13 @@ const AdapterConfigPanel = ({
         // as selects): the panel only closes via Apply, Cancel, the close
         // button, or Escape.
         onInteractOutside={(event) => event.preventDefault()}
+        // Escape while the panel asks before discarding the draft keeps it.
+        onEscapeKeyDown={(event) => {
+          if (confirmingDiscard) {
+            event.preventDefault();
+            keepEditing();
+          }
+        }}
         // There is no Popover.Trigger to return focus to: without this, focus
         // falls back to the document body when the panel closes.
         onCloseAutoFocus={(event) => {
@@ -239,26 +314,67 @@ const AdapterConfigPanel = ({
             The transform could not be applied: {applyError}
           </Text>
         )}
-        <Flex gap="2" justify="end" mt="3">
-          <Button
-            variant="outline"
-            size="1"
-            disabled={applying}
-            onClick={() => onOpenChange(false)}
+        {confirmingDiscard ? (
+          <Flex
+            gap="2"
+            justify="end"
+            align="center"
+            wrap="wrap"
+            mt="3"
+            role="group"
+            aria-labelledby={`${titleId}-discard`}
+            data-testid="adapter-discard-confirm"
           >
-            Cancel
-          </Button>
-          <Button
-            size="1"
-            // A source the server cannot evaluate must not be applied: it
-            // would fail the layout update or break the rendered component.
-            disabled={!preview.complete || !preview.settled || applying}
-            onClick={handleApply}
-            data-testid="adapter-apply"
-          >
-            Apply
-          </Button>
-        </Flex>
+            <Text
+              id={`${titleId}-discard`}
+              size="1"
+              role="alert"
+              className={styles.discardMessage}
+            >
+              Discard the changes to {propLabel}?
+            </Text>
+            <Button
+              ref={keepEditingRef}
+              variant="outline"
+              size="1"
+              onClick={keepEditing}
+            >
+              Keep editing
+            </Button>
+            <Button size="1" color="red" onClick={() => onOpenChange(false)}>
+              Discard
+            </Button>
+          </Flex>
+        ) : (
+          <Flex gap="2" justify="end" mt="3">
+            <Button
+              variant="outline"
+              size="1"
+              disabled={applying}
+              onClick={requestClose}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="1"
+              // A source the server cannot evaluate must not be applied: it
+              // would fail the layout update or break the rendered component.
+              disabled={!preview.complete || !preview.settled || applying}
+              aria-describedby={
+                applyBlockedReason === null ? undefined : `${titleId}-apply`
+              }
+              onClick={handleApply}
+              data-testid="adapter-apply"
+            >
+              Apply
+            </Button>
+            {applyBlockedReason !== null && (
+              <span id={`${titleId}-apply`} className="visually-hidden">
+                {applyBlockedReason}
+              </span>
+            )}
+          </Flex>
+        )}
       </Popover.Content>
     </Popover.Root>
   );
