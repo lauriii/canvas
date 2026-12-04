@@ -31,20 +31,17 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
 
   /**
-   * The machine-name prefix for slot fields created from the expose dialog.
-   */
-  public const string FIELD_NAME_PREFIX = 'canvas_slot_';
-
-  /**
    * Whether a field is a slot field: a component tree field with the prefix.
    *
    * @param string $field_type
    *   The field type.
    * @param string $field_name
    *   The field's machine name.
+   *
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\ValidExposedSlotConstraint::SLOT_FIELD_NAME_PREFIX
    */
   public static function isSlotField(string $field_type, string $field_name): bool {
-    return $field_type === ComponentTreeItem::PLUGIN_ID && \str_starts_with($field_name, self::FIELD_NAME_PREFIX);
+    return $field_type === ComponentTreeItem::PLUGIN_ID && \str_starts_with($field_name, ValidExposedSlotConstraint::SLOT_FIELD_NAME_PREFIX);
   }
 
   public function __construct(
@@ -55,10 +52,10 @@ final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
   /**
    * Lists the slot fields a template can reuse.
    *
-   * Returns every `component_tree` field on this bundle, plus slot fields on
-   * other bundles of the entity type, whose storage can be added here. Each
-   * item reports whether it is on this bundle and how many of this bundle's
-   * entities have content in it. Fields with the most content come first.
+   * Returns every slot field on this bundle, plus slot fields on other bundles
+   * of the entity type, whose storage can be added here. Each item reports
+   * whether it is on this bundle and how many of this bundle's entities have
+   * content in it. Fields with the most content come first.
    *
    * Fields that the template's exposed slots already reference are included:
    * the editor filters them out, as it holds the template's auto-saved exposed
@@ -73,11 +70,10 @@ final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
     $map = $this->entityFieldManager->getFieldMapByFieldType(ComponentTreeItem::PLUGIN_ID);
     $fields = [];
     foreach ($map[$entity_type_id] ?? [] as $field_name => $info) {
-      $on_this_bundle = \in_array($bundle, $info['bundles'], TRUE);
-      // The create path attaches only prefixed slot fields to another bundle.
-      if (!$on_this_bundle && !\str_starts_with($field_name, self::FIELD_NAME_PREFIX)) {
+      if (!self::isSlotField(ComponentTreeItem::PLUGIN_ID, $field_name)) {
         continue;
       }
+      $on_this_bundle = \in_array($bundle, $info['bundles'], TRUE);
       // Take the label from this bundle's field config, or any bundle's if the
       // field is not on this one yet.
       $label_bundle = $on_this_bundle ? $bundle : \reset($info['bundles']);
@@ -124,7 +120,7 @@ final class ApiContentTemplateSlotFieldController extends ApiControllerBase {
     // The prefix keeps slot fields distinct from other fields.
     if (
       \strlen($field_name) > FieldStorageConfig::NAME_MAX_LENGTH
-      || !\str_starts_with($field_name, self::FIELD_NAME_PREFIX)
+      || !\str_starts_with($field_name, ValidExposedSlotConstraint::SLOT_FIELD_NAME_PREFIX)
       || \preg_match('/^[a-z][a-z0-9_]*[a-z0-9]$/', $field_name) !== 1
     ) {
       throw new BadRequestHttpException(\sprintf('"%s" is not a valid slot field machine name.', $field_name));

@@ -19,7 +19,7 @@ export const validateCodeMachineNameClientSide = (name: string) => {
 /**
  * The machine-name prefix for the `component_tree` field backing a new slot.
  *
- * @see \Drupal\canvas\Controller\ApiContentTemplateSlotFieldController::FIELD_NAME_PREFIX
+ * @see \Drupal\canvas\Plugin\Validation\Constraint\ValidExposedSlotConstraint::SLOT_FIELD_NAME_PREFIX
  */
 export const SLOT_FIELD_PREFIX = 'canvas_slot_';
 

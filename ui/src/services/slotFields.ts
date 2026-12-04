@@ -3,10 +3,10 @@ import { createApi } from '@reduxjs/toolkit/query/react';
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 
 /**
- * The `component_tree` fields backing a content template's exposed slots.
+ * The slot fields backing a content template's exposed slots.
  *
- * Each exposed slot is backed by a `component_tree` field on the template's
- * bundle.
+ * Each exposed slot is backed by a `canvas_slot_`-prefixed `component_tree`
+ * field on the template's bundle.
  *
  * @see \Drupal\canvas\Controller\ApiContentTemplateSlotFieldController
  */

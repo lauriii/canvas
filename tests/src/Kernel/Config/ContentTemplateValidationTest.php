@@ -661,7 +661,7 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
 
     // The exposed slot must be backed by a `component_tree` field of the same
     // machine name on the bundle.
-    $this->createComponentTreeField('node', 'alpha', 'filled_footer');
+    $this->createComponentTreeField('node', 'alpha', 'canvas_slot_filled_footer');
 
     // Add a component in one of the open slots.
     $items = $template->getComponentTree();
@@ -680,7 +680,7 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
     $template->setComponentTree($items->getValue());
 
     $this->entity->set('exposed_slots', [
-      'filled_footer' => [
+      'canvas_slot_filled_footer' => [
         'component_uuid' => 'b4937e35-ddc2-4f36-8d4c-b1cc14aaefef',
         'slot_name' => 'the_footer',
         'label' => "Something's already here!",
@@ -731,8 +731,8 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
     \assert($this->entity instanceof ContentTemplate);
     $template = $this->entity;
 
-    $this->createComponentTreeField('node', 'alpha', 'outer_slot');
-    $this->createComponentTreeField('node', 'alpha', 'inner_slot');
+    $this->createComponentTreeField('node', 'alpha', 'canvas_slot_outer');
+    $this->createComponentTreeField('node', 'alpha', 'canvas_slot_inner');
 
     // A second slotted component nested inside the host's exposed footer slot,
     // i.e. part of the outer slot's replaceable default content.
@@ -753,19 +753,19 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
     // override of the outer slot replaces the default subtree the nested
     // component lives in, orphaning the inner slot's per-entity content.
     $template->set('exposed_slots', [
-      'outer_slot' => [
+      'canvas_slot_outer' => [
         'component_uuid' => 'b4937e35-ddc2-4f36-8d4c-b1cc14aaefef',
         'slot_name' => 'the_footer',
         'label' => 'Outer',
       ],
-      'inner_slot' => [
+      'canvas_slot_inner' => [
         'component_uuid' => '0aa7b525-1ae1-4bfc-b342-0a8246bd19c1',
         'slot_name' => 'the_body',
         'label' => 'Inner',
       ],
     ]);
     $this->assertValidationErrors([
-      'exposed_slots.inner_slot' => 'The <em class="placeholder">the_body</em> slot of component <em class="placeholder">0aa7b525-1ae1-4bfc-b342-0a8246bd19c1</em> cannot be exposed because that component is inside another exposed slot.',
+      'exposed_slots.canvas_slot_inner' => 'The <em class="placeholder">the_body</em> slot of component <em class="placeholder">0aa7b525-1ae1-4bfc-b342-0a8246bd19c1</em> cannot be exposed because that component is inside another exposed slot.',
     ]);
   }
 
@@ -796,6 +796,21 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
     ]);
   }
 
+  public function testExposedSlotRequiresSlotFieldPrefix(): void {
+    // The field exists, but is not a slot field.
+    $this->createComponentTreeField('node', 'alpha', 'field_footer');
+    $this->entity->set('exposed_slots', [
+      'field_footer' => [
+        'component_uuid' => 'b4937e35-ddc2-4f36-8d4c-b1cc14aaefef',
+        'slot_name' => 'the_footer',
+        'label' => 'Footer',
+      ],
+    ]);
+    $this->assertValidationErrors([
+      'exposed_slots.field_footer' => 'The exposed slot <em class="placeholder">field_footer</em> must be backed by a component tree field whose machine name starts with <em class="placeholder">canvas_slot_</em>.',
+    ]);
+  }
+
   public static function providerInvalidExposedSlot(): iterable {
     yield 'component exposing the slot does not exist in the tree' => [
       [
@@ -812,14 +827,14 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
 
     yield 'exposed slot is not defined by the component' => [
       [
-        'filled_footer' => [
+        'canvas_slot_filled_footer' => [
           'component_uuid' => 'b4937e35-ddc2-4f36-8d4c-b1cc14aaefef',
           'slot_name' => 'not_a_real_slot',
           'label' => "Whither this slot you speak of?",
         ],
       ],
       [
-        'exposed_slots.filled_footer' => 'The component <em class="placeholder">b4937e35-ddc2-4f36-8d4c-b1cc14aaefef</em> does not have a <em class="placeholder">not_a_real_slot</em> slot.',
+        'exposed_slots.canvas_slot_filled_footer' => 'The component <em class="placeholder">b4937e35-ddc2-4f36-8d4c-b1cc14aaefef</em> does not have a <em class="placeholder">not_a_real_slot</em> slot.',
       ],
     ];
 
@@ -833,7 +848,7 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
       ],
       [
         'exposed_slots' => '<em class="placeholder">&quot;not a valid exposed slot name&quot;</em> is not a valid exposed slot name.',
-        'exposed_slots.not a valid exposed slot name' => 'The exposed slot <em class="placeholder">not a valid exposed slot name</em> must be backed by a component tree field of that machine name on the bundle.',
+        'exposed_slots.not a valid exposed slot name' => 'The exposed slot <em class="placeholder">not a valid exposed slot name</em> must be backed by a component tree field whose machine name starts with <em class="placeholder">canvas_slot_</em>.',
       ],
     ];
 
@@ -847,7 +862,7 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
       ],
       [
         'exposed_slots' => '<em class="placeholder">&quot;_neither&quot;</em> is not a valid exposed slot name.',
-        'exposed_slots._neither' => 'The exposed slot <em class="placeholder">_neither</em> must be backed by a component tree field of that machine name on the bundle.',
+        'exposed_slots._neither' => 'The exposed slot <em class="placeholder">_neither</em> must be backed by a component tree field whose machine name starts with <em class="placeholder">canvas_slot_</em>.',
       ],
     ];
   }
@@ -882,7 +897,7 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
     \assert($this->entity instanceof ContentTemplate);
     $this->entity->setComponentTree($tree)
       ->set('exposed_slots', [
-        'valid_alias' => [
+        'canvas_slot_valid_alias' => [
           'component_uuid' => '1870f74a-2611-4864-8fc0-639f0d125d7f',
           // This slot name is defined by the component source, but isn't valid.
           'slot_name' => 'invalid sl😈t',
@@ -891,8 +906,8 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
       ]);
 
     $this->assertValidationErrors([
-      'exposed_slots.valid_alias.slot_name' => '<em class="placeholder">&quot;invalid sl😈t&quot;</em> is not a valid slot name.',
-      'exposed_slots.valid_alias' => 'The exposed slot <em class="placeholder">valid_alias</em> must be backed by a component tree field of that machine name on the bundle.',
+      'exposed_slots.canvas_slot_valid_alias.slot_name' => '<em class="placeholder">&quot;invalid sl😈t&quot;</em> is not a valid slot name.',
+      'exposed_slots.canvas_slot_valid_alias' => 'The exposed slot <em class="placeholder">canvas_slot_valid_alias</em> must be backed by a component tree field of that machine name on the bundle.',
     ]);
   }
 
@@ -901,16 +916,16 @@ final class ContentTemplateValidationTest extends BetterConfigEntityValidationTe
     $this->entity->set('content_entity_type_view_mode', 'teaser');
     $this->entity->set('id', 'node.alpha.teaser');
     $this->entity->set('exposed_slots', [
-      'footer_for_you' => [
+      'canvas_slot_footer_for_you' => [
         'component_uuid' => 'b4937e35-ddc2-4f36-8d4c-b1cc14aaefef',
         'slot_name' => 'the_footer',
         'label' => "I got your footer right here",
       ],
     ]);
     $this->assertValidationErrors([
-      'exposed_slots.footer_for_you' => [
+      'exposed_slots.canvas_slot_footer_for_you' => [
         'Exposed slots are only allowed in the <em class="placeholder">full</em> view mode.',
-        'The exposed slot <em class="placeholder">footer_for_you</em> must be backed by a component tree field of that machine name on the bundle.',
+        'The exposed slot <em class="placeholder">canvas_slot_footer_for_you</em> must be backed by a component tree field of that machine name on the bundle.',
       ],
     ]);
   }

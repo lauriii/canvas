@@ -52,15 +52,9 @@
       "type": "object",
       "description": "Exposed slot definitions, keyed by the machine name of the slot's `component_tree` field. The inner keys mirror the server `exposed_slots` payload.",
       "propertyNames": {
-        "description": "A field machine name. A `canvas_slot_` field can be created on push, so it must be a valid new slot field name.",
+        "description": "A slot field machine name. The field can be created on push, so it must be a valid new slot field name.",
         "maxLength": 32,
-        "pattern": "^[a-z0-9_]+$",
-        "if": {
-          "pattern": "^canvas_slot_"
-        },
-        "then": {
-          "pattern": "^[a-z][a-z0-9_]*[a-z0-9]$"
-        }
+        "pattern": "^canvas_slot_[a-z0-9_]*[a-z0-9]$"
       },
       "additionalProperties": {
         "$ref": "#/definitions/exposedSlot"

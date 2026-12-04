@@ -543,13 +543,10 @@ describe('exposed_slots round-trip', () => {
       slot_name: 'content',
       label: 'Main content',
     },
-    // A reused pre-existing component_tree field: a valid exposed-slot key
-    // without the canvas_slot_ prefix. It cannot be provisioned through the
-    // slot-field endpoint and must already exist on the target.
-    field_existing_area: {
+    canvas_slot_aside: {
       component_uuid: '22222222-2222-4222-8222-222222222222',
       slot_name: 'aside',
-      label: 'Existing area',
+      label: 'Aside',
     },
   };
 
@@ -608,13 +605,17 @@ describe('exposed_slots round-trip', () => {
 
     expect(createContentTemplate).toHaveBeenCalledTimes(1);
     expect('exposed_slots' in (createdBody ?? {})).toBe(false);
-    // Only the canvas_slot_-prefixed field is provisioned; the reused
-    // pre-existing field cannot be created through the slot-field endpoint.
-    expect(createSlotField).toHaveBeenCalledTimes(1);
+    // Each backing field is provisioned.
+    expect(createSlotField).toHaveBeenCalledTimes(2);
     expect(createSlotField).toHaveBeenCalledWith(
       serverTemplate.id,
       'canvas_slot_main',
       'Main content',
+    );
+    expect(createSlotField).toHaveBeenCalledWith(
+      serverTemplate.id,
+      'canvas_slot_aside',
+      'Aside',
     );
     expect(updateContentTemplate).toHaveBeenCalledTimes(1);
     // The map survives unchanged.
@@ -670,8 +671,7 @@ describe('exposed_slots round-trip', () => {
     expect(createContentTemplate).not.toHaveBeenCalled();
     // The update path provisions too: the authored file may reference slot
     // fields the target site has never seen (create-if-missing, 409 is fine).
-    // Only the prefixed field can be provisioned.
-    expect(createSlotField).toHaveBeenCalledTimes(1);
+    expect(createSlotField).toHaveBeenCalledTimes(2);
     expect(updatedBody?.exposed_slots).toEqual(exposedSlots);
     // The target has the same slots: none are detached.
     expect(results[0].result?.detachedSlots).toBeUndefined();
@@ -772,11 +772,11 @@ describe('exposed_slots round-trip', () => {
     expect(createSlotField).not.toHaveBeenCalled();
     expect(results[0].result?.detachedSlots).toEqual([
       'canvas_slot_main',
-      'field_existing_area',
+      'canvas_slot_aside',
     ]);
     const collected = collectContentTemplateResults(results, [], []);
     expect(collected[0].details?.[1].content).toContain(
-      'Detached exposed slots: canvas_slot_main, field_existing_area. Their fields and content are kept.',
+      'Detached exposed slots: canvas_slot_main, canvas_slot_aside. Their fields and content are kept.',
     );
   });
 });

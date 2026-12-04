@@ -230,7 +230,7 @@ describe('validateContentTemplates', () => {
 
   it.each([
     ['a slot field', 'canvas_slot_main', true],
-    ['a reused field', 'field_existing_area', true],
+    ['a field without the slot field prefix', 'field_existing_area', false],
     ['uppercase', 'canvas_slot_Main', false],
     ['a trailing underscore on a slot field', 'canvas_slot_main_', false],
     ['more than 32 characters', `canvas_slot_${'a'.repeat(21)}`, false],

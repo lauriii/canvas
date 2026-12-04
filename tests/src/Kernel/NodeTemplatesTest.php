@@ -878,16 +878,18 @@ HTML;
   }
 
   /**
-   * Tests "use existing slot" candidates include slot fields of other bundles.
+   * Tests "use existing slot" candidates: only slot fields, of any bundle.
    *
    * @legacy-covers \Drupal\canvas\Controller\ApiContentTemplateSlotFieldController::candidates
    */
-  public function testSlotFieldCandidatesIncludeOtherBundles(): void {
+  public function testSlotFieldCandidates(): void {
     // A slot field defined only on 'article'.
     $this->createComponentTreeField('node', 'article', 'canvas_slot_shared');
     // A non-slot component_tree field on 'article' must not be offered elsewhere.
     $this->createComponentTreeField('node', 'article', 'legacy_tree');
     $this->createContentType(['type' => 'page']);
+    // A non-slot component_tree field on 'page'.
+    $this->createComponentTreeField('node', 'page', 'field_page_tree');
     // A slot field on 'page' with content in one page entity.
     $this->createComponentTreeField('node', 'page', 'canvas_slot_page');
     $this->createNode([
@@ -929,6 +931,8 @@ HTML;
     self::assertSame(0, $by_name['canvas_slot_shared']['contentCount']);
     // A non-slot component_tree field on another bundle is not offered.
     self::assertArrayNotHasKey('legacy_tree', $by_name);
+    // Nor on this bundle.
+    self::assertArrayNotHasKey('field_page_tree', $by_name);
     // Content-first: the field with content is listed before the empty one.
     self::assertSame('canvas_slot_page', $data['fields'][0]['fieldName']);
   }

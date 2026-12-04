@@ -132,11 +132,18 @@ final class ValidExposedSlotConstraintValidator extends ConstraintValidator impl
       ]);
     }
 
+    // The key must name a slot field.
+    if (!\str_starts_with($field_name, ValidExposedSlotConstraint::SLOT_FIELD_NAME_PREFIX)) {
+      $this->context->addViolation($constraint->missingPrefixMessage, [
+        '%field' => $field_name,
+        '%prefix' => ValidExposedSlotConstraint::SLOT_FIELD_NAME_PREFIX,
+      ]);
+      return;
+    }
+
     // The key must name a `component_tree` field on the bundle: the slot's
     // per-entity storage.
-    $field_config = $field_name !== ''
-      ? $this->entityTypeManager->getStorage('field_config')->load(\sprintf('%s.%s.%s', $template->getTargetEntityTypeId(), $template->getTargetBundle(), $field_name))
-      : NULL;
+    $field_config = $this->entityTypeManager->getStorage('field_config')->load(\sprintf('%s.%s.%s', $template->getTargetEntityTypeId(), $template->getTargetBundle(), $field_name));
     if (!$field_config instanceof FieldConfigInterface || $field_config->getType() !== ComponentTreeItem::PLUGIN_ID) {
       $this->context->addViolation($constraint->missingFieldMessage, [
         '%field' => $field_name,
