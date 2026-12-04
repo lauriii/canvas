@@ -51,6 +51,30 @@ import type {
 
 import styles from './StyleTab.module.css';
 
+/**
+ * Focuses a style row's control, unless it is a list, which opens itself:
+ * the text field of a number, a switch, or the chosen or first option.
+ */
+function focusControl(key: string): void {
+  const row = document.querySelector(
+    `[data-testid="canvas-style-${CSS.escape(key)}"]`,
+  );
+  if (!row || row.querySelector('[role=combobox]')) return;
+  [
+    'input[type=text], input:not([type])',
+    '[role=switch]',
+    '[role=radio][data-state=on]',
+    '[role=radio]',
+  ]
+    .map((selector) =>
+      [...row.querySelectorAll<HTMLElement>(selector)].find(
+        (element) => element.getClientRects().length > 0,
+      ),
+    )
+    .find(Boolean)
+    ?.focus();
+}
+
 interface StyleTabProps {
   uuid: string;
 }
@@ -166,8 +190,9 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
       ids: new Set([...previous.ids, id]),
       last: last ? id : previous.last,
     }));
-  // Whether the "+" menu closed by adding a style, which then takes focus.
-  const added = useRef(false);
+  // The style the "+" menu just added: its control takes focus once the menu
+  // closes.
+  const added = useRef<string | null>(null);
 
   // A brand kit color no longer offered is named by the brand kit itself.
   // Called before any early return: hooks run in the same order every time.
@@ -229,14 +254,14 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     optionId: string | undefined,
     definition: StyleDefinition,
   ) => {
-    setValue(
-      key,
-      withValueAt(
-        selection[key],
-        editTarget(selection[key], viewedAt(definition)),
-        optionId,
-      ),
+    const value = withValueAt(
+      selection[key],
+      editTarget(selection[key], viewedAt(definition)),
+      optionId,
     );
+    // A row cleared in a long list stays where it is, under the pointer.
+    if (value === undefined) reveal(key, false);
+    setValue(key, value);
   };
 
   // Sets a style's whole stored value, every breakpoint at once.
@@ -244,8 +269,6 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     const next: StyleSelection = { ...selection };
     if (value === undefined) {
       delete next[styleId];
-      // A cleared row stays where it is, under the pointer.
-      reveal(styleId, false);
     } else {
       next[styleId] = value;
     }
@@ -536,10 +559,13 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                     <DropdownMenu.Content
                       size="1"
                       align="end"
-                      // An added style's control takes focus instead.
                       onCloseAutoFocus={(event) => {
-                        if (added.current) event.preventDefault();
-                        added.current = false;
+                        if (added.current === null) return;
+                        // An added list opens itself; other controls take
+                        // focus, instead of the "+".
+                        event.preventDefault();
+                        focusControl(added.current);
+                        added.current = null;
                       }}
                     >
                       {addable.map((definition) => (
@@ -547,7 +573,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                           key={definition.id}
                           data-testid={`canvas-style-add-item-${definition.id}`}
                           onSelect={() => {
-                            added.current = true;
+                            added.current = definition.id;
                             reveal(definition.id);
                           }}
                         >

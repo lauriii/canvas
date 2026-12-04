@@ -87,7 +87,7 @@ interface StyleControlProps {
   limit?: StyleLimit;
   /** Whether the user may enter custom values. */
   canUseCustom?: boolean;
-  /** Opens a list, or focuses the control, as it mounts: a style just added. */
+  /** Opens a list control as it mounts, for a style just added. */
   openOnMount?: boolean;
   /** The selection key, when it isn't the style ID: `part.style_id`. */
   selectionKey?: string;
@@ -392,8 +392,6 @@ const StyleControl = ({
       .join(' ') || undefined;
 
   let input: ReactNode;
-  // Whether the control is a Select, which opens as it mounts.
-  let opensList = false;
   if ((offersCustom || isCustomValue(value)) && definition.custom) {
     input = (
       <CustomValueControl
@@ -460,7 +458,6 @@ const StyleControl = ({
       </SegmentedControl.Root>
     );
   } else {
-    opensList = true;
     // Brand kit colors are grouped in their folders, after the fixed
     // options; a list without colors is a plain list.
     const fixed = options.filter((option) => option.kind !== 'token');
@@ -541,17 +538,6 @@ const StyleControl = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const canReset = isSet && !readOnly;
 
-  // A list opens as it mounts; any other control takes focus instead.
-  const rowRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!openOnMount || readOnly || opensList) return;
-    rowRef.current
-      ?.querySelector<HTMLElement>(
-        'input, [role=switch], [role=radio][data-state=on], [role=radio]',
-      )
-      ?.focus();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Dragging a number's label sideways changes it.
   // A click without movement still opens the label's menu.
   const scrubbable = offersCustom && Boolean(definition.custom);
@@ -596,7 +582,6 @@ const StyleControl = ({
 
   return (
     <div
-      ref={rowRef}
       className={styles.row}
       data-testid={`canvas-style-${selectionKey}`}
       data-style-set={isSet ? 'true' : 'false'}
