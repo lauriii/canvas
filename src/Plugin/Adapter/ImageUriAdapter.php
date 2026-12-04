@@ -11,6 +11,13 @@ use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\file\FileInterface;
 
+/**
+ * Extracts the URL of an image.
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
+ */
 #[Adapter(
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Extract image URL'),

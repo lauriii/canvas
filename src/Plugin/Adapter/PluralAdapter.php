@@ -28,6 +28,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  *
  * @see \Drupal\Core\StringTranslation\PluralTranslatableMarkup::render()
  * @see locale_get_plural()
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

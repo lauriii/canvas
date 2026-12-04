@@ -32,6 +32,10 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *
  * @see \Drupal\canvas\Plugin\Adapter\FormatDateAdapter
  * @see \Drupal\canvas_adapters_time\EventSubscriber\CanvasOutputExpirySubscriber
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

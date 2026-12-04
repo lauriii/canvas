@@ -34,9 +34,9 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
  * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::getInputs()
  *
- * @phpstan-import-type JsonSchema from \Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType
+ * @api
  *
- * @internal
+ * @phpstan-import-type JsonSchema from \Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType
  */
 final class AdapterInput {
 

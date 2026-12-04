@@ -9,7 +9,17 @@ use Drupal\Component\Plugin\PluginInspectionInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 
 /**
- * @internal
+ * What Canvas calls on an adapter.
+ *
+ * Canvas, not another module, calls these methods: it offers, evaluates,
+ * validates and describes the adapters. Implement this interface by
+ * extending \Drupal\canvas\Plugin\Adapter\AdapterBase: a method can be
+ * added to this interface in a minor release, with its implementation in the
+ * base class.
+ *
+ * @see \Drupal\canvas\Plugin\Adapter\AdapterBase
+ *
+ * @api
  *
  * @phpstan-import-type JsonSchema from \Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType
  */

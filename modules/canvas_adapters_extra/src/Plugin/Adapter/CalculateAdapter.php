@@ -23,6 +23,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  *
  * It uses the adapter API of Canvas only, as an adapter of another module
  * would: see "The adapter API" in docs/prop-adapters.md.
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

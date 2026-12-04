@@ -2493,14 +2493,15 @@ computes that time.
 
 ### The adapter API
 
-What an adapter of any module may use is the adapter API. Everything else
-in Canvas is internal, also when it is public PHP: it can change in any
-release. The adapters of the module Extra Transforms (see
-[Calculate and Build URL](#calculate-and-build-url)) use this API only:
+What an adapter of any module may use is the adapter API. Its classes are
+marked `@api`. Everything else in Canvas is internal, also when it is public
+PHP, and is marked `@internal` where it touches adapters: it can change in
+any release. The adapters of the module Extra Transforms (see
+[Calculate and Build URL](#calculate-and-build-url)) use this API only.
 `ExtraAdaptersTest::testDeclarations()` fails when the code of that module
-names another class of Canvas or calls a method that is internal below. The
-adapter API is not marked `@api` yet: its classes still carry `@internal`,
-and the list below is what will be marked.
+names another class of Canvas or calls a method that is internal below,
+when another class of Canvas is marked `@api`, and when an adapter of
+Canvas or a method below is not marked `@internal`.
 
 | Part of the adapter API | What an adapter does with it |
 |---|---|
@@ -2539,6 +2540,26 @@ Internal, also in the classes above:
 - The adapters of Canvas and of its submodules are plugins: their classes
   are final and internal, as for any Drupal plugin. Their IDs, input names
   and enum values are stored API.
+
+The adapter API follows the backwards compatibility policy of Drupal core
+for `@api` code:
+
+- A class, method or argument of the adapter API is not removed or renamed
+  within a major version of Canvas. It is deprecated first, with
+  `@deprecated` and a deprecation error, and removed in the next major
+  version.
+- The arguments of `#[Adapter]`, `AdapterInput`, `AdapterCondition`,
+  `ConditionOperator` and `FieldConversion` are passed by name: their names
+  are API, their order is not. A minor version can add an optional
+  argument at any position.
+- A minor version can add a method to `AdapterInterface`, with its
+  implementation in `AdapterBase`. An adapter that implements the interface
+  without extending `AdapterBase` breaks then.
+- A minor version can add a method to `AdapterBase`, as Drupal core adds
+  methods to its base classes. An adapter with a method of the same name
+  renames it.
+- What a stored transform means is stored API, which a change keeps with
+  an update (see [What is stored API](#what-is-stored-api)).
 
 ## What is stored API
 

@@ -32,7 +32,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  *
  * @see \Drupal\canvas\Plugin\Adapter\AdapterCondition
  *
- * @internal
+ * @api
  */
 final class ConditionOperator {
 

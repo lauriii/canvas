@@ -13,6 +13,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * With `negate`, this also covers "does not equal". Parametric: the output
  * shape mirrors the `then` and `else` inputs, so this adapter can populate a
  * prop of any shape.
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

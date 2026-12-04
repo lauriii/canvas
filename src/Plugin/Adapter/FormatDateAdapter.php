@@ -33,6 +33,10 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  * @see \Drupal\canvas\Plugin\Adapter\UnixTimestampToDateAdapter
  * @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::getTimestampSlotCandidates()
  * @see \Drupal\canvas_adapters_time\Plugin\Adapter\RelativeDateAdapter
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

@@ -33,6 +33,10 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *   one of those two.
  * - `prefix` and `suffix`: literal text around the number, e.g. a currency
  *   sign or a unit. They are translatable.
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

@@ -14,6 +14,14 @@ use Drupal\Core\Render\BubbleableMetadata;
 /**
  * A value object wrapping the result of evaluating a prop expression.
  *
+ * An adapter returns it from ::adapt(), with the cacheability and the
+ * attachments of what the adapter read itself: Canvas adds those of the
+ * inputs that were evaluated.
+ *
+ * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface::adapt()
+ *
+ * @api
+ *
  * @phpstan-import-type RequiredSingleCardinalityScalarResult from \Drupal\canvas\PropExpressions\StructuredData\ScalarPropExpressionInterface
  * @phpstan-import-type OptionalSingleCardinalityScalarResult from \Drupal\canvas\PropExpressions\StructuredData\ScalarPropExpressionInterface
  * @phpstan-import-type RequiredMultipleCardinalityScalarResult from \Drupal\canvas\PropExpressions\StructuredData\ScalarPropExpressionInterface

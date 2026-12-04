@@ -26,7 +26,7 @@ namespace Drupal\canvas\Exception;
  * @see \Drupal\canvas\PropSource\AdaptedPropSource::evaluate()
  * @see \Drupal\canvas\Controller\ApiUiContentTemplateControllers::previewPropSource()
  *
- * @internal
+ * @api
  */
 final class AdapterInputException extends \LogicException {
 

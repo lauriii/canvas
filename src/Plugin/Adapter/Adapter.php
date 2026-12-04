@@ -10,11 +10,20 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 /**
  * Defines an Adapter attribute object.
  *
+ * A module provides an adapter as a class in its `Plugin\Adapter` namespace
+ * that extends \Drupal\canvas\Plugin\Adapter\AdapterBase and has this
+ * attribute. Pass its arguments by name: their names are API, their order is
+ * not.
+ * Part of the adapter API (see "The adapter API" in docs/prop-adapters.md).
+ *
  * Plugin Namespace: Plugin\Adapter
  *
  * @see \Drupal\canvas\Plugin\Adapter\AdapterInterface
  * @see \Drupal\canvas\Plugin\AdapterManager
+ * @see hook_canvas_adapter_manager_info_alter()
  * @see plugin_api
+ *
+ * @api
  *
  * @phpstan-import-type JsonSchema from \Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType
  */

@@ -49,6 +49,8 @@ final class ExtraAdaptersTest extends CanvasKernelTestBase {
   /**
    * The classes of Canvas that an adapter of another module may use.
    *
+   * They are the classes of Canvas that are marked `@api`.
+   *
    * @see docs/prop-adapters.md, "The adapter API"
    */
   private const array ADAPTER_API = [
@@ -113,7 +115,8 @@ final class ExtraAdaptersTest extends CanvasKernelTestBase {
    * The adapters, how they match prop shapes, and what depends on them.
    *
    * The module is written with the adapter API only: its code names no other
-   * class of Canvas and calls no method that only Canvas calls.
+   * class of Canvas and calls no method that only Canvas calls. The adapter
+   * API is what Canvas marks `@api`.
    *
    * @see \Drupal\canvas\PropSource\AdaptedPropSource::calculateDependencies()
    */
@@ -185,6 +188,45 @@ final class ExtraAdaptersTest extends CanvasKernelTestBase {
         $previous = $token;
       }
     }
+
+    // The adapter API is what Canvas marks `@api`, and nothing else is: no
+    // other class of Canvas or of its submodules. The methods of these
+    // classes that only Canvas calls are marked `@internal`, and so is each
+    // adapter of Canvas and of its submodules (a plugin, whose class is not
+    // API).
+    $canvas_path = $this->container->get(ModuleExtensionList::class)->getPath('canvas');
+    $marked_api = [];
+    $adapter_classes = 0;
+    $files = [];
+    foreach ([$canvas_path . '/src', ...(\glob($canvas_path . '/modules/*/src') ?: [])] as $directory) {
+      $files = [...$files, ...new \RegexIterator(new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS)), '/\.php$/')];
+    }
+    foreach ($files as $file) {
+      $code = (string) \file_get_contents((string) $file);
+      // The docblock of a class is not indented; the one of a method is.
+      if (\preg_match('/^ \* @api$/m', $code) === 1) {
+        \preg_match('/^namespace (.+);$/m', $code, $namespace);
+        $marked_api[] = $namespace[1] . '\\' . \basename((string) $file, '.php');
+      }
+      if (\preg_match('#/\*\*((?:(?!\*/).)*)\*/\n\#\[Adapter\(#s', $code, $docblock) === 1) {
+        $adapter_classes++;
+        $this->assertStringContainsString("\n * @internal\n", $docblock[1], (string) $file);
+      }
+    }
+    $this->assertEqualsCanonicalizing(self::ADAPTER_API, $marked_api);
+    $this->assertGreaterThanOrEqual(21, $adapter_classes);
+    $internal_methods = [];
+    foreach (self::ADAPTER_API as $class) {
+      $reflection = new \ReflectionClass($class);
+      $this->assertStringNotContainsString('@internal', (string) $reflection->getDocComment(), $class);
+      foreach (self::INTERNAL_METHODS as $method) {
+        if ($reflection->hasMethod($method) && $reflection->getMethod($method)->getDeclaringClass()->getName() === $class) {
+          $this->assertStringContainsString('@internal', (string) $reflection->getMethod($method)->getDocComment(), "$class::$method");
+          $internal_methods[] = $method;
+        }
+      }
+    }
+    $this->assertEqualsCanonicalizing(self::INTERNAL_METHODS, $internal_methods);
   }
 
   /**

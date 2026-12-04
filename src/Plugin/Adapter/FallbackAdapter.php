@@ -12,6 +12,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  *
  * Parametric: the output shape mirrors the `value` and `default` inputs, so
  * this adapter can populate a prop of any shape.
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

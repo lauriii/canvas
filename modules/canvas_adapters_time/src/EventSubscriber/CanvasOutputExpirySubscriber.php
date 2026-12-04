@@ -46,6 +46,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * @see \Drupal\canvas_adapters_time\Plugin\Adapter\CurrentTimeTrait::timeBasedResult()
  * @see \Drupal\page_cache\StackMiddleware\PageCache::storeResponse()
  * @see \Drupal\Core\EventSubscriber\FinishResponseSubscriber::onRespond()
+ *
+ * @internal
  */
 final readonly class CanvasOutputExpirySubscriber implements EventSubscriberInterface {
 

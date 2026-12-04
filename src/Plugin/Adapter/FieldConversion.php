@@ -29,7 +29,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
  * @see ui/src/components/form/components/drupal/adapters/model/fieldMenu.ts
  *
- * @internal
+ * @api
  */
 final class FieldConversion {
 

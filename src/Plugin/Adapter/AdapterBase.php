@@ -23,11 +23,13 @@ use JsonSchema\Validator;
  * ::getTranslatableInputs(), ::getInputLabel() or
  * ::onInputDependencyRemoval() only when its declarations cannot say it.
  * These helpers are for an adapter: ::validateInputValue(),
- * ::numericInputValue(), ::isEmptyValue().
+ * ::numericInputValue(), ::isEmptyValue(). The other methods implement the
+ * declarations: do not override them. The methods that are marked internal
+ * are for Canvas only.
  *
  * @see \Drupal\canvas\Plugin\Adapter\Adapter
  *
- * @internal
+ * @api
  *
  * @phpstan-import-type JsonSchema from \Drupal\canvas\JsonSchemaInterpreter\JsonSchemaType
  */

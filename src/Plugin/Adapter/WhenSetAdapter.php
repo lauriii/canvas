@@ -17,6 +17,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * `else` inputs, so this adapter can populate a prop of any shape.
  *
  * @see \Drupal\canvas\Plugin\Adapter\IsSetAdapter
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

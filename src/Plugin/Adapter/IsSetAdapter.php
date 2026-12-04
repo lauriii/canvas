@@ -9,6 +9,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 
 /**
  * Adapts any value to a boolean: whether the value is set (non-empty).
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

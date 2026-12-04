@@ -28,6 +28,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  *
  * In both forms the literal text only decorates the values: when every slot
  * is empty, the output is empty too.
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

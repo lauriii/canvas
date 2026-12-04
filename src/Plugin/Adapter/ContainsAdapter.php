@@ -19,6 +19,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * The searched text can be a URL too. A link field evaluates to the URI it
  * stores (`mailto:jobs@example.com`, `internal:/about`, `entity:node/1`); its
  * "Resolved URL" is the address a visitor gets.
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,

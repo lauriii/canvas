@@ -34,7 +34,7 @@ namespace Drupal\canvas\Plugin\Adapter;
  * @see \Drupal\canvas\Plugin\Adapter\Adapter::__construct()
  * @see ui/src/components/form/components/drupal/adapters/model/condition.ts
  *
- * @internal
+ * @api
  */
 final class AdapterCondition {
 

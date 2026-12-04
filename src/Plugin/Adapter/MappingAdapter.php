@@ -23,6 +23,10 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  * translation) keeps referring to the same case. The numbers in use can have
  * gaps. The pairs are tested in the order of their numbers, and the first
  * matching case wins. Unmatched values yield the `default` input's value.
+ *
+ * @internal
+ *   A plugin: its ID, input names and setting values are stored API, its
+ *   class is not. See "The adapter API" in docs/prop-adapters.md.
  */
 #[Adapter(
   id: self::PLUGIN_ID,
