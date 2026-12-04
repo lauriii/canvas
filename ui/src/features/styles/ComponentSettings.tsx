@@ -100,7 +100,9 @@ const ComponentSettings = () => {
           <ComponentInstanceForm />
         </Tabs.Content>
         <Tabs.Content value="style">
-          <StyleTab uuid={uuid} />
+          {/* Keyed by selection, so styles added from a category's menu and
+              each row's state start fresh for every component. */}
+          <StyleTab key={uuid} uuid={uuid} />
         </Tabs.Content>
       </Tabs.Root>
     </Flex>

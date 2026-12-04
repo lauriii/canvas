@@ -370,8 +370,8 @@ export const SHORT_STYLE_LIST = 8;
 
 /**
  * Whether the Style tab shows a style as a control: every style of a short
- * list, and in a long one the styles set at any breakpoint or added from
- * their category's menu during this selection.
+ * list, and in a long one the styles set at any breakpoint, or added from
+ * their category's menu or cleared during this selection.
  */
 export function showsControl(
   definition: StyleDefinition,

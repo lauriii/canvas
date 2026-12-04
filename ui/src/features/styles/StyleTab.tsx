@@ -154,21 +154,20 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     [offered, degraded],
   );
   const groups = useMemo(() => groupByCategory(listed), [listed]);
-  // Styles added from their category's menu during this selection; the last
-  // one opens its list as it appears.
+  // Styles added from their category's menu, or cleared, while this
+  // component is selected: their rows stay. The last one added opens its
+  // list, or takes focus, as it appears.
   const [revealed, setRevealed] = useState<{
-    uuid: string;
     ids: Set<string>;
     last?: string;
-  }>({ uuid, ids: new Set() });
-  const revealedHere =
-    revealed.uuid === uuid ? revealed.ids : new Set<string>();
-  const reveal = (id: string) =>
+  }>({ ids: new Set() });
+  const reveal = (id: string, last = true) =>
     setRevealed((previous) => ({
-      uuid,
-      ids: new Set([...(previous.uuid === uuid ? previous.ids : []), id]),
-      last: id,
+      ids: new Set([...previous.ids, id]),
+      last: last ? id : previous.last,
     }));
+  // Whether the "+" menu closed by adding a style, which then takes focus.
+  const added = useRef(false);
 
   // A brand kit color no longer offered is named by the brand kit itself.
   // Called before any early return: hooks run in the same order every time.
@@ -245,6 +244,8 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     const next: StyleSelection = { ...selection };
     if (value === undefined) {
       delete next[styleId];
+      // A cleared row stays where it is, under the pointer.
+      reveal(styleId, false);
     } else {
       next[styleId] = value;
     }
@@ -494,10 +495,12 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
             the styles in use, and each category's "+" menu adds the others. */}
         {groups.map(({ category, styles: categoryStyles }) => {
           const shows = (definition: StyleDefinition) =>
-            showsControl(definition, selection, revealedHere, listed.length);
+            showsControl(definition, selection, revealed.ids, listed.length);
+          const visible = categoryStyles.filter(shows);
           const addable = readOnly
             ? []
             : categoryStyles.filter((definition) => !shows(definition));
+          if (visible.length === 0 && addable.length === 0) return null;
           return (
             <section
               key={category}
@@ -528,14 +531,20 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                     <DropdownMenu.Content
                       size="1"
                       align="end"
-                      // The added style's list opens instead.
-                      onCloseAutoFocus={(event) => event.preventDefault()}
+                      // An added style's control takes focus instead.
+                      onCloseAutoFocus={(event) => {
+                        if (added.current) event.preventDefault();
+                        added.current = false;
+                      }}
                     >
                       {addable.map((definition) => (
                         <DropdownMenu.Item
                           key={definition.id}
                           data-testid={`canvas-style-add-item-${definition.id}`}
-                          onSelect={() => reveal(definition.id)}
+                          onSelect={() => {
+                            added.current = true;
+                            reveal(definition.id);
+                          }}
                         >
                           {definition.label}
                         </DropdownMenu.Item>
@@ -544,7 +553,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                   </DropdownMenu.Root>
                 )}
               </Text>
-              {categoryStyles.filter(shows).map((definition) => (
+              {visible.map((definition) => (
                 <StyleControl
                   key={definition.id}
                   uuid={uuid}
@@ -554,9 +563,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                   decoration={rows[definition.id]}
                   limit={limits[definition.id]}
                   canUseCustom={canUseCustom}
-                  openOnMount={
-                    revealed.uuid === uuid && revealed.last === definition.id
-                  }
+                  openOnMount={revealed.last === definition.id}
                   onChange={(optionId) =>
                     update(definition.id, optionId, definition)
                   }

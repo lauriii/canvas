@@ -44,7 +44,14 @@ test.describe('Component styles', () => {
     // and each category's "+" adds the others.
     const spacing = page.getByTestId('canvas-style-spacing');
     await expect(spacing).toHaveCount(0);
+    // Closing the menu without a choice returns focus to its "+".
+    const addSpacing = page.getByTestId('canvas-style-add-Spacing');
+    await addSpacing.click();
+    await page.keyboard.press('Escape');
+    await expect(addSpacing).toBeFocused();
+    // An added style that isn't a list takes focus.
     await addStyle(page, 'Spacing', 'spacing');
+    await expect(spacing.getByRole('textbox')).toBeFocused();
     await pickSpacing(page, 'Large');
     await expect(spacing).toHaveAttribute('data-style-set', 'true');
     // Radix renders tab labels twice, one hidden to reserve bold width.
@@ -68,6 +75,7 @@ test.describe('Component styles', () => {
     // clears it.
     await spacing.getByRole('button', { name: 'Spacing', exact: true }).click();
     await page.getByRole('button', { name: 'Reset' }).click();
+    // The cleared row stays where it was.
     await expect(spacing).toHaveAttribute('data-style-set', 'false');
     await canvas.testInPreviewFrame('.styled-section', async (section) => {
       await expect(section).not.toHaveClass(/\bp-8\b/);
