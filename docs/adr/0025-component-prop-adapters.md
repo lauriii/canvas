@@ -1093,6 +1093,43 @@ Build on the existing Adapter plugin system (adopt, not build):
     - Rejected: a version number in each stored transform. The adapter ID
       already names what reads it, and an update can rewrite stored sources
       in place as other Canvas updates do.
+42. **The transform panel reads as one statement about one field.** A review
+    found that the panel asked for the field twice (the Field row and the
+    field of the first step), showed engine values (`false`), started a
+    checkbox condition with "is set", and dropped a changed draft on
+    Escape without a word. The usability study that the review proposed
+    was not run: the panel changes below keep the vocabulary (transform,
+    step, condition) and only remove words of the engine from its strings.
+    - One field control: the Field row changes the field of the first step
+      in place, keeping its operator, value, branches and settings, and
+      lists the other fields that this step can read. The step names the
+      field without a picker. A field that the step cannot read still
+      replaces the steps or links the field, as before. The stored format
+      does not change.
+    - The title says what the prop will show (`Visible: Sponsor is set`),
+      built from the steps. The accessible name of the panel stays
+      `Transform <Prop>`, so it does not change while the author edits; the
+      title describes it.
+    - The preview says what a value means for the prop: Shown or Hidden
+      for a prop whose name says that it shows or hides something, else On
+      or Off, and an allowed value by the component's label (`meta:enum`,
+      which the suggestions add to the schema of the inputs that mirror the
+      prop). The stored value stays available as a tooltip and to
+      assistive technology. The preview is a polite live region.
+    - A new condition starts with the operator for the kind of its field.
+      Each operator declares the kinds it is the default for
+      (`ConditionOperator::$defaultFor`): "is on" (checkbox), "is in the
+      past" (date, only with the Time-based Transforms module), "is greater
+      than" (number). The editor keeps no table of operator keys for it.
+      Rejected: inferring the default from operators declared for one kind
+      only, which would make the test module's `text_length` the default
+      for every text.
+    - Escape, Cancel and the close button ask in the panel before they
+      discard a changed draft ("Keep editing" takes the focus; Escape
+      keeps editing). A draft is changed when it no longer stores what the
+      panel opened with. Rejected: `window.confirm()`, which blocks the
+      editor and cannot be styled or tested as part of the panel. Apply is
+      described by the reason it is disabled.
 
 Resolved design questions:
 

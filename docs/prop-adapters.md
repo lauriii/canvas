@@ -599,6 +599,11 @@ the HTML only name their prop. `openapi.yml` describes the structure
   matches, as a hierarchy by the parts of their labels, then one item for
   every adapter that is offered. An adapter item lists the input slots of the
   adapter, in the order in which the adapter declares them.
+- **An input that mirrors the prop has the schema of the prop**, with the
+  labels of its allowed values when the component gives them: `meta:enum`,
+  by value, translated as the component form translates them
+  (`PropChoiceOptionsResolver`). The editor shows a value of the prop by
+  that label: in the preview, and in the value select of such an input.
 - **An input slot does not carry its field candidates.** Many slots offer
   the same fields: for every adapter, for every prop. `candidates` of a slot
   is the ID of a candidate set, or `null` when the slot offers no field.
@@ -795,15 +800,51 @@ picked by choosing a transform first.
   operator of a condition, the cases of a Mapping, the format of a date.
   The badge is one button: it opens the panel. The field row at the top of
   the panel ("Field") opens the field menu of the prop, with the field that
-  the steps read first checked (`stepsFieldSource()`). There, a field with
-  a conversion replaces the steps of the panel, and is stored on Apply; a
-  field without one is linked as it is, and closes the panel. A field that
-  is linked as it is opens the panel with its field row and "Add
-  transform", which adds a transform that reads that field
-  (`withPrimaryField()`). The panel floats to the side of the form, at the
+  the steps read first checked (`stepsFieldSource()`).
+  - The field row is the one control of that field. The input of the first
+    step that reads it (the field of a condition, the primary input of
+    another transform) names the field, and shows no picker of its own
+    (`fieldAbove` of `AdapterStepsEditor`). The other inputs keep their
+    pickers. A field that is picked in the picker of that input, while the
+    field row names none, moves to the field row: the name of the field
+    takes the focus.
+  - Next to the fields of the menu, the field row lists the other fields
+    that the first step can read there (`firstStepFieldCandidates()`): a
+    field that is never empty for a condition of a boolean prop, a
+    checkbox for a Mapping.
+  - A field that the first step can read replaces its field, and keeps
+    everything else: the operator, the value to compare with, `then` and
+    `else`, the settings (`withFirstStepFieldReplaced()`; a condition picks
+    it as its field row does, see `pickConditionField()`). The key and the
+    label of a list field are two fields there. Otherwise a field with a
+    conversion replaces the steps of the panel, and a field without one is
+    linked as it is, and closes the panel. All of it is stored on Apply,
+    except a field linked as it is.
+  - A field that is linked as it is opens the panel with its field row and
+    "Add transform", which adds a transform that reads that field
+    (`withFirstStepField()`): a condition tests it with the operator that a
+    new condition has for its kind, "is on" for a checkbox (see
+    [One condition row](#one-condition-row)).
+
+  The panel floats to the side of the form, at the
   start of the label row of the prop, so it does not cover the form.
   Nothing is shown under the badge. One panel is open at a time:
   opening the panel of another prop closes the open one, as Cancel does.
+- **The title of the panel says what the prop will show**, from the steps
+  (`stepsOutcome()`): `Visible: Sponsor is set`, `Price: Price is greater
+  than 5`, `Heading: Updated, Date conversion`. A first condition says its
+  field, its operator and what it compares the field with (a text in
+  quotes, an option or a checkbox value by its label); any other first step
+  says its field and its label, and later steps add their labels. Without a
+  step, or for a condition without a field, the title is the label of the
+  prop. The panel keeps its accessible name (`Transform Visible`) while the
+  steps change: the title is its description.
+- **Escape, Cancel and the close button ask before they discard a changed
+  draft.** A draft is changed when it no longer stores what the panel
+  opened with (an edit that was undone by hand is not a change). The
+  footer then asks "Discard the changes to Visible?", with "Keep editing",
+  which takes the focus, and "Discard". Escape keeps editing. An unchanged
+  draft closes at once.
 - **A text prop takes fields as tokens in its own input**: "Paid for by
   [Sponsor]" is typed and inserted there, and stored as a Compose text (see
   [Field tokens in a text prop](#field-tokens-in-a-text-prop)).
@@ -1208,7 +1249,17 @@ configuration panel:
   checked as part of that text. A branch that the preview entity does not take is not evaluated,
   so a field or a transform in it is only checked for an entity that takes
   it. Apply is enabled only once the preview of the current configuration
-  succeeded.
+  succeeded. Apply is described (`aria-describedby`) by why it is disabled:
+  no transform, inputs to complete, a preview in flight, or the preview
+  error.
+- The preview row is a polite live region (`role="status"`): a screen reader
+  announces the value, "Evaluating…" and errors as they change. It shows
+  the value as the author reads it (`propValueText()`): a boolean by what
+  it means for the prop, Shown or Hidden for a prop whose name says that it
+  shows or hides something (`visible`, `showBadge`, `isHidden`), else On or
+  Off; an allowed value of the prop by the label that the component gives
+  it (`meta:enum`); a text as it is. The value as it is stored is the
+  tooltip, and follows the text for assistive technology: `Shown (true)`.
 
 The preview endpoint responds with:
 
@@ -1297,9 +1348,11 @@ the link icon of a prop of several values, the panel and the menu when
 another component is selected, the first field token, a transform inserted
 into a plain text, a focus that the author moved),
 `LinkedFieldBox.test.tsx` (the badge, unlinking),
-`AdapterConfigPanel.test.tsx` (the preview and Apply, Cancel, Escape, the
-preview error, Undo and Redo disabled while it is open, the date format,
-moving a step, the rows of a Mapping) and `TokenTextField.test.tsx` (pills, the caret, Apply and
+`AdapterConfigPanel.test.tsx` (the preview and Apply, the title, the
+preview of a boolean and of an allowed value, why Apply is disabled, the
+question before Cancel, the close button and Escape discard a changed
+draft, the preview error, Undo and Redo disabled while it is open, the
+date format, moving a step, the rows of a Mapping) and `TokenTextField.test.tsx` (pills, the caret, Apply and
 Reset, the focus that stays in the prop when its stored value changes). They render the props of a component instance form with
 `ui/tests/vitest/components/PropAdapterForm.tsx`: each prop has its label
 with its link icon, and its badge or its plain input, and is rendered anew
@@ -1432,7 +1485,10 @@ A menu item that opens the panel opens it once its menu has closed: from
 `onCloseAutoFocus` of the menu, which then does not give the focus back to
 its trigger, as the panel takes it. A panel that opened while the menu
 closed would take the dismissal of the menu as its own and close at once.
-An item in the field row of an open panel replaces its steps at once.
+An item in the field row of an open panel changes its steps at once: the
+field of the first step, or the steps as a whole (see
+[Editor UI](#editor-ui)). The panel keeps what it opened with, so that
+Escape still asks before it discards the change.
 
 ### One condition row
 
@@ -1469,7 +1525,8 @@ its own.
   | date, timestamp | is in the past, is in the future, is within the next … days, was within the last … days (where Compare date with now is offered) |
   | checkbox | is on, is off, does not equal (in place of equals) |
 
-  Each operator declares the kinds of fields it is for (`fieldKinds`). A
+  Each operator declares the kinds of fields it is for (`fieldKinds`), and
+  the kinds for which a new condition starts with it (`defaultFor`). A
   field that a condition offers for a primary input that takes a date
   (Compare date with now) is a date, also a timestamp. An
   operator is only listed when its transform is offered for the prop and
@@ -1514,8 +1571,17 @@ its own.
   field, as before). Otherwise the step becomes the first operator for the
   kind of the field: "is on" for a checkbox, else "is set"
   (`pickConditionField()`). A checkbox that replaces the field of "is set"
-  or "is not set", also in a new condition, becomes "is on" or "is off":
-  an unchecked box holds `false`, which Is set and If set count as a value.
+  or "is not set" becomes "is on" or "is off": an unchecked box holds
+  `false`, which Is set and If set count as a value.
+- **A new condition starts with the operator for the kind of its field.**
+  When the first field is picked for a condition that still has the
+  operator that it starts with, the condition gets the operator that
+  declares itself the default for the kind of the field (`defaultFor` of
+  `ConditionOperator`, sent in the catalog): "is on" for a checkbox, "is in
+  the past" for a date where the Time-based Transforms module is on, "is
+  greater than" for a number where Compare numbers is offered. Any other
+  kind keeps "is set". "Add transform" on a prop linked to a field picks
+  that field this way.
 - **A stored condition opens with its operator**
   (`conditionOperatorOf()`), read from its transform and its settings, and
   for "is on" and "is off" from a checkbox field compared with `true` or
@@ -2211,7 +2277,7 @@ it knows no adapter ID.
 
 | `#[Adapter]` | The editor |
 |---|---|
-| `condition` | shows the adapter as a condition row: its `operators` (each a `ConditionOperator` with a `label`, the literal `settings` it stores, the `operandValue` it decides, the `fieldKinds` it is for), its `operand` (named "Value", typed first), its `weight` (the lightest is a new condition). |
+| `condition` | shows the adapter as a condition row: its `operators` (each a `ConditionOperator` with a `label`, the literal `settings` it stores, the `operandValue` it decides, the `fieldKinds` it is for, the field kinds it is the `defaultFor` in a new condition), its `operand` (named "Value", typed first), its `weight` (the lightest is a new condition). |
 | `fieldConversion` | lists fields that do not fit a prop with this adapter in the field menu (a `FieldConversion`: which props, which fields, the literals it sets, whether the panel opens, its `weight`). |
 | `editor` | edits numbered inputs as `pattern` (a text with pills) or `pairs` (rows of a case and an output). |
 | `choiceOf` | offers this adapter as a choice of another adapter's setting: Relative date is a choice of the format of Date conversion. |
@@ -2257,7 +2323,9 @@ breaks them when the plugins are discovered:
   `case_1`, `output_1` … and `default`.
 - The field kinds are `text`, `number`, `boolean`, `date`, `link`, `list`,
   `image` and `other`: the editor tells a field's kind from the shape the
-  suggestions give it.
+  suggestions give it. An operator is only the `defaultFor` kinds that it
+  is offered for (`fieldKinds`). Where two operators are the default for
+  one kind, the first in the order of the operator list is.
 
 An input whose literal visitors read as text — the `then` and `else` of a
 condition, a `default`, the forms of a plural, a prefix such as a currency —
@@ -2500,9 +2568,30 @@ adapters, with its own updates.
 - The badge names a list field by the label that the server gives the
   source: a Mapping of `Distinction (key)` shows `Distinction`, the label of
   the field. The menu says `Distinction (key)`.
-- Escape, Cancel and the close button of the transform panel discard what
-  was edited in it without asking, also an edit of several steps. Only a
-  click outside the panel does not close it.
+- The transform panel asks before Escape, Cancel and its close button
+  discard a changed draft, not before anything else closes it: a field
+  picked in its field row that is linked as it is, the panel of another
+  prop, another component that is selected.
+- The panel says what a value means in English, by the words of the prop
+  name: Shown or Hidden for `visible`, `show`, `display`, `hidden` and the
+  like, else On or Off. A prop whose true value means something else
+  (`reversed`) still reads On or Off. Only the inputs that mirror the prop
+  have the labels of its allowed values: the badge, and a Mapping output
+  of a list prop, show the values.
+- The title of the panel names the first field and the labels of the later
+  steps. It does not say what a later step does ("Updated, Date conversion,
+  Fallback"), nor the number of days of "is within the next … days".
+- The field row lists the fields that the first step can read without a
+  hint of what picking them does: they change the field of the step. A
+  field that the first step cannot read replaces the steps (a conversion)
+  or links the field as it is: the operator and the branches are then not
+  kept.
+- A new condition gets the operator for the kind of its field only while
+  it has the operator that it starts with and no field. A condition whose
+  field is replaced keeps its operator, also when the new field is a date.
+- The messages of the server that the preview row shows (an
+  `AdapterInputException`) name adapters and inputs by their machine names
+  (`The pattern input of the combine adapter …`).
 - The component tests of the editor do not render the form that the server
   sends: `PropAdapterForm.tsx` stands in for it, and renders a prop anew
   when its stored source changes. A change of how the server renders the
@@ -2541,10 +2630,10 @@ adapters, with its own updates.
     conversions or the transforms.
   - Opened from the badge, the menu is placed at the link icon of the prop
     and can cover the badge.
-  - Picking another field in the menu, or in the field row of the panel,
-    applies the conversion of that field anew: an operator, a value, `then`
-    and `else` that were set are not kept. Change the field in the input of
-    the step to keep them.
+  - Picking another field in the menu of the link icon applies the
+    conversion of that field anew: an operator, a value, `then` and `else`
+    that were set are not kept. Change the field in the field row of the
+    panel to keep them.
 - The condition row has these limits:
   - The linked-field badge names the transform that is stored (`Equals`,
     `Contains`, `Compare date with now`), not the operator.
