@@ -833,6 +833,7 @@ Build on the existing Adapter plugin system (adopt, not build):
     - Labels and descriptions of inputs and of enum values were left for the
       catalog that the editor reads (decision 36).
     - The API stays `@internal` until an adapter outside Canvas proves it.
+      Amended: it is `@api` (decision 45).
 
 34. **Adaptation is pure.** An adapter received each input with
     `addInput()`, which set a property of the same name, and `adapt()` read
@@ -1189,7 +1190,8 @@ Build on the existing Adapter plugin system (adopt, not build):
       a submodule that uses only this API. Then the list above is marked
       `@api`. Rejected: marking it `@api` now, before Canvas depends on it
       from outside its own module.
-    - Amended: `calculate` and `build_url` moved (decision 44).
+    - Amended: `calculate` and `build_url` moved (decision 44), and the
+      list is marked `@api` (decision 45).
 44. **Calculate and Build URL are an optional submodule that uses the
     adapter API only.** They are in Drupal Canvas Extra Transforms
     (`canvas_adapters_extra`, `modules/canvas_adapters_extra`), a submodule
@@ -1228,6 +1230,56 @@ Build on the existing Adapter plugin system (adopt, not build):
       Canvas, and is moved out only if its maintenance asks for it.
       Rejected: keeping them in Canvas and proving the API with the test
       module only, which does not ship.
+45. **The adapter API is public.** Decisions 43 and 44 proved it with an
+    adapter of a test module and with a submodule that ships. Its classes
+    are now marked `@api`, and it follows the backwards compatibility policy
+    of Drupal core for `@api` code.
+    - Marked `@api`: the `#[Adapter]` attribute, `AdapterInput`,
+      `AdapterCondition`, `ConditionOperator`, `FieldConversion`,
+      `AdapterInterface`, `AdapterBase`, `EvaluationResult` and
+      `AdapterInputException`, the list of decision 43. The helpers in them
+      that only Canvas calls keep their own `@internal`.
+    - Marked `@internal` where they were not: each adapter plugin of Canvas
+      and of its submodules, and the expiry subscriber of Time-Based
+      Transforms. A plugin's ID, input names and enum values stay stored API
+      (decision 41); its class is not API. `AdapterManager`,
+      `AdapterCatalog`, `AdaptedPropSource`, `DeferredInput` and the traits
+      were `@internal` already.
+    - The policy: nothing of the API is removed or renamed within a major
+      version, only deprecated. The arguments of the declaration classes
+      are passed by name: their names are API, their order is not, and a
+      minor version can add an optional argument. A minor version can add a
+      method to `AdapterInterface` with its implementation in `AdapterBase`,
+      and a method to `AdapterBase`. A module therefore extends
+      `AdapterBase` and does not implement the interface alone.
+    - Excluded from the API:
+      - The catalog, the suggestions and the editor's code: the editor of
+        the same version of Canvas reads them. A module declares what the
+        editor shows; it adds no widget or script of its own (the guide
+        says so, and no longer says that no UI work is needed).
+      - `AdapterManager` and the other services: a module does not call
+        them. Tests of a module may, and may need a change in a minor
+        version.
+      - A seam for page expiry. An adapter of another module can set a
+        max-age, which the render cache and the Dynamic Page Cache honor,
+        but it cannot expire a page in the Internal Page Cache:
+        `CurrentTimeTrait::timeBasedResult()` stays internal, a documented
+        limitation. Rejected: making it public. It is part of the polyfill
+        for core issue #2352009, which is removed when that issue is fixed,
+        and no module has asked for it.
+    - `hook_canvas_adapter_manager_info_alter()` is documented in
+      `canvas.api.php`. An alter may change labels, the condition row and
+      the field menu entries, and the class, and may remove an adapter that
+      no content template uses. It may not change what is stored API, nor
+      the provider that templates depend on. The attribute's checks do not
+      run again after an alter, a documented limitation. The test module
+      `canvas_test_adapters_alter` and `AdapterCatalogTest::testAlter()`
+      cover a relabel, a swapped class and a removed adapter.
+    - `ExtraAdaptersTest::testDeclarations()` fails when the set of classes
+      marked `@api` differs from the list, or when a helper of the list or an
+      adapter plugin of Canvas is not marked `@internal`.
+    - "Adding an adapter" in the docs is now "Writing an adapter", a guide
+      for the author of another module.
 
 Resolved design questions:
 

@@ -49,7 +49,7 @@ is offered for them. These are `format_date`'s `format`, `compare`'s
 `format_number`,
 and `plural`'s `forms`. No field is offered for the outputs of
 `mapping` (`output_1` … `output_20`) either, see
-[Mapping](#mapping). See [Adding an adapter](#adding-an-adapter).
+[Mapping](#mapping). See [Writing an adapter](#writing-an-adapter).
 
 Notes:
 
@@ -440,7 +440,7 @@ the fields that match its own schema. The suggester
 
 - **Settings and listed shapes.** An adapter can declare an input a
   `setting`, or list the shapes to match for it (`candidateSchemas`, see
-  [Adding an adapter](#adding-an-adapter)). A setting offers no field, and
+  [Writing an adapter](#writing-an-adapter)). A setting offers no field, and
   its literal editor still follows the input's own schema. A list replaces
   the shapes that follow from the schema: `contains` lists URLs for its
   `text` input, next to text, numbers and email addresses.
@@ -639,7 +639,7 @@ the HTML only name their prop. `openapi.yml` describes the structure
   boolean.
 - **Input slots that repeat are described once.** An adapter with a
   variable number of values declares numbered inputs (see
-  [Adding an adapter](#adding-an-adapter)). When a group of consecutive
+  [Writing an adapter](#writing-an-adapter)). When a group of consecutive
   slots whose names end in the same number is followed by the same slots
   with the next number, and they differ in nothing else, the slots of the
   first group stand for all of them:
@@ -660,7 +660,7 @@ the HTML only name their prop. `openapi.yml` describes the structure
   once, whether or not a prop of the component is offered it. It holds what
   an editor needs to know about an adapter besides the fields its inputs
   offer for a prop, as its plugin declares it (see
-  [Adding an adapter](#adding-an-adapter)): its label; every input with its
+  [Writing an adapter](#writing-an-adapter)): its label; every input with its
   `label`, and, where declared, its `description`, the `enumLabels` of its
   allowed values, its `default`, `defaultWhen`, `appliesWhen`, its
   `choices`, whether it is a `branch`, and its `pluralForms`; its
@@ -702,7 +702,7 @@ picked by choosing a transform first.
 - **The fields that fit the prop come first**, in the order of the
   suggestions. Then the fields that fit through a conversion, conversion by
   conversion, by weight. Each transform declares its conversion (its
-  `fieldConversion`, see [Adding an adapter](#adding-an-adapter)); the
+  `fieldConversion`, see [Writing an adapter](#writing-an-adapter)); the
   editor knows none of them by its ID (`fieldMenuEntries()` in
   `adapters/model/fieldMenu.ts`):
 
@@ -1530,7 +1530,7 @@ its own.
   listed, also when the kind of the field does not offer it.
 - **Each operator is stored as a transform with its settings.** Each
   transform declares its operators (its `condition`, see
-  [Adding an adapter](#adding-an-adapter)), and the operator list joins
+  [Writing an adapter](#writing-an-adapter)), and the operator list joins
   those of the transforms that are offered (`conditionOperatorDefinitions()`
   in `adapters/model/condition.ts`):
 
@@ -2185,41 +2185,59 @@ suggests installed adapters, and the editor knows no adapter ID.
   - An empty value adapts to nothing; a following `fallback` step can supply
     a URL.
 
-## Adding an adapter
+## Writing an adapter
 
-Any module can add an adapter. Create a class in the `Plugin\Adapter`
-namespace of the module (`src/Plugin/Adapter/`) with the `#[Adapter(...)]`
-attribute. Declare each input in `inputs`, by its name, with an
-`AdapterInput`, and declare either `output` (a JSON schema) or inputs that
-mirror the output (parametric). Extend `AdapterBase` and implement
-`adapt()`. The plugin is picked up by `AdapterManager` and offered
-automatically wherever its output shape matches. No UI work is needed: the
-editor reads what it shows from the declarations (see
-[What the editor reads](#what-the-editor-reads)). A content template that
-uses the adapter depends on the module that provides it, and uninstalling
-that module removes the inputs that hold the adapter (see
-[When a field, a module or a date format is removed](#when-a-field-a-module-or-a-date-format-is-removed)).
-Use only [the adapter API](#the-adapter-api).
+Any module can add a transform. This guide is for the author of such a
+module. It follows two examples that are written as another module would
+write them, with [the adapter API](#the-adapter-api) only:
 
-The test module `canvas_test_adapters` holds two such adapters, written
-with the adapter API only:
+- `truncate` (Shorten text) of the test module `canvas_test_adapters`: text
+  in, two settings, text out. Kernel tests cover its discovery, the catalog,
+  its offering for a text prop, its evaluation in a rendered content
+  template and in the preview endpoint, the declared default of its
+  setting, and the dependency of a content template on its module, also
+  after an uninstall. The same module holds `text_length` (Text length), a
+  condition that the condition row offers with its own operators.
+- Calculate and Build URL of the module Drupal Canvas Extra Transforms
+  (`canvas_adapters_extra`, see
+  [Calculate and Build URL](#calculate-and-build-url)), which ships with
+  Canvas. Build URL shows the rules that an adapter checks itself: it
+  overrides `processInput()` and `validateConfiguredInputs()`, and throws
+  an `AdapterInputException` that names its input.
 
-- `truncate` (Shorten text) is a transform: text in, two settings, text
-  out. Kernel tests cover its discovery, the catalog, its offering for a
-  text prop, its evaluation in a rendered content template and in the
-  preview endpoint, the declared default of its setting, and the dependency
-  of a content template on its module, also after an uninstall.
-- `text_length` (Text length) is a condition that the condition row offers
-  with its own operators. A component test of the editor covers it.
+An adapter needs:
 
-The module Drupal Canvas Extra Transforms (`canvas_adapters_extra`) ships
-two more, Calculate and Build URL, written the same way (see
-[Calculate and Build URL](#calculate-and-build-url)). Build URL shows the
-rules that a module checks itself: it overrides `processInput()` and
-`validateConfiguredInputs()`, and throws an `AdapterInputException` that
-names its input.
+1. A class in the `Plugin\Adapter` namespace of the module
+   (`src/Plugin/Adapter/`), with the `#[Adapter(...)]` attribute, that
+   extends `AdapterBase`.
+2. A declaration of each input, an `AdapterInput`, and either an `output`
+   schema or inputs that mirror the output (a parametric adapter).
+3. Labels for the editor and for translators, in the declarations.
+4. An `adapt()` that computes the output from the input values.
+5. Overrides of `AdapterBase` only for what the declarations cannot say: a
+   rule that every entity must meet, a literal that names config, a literal
+   that is translated in another way.
+
+Canvas does the rest: `AdapterManager` discovers the plugin, the
+suggestions offer it wherever its output shape fits a prop, the editor
+shows it from its declarations (see
+[What the editor reads](#what-the-editor-reads)), and the content template
+that uses it depends on the module. The editor has no code for an adapter:
+a module adds no JavaScript, and it gets only what the declarations can
+say (see [What the editor cannot show](#what-the-editor-cannot-show)).
+
+### The class
 
 ```php
+namespace Drupal\canvas_test_adapters\Plugin\Adapter;
+
+use Drupal\canvas\Plugin\Adapter\Adapter;
+use Drupal\canvas\Plugin\Adapter\AdapterBase;
+use Drupal\canvas\Plugin\Adapter\AdapterInput;
+use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
+use Drupal\Component\Utility\Unicode;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
+
 #[Adapter(
   id: 'truncate',
   label: new TranslatableMarkup('Shorten text'),
@@ -2257,20 +2275,47 @@ final class TruncateAdapter extends AdapterBase {
 }
 ```
 
-Adaptation is pure: an adapter keeps no state between calls, so one instance
-can evaluate any number of prop sources.
+- **The ID** is stored in every content template that uses the adapter, as
+  `adapter:<ID>`. It cannot change after a release without an update (see
+  [Compatibility](#compatibility)). Pick one that no other module uses: of two
+  adapters with the same ID, one replaces the other. The adapters of Canvas
+  have short IDs; an adapter of another module is best prefixed with the
+  name of its module (`my_module_truncate`).
+- **The label** names the transform in the editor's menus, the panel and
+  the badge.
+- **Pass the arguments by name**, as above: their names are API, their
+  order is not.
+- **Make the class final.** It is a plugin: other modules use its ID, not
+  its class.
+- **A service** comes from the container through
+  `ContainerFactoryPluginInterface`, as for any plugin. Do not use the
+  traits of Canvas's own adapters, which are internal.
+- **The output** is a JSON schema (`output`), and the adapter is offered for
+  the props whose shape the output fits. An adapter that has the shape of
+  whatever prop it targets — a condition that outputs its `then` or `else`,
+  a fallback — declares no `output`, but inputs that mirror the output
+  (`mirrorsOutput`): it is parametric, and offered for every prop.
 
-- `AdaptedPropSource::evaluate()` evaluates each configured input and passes
-  its value to `processInput()`, which checks it and returns the value that
-  `adapt()` gets. `AdapterBase` validates the value against the input's
-  `schema`, and turns a number into text for a plain text input. Override it
-  for an input that accepts more than its schema: `compare` accepts a numeric
-  text for its numbers, `format_date` a date in several forms.
-- `adapt(array $inputs)` then gets the value of every declared input, keyed
-  by input name: `NULL` for an input that is not configured or has no value
-  (an empty optional field). It returns an `EvaluationResult`. Handle `NULL`
-  for every input, also a required one: a required input that a field
-  populates is empty when the field is.
+### The inputs
+
+An `AdapterInput` declares everything about one input:
+
+| Property | Meaning |
+|---|---|
+| `schema` | The JSON schema of its values. `[]` (the default) accepts any value. |
+| `required` | It must be configured. The first required input is the primary input: the data being transformed. |
+| `requiredWhenOutputRequired` | It must also be configured for a required prop (the `else` of a condition, the `default` of a Mapping). |
+| `toleratesEmpty` | Its empty value does not make the output empty (the tested `value` of a condition). |
+| `mirrorsOutput` | It has the shape of the output. The adapter then declares no `output`. |
+| `branch` | `adapt()` outputs its value as it is, without reading it. |
+| `setting` | No field is offered for it, only a literal. |
+| `candidateSchemas` | The shapes of the fields offered for it, in place of the ones its schema gives. |
+| `translatable` | Visitors read its literal, as text that differs per language. |
+| `pluralForms` | Its literal holds a text in each plural form of its language, joined by U+0003, as a plural label of Drupal core. Only for a translatable text setting. |
+| `label`, `description`, `enumLabels`, `default`, `defaultWhen`, `appliesWhen`, `configEntityType` | What the editor shows, see [What the editor reads](#what-the-editor-reads). |
+
+The attribute rejects declarations that contradict each other when the
+plugins are discovered, with a message that names the adapter and the input.
 
 ```php
 #[Adapter(
@@ -2290,34 +2335,16 @@ can evaluate any number of prop sources.
 )]
 ```
 
-An `AdapterInput` declares everything about one input:
-
-| Property | Meaning |
-|---|---|
-| `schema` | The JSON schema of its values. `[]` (the default) accepts any value. |
-| `required` | It must be configured. The first required input is the primary input: the data being transformed. |
-| `requiredWhenOutputRequired` | It must also be configured for a required prop (the `else` of a condition, the `default` of a Mapping). |
-| `toleratesEmpty` | Its empty value does not make the output empty (the tested `value` of a condition). |
-| `mirrorsOutput` | It has the shape of the output. The adapter then declares no `output`. |
-| `branch` | `adapt()` outputs its value as it is, without reading it. |
-| `setting` | No field is offered for it, only a literal. |
-| `candidateSchemas` | The shapes of the fields offered for it, in place of the ones its schema gives. |
-| `translatable` | Visitors read its literal, as text that differs per language. |
-| `pluralForms` | Its literal holds a text in each plural form of its language, joined by U+0003, as a plural label of Drupal core. Only for a translatable text setting. |
-
-The attribute rejects declarations that contradict each other when the
-plugins are discovered, with a message that names the adapter and the input.
-
 A parametric adapter also declares its branches with `branch`: the
 mirroring inputs whose value `adapt()` returns as it is, without reading it
 (`then` and `else`, a `default`). Only the branch that `adapt()` returns is
 evaluated, see
 [Only the selected branch is evaluated](#only-the-selected-branch-is-evaluated).
-Until then `adapt()` gets a `DeferredInput` for such an input: do not
-compare it, test it for emptiness or convert it; return it. A mirroring input that the
-adapter does read (the `value` of `fallback`) is not a branch, and is
-evaluated before `adapt()` like every other input. A branch input declares no
-`schema`.
+Until then `adapt()` gets an object that stands for the value of such an
+input: do not compare it, test it for emptiness, convert it or name its
+class; return it. A mirroring input that the adapter does read (the `value`
+of `fallback`) is not a branch, and is evaluated before `adapt()` like
+every other input. A branch input declares no `schema`.
 
 An input that is a setting — an operator, a format, a separator, a fixed
 text — is declared with `setting: TRUE`. It offers no field, so only a
@@ -2352,18 +2379,9 @@ counted from 1 up to the first number that is missing (for `pairs`, the
 first number that lacks its `case_N` or its `output_N`): an adapter that
 declares `text_1` … `text_3` holds three pills.
 
-When a field, a module or a date format that some inputs depend on is
-removed, `onInputDependencyRemoval()` says which inputs go with them, or
-that the transform cannot do without them (see
-[When a field, a module or a date format is removed](#when-a-field-a-module-or-a-date-format-is-removed)).
-`AdapterBase` removes optional inputs. Override it when other inputs mean
-nothing without one (`mapping` removes the case of an output). A literal
-that names config (`calculateInputDependencies()`) is found by leaving
-each literal out in turn.
-
-The adapter ID, the input names and the enum values are stored: they are
-stored API (see [What is stored API](#what-is-stored-api)). What the panel
-shows is declared next to them (see below).
+The adapter ID, the input names, their order and the enum values are
+stored: they are stored API (see [Compatibility](#compatibility)). What the
+panel shows is declared next to them (see below).
 
 ### What the editor reads
 
@@ -2434,6 +2452,148 @@ breaks them when the plugins are discovered:
   is offered for (`fieldKinds`). Where two operators are the default for
   one kind, the first in the order of the operator list is.
 
+### What the editor cannot show
+
+The editor shows every adapter with the same controls. A module cannot add
+an editor widget of its own, nor any JavaScript for its adapter. What it
+declares chooses among these:
+
+- The literal of an input is a list for allowed values (`enum`, with
+  `enumLabels`) and for config entities (`configEntityType`), a switch for a
+  boolean, a number field for a number, a text field per plural form
+  (`pluralForms`), and a text field of one line for everything else. A
+  literal that needs another control (a long text, a color, a media item, an
+  object) gets none of its own.
+- Numbered inputs are edited as `pattern` or `pairs` only, with the input
+  names those editors need. Any other adapter shows each of its inputs.
+- The condition row, the field kinds of its operators and the props and
+  fields of a field conversion are closed lists of the editor.
+- The editor checks no rule of an adapter beyond its declarations (the
+  required inputs, the allowed values): the live preview shows what the
+  server reports (see [Errors](#errors)).
+
+See [Known limitations](#known-limitations) for the details.
+
+### Adapting the inputs
+
+Adaptation is pure: an adapter keeps no state between calls, so one instance
+can evaluate any number of prop sources.
+
+- `AdaptedPropSource::evaluate()` evaluates each configured input and passes
+  its value to `processInput()`, which checks it and returns the value that
+  `adapt()` gets. `AdapterBase` validates the value against the input's
+  `schema`, and turns a number into text for a plain text input. Override it
+  for an input that accepts more than its schema: `compare` accepts a numeric
+  text for its numbers (`numericInputValue()`), `format_date` a date in
+  several forms.
+- `adapt(array $inputs)` then gets the value of every declared input, keyed
+  by input name: `NULL` for an input that is not configured or has no value
+  (an empty optional field). It returns an `EvaluationResult`. Handle `NULL`
+  for every input, also a required one: a required input that a field
+  populates is empty when the field is. `isEmptyValue()` says what Canvas
+  counts as empty.
+- An input with a declared `default` gets `NULL` when it is not configured:
+  `adapt()` uses the same default (`$inputs['ending'] ?? 'ellipsis'`). The
+  editor shows the declared one and does not store it.
+- Return `new EvaluationResult(NULL)` when there is nothing to output, for
+  example for an empty text. An exception is an error, which the preview
+  shows (see [Errors](#errors)).
+
+### Errors
+
+`AdaptedPropSource::parse()` calls `validateConfiguredInputs()` with the
+literal input values and the names of the other configured inputs, so a
+configuration is checked when a component tree is validated: when a content
+template is saved or imported. `AdapterBase` validates the literal value of
+every setting against the schema of its input there: declare the allowed
+values (`enum`) and the range (`minimum`, `maximum`) in `inputs`, and a
+literal outside them is rejected without more code. When another rule must
+hold for every entity, not only for the one that is evaluated — a literal
+that must be safe whatever the fields contain, an input that only a literal
+may populate — override `validateConfiguredInputs()`, call the parent and
+throw an `AdapterInputException`:
+
+```php
+public function validateConfiguredInputs(array $static_input_values, array $other_input_names): void {
+  parent::validateConfiguredInputs($static_input_values, $other_input_names);
+  if (\in_array('prefix', $other_input_names, TRUE)) {
+    throw new AdapterInputException('The `prefix` input of the `build_url` adapter must be a literal value.', 'build_url', 'prefix');
+  }
+}
+```
+
+- The exception takes the message, the plugin ID of the adapter and the
+  input that the problem is about. Leave out the input for a rule across
+  inputs.
+- Throw the same exception from `processInput()` and `adapt()`.
+  `validateInputValue()` checks a value against a schema and throws it with
+  a message that names the input. A plain `\LogicException` is reported for
+  the input being processed, or for the adapter as a whole.
+- Canvas adds where the transform is: each transform that holds the
+  failing one prefixes the path with its own ID and the input that holds
+  it (`fallback > value > build_url > prefix`). The preview endpoint
+  returns that path, and the panel names the step, pill or branch that
+  failed (see the preview endpoint in [Editor UI](#editor-ui)). A saved
+  template that fails validation shows the message, which starts with the
+  path of a nested transform. `getReason()`, `getPath()` and
+  `getLocation()` read the exception in a test.
+- Parsing is also part of rendering: keep the check cheap, and check again
+  in `processInput()` or `adapt()` what must never be trusted.
+
+### Cacheability and time
+
+`adapt()` returns its output as an `EvaluationResult`. Canvas adds the
+cacheability of every input that it evaluated (the cache tags of the entity
+that a field is read from, for example). The adapter adds the cacheability
+of what it reads itself, as a `CacheableMetadata` passed to the result:
+
+- a config entity that it loads: `format_date` adds the date format;
+- a cache context for what the output varies by: `format_date` adds
+  `timezone`, `format_number` adds `languages:language_interface` for
+  separators that follow the language of the page;
+- a max-age for an output that depends on the current time: how long the
+  output stays accurate.
+
+Pass the `#attached` assets that the output needs as the attachments of the
+result.
+
+Take the current time from `TimeInterface` (the `datetime.time` service),
+never from the system clock. The render cache and the Dynamic Page Cache
+honor the max-age of the result. The Internal Page Cache, proxies and
+browsers do not: only the transforms of the module
+[Time-based transforms](#time-based-transforms) expire the pages that show
+them, with `CurrentTimeTrait::timeBasedResult()` of that module, which is
+internal. A page with a time-based result of another module's adapter stays
+in the Internal Page Cache until a cache tag is invalidated (see
+[Known limitations](#known-limitations)). The date formatter's
+`formatTimeDiffSince()` and `formatTimeDiffUntil()` count from the request's
+`REQUEST_TIME`: pass the current time to `formatDiff()` instead. The max-age
+of its result is the length of the smallest unit of the phrase, not the
+time until the phrase changes: see how `relative_date` computes that time.
+
+### Dependencies
+
+A content template that uses an adapter depends on the module that provides
+it, at any depth of the transform, and on what its inputs read: the fields,
+the config of their sources. Canvas computes both. When a literal input
+value names config that the template then depends on (as `format_date`'s
+date format ID does), override `calculateInputDependencies()` to report it.
+`AdaptedPropSource::calculateDependencies()` merges the result into the
+dependencies of the config entity that owns the component tree.
+
+When a field, a module or config that some inputs depend on is removed,
+`onInputDependencyRemoval()` says which inputs go with them, or that the
+transform cannot do without them (see
+[When a field, a module or a date format is removed](#when-a-field-a-module-or-a-date-format-is-removed)).
+`AdapterBase` removes optional inputs. Override it when other inputs mean
+nothing without one (`mapping` removes the case of an output). A literal
+that names config (`calculateInputDependencies()`) is found by leaving each
+literal out in turn. Uninstalling the module of the adapter removes the
+transforms that use it: a prop is reset to its default value only when the
+transform at its top goes.
+
+### Translatable literals
+
 An input whose literal visitors read as text — the `then` and `else` of a
 condition, a `default`, the forms of a plural, a prefix such as a currency —
 is declared `translatable`. Its literal is then translatable with the
@@ -2449,47 +2609,51 @@ The label is part of the context of the literal: when it changes, the
 translations of that literal are removed on the next save (see
 [When the transform changes](#when-the-transform-changes)).
 
-When a literal input value names something the template then depends on (as
-`format_date`'s date format ID does), override
-`calculateInputDependencies()` to report it.
-`AdaptedPropSource::calculateDependencies()` merges the result into the
-dependencies of the config entity that owns the component tree.
+### Testing an adapter
 
-`AdaptedPropSource::parse()` calls `validateConfiguredInputs()` with the
-literal input values and the names of the other configured inputs, so a
-configuration is checked when a component tree is validated.
-`AdapterBase` validates the literal value of every setting against the schema
-of its input there: declare the allowed values (`enum`) and the range
-(`minimum`, `maximum`) in `inputs`, and a literal outside them is rejected
-without more code. When another rule must hold for every entity, not only for
-the one that is evaluated — a literal that must be safe whatever the fields
-contain, an input that only a literal may populate — override
-`validateConfiguredInputs()`, call the parent and throw an
-`AdapterInputException` with the adapter's plugin ID and the input the rule
-is about (none for a rule across inputs). The same holds for
-`processInput()` and `adapt()`: the exception says which input of which
-transform failed, and the editor names that step or pill (see the preview
-endpoint in [Editor UI](#editor-ui)). A plain `\LogicException` is reported
-for the input being processed, or for the adapter as a whole. `AdapterBase::validateInputValue()`
-checks a value against a schema and throws the exception with a message.
-Parsing is also part of rendering: keep the check cheap, and check again in
-`processInput()` or `adapt()` what must never be trusted.
+A kernel test that enables the module covers what Canvas does with the
+adapter: `ExtraAdaptersTest` of Extra Transforms is an example.
 
-A result that depends on the current time must say for how long it is
-accurate: a max-age, and the `timezone` cache context when the current day
-matters. Such an adapter belongs in the module of
-[Time-based transforms](#time-based-transforms). Take the current time from
-`TimeInterface`, never from the system clock. `CurrentTimeTrait` of that
-module holds the code that reads the current day, and its
-`timeBasedResult()` returns the `EvaluationResult` with the time when it goes
-stale attached, so that the pages that show it expire then (see
-[Pages with time-based results](#pages-with-time-based-results)).
-`DateInputTrait` of Canvas parses the values of a date input. The date
-formatter's `formatTimeDiffSince()` and `formatTimeDiffUntil()` count from
-the request's `REQUEST_TIME`: pass the current time to `formatDiff()`
-instead. The max-age of its result is the length of the smallest unit of the
-phrase, not the time until the phrase changes: see how `relative_date`
-computes that time.
+- Evaluate it as a stored transform is evaluated:
+  `PropSource::parse(['sourceType' => 'adapter:my_module_truncate', 'adapterInputs' => […]])->evaluate(NULL, is_required: FALSE)`.
+- Check that a literal that is wrong for every entity is rejected by
+  `PropSource::parse()`, with the `AdapterInputException` that names the
+  input.
+- Check that the declared defaults are the ones that `adapt()` uses, as
+  `Phase1AdapterPluginsTest::testDeclaredDefaults()` does for Canvas and the
+  test module.
+
+Such a test uses classes of Canvas that are not part of the adapter API
+(`PropSource`, `AdapterManager`): it can need a change in a minor version of
+Canvas, while the adapter itself does not.
+
+### Altering the adapters of other modules
+
+`hook_canvas_adapter_manager_info_alter()` alters the definitions of all
+adapters: a site or a module can relabel an adapter or an input, take an
+adapter out of the condition row or the field menu, swap its class for one
+that adapts the same inputs, or remove an adapter that no content template
+uses. It must not change what a stored transform means: the ID, the input
+names and their order, their schemas and defaults. `canvas.api.php`
+documents it with an example. The test module `canvas_test_adapters_alter`
+implements it, and `AdapterCatalogTest::testAlter()` covers it.
+
+### Compatibility
+
+A module that provides an adapter keeps two promises, as Canvas does for
+its own:
+
+- **What it stores.** The adapter ID, the input names and their order, the
+  enum values, the forms of a literal that `adapt()` reads, and what an
+  input means are stored in every content template that uses the adapter,
+  and in its translations. A change of them ships with an update that
+  rewrites the stored transforms: see
+  [What is stored API](#what-is-stored-api), which applies to the adapters
+  of every module.
+- **What it builds on.** The module uses the adapter API only, which
+  changes only as described in [The adapter API](#the-adapter-api). The
+  labels, the descriptions and the declarations that only the editor reads
+  can change in any release.
 
 ### The adapter API
 
@@ -2910,7 +3074,15 @@ adapters, with its own updates.
   (`ExtraAdaptersTest::testDeclarations()`) reads the names of classes and
   methods in its code. It does not see a service of Canvas that the code
   would get from the container by its ID, and it tells methods apart by
-  their name only.
+  their name only. It finds what is marked `@api` by the text of the
+  doc comments: a class-level `@api` is a line that is not indented, in the
+  `src` of Canvas and of its submodules.
+- `hook_canvas_adapter_manager_info_alter()` can change anything in the
+  definitions. The attribute checks the declarations before the alter, and
+  nothing checks them after it: neither that they still agree with each
+  other, nor that the alter kept what is stored API (the ID, the input
+  names, their schemas). A removed adapter or input makes the transforms
+  that use it fail to parse. `canvas.api.php` says what an alter may change.
 - `plural` picks the form by the plural formula of the language of the
   page, as Drupal core does for interface texts:
   - A text that is not translated into that language has the forms of the

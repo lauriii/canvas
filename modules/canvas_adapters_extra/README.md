@@ -26,8 +26,9 @@ Uninstalling the module removes the transforms that use them: a prop whose
 transform at its top goes is reset to its default value.
 
 See [Calculate and Build URL](../../docs/prop-adapters.md#calculate-and-build-url),
+[Writing an adapter](../../docs/prop-adapters.md#writing-an-adapter),
 [The adapter API](../../docs/prop-adapters.md#the-adapter-api) and ADR 0025
-decision 44 in `docs/adr`.
+decisions 44 and 45 in `docs/adr`.
 
 ## Tests
 
