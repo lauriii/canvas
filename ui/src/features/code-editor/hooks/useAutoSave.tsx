@@ -200,8 +200,8 @@ const useAutoSave = (requestedComponentId: string): void => {
       });
     }, 1000);
     return () => {
-      if (lastInvocationCodeComponentTimeoutRef.current) {
-        clearTimeout(lastInvocationCodeComponentTimeoutRef.current);
+      if (lastInvocationGlobalCssTimeoutRef.current) {
+        clearTimeout(lastInvocationGlobalCssTimeoutRef.current);
       }
     };
   }, [
