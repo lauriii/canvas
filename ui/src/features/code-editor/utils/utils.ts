@@ -473,6 +473,7 @@ export function serializeProps(props: CodeComponentProp[]) {
           items,
           valueMode,
           limitedCount,
+          additionalExamples = [],
         } = prop;
         // Check if the base type (or items type for arrays) is numeric
         const baseType = allowMultiple && items ? items.type : type;
@@ -511,6 +512,7 @@ export function serializeProps(props: CodeComponentProp[]) {
                 isImage,
                 isDocument,
               }),
+              ...additionalExamples,
             ],
           }),
           // Only add enum/meta:enum at root level if NOT an array
@@ -695,6 +697,8 @@ export function deserializeProps(
                     DOCUMENT_EXAMPLE_URLS,
                   )
                 : example,
+      ...(examples &&
+        examples.length > 1 && { additionalExamples: examples.slice(1) }),
       ...(actualEnumValues && {
         enum: actualEnumValues.map((value) => ({
           value: isNumberType ? Number(value) : value,

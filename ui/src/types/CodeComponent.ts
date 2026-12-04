@@ -96,6 +96,9 @@ export interface CodeComponentProp {
     | CodeComponentPropVideoExample[]
     | CodeComponentPropDocumentExample
     | CodeComponentPropDocumentExample[];
+  // Serialized examples after the first one. The props form only edits the
+  // first example, so the rest are kept as loaded and saved back unchanged.
+  additionalExamples?: CodeComponentPropSerialized['examples'];
   $ref?: string;
   format?: string;
   derivedType: (typeof derivedPropTypes)[number]['type'] | null;
