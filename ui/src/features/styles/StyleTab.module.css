@@ -42,8 +42,9 @@
 }
 
 /* A set style's label is a soft chip. */
+/* Step 11 darkened, so text on the tint meets WCAG AA (4.5:1). */
 .labelSet {
-  color: var(--accent-11);
+  color: color-mix(in oklab, var(--accent-11), var(--accent-12) 30%);
   background: var(--accent-a3);
 }
 
@@ -53,7 +54,7 @@
 
 /* A value set for some sizes only: a change doesn't reach smaller ones. */
 .labelScoped {
-  color: var(--orange-11);
+  color: color-mix(in oklab, var(--orange-11), var(--orange-12) 30%);
   background: var(--orange-a3);
 }
 
@@ -175,13 +176,8 @@
     0 1px 2px var(--gray-a3);
 }
 
-.select,
-.selectUnset {
+.select {
   width: 100%;
-}
-
-.selectUnset {
-  color: var(--gray-10);
 }
 
 .marker {

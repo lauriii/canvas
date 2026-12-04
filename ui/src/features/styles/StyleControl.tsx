@@ -428,7 +428,7 @@ const StyleControl = ({
         <Select.Trigger
           aria-label={name}
           aria-describedby={describedBy}
-          className={isSet ? styles.select : styles.selectUnset}
+          className={styles.select}
           placeholder="Not set"
         />
         <Select.Content
@@ -549,7 +549,7 @@ const StyleControl = ({
         <Select.Trigger
           aria-label={name}
           aria-describedby={describedBy}
-          className={isSet ? styles.select : styles.selectUnset}
+          className={styles.select}
           placeholder="Not set"
         />
         <Select.Content
@@ -652,7 +652,11 @@ const StyleControl = ({
             some sizes only. It opens the style's details, the override and
             Reset; Option-click resets. */}
         {!hasMenu ? (
-          <span className={isSet ? styles.labelSet : styles.labelStatic}>
+          <span
+            className={`${isSet ? styles.labelSet : styles.labelStatic}${scrubbable ? ` ${styles.scrub}` : ''}`}
+            title={definition.label}
+            onPointerDown={startScrub}
+          >
             {definition.label}
           </span>
         ) : (
@@ -661,6 +665,7 @@ const StyleControl = ({
               <button
                 type="button"
                 className={`${labelClass}${scrubbable ? ` ${styles.scrub}` : ''}`}
+                title={definition.label}
                 aria-describedby={describedBy}
                 onPointerDown={startScrub}
                 onClick={(event) => {
