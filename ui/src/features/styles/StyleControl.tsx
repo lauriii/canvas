@@ -68,8 +68,11 @@ interface StyleControlProps {
    * a smaller one. Defaults to whether there is a value.
    */
   isSetHere?: boolean;
-  /** The breakpoint `value` is set at, when it is not `base`. */
-  breakpointLabel?: string;
+  /**
+   * Where `value` is set, such as "Set for Tablet and wider", shown in the
+   * label's menu.
+   */
+  origin?: string;
   /** The breakpoint being edited, for previewing choices there. */
   breakpoint?: string;
   readOnly: boolean;
@@ -325,7 +328,7 @@ const StyleControl = ({
   definition,
   value,
   isSetHere = value !== undefined,
-  breakpointLabel,
+  origin,
   breakpoint,
   readOnly,
   decoration,
@@ -600,8 +603,15 @@ const StyleControl = ({
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end, { once: true });
   };
-  // Nothing to show without a description or a reset: a plain label.
-  const hasMenu = canReset || Boolean(definition.description);
+  // A value set at a smaller breakpoint shows here, inherited.
+  const inherited = !isSet && value !== undefined && origin !== undefined;
+  // Nothing to show without a description, origin or reset: a plain label.
+  const hasMenu = canReset || Boolean(definition.description || origin);
+  const labelClass = isSet
+    ? styles.labelSet
+    : inherited
+      ? styles.labelInherited
+      : styles.label;
 
   return (
     <div
@@ -610,8 +620,9 @@ const StyleControl = ({
       data-style-set={isSet ? 'true' : 'false'}
     >
       <Flex align="center" gap="1" minWidth="0">
-        {/* A set style's label is a chip, and the label opens
-            its details and Reset. Option-click resets directly. */}
+        {/* The label's color says where the value comes from: set here,
+            inherited from a smaller breakpoint, or the component's own. It
+            opens the style's details and Reset; Option-click resets. */}
         {!hasMenu ? (
           <span className={isSet ? styles.labelSet : styles.labelStatic}>
             {definition.label}
@@ -621,7 +632,7 @@ const StyleControl = ({
             <Popover.Trigger>
               <button
                 type="button"
-                className={`${isSet ? styles.labelSet : styles.label}${scrubbable ? ` ${styles.scrub}` : ''}`}
+                className={`${labelClass}${scrubbable ? ` ${styles.scrub}` : ''}`}
                 aria-describedby={
                   definition.description ? descriptionId : undefined
                 }
@@ -647,7 +658,18 @@ const StyleControl = ({
               align="start"
               className={styles.labelMenu}
             >
-              {/* About the style first; the action, and what it does, below. */}
+              {/* About the style and its value first; the action, and what
+                  it does, below. */}
+              {origin && (
+                <Text
+                  as="p"
+                  size="1"
+                  className={styles.menuDescription}
+                  data-testid="canvas-style-origin"
+                >
+                  {origin}
+                </Text>
+              )}
               {definition.description && (
                 <Text as="p" size="1" className={styles.menuDescription}>
                   {definition.description}
@@ -674,13 +696,6 @@ const StyleControl = ({
               )}
             </Popover.Content>
           </Popover.Root>
-        )}
-        {breakpointLabel && (
-          <Tooltip content={`Set for ${breakpointLabel} and wider`}>
-            <Text size="1" color="gray" className={styles.marker}>
-              {breakpointLabel}
-            </Text>
-          </Tooltip>
         )}
         {decoration?.marker && (
           <Tooltip

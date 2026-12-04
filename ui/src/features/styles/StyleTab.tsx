@@ -37,6 +37,7 @@ import {
   useStyleTranslationLock,
 } from '@/features/styles/useComponentStyles';
 import { useGetBrandKitQuery } from '@/services/brandKit';
+import { useGetStylesQuery } from '@/services/styles';
 
 import type {
   StyleDefinition,
@@ -69,6 +70,10 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
   } = useComponentStyles(uuid);
   const { rows } = useStyleDecorations(uuid);
   const breakpoint = useEditingBreakpoint();
+  const { data: styleConfig } = useGetStylesQuery();
+  const breakpointLabel = (id: string | undefined) =>
+    styleConfig?.breakpoints.find((candidate) => candidate.id === id)?.label ??
+    id;
   const setStyles = useSetStyles();
   const elementsFor = useStyleElements();
   const [focusedPart, setFocusedPart] = useState<string | null>(null);
@@ -183,14 +188,22 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
   const controlValue = (key: string, definition: StyleDefinition) => {
     const at = breakpointOf(definition);
     const { value, from } = valueAt(selection[key], at);
+    const isSetHere = value !== undefined && from === at;
+    const setFor =
+      from === STYLE_BASE
+        ? 'Set for all sizes.'
+        : `Set for ${breakpointLabel(from)} and wider.`;
     return {
       value,
       breakpoint: at,
-      isSetHere: value !== undefined && from === at,
-      breakpointLabel:
-        value !== undefined && from === at && at !== STYLE_BASE
-          ? breakpoint.label
-          : undefined,
+      isSetHere,
+      // An inherited value changes only from this breakpoint up: say so.
+      origin:
+        value === undefined || !definition.responsive
+          ? undefined
+          : isSetHere
+            ? setFor
+            : `${setFor} A change here applies to ${breakpoint.label} and wider.`,
     };
   };
 
