@@ -1440,9 +1440,10 @@ The unit tests of the logic are in `ui/tests/vitest/unit/adapters/`, one
 file per module, and share the suggestions of
 `ui/tests/vitest/fixtures/adapterSuggestions.ts` and the catalog of
 `ui/tests/vitest/fixtures/adapterCatalog.ts`. That catalog is what the
-server sends, and includes `text_length` of the test module
-`canvas_test_adapters`: a condition of another module, which a component
-test edits in the panel without code of its own.
+server sends, and includes the adapters of the test module
+`canvas_test_adapters`: `text_length`, a condition of another module, which
+a component test edits in the panel without code of its own, and
+`truncate`, a transform.
 
 ### The prop link controller
 
@@ -2161,16 +2162,68 @@ Expires: Wed, 02 Dec 2026 04:01:09 GMT
 
 ## Adding an adapter
 
-Create a plugin in `src/Plugin/Adapter/` of a module with the
-`#[Adapter(...)]` attribute. Declare each input in `inputs`, by its name,
-with an `AdapterInput`, and declare either `output` (a JSON schema) or
-inputs that mirror the output (parametric). Extend `AdapterBase` and
-implement `adapt()`. The plugin is picked up by `AdapterManager` and offered
+Any module can add an adapter. Create a class in the `Plugin\Adapter`
+namespace of the module (`src/Plugin/Adapter/`) with the `#[Adapter(...)]`
+attribute. Declare each input in `inputs`, by its name, with an
+`AdapterInput`, and declare either `output` (a JSON schema) or inputs that
+mirror the output (parametric). Extend `AdapterBase` and implement
+`adapt()`. The plugin is picked up by `AdapterManager` and offered
 automatically wherever its output shape matches. No UI work is needed: the
 editor reads what it shows from the declarations (see
-[What the editor reads](#what-the-editor-reads)). `text_length` in the test
-module `canvas_test_adapters` is such an adapter: a condition that the
-condition row offers with its own operators.
+[What the editor reads](#what-the-editor-reads)). A content template that
+uses the adapter depends on the module that provides it, and uninstalling
+that module removes the inputs that hold the adapter (see
+[When a field, a module or a date format is removed](#when-a-field-a-module-or-a-date-format-is-removed)).
+Use only [the adapter API](#the-adapter-api).
+
+The test module `canvas_test_adapters` holds two such adapters, written
+with the adapter API only:
+
+- `truncate` (Shorten text) is a transform: text in, two settings, text
+  out. Kernel tests cover its discovery, the catalog, its offering for a
+  text prop, its evaluation in a rendered content template and in the
+  preview endpoint, the declared default of its setting, and the dependency
+  of a content template on its module, also after an uninstall.
+- `text_length` (Text length) is a condition that the condition row offers
+  with its own operators. A component test of the editor covers it.
+
+```php
+#[Adapter(
+  id: 'truncate',
+  label: new TranslatableMarkup('Shorten text'),
+  inputs: [
+    'text' => new AdapterInput(label: new TranslatableMarkup('Text'), schema: ['type' => 'string'], required: TRUE),
+    'length' => new AdapterInput(
+      label: new TranslatableMarkup('Maximum length'),
+      description: new TranslatableMarkup('In characters, including the ending.'),
+      schema: ['type' => 'integer', 'minimum' => 1],
+      required: TRUE,
+      setting: TRUE,
+    ),
+    'ending' => new AdapterInput(
+      label: new TranslatableMarkup('Ending'),
+      schema: ['type' => 'string', 'enum' => ['ellipsis', 'none']],
+      enumLabels: ['ellipsis' => new TranslatableMarkup('Ellipsis (…)'), 'none' => new TranslatableMarkup('None')],
+      default: 'ellipsis',
+      setting: TRUE,
+    ),
+  ],
+  output: ['type' => 'string'],
+)]
+final class TruncateAdapter extends AdapterBase {
+
+  public function adapt(array $inputs): EvaluationResult {
+    $text = $inputs['text'];
+    $length = $inputs['length'];
+    if (!\is_string($text) || $text === '' || !\is_int($length)) {
+      return new EvaluationResult(NULL);
+    }
+    $ellipsis = ($inputs['ending'] ?? 'ellipsis') === 'ellipsis';
+    return new EvaluationResult(Unicode::truncate($text, $length, wordsafe: TRUE, add_ellipsis: $ellipsis));
+  }
+
+}
+```
 
 Adaptation is pure: an adapter keeps no state between calls, so one instance
 can evaluate any number of prop sources.
@@ -2292,7 +2345,7 @@ it knows no adapter ID.
 | `label` | names the input with it, and so does the translation form. Without it: the input name in words, not translated. |
 | `description` | shows it under the input. |
 | `enumLabels` | names the allowed values with them. Without: the value in words, not translated. |
-| `default`, `defaultWhen` | shows the default as the selected value of a list, and does not store it. `adapt()` must use the same default: `Phase1AdapterPluginsTest::testDeclaredDefaults()` checks the core adapters. |
+| `default`, `defaultWhen` | shows the default as the selected value of a list, and does not store it. `adapt()` must use the same default: `Phase1AdapterPluginsTest::testDeclaredDefaults()` checks the adapters of Canvas and of the test module. |
 | `appliesWhen` | shows and requires the input only while another input holds one of the listed literals. An input that is not stored counts as holding its declared `default`, and so does it for `defaultWhen`: the panel does not store a default. |
 | `configEntityType` | lists the config entities of that type to pick from, by label, and takes a typed ID. Only for a setting. |
 | `pluralForms` | shows a text field per plural form of the site's default language, and stores them as one text. Config translation shows one per plural form of the translation language. |
@@ -2406,6 +2459,52 @@ instead. The max-age of its result is the length of the smallest unit of the
 phrase, not the time until the phrase changes: see how `relative_date`
 computes that time.
 
+### The adapter API
+
+What an adapter of any module may use is the adapter API. Everything else
+in Canvas is internal, also when it is public PHP: it can change in any
+release. The adapter API is not marked `@api` yet: its classes still carry
+`@internal` until Canvas itself uses it for adapters of a submodule, and
+the list below is what will be marked.
+
+| Part of the adapter API | What an adapter does with it |
+|---|---|
+| `#[Adapter]` (`Plugin\Adapter\Adapter`) | Declares the adapter: every argument of its constructor. |
+| `AdapterInput` | Declares an input: every argument of its constructor, and `getLabel()`. |
+| `AdapterCondition`, `ConditionOperator` (with `FIELD_KINDS`) | Declare a condition for the condition row. |
+| `FieldConversion` (with its constants) | Declares a conversion for the field menu. |
+| `AdapterInterface` | What Canvas calls. Implement it by extending `AdapterBase`: a method can be added to the interface with an implementation in the base class. |
+| `AdapterBase` | Extended by every adapter. An adapter implements `adapt()` and overrides, where its declarations cannot say it, `processInput()`, `validateConfiguredInputs()` (calling the parent), `calculateInputDependencies()`, `getTranslatableInputs()`, `getInputLabel()` and `onInputDependencyRemoval()`. It calls `validateInputValue()`, `numericInputValue()` and `isEmptyValue()`. The other methods implement the declarations: do not override them. |
+| `EvaluationResult` | What `adapt()` returns: a value, with its cacheability and attachments. |
+| `AdapterInputException` | Thrown with the adapter's plugin ID and the input that a problem is about. `getReason()`, `getPath()` and `getLocation()` read it, in a test for example. |
+| The plugin type | Discovery of `#[Adapter]` classes in `Plugin\Adapter` (not annotations), derivers, and `hook_canvas_adapter_manager_info_alter()`. |
+| The stored form | See [What is stored API](#what-is-stored-api). |
+
+Internal, also in the classes above:
+
+- `AdapterManager`, `AdapterCatalog`, `AdaptedPropSource`, the suggester and
+  the controllers: a module does not call them. Canvas discovers, offers,
+  describes, evaluates and previews adapters.
+- `DeferredInput`: a configured branch input holds an object that stands for
+  its value (see [Only the selected branch is evaluated](#only-the-selected-branch-is-evaluated)).
+  An adapter returns it as it is or not at all: it does not create it, read
+  it or name its class.
+- `DateInputTrait` and `EntityTypeManagerDependentAdapterTrait`: helpers of
+  the adapters of Canvas. An adapter of another module parses its dates
+  itself, and gets services with `ContainerFactoryPluginInterface`.
+- `CurrentTimeTrait` of the Time-Based Transforms module (see
+  [Time-based transforms](#time-based-transforms)).
+- In the classes of the adapter API: `AdapterBase::numberAsText()` (done by
+  `processInput()`), `AdapterBase::validateConformanceToJsonSchemaType()`
+  (call `validateInputValue()`, which names the input),
+  `AdapterBase::getOutputSchema()`, `AdapterInput::getEnumLabels()` and
+  `AdapterInput::getCandidateSchemas()` (for the catalog and the
+  suggestions), `AdapterInputException::prefixPath()` (Canvas prefixes the
+  path of a nested transform) and `AdapterInputException::find()`.
+- The adapters of Canvas are plugins: their classes are final and internal,
+  as for any Drupal plugin. Their IDs, input names and enum values are
+  stored API.
+
 ## What is stored API
 
 A content template stores its transforms in config, and its translations
@@ -2483,7 +2582,9 @@ adapters, with its own updates.
     with time-based caching, for example) leaves the page in the Internal
     Page Cache until a cache tag is invalidated, as anywhere else in Drupal
     (core issue 2352009). So does an adapter of another module that returns
-    a max-age without recording its time with `timeBasedResult()`.
+    a max-age: `timeBasedResult()`, which records the time when a result goes
+    stale, is in the internal `CurrentTimeTrait` of the Time-Based
+    Transforms module, not in [the adapter API](#the-adapter-api).
   - Each time-based transform of a prop carries its own internal header: a
     prop with nested ones carries several. The subscriber takes the
     earliest.

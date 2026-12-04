@@ -1146,6 +1146,47 @@ Build on the existing Adapter plugin system (adopt, not build):
       text, with each pill as its name in brackets (`Paid for by
       [Sponsor]`): its text runs and pills are separate controls, and a
       screen reader did not read the text that they compose.
+43. **The adapter API is what an adapter of any module needs, and nothing
+    more.** Decision 33 kept the API `@internal` until an adapter outside
+    Canvas proves it. Each class under `src/Plugin/Adapter/`, and each class
+    that an adapter touches, was sorted by whether such an adapter needs it.
+    - Public (the adapter API): the `#[Adapter]` attribute, `AdapterInput`,
+      `AdapterCondition`, `ConditionOperator`, `FieldConversion`,
+      `AdapterInterface`, `AdapterBase` (with `validateInputValue()`,
+      `numericInputValue()` and `isEmptyValue()` for an adapter, and the
+      methods it overrides), `EvaluationResult`, `AdapterInputException`,
+      the plugin type (discovery in `Plugin\Adapter`, derivers, the alter
+      hook of the definitions) and the stored form (decision 41).
+    - Internal: `AdapterManager`, `DeferredInput` (an adapter returns a
+      branch input as it is and never names its class), `DateInputTrait`,
+      `EntityTypeManagerDependentAdapterTrait`, `CurrentTimeTrait` of the
+      Time-Based Transforms module, the adapters of Canvas (plugins), and the
+      helpers in the public classes that only Canvas calls
+      (`AdapterBase::numberAsText()`,
+      `AdapterBase::validateConformanceToJsonSchemaType()`,
+      `AdapterBase::getOutputSchema()`, `AdapterInput::getEnumLabels()`,
+      `AdapterInput::getCandidateSchemas()`,
+      `AdapterInputException::prefixPath()` and `::find()`), which carry
+      `@internal` of their own.
+    - No seam had to be added: an adapter of another module needs nothing
+      internal. A time-based adapter of another module cannot make a page
+      expire: `timeBasedResult()` stays internal with its module, and this
+      is a documented limitation.
+    - `AdapterManager` discovered annotations of a class that does not
+      exist (`Drupal\canvas\Annotation\Adapter`). It discovers the
+      attribute only.
+    - Proven by the test module `canvas_test_adapters`: `truncate` (Shorten
+      text) is a transform written with the adapter API only, with labels,
+      the labels of an allowed value, a default and a pure `adapt()`.
+      Kernel tests cover its discovery, the catalog, its offering for a text
+      prop, its evaluation in a rendered content template and in the
+      preview endpoint (with the validation of its settings), its declared
+      default, and the dependency of a content template on its module: an
+      uninstall removes only the `else` that holds it (decision 38).
+    - The classes keep `@internal` until `calculate` and `build_url` move to
+      a submodule that uses only this API. Then the list above is marked
+      `@api`. Rejected: marking it `@api` now, before Canvas depends on it
+      from outside its own module.
 
 Resolved design questions:
 
