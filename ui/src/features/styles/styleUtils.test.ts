@@ -23,15 +23,22 @@ import {
   scrubPixelsPerStep,
   SHORT_STYLE_LIST,
   showsControl,
+  sizeRange,
   stepCustom,
   valueAt,
+  valueOrigin,
   visibleOptions,
   withValueAt,
 } from '@/features/styles/styleUtils';
 
 import valueCases from '../../../../packages/drupal-canvas/src/style-values.fixtures.json';
 
-import type { StyleCustom, StyleDefinition, StyleOption } from '@/types/Styles';
+import type {
+  StyleCustom,
+  StyleDefinition,
+  StyleOption,
+  StyleValue,
+} from '@/types/Styles';
 
 const option = (id: string, label = id, extra: Partial<StyleOption> = {}) =>
   ({
@@ -226,6 +233,38 @@ describe('breakpoint values', () => {
     expect(editTarget({ base: 's', md: 'm' }, 'xl')).toBe('md');
     // Phones don't see a Tablet value, so an edit there sets every size.
     expect(editTarget({ md: 'm' }, 'base')).toBe('base');
+  });
+
+  const labelOf = (at: string) =>
+    ({ base: 'Mobile', md: 'Tablet', xl: 'Desktop' })[at] ?? at;
+
+  it('names the sizes a value applies to', () => {
+    expect(sizeRange('s', 'base', labelOf)).toBe('all sizes');
+    expect(sizeRange({ md: 'm' }, 'md', labelOf)).toBe('Tablet and wider');
+    expect(sizeRange({ md: 'm', xl: 'l' }, 'md', labelOf)).toBe('Tablet only');
+    expect(sizeRange({ base: 's', xl: 'l' }, 'base', labelOf)).toBe(
+      'Mobile and Tablet',
+    );
+  });
+
+  it('says where a value is set, and the other sizes', () => {
+    const alignment = style('alignment', [
+      option('left', 'Left'),
+      option('center', 'Center'),
+    ]);
+    const origin = (stored: StyleValue, at: string) =>
+      valueOrigin(stored, at, alignment, labelOf);
+    expect(origin('left', 'md')).toBe('Set for all sizes.');
+    expect(origin({ base: 'left', md: 'center' }, 'base')).toBe(
+      'Set for Mobile only. Tablet and wider: Center.',
+    );
+    expect(origin({ md: 'left', xl: 'center' }, 'md')).toBe(
+      'Set for Tablet only. Desktop and wider: Center.',
+    );
+    expect(origin({ md: 'center' }, 'base')).toBe(
+      'Not set for Mobile. Tablet and wider: Center.',
+    );
+    expect(origin({}, 'base')).toBeUndefined();
   });
 });
 

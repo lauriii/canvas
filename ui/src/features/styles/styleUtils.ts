@@ -214,6 +214,64 @@ export function valueAt(
   return {};
 }
 
+/** Breakpoints smallest first: `base`, then the responsive ones. */
+const BREAKPOINT_ORDER: readonly string[] = [STYLE_BASE, ...STYLE_BREAKPOINTS];
+
+/**
+ * The sizes a value set at `from` applies to, until a wider breakpoint sets
+ * its own: "all sizes", "Tablet and wider", "Tablet only", or
+ * "Mobile and Tablet".
+ */
+export function sizeRange(
+  stored: StyleValue | undefined,
+  from: string,
+  labelOf: (breakpoint: string) => string,
+): string {
+  const set = new Set(styleBreakpointValues(stored).map(([at]) => at));
+  const wider = BREAKPOINT_ORDER.slice(BREAKPOINT_ORDER.indexOf(from) + 1);
+  const until = wider.findIndex((at) => set.has(at));
+  if (until === -1) {
+    return from === STYLE_BASE ? 'all sizes' : `${labelOf(from)} and wider`;
+  }
+  const covered = [from, ...wider.slice(0, until)].map(labelOf);
+  return covered.length === 1 ? `${covered[0]} only` : covered.join(' and ');
+}
+
+/** An option's label, or a custom value as typed: "Large", "24px". */
+export function valueLabel(definition: StyleDefinition, id: string): string {
+  return (
+    definition.options.find((option) => option.id === id)?.label ??
+    (isCustomValue(id) ? id.slice(1) : id)
+  );
+}
+
+/**
+ * Where a responsive style's value is set, as the label's menu says it while
+ * the preview shows `at`: "Set for Tablet and wider. Mobile only: Center."
+ */
+export function valueOrigin(
+  stored: StyleValue | undefined,
+  at: string,
+  definition: StyleDefinition,
+  labelOf: (breakpoint: string) => string,
+): string | undefined {
+  const entries = styleBreakpointValues(stored);
+  if (entries.length === 0) return undefined;
+  const { from } = valueAt(stored, at);
+  const range = (breakpoint: string) => sizeRange(stored, breakpoint, labelOf);
+  return [
+    from === undefined
+      ? `Not set for ${labelOf(at)}.`
+      : `Set for ${range(from)}.`,
+    ...entries
+      .filter(([breakpoint]) => breakpoint !== from)
+      .map(
+        ([breakpoint, id]) =>
+          `${range(breakpoint)}: ${valueLabel(definition, id)}.`,
+      ),
+  ].join(' ');
+}
+
 /**
  * Where an edit goes while the preview shows `breakpoint`: where the showing
  * value is set, or `base` (every size) when nothing shows. A value for the
@@ -420,14 +478,9 @@ export function accessibleName(
   definition: StyleDefinition,
   current: string | undefined,
 ): string {
-  const option = definition.options.find(({ id }) => id === current);
-  if (option) {
-    return `${definition.label}, ${option.label}, set`;
-  }
-  if (isCustomValue(current)) {
-    return `${definition.label}, ${current.slice(1)}, set`;
-  }
-  return `${definition.label}, not set`;
+  return current === undefined
+    ? `${definition.label}, not set`
+    : `${definition.label}, ${valueLabel(definition, current)}, set`;
 }
 
 const CUSTOM_VALUE = /^=(-?\d+(?:\.\d+)?)([a-z%]*)$/;

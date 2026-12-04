@@ -27,8 +27,10 @@ import {
   PART_SEPARATOR,
   partOf,
   showsControl,
+  sizeRange,
   styleIdOf,
   valueAt,
+  valueOrigin,
   withValueAt,
 } from '@/features/styles/styleUtils';
 import {
@@ -72,9 +74,12 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
   const { rows } = useStyleDecorations(uuid);
   const breakpoint = useEditingBreakpoint();
   const { data: styleConfig } = useGetStylesQuery();
-  const breakpointLabel = (id: string | undefined) =>
-    styleConfig?.breakpoints.find((candidate) => candidate.id === id)?.label ??
-    id;
+  // `base` is what the Mobile preview shows, as in useEditingBreakpoint().
+  const breakpointLabel = (id: string) =>
+    id === STYLE_BASE
+      ? 'Mobile'
+      : (styleConfig?.breakpoints.find((candidate) => candidate.id === id)
+          ?.label ?? id);
   const setStyles = useSetStyles();
   const elementsFor = useStyleElements();
   const [focusedPart, setFocusedPart] = useState<string | null>(null);
@@ -186,8 +191,6 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
   // one value for every width.
   const viewedAt = (definition: StyleDefinition) =>
     definition.responsive ? breakpoint.id : STYLE_BASE;
-  const sizesFrom = (at: string | undefined) =>
-    at === STYLE_BASE ? 'all sizes' : `${breakpointLabel(at)} and wider`;
   // A style is edited where its showing value is set, so a change at the
   // previewed size reaches every size unless a breakpoint overrides it. An
   // override for the previewed size is made on purpose, from the label's
@@ -198,23 +201,23 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     const { value, from } = valueAt(stored, at);
     const target = editTarget(stored, at);
     // What shows here once the value is reset.
-    const after = valueAt(withValueAt(stored, target, undefined), at);
+    const reset = withValueAt(stored, target, undefined);
+    const after = valueAt(reset, at);
     return {
       value,
       breakpoint: target,
       scoped: from !== undefined && from !== STYLE_BASE,
-      origin:
-        value === undefined || !definition.responsive
-          ? undefined
-          : `Set for ${sizesFrom(from)}.`,
+      origin: definition.responsive
+        ? valueOrigin(stored, at, definition, breakpointLabel)
+        : undefined,
       resetHint:
-        after.value === undefined
+        after.from === undefined
           ? undefined
-          : `Back to the value set for ${sizesFrom(after.from)}`,
+          : `Back to the value set for ${sizeRange(reset, after.from, breakpointLabel)}`,
       override:
         definition.responsive && value !== undefined && from !== at
           ? {
-              label: `Set differently for ${breakpoint.label} and wider`,
+              label: `Set differently for ${sizeRange(withValueAt(stored, at, value), at, breakpointLabel)}`,
               onSelect: () => setValue(key, withValueAt(stored, at, value)),
             }
           : undefined,

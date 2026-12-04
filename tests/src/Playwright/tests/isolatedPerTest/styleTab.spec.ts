@@ -152,8 +152,14 @@ test.describe('Style tab', () => {
       await expect(section).toHaveClass(/\bmd:text-right\b/);
     });
 
-    // The Mobile preview edits the value every size shares.
+    // The Mobile preview edits the value every size shares, and the label's
+    // menu names the sizes each value covers.
     await previewAt(page, 'Mobile');
+    await label.click();
+    await expect(page.getByTestId('canvas-style-origin')).toHaveText(
+      'Set for Mobile only. Tablet and wider: End.',
+    );
+    await page.keyboard.press('Escape');
     await expect(
       alignment.getByRole('radio', { name: 'Center' }),
     ).toHaveAttribute('data-state', 'on');
