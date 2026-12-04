@@ -15,7 +15,10 @@ import {
 
 import PermissionCheck from '@/components/PermissionCheck';
 import ReviewErrors from '@/components/review/ReviewErrors';
-import { getReviewGroupKey } from '@/components/review/utils';
+import {
+  getReviewGroupKey,
+  withCodeComponentDependencies,
+} from '@/components/review/utils';
 import { Divider } from '@/features/code-editor/component-data/FormElement';
 import { isConflictUxEnabled } from '@/features/conflict/conflictUtils';
 
@@ -231,6 +234,16 @@ const PublishReview: React.FC<PublishReviewProps> = ({
     }
   };
 
+  const handleSelectionChange = (nextSelection: UnpublishedChange[]) => {
+    setSelectedChanges(
+      withCodeComponentDependencies(
+        nextSelection,
+        selectedAvailableChanges,
+        selectableChanges,
+      ),
+    );
+  };
+
   // Publish the selected changes
   const handlePublishClick = () => {
     if (onPublishClick && selectedAvailableChanges?.length) {
@@ -354,7 +367,7 @@ const PublishReview: React.FC<PublishReviewProps> = ({
                       groups={groups}
                       isBusy={isBusy}
                       selectedChanges={selectedAvailableChanges}
-                      setSelectedChanges={setSelectedChanges}
+                      setSelectedChanges={handleSelectionChange}
                       onDiscardClick={handleDiscardClick}
                       onViewClick={onViewClick}
                       isViewChangeAvailable={isViewChangeAvailable}
