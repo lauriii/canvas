@@ -203,17 +203,26 @@ function hook_canvas_content_operation(EntityInterface $entity): array {
  * - Remove an adapter that no content template uses: it is no longer
  *   offered.
  *
- * An alter must not change what a stored transform means: an adapter ID,
- * the names of its inputs and their order, their `schema` with its allowed
- * values, `required`, `default`, `branch`, `mirrorsOutput` and
- * `translatable`, and its `output`. They are stored API (see "What is
- * stored API" in docs/prop-adapters.md): a content template stores the
- * adapter ID and the input names, and its translations the paths of its
- * literals by input name. A transform of an adapter that an alter removed,
- * or that holds an input that an alter removed, no longer parses: the
- * content template that holds it no longer validates, and its prop cannot
- * be evaluated. Nor may an alter change the `provider`, which content
- * templates depend on.
+ * An alter must not change what a stored transform means:
+ * - An adapter ID, its `output`, its `literalsOnlyDecorate` and its
+ *   `editor`. `literalsOnlyDecorate` decides what a transform outputs when
+ *   every field around its literals is empty: without it, `From $` and an
+ *   empty price output `From $` instead of nothing. `editor` decides which
+ *   inputs can hold the previous step of a chain (the chain link rule):
+ *   with `pattern` the text inputs do, with `pairs` the cases and outputs
+ *   do not, so another value reads a stored tree as other steps.
+ * - The names of its inputs and their order, their `schema` with its
+ *   allowed values, `required`, `requiredWhenOutputRequired`,
+ *   `toleratesEmpty`, `default`, `branch`, `mirrorsOutput`, `translatable`
+ *   and `pluralForms`.
+ *
+ * They are stored API (see "What is stored API" in docs/prop-adapters.md):
+ * a content template stores the adapter ID and the input names, and its
+ * translations the paths of its literals by input name. A transform of an
+ * adapter that an alter removed, or that holds an input that an alter
+ * removed, no longer parses: the content template that holds it no longer
+ * validates, and its prop cannot be evaluated. Nor may an alter change the
+ * `provider`, which content templates depend on.
  *
  * The #[Adapter] attribute checks that the declarations of an adapter agree
  * with each other before this alter. What an alter changes is not checked

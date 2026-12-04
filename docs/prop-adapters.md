@@ -2295,6 +2295,12 @@ final class TruncateAdapter extends AdapterBase {
   whatever prop it targets — a condition that outputs its `then` or `else`,
   a fallback — declares no `output`, but inputs that mirror the output
   (`mirrorsOutput`): it is parametric, and offered for every prop.
+- **Literals that only decorate** (`literalsOnlyDecorate: TRUE`): the
+  transform outputs nothing when every input that is not a literal (a
+  field, the previous step) is empty, without calling `adapt()`. Compose
+  text declares it, so `From $` and an empty price output nothing. Declare
+  it when literal text around a field means nothing without the field. It
+  decides what a stored transform outputs: it is stored API.
 
 ### The inputs
 
@@ -2404,7 +2410,7 @@ it knows no adapter ID.
 |---|---|
 | `condition` | shows the adapter as a condition row: its `operators` (each a `ConditionOperator` with a `label`, the literal `settings` it stores, the `operandValue` it decides, the `fieldKinds` it is for, the field kinds it is the `defaultFor` in a new condition), its `operand` (named "Value", typed first), its `weight` (the lightest is a new condition). |
 | `fieldConversion` | lists fields that do not fit a prop with this adapter in the field menu (a `FieldConversion`: which props, which fields, the literals it sets, whether the panel opens, its `weight`). |
-| `editor` | edits numbered inputs as `pattern` (a text with pills) or `pairs` (rows of a case and an output). |
+| `editor` | edits numbered inputs as `pattern` (a text with pills) or `pairs` (rows of a case and an output). It also decides which inputs can hold the previous step, see [the chain link rule](#the-chain-link-rule): it is stored API, unlike the rest of this table. |
 | `choiceOf` | offers this adapter as a choice of another adapter's setting: Relative date is a choice of the format of Date conversion. |
 
 ```php
@@ -2634,7 +2640,8 @@ adapters: a site or a module can relabel an adapter or an input, take an
 adapter out of the condition row or the field menu, swap its class for one
 that adapts the same inputs, or remove an adapter that no content template
 uses. It must not change what a stored transform means: the ID, the input
-names and their order, their schemas and defaults. `canvas.api.php`
+names and their order, their schemas and defaults, `literalsOnlyDecorate`
+and `editor`. `canvas.api.php`
 documents it with an example. The test module `canvas_test_adapters_alter`
 implements it, and `AdapterCatalogTest::testAlter()` covers it.
 
@@ -2652,8 +2659,12 @@ its own:
   of every module.
 - **What it builds on.** The module uses the adapter API only, which
   changes only as described in [The adapter API](#the-adapter-api). The
-  labels, the descriptions and the declarations that only the editor reads
-  can change in any release.
+  labels, the descriptions and the declarations that only decide what the
+  editor offers and shows can change in any release: `condition`,
+  `fieldConversion` and `choiceOf`, and an input's `setting`,
+  `candidateSchemas`, `appliesWhen` and `configEntityType`. Not `editor`
+  and `literalsOnlyDecorate`: they decide how a stored transform is read
+  and what it outputs.
 
 ### The adapter API
 
@@ -2740,17 +2751,27 @@ Canvas and for every module that provides an adapter:
 - **The enum values** of a setting (`greater_than`, `before`), and the forms
   of a literal that an adapter reads: the placeholders `{N}` of a Compose
   text pattern, the plural forms joined by U+0003, a date format by its ID.
-- **What an input means**: its schema, whether it is required, and its
-  default. A stored source that leaves out an optional input gets its
-  default.
+- **What an input means**: its schema, whether it is required (also
+  `requiredWhenOutputRequired`), whether its empty value leaves the output
+  empty (`toleratesEmpty`), whether it is a branch or mirrors the output,
+  whether its literal holds plural forms, and its default. A stored source
+  that leaves out an optional input gets its default.
+- **What the adapter outputs**: its `output` schema, and
+  `literalsOnlyDecorate`. Turned off for Compose text, it would make
+  `From $` and an empty price output `From $` instead of nothing, in every
+  stored transform.
 - **The order of the inputs that are required or mirror the output.** It
   is not stored, but it decides the primary input, the field that the badge
   names and [the chain link rule](#the-chain-link-rule): another order reads
-  a stored tree as other steps.
+  a stored tree as other steps. So does the `editor` of the adapter: with
+  `pattern` its text inputs hold the previous step, with `pairs` its cases
+  and outputs never do.
 
 What the editor reads besides the stored value is not stored API: the
 labels, the catalog, the description of the badge, the suggestions. They
-are sent by the version of Canvas that renders the editor.
+are sent by the version of Canvas that renders the editor. The declarations
+in the catalog that are listed above stay stored API: the catalog only
+carries them to the editor.
 
 A change of stored API after a release comes with an update, so that
 stored transforms keep their meaning:
@@ -2767,9 +2788,10 @@ stored transforms keep their meaning:
 - A new required input, a changed default or a changed meaning of a value
   ships with an update that writes the old meaning into the stored sources
   (the old default as a literal, for example).
-- A change of the order of the required or mirroring inputs is a change of
-  the chain link rule for that adapter: its update rewrites the stored
-  sources so that they read as the same steps, and
+- A change of the order of the required or mirroring inputs, or of the
+  `editor`, is a change of the chain link rule for that adapter: its
+  update rewrites the stored sources so that they read as the same steps,
+  and
   `tests/fixtures/prop-adapters/chain-link.json` gets a case for it.
 
 A module that provides an adapter follows the same policy for its own

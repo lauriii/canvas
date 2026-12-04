@@ -1086,6 +1086,16 @@ Build on the existing Adapter plugin system (adopt, not build):
       forms), what an input means (schema, required, default), and the
       order of the required and mirroring inputs, which decides the primary
       input and the chain link rule (decision 40).
+    - Also stored API, settled after a review of decision 45: the
+      declarations that decide how a stored transform is read or what it
+      outputs. These are `literalsOnlyDecorate` (literals output nothing
+      without the fields around them), `editor` (with `pattern` the text
+      inputs hold the previous step, with `pairs` the cases and outputs do
+      not), and an input's `requiredWhenOutputRequired`, `toleratesEmpty`,
+      `branch`, `mirrorsOutput` and `pluralForms`. What only decides what
+      the editor offers and shows is not: `condition`, `fieldConversion`,
+      `choiceOf`, and an input's `setting`, `candidateSchemas`,
+      `appliesWhen` and `configEntityType`.
     - Not stored API: labels, the catalog, the badge description, the
       suggestions. Canvas sends them with the editor of the same version.
     - A change that keeps the meaning of every stored source needs no
@@ -1273,8 +1283,9 @@ Build on the existing Adapter plugin system (adopt, not build):
     - `hook_canvas_adapter_manager_info_alter()` is documented in
       `canvas.api.php`. An alter may change labels, the condition row and
       the field menu entries, and the class, and may remove an adapter that
-      no content template uses. It may not change what is stored API, nor
-      the provider that templates depend on. The attribute's checks do not
+      no content template uses. It may not change what is stored API
+      (decision 41, with `literalsOnlyDecorate` and `editor`), nor the
+      provider that templates depend on. The attribute's checks do not
       run again after an alter, a documented limitation. The test module
       `canvas_test_adapters_alter` and `AdapterCatalogTest::testAlter()`
       cover a relabel, a swapped class and a removed adapter.

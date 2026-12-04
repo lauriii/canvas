@@ -45,7 +45,8 @@ class Adapter extends Plugin {
    *   Whether literal input values only decorate the other inputs: when every
    *   input that is populated by something other than a literal (a field, a
    *   nested adapter) is empty, the output is empty too. E.g. Compose text:
-   *   `From $` followed by an empty price is nothing, not `From $`.
+   *   `From $` followed by an empty price is nothing, not `From $`. It
+   *   decides what a stored transform outputs: it is stored API.
    * @param \Drupal\canvas\Plugin\Adapter\AdapterCondition|null $condition
    *   Whether the adapter tests a value: the editor then shows it as a
    *   condition row, with the declared operators. A condition that has
@@ -58,7 +59,9 @@ class Adapter extends Plugin {
    *   place of the inputs: `pattern` for a text with placeholders (inputs
    *   `pattern` and `text_1` … `text_N`, as Compose text), `pairs` for rows
    *   of a case and an output (inputs `case_1`, `output_1` … and `default`,
-   *   as Mapping). NULL: each input is shown.
+   *   as Mapping). NULL: each input is shown. It also decides which inputs
+   *   can hold the previous step of a chain, the chain link rule (see
+   *   AdaptedPropSource::getChainInputNames()): it is stored API.
    * @param array{adapter: string, input: string, label: \Drupal\Core\StringTranslation\TranslatableMarkup}|null $choiceOf
    *   Whether the editor offers this adapter as a choice of a setting of
    *   another adapter, with this label: picking it turns a step of the other
