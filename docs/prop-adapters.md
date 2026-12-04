@@ -34,13 +34,12 @@ shapes in general.
 | Compose text | `combine` | `text_1` … `text_10` (strings, only `text_1` is required), and either `pattern` (string) or `separator` (string, defaults to a space) | text: the pattern with `{1}` … `{10}` replaced by the inputs. Without a pattern: the non-empty inputs joined by the separator |
 | Format number | `format_number` | `number` (number), `decimals` (integer 0–6), `thousands_separator` (`language`/`comma`/`period`/`space`/`apostrophe`/`none`), `decimal_separator` (`language`/`period`/`comma`), `prefix`, `suffix` (strings) | text: the formatted number |
 | Singular or plural | `plural` | `count` (integer), `forms` (string: a text in each plural form of its language, joined by U+0003) | text: the form for the count, by the plural formula of the language of the page |
-| Calculate | `calculate` | `a` (number), `operation` (`add`/`subtract`/`multiply`/`divide`/`minimum`/`maximum`/`percent_difference`), `b` (number) | number: the result |
-| Build URL | `build_url` | `value` (string), `prefix` (string), `suffix` (string) | URL (`format: uri-reference`): the prefix, the percent-encoded value, the suffix |
 
 The output of these transforms does not depend on the current time. The
 transforms whose output does (Compare date with now, Relative date and Count
 days from today) are in an optional module, see
-[Time-based transforms](#time-based-transforms).
+[Time-based transforms](#time-based-transforms). Calculate and Build URL are
+in another optional module, see [Calculate and Build URL](#calculate-and-build-url).
 
 Some inputs are settings: only a literal value populates them, and no field
 is offered for them. These are `format_date`'s `format`, `compare`'s
@@ -48,8 +47,7 @@ is offered for them. These are `format_date`'s `format`, `compare`'s
 `contains`' `position`, `mapping`'s cases (`case_1` … `case_20`),
 `combine`'s `pattern` and `separator`, everything but the `number` of
 `format_number`,
-`plural`'s `forms`, `calculate`'s `operation`, and
-`build_url`'s `prefix` and `suffix`. No field is offered for the outputs of
+and `plural`'s `forms`. No field is offered for the outputs of
 `mapping` (`output_1` … `output_20`) either, see
 [Mapping](#mapping). See [Adding an adapter](#adding-an-adapter).
 
@@ -118,31 +116,6 @@ Notes:
   - `@count` in a form is replaced by the number, as it is written (`1204`,
     not `1,204`). Without `@count` the output is only the word, for a
     following Compose text step. An empty count adapts to nothing.
-- `calculate` has a closed list of operations; there is no formula language.
-  `percent_difference` is how many percent `b` is below `a`:
-  `(a - b) / a * 100`. `a` and `b` accept numeric text too. An empty operand
-  adapts to nothing for every operation, and so do a division by zero and a
-  `percent_difference` from 0. The result is rounded to 6 decimals, which
-  hides binary floating point noise (`0.1 + 0.2` is `0.3`).
-- `build_url` builds a URL that is safe for every entity:
-  - `prefix` and `suffix` must be literals. A source that populates one of
-    them with a field or another transform is rejected.
-  - `prefix` is either a path that starts with a single `/`
-    (`/search?q=`), or an absolute `http://` or `https://` URL whose host is
-    complete, that is, followed by `/`, `?` or `#`
-    (`https://example.com/cart/add?sku=`). Everything else is rejected:
-    other schemes (`javascript:`, `data:`, `mailto:`), protocol-relative
-    URLs (`//host`), a URL with user information, a host that the value
-    could extend (`https://example.com`), and a path without a leading
-    slash. Neither `prefix` nor `suffix` may contain spaces, control
-    characters or backslashes, which browsers remove or reinterpret.
-  - `value` is percent-encoded (RFC 3986), including `/`: the value `a/b`
-    becomes `a%2Fb`. It can change neither the scheme,
-    the host nor the structure of the URL.
-  - These rules are checked when the prop source is parsed — so when a
-    template is saved or imported — and again when it is evaluated.
-  - An empty value adapts to nothing; a following `fallback` step can supply
-    a URL.
 - The pre-existing `day_count` adapter ("Count days", for integer props)
   outputs the number of days between two dates, without a sign. Both dates
   are required: counting to the current day is `days_from_today`, see
@@ -2160,6 +2133,58 @@ Cache-Control: max-age=3600, public
 Expires: Wed, 02 Dec 2026 04:01:09 GMT
 ```
 
+## Calculate and Build URL
+
+Calculate and Build URL are in the optional module Drupal Canvas Extra
+Transforms (`canvas_adapters_extra`, in `modules/canvas_adapters_extra`).
+Enable it on the Extend page, or with `drush en canvas_adapters_extra`. The
+module uses only [the adapter API](#the-adapter-api), as an adapter of
+another module would: it is the proof that a module can add transforms that
+the editor offers, previews and stores like those of Canvas.
+
+| Adapter | ID | Inputs | Output |
+|---|---|---|---|
+| Calculate | `calculate` | `a` (number), `operation` (`add`/`subtract`/`multiply`/`divide`/`minimum`/`maximum`/`percent_difference`), `b` (number) | number: the result |
+| Build URL | `build_url` | `value` (string), `prefix` (string), `suffix` (string) | URL (`format: uri-reference`): the prefix, the percent-encoded value, the suffix |
+
+`calculate`'s `operation` and `build_url`'s `prefix` and `suffix` are
+settings. The IDs, the input names and the enum values are those that
+Canvas had for these adapters, so a stored source keeps its meaning.
+
+A transform that uses one of these adapters makes its content template
+depend on the module. Uninstalling the module removes the transforms that
+use them, as described in
+[When a field, a module or a date format is removed](#when-a-field-a-module-or-a-date-format-is-removed):
+a prop is reset to its default value only when the transform at its top
+goes. Without the module, the editor does not offer them: the server only
+suggests installed adapters, and the editor knows no adapter ID.
+
+- `calculate` has a closed list of operations; there is no formula language.
+  `percent_difference` is how many percent `b` is below `a`:
+  `(a - b) / a * 100`. `a` and `b` accept numeric text too. An empty operand
+  adapts to nothing for every operation, and so do a division by zero and a
+  `percent_difference` from 0. The result is rounded to 6 decimals, which
+  hides binary floating point noise (`0.1 + 0.2` is `0.3`).
+- `build_url` builds a URL that is safe for every entity:
+  - `prefix` and `suffix` must be literals. A source that populates one of
+    them with a field or another transform is rejected.
+  - `prefix` is either a path that starts with a single `/`
+    (`/search?q=`), or an absolute `http://` or `https://` URL whose host is
+    complete, that is, followed by `/`, `?` or `#`
+    (`https://example.com/cart/add?sku=`). Everything else is rejected:
+    other schemes (`javascript:`, `data:`, `mailto:`), protocol-relative
+    URLs (`//host`), a URL with user information, a host that the value
+    could extend (`https://example.com`), and a path without a leading
+    slash. Neither `prefix` nor `suffix` may contain spaces, control
+    characters or backslashes, which browsers remove or reinterpret.
+  - `value` is percent-encoded (RFC 3986), including `/`: the value `a/b`
+    becomes `a%2Fb`. It can change neither the scheme,
+    the host nor the structure of the URL.
+  - These rules are checked when the prop source is parsed — so when a
+    template is saved or imported — and again when it is evaluated.
+  - An empty value adapts to nothing; a following `fallback` step can supply
+    a URL.
+
 ## Adding an adapter
 
 Any module can add an adapter. Create a class in the `Plugin\Adapter`
@@ -2186,6 +2211,13 @@ with the adapter API only:
   of a content template on its module, also after an uninstall.
 - `text_length` (Text length) is a condition that the condition row offers
   with its own operators. A component test of the editor covers it.
+
+The module Drupal Canvas Extra Transforms (`canvas_adapters_extra`) ships
+two more, Calculate and Build URL, written the same way (see
+[Calculate and Build URL](#calculate-and-build-url)). Build URL shows the
+rules that a module checks itself: it overrides `processInput()` and
+`validateConfiguredInputs()`, and throws an `AdapterInputException` that
+names its input.
 
 ```php
 #[Adapter(
@@ -2463,9 +2495,12 @@ computes that time.
 
 What an adapter of any module may use is the adapter API. Everything else
 in Canvas is internal, also when it is public PHP: it can change in any
-release. The adapter API is not marked `@api` yet: its classes still carry
-`@internal` until Canvas itself uses it for adapters of a submodule, and
-the list below is what will be marked.
+release. The adapters of the module Extra Transforms (see
+[Calculate and Build URL](#calculate-and-build-url)) use this API only:
+`ExtraAdaptersTest::testDeclarations()` fails when the code of that module
+names another class of Canvas or calls a method that is internal below. The
+adapter API is not marked `@api` yet: its classes still carry `@internal`,
+and the list below is what will be marked.
 
 | Part of the adapter API | What an adapter does with it |
 |---|---|
@@ -2501,9 +2536,9 @@ Internal, also in the classes above:
   `AdapterInput::getCandidateSchemas()` (for the catalog and the
   suggestions), `AdapterInputException::prefixPath()` (Canvas prefixes the
   path of a nested transform) and `AdapterInputException::find()`.
-- The adapters of Canvas are plugins: their classes are final and internal,
-  as for any Drupal plugin. Their IDs, input names and enum values are
-  stored API.
+- The adapters of Canvas and of its submodules are plugins: their classes
+  are final and internal, as for any Drupal plugin. Their IDs, input names
+  and enum values are stored API.
 
 ## What is stored API
 
@@ -2841,14 +2876,20 @@ adapters, with its own updates.
   prop.
 - The panel lets the same character be picked for both separators of Format
   number, as the adapter does when both are stored: `68,000,00`.
-- `calculate` is offered for props whose shape is exactly `type: number`. It
-  is not offered for integer props, for number props with a `minimum` or
-  `maximum`, or for text props: "Save $70" needs a calculated number inside
-  composed text, and `calculate` is offered for a text prop neither as a step
-  nor as a transform pill of a Compose text.
-- `build_url` is offered for props whose shape is exactly `type: string,
-  format: uri-reference`. It is not offered for `format: uri` props, which
-  reject a path, or for props that restrict the allowed schemes.
+- `calculate` (Extra Transforms) is offered for props whose shape is
+  exactly `type: number`. It is not offered for integer props, for number
+  props with a `minimum` or `maximum`, or for text props: "Save $70" needs a
+  calculated number inside composed text, and `calculate` is offered for a
+  text prop neither as a step nor as a transform pill of a Compose text.
+- `build_url` (Extra Transforms) is offered for props whose shape is
+  exactly `type: string, format: uri-reference`. It is not offered for
+  `format: uri` props, which reject a path, or for props that restrict the
+  allowed schemes.
+- The test that keeps the Extra Transforms module on the adapter API
+  (`ExtraAdaptersTest::testDeclarations()`) reads the names of classes and
+  methods in its code. It does not see a service of Canvas that the code
+  would get from the container by its ID, and it tells methods apart by
+  their name only.
 - `plural` picks the form by the plural formula of the language of the
   page, as Drupal core does for interface texts:
   - A text that is not translated into that language has the forms of the

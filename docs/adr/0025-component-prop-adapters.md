@@ -120,6 +120,8 @@ Build on the existing Adapter plugin system (adopt, not build):
     - Amended: `date_condition`, the relative display of `format_date` (now
       `relative_date`) and the count of `day_count` to the current day (now
       `days_from_today`) are in an optional submodule (decision 29).
+    - Amended: `calculate` and `build_url` are in another optional
+      submodule, written with the adapter API only (decision 44).
 11. **Settings are declared, not inferred**: `inputCandidateSchemas` on the
     `Adapter` attribute says which fields are offered for an input. An empty
     list makes the input a setting that only a literal populates (an
@@ -707,7 +709,7 @@ Build on the existing Adapter plugin system (adopt, not build):
       responses.
     - The module uses the `@internal` adapter API of Canvas, as part of the
       same project. Proving the API for third parties is left to a later
-      submodule for `calculate` and `build_url`.
+      submodule for `calculate` and `build_url` (decision 44).
 
 30. **The interactions of the editor are covered by component tests.** The
     link icon, the badge, the input with field tokens and the transform
@@ -1187,6 +1189,45 @@ Build on the existing Adapter plugin system (adopt, not build):
       a submodule that uses only this API. Then the list above is marked
       `@api`. Rejected: marking it `@api` now, before Canvas depends on it
       from outside its own module.
+    - Amended: `calculate` and `build_url` moved (decision 44).
+44. **Calculate and Build URL are an optional submodule that uses the
+    adapter API only.** They are in Drupal Canvas Extra Transforms
+    (`canvas_adapters_extra`, `modules/canvas_adapters_extra`), a submodule
+    of Canvas set up as Time-Based Transforms is (decision 29).
+    - Why these two: they serve narrow cases (props of exactly `type:
+      number`, or exactly `format: uri-reference`), and `build_url` carries
+      URL validation that Canvas would otherwise maintain in its own module.
+      They are the first adapters that Canvas ships outside its own module
+      and writes as another module would, so they prove the API of decision
+      43 with code that ships, not only with a test module.
+    - Their adapter IDs, input names, enum values and stored form did not
+      change (decision 41). A stored source keeps its meaning when the
+      module is enabled. Their behavior and their messages did not change.
+    - They use the `#[Adapter]` attribute, `AdapterInput`, `AdapterBase`
+      (`processInput()`, `validateConfiguredInputs()`, `numericInputValue()`
+      and `isEmptyValue()`), `EvaluationResult` and `AdapterInputException`.
+      No public seam had to be added. `ExtraAdaptersTest` fails when the
+      code of the module names another class of Canvas, or of another
+      submodule, or calls a method that decision 43 keeps internal. It reads
+      names in the code: a service fetched by its ID is not seen (a
+      documented limitation).
+    - A content template that uses them depends on the module, as on the
+      provider of any adapter. Uninstalling the module removes the
+      transforms that use them by decision 38: a kernel test resets a
+      required URL prop whose top transform is Build URL to its default
+      value and keeps the other props. A template that depends on the
+      module cannot be imported into a site without it.
+    - Canvas named neither adapter outside their classes and tests: the
+      editor reads them from the catalog (decision 36), and the CLI and the
+      shared fixtures do not name them. The tests of Canvas expect no
+      adapter for `type: number` and `format: uri-reference` props of their
+      own; the catalog test and the content template test enable the module.
+      The editor's catalog fixture keeps both entries, as the catalog of a
+      site with the module.
+    - Rejected: a contrib project. The submodule ships and is tested with
+      Canvas, and is moved out only if its maintenance asks for it.
+      Rejected: keeping them in Canvas and proving the API with the test
+      module only, which does not ship.
 
 Resolved design questions:
 
