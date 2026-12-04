@@ -38,7 +38,7 @@ export const isRemoveButtonEnabled = (
   }
 
   // Get the field wrapper that contains row count and required status.
-  // These are set by canvas_stark_preprocess_field_multiple_value_form.
+  // These are set by CanvasStarkHooks::preprocessFieldMultipleValueForm().
   const fieldWrapperRowCount = tableRow?.closest('[data-canvas-row-count]');
   if (!fieldWrapperRowCount) {
     return true;

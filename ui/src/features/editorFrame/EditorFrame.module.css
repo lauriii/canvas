@@ -28,12 +28,13 @@
   min-width: fit-content;
   min-height: fit-content;
   padding: 80vh 80vw;
-  transition: opacity 0.3s ease-in-out;
   opacity: 0;
   background: var(--gray-4);
   box-shadow: var(--shadow-3);
 
+  /* Only fade in. Hiding the previous preview on navigation is instant. */
   &.visible {
+    transition: opacity 0.15s ease-out;
     opacity: 1;
   }
 }

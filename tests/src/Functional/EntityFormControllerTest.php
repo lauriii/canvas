@@ -85,7 +85,7 @@ class EntityFormControllerTest extends FunctionalTestBase {
     $this->drupalLogin($user);
     // The meta block shows without the 'administer nodes' permission that
     // NodeForm requires for it.
-    // @see \canvas_stark_form_node_form_alter()
+    // @see \Drupal\canvas_stark\Hook\CanvasStarkHooks::formNodeFormAlter()
     $this->assertStringContainsString('edit-meta', $this->getFormHtml('canvas/api/v0/form/content-entity/node/1'));
     $this->drupalGet('admin/structure/display-modes/form/add/node');
     $assert->statusCodeEquals(200);

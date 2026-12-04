@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
+use Drupal\Core\Extension\Requirement\RequirementSeverity;
 use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\entity_test\Entity\EntityTest;
 use Drupal\KernelTests\KernelTestBase;
@@ -39,9 +41,24 @@ final class ModuleInstallationTest extends KernelTestBase {
     self::assertFalse($this->container->get(ModuleHandlerInterface::class)->moduleExists('canvas'));
     self::assertFalse($this->container->get(ThemeHandlerInterface::class)->themeExists('canvas_stark'));
 
+    // Install time requirements: Canvas installs canvas_stark only after it is
+    // installed itself, so the check warns that the theme is missing.
+    // @see \Drupal\canvas\Install\Requirements\CanvasRequirements
+    require_once $this->root . '/core/includes/install.inc';
+    $requirements = install_check_class_requirements($this->container->get(ModuleExtensionList::class)->get('canvas'));
+    self::assertSame(['canvas_stark'], \array_keys($requirements));
+    self::assertSame(RequirementSeverity::Warning, $requirements['canvas_stark']['severity']);
+
     $this->container->get(ModuleInstallerInterface::class)->install(['canvas']);
     self::assertTrue($this->container->get(ModuleHandlerInterface::class)->moduleExists('canvas'));
     $this->assertTCanvasStarkThemeExists();
+
+    // Runtime requirements: canvas_stark is installed, no data is checked yet.
+    // @see \Drupal\canvas\Hook\RequirementsHooks::runtimeRequirements()
+    $requirements = $this->container->get(ModuleHandlerInterface::class)->invoke('canvas', 'runtime_requirements');
+    self::assertIsArray($requirements);
+    self::assertSame(['canvas_data_health'], \array_keys($requirements));
+    self::assertSame(RequirementSeverity::Info, $requirements['canvas_data_health']['severity']);
 
     $test_entity = EntityTest::create([
       'name' => 'Test entity',
