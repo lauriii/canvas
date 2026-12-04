@@ -53,6 +53,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
         settings: ['negate' => FALSE],
         operandValue: 'true',
         fieldKinds: ['boolean'],
+        defaultFor: ['boolean'],
       ),
       'is_off' => new ConditionOperator(
         label: new TranslatableMarkup('is off'),

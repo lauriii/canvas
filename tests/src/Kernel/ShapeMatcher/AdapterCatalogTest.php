@@ -68,7 +68,10 @@ final class AdapterCatalogTest extends CanvasKernelTestBase {
     ], $catalog['text_length']);
 
     // An operator that decides the operand, and one for every kind of field.
-    $this->assertSame(['label' => 'is on', 'settings' => ['negate' => FALSE], 'operandValue' => 'true', 'fieldKinds' => ['boolean']], $catalog['equals']['condition']['operators']['is_on']);
+    // It is also what a new condition on a checkbox starts with.
+    $this->assertSame(['label' => 'is on', 'settings' => ['negate' => FALSE], 'operandValue' => 'true', 'fieldKinds' => ['boolean'], 'defaultFor' => ['boolean']], $catalog['equals']['condition']['operators']['is_on']);
+    $this->assertSame(['date'], $catalog['date_condition']['condition']['operators']['is_past']['defaultFor']);
+    $this->assertSame(['number'], $catalog['compare']['condition']['operators']['greater_than']['defaultFor']);
     $this->assertSame(['label' => 'is set', 'settings' => ['negate' => FALSE]], $catalog['when_set']['condition']['operators']['is_set']);
     // The conditions in the order in which a new condition tries them.
     $weights = \array_map(static fn (array $entry): int => $entry['condition']['weight'], \array_filter($catalog, static fn (array $entry): bool => isset($entry['condition'])));

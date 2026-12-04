@@ -209,6 +209,9 @@ final readonly class AdapterCatalog {
       if ($operator->fieldKinds !== NULL) {
         $operators[$key]['fieldKinds'] = $operator->fieldKinds;
       }
+      if ($operator->defaultFor !== []) {
+        $operators[$key]['defaultFor'] = $operator->defaultFor;
+      }
     }
     return \array_filter([
       'weight' => $condition->weight,

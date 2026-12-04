@@ -145,7 +145,8 @@ const fieldSuggestion = (id: StoryCandidateId): PooledPropSuggestion => ({
 });
 
 // The suggestions of a boolean prop: the checkboxes, "Fallback", whose
-// inputs have the shape of the prop, and "Is set / not set".
+// inputs have the shape of the prop, "Is set / not set", and "Equals", which
+// tests a checkbox ("is on").
 const booleanPropSuggestions: PooledPropSuggestion[] = [
   fieldSuggestion('breaking'),
   fieldSuggestion('published'),
@@ -173,6 +174,28 @@ const booleanPropSuggestions: PooledPropSuggestion[] = [
       id: 'is_set',
       inputs: [
         slot('value', true, 'any', 'string'),
+        slot('negate', false, 'booleans', 'boolean', {
+          schema: { type: 'boolean' },
+        }),
+      ],
+    },
+  },
+  {
+    id: 'equals_boolean',
+    label: 'Equals',
+    adapter: {
+      id: 'equals',
+      inputs: [
+        slot('value', true, 'any', 'string'),
+        slot('comparison', true, 'any', 'string'),
+        slot('then', true, 'booleans', 'boolean', {
+          mirrorsOutput: true,
+          schema: { type: 'boolean' },
+        }),
+        slot('else', false, 'booleans', 'boolean', {
+          mirrorsOutput: true,
+          schema: { type: 'boolean' },
+        }),
         slot('negate', false, 'booleans', 'boolean', {
           schema: { type: 'boolean' },
         }),
@@ -374,6 +397,7 @@ export const noticeSuggestions: PropSourceSuggestions = {
 // the label of a source (see noticeSourceLabel()).
 const ADAPTER_LABELS: Record<string, string> = {
   is_set: 'Is set / not set',
+  equals: 'Equals',
   combine: 'Compose text',
   format_date: 'Date conversion',
   fallback: 'Fallback',

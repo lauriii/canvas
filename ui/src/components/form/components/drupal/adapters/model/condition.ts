@@ -3,17 +3,25 @@
  * with an operator.
  */
 
+import { isPatternAdapter } from './catalog';
 import {
   chainInputNames,
   defaultChainInputName,
   getPrimaryInputName,
+  sameSource,
   stepChainInputName,
 } from './chain';
-import { fieldValueKind } from './fieldMenu';
+import { fieldValueKind, withPrimaryField } from './fieldMenu';
 import { offeredCandidates, supportsLiteralBinding } from './slots';
-import { createStep, defaultBindingForSlot } from './steps';
+import {
+  createStep,
+  defaultBindingForSlot,
+  normalizeChainSteps,
+  stepMustHaveValue,
+} from './steps';
 import { bindSlotToCandidate } from './values';
 
+import type { PropSource } from '@/features/layout/layoutModelSlice';
 import type { FieldValueKind } from './fieldMenu';
 import type {
   AdapterDefinition,
@@ -55,6 +63,8 @@ export interface ConditionOperatorDefinition {
   decidesOperand: boolean;
   // The kinds of fields it is offered for. `undefined`: every kind.
   fieldKinds?: string[];
+  // The kinds of fields for which a new condition starts with it.
+  defaultFor?: string[];
 }
 
 // The key of an operator, as the transforms declare it.
@@ -106,6 +116,7 @@ export const conditionOperatorDefinitions = (
         adapterIds: [adapter.id],
         decidesOperand: operator.operandValue !== undefined,
         fieldKinds: operator.fieldKinds,
+        defaultFor: operator.defaultFor,
       });
     }),
   );
@@ -625,15 +636,42 @@ export const conditionFieldCandidates = (
   return [...candidates.values()];
 };
 
+// The operator that a new condition starts with: the first one of the
+// lightest condition (see createConditionStep). `null` when no condition is
+// offered.
+const newConditionOperator = (
+  context: ConditionContext,
+): ConditionOperator | null => {
+  const step = createConditionStep(context);
+  return step ? conditionOperatorOf(step, 0, context.propSchema) : null;
+};
+
+// The operator that a new condition gets for a kind of field: the first one
+// that declares itself the default for that kind (see
+// ConditionOperatorDeclaration.defaultFor). `undefined` when none does: the
+// condition keeps the operator that it starts with.
+const defaultOperatorFor = (
+  kind: FieldValueKind,
+  adapters: AdapterDefinition[],
+): ConditionOperator | undefined =>
+  conditionOperatorDefinitions(adapters).find((definition) =>
+    definition.defaultFor?.includes(kind),
+  )?.key;
+
 // Picks the field that a condition step tests. The step keeps its transform
 // when that offers the field (what the field is compared with is aligned,
 // see bindSlotToCandidate). Otherwise it becomes the first operator for the
 // kind of the field that a transform which is offered stores for it: Is on
 // for a checkbox, else Is set.
-// A checkbox that replaces another field (or none, in a new condition) of
-// "is set" or "is not set" becomes "is on" or "is off": an unchecked box
-// holds `false`, which is a value, so "is set" would be true for it too.
-// "is set" stays available in the operator list for a checkbox.
+// A new condition (no field yet, and the operator that it starts with) gets
+// the operator that the transforms declare as the default for the kind of
+// the field: "is on" for a checkbox, "is in the past" for a date where the
+// Time-based Transforms module is on, "is greater than" for a number where
+// Compare numbers is offered.
+// A checkbox that replaces another field of "is set" or "is not set" becomes
+// "is on" or "is off": an unchecked box holds `false`, which is a value, so
+// "is set" would be true for it too. "is set" stays available in the
+// operator list for a checkbox.
 export const pickConditionField = (
   step: AdapterStep,
   stepIndex: number,
@@ -647,6 +685,19 @@ export const pickConditionField = (
     (subject.candidate.id === candidate.id ||
       subject.candidate.label === candidate.label);
   const operator = conditionOperatorOf(step, stepIndex, context.propSchema);
+  if (subject.kind === 'none' && operator === newConditionOperator(context)) {
+    const preferred = defaultOperatorFor(
+      conditionFieldKind(candidate, context),
+      knownAdapters(context, step),
+    );
+    const next =
+      preferred === undefined || preferred === operator
+        ? null
+        : convertConditionStep(step, stepIndex, preferred, context, candidate);
+    if (next) {
+      return next;
+    }
+  }
   if (
     !sameField &&
     (operator === 'is_set' || operator === 'is_not_set') &&
@@ -724,6 +775,84 @@ export const createConditionStep = (
       ? null
       : convertConditionStep(step, 0, operator, context)) ?? step
   );
+};
+
+// A transform that is added as the first step to a prop that is linked to
+// a field as it is, reading that field: a condition tests it, with the
+// operator that a new condition has for its kind (see pickConditionField),
+// and another transform reads it in its primary input (see
+// withPrimaryField). The step as it is when the transform cannot read it.
+export const withFirstStepField = (
+  step: AdapterStep,
+  field: PropSource,
+  context: ConditionContext,
+): AdapterStep => {
+  if (conditionOperatorOf(step, 0, context.propSchema) === null) {
+    return withPrimaryField(step, field);
+  }
+  const candidate = conditionFieldCandidates(context, true).find((item) =>
+    sameSource(item.source, field),
+  );
+  return candidate ? pickConditionField(step, 0, candidate, context) : step;
+};
+
+// The steps with another field in the input of their first step that reads
+// the field, as the field row of the panel picks it: the field of a
+// condition (see pickConditionField), or the field in the primary input of
+// another transform. Everything else of the steps is kept: the operator, the
+// value to compare with, `then` and `else`, the settings. `null` when the
+// first step does not read a field there (a Compose text, a primary input
+// that holds a typed value), or does not offer that field: the field row
+// then applies the field as the field menu does.
+export const withFirstStepFieldReplaced = (
+  steps: AdapterStep[],
+  field: { source: PropSource; label: string },
+  context: ConditionContext,
+): AdapterStep[] | null => {
+  const [step, ...rest] = steps;
+  if (!step || isPatternAdapter(step.adapter)) {
+    return null;
+  }
+  const emptyAllowed = !stepMustHaveValue(steps, 0);
+  const isField = (candidate: SlotCandidate) =>
+    sameSource(candidate.source, field.source) ||
+    candidate.label === field.label;
+  if (conditionOperatorOf(step, 0, context.propSchema) !== null) {
+    const candidate = conditionFieldCandidates(context, emptyAllowed).find(
+      isField,
+    );
+    return candidate
+      ? normalizeChainSteps([
+          pickConditionField(step, 0, candidate, context),
+          ...rest,
+        ])
+      : null;
+  }
+  const primary = getPrimaryInputName(step.adapter);
+  const binding = step.bindings[primary];
+  const slot = inputSlot(step.adapter, primary);
+  if (!slot || binding?.mode !== 'field') {
+    return null;
+  }
+  const candidate = offeredCandidates(slot, emptyAllowed).find(isField);
+  if (!candidate) {
+    return null;
+  }
+  return normalizeChainSteps([
+    bindSlotToCandidate(
+      {
+        ...step,
+        bindings: {
+          ...step.bindings,
+          [primary]: { ...binding, enabled: true },
+        },
+      },
+      0,
+      primary,
+      candidate,
+    ),
+    ...rest,
+  ]);
 };
 
 // The label of a step in the panel: "Condition" for a step that the

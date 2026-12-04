@@ -72,6 +72,7 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
         label: new TranslatableMarkup('is greater than'),
         settings: ['operator' => 'greater_than'],
         fieldKinds: ['number'],
+        defaultFor: ['number'],
       ),
       'at_least' => new ConditionOperator(
         label: new TranslatableMarkup('is at least'),

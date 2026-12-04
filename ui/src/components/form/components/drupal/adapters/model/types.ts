@@ -135,6 +135,9 @@ export interface ConditionOperatorDeclaration {
   // The kinds of fields it is offered for (see FieldValueKind). Absent: every
   // kind. Empty: only shown for a condition that stores it.
   fieldKinds?: string[];
+  // The kinds of fields for which a new condition starts with it ("is on" for
+  // a checkbox). Absent: none.
+  defaultFor?: string[];
 }
 
 // How an adapter that tests a value is shown as a condition row.

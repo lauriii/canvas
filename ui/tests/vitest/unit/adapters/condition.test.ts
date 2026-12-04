@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { withCatalog } from '@tests/vitest/fixtures/adapterCatalog';
 import {
+  altCandidate,
   fallbackSuggestion,
   makeSlot,
   wrapSuggestion,
@@ -28,6 +29,8 @@ import {
   stepDisplayLabel,
   stepsToSource,
   transformMenuItems,
+  withFirstStepField,
+  withFirstStepFieldReplaced,
 } from '@/components/form/components/drupal/adapterSource';
 
 import type {
@@ -862,6 +865,108 @@ describe('one condition row', () => {
     expect(conditionOperatorChoices(step, 0, textProp)).toContain('is_set');
   });
 
+  it('starts a new condition with the operator for the kind of its field', () => {
+    const operatorOf = (step: AdapterStep, context = textProp) =>
+      conditionOperatorOf(step, 0, context.propSchema);
+    // The operators declare the kinds that they are the default for: a
+    // checkbox is on, a date is in the past, a number is greater than a
+    // number that the author types.
+    expect(operatorOf(conditionOn(checkbox))).toBe('is_on');
+    expect(operatorOf(conditionOn(deadline))).toBe('is_past');
+    expect(operatorOf(conditionOn(created))).toBe('is_past');
+    const priceCondition = conditionOn(price);
+    expect(operatorOf(priceCondition)).toBe('greater_than');
+    expect(priceCondition.bindings.value.candidateId).toBe(price.id);
+    // Any other kind keeps the operator that a new condition starts with.
+    expect(operatorOf(conditionOn(text))).toBe('is_set');
+    expect(operatorOf(conditionOn(list))).toBe('is_set');
+    // Without the transform of the default, the condition keeps it too.
+    const withoutTime: ConditionContext = {
+      ...textProp,
+      suggestions: textProp.suggestions.filter(
+        (item) => item.adapter.id !== 'date_condition',
+      ),
+    };
+    expect(operatorOf(conditionOn(deadline, withoutTime))).toBe('is_set');
+    // A condition whose operator the author picked first keeps it.
+    const notSet = convertConditionStep(
+      createConditionStep(textProp)!,
+      0,
+      'is_not_set',
+      textProp,
+    )!;
+    expect(operatorOf(pickConditionField(notSet, 0, deadline, textProp))).toBe(
+      'is_not_set',
+    );
+    // A condition that tests a field already keeps its operator for a date.
+    expect(
+      operatorOf(pickConditionField(conditionOn(text), 0, deadline, textProp)),
+    ).toBe('is_set');
+  });
+
+  it('adds a condition on the field that the prop is linked to', () => {
+    const added = (candidate: SlotCandidate, context = booleanProp) =>
+      withFirstStepField(
+        createConditionStep(context)!,
+        candidate.source,
+        context,
+      );
+    expect(
+      conditionOperatorOf(added(checkbox), 0, booleanProp.propSchema),
+    ).toBe('is_on');
+    expect(added(checkbox).bindings.value.candidateId).toBe(checkbox.id);
+    expect(conditionOperatorOf(added(text), 0, booleanProp.propSchema)).toBe(
+      'is_set',
+    );
+    // Another transform reads it in its primary input.
+    const wrap = withFirstStepField(
+      createStep(wrapSuggestion),
+      altCandidate.source,
+      textProp,
+    );
+    expect(wrap.bindings.value.candidateId).toBe(altCandidate.id);
+  });
+
+  it('replaces the field of the first step and keeps the rest', () => {
+    const step = convertConditionStep(
+      conditionOn(text),
+      0,
+      'contains',
+      textProp,
+    )!;
+    step.bindings.needle = { mode: 'literal', enabled: true, value: 'x' };
+    step.bindings.then = { mode: 'literal', enabled: true, value: 'Yes' };
+    const [replaced] = withFirstStepFieldReplaced(
+      [step],
+      { source: link.source, label: link.label },
+      textProp,
+    )!;
+    expect(conditionOperatorOf(replaced, 0, textProp.propSchema)).toBe(
+      'contains',
+    );
+    expect(replaced.bindings.text.candidateId).toBe(link.id);
+    expect(replaced.bindings.needle).toMatchObject({ value: 'x' });
+    expect(replaced.bindings.then).toMatchObject({ value: 'Yes' });
+    // A field of another kind changes the transform as the field of the
+    // condition row does, and keeps the branches.
+    const [date] = withFirstStepFieldReplaced(
+      [step],
+      { source: deadline.source, label: deadline.label },
+      textProp,
+    )!;
+    expect(conditionOperatorOf(date, 0, textProp.propSchema)).toBe('is_set');
+    expect(date.bindings.value.candidateId).toBe(deadline.id);
+    expect(date.bindings.then).toMatchObject({ value: 'Yes' });
+    // A field that no condition can test is not put there.
+    expect(
+      withFirstStepFieldReplaced(
+        [step],
+        { source: { sourceType: 'entity-field', expression: 'x' }, label: 'X' },
+        textProp,
+      ),
+    ).toBeNull();
+  });
+
   it('lists every field that a condition can test once', () => {
     expect(conditionFieldCandidates(textProp).map((item) => item.id)).toEqual(
       everyField.map((item) => item.id),
@@ -905,14 +1010,20 @@ describe('one condition row', () => {
     };
     const labels = conditionFieldCandidates(twins).map((item) => item.label);
     expect(labels.filter((label) => label === 'Authored on')).toHaveLength(1);
-    const step = pickConditionField(
+    // A new condition tests it as a date: whether it is in the past, in
+    // the shape that Compare date with now takes.
+    const past = pickConditionField(
       createConditionStep(twins)!,
       0,
       createdAsDate,
       twins,
     );
-    expect(step.bindings.value.candidateId).toBe(createdAsDate.id);
-    expect(conditionOperatorChoices(step, 0, twins)).toEqual([
+    expect(conditionOperatorOf(past, 0, twins.propSchema)).toBe('is_past');
+    expect(past.bindings.date.candidateId).toBe(created.id);
+    // Each transform tests the field in the shape that it takes.
+    const set = convertConditionStep(past, 0, 'is_set', twins)!;
+    expect(set.bindings.value.candidateId).toBe(createdAsDate.id);
+    expect(conditionOperatorChoices(set, 0, twins)).toEqual([
       'is_set',
       'is_not_set',
       'is_past',
@@ -920,11 +1031,6 @@ describe('one condition row', () => {
       'within_next',
       'within_last',
     ]);
-    // Each transform tests the field in the shape that it takes.
-    const past = convertConditionStep(step, 0, 'is_past', twins)!;
-    expect(past.bindings.date.candidateId).toBe(created.id);
-    const set = convertConditionStep(past, 0, 'is_set', twins)!;
-    expect(set.bindings.value.candidateId).toBe(createdAsDate.id);
     // Picked in the other shape, it is the same field.
     expect(
       pickConditionField(past, 0, createdAsDate, twins).bindings.date

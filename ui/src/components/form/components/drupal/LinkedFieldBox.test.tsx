@@ -124,6 +124,11 @@ describe('LinkedFieldBox', () => {
     expect(
       within(panel).getByRole('button', { name: 'If: Breaking news' }),
     ).toBeInTheDocument();
+    // A checkbox is tested for being on: "is set" would hold for an
+    // unchecked box too.
+    expect(
+      within(panel).getByRole('combobox', { name: 'Operator' }),
+    ).toHaveTextContent('is on');
     expect(
       within(panel).getByRole('button', { name: 'Add step' }),
     ).toBeInTheDocument();

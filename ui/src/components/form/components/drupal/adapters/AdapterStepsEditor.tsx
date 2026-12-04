@@ -54,6 +54,7 @@ import {
   convertConditionStep,
   pickConditionField,
   stepDisplayLabel,
+  withFirstStepField,
 } from './model/condition';
 import {
   choiceHostSlot,
@@ -61,7 +62,6 @@ import {
   inputChoiceKey,
   offeredInputChoices,
   propOutputSchema,
-  withPrimaryField,
 } from './model/fieldMenu';
 import {
   isMappingPairSlot,
@@ -337,12 +337,15 @@ export const AdapterStepsEditor = ({
     });
   };
 
+  // A transform added to no step reads the field that the prop is linked
+  // to: a condition tests it with the operator for its kind ("is on" for a
+  // checkbox, see withFirstStepField).
   const addStep = (item: TransformMenuItem) => {
     setSteps((prev) =>
       normalizeChainSteps([
         ...prev,
         prev.length === 0 && field
-          ? withPrimaryField(item.create(), field)
+          ? withFirstStepField(item.create(), field, conditionContext)
           : item.create(),
       ]),
     );

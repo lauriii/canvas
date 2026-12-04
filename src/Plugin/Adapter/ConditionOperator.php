@@ -21,6 +21,13 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
  *   settings: ['negate' => TRUE, 'position' => 'contains'],
  *   fieldKinds: ['text', 'link', 'list'],
  * ),
+ * 'is_on' => new ConditionOperator(
+ *   label: new TranslatableMarkup('is on'),
+ *   settings: ['negate' => FALSE],
+ *   operandValue: 'true',
+ *   fieldKinds: ['boolean'],
+ *   defaultFor: ['boolean'],
+ * ),
  * @endcode
  *
  * @see \Drupal\canvas\Plugin\Adapter\AdapterCondition
@@ -54,16 +61,29 @@ final class ConditionOperator {
    *   The kinds of fields that the operator is offered for (see
    *   ::FIELD_KINDS). NULL for every kind. An empty list: the operator is
    *   only shown for a condition that stores it already.
+   * @param list<string> $defaultFor
+   *   The kinds of fields for which a new condition starts with this
+   *   operator, when the author picks such a field for it (see
+   *   ::FIELD_KINDS): "is on" for a checkbox, "is in the past" for a date.
+   *   For any other kind a new condition keeps the operator that it starts
+   *   with, the first one of the lightest condition ("is set"). The operator
+   *   must be offered for each of these kinds.
    */
   public function __construct(
     public readonly TranslatableMarkup $label,
     public readonly array $settings = [],
     public readonly ?string $operandValue = NULL,
     public readonly ?array $fieldKinds = NULL,
+    public readonly array $defaultFor = [],
   ) {
-    foreach ($fieldKinds ?? [] as $kind) {
+    foreach ([...$fieldKinds ?? [], ...$defaultFor] as $kind) {
       if (!\in_array($kind, self::FIELD_KINDS, TRUE)) {
         throw new \LogicException(\sprintf('The condition operator "%s" lists the unknown field kind `%s`.', $label->getUntranslatedString(), $kind));
+      }
+    }
+    foreach ($defaultFor as $kind) {
+      if ($fieldKinds !== NULL && !\in_array($kind, $fieldKinds, TRUE)) {
+        throw new \LogicException(\sprintf('The condition operator "%s" is the default for the field kind `%s`, which it is not offered for.', $label->getUntranslatedString(), $kind));
       }
     }
   }

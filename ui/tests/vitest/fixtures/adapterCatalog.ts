@@ -132,6 +132,7 @@ export const adapterCatalog: Record<string, AdapterCatalogEntry> = {
             operator: 'greater_than',
           },
           fieldKinds: ['number'],
+          defaultFor: ['number'],
         },
         at_least: {
           label: 'is at least',
@@ -282,6 +283,7 @@ export const adapterCatalog: Record<string, AdapterCatalogEntry> = {
             condition: 'is_past',
           },
           fieldKinds: ['date'],
+          defaultFor: ['date'],
         },
         is_future: {
           label: 'is in the future',
@@ -359,6 +361,7 @@ export const adapterCatalog: Record<string, AdapterCatalogEntry> = {
           },
           operandValue: 'true',
           fieldKinds: ['boolean'],
+          defaultFor: ['boolean'],
         },
         is_off: {
           label: 'is off',

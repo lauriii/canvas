@@ -1410,6 +1410,7 @@ final class Phase1AdapterPluginsTest extends CanvasKernelTestBase {
         condition: new AdapterCondition(operators: ['set' => new ConditionOperator($label)]),
       ),
       'The condition operator "Broken" lists the unknown field kind `color`.' => fn () => new ConditionOperator($label, fieldKinds: ['color']),
+      'The condition operator "Broken" is the default for the field kind `date`, which it is not offered for.' => fn () => new ConditionOperator($label, fieldKinds: ['number'], defaultFor: ['date']),
       'The field conversion of the `broken` adapter sets the undeclared input `format`.' => fn () => new Adapter(
         id: 'broken',
         label: $label,

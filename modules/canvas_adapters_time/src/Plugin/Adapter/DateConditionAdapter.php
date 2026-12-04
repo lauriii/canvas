@@ -104,6 +104,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
         label: new TranslatableMarkup('is in the past'),
         settings: ['condition' => 'is_past'],
         fieldKinds: ['date'],
+        defaultFor: ['date'],
       ),
       'is_future' => new ConditionOperator(
         label: new TranslatableMarkup('is in the future'),
