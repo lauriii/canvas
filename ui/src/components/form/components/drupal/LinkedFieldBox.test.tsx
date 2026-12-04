@@ -5,7 +5,13 @@ import {
   storedSource,
 } from '@tests/vitest/components/PropAdapterForm';
 import { mocks, resetMocks } from '@tests/vitest/components/propAdapterMocks';
-import { noticeComponents } from '@tests/vitest/fixtures/propSources';
+import {
+  booleanStatic,
+  literal,
+  noticeComponents,
+  storyCandidates,
+  stringStatic,
+} from '@tests/vitest/fixtures/propSources';
 
 vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -46,6 +52,36 @@ describe('LinkedFieldBox', () => {
     expect(
       within(box).getByTestId('linked-field-hint-visible'),
     ).toHaveTextContent('Is set');
+  });
+
+  it('names the operator of a condition with branches, as the title of the panel does', async () => {
+    const { user } = renderPropForm(['featured']);
+    // "Published is on": Equals with the text `true`, which the server
+    // names by the label of the transform.
+    act(() =>
+      mocks.storeSource('featured', {
+        sourceType: 'adapter:equals',
+        adapterInputs: {
+          value: storyCandidates.published.source,
+          comparison: literal(stringStatic, 'true'),
+          then: literal(booleanStatic, true),
+          else: literal(booleanStatic, false),
+        },
+      }),
+    );
+
+    const box = screen.getByTestId('linked-field-box-featured');
+    expect(
+      within(box).getByTestId('linked-field-hint-featured'),
+    ).toHaveTextContent(/^Is on$/);
+    await user.click(
+      within(box).getByRole('button', {
+        name: 'featured: Published, Is on. Edit the link',
+      }),
+    );
+    expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(
+      'Featured: Published is on',
+    );
   });
 
   it('opens the transform panel of a transform, with its field in the Field row', async () => {

@@ -893,6 +893,28 @@ describe('linkedSourceBadge', () => {
     ).toMatchObject({ field: 'Note: internal', hint: 'Fallback :' });
   });
 
+  it('names what the transform that reads the field does as the editor says it', () => {
+    const equals = described(
+      [
+        ['fallback', 'Fallback', null],
+        ['equals', 'Equals', null],
+      ],
+      { label: 'Published', source: sponsor },
+    );
+    // The operator of a condition with branches, which the server does not
+    // name.
+    expect(
+      linkedSourceBadge(equals, true, { id: 'equals', hint: 'Is on' }),
+    ).toMatchObject({ hint: 'Is on, Fallback', fieldTransform: 'equals' });
+    // Only for the transform that reads the field, and only with a hint.
+    expect(
+      linkedSourceBadge(equals, true, { id: 'fallback', hint: 'Is on' }),
+    ).toMatchObject({ hint: 'Equals, Fallback' });
+    expect(
+      linkedSourceBadge(equals, true, { id: 'equals', hint: null }),
+    ).toMatchObject({ hint: 'Equals, Fallback' });
+  });
+
   it('names the transforms of a chain in the order they apply', () => {
     expect(
       linkedSourceBadge(

@@ -967,6 +967,38 @@ const conditionOperandText = (
   return `\u201c${choice?.label ?? value}\u201d`;
 };
 
+// What a first step that the condition row shows tests, after its field:
+// its operator and what it compares the field with ("is set", "equals
+// “News”"). `null` for any other step.
+const conditionPhrase = (
+  step: AdapterStep,
+  context: ConditionContext,
+): string | null => {
+  const operator = conditionOperatorOf(step, 0, context.propSchema);
+  if (operator === null) {
+    return null;
+  }
+  const operand = conditionOperandText(step, operator);
+  return [
+    conditionOperatorLabel(operator, context, step),
+    ...(operand === null ? [] : [operand]),
+  ].join(' ');
+};
+
+// What the transform that reads the field does, for the badge, which names
+// the field: a first step that the condition row shows says what it tests,
+// with a capital ("Is on", "Equals “News”"). `null` for any other step: the
+// badge names it by the label that the server gives it.
+export const conditionHint = (
+  step: AdapterStep,
+  context: ConditionContext,
+): string | null => {
+  const phrase = conditionPhrase(step, context);
+  return phrase === null
+    ? null
+    : phrase.charAt(0).toUpperCase() + phrase.slice(1);
+};
+
 // What the prop shows, in words, for the title of the panel: the field that
 // the steps read, and what they do with it. A first step that the condition
 // row shows says what it tests ("Sponsor is set", "Price is greater than
@@ -981,18 +1013,13 @@ export const stepsOutcome = (
     return null;
   }
   const field = firstFieldLabel(step);
-  const operator = conditionOperatorOf(step, 0, context.propSchema);
+  const phrase = conditionPhrase(step, context);
   let first: string;
-  if (operator !== null) {
+  if (phrase !== null) {
     if (field === null) {
       return null;
     }
-    const operand = conditionOperandText(step, operator);
-    first = [
-      field,
-      conditionOperatorLabel(operator, context, step),
-      ...(operand === null ? [] : [operand]),
-    ].join(' ');
+    first = `${field} ${phrase}`;
   } else {
     first = field === null ? step.label : `${field}, ${step.label}`;
   }

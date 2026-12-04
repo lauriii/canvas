@@ -242,8 +242,9 @@ test.describe('Prop adapters', () => {
     await expect(page.getByTestId('linked-field-label-heading')).toHaveText(
       'Title',
     );
+    // The badge says what the condition tests, as the panel's title does.
     await expect(page.getByTestId('linked-field-hint-heading')).toHaveText(
-      'Equals',
+      'Equals \u201cx\u201d',
     );
 
     // The editor preview renders the evaluated value.

@@ -4,8 +4,10 @@ import { Cross2Icon } from '@radix-ui/react-icons';
 import { Box, Flex } from '@radix-ui/themes';
 
 import {
+  conditionHint,
   expandPropSuggestions,
   isAdaptedSource,
+  isAdapterConfigurable,
   linkedFieldKind,
   linkedSourceBadge,
   parseLinkedSourceDescription,
@@ -42,7 +44,8 @@ const SLASH_SEPARATOR = ' / ';
  *
  * It names the field, with the icon of its kind of value, and what is done
  * with it when the prop holds a transform: "Sponsor" with "Is set", not
- * "Is set / not set: Sponsor". The badge is one button: it opens the
+ * "Is set / not set: Sponsor". A condition says what it tests, as the title
+ * of the panel does: "Published" with "Is on", not "Equals". The badge is one button: it opens the
  * transform panel, whose field row changes the field and whose steps the
  * transform. A field without a transform opens the panel with its field row
  * only.
@@ -87,13 +90,30 @@ const LinkedFieldBox = ({
       ),
     [propSourceSuggestions, propName],
   );
+  // The transform that reads the field, as the panel shows it: the badge
+  // names the operator of a condition, as the title of the panel does.
+  const fieldStep = useMemo(() => {
+    const step = storedPanelSteps(storedSource, adapterSuggestions, true)?.[0];
+    return step
+      ? {
+          id: step.adapter.id,
+          hint: conditionHint(step, {
+            suggestions: adapterSuggestions.filter((item) =>
+              isAdapterConfigurable(item.adapter),
+            ),
+            propSchema: propOutputSchema(adapterSuggestions),
+          }),
+        }
+      : undefined;
+  }, [storedSource, adapterSuggestions]);
   const badge = useMemo(
     () =>
       linkedSourceBadge(
         parseLinkedSourceDescription(sourceDescription),
         isAdaptedSource(storedSource),
+        fieldStep,
       ),
-    [sourceDescription, storedSource],
+    [sourceDescription, storedSource, fieldStep],
   );
   const kind = useMemo(() => {
     const key = JSON.stringify(badge.fieldSource);

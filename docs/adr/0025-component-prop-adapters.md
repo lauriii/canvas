@@ -378,7 +378,7 @@ Build on the existing Adapter plugin system (adopt, not build):
       that case.
     - The badge keeps the label of the stored transform. Naming the
       operator there needs the kind of the field, which the badge has, and
-      is left for later.
+      is left for later (settled by decision 42).
 
 22. **The settings of a transform stay in the menu of the prop and the
     panel, not under the prop.** A floating panel for every transform hides
@@ -1133,6 +1133,12 @@ Build on the existing Adapter plugin system (adopt, not build):
       panel opened with. Rejected: `window.confirm()`, which blocks the
       editor and cannot be styled or tested as part of the panel. Apply is
       described by the reason it is disabled.
+    - The badge names the operator of the condition that reads the field,
+      branches or not, and what it compares the field with (`Published`
+      with `Is on`), as the title does. This settles what decision 21 left
+      for later: the editor reads the stored source as steps with the
+      catalog, which knows the kind of the field; the server's `hint`
+      (decision 39) stays for a source that the editor cannot show.
     - The input with field tokens of a text prop is described by the whole
       text, with each pill as its name in brackets (`Paid for by
       [Sponsor]`): its text runs and pills are separate controls, and a

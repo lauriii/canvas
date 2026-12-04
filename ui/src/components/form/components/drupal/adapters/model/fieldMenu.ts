@@ -619,15 +619,24 @@ export const parseLinkedSourceDescription = (
 // What the badge of a linked prop says, from the description of the stored
 // source by the server (see LinkedSourceDescription). Without one, the badge
 // names nothing in particular: it shows the label of the source.
+// `fieldStep` says what the transform that reads the field does, when the
+// editor knows it better than the server: the operator of a condition with
+// branches and what it compares the field with ("Is on", see
+// conditionHint). It is used for the transform with the same adapter ID.
 export const linkedSourceBadge = (
   description: LinkedSourceDescription | null,
   adapted: boolean,
+  fieldStep?: { id: string; hint: string | null },
 ): LinkedSourceBadge => {
   const field = description?.field ?? null;
   if (!description || field === null) {
     return { field: null, fieldPath: null, hint: null, adapted };
   }
-  const { transforms } = description;
+  const transforms = description.transforms.map((transform, index, all) =>
+    index === all.length - 1 && fieldStep?.hint && fieldStep.id === transform.id
+      ? { ...transform, hint: fieldStep.hint }
+      : transform,
+  );
   const badge: LinkedSourceBadge = {
     field: candidateShortLabel(field.label),
     fieldPath: field.label.replaceAll(CANDIDATE_LABEL_SEPARATOR, ' / '),

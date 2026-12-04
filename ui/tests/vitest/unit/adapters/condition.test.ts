@@ -14,6 +14,7 @@ import {
 
 import {
   conditionFieldCandidates,
+  conditionHint,
   conditionInputLabel,
   conditionOperatorChoices,
   conditionOperatorLabel,
@@ -1014,6 +1015,25 @@ describe('one condition row', () => {
     expect(stepsOutcome([wrap, createStep(fallbackSuggestion)], textProp)).toBe(
       'Alternative text, Wrap, Fallback',
     );
+  });
+
+  it('says what a condition tests for the badge, which names its field', () => {
+    expect(conditionHint(conditionOn(text), textProp)).toBe('Is set');
+    expect(conditionHint(conditionOn(checkbox), textProp)).toBe('Is on');
+    const equals = convertConditionStep(
+      conditionOn(text),
+      0,
+      'equals',
+      textProp,
+    )!;
+    equals.bindings.comparison = {
+      mode: 'literal',
+      enabled: true,
+      value: 'Acme',
+    };
+    expect(conditionHint(equals, textProp)).toBe('Equals \u201cAcme\u201d');
+    // Another transform says nothing: the badge names it by its label.
+    expect(conditionHint(createStep(wrapSuggestion), textProp)).toBeNull();
   });
 
   it('lists every field that a condition can test once', () => {

@@ -1214,6 +1214,12 @@ configuration panel:
     badge shows its label. A condition without branches has the label of
     the operator that it stores as its `hint`: Is set says `Is not set`
     when it is negated. A field that is linked as it is has no transform.
+  - The transform that reads the field says what it tests when the panel
+    shows it as a condition row, branches or not: `Published` with
+    `Is on`, `Section` with `Equals “News”`, as the title of the panel
+    does (`conditionHint()`, passed to `linkedSourceBadge()`). The editor
+    reads the stored source as steps for it, with the catalog; when it
+    cannot, the badge keeps the `hint` or the label from the server.
   - The type icon is that of the field candidate with the same source in
     the suggestions, else, for a field that is linked as it is, that of the
     prop (`linkedFieldKind()`). A field that a date conversion reads shows
@@ -1599,7 +1605,8 @@ its own.
   first of If set, Equals, Contains, Compare numbers and Compare date with
   now that is offered (`createConditionStep()`).
 - The operator keeps the focus when it converts the step. The badge of the
-  prop names the transform that is stored, as for every transform.
+  prop names the operator and what the field is compared with, as the
+  title of the panel does (`Is on`, `Equals “News”`).
 
 ### Field tokens in a text prop
 
@@ -2642,8 +2649,9 @@ adapters, with its own updates.
     that were set are not kept. Change the field in the field row of the
     panel to keep them.
 - The condition row has these limits:
-  - The linked-field badge names the transform that is stored (`Equals`,
-    `Contains`, `Compare date with now`), not the operator.
+  - The badge names the operator of the transform that reads the field
+    only. A later step that tests the previous step is named by the label
+    of its transform (`Fallback, Equals`).
   - "does not start with" and "does not end with" are not offered for a new
     condition. A stored one opens with its operator.
   - The number of days of "is within the next … days" is a row of its own
