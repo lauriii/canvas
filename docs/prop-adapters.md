@@ -406,6 +406,14 @@ of a removed output. The translations of the literals that stay are kept
 (see [When the transform changes](#when-the-transform-changes)): deleting
 the field of an `else` keeps the translation of `then`.
 
+Each change is logged as a warning on the `canvas` channel, when the
+template is saved: the template, the component instance, the prop, the
+removed item, and either the input (as a path of input names, `else > value`)
+that was removed or that now outputs the default value of the prop, or that
+the prop was reset (`ContentTemplate::onDependencyRemoval()`). Listing what
+a removal would change, as the confirmation form of a field deletion does,
+logs nothing.
+
 Only content templates hold transforms: the component trees of the other
 config entities (patterns, page regions) and of content entities do not
 accept them.
@@ -2363,7 +2371,6 @@ adapters, with its own updates.
     rewritten without it would no longer match its translations.
   - A Date conversion whose date format is deleted goes as a whole: the
     format is required, and no other format is picked for it.
-  - Nothing is logged: the author finds the change in the editor.
 
 - Pages with time-based results:
   - A max-age of 0 in Canvas output does not stop the Internal Page Cache,

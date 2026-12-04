@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Config;
 
 // cspell:ignore GRATUIT gratuit Sponsorisé Payant Lire suite Autre artykuł artykuły artykułów gratuitement bientôt
 
+use ColinODell\PsrTestLogger\TestLogger;
 use Drupal\canvas\Config\Schema\ComponentInputsMapping;
 use Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement;
 use Drupal\canvas\Entity\Component;
@@ -19,6 +20,7 @@ use Drupal\Component\Utility\NestedArray;
 use Drupal\config_translation\Form\ConfigTranslationFormBase;
 use Drupal\Core\Config\ConfigException;
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Config\ConfigManagerInterface;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Datetime\DateFormatterInterface;
@@ -28,6 +30,8 @@ use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Form\FormState;
 use Drupal\Core\Language\LanguageDefault;
 use Drupal\Core\Language\LanguageManagerInterface;
+use Drupal\Core\Logger\LoggerChannelFactoryInterface;
+use Drupal\Core\Logger\RfcLogLevel;
 use Drupal\Core\Render\Element;
 use Drupal\Core\TypedData\TraversableTypedDataInterface;
 use Drupal\field\Entity\FieldConfig;
@@ -442,9 +446,46 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
       return $config['component_tree'][$uuid]['inputs'];
     };
 
+    // Each change is logged, once the template is saved.
+    $logger = new TestLogger();
+    $this->container->get(LoggerChannelFactoryInterface::class)->get('canvas')->addLogger($logger);
+    $logged_changes = function () use ($logger, $uuid): array {
+      $changes = [];
+      foreach ($logger->records as ['level' => $level, 'message' => $message, 'context' => $context]) {
+        self::assertSame(RfcLogLevel::WARNING, $level);
+        self::assertSame('node.article.full', $context['%template']);
+        $changes[] = \implode(' ', [
+          $context['%uuid'] === $uuid ? 'hero' : 'mapping',
+          $context['%prop'],
+          $context['%input'] ?? '-',
+          match (TRUE) {
+            \str_contains($message, 'The prop is reset') => 'reset',
+            \str_contains($message, 'output the default value') => 'default',
+            default => 'removed',
+          },
+          $context['%dependency'],
+        ]);
+      }
+      $logger->reset();
+      return $changes;
+    };
+    // Listing what deleting the field would change changes nothing yet.
+    // @see \Drupal\Core\Config\Entity\ConfigDependencyDeleteFormTrait::addDependencyListsToForm()
+    $this->container->get(ConfigManagerInterface::class)->getConfigEntitiesToChangeOnDependencyRemoval('config', ['field.field.node.article.field_teaser']);
+    self::assertSame([], $logged_changes());
+
     // Delete the field as the field UI does.
     // @see \Drupal\field_ui\Form\FieldConfigDeleteForm
     FieldConfig::loadByName('node', 'article', 'field_teaser')?->delete();
+    $field = 'field.field.node.article.field_teaser';
+    self::assertSame([
+      "hero heading else default $field",
+      "hero subheading else removed $field",
+      "hero cta2 - reset $field",
+      "mapping heading case_2 removed $field",
+      "mapping heading output_2 removed $field",
+      "mapping subheading - reset $field",
+    ], $logged_changes());
     $template = ContentTemplate::load('node.article.full');
     self::assertInstanceOf(ContentTemplate::class, $template);
     self::assertNotContains('field.field.node.article.field_teaser', $template->getDependencies()['config'] ?? []);
@@ -476,6 +517,7 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
     // The User module deletes the user data of an uninstalled module.
     $this->installSchema('user', ['users_data']);
     $this->container->get(ModuleInstallerInterface::class)->uninstall(['canvas_adapters_time']);
+    self::assertSame(['hero cta1 else removed canvas_adapters_time'], $logged_changes());
     $template = ContentTemplate::load('node.article.full');
     self::assertInstanceOf(ContentTemplate::class, $template);
     self::assertNotContains('canvas_adapters_time', $template->getDependencies()['module']);

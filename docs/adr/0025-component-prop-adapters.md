@@ -988,6 +988,13 @@ Build on the existing Adapter plugin system (adopt, not build):
       The literal that names a dependency is found by leaving each literal
       out of `calculateInputDependencies()` in turn, so adapters need no
       second declaration of it.
+    - Each change is logged as a warning when the template is saved: the
+      template, the component instance, the prop, the removed item, and the
+      input that went or now outputs the default value, or that the prop was
+      reset. Nothing else tells a site builder why a template changed. The
+      log waits for the save because the config system also calls
+      `onDependencyRemoval()` to list what a removal would change, for
+      example on the confirmation form of a field deletion.
     - The context of a translated literal no longer includes the branches
       of its transform (decision 25). A branch is output, not read: what it
       holds does not change what `then` means when `else` changes. Without

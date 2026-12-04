@@ -9,6 +9,8 @@ use Drupal\canvas\EntityHandlers\VisibleWhenDisabledCanvasConfigEntityAccessCont
 use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\PropSource\PropSourceBase;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
@@ -120,6 +122,20 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
    * The machine name of the selected page variant, or NULL for the default.
    */
   protected ?string $page_variant = NULL;
+
+  /**
+   * What a removed dependency changed in the transforms of this template.
+   *
+   * Logged when the template is saved: the config system also calls
+   * ::onDependencyRemoval() to list what a removal would change, without
+   * saving (e.g. for the confirmation form of a field deletion).
+   *
+   * @var list<array{string, array<string, string>}>
+   *   A message and its context, for each change.
+   *
+   * @see ::postSave()
+   */
+  private array $transformChangesToLog = [];
 
   /**
    * Disabled by default.
@@ -583,7 +599,11 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
         }
         foreach ($tree as $item) {
           \assert($item instanceof ComponentTreeItem);
-          $changed |= $item->updatePropSourcesOnDependencyRemoval($type, $dependency);
+          $inputs_before = $item->getInputs() ?? [];
+          if ($item->updatePropSourcesOnDependencyRemoval($type, $dependency)) {
+            $changed = TRUE;
+            $this->recordTransformChanges($item, $inputs_before, $dependency);
+          }
         }
       }
     }
@@ -638,6 +658,103 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
 
     $changed |= parent::onDependencyRemoval($dependencies);
     return (bool) $changed;
+  }
+
+  /**
+   * Records what a removed dependency changed in the transforms of an item.
+   *
+   * The author of the template finds out why a transform changed, or why a
+   * prop lost it: which input went, which one now outputs the default value
+   * of the prop, or that the whole transform went.
+   *
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem $item
+   *   The component instance, after the removal.
+   * @param array<string, mixed> $inputs_before
+   *   Its inputs before the removal.
+   * @param string $dependency
+   *   The name of the removed dependency.
+   *
+   * @see \Drupal\canvas\PropSource\AdaptedPropSource::onDependencyRemoval()
+   */
+  private function recordTransformChanges(ComponentTreeItem $item, array $inputs_before, string $dependency): void {
+    $inputs_after = $item->getInputs() ?? [];
+    $adapter_prefix = PropSource::Adapter->value . PropSourceBase::SOURCE_TYPE_PREFIX_SEPARATOR;
+    foreach ($inputs_before as $prop_name => $before) {
+      if (!\is_array($before) || !\str_starts_with((string) ($before['sourceType'] ?? ''), $adapter_prefix)) {
+        continue;
+      }
+      $after = $inputs_after[$prop_name] ?? NULL;
+      if ($after === $before) {
+        continue;
+      }
+      $context = [
+        '%dependency' => $dependency,
+        '%prop' => (string) $prop_name,
+        '%uuid' => $item->getUuid(),
+        '%component' => $item->getComponentId(),
+      ];
+      if (!\is_array($after) || ($after['sourceType'] ?? NULL) !== $before['sourceType']) {
+        $this->transformChangesToLog[] = [
+          'Removing %dependency removed the transform of the %prop prop of component instance %uuid (%component) in content template %template, which depended on it. The prop is reset.',
+          $context,
+        ];
+        continue;
+      }
+      foreach (self::changedTransformInputs($before, $after) as $input_path => $removed) {
+        $this->transformChangesToLog[] = [
+          $removed
+            ? 'Removing %dependency removed the %input input of the transform of the %prop prop of component instance %uuid (%component) in content template %template.'
+            : 'Removing %dependency made the %input input of the transform of the %prop prop of component instance %uuid (%component) in content template %template output the default value of the prop.',
+          $context + ['%input' => $input_path],
+        ];
+      }
+    }
+  }
+
+  /**
+   * Lists the inputs of a transform that changed, at any depth.
+   *
+   * @param array<string, mixed> $before
+   *   The stored transform before the change.
+   * @param array<string, mixed> $after
+   *   The stored transform after the change.
+   * @param list<string> $path
+   *   The input names on the way to these transforms.
+   *
+   * @return array<string, bool>
+   *   Whether each input that changed was removed (TRUE) or replaced (FALSE),
+   *   keyed by its path: the input names from the outer transform, joined by
+   *   ` > `.
+   */
+  private static function changedTransformInputs(array $before, array $after, array $path = []): array {
+    $changes = [];
+    foreach ($before['adapterInputs'] ?? [] as $input_name => $input_before) {
+      $input_path = [...$path, (string) $input_name];
+      $input_after = $after['adapterInputs'][$input_name] ?? NULL;
+      if ($input_after === $input_before) {
+        continue;
+      }
+      if (\is_array($input_before) && \is_array($input_after) && isset($input_before['adapterInputs']) && ($input_after['sourceType'] ?? NULL) === ($input_before['sourceType'] ?? NULL)) {
+        $changes += self::changedTransformInputs($input_before, $input_after, $input_path);
+        continue;
+      }
+      $changes[\implode(' > ', $input_path)] = $input_after === NULL;
+    }
+    return $changes;
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * Logs what a removed dependency changed in the transforms of the template.
+   */
+  public function postSave(EntityStorageInterface $storage, $update = TRUE): void {
+    parent::postSave($storage, $update);
+    $logger = \Drupal::logger('canvas');
+    foreach ($this->transformChangesToLog as [$message, $context]) {
+      $logger->warning($message, $context + ['%template' => (string) $this->id()]);
+    }
+    $this->transformChangesToLog = [];
   }
 
   /**
