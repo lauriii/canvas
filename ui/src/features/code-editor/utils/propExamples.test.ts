@@ -2,10 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import {
   deserializeProps,
+  deserializeSlots,
   serializeProps,
+  serializeSlots,
 } from '@/features/code-editor/utils/utils';
 
-import type { CodeComponentPropSerialized } from '@/types/CodeComponent';
+import type {
+  CodeComponentPropSerialized,
+  CodeComponentSlotSerialized,
+} from '@/types/CodeComponent';
 
 const image = (n: number) => ({
   src: `https://placehold.co/${n}00x${n}00.png`,
@@ -133,5 +138,39 @@ describe('prop examples', () => {
     const heading = props.find((prop) => prop.name === 'Heading')!;
     heading.example = '';
     expect(serializeProps(props).heading).not.toHaveProperty('examples');
+  });
+});
+
+describe('slot examples', () => {
+  const serializedSlots: Record<string, CodeComponentSlotSerialized> = {
+    content: {
+      title: 'Content',
+      examples: ['<p>First</p>', '<p>Second</p>', '<p>Third</p>'],
+    },
+    footer: {
+      title: 'Footer',
+      examples: ['<p>Only</p>'],
+    },
+  };
+
+  it('keeps every example through a deserialize and serialize round trip', () => {
+    const slots = deserializeSlots(structuredClone(serializedSlots));
+    expect(serializeSlots(slots)).toEqual(serializedSlots);
+  });
+
+  it('keeps the remaining examples when the first example is edited', () => {
+    const slots = deserializeSlots(structuredClone(serializedSlots));
+    slots[0].example = '<p>Edited</p>';
+    expect(serializeSlots(slots).content.examples).toEqual([
+      '<p>Edited</p>',
+      '<p>Second</p>',
+      '<p>Third</p>',
+    ]);
+  });
+
+  it('drops the remaining examples when the first example is cleared', () => {
+    const slots = deserializeSlots(structuredClone(serializedSlots));
+    slots[0].example = '';
+    expect(serializeSlots(slots).content).not.toHaveProperty('examples');
   });
 });

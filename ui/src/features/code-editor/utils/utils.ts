@@ -799,12 +799,12 @@ export function serializeSlots(slots: CodeComponentSlot[]) {
     .filter((slot) => slot.name)
     .reduce(
       (acc, slot) => {
-        const { name, example } = slot;
+        const { name, example, additionalExamples = [] } = slot;
         return {
           ...acc,
           [getPropMachineName(name)]: {
             title: name,
-            ...(example && { examples: [example] }),
+            ...(example && { examples: [example, ...additionalExamples] }),
           },
         };
       },
@@ -828,6 +828,10 @@ export function deserializeSlots(
     id: uuidv4(),
     name: slot.title,
     example: slot.examples?.length ? slot.examples[0] : '',
+    ...(slot.examples &&
+      slot.examples.length > 1 && {
+        additionalExamples: slot.examples.slice(1),
+      }),
   }));
 }
 

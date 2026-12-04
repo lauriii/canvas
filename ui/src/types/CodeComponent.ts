@@ -185,6 +185,9 @@ export interface CodeComponentSlot {
   id: string;
   name: string;
   example?: string;
+  // Examples after the first one. The slots form only edits the first
+  // example, so the rest are kept as loaded and saved back unchanged.
+  additionalExamples?: string[];
 }
 
 export interface CodeComponentSlotSerialized {
