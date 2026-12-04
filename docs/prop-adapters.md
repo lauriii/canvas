@@ -2318,7 +2318,8 @@ An `AdapterInput` declares everything about one input:
 | `candidateSchemas` | The shapes of the fields offered for it, in place of the ones its schema gives. |
 | `translatable` | Visitors read its literal, as text that differs per language. |
 | `pluralForms` | Its literal holds a text in each plural form of its language, joined by U+0003, as a plural label of Drupal core. Only for a translatable text setting. |
-| `label`, `description`, `enumLabels`, `default`, `defaultWhen`, `appliesWhen`, `configEntityType` | What the editor shows, see [What the editor reads](#what-the-editor-reads). |
+| `label`, `description`, `enumLabels`, `defaultWhen`, `appliesWhen`, `configEntityType` | What the editor shows, see [What the editor reads](#what-the-editor-reads). |
+| `default` | The value of an optional input that a stored source leaves out, so it is stored API (see [What is stored API](#what-is-stored-api)). The editor also shows it first. |
 
 The attribute rejects declarations that contradict each other when the
 plugins are discovered, with a message that names the adapter and the input.
