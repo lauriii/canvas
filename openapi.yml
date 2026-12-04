@@ -6186,6 +6186,12 @@ components:
                     items:
                       type: string
                       enum: [text, number, boolean, date, link, list, image, other]
+                  defaultFor:
+                    type: array
+                    description: The kinds of fields for which a new condition starts with this operator. Absent for none.
+                    items:
+                      type: string
+                      enum: [text, number, boolean, date, link, list, image, other]
                 additionalProperties: false
           additionalProperties: false
         fieldConversion:
@@ -6352,7 +6358,7 @@ components:
           type:
             - object
             - 'null'
-          description: The JSON schema values for this input must conform to; null means any shape is accepted.
+          description: The JSON schema values for this input must conform to; null means any shape is accepted. For an input that mirrors a prop whose allowed values the component labels, `meta:enum` holds their labels, by value.
         candidates:
           type:
             - string
