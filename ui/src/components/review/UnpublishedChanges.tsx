@@ -96,10 +96,13 @@ const UnpublishedChanges = () => {
   const isUpdating = isUpdatingComponent || isUpdatingPreview;
 
   useEffect(() => {
-    if (error) {
+    // RTK Query keeps the last successful data when a poll or refetch fails,
+    // and the next poll retries. Only a failure without any data to show (the
+    // initial load) replaces the editor with the error boundary.
+    if (error && !changes) {
       showBoundary(error);
     }
-  }, [error, showBoundary]);
+  }, [changes, error, showBoundary]);
 
   const unpublishedChanges: UnpublishedChange[] = useMemo(
     () =>

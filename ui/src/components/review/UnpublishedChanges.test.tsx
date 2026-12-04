@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => {
     pendingChanges: {
       'canvas_page:1:en': pendingChange,
     },
+    pendingChangesData: undefined as unknown,
+    pendingChangesError: undefined as unknown,
     dispatch: vi.fn(),
     publishReviewProps: undefined as any,
     publishUnwrap: vi.fn(),
@@ -145,8 +147,8 @@ vi.mock('@/services/pendingChangesApi', () => ({
     { isLoading: false },
   ],
   useGetAllPendingChangesQuery: () => ({
-    data: mocks.pendingChanges,
-    error: undefined,
+    data: mocks.pendingChangesData,
+    error: mocks.pendingChangesError,
     refetch: mocks.refetch,
     isFetching: false,
   }),
@@ -169,6 +171,8 @@ describe('UnpublishedChanges', () => {
     mocks.locationSearch = '';
     mocks.locationHash = '';
     mocks.conflictUxEnabled = true;
+    mocks.pendingChangesData = mocks.pendingChanges;
+    mocks.pendingChangesError = undefined;
     mocks.publishUnwrap.mockRejectedValue({ status: 409 });
     mocks.publishAllChanges.mockReturnValue({
       unwrap: mocks.publishUnwrap,
@@ -273,5 +277,34 @@ describe('UnpublishedChanges', () => {
     expect(mocks.invalidatePageDataFormTags).toHaveBeenCalledWith([
       { type: 'PageDataForm', id: 'FORM' },
     ]);
+  });
+
+  it('keeps the editor when a background poll fails after a successful load', () => {
+    const { rerender } = render(<UnpublishedChanges />);
+
+    // RTK Query keeps the last successful data when a later request fails.
+    mocks.pendingChangesError = {
+      status: 'FETCH_ERROR',
+      error: 'TypeError: Failed to fetch',
+    };
+    rerender(<UnpublishedChanges />);
+
+    expect(mocks.showBoundary).not.toHaveBeenCalled();
+    expect(mocks.publishReviewProps.changes).toEqual([
+      { ...mocks.pendingChange, pointer: 'canvas_page:1:en' },
+    ]);
+  });
+
+  it('shows the error boundary when the initial load fails', () => {
+    const error = {
+      status: 'FETCH_ERROR',
+      error: 'TypeError: Failed to fetch',
+    };
+    mocks.pendingChangesData = undefined;
+    mocks.pendingChangesError = error;
+
+    render(<UnpublishedChanges />);
+
+    expect(mocks.showBoundary).toHaveBeenCalledWith(error);
   });
 });
