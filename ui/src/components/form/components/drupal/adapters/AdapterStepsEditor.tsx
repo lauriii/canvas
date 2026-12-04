@@ -1028,7 +1028,7 @@ export const AdapterStepsEditor = ({
               hasSourceSwitch && (
                 <SegmentedControl.Root
                   size="1"
-                  aria-label={`${label} source`}
+                  aria-label={`Where ${label} comes from`}
                   value={isChainInput ? PREVIOUS_STEP : binding.mode}
                   onValueChange={(source) => {
                     if (source === PREVIOUS_STEP) {

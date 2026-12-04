@@ -435,6 +435,12 @@ describe('AdapterConfigPanel', () => {
     const { user, panel } = await openHeadingPanel();
     await user.click(within(panel).getByRole('button', { name: 'Add step' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Fallback' }));
+    // The switch of where an input comes from says so, in plain words.
+    expect(
+      within(panel).getByRole('group', {
+        name: 'Where Default comes from',
+      }),
+    ).toBeInTheDocument();
 
     await user.click(
       within(panel).getByRole('button', { name: 'Default: Select a field' }),
