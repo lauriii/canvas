@@ -14,7 +14,6 @@ use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\Core\Authentication\AuthenticationProviderInterface;
 use Drupal\Core\Routing\RouteMatch;
-use Drupal\simple_oauth\Authentication\Provider\SimpleOauthAuthenticationProvider;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -38,7 +37,7 @@ class CanvasOauthAuthenticationProvider implements AuthenticationProviderInterfa
 
   public function __construct(
     #[Autowire(service: '@simple_oauth.authentication.simple_oauth')]
-    private readonly SimpleOauthAuthenticationProvider $simpleOauthAuthenticationProvider,
+    private readonly AuthenticationProviderInterface $simpleOauthAuthenticationProvider,
   ) {}
 
   /**
