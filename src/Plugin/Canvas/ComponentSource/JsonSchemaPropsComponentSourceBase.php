@@ -1651,6 +1651,13 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
           // @todo Investigate in https://www.drupal.org/project/canvas/issues/3535024, and preferably add extra guardrails and convert this to an exception
           // @phpcs:ignore Drupal.Semantics.FunctionTriggerError.TriggerErrorTextLayoutRelaxed
           @trigger_error(\sprintf('Client-side transformation for the `%s` prop failed: `%s` provided, but the %s data type logic considers it to be empty, hence indicating a mismatch.', $prop, json_encode($prop_value), $source->getSourceType()), E_USER_DEPRECATED);
+          // A required prop must not be dropped: the component would then fail
+          // to render. If its example can only be expressed as a relative URL
+          // (e.g. an image or video that would otherwise need a media entity),
+          // fall back to that example, as when no value was specified at all.
+          if ($is_required_prop && $default_source_value === [] && \array_key_exists(0, $this->getMetadata()->schema['properties'][$prop]['examples'] ?? [])) {
+            $props[$prop] = $this->getDefaultRelativeUrlPropSource($component->id(), $prop)->toArray();
+          }
           continue;
         }
       }
