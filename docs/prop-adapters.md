@@ -1669,8 +1669,10 @@ stored as the transforms that exist, and nothing else
   (the prop that keeps the focus, see
   [The prop link controller](#the-prop-link-controller)). The input is a group named `Text of <prop>`, its
   text runs are named `<prop>: text 1`, `<prop>: text 2`, and the buttons
-  of the pills `Remove <field>`. The buttons wrap in a narrow Settings
-  panel.
+  of the pills `Remove <field>`. The group is described by the whole text
+  as it is edited, with each pill as its name in brackets: `Paid for by
+  [Sponsor]` (`combinePartsText()`), so a screen reader also reads the text
+  that its inputs split up. The buttons wrap in a narrow Settings panel.
 - **Rich text props take no tokens.** Compose text outputs plain text,
   which the shape matcher does not offer for a prop with
   `contentMediaType: text/html`, so such a prop has no "+" button. A value

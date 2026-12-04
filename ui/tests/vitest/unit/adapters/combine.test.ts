@@ -20,6 +20,7 @@ import {
   combineHasContent,
   combineInputCount,
   combineMaxParts,
+  combinePartsText,
   combinePartsToInputs,
   combineSourceToParts,
   combineTextCandidates,
@@ -568,6 +569,23 @@ describe('a transform pill', () => {
     expect(transformPillName(parts, 1)).toBe('');
     // The previous step can be the same transform.
     expect(previousPillName('Wrap')).toBe('Wrap (previous step)');
+  });
+
+  it('reads in the composed text by its name in brackets', () => {
+    const parts: CombinePart[] = [
+      { kind: 'previous' },
+      text(' – '),
+      pill(createStep(wrapSuggestion)),
+      text(' / '),
+      pill(wrapStep('b')),
+      { kind: 'field', label: 'Sponsor', source: stringStatic },
+      text('.'),
+    ];
+    expect(combinePartsText(parts, 'Wrap')).toBe(
+      '[Wrap (previous step)] – [Wrap] / [Wrap: Title][Sponsor].',
+    );
+    expect(combinePartsText(parts)).toMatch(/^\[Previous step\] – /);
+    expect(combinePartsText([text('')])).toBe('');
   });
 });
 

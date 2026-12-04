@@ -1133,6 +1133,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       panel opened with. Rejected: `window.confirm()`, which blocks the
       editor and cannot be styled or tested as part of the panel. Apply is
       described by the reason it is disabled.
+    - The input with field tokens of a text prop is described by the whole
+      text, with each pill as its name in brackets (`Paid for by
+      [Sponsor]`): its text runs and pills are separate controls, and a
+      screen reader did not read the text that they compose.
 
 Resolved design questions:
 

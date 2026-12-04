@@ -223,6 +223,28 @@ export const transformPillName = (
 export const previousPillName = (previousLabel: string): string =>
   `${previousLabel} (previous step)`;
 
+// The text that the parts compose, with each pill as its name in brackets:
+// "Paid for by [Sponsor]". It reads the whole value at once, which the text
+// runs and the pills of the editor split up (see TokenTextField).
+export const combinePartsText = (
+  parts: CombinePart[],
+  previousLabel?: string,
+): string =>
+  parts
+    .map((part, index) => {
+      switch (part.kind) {
+        case 'text':
+          return part.text;
+        case 'field':
+          return `[${part.label}]`;
+        case 'transform':
+          return `[${transformPillName(parts, index)}]`;
+        default:
+          return `[${previousLabel === undefined ? 'Previous step' : previousPillName(previousLabel)}]`;
+      }
+    })
+    .join('');
+
 // One pill source of a combine step, as it is written to a `text_N` input.
 // Pills that hold the same source share one input.
 interface CombinePillInput {

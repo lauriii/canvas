@@ -1,6 +1,7 @@
 import {
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -22,6 +23,7 @@ import {
 } from './adapters/AdapterPreview';
 import { AdapterStepsEditor } from './adapters/AdapterStepsEditor';
 import {
+  combinePartsText,
   expandPropSuggestions,
   humanizeInputName,
   sameSource,
@@ -64,6 +66,9 @@ export interface TokenTextFieldProps {
  * transform panel with the text as it is edited. A stored Compose text that
  * this input cannot show is edited there only (see LinkedFieldBox).
  *
+ * The group is described by the text that its runs and pills compose, as it
+ * is edited: "Paid for by [Sponsor]" (see combinePartsText).
+ *
  * @see ui/src/components/form/components/drupal/LinkedFieldBox.tsx
  */
 const TokenTextField = ({
@@ -85,6 +90,7 @@ const TokenTextField = ({
   const patchProp = usePatchProp();
   const rhfContext = useSafeRHFContext();
   const label = humanizeInputName(propName);
+  const descriptionId = useId();
 
   const [draft, setDraft] = useState<AdapterStep[]>(() => [storedStep]);
   // Remounts the editor when the draft is seeded anew: its literal editors
@@ -176,6 +182,9 @@ const TokenTextField = ({
 
   const [step] = draft;
   const plainText = textTokensPlainText(step);
+  // The editor splits the value into text runs and pills: the group is
+  // described by the whole text, as it is edited.
+  const composedText = combinePartsText(step.parts ?? []);
   const steps = useMemo(() => textTokensToSteps(step), [step]);
   const draftSource = useMemo(() => stepsToSource(steps), [steps]);
   const dirty = !sameSource(draftSource, storedSource);
@@ -261,12 +270,18 @@ const TokenTextField = ({
       ref={containerRef}
       role="group"
       aria-label={`Text of ${label}`}
+      aria-describedby={composedText ? descriptionId : undefined}
       className={styles.field}
       // Undo and redo would drop the text that is not applied yet.
       // @see ui/src/utils/editorShortcuts.ts
       data-canvas-unapplied-draft={dirty || undefined}
       data-testid={`token-text-${propName}`}
     >
+      {/* Hidden, so that it is not read twice in the page: a description
+          reads hidden text that it refers to. */}
+      <span id={descriptionId} hidden>
+        {composedText}
+      </span>
       <AdapterStepsEditor
         key={seedKey}
         steps={draft}

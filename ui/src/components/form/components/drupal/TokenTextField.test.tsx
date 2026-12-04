@@ -62,6 +62,8 @@ describe('TokenTextField', () => {
     expect(textRun(1)).toHaveValue('Paid for by ');
     expect(within(field).getByText('Sponsor')).toBeInTheDocument();
     expect(textRun(2)).toHaveValue('');
+    // The group reads the whole text, which its inputs split up.
+    expect(field).toHaveAccessibleDescription('Paid for by [Sponsor]');
     expect(
       within(field)
         .getAllByRole('button')
@@ -97,6 +99,7 @@ describe('TokenTextField', () => {
     expect(textRun(1)).toHaveValue('Paid ');
     expect(textRun(2)).toHaveValue('for by ');
     expect(textRun(3)).toHaveValue('');
+    expect(field).toHaveAccessibleDescription('Paid [Kicker]for by [Sponsor]');
     await waitFor(() => expect(textRun(2)).toHaveFocus());
     expect(textRun(2).selectionStart).toBe(0);
     expect(
