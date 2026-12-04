@@ -13,6 +13,7 @@ use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\HydratedTree;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Layout;
 use Drupal\canvas\Plugin\Validation\Constraint\ComponentTreeStructureConstraint;
 use Drupal\Component\Graph\Graph;
 use Drupal\Component\Plugin\DependentPluginInterface;
@@ -474,6 +475,8 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
             '#component_context' => $componentRenderingContext,
             '#component_uuid' => $component_instance_uuid,
             '#is_preview' => $isPreview,
+            // Read by a parent grid's ::setSlots(); ignored by everything else.
+            Layout::PLACEMENT_KEY => $component_instance[Layout::PLACEMENT_KEY] ?? NULL,
           ];
         }
         // @todo Remove when https://www.drupal.org/i/2367555 is fixed.
@@ -677,6 +680,13 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
         $component->getSlotDefinitions(),
         $required_props_with_default_values_in_current_implementation,
       );
+      // Grid children carry their stored placement, for the grid to derive
+      // effective areas when rendering its slot.
+      // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\Layout::setSlots()
+      $placement = $item->getPlacement();
+      if ($placement !== NULL) {
+        $hydrated[$uuid][Layout::PLACEMENT_KEY] = $placement;
+      }
       \assert(!\array_key_exists('slots', $hydrated[$uuid]) || \is_array($hydrated[$uuid]['slots']));
     }
 

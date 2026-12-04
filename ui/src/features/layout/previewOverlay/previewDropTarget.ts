@@ -55,7 +55,10 @@ export function findPreviewDropZoneId(
 ): string | null {
   let container = root;
   for (;;) {
-    const hit = childItems(container).find((el) =>
+    const isGrid = !!container.dataset.canvasGrid;
+    const items = childItems(container);
+    // Grid blocks may overlap: the topmost one is last in the DOM.
+    const hit = (isGrid ? items.reverse() : items).find((el) =>
       contains(el.getBoundingClientRect(), point),
     );
     if (!hit || hit.dataset.canvasDropItem === activeId) break;
@@ -64,7 +67,8 @@ export function findPreviewDropZoneId(
       ? [r.left, r.width, point.x]
       : [r.top, r.height, point.y];
     const edge = Math.min(EDGE_THRESHOLD, size / 4);
-    if (pos - start < edge || start + size - pos < edge) break;
+    // In a grid there is no "beside": the grid itself is the target.
+    if (!isGrid && (pos - start < edge || start + size - pos < edge)) break;
     const slot = Array.from(
       hit.querySelectorAll<HTMLElement>(
         ':scope > [data-canvas-drop-container]',
@@ -72,6 +76,12 @@ export function findPreviewDropZoneId(
     ).find((el) => contains(el.getBoundingClientRect(), point));
     if (!slot) break;
     container = slot;
+  }
+
+  // Anywhere on a grid that is not inside a block's own slot: the grid places
+  // the component at the cell under the pointer.
+  if (container.dataset.canvasGrid) {
+    return `grid:${container.dataset.canvasDropContainer}`;
   }
 
   const items = childItems(container);

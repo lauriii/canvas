@@ -18,6 +18,8 @@ import {
   clearFieldValues,
   selectFormValues,
 } from '@/features/form/formStateSlice';
+import { isGridType } from '@/features/grid/gridLayout';
+import GridSettingsPanel from '@/features/grid/GridSettingsPanel';
 import {
   isEvaluatedComponentModel,
   selectLayout,
@@ -354,7 +356,7 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
     }
     // Markers are intrinsic placeholders without inputs, so there is no
     // backend form to fetch. Help text is rendered instead; see below.
-    if (isMarkerComponentType(node.type)) {
+    if (isMarkerComponentType(node.type) || isGridType(node.type)) {
       setFormQueryString('');
       previousModelRef.current = null;
       previousSelectedComponentRef.current = selectedComponent;
@@ -453,6 +455,9 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
   const selectedNode = selectedComponent
     ? findComponentByUuid(layout, selectedComponent)
     : undefined;
+  if (selectedNode && isGridType(selectedNode.type)) {
+    return <GridSettingsPanel uuid={selectedNode.uuid} />;
+  }
   if (selectedNode && isMarkerComponentType(selectedNode.type)) {
     return (
       <EmptyStateCallout

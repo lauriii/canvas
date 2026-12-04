@@ -18,6 +18,7 @@ use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Extension\CanvasExtensionPluginManager;
 use Drupal\canvas\Extension\CanvasExtensionTypeEnum;
 use Drupal\canvas\GlobalImports;
+use Drupal\canvas\Grid\GridPlacement;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Resource\CanvasResourceLink;
 use Drupal\canvas\Resource\CanvasResourceLinkCollection;
@@ -214,6 +215,7 @@ HTML;
       ->addCacheableDependency($all_content_entity_create_links)
       ->addCacheableDependency($languages_cacheability)
       ->addCacheableDependency($site_url_cacheability)
+      ->addCacheableDependency((new CacheableMetadata())->setCacheTags(['config:' . GridPlacement::CONFIG_NAME]))
       ->setAttachments([
         'library' => [
           'canvas/canvas-ui',
@@ -264,6 +266,8 @@ HTML;
             'siteUrl' => $site_url,
             'loginUrl' => $this->urlGenerator->generateFromRoute('user.login'),
             'viewports' => $theme_settings['viewports'] ?? [],
+            // Ordered from widest to narrowest. Grids store a layout per ID.
+            'breakpoints' => GridPlacement::breakpoints(),
           ],
           // Override actual `canvasData` with dummy data for code component
           // editor development purposes.

@@ -8,6 +8,7 @@ import { Box, Flex } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import SidebarNode from '@/components/sidePanel/SidebarNode';
+import { isGridType } from '@/features/grid/gridLayout';
 import LayersDropZone from '@/features/layout/layers/LayersDropZone';
 import SlotLayer from '@/features/layout/layers/SlotLayer';
 import ComponentContextMenu, {
@@ -148,7 +149,11 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
             title={nodeName}
             draggable={true}
             variant={
-              isMarkerComponentType(component.type) ? 'marker' : 'component'
+              isMarkerComponentType(component.type)
+                ? 'marker'
+                : isGridType(component.type)
+                  ? 'element'
+                  : 'component'
             }
             hovered={isHovered}
             selected={isSelected}
