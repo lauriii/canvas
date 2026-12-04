@@ -1115,7 +1115,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       or Off, and an allowed value by the component's label (`meta:enum`,
       which the suggestions add to the schema of the inputs that mirror the
       prop). The stored value stays available as a tooltip and to
-      assistive technology. The preview is a polite live region.
+      assistive technology. In the panel, the message of the preview
+      (not its label, not "Evaluating…") is a polite live region. The
+      input with field tokens does not announce its preview, which runs
+      anew at every pause in typing.
     - A new condition starts with the operator for the kind of its field.
       Each operator declares the kinds it is the default for
       (`ConditionOperator::$defaultFor`): "is on" (checkbox), "is in the

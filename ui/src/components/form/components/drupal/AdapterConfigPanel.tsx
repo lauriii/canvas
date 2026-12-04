@@ -301,6 +301,7 @@ const AdapterConfigPanel = ({
             preview={preview}
             propName={propName}
             propSchema={conditionContext.propSchema}
+            announce
           />
         )}
         {applyError && (

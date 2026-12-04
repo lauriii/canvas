@@ -125,11 +125,17 @@ describe('AdapterConfigPanel', () => {
     ]);
     const preview = within(panel).getByTestId('adapter-preview');
     expect(preview).toHaveTextContent('Evaluating…');
+    // The live region holds the message only: a screen reader reads each
+    // value once, not "Evaluating…" and not the label of the row.
+    const status = within(panel).getByRole('status');
+    expect(preview).toContainElement(status);
+    expect(status).toBeEmptyDOMElement();
     expect(apply).toBeDisabled();
 
     await answer({ data: { value: 'December 3, 2026' } });
 
     expect(preview).toHaveTextContent('December 3, 2026');
+    expect(status).toHaveTextContent(/^December 3, 2026$/);
     expect(apply).toBeEnabled();
   });
 

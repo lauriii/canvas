@@ -148,54 +148,63 @@ const PreviewValue = ({
   );
 };
 
-// The row that shows the live preview of a value. It is a live region: a
-// screen reader announces the value, or why there is none, as it changes.
-// `propName` and `propSchema` say what a value means for the prop.
+// The row that shows the live preview of a value. `propName` and
+// `propSchema` say what a value means for the prop.
+//
+// With `announce`, the message of the row (the value, the error, or why there
+// is none) is a live region that a screen reader reads out as it changes.
+// The label of the row and "Evaluating…" are outside of it: each change of
+// the value is read once, without them. The input with field tokens does not
+// announce: its preview runs anew at every pause in typing.
 export const AdapterPreviewRow = ({
   preview,
   testId = 'adapter-preview',
   propName = '',
   propSchema,
-  messageId,
+  announce = false,
 }: {
   preview: AdapterPreview;
   testId?: string;
   propName?: string;
   propSchema?: SlotSchema;
-  // The ID of the message of the row, for an element that it describes.
-  messageId?: string;
-}) => (
-  <Flex
-    direction="column"
-    gap="1"
-    className={styles.previewRow}
-    role="status"
-    aria-live="polite"
-    data-testid={testId}
-  >
-    <Text size="1" weight="bold">
-      Preview
-    </Text>
-    <Box id={messageId}>
-      {!preview.complete ? (
-        <Text size="1" color="gray">
-          Configure all required inputs to see a preview.
-        </Text>
-      ) : preview.loading ? (
+  announce?: boolean;
+}) => {
+  const evaluating = preview.complete && preview.loading;
+  return (
+    <Flex
+      direction="column"
+      gap="1"
+      className={styles.previewRow}
+      data-testid={testId}
+    >
+      <Text size="1" weight="bold">
+        Preview
+      </Text>
+      {evaluating && (
         <Text size="1" color="gray">
           Evaluating…
         </Text>
-      ) : preview.error ? (
-        <Text size="1" color="red" className={styles.previewValue}>
-          {preview.error}
-        </Text>
-      ) : preview.hasValue ? (
-        <PreviewValue
-          value={preview.value}
-          propName={propName}
-          propSchema={propSchema}
-        />
-      ) : null}
-    </Box>
-  </Flex>
-);
+      )}
+      <Box
+        role={announce ? 'status' : undefined}
+        aria-live={announce ? 'polite' : undefined}
+      >
+        {evaluating ? null : !preview.complete ? (
+          <Text size="1" color="gray">
+            Configure all required inputs to see a preview.
+          </Text>
+        ) : preview.error ? (
+          <Text size="1" color="red" className={styles.previewValue}>
+            {preview.error}
+          </Text>
+        ) : preview.hasValue ? (
+          <PreviewValue
+            value={preview.value}
+            propName={propName}
+            propSchema={propSchema}
+          />
+        ) : null}
+      </Box>
+    </Flex>
+  );
+};

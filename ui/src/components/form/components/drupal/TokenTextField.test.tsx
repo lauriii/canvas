@@ -134,6 +134,8 @@ describe('TokenTextField', () => {
     expect(
       within(field).getByTestId('token-text-preview-text'),
     ).toHaveTextContent('Preview value');
+    // The preview runs anew at every pause in typing: it is not announced.
+    expect(within(field).queryByRole('status')).not.toBeInTheDocument();
 
     await user.click(apply);
 

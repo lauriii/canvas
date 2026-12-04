@@ -1252,8 +1252,12 @@ configuration panel:
   succeeded. Apply is described (`aria-describedby`) by why it is disabled:
   no transform, inputs to complete, a preview in flight, or the preview
   error.
-- The preview row is a polite live region (`role="status"`): a screen reader
-  announces the value, "Evaluating…" and errors as they change. It shows
+- In the panel, the message of the preview row is a polite live region
+  (`role="status"`): a screen reader announces the value, the error, or
+  why there is none, once per change. The label "Preview" and
+  "Evaluating…" are outside of it, so they are not read with every value.
+  The preview of the input with field tokens of a text prop is not
+  announced: it runs anew at every pause in typing. The preview row shows
   the value as the author reads it (`propValueText()`): a boolean by what
   it means for the prop, Shown or Hidden for a prop whose name says that it
   shows or hides something (`visible`, `showBadge`, `isHidden`), else On or
