@@ -94,6 +94,8 @@ const PageInfo = () => {
   const previouslyEdited = useAppSelector(selectPreviouslyEdited);
   const dispatch = useAppDispatch();
   const title = useEntityTitle();
+  // On the Canvas root (e.g. `/canvas`) no entity is loaded.
+  const pageLabel = entityId ? title || 'Untitled page' : 'No page selected';
 
   const { isTemplateContext, isTemplatePreviewRoute } = useTemplateRef();
   const isTemplateRoute = isTemplateContext || isTemplatePreviewRoute;
@@ -365,17 +367,8 @@ const PageInfo = () => {
                   {isCurrentPageHomepage
                     ? iconMap['Homepage']
                     : iconMap['Page']}
-                  <span
-                    className={styles.pageTitle}
-                    title={
-                      title !== undefined
-                        ? title || 'Untitled page'
-                        : 'No page selected'
-                    }
-                  >
-                    {title !== undefined
-                      ? title || 'Untitled page'
-                      : 'No page selected'}
+                  <span className={styles.pageTitle} title={pageLabel}>
+                    {pageLabel}
                   </span>
                 </>
               )}

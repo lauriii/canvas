@@ -8,6 +8,7 @@ import {
   moveNode,
   selectLayout,
   selectLayoutHistory,
+  setInitialLayoutModel,
   setLayoutModel,
   shiftNode,
   sortNode,
@@ -259,9 +260,8 @@ describe('Undo/redo', () => {
     expect(state.present).to.eq(initialState);
     expect(state.past.length).to.eq(0);
     expect(state.future.length).to.eq(0);
-    store.dispatch(setLayoutModel(layout));
-    const undoItem = selectUndoItem(store.getState());
-    expect(undoItem.targetSlice).to.eq('layoutModel');
+    store.dispatch(setInitialLayoutModel(layout));
+    expect(selectUndoItem(store.getState())).to.eq(undefined);
 
     state = selectLayoutHistory(store.getState());
     expect(state.present.layout).to.deep.equal(layout.layout);
