@@ -455,7 +455,10 @@ final class WorkspaceAutoSave {
       return;
     }
     $owning = $this->entityTypeManager->getStorage('workspace')->load($owning_id);
-    throw new WorkspaceEntityLockedException($owning_id, $owning !== NULL ? (string) $owning->label() : $owning_id);
+    // Only offer workspace switching when the user has correct access.
+    // @see \Drupal\canvas\Controller\ApiLayoutController::buildWorkspaceLockInfo()
+    $can_switch = $owning !== NULL && $owning->access('view', $this->currentUser);
+    throw new WorkspaceEntityLockedException($owning_id, $owning !== NULL ? (string) $owning->label() : $owning_id, $can_switch);
   }
 
   /**

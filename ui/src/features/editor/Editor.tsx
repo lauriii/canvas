@@ -70,6 +70,15 @@ const Editor: React.FC<EditorProps> = ({ context, disable = false }) => {
 
   if (latestError) {
     if (latestError.status === '409') {
+      // 409/code 8 means the content is locked by another workspace.
+      // Show the API lock message (it names the owning workspace and next step),
+      // instead of the generic “external edit” refresh message.
+      const lockError = latestError.errors?.errors?.find(
+        (entry: any) => entry?.code === 8,
+      );
+      if (lockError) {
+        return <ConflictWarning message={lockError.detail} />;
+      }
       return <ConflictWarning />;
     }
     // Per-content editing: the entity became non-editable in Canvas (its

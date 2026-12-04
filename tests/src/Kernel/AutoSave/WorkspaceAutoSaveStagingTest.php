@@ -1004,6 +1004,29 @@ final class WorkspaceAutoSaveStagingTest extends CanvasKernelTestBase {
     catch (WorkspaceEntityLockedException $e) {
       self::assertSame('campaign', $e->workspaceId);
       self::assertSame('Campaign', $e->workspaceLabel);
+      // The test user has access to every workspace, so the message offers the
+      // switch.
+      self::assertSame('This content has pending changes in the "Campaign" workspace. Publish or discard them there first, or switch to that workspace to continue editing.', $e->getMessage());
+    }
+
+    // The lock message should only offer "switch workspace" when the user can
+    // view the owning workspace. `executeInWorkspace()` leaves that workspace
+    // active after the callback, so switch back to Live before creating the
+    // user (roles cannot be saved in a workspace).
+    $workspace_manager->switchToLive();
+    $outsider = $this->createUser(['administer entity_test content']);
+    \assert($outsider instanceof User);
+    $this->setCurrentUser($outsider);
+    try {
+      $workspace_manager->executeInWorkspace(AutoSaveWorkspace::ID, function () use ($entity, $auto_save_manager): void {
+        $draft = clone $entity;
+        $draft->set('name', 'main draft');
+        $auto_save_manager->saveEntity($draft);
+      });
+      $this->fail('A staged write for an entity owned by another workspace must throw.');
+    }
+    catch (WorkspaceEntityLockedException $e) {
+      self::assertSame('This content has pending changes in the "Campaign" workspace. Publish or discard them there first to continue editing.', $e->getMessage());
     }
 
     // Discarding the owner's staging releases it.

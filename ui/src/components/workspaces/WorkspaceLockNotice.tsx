@@ -1,8 +1,10 @@
 import { LockClosedIcon } from '@radix-ui/react-icons';
-import { Avatar, Badge, Box, Button, Flex, Text } from '@radix-ui/themes';
+import { Box, Button, Flex, Text } from '@radix-ui/themes';
 import { skipToken } from '@reduxjs/toolkit/query';
 
-import { getAvatarInitialColor, getTimeAgo } from '@/components/review/utils';
+import { useAppSelector } from '@/app/hooks';
+import { getTimeAgo } from '@/components/review/utils';
+import { selectLatestError } from '@/features/error-handling/queryErrorSlice';
 import { extractEntityParams } from '@/services/baseQuery';
 import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
 import { useActivateWorkspaceMutation } from '@/services/workspacesApi';
@@ -14,6 +16,7 @@ import styles from './WorkspaceLockNotice.module.css';
 // only source: every editor URL boots through the entity-less route, so the
 // boot settings carry no per-entity data.
 const WorkspaceLockNotice = () => {
+  const latestError = useAppSelector(selectLatestError);
   // Mounted above the router, so read the entity from the URL like the base
   // query does.
   const params = extractEntityParams(window.location.href);
@@ -33,7 +36,12 @@ const WorkspaceLockNotice = () => {
   const lockedInWorkspace = layout?.lockedInWorkspace ?? null;
   const [activateWorkspace, { isLoading }] = useActivateWorkspaceMutation();
 
-  if (!lockedInWorkspace) {
+  // Do not show lock error if a 409-triggered full-editor error is shown.
+  const lockErrorShown =
+    latestError?.status === '409' &&
+    latestError.errors?.errors?.some((entry: any) => entry?.code === 8);
+
+  if (!lockedInWorkspace || lockErrorShown) {
     return null;
   }
 
@@ -50,6 +58,9 @@ const WorkspaceLockNotice = () => {
 
   const owner = lockedInWorkspace.owner ?? null;
   const updated = lockedInWorkspace.updated ?? null;
+  const lockText = lockedInWorkspace.canSwitch
+    ? 'It must be edited in that workspace. This draft is view-only.'
+    : 'It can be edited again only after the pending changes are published or discarded in that workspace. This draft is view-only.';
 
   return (
     <Box
@@ -60,29 +71,18 @@ const WorkspaceLockNotice = () => {
         <Flex align="center" justify="center" className={styles.iconWrap}>
           <LockClosedIcon />
         </Flex>
-        <Flex align="center" gap="2" flexGrow="1" wrap="wrap">
-          {owner && (
-            <Avatar
-              size="1"
-              radius="full"
-              src={owner.avatar ?? undefined}
-              fallback={owner.name.charAt(0).toUpperCase()}
-              color={getAvatarInitialColor(0)}
-              alt={owner.name}
-            />
-          )}
+        <Flex direction="column" gap="1" flexGrow="1" minWidth="0">
           <Text size="2">
             {owner ? `${owner.name} has` : 'This content has'} pending changes
-            in
-          </Text>
-          <Badge size="1" color="amber" variant="soft">
-            {lockedInWorkspace.label}
-          </Badge>
-          {updated ? (
-            <Text size="1" color="gray">
-              {getTimeAgo(updated)}
+            in workspace{' '}
+            <Text as="span" weight="bold">
+              {lockedInWorkspace.label}
             </Text>
-          ) : null}
+            {updated ? ` ${getTimeAgo(updated)}` : ''}.{' '}
+            <Text as="span" color="gray">
+              {lockText}
+            </Text>
+          </Text>
         </Flex>
         {lockedInWorkspace.canSwitch && (
           <Button size="1" loading={isLoading} onClick={handleSwitch}>

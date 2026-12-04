@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   layoutQuery: vi.fn((..._args: unknown[]) => ({ data: undefined }) as any),
   activate: vi.fn(),
   reload: vi.fn(),
+  latestError: { current: undefined as any },
 }));
 vi.mock('@/services/componentAndLayout', () => ({
   useGetPageLayoutQuery: mocks.layoutQuery,
@@ -22,6 +23,12 @@ vi.mock('@/services/workspacesApi', () => ({
 vi.mock('@/components/review/utils', () => ({
   getAvatarInitialColor: () => 'blue',
   getTimeAgo: (timestamp: number) => `time-ago:${timestamp}`,
+}));
+vi.mock('@/features/error-handling/queryErrorSlice', () => ({
+  selectLatestError: () => mocks.latestError.current,
+}));
+vi.mock('@/app/hooks', () => ({
+  useAppSelector: (selector: any) => selector({}),
 }));
 
 const lock = (
@@ -46,6 +53,7 @@ describe('WorkspaceLockNotice', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.layoutQuery.mockReturnValue({ data: undefined });
+    mocks.latestError.current = undefined;
     window.history.pushState({}, '', '/canvas/editor/node/1');
   });
 
@@ -113,13 +121,60 @@ describe('WorkspaceLockNotice', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('hides "Switch workspace" when the editor cannot switch', () => {
+  it('hides the notice while the refused edit shows the lock warning', () => {
+    mocks.layoutQuery.mockReturnValue({
+      data: { lockedInWorkspace: lock() },
+    });
+    mocks.latestError.current = {
+      status: '409',
+      errors: { errors: [{ code: 8, detail: 'Locked.' }] },
+      message: '',
+    };
+    renderNotice();
+
+    expect(
+      screen.queryByTestId('canvas-workspace-lock-notice'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the notice when a 409 is not the workspace lock', () => {
+    mocks.layoutQuery.mockReturnValue({
+      data: { lockedInWorkspace: lock() },
+    });
+    mocks.latestError.current = {
+      status: '409',
+      errors: { errors: [{ code: 4, detail: 'Conflict.' }] },
+      message: '',
+    };
+    renderNotice();
+
+    expect(screen.getByTestId('canvas-workspace-lock-notice')).toBeVisible();
+  });
+
+  it('says the content is read-only here when the editor can switch', () => {
+    mocks.layoutQuery.mockReturnValue({
+      data: { lockedInWorkspace: lock() },
+    });
+    renderNotice();
+
+    const notice = screen.getByTestId('canvas-workspace-lock-notice');
+    expect(notice).toHaveTextContent(
+      'It must be edited in that workspace. This draft is view-only.',
+    );
+  });
+
+  it('hides "Switch workspace" and says how the lock clears when the editor cannot switch', () => {
     mocks.layoutQuery.mockReturnValue({
       data: { lockedInWorkspace: lock({ canSwitch: false }) },
     });
     renderNotice();
 
     expect(screen.getByTestId('canvas-workspace-lock-notice')).toBeVisible();
+    expect(
+      screen.getByTestId('canvas-workspace-lock-notice'),
+    ).toHaveTextContent(
+      'It can be edited again only after the pending changes are published or discarded in that workspace. This draft is view-only.',
+    );
     expect(
       screen.queryByRole('button', { name: 'Switch workspace' }),
     ).not.toBeInTheDocument();

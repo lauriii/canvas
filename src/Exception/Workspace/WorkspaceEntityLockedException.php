@@ -21,8 +21,12 @@ final class WorkspaceEntityLockedException extends ConflictHttpException {
   public function __construct(
     public readonly string $workspaceId,
     public readonly string $workspaceLabel,
+    bool $can_switch = TRUE,
   ) {
-    parent::__construct(\sprintf('This content has pending changes in the "%s" workspace. Publish or discard them there first, or switch to that workspace to continue editing.', $workspaceLabel));
+    $message = $can_switch
+      ? \sprintf('This content has pending changes in the "%s" workspace. Publish or discard them there first, or switch to that workspace to continue editing.', $workspaceLabel)
+      : \sprintf('This content has pending changes in the "%s" workspace. Publish or discard them there first to continue editing.', $workspaceLabel);
+    parent::__construct($message);
   }
 
 }
