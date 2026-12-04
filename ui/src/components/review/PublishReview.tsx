@@ -141,16 +141,15 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   );
 
   // The changes the side-by-side review page can show, in list order.
-  const reviewableChanges = useMemo(() => {
-    if (!conflictUxEnabled) {
-      return [];
-    }
-    return changes.filter(
-      (change) =>
-        !change.hasConflict &&
-        (isViewChangeAvailable ? isViewChangeAvailable(change) : true),
-    );
-  }, [changes, conflictUxEnabled, isViewChangeAvailable]);
+  const reviewableChanges = useMemo(
+    () =>
+      changes.filter(
+        (change) =>
+          !change.hasConflict &&
+          (isViewChangeAvailable ? isViewChangeAvailable(change) : true),
+      ),
+    [changes, isViewChangeAvailable],
+  );
 
   // Publishing covers the whole workspace: snapshot the pending pointers and
   // show the "Published" flash once they have all left the change list.
@@ -298,6 +297,11 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   const handleResolveConflict = (change?: UnpublishedChange) => {
     onOpenChangeHandler(false);
     onResolveConflict?.(change ?? firstConflictedChange);
+  };
+
+  const handleViewClick = (change: UnpublishedChange) => {
+    onOpenChangeHandler(false);
+    onViewClick?.(change);
   };
 
   // Review every reviewable change in turn on the side-by-side page.
@@ -550,7 +554,7 @@ const PublishReview: React.FC<PublishReviewProps> = ({
                       groups={groups}
                       isBusy={isBusy}
                       onDiscardClick={onDiscardClick}
-                      onViewClick={onViewClick}
+                      onViewClick={onViewClick ? handleViewClick : undefined}
                       isViewChangeAvailable={isViewChangeAvailable}
                       onResolveConflict={handleResolveConflict}
                       pageStatusMap={pageStatusMap}
@@ -561,7 +565,7 @@ const PublishReview: React.FC<PublishReviewProps> = ({
             </Box>
             <Divider />
             <Flex p="4" justify="end" align="center" gap="4" width="100%">
-              {conflictUxEnabled && onReviewAllChanges && (
+              {onReviewAllChanges && (
                 <Button
                   size="1"
                   variant="ghost"

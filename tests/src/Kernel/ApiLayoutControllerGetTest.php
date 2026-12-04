@@ -519,11 +519,6 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
     string $expected_title,
     ?string $workspace_id,
   ): void {
-    // The `autoSaved` query argument and `updated` response property are gated
-    // behind the `canvas_dev_cd` module.
-    // @todo Remove in https://git.drupalcode.org/project/canvas/-/work_items/3591732
-    $this->enableModules(['canvas_dev_cd']);
-
     $permissions = [Page::CREATE_PERMISSION, Page::EDIT_PERMISSION];
     if ($workspace_id !== NULL) {
       $permissions[] = 'view any workspace';

@@ -279,6 +279,7 @@ describe('UnpublishedChanges', () => {
   });
 
   it('opens the side-by-side review for a viewed change', () => {
+    mocks.locationPathname = '/editor/canvas_page/5';
     render(<UnpublishedChanges />);
 
     const viewedPageChange: UnpublishedChange = {
@@ -292,17 +293,19 @@ describe('UnpublishedChanges', () => {
       state: {
         selectedPointers: ['canvas_page:1:en'],
         reviewPointers: ['canvas_page:1:en'],
+        returnTo: '/editor/canvas_page/5',
       },
     });
   });
 
-  it('does not expose side-by-side review handlers when conflict UX is disabled', () => {
+  it('exposes side-by-side review handlers when conflict UX is disabled', () => {
     mocks.conflictUxEnabled = false;
 
     render(<UnpublishedChanges />);
 
-    expect(mocks.publishReviewProps.onViewClick).toBeUndefined();
-    expect(mocks.publishReviewProps.isViewChangeAvailable).toBeUndefined();
+    expect(mocks.publishReviewProps.onReviewAllChanges).toBeDefined();
+    expect(mocks.publishReviewProps.onViewClick).toBeDefined();
+    expect(mocks.publishReviewProps.isViewChangeAvailable).toBeDefined();
   });
 
   it('invalidates the workspaces cache after a successful publish', async () => {

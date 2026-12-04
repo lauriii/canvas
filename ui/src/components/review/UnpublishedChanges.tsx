@@ -258,9 +258,6 @@ const UnpublishedChanges = () => {
   };
 
   const navigateToReview = (selectedChanges: UnpublishedChange[]) => {
-    if (!conflictUxEnabled) {
-      return;
-    }
     const reviewableChanges = selectedChanges.filter(isReviewableChange);
     const firstReviewableChange = reviewableChanges[0];
     if (!firstReviewableChange) {
@@ -270,6 +267,7 @@ const UnpublishedChanges = () => {
       state: {
         selectedPointers: selectedChanges.map((change) => change.pointer),
         reviewPointers: reviewableChanges.map((change) => change.pointer),
+        returnTo: `${location.pathname}${location.search}`,
       },
     });
   };
@@ -376,11 +374,9 @@ const UnpublishedChanges = () => {
       onOpenChangeCallback={onOpenChangeHandler}
       onPublishClick={onPublishClick}
       onDiscardClick={onDiscardClick}
-      onViewClick={
-        conflictUxEnabled ? (change) => navigateToReview([change]) : undefined
-      }
-      onReviewAllChanges={conflictUxEnabled ? navigateToReview : undefined}
-      isViewChangeAvailable={conflictUxEnabled ? isReviewableChange : undefined}
+      onViewClick={(change) => navigateToReview([change])}
+      onReviewAllChanges={navigateToReview}
+      isViewChangeAvailable={isReviewableChange}
       onResolveConflict={(change) => {
         if (change && conflictUxEnabled) {
           navigate(getConflictRouteForChange(change));
