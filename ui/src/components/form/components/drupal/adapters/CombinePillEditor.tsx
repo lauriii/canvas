@@ -338,12 +338,12 @@ export const CombinePillEditor = ({
         })}
       </Flex>
       {/* The buttons wrap in a narrow Settings panel. */}
-      <Flex align="center" gap="2" mt="1" wrap="wrap">
+      <Flex align="center" gap="4" mt="2" wrap="wrap">
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
             <Button
               size="1"
-              variant="soft"
+              variant="ghost"
               disabled={atCap || candidates.length === 0}
               data-testid="combine-insert-field"
             >
@@ -371,7 +371,7 @@ export const CombinePillEditor = ({
             <DropdownMenu.Trigger>
               <Button
                 size="1"
-                variant="soft"
+                variant="ghost"
                 disabled={atCap}
                 data-testid="combine-insert-transform"
               >
