@@ -49,9 +49,12 @@ import type React from 'react';
 
 import styles from './EditorFrame.module.css';
 
-// Zoom sensitivity settings - picked based on how they feel during testing
-const WHEEL_ZOOM_SENSITIVITY = 0.001; // Using a mouse wheel (or trackpad two finger up/down while holding ctrl/cmd)
-const PINCH_ZOOM_SENSITIVITY = 0.01; // Using a trackpad pinch gesture
+// Zoom sensitivity for Ctrl/Cmd + wheel, picked based on how it feels during
+// testing. A trackpad pinch sends many small deltas and a mouse wheel notch one
+// large delta, so each delta is capped: a notch zooms by about 10% and a pinch
+// follows the fingers.
+const WHEEL_ZOOM_SENSITIVITY = 0.01;
+const MAX_WHEEL_ZOOM_DELTA = 10;
 
 // While dragging a component, holding the pointer near the top or bottom edge of
 // the editor pane auto-scrolls the canvas vertically, so you can place a component
@@ -204,6 +207,67 @@ const EditorFrame: React.FC = () => {
 
   useResizeObserver(scalingContainerRef, updateEditorFrameSize);
 
+  // The point, in client coordinates, that stays in place on the next scale
+  // change. Null means the center of the editor pane.
+  const zoomAnchorRef = useRef<{ x: number; y: number } | null>(null);
+  // The preview point held under the anchor by the last scale change, in
+  // unscaled preview coordinates.
+  const lastZoomAnchorRef = useRef<{
+    previewX: number;
+    previewY: number;
+  } | null>(null);
+
+  // Scale the preview while keeping the anchor point in place, so the preview
+  // zooms toward the cursor and doesn't move out of view.
+  const applyScale = useCallback(
+    (scale: number, anchor: { x: number; y: number } | null = null) => {
+      const pane = editorPaneRef.current;
+      const scalingContainer = scalingContainerRef.current;
+      if (!pane || !scalingContainer) {
+        return;
+      }
+
+      const paneRect = pane.getBoundingClientRect();
+      const anchorClientX = anchor?.x ?? paneRect.left + pane.clientWidth / 2;
+      const anchorClientY = anchor?.y ?? paneRect.top + pane.clientHeight / 2;
+      const before = scalingContainer.getBoundingClientRect();
+      // Transforms don't affect offsetWidth, so this is the applied scale.
+      const currentScale = before.width / scalingContainer.offsetWidth || 1;
+      // The anchor in unscaled preview coordinates. Scroll positions are
+      // rounded to whole pixels, so measuring the point again on every step of
+      // a continuous zoom would let it drift. Keep the previous step's point
+      // while it is still within a pixel of the anchor.
+      const last = lastZoomAnchorRef.current;
+      const keepLast =
+        last &&
+        Math.abs(before.left + last.previewX * currentScale - anchorClientX) <=
+          1 &&
+        Math.abs(before.top + last.previewY * currentScale - anchorClientY) <=
+          1;
+      const previewX = keepLast
+        ? last.previewX
+        : (anchorClientX - before.left) / currentScale;
+      const previewY = keepLast
+        ? last.previewY
+        : (anchorClientY - before.top) / currentScale;
+      lastZoomAnchorRef.current = { previewX, previewY };
+
+      scalingContainer.style.transform = `scale(${scale})`;
+      updateEditorFrameSize();
+
+      // A scroll position synced from Redux before this scale change would undo
+      // the adjustment below.
+      if (animFrameScrollRef.current) {
+        cancelAnimationFrame(animFrameScrollRef.current);
+        animFrameScrollRef.current = null;
+      }
+      const after = scalingContainer.getBoundingClientRect();
+      pane.scrollLeft += after.left + previewX * scale - anchorClientX;
+      pane.scrollTop += after.top + previewY * scale - anchorClientY;
+    },
+    [updateEditorFrameSize],
+  );
+
   const debouncedScrollPosUpdate = useDebouncedCallback(() => {
     if (!isDragging) {
       dispatch(
@@ -339,27 +403,39 @@ const EditorFrame: React.FC = () => {
     spaceKeyPressedRef.current = spaceKeyPressed;
   }, [spaceKeyPressed]);
 
-  useEffect(() => {
+  // A layout effect, so that hiding, resetting and showing the preview happen
+  // before the browser paints, and the reset shows as a single step.
+  useLayoutEffect(() => {
     if (!firstLoadComplete) {
+      // Hide the previous entity's preview while the next one loads.
+      setIsVisible(false);
       return;
     }
-    if (scalingContainerRef.current && editorPaneRef.current) {
+    const pane = editorPaneRef.current;
+    if (scalingContainerRef.current && pane) {
+      // Each entity or template opens at 100%. Apply it to the DOM right away,
+      // so the preview is measured at that scale.
+      applyScale(1);
+
       // Measure the preview's actual offset in the pane. Deriving it from the
       // pane's scrollHeight is unreliable, because content can briefly
       // overflow the frame while the preview loads.
       const previewTop =
         scalingContainerRef.current.getBoundingClientRect().top -
-        editorPaneRef.current.getBoundingClientRect().top +
-        editorPaneRef.current.scrollTop;
+        pane.getBoundingClientRect().top +
+        pane.scrollTop;
 
       const y = previewTop - 50;
-      const x = getHalfwayScrollPosition(editorPaneRef.current);
+      const x = getHalfwayScrollPosition(pane);
 
-      // Scroll the preview to the middle top.
-      dispatch(setEditorFrameViewPort({ x: x, y: y }));
+      // Scroll the preview to the middle top. Also scroll the DOM right away,
+      // so the preview doesn't show at the previous position first.
+      pane.scrollLeft = x;
+      pane.scrollTop = y;
+      dispatch(setEditorFrameViewPort({ x, y, scale: 1 }));
       setIsVisible(true);
     }
-  }, [dispatch, firstLoadComplete]);
+  }, [applyScale, dispatch, firstLoadComplete]);
 
   useEffect(() => {
     // We can't update the scroll position while dragging is happening because DNDKit seems to cancel the drag operation
@@ -460,7 +536,6 @@ const EditorFrame: React.FC = () => {
   );
 
   // Pinch gesture tracking refs
-  const isPinchingRef = useRef(false); // True during any pinch gesture (used for zoom sensitivity in onWheel)
   const isSafariGestureActiveRef = useRef(false); // True during Safari GestureEvents (blocks onWheel)
   const pinchStartScaleRef = useRef(1); // Scale at gesture start (Safari only)
   const pinchMovementBaselineRef = useRef(0); // Initial movement[0] value to normalize Safari gesture deltas
@@ -491,14 +566,22 @@ const EditorFrame: React.FC = () => {
 
           dispatch(setIsZooming(true));
 
-          // Use higher sensitivity for trackpad pinch (isPinchingRef) vs mouse wheel.
-          // Scale proportionally to current scale for a logarithmic zoom feel.
-          const sensitivity = isPinchingRef.current
-            ? PINCH_ZOOM_SENSITIVITY
-            : WHEEL_ZOOM_SENSITIVITY;
-          const scaleDelta = -dy * sensitivity * editorViewPort.scale;
-          const newScale = clampScale(editorViewPort.scale + scaleDelta);
+          // Scale exponentially for a logarithmic zoom feel, so zooming in and
+          // back out by the same amount returns to the same scale.
+          const cappedDelta = Math.max(
+            -MAX_WHEEL_ZOOM_DELTA,
+            Math.min(MAX_WHEEL_ZOOM_DELTA, dy),
+          );
+          const newScale = clampScale(
+            editorViewPort.scale *
+              Math.exp(-cappedDelta * WHEEL_ZOOM_SENSITIVITY),
+          );
 
+          // Zoom toward the cursor. Only set the anchor when the scale changes,
+          // otherwise no scale sync would consume it.
+          if (newScale !== editorViewPort.scale) {
+            zoomAnchorRef.current = { x: event.clientX, y: event.clientY };
+          }
           dispatch(setEditorFrameViewPort({ scale: newScale }));
           debouncedIsZoomingUpdate();
         } else {
@@ -512,17 +595,9 @@ const EditorFrame: React.FC = () => {
           }
         }
       },
-      onPinch: ({ first, last, movement, event }) => {
+      onPinch: ({ first, last, movement, origin, event }) => {
         const eventType = (event as Event)?.type ?? '';
         const isSafariGesture = eventType.startsWith('gesture');
-
-        // Track pinch state for all browsers (used by onWheel for sensitivity selection)
-        if (first) {
-          isPinchingRef.current = true;
-        }
-        if (last) {
-          isPinchingRef.current = false;
-        }
 
         // Chrome/Firefox handle pinch via onWheel; only Safari uses GestureEvents here
         if (!isSafariGesture) {
@@ -544,18 +619,11 @@ const EditorFrame: React.FC = () => {
         );
 
         // Write scale directly to DOM for smooth 60fps updates, bypassing Redux
-        // until gesture ends. Also update frame size since ResizeObserver doesn't
-        // fire for transform changes.
-        if (scalingContainerRef.current) {
-          scalingContainerRef.current.style.transform = `scale(${newScale})`;
-          updateEditorFrameSize();
-        }
+        // until gesture ends. Zoom toward the point between the fingers.
+        applyScale(newScale, { x: origin[0], y: origin[1] });
 
         if (last) {
           // Sync final scale to Redux
-          if (scalingContainerRef.current) {
-            scalingContainerRef.current.style.transform = `scale(${newScale})`;
-          }
           dispatch(setEditorFrameViewPort({ scale: newScale }));
 
           // Clear Safari gesture flag after dispatching
@@ -590,10 +658,9 @@ const EditorFrame: React.FC = () => {
   useLayoutEffect(() => {
     if (isSafariGestureActiveRef.current) return;
 
-    if (scalingContainerRef.current) {
-      scalingContainerRef.current.style.transform = `scale(${editorViewPort.scale})`;
-    }
-  }, [editorViewPort.scale]);
+    applyScale(editorViewPort.scale, zoomAnchorRef.current);
+    zoomAnchorRef.current = null;
+  }, [applyScale, editorViewPort.scale]);
 
   useEffect(() => {
     return () => {

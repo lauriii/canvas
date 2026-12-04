@@ -10,7 +10,6 @@ import {
   selectViewportWidth,
   setEditorFrameViewPort,
 } from '@/features/ui/uiSlice';
-import { getHalfwayScrollPosition } from '@/utils/function-utils';
 
 import type React from 'react';
 import type { RefObject } from 'react';
@@ -59,20 +58,24 @@ const ViewportToolbar: React.FC<ViewportToolbarProps> = (props) => {
       );
 
       requestAnimationFrame(() => {
-        if (editorPaneRef.current && scalingContainerRef.current) {
-          // Calculate the height of the preview (getBoundingClientRect takes into account scaling).
-          const previewHeight =
-            scalingContainerRef.current.getBoundingClientRect().height;
+        const pane = editorPaneRef.current;
+        if (pane && scalingContainerRef.current) {
+          // Position the scroll from the preview's own position. The pane's
+          // scroll size can still include overlay elements sized for the
+          // previous scale at this point.
+          const paneRect = pane.getBoundingClientRect();
+          const previewRect =
+            scalingContainerRef.current.getBoundingClientRect();
+          const previewLeft =
+            previewRect.left - paneRect.left + pane.scrollLeft;
+          const previewTop = previewRect.top - paneRect.top + pane.scrollTop;
 
-          // Calculate the center offset inside the editor frame.
-          const editorFrameHeight = editorPaneRef.current.scrollHeight;
-          const centerOffset = (editorFrameHeight - previewHeight) / 2;
-
-          const y = centerOffset - 50;
           dispatch(
             setEditorFrameViewPort({
-              x: getHalfwayScrollPosition(editorPaneRef.current),
-              y,
+              // Center the preview horizontally.
+              x: previewLeft + (previewRect.width - pane.clientWidth) / 2,
+              // Show the top of the preview, with a small gap.
+              y: previewTop - 50,
             }),
           );
         }

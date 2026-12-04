@@ -169,9 +169,9 @@ describe('Drupal Canvas editor frame controls/navigation', () => {
     cy.findByTestId('canvas-editor-frame-scaling').should(
       'have.css',
       'transform',
-      'matrix(1.02, 0, 0, 1.02, 0, 0)',
+      'matrix(1.10517, 0, 0, 1.10517, 0, 0)',
     );
-    cy.findByTestId('canvas-editor-frame-controls').findByText('102%');
+    cy.findByTestId('canvas-editor-frame-controls').findByText('111%');
 
     cy.log(
       'Zoom out (twice) by holding ctrl and using the mousewheel (or pinch on track pad)',
@@ -189,11 +189,11 @@ describe('Drupal Canvas editor frame controls/navigation', () => {
     // eslint-disable-next-line cypress/no-unnecessary-waiting
     cy.wait(200);
 
-    // Zoom out second time, should be close to 98%
+    // Zoom out second time, should be close to 90%
     cy.findByTestId('canvas-editor-frame').triggerMouseWheelWithCtrl(20); // Simulate mouse wheel roll with ctrl.
 
-    // With logarithmic zoom, the scale compounds, so we need tolerance
-    // 1.02 → ~1.00 → ~0.98 (actual: 0.979608 due to compounding)
+    // Each wheel event zooms by a factor of e^0.1, so the scale compounds:
+    // 1.105 → 1.00 → 0.905.
     cy.findByTestId('canvas-editor-frame-scaling').should(($el) => {
       const transform = $el.css('transform');
       const match = /matrix\(([\d.-]+), 0, 0, ([\d.-]+), 0, 0\)/.exec(
@@ -201,8 +201,8 @@ describe('Drupal Canvas editor frame controls/navigation', () => {
       );
       expect(match).to.not.be.null;
       const scale = parseFloat(match[1]);
-      expect(scale).to.be.closeTo(0.98, 0.01); // Allow 1% tolerance
+      expect(scale).to.be.closeTo(0.905, 0.01); // Allow 1% tolerance
     });
-    cy.findByTestId('canvas-editor-frame-controls').findByText('98%');
+    cy.findByTestId('canvas-editor-frame-controls').findByText('90%');
   });
 });
