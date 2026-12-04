@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { useAppDispatch } from '@/app/hooks';
 import { setUpdatePreview } from '@/features/layout/layoutModelSlice';
 import { setInitialPageData } from '@/features/pageData/pageDataSlice';
+import { assetLibraryApi } from '@/services/assetLibrary';
 import { brandKitApi } from '@/services/brandKit';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { contentApi } from '@/services/content';
@@ -58,7 +59,10 @@ export const usePublishPendingChanges = ({
       );
       const changedCodeComponentIds = Object.values(changesToPublish)
         .filter((change) => change.entity_type === 'js_component')
-        .map((change) => change.entity_id);
+        .map((change) => String(change.entity_id));
+      const changedAssetLibraryIds = Object.values(changesToPublish)
+        .filter((change) => change.entity_type === 'asset_library')
+        .map((change) => String(change.entity_id));
       const changedBrandKitIds = Object.values(changesToPublish)
         .filter((change) => change.entity_type === 'brand_kit')
         .map((change) => String(change.entity_id));
@@ -140,6 +144,28 @@ export const usePublishPendingChanges = ({
           ),
         );
       }
+
+      // Publishing changes the auto-save starting point of a config entity, and
+      // the next auto-save must send the new value, otherwise the server rejects
+      // it with a 409. The code editor does not subscribe to the auto-save
+      // queries after it loads its data, so invalidating their tags does not
+      // refetch them.
+      changedCodeComponentIds.forEach((id) => {
+        dispatch(
+          componentAndLayoutApi.endpoints.getAutoSave.initiate(id, {
+            forceRefetch: true,
+            subscribe: false,
+          }),
+        );
+      });
+      changedAssetLibraryIds.forEach((id) => {
+        dispatch(
+          assetLibraryApi.endpoints.getAutoSave.initiate(id, {
+            forceRefetch: true,
+            subscribe: false,
+          }),
+        );
+      });
 
       if (changedBrandKitIds.length) {
         dispatch(

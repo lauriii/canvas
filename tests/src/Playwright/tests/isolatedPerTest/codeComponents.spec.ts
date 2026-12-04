@@ -3,9 +3,56 @@ import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
 
+import type { Response } from '@playwright/test';
+
 // @cspell:ignore DeleteGate deletegate
 
 test.describe('Code Components', () => {
+  test('Publishing does not cause an auto-save conflict', async ({
+    page,
+    canvas,
+    drupal,
+  }) => {
+    const conflictWarning = page.getByText(/Your latest change was not saved/);
+    const isCodeComponentAutoSave = (response: Response) =>
+      response.request().method() === 'PATCH' &&
+      response.url().includes('/config/auto-save/js_component/');
+    const autoSaveStatuses: number[] = [];
+    page.on('response', (response) => {
+      if (isCodeComponentAutoSave(response)) {
+        autoSaveStatuses.push(response.status());
+      }
+    });
+
+    await drupal.login({ username: 'editor', password: 'editor' });
+    await canvas.openCanvas(await canvas.createCanvas());
+    const code = await readFile(
+      'tests/fixtures/code_components/page-elements/PageTitle.jsx',
+      'utf-8',
+    );
+    await canvas.createCodeComponent('PublishConflict', code);
+    await canvas.publishAllChanges(['PublishConflict', 'Global CSS']);
+
+    // Wait longer than the auto-save debounce. There are no changes to save.
+    autoSaveStatuses.length = 0;
+    await page.waitForTimeout(3_000);
+    expect(autoSaveStatuses).toEqual([]);
+    await expect(conflictWarning).toBeHidden();
+
+    // The next edit must use the auto-save data from after the publish.
+    await page.keyboard.press('Escape');
+    const nextAutoSave = page.waitForResponse(isCodeComponentAutoSave);
+    await page
+      .locator(
+        '[data-testid="canvas-code-editor-main-panel"] div[role="textbox"]',
+      )
+      .click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type('\n// An edit after the publish.');
+    expect((await nextAutoSave).status()).toBe(200);
+    await expect(conflictWarning).toBeHidden();
+  });
+
   test('Delete gate', async ({ page, canvas, drupal }) => {
     await drupal.login({ username: 'editor', password: 'editor' });
     await canvas.openCanvas(await canvas.createCanvas());

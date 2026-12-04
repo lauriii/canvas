@@ -82,9 +82,14 @@ const Preview = ({ isLoading = false }: { isLoading?: boolean }) => {
     useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const parentRef = useRef<HTMLDivElement>(null);
-  const [isJsImportError, setIsJsImportError] = useState(false);
   const { data: codeComponents } = useGetCodeComponentsQuery();
-  const [jsImportNameWithError, setJsImportNameWithError] = useState('');
+  const importedJsComponents = useAppSelector(
+    selectCodeComponentProperty('importedJsComponents'),
+  );
+  const jsImportNameWithError = importedJsComponents.find(
+    (importName) => !codeComponents?.[importName],
+  );
+  const isJsImportError = jsImportNameWithError !== undefined;
 
   const [iframeSrcDoc, setIframeSrcDoc] = useState('');
   const translatableStrings = getTranslatableStrings(sourceCodeJs);
@@ -197,7 +202,10 @@ const Preview = ({ isLoading = false }: { isLoading?: boolean }) => {
     return false;
   };
 
-  // Collects all the JS components imported in the component's JS code.
+  // Collects all the JS components imported in the component's JS code. This
+  // must depend only on the source code: the dispatched values trigger an
+  // auto-save, so running it when the list of code components is refetched
+  // sends an auto-save with no changes.
   const collectImportedJsComponents = useCallback(
     (ast: File) => {
       // Returns an array of all the imports that start with '@/components/'.
@@ -210,17 +218,8 @@ const Preview = ({ isLoading = false }: { isLoading?: boolean }) => {
       dispatch(
         setCodeComponentProperty(['dataDependencies', dataDependencies]),
       );
-      setIsJsImportError(false);
-      if (imports.length > 0) {
-        imports.map((importName) => {
-          if (!codeComponents?.[importName]) {
-            setIsJsImportError(true);
-            setJsImportNameWithError(importName);
-          }
-        });
-      }
     },
-    [codeComponents, dispatch],
+    [dispatch],
   );
 
   useEffect(() => {
