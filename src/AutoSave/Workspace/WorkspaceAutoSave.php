@@ -570,10 +570,10 @@ final class WorkspaceAutoSave {
       }
       $staged = AutoSaveManager::overlaySnapshotOntoStored($staged, $base, $langcode);
     }
-    // A deleted editor cannot be the revision user: the revision would fail
-    // validation. The revision user is then the current user, which under
-    // `drush updb` is anonymous.
-    // @todo Workspaces MR 19: decide whom a deleted editor's draft is credited to. https://git.drupalcode.org/project/canvas/-/work_items/3592304
+    // updateRequirements() blocks migration while any 1.x draft owner is
+    // deleted, because that user would fail revision-user validation.
+    // If lookup still misses here, fall back to the current user.
+    // @see \Drupal\canvas\Hook\UpdateHooks::updateRequirements()
     $owner = isset($legacy['owner']) ? (int) $legacy['owner'] : NULL;
     if ($owner !== NULL && $this->entityTypeManager->getStorage('user')->load($owner) === NULL) {
       $owner = NULL;

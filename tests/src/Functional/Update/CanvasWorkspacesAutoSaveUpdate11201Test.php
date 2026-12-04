@@ -9,6 +9,7 @@ use Drupal\canvas\AutoSave\Workspace\AutoSaveWorkspace;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Workspace\CanvasMainWorkspaceProvider;
 use Drupal\Core\Extension\ModuleInstallerInterface;
+use Drupal\Core\Url;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -106,6 +107,42 @@ final class CanvasWorkspacesAutoSaveUpdate11201Test extends CanvasUpdatePathTest
     self::assertSame(1, $list[$key]['owner']);
     self::assertSame(1700000000, $list[$key]['updated']);
     self::assertSame('Legacy KV auto-save migration test', $list[$key]['label']);
+  }
+
+  /**
+   * A 1.x auto-save draft of a deleted user blocks update.php.
+   *
+   * @see \Drupal\canvas\Hook\UpdateHooks::updateRequirements()
+   */
+  public function testAutoSaveDraftOfDeletedUserBlocksUpdates(): void {
+    $kv = \Drupal::keyValue(AutoSaveManager::AUTO_SAVE_STORE);
+    $row = [
+      'entity_type' => Page::ENTITY_TYPE_ID,
+      'entity_id' => '1',
+      'data' => ['title' => 'Draft of a deleted user', 'components' => []],
+      'langcode' => 'en',
+      'label' => 'Draft of a deleted user',
+      'data_hash' => 'deleted_owner_hash',
+      'client_id' => NULL,
+      'owner' => 99999,
+      'updated' => 1700000000,
+    ];
+    $kv->set('canvas_page:1:en', $row);
+    $this->writeSettings([
+      'settings' => [
+        'update_free_access' => (object) ['value' => TRUE, 'required' => TRUE],
+      ],
+    ]);
+
+    $this->drupalGet(Url::fromRoute('system.db_update'));
+
+    $assert_session = $this->assertSession();
+    $assert_session->pageTextContains('Errors found');
+    $assert_session->pageTextContains('Drupal Canvas: auto-save drafts of deleted users');
+    $assert_session->pageTextContains('canvas_page:1:en');
+    $assert_session->linkNotExists('Continue');
+    self::assertSame($row, $kv->get('canvas_page:1:en'), 'The draft is not migrated.');
+    self::assertFalse(\Drupal::moduleHandler()->moduleExists('workspaces'), 'No update ran.');
   }
 
 }
