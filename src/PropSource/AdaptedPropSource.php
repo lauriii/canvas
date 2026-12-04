@@ -781,8 +781,11 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
    *     transform goes as a whole when the input is required (e.g. the
    *     primary input).
    * - the transform goes as a whole when the module that provides its
-   *   adapter is uninstalled, or when what is left is not valid (e.g. a
-   *   Compose text pattern that references the removed pill).
+   *   adapter is uninstalled, when what is left is not valid (e.g. a
+   *   Compose text pattern that references the removed pill), or when what
+   *   is left are only literals that decorate inputs that went (see
+   *   AdapterInterface::literalsOnlyDecorate()): they would be output for
+   *   every host entity.
    *
    * @param array<string, list<string>> $dependencies
    *   The removed dependencies, keyed by type (`config`, `module` …): the
@@ -880,11 +883,34 @@ final class AdaptedPropSource extends PropSourceBase implements LinkablePropSour
       $adapter_inputs = \array_diff_key($adapter_inputs, \array_flip($removed));
     }
     try {
-      return self::parse(['sourceType' => $this->getSourceType(), 'adapterInputs' => $adapter_inputs]);
+      $kept = self::parse(['sourceType' => $this->getSourceType(), 'adapterInputs' => $adapter_inputs]);
     }
     catch (\LogicException) {
       return NULL;
     }
+    // Literals that only decorate the other inputs output nothing without
+    // them, unless no input is left that they decorate: then they would be
+    // output unconditionally (e.g. "Sponsored by" without the sponsor).
+    // @see ::evaluate()
+    if ($this->adapter_instance->literalsOnlyDecorate() && $this->hasNonLiteralInput() && !$kept->hasNonLiteralInput()) {
+      return NULL;
+    }
+    return $kept;
+  }
+
+  /**
+   * Whether an input that is read, not a branch, holds a non-literal source.
+   *
+   * @see ::evaluate()
+   */
+  private function hasNonLiteralInput(): bool {
+    $declarations = $this->adapter_instance->getInputs();
+    foreach (\array_keys($this->adapter_inputs) as $input_name) {
+      if (!$declarations[$input_name]->branch && !$this->getInputPropSource($input_name) instanceof StaticPropSource) {
+        return TRUE;
+      }
+    }
+    return FALSE;
   }
 
   /**

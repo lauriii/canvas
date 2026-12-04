@@ -975,7 +975,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       input that it cannot do without makes the transform go as a whole, and
       its holder reacts by the same rules, up to the prop, which gets its
       default value as before. A transform also goes when its adapter's
-      module is uninstalled, or when what is left is not valid.
+      module is uninstalled, or when what is left is not valid. So does one
+      whose literals only decorate the fields (`literalsOnlyDecorate`,
+      Compose text) when only literals are left: they would be output on
+      every page, where they were output only next to a field.
     - The adapter says which inputs go together, with
       `AdapterInterface::onInputDependencyRemoval()`. `AdapterBase` reads
       the declarations (`required`, `requiredWhenOutputRequired` while the

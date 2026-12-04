@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Config;
 
-// cspell:ignore GRATUIT gratuit Payant Lire suite Autre artykuł artykuły artykułów gratuitement bientôt
+// cspell:ignore GRATUIT gratuit Sponsorisé Payant Lire suite Autre artykuł artykuły artykułów gratuitement bientôt
 
 use Drupal\canvas\Config\Schema\ComponentInputsMapping;
 use Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement;
@@ -281,8 +281,9 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
    * A field deleted as the field UI deletes it, and a module uninstalled,
    * remove the inputs whose source depends on them: an optional branch is
    * removed, a branch that a required prop needs outputs the default value of
-   * the prop, and a transform whose primary input goes, goes as a whole. The
-   * translations of the literals that stay are kept.
+   * the prop, and a transform whose primary input goes, or whose literals
+   * only decorated what goes, goes as a whole. The translations of the
+   * literals that stay are kept.
    *
    * @see \Drupal\canvas\PropSource\AdaptedPropSource::onDependencyRemoval()
    * @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem::updatePropSourcesOnDependencyRemoval()
@@ -394,6 +395,15 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
                 ],
               ],
             ]),
+            // Literal text that only decorates the field: without the field
+            // it would show on every page, so the transform goes as a whole.
+            'subheading' => [
+              'sourceType' => 'adapter:combine',
+              'adapterInputs' => [
+                'text_1' => $static_string('Sponsored by'),
+                'text_2' => $teaser_field,
+              ],
+            ],
             'cta1href' => [
               'sourceType' => PropSource::HostEntityUrl->value,
               'absolute' => FALSE,
@@ -420,6 +430,7 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
         $mapping_uuid => [
           'inputs' => [
             'heading' => ['adapterInputs' => ['output_1' => ['value' => 'GRATUIT !'], 'output_2' => ['adapterInputs' => ['default' => ['value' => 'Un autre']]]]],
+            'subheading' => ['adapterInputs' => ['text_1' => ['value' => 'Sponsorisé par']]],
           ],
         ],
       ],
@@ -452,8 +463,11 @@ final class ContentTemplateAdaptedPropSourceTest extends CanvasKernelTestBase {
       'case_1' => $static_string('A gratis article'),
       'output_1' => $static_string('FREE!'),
     ]), $stored_inputs($mapping_uuid)['heading']);
+    // The text that decorated the field: the prop gets its default value.
+    self::assertStringNotContainsString('adapter:combine', (string) \json_encode($stored_inputs($mapping_uuid)['subheading'] ?? NULL));
     // The translations of the literals that stay are kept.
     unset($translation['component_tree'][$uuid]['inputs']['cta2']);
+    unset($translation['component_tree'][$mapping_uuid]['inputs']['subheading']);
     unset($translation['component_tree'][$mapping_uuid]['inputs']['heading']['adapterInputs']['output_2']);
     self::assertSame($translation, $language_manager->getLanguageConfigOverride('fr', $config_name)->get());
 

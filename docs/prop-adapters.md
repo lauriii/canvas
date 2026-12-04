@@ -392,7 +392,9 @@ deleting it. Only what depends on the removed item goes, at any depth
   of its component, or none, as a prop linked to a deleted field does.
 - A transform goes as a whole when the module that provides its adapter is
   uninstalled, or when what is left is not valid: a Compose text pattern
-  that references the removed pill.
+  that references the removed pill. It also goes when only literals are
+  left of an adapter whose literals only decorate the fields (Compose
+  text): "Sponsored by" without the sponsor field would show on every page.
 
 The adapter decides which inputs go with the ones that cannot stay
 (`AdapterInterface::onInputDependencyRemoval()`): `AdapterBase` removes an
