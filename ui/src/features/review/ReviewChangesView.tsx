@@ -1,24 +1,16 @@
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  CheckCircledIcon,
-} from '@radix-ui/react-icons';
+import { ArrowLeftIcon, ArrowRightIcon } from '@radix-ui/react-icons';
 import {
   Badge,
   Button,
   Flex,
   IconButton,
   Spinner,
-  Switch,
   Text,
 } from '@radix-ui/themes';
 
 import type { ReactNode } from 'react';
-import type { PageVersionSelection } from '@/features/versionComparison/PageVersionComparisonView';
 
 import styles from '@/features/versionComparison/VersionComparisonPage.module.css';
-
-const REVIEW_COMPLETE_LABEL = 'All changes reviewed';
 
 export interface ReviewChangesViewProps {
   label: string;
@@ -26,49 +18,24 @@ export interface ReviewChangesViewProps {
   onBack: () => void;
   reviewIndex: number;
   reviewTotal: number;
-  selectedVersion: PageVersionSelection;
-  isSelectedForPublishing: boolean;
-  isApplyingSelection: boolean;
-  canPublish: boolean;
-  canPrevious: boolean;
-  onSelectedForPublishingChange: (checked: boolean) => void;
-  onPrevious: () => void;
-  onNext: () => void;
-  onApplyVersionSelection: () => void;
+  isDiscarding: boolean;
+  onDiscard: () => void;
+  // Undefined on the first and the last Page.
+  onPrevious?: () => void;
+  onNext?: () => void;
+  onDone: () => void;
 }
 
 export const ReviewChangesView = ({
   label,
   comparison,
   onBack,
-  reviewIndex,
-  reviewTotal,
-  selectedVersion,
-  isSelectedForPublishing,
-  isApplyingSelection,
-  canPublish,
-  canPrevious,
-  onSelectedForPublishingChange,
-  onPrevious,
-  onNext,
-  onApplyVersionSelection,
+  ...footerProps
 }: ReviewChangesViewProps) => (
   <div className={styles.page} data-testid="review-changes-page">
     <ReviewHeader label={label} onBack={onBack} />
     <div className={styles.content}>{comparison}</div>
-    <ReviewFooter
-      reviewIndex={reviewIndex}
-      reviewTotal={reviewTotal}
-      selectedVersion={selectedVersion}
-      isSelectedForPublishing={isSelectedForPublishing}
-      isApplyingSelection={isApplyingSelection}
-      canPublish={canPublish}
-      onSelectedForPublishingChange={onSelectedForPublishingChange}
-      onPrevious={onPrevious}
-      onNext={onNext}
-      onApplyVersionSelection={onApplyVersionSelection}
-      canPrevious={canPrevious}
-    />
+    <ReviewFooter {...footerProps} />
   </div>
 );
 
@@ -103,11 +70,9 @@ const ReviewHeader = ({
       <Text size="1" className={styles.breadcrumbLabel}>
         {label}
       </Text>
-      {label !== REVIEW_COMPLETE_LABEL && (
-        <Badge color="gray" variant="soft" radius="small">
-          Page
-        </Badge>
-      )}
+      <Badge color="gray" variant="soft" radius="small">
+        Page
+      </Badge>
     </Flex>
   </div>
 );
@@ -115,138 +80,47 @@ const ReviewHeader = ({
 const ReviewFooter = ({
   reviewIndex,
   reviewTotal,
-  selectedVersion,
-  isSelectedForPublishing,
-  isApplyingSelection,
-  canPublish,
-  canPrevious,
-  onSelectedForPublishingChange,
+  isDiscarding,
+  onDiscard,
   onPrevious,
   onNext,
-  onApplyVersionSelection,
-}: {
-  reviewIndex: number;
-  reviewTotal: number;
-  selectedVersion: PageVersionSelection;
-  isSelectedForPublishing: boolean;
-  isApplyingSelection: boolean;
-  canPublish: boolean;
-  canPrevious: boolean;
-  onSelectedForPublishingChange: (checked: boolean) => void;
-  onPrevious: () => void;
-  onNext: () => void;
-  onApplyVersionSelection: () => void;
-}) => {
-  const actionText =
-    selectedVersion === 'published' ? 'Discard changes' : 'Publish all changes';
-  const isActionDisabled =
-    isApplyingSelection ||
-    !selectedVersion ||
-    (selectedVersion === 'new' && !canPublish);
-
-  return (
-    <div className={styles.footer}>
-      <Flex direction="column" gap="1">
-        <Text size="2" color="gray">
-          Review {reviewIndex + 1} of {reviewTotal}
-        </Text>
-        <Text as="label" size="2">
-          <Flex align="center" gap="2">
-            <Switch
-              size="1"
-              checked={isSelectedForPublishing}
-              onCheckedChange={onSelectedForPublishingChange}
-            />
-            Keep new version
-          </Flex>
-        </Text>
-      </Flex>
-      <Flex align="center" gap="5">
-        <Button
-          variant="ghost"
-          color="gray"
-          disabled={!canPrevious || isApplyingSelection}
-          onClick={onPrevious}
-        >
-          <ArrowLeftIcon />
-          Previous
-        </Button>
-        <Button
-          variant="ghost"
-          color="blue"
-          disabled={isApplyingSelection}
-          onClick={onNext}
-        >
+  onDone,
+}: Omit<ReviewChangesViewProps, 'label' | 'comparison' | 'onBack'>) => (
+  <div className={styles.footer}>
+    <Flex align="center" gap="5">
+      <Text size="2" color="gray">
+        Page {reviewIndex + 1} of {reviewTotal}
+      </Text>
+      <Button
+        variant="ghost"
+        color="red"
+        disabled={isDiscarding}
+        onClick={onDiscard}
+      >
+        Discard changes
+        <Spinner loading={isDiscarding} />
+      </Button>
+    </Flex>
+    <Flex align="center" gap="5">
+      <Button
+        variant="ghost"
+        color="gray"
+        disabled={!onPrevious || isDiscarding}
+        onClick={onPrevious}
+      >
+        <ArrowLeftIcon />
+        Previous
+      </Button>
+      {onNext ? (
+        <Button disabled={isDiscarding} onClick={onNext}>
           Next
           <ArrowRightIcon />
         </Button>
-        <Button
-          onClick={onApplyVersionSelection}
-          disabled={isActionDisabled}
-          color={selectedVersion === 'published' ? 'red' : undefined}
-        >
-          {selectedVersion ? actionText : 'Action'}
-          <Spinner loading={isApplyingSelection} />
+      ) : (
+        <Button disabled={isDiscarding} onClick={onDone}>
+          Done
         </Button>
-      </Flex>
-    </div>
-  );
-};
-
-export const ReviewCompleteState = ({
-  selectedCount,
-  isPublishing,
-  onPublish,
-  onClose,
-  onPrevious,
-  canPrevious = false,
-}: {
-  selectedCount: number;
-  isPublishing: boolean;
-  onPublish: () => void;
-  onClose: () => void;
-  onPrevious?: () => void;
-  canPrevious?: boolean;
-}) => (
-  <div className={styles.page} data-testid="review-complete-state">
-    <ReviewHeader label={REVIEW_COMPLETE_LABEL} onBack={onClose} />
-    <Flex
-      direction="column"
-      align="center"
-      justify="center"
-      className={styles.emptyState}
-      gap="3"
-    >
-      <CheckCircledIcon className={styles.emptyIcon} />
-      <Text size="4" weight="medium">
-        {REVIEW_COMPLETE_LABEL}
-      </Text>
-      <Text size="2">
-        You've reviewed all selected changes. You're now ready to publish.
-      </Text>
-      <Flex align="center" gap="3">
-        {onPrevious && (
-          <Button
-            variant="ghost"
-            color="gray"
-            onClick={onPrevious}
-            disabled={!canPrevious || isPublishing}
-          >
-            <ArrowLeftIcon />
-            Previous
-          </Button>
-        )}
-        <Button
-          onClick={onPublish}
-          disabled={isPublishing || selectedCount === 0}
-        >
-          Publish all changes
-          <Spinner loading={isPublishing} />
-        </Button>
-        <Button variant="outline" onClick={onClose}>
-          Close
-        </Button>
-      </Flex>
+      )}
     </Flex>
   </div>
 );

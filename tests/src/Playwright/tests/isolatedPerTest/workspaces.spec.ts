@@ -372,53 +372,6 @@ test.describe('Workspaces', () => {
     });
   });
 
-  test.describe('Full-page review', () => {
-    // "Review changes" is part of the dev conflict detection UX.
-    test.use({ modules: ['canvas_dev_cd'], enableTestExtensions: true });
-
-    test('Publishing a named workspace from the full-page review keeps it active', async ({
-      page,
-      drupal,
-      canvas,
-    }) => {
-      await drupal.login({ username: 'editor', password: 'editor' });
-      const switcher = page.getByTestId('canvas-workspace-switcher');
-      const livePage = await canvas.createCanvas({ title: 'Full-page review' });
-      await canvas.publishAllChanges(['Full-page review']);
-      await addWorkspace(page, 'Campaign');
-      await canvas.waitForEditorUi();
-      await titleInput(page).fill('Full-page review (campaign)');
-      await page.getByRole('button', { name: 'Review 1 change' }).click();
-      const review = page.getByTestId('canvas-publish-reviews-content');
-      await review
-        .getByTestId('pending-change-row')
-        .filter({ hasText: 'Full-page review (campaign)' })
-        .getByRole('button', { name: 'More options' })
-        .click();
-      await page.getByRole('menuitem', { name: 'Review changes' }).click();
-      await expect(page).toHaveURL(
-        new RegExp(`/canvas/review/canvas_page/${livePage.entity_id}$`),
-      );
-      await page.getByRole('button', { name: 'Next' }).click();
-      await expect(page).toHaveURL(/\/canvas\/review$/);
-
-      // The published workspace is kept and stays active, so no reload.
-      await page.getByRole('button', { name: 'Publish all changes' }).click();
-      await expect
-        .poll(
-          async () =>
-            (await listWorkspaces(page)).data.find(
-              (workspace) => workspace.id === 'campaign',
-            )?.pendingChangesCount,
-        )
-        .toBe(0);
-      await expect(switcher).toContainText('Campaign');
-      const workspaces = await listWorkspaces(page);
-      expect(workspaceIds(workspaces)).toEqual(['campaign', 'canvas_default']);
-      expect(workspaces.activeWorkspaceId).toBe('campaign');
-    });
-  });
-
   test('An editor who cannot publish workspaces gets no Publish button', async ({
     createSession,
   }) => {

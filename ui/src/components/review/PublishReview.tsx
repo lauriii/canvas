@@ -68,7 +68,6 @@ interface PublishReviewProps {
   onPublishClick: () => void;
   onDiscardClick: (selectedChange: UnpublishedChange) => void;
   onViewClick?: (change: UnpublishedChange) => void;
-  onReviewAllChanges?: (changes: UnpublishedChange[]) => void;
   onResolveConflict?: (change?: UnpublishedChange) => void;
   onOpenChangeCallback: (open: boolean) => void;
   isViewChangeAvailable?: (change: UnpublishedChange) => boolean;
@@ -98,7 +97,6 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   onPublishClick,
   onDiscardClick,
   onViewClick,
-  onReviewAllChanges,
   onResolveConflict,
   onOpenChangeCallback,
   isViewChangeAvailable,
@@ -138,17 +136,6 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   const firstConflictedChange = useMemo(
     () => changes.find((change) => change.hasConflict),
     [changes],
-  );
-
-  // The changes the side-by-side review page can show, in list order.
-  const reviewableChanges = useMemo(
-    () =>
-      changes.filter(
-        (change) =>
-          !change.hasConflict &&
-          (isViewChangeAvailable ? isViewChangeAvailable(change) : true),
-      ),
-    [changes, isViewChangeAvailable],
   );
 
   // Publishing covers the whole workspace: snapshot the pending pointers and
@@ -302,16 +289,6 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   const handleViewClick = (change: UnpublishedChange) => {
     onOpenChangeHandler(false);
     onViewClick?.(change);
-  };
-
-  // Review every reviewable change in turn on the side-by-side page.
-  const handleReviewAllChanges = () => {
-    if (!reviewableChanges.length) {
-      return;
-    }
-    setHasPublished(false);
-    onOpenChangeHandler(false);
-    onReviewAllChanges?.(reviewableChanges);
   };
 
   // Review transitions need their own permissions, not the publish one, so
@@ -565,16 +542,6 @@ const PublishReview: React.FC<PublishReviewProps> = ({
             </Box>
             <Divider />
             <Flex p="4" justify="end" align="center" gap="4" width="100%">
-              {onReviewAllChanges && (
-                <Button
-                  size="1"
-                  variant="ghost"
-                  disabled={isBusy || !reviewableChanges.length}
-                  onClick={handleReviewAllChanges}
-                >
-                  Review all changes
-                </Button>
-              )}
               {renderActions()}
             </Flex>
           </Box>

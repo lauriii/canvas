@@ -180,7 +180,7 @@ const ChangeRow = ({
                 )}
                 {canViewChange && (
                   <DropdownMenu.Item onSelect={() => onViewClick?.(change)}>
-                    Review changes
+                    Compare versions
                   </DropdownMenu.Item>
                 )}
                 <DropdownMenu.Item onSelect={() => onDiscardClick(change)}>

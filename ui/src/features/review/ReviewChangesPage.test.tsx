@@ -1,4 +1,4 @@
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -17,8 +17,6 @@ type PageVersionComparisonMockProps = {
   draftVersionKey?: string;
   publishedVersionTitle?: string;
   newVersionTitle?: string;
-  selectedVersion?: 'published' | 'new';
-  onSelectVersion?: (version: 'published' | 'new') => void;
   onNewEditClick?: () => void;
 };
 
@@ -28,20 +26,12 @@ const mocks = vi.hoisted(() => ({
   invalidateContent: vi.fn(),
   invalidateLayout: vi.fn(),
   pendingChanges: undefined as PendingChanges | undefined,
-  publishPendingChanges: vi.fn(),
   pageComparisonProps: [] as any[],
   refetch: vi.fn(),
 }));
 
 vi.mock('@/app/hooks', () => ({
   useAppDispatch: () => mocks.dispatch,
-}));
-
-vi.mock('@/components/review/usePublishPendingChanges', () => ({
-  usePublishPendingChanges: () => [
-    mocks.publishPendingChanges,
-    { isLoading: false },
-  ],
 }));
 
 vi.mock('@/services/componentAndLayout', () => ({
@@ -76,20 +66,6 @@ vi.mock('@/features/versionComparison/PageVersionComparison', async () => {
         <div data-testid="page-version-comparison">
           {props.publishedVersionTitle} / {props.newVersionTitle} /{' '}
           {mountedEntity} / {mountedDraftVersionKey}
-          <button
-            type="button"
-            aria-pressed={props.selectedVersion === 'published'}
-            onClick={() => props.onSelectVersion?.('published')}
-          >
-            Select old version
-          </button>
-          <button
-            type="button"
-            aria-pressed={props.selectedVersion === 'new'}
-            onClick={() => props.onSelectVersion?.('new')}
-          >
-            Select new version
-          </button>
           {props.onNewEditClick && (
             <button type="button" onClick={props.onNewEditClick}>
               Edit
@@ -147,8 +123,13 @@ const codeComponentChange = {
 };
 
 const defaultReviewState = {
-  selectedPointers: ['canvas_page:1:en', 'js_component:hero:en'],
-  reviewPointers: ['canvas_page:1:en'],
+  reviewPointers: ['canvas_page:1:en', 'canvas_page:2:en'],
+};
+
+// Shows where the review navigated to, including the query string.
+const LocationProbe = ({ name }: { name: string }) => {
+  const { search } = useLocation();
+  return <div>{`${name}${search}`}</div>;
 };
 
 const ReviewPageTestApp = ({
@@ -166,10 +147,10 @@ const ReviewPageTestApp = ({
           path="/review/:entityType/:entityId"
           element={<ReviewChangesPage />}
         />
-        <Route path="/editor" element={<div>Editor</div>} />
+        <Route path="/editor" element={<LocationProbe name="Editor" />} />
         <Route
           path="/editor/:entityType/:entityId"
-          element={<div>Editor entity</div>}
+          element={<LocationProbe name="Editor entity" />}
         />
       </Routes>
     </MemoryRouter>
@@ -193,33 +174,31 @@ describe('ReviewChangesPage', () => {
       'canvas_page:2:en': secondPageChange,
       'js_component:hero:en': codeComponentChange,
     };
-    mocks.publishPendingChanges.mockResolvedValue(true);
     mocks.discardChange.mockResolvedValue(undefined);
-    mocks.refetch.mockResolvedValue(undefined);
     mocks.pageComparisonProps = [];
   });
 
-  it('renders the selected Page change with review labels', () => {
+  it('renders the Page comparison without a publish action', () => {
     renderReviewPage();
 
     expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument();
     expect(screen.getByText('Homepage')).toBeInTheDocument();
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
     expect(screen.getByTestId('page-version-comparison')).toHaveTextContent(
-      'Old version / New version / canvas_page:1',
+      'Published version / New version / canvas_page:1',
     );
     expect(mocks.pageComparisonProps[0]).toEqual(
       expect.objectContaining({
         entityId: '1',
         entityType: 'canvas_page',
-        publishedVersionTitle: 'Old version',
-        newVersionTitle: 'New version',
-        selectedVersion: 'new',
       }),
     );
-    expect(
-      screen.getByRole('button', { name: 'Select new version' }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    expect(mocks.pageComparisonProps[0]).not.toHaveProperty('onSelectVersion');
     expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Publish/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
   it('closes any open primary panel when the review page loads', () => {
@@ -228,84 +207,39 @@ describe('ReviewChangesPage', () => {
     expect(mocks.dispatch).toHaveBeenCalledWith(unsetActivePanel());
   });
 
-  it('publishes all changes when the new version is applied', async () => {
+  it('remounts the comparison when moving between Pages', async () => {
     const user = userEvent.setup();
     renderReviewPage();
 
-    await user.click(
-      screen.getByRole('button', { name: 'Publish all changes' }),
-    );
+    await user.click(screen.getByRole('button', { name: /Next/ }));
 
-    await waitFor(() => {
-      expect(mocks.publishPendingChanges).toHaveBeenCalledWith([
-        expect.objectContaining({
-          pointer: 'canvas_page:1:en',
-          entity_type: 'canvas_page',
-        }),
-        expect.objectContaining({
-          pointer: 'js_component:hero:en',
-          entity_type: 'js_component',
-        }),
-      ]);
-    });
-    expect(await screen.findByText('Editor')).toBeInTheDocument();
+    expect(screen.getByText('About')).toBeInTheDocument();
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument();
+    expect(screen.getByTestId('page-version-comparison')).toHaveTextContent(
+      'canvas_page:2',
+    );
+    expect(
+      screen.queryByRole('button', { name: /Next/ }),
+    ).not.toBeInTheDocument();
   });
 
-  it('remounts the comparison when moving between reviewed Pages', async () => {
+  it('returns to the origin with the publish panel open when done', async () => {
     const user = userEvent.setup();
     renderReviewPage({
       initialPath: '/review/canvas_page/2',
-      state: {
-        selectedPointers: ['canvas_page:2:en', 'canvas_page:1:en'],
-        reviewPointers: ['canvas_page:2:en', 'canvas_page:1:en'],
-      },
+      state: { ...defaultReviewState, returnTo: '/editor' },
     });
 
-    expect(screen.getByText('About')).toBeInTheDocument();
-    expect(screen.getByTestId('page-version-comparison')).toHaveTextContent(
-      'canvas_page:2',
-    );
+    await user.click(screen.getByRole('button', { name: 'Done' }));
 
-    await user.click(screen.getByRole('button', { name: /Next/ }));
-
-    expect(screen.getByText('Homepage')).toBeInTheDocument();
-    expect(screen.getByText('Review 2 of 2')).toBeInTheDocument();
-    expect(screen.getByTestId('page-version-comparison')).toHaveTextContent(
-      'canvas_page:1',
-    );
-  });
-
-  it('keeps navigation back to the final reviewed Page from the complete state', async () => {
-    const user = userEvent.setup();
-    renderReviewPage({
-      initialPath: '/review',
-      state: {
-        selectedPointers: ['canvas_page:1:en', 'canvas_page:2:en'],
-        reviewPointers: ['canvas_page:1:en', 'canvas_page:2:en'],
-        reviewComplete: true,
-      },
-    });
-
-    expect(screen.getByTestId('review-complete-state')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Previous' }));
-
-    expect(screen.getByText('About')).toBeInTheDocument();
-    expect(screen.getByText('Review 2 of 2')).toBeInTheDocument();
-    expect(screen.getByTestId('page-version-comparison')).toHaveTextContent(
-      'canvas_page:2',
-    );
+    expect(
+      await screen.findByText('Editor?reviewChanges=1'),
+    ).toBeInTheDocument();
   });
 
   it('goes back to the reviewed page when opened without an origin', async () => {
     const user = userEvent.setup();
-    renderReviewPage({
-      initialPath: '/review/canvas_page/2',
-      state: {
-        selectedPointers: ['canvas_page:1:en', 'canvas_page:2:en'],
-        reviewPointers: ['canvas_page:1:en', 'canvas_page:2:en'],
-      },
-    });
+    renderReviewPage({ initialPath: '/review/canvas_page/2' });
 
     await user.click(screen.getByRole('button', { name: 'Go back' }));
 
@@ -316,16 +250,12 @@ describe('ReviewChangesPage', () => {
     const user = userEvent.setup();
     renderReviewPage({
       initialPath: '/review/canvas_page/2',
-      state: {
-        selectedPointers: ['canvas_page:1:en', 'canvas_page:2:en'],
-        reviewPointers: ['canvas_page:1:en', 'canvas_page:2:en'],
-        returnTo: '/editor',
-      },
+      state: { ...defaultReviewState, returnTo: '/editor' },
     });
 
     // Navigating within the review keeps the origin.
     await user.click(screen.getByRole('button', { name: /Previous/ }));
-    expect(await screen.findByText('Review 1 of 2')).toBeInTheDocument();
+    expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Go back' }));
 
@@ -368,17 +298,9 @@ describe('ReviewChangesPage', () => {
     );
   });
 
-  it('discards the current Page change when the old version is applied', async () => {
+  it('discards the current Page and drops it from the queue', async () => {
     const user = userEvent.setup();
     renderReviewPage();
-
-    await user.click(
-      screen.getByRole('button', { name: 'Select old version' }),
-    );
-
-    expect(
-      screen.getByRole('switch', { name: /Keep new version/ }),
-    ).toHaveAttribute('aria-checked', 'false');
 
     await user.click(screen.getByRole('button', { name: 'Discard changes' }));
 
@@ -392,9 +314,22 @@ describe('ReviewChangesPage', () => {
     expect(mocks.invalidateContent).toHaveBeenCalledWith([
       { type: 'Content', id: 'LIST' },
     ]);
-    expect(mocks.dispatch).toHaveBeenCalledTimes(3);
-    expect(mocks.refetch).toHaveBeenCalled();
-    expect(screen.getByTestId('review-complete-state')).toBeInTheDocument();
+    expect(await screen.findByText('About')).toBeInTheDocument();
+    expect(screen.getByText('Page 1 of 1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Previous/ })).toBeDisabled();
+  });
+
+  it('returns to the origin with the publish panel open after discarding the last Page', async () => {
+    const user = userEvent.setup();
+    renderReviewPage({
+      state: { reviewPointers: ['canvas_page:1:en'], returnTo: '/editor' },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+
+    expect(
+      await screen.findByText('Editor?reviewChanges=1'),
+    ).toBeInTheDocument();
   });
 
   it('falls back to all non-conflicted Page changes on direct review visits', () => {

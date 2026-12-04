@@ -68,33 +68,15 @@ const openReviewOfChange = async (
     .getByTestId('pending-change-row')
     .filter({ hasText: title });
   await row.getByRole('button', { name: 'More options' }).click();
-  await page.getByRole('menuitem', { name: 'Review changes' }).click();
+  await page.getByRole('menuitem', { name: 'Compare versions' }).click();
 };
 
-// On the side-by-side page, selects the old version of the page being
-// reviewed and discards its draft.
-const keepOldVersion = async (page: Page, entityId: number) => {
-  const discardRequestPromise = page.waitForRequest(
-    (request) =>
-      request.method() === 'DELETE' &&
-      new URL(request.url()).pathname.endsWith(
-        `/canvas/api/v0/auto-saves/canvas_page/${entityId}`,
-      ),
-  );
-  await page.getByRole('button', { name: 'Select Old version' }).click();
-  await expect(
-    page.getByRole('switch', { name: /Keep new version/ }),
-  ).toHaveAttribute('aria-checked', 'false');
-  await page.getByRole('button', { name: 'Discard changes' }).click();
-  await discardRequestPromise;
-};
-
-test.describe('Review selected changes', () => {
+test.describe('Compare Page changes', () => {
   test.use({
     enableTestExtensions: true,
   });
 
-  test('reviews a Page change before discarding or publishing', async ({
+  test('compares Page changes, discards one, then publishes from the panel', async ({
     page,
     drupal,
     canvas,
@@ -111,82 +93,49 @@ test.describe('Review selected changes', () => {
     });
     await waitForPendingChange(page, 'canvas_page', pageToDiscard.entity_id);
 
-    // "Review all changes" walks every reviewable change in the order the
-    // unpublished changes list shows them: most recently updated first, ties
-    // in the order the server lists them. Keep the old version of one page
-    // (its draft is discarded and the review moves on) and the new version of
-    // the other.
-    const pending = (await getPendingChanges(page)).data ?? {};
-    const queue = Object.entries(pending)
-      .sort(([, a], [, b]) => b.updated - a.updated)
-      .map(([pointer]) => pointer);
-    const stepFor: Record<string, () => Promise<void>> = {
-      [pendingPointer('canvas_page', pageToDiscard.entity_id)]: () =>
-        keepOldVersion(page, pageToDiscard.entity_id),
-      [pendingPointer('canvas_page', pageToPublish.entity_id)]: () =>
-        page.getByRole('button', { name: 'Next' }).click(),
-    };
-    expect(queue).toHaveLength(2);
-    expect(Object.keys(stepFor).sort()).toEqual([...queue].sort());
-
     let review = await openPublishReview(page);
-    await review.getByRole('button', { name: 'Review all changes' }).click();
-    await expect(page.getByTestId('review-changes-page')).toBeVisible();
-
-    for (const [index, pointer] of queue.entries()) {
-      await expect(page).toHaveURL(
-        new RegExp(`/canvas/review/canvas_page/${pending[pointer].entity_id}$`),
-      );
-      await expect(page.getByText(`Review ${index + 1} of 2`)).toBeVisible();
-      await expect(page.getByText('Old version').first()).toBeVisible();
-      await expect(page.getByText('New version').first()).toBeVisible();
-      await expect(
-        page.getByRole('switch', { name: /Keep new version/ }),
-      ).toHaveAttribute('aria-checked', 'true');
-      await expect(
-        page.getByRole('button', { name: 'Publish all changes' }),
-      ).toBeEnabled();
-      await expect(
-        page
-          .getByTestId('conflict-published-version-card')
-          .getByText('Old version'),
-      ).toBeVisible();
-      await expect(
-        page.getByTestId('conflict-new-version-card').getByText('New version'),
-      ).toBeVisible();
-
-      await stepFor[pointer]();
-    }
-
-    await expect(page).toHaveURL(/\/canvas\/review$/);
-    const completeState = page.getByTestId('review-complete-state');
-    await expect(completeState).toBeVisible();
+    await openReviewOfChange(page, review, 'Review discard page');
+    await expect(page).toHaveURL(
+      new RegExp(`/canvas/review/canvas_page/${pageToDiscard.entity_id}$`),
+    );
+    // Every Page change is queued, whichever row the comparison opened from.
+    await expect(page.getByText(/^Page [12] of 2$/)).toBeVisible();
     await expect(
-      completeState.getByText('All changes reviewed').last(),
+      page
+        .getByTestId('conflict-published-version-card')
+        .getByText('Published version'),
     ).toBeVisible();
-    // The header's icon button is also labeled "Close"; take the text button.
-    await completeState
-      .getByRole('button')
-      .filter({ hasText: 'Close' })
-      .click();
-    await expect(page).toHaveURL(/\/canvas\/editor/);
-
-    // A single change is also reviewed on its own, from its row.
-    review = await openPublishReview(page);
     await expect(
-      review.getByText('Review discard page', { exact: true }),
-    ).toBeHidden();
-    await openReviewOfChange(page, review, 'Review publish page');
+      page.getByTestId('conflict-new-version-card').getByText('New version'),
+    ).toBeVisible();
+    // Publishing covers the whole workspace, so only the panel offers it.
+    await expect(page.getByRole('button', { name: /Publish/ })).toHaveCount(0);
+
+    // Discarding moves on to the remaining Page.
+    const discardRequestPromise = page.waitForRequest(
+      (request) =>
+        request.method() === 'DELETE' &&
+        new URL(request.url()).pathname.endsWith(
+          `/canvas/api/v0/auto-saves/canvas_page/${pageToDiscard.entity_id}`,
+        ),
+    );
+    await page.getByRole('button', { name: 'Discard changes' }).click();
+    await discardRequestPromise;
     await expect(page).toHaveURL(
       new RegExp(`/canvas/review/canvas_page/${pageToPublish.entity_id}$`),
     );
-    await expect(page.getByText('Review 1 of 1')).toBeVisible();
-    await page.getByRole('button', { name: 'Next' }).click();
-    await expect(page).toHaveURL(/\/canvas\/review$/);
+    await expect(page.getByText('Page 1 of 1')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled();
 
-    // Publishing covers the whole workspace: the request selects nothing, it
-    // names the workspace and the reviewed pending changes for the server to
-    // confirm.
+    // "Done" returns to the editor with the publish panel open.
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page).toHaveURL(/\/canvas\/editor/);
+    review = page.getByTestId('canvas-publish-reviews-content');
+    await expect(review).toBeVisible();
+    await expect(review.getByText('1 unpublished change')).toBeVisible();
+
+    // The request selects nothing: it names the workspace and the pending
+    // changes for the server to confirm.
     const publishRequestPromise = page.waitForRequest(
       (request) =>
         request.method() === 'POST' &&
@@ -199,7 +148,7 @@ test.describe('Review selected changes', () => {
         response.url().includes('/canvas/api/v0/auto-saves/publish') &&
         response.request().method() === 'POST',
     );
-    await page.getByRole('button', { name: 'Publish all changes' }).click();
+    await review.getByRole('button', { name: 'Publish now' }).click();
 
     const publishRequest = await publishRequestPromise;
     expect(publishRequest.postDataJSON()).toEqual({
@@ -210,7 +159,6 @@ test.describe('Review selected changes', () => {
       },
     });
     expect((await publishResponsePromise).ok()).toBe(true);
-    await expect(page).toHaveURL(/\/canvas\/editor/);
     const pendingAfterPublish = await getPendingChanges(page);
     // An empty list encodes as `[]`.
     expect(Object.keys(pendingAfterPublish.data ?? {})).toHaveLength(0);
@@ -271,7 +219,7 @@ test.describe('Review selected changes', () => {
   });
 });
 
-test.describe('Review a single change', () => {
+test.describe('Compare a single Page', () => {
   test.use({
     enableTestExtensions: true,
   });

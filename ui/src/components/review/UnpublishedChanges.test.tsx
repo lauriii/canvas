@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => {
     locationPathname: '/editor',
     locationSearch: '',
     locationHash: '',
+    locationState: undefined as unknown,
     conflictUxEnabled: true,
     invalidateBrandKitTags: vi.fn(),
     invalidateContentTags: vi.fn(),
@@ -69,6 +70,7 @@ vi.mock('react-router', () => ({
     pathname: mocks.locationPathname,
     search: mocks.locationSearch,
     hash: mocks.locationHash,
+    state: mocks.locationState,
   }),
   useNavigate: () => mocks.navigate,
 }));
@@ -208,6 +210,7 @@ describe('UnpublishedChanges', () => {
     mocks.locationPathname = '/editor';
     mocks.locationSearch = '';
     mocks.locationHash = '';
+    mocks.locationState = undefined;
     mocks.conflictUxEnabled = true;
     mocks.workspacesData = { data: [], activeWorkspaceId: null };
     vi.stubGlobal('location', { ...window.location, reload: mocks.reload });
@@ -278,32 +281,35 @@ describe('UnpublishedChanges', () => {
     ).toEqual(Object.keys(mocks.pendingChanges));
   });
 
-  it('opens the side-by-side review for a viewed change', () => {
-    mocks.locationPathname = '/editor/canvas_page/5';
-    render(<UnpublishedChanges />);
+  it.each([
+    ['/editor/canvas_page/5', undefined, '/editor/canvas_page/5'],
+    // Opened from the review page itself: the origin is kept.
+    ['/review/canvas_page/2', { returnTo: '/editor/x' }, '/editor/x'],
+  ])(
+    'compares a Page from %s, queueing every Page change',
+    (pathname, state, returnTo) => {
+      mocks.locationPathname = pathname;
+      mocks.locationState = state;
+      render(<UnpublishedChanges />);
 
-    const viewedPageChange: UnpublishedChange = {
-      ...mocks.pendingChange,
-      pointer: 'canvas_page:1:en',
-    };
+      const viewedPageChange: UnpublishedChange = {
+        ...mocks.pendingChange,
+        pointer: 'canvas_page:1:en',
+      };
 
-    mocks.publishReviewProps.onViewClick(viewedPageChange);
+      mocks.publishReviewProps.onViewClick(viewedPageChange);
 
-    expect(mocks.navigate).toHaveBeenCalledWith('/review/canvas_page/1', {
-      state: {
-        selectedPointers: ['canvas_page:1:en'],
-        reviewPointers: ['canvas_page:1:en'],
-        returnTo: '/editor/canvas_page/5',
-      },
-    });
-  });
+      expect(mocks.navigate).toHaveBeenCalledWith('/review/canvas_page/1', {
+        state: { reviewPointers: ['canvas_page:1:en'], returnTo },
+      });
+    },
+  );
 
-  it('exposes side-by-side review handlers when conflict UX is disabled', () => {
+  it('exposes the comparison handlers when conflict UX is disabled', () => {
     mocks.conflictUxEnabled = false;
 
     render(<UnpublishedChanges />);
 
-    expect(mocks.publishReviewProps.onReviewAllChanges).toBeDefined();
     expect(mocks.publishReviewProps.onViewClick).toBeDefined();
     expect(mocks.publishReviewProps.isViewChangeAvailable).toBeDefined();
   });
