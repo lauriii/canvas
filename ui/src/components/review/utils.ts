@@ -90,6 +90,50 @@ export function getChangeLabel(
   }
 }
 
+const isCodeComponentDependency = (change: UnpublishedChange): boolean =>
+  (change.entity_type === 'asset_library' ||
+    change.entity_type === 'brand_kit') &&
+  change.entity_id === 'global';
+
+/**
+ * Adds the global changes that newly selected code components depend on.
+ *
+ * Code components are built against the global CSS and the brand kit, so the
+ * server only publishes them together with those pending changes. When a
+ * selection newly includes a code component, the selectable global asset
+ * library and brand kit changes are selected with it.
+ *
+ * @param nextSelection - The selection about to be applied.
+ * @param previousSelection - The current selection.
+ * @param selectableChanges - The changes that can be selected.
+ * @returns The selection, including the global dependencies when needed.
+ */
+export function withCodeComponentDependencies(
+  nextSelection: UnpublishedChange[],
+  previousSelection: UnpublishedChange[],
+  selectableChanges: UnpublishedChange[],
+): UnpublishedChange[] {
+  const previousPointers = new Set(
+    previousSelection.map((change) => change.pointer),
+  );
+  const selectsCodeComponent = nextSelection.some(
+    (change) =>
+      change.entity_type === 'js_component' &&
+      !previousPointers.has(change.pointer),
+  );
+  if (!selectsCodeComponent) {
+    return nextSelection;
+  }
+  const nextPointers = new Set(nextSelection.map((change) => change.pointer));
+  const dependencies = selectableChanges.filter(
+    (change) =>
+      isCodeComponentDependency(change) && !nextPointers.has(change.pointer),
+  );
+  return dependencies.length
+    ? [...nextSelection, ...dependencies]
+    : nextSelection;
+}
+
 /**
  * Returns a human-readable string representing the time elapsed since the given timestamp.
  *
