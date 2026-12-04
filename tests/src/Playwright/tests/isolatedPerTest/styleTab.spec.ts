@@ -62,8 +62,9 @@ test.describe('Style tab', () => {
     ).toBeVisible();
     const titlePart = tab.getByTestId('canvas-style-part-title');
     await expect(titlePart).toBeVisible();
-    await expect(titlePart).toHaveAttribute('aria-label', 'Title');
-    await expect(titlePart.getByText('Title', { exact: true })).toBeVisible();
+    await expect(
+      titlePart.getByRole('heading', { name: 'Title', exact: true }),
+    ).toBeVisible();
 
     // Root Spacing: Large (`p-8`) goes on the article only. The root's
     // Spacing takes custom values, so its options are in the field's menu;

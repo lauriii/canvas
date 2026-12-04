@@ -383,6 +383,13 @@ const StyleControl = ({
     ? `${partLabel}, ${accessibleName(definition, value)}`
     : accessibleName(definition, value);
   const descriptionId = `style-${selectionKey.replace('.', '-')}-description`;
+  const originId = `style-${selectionKey.replace('.', '-')}-origin`;
+  // Where the value is set, then what the style does: announced with the
+  // label and the control, as the label's color only shows it.
+  const describedBy =
+    [origin && originId, definition.description && descriptionId]
+      .filter(Boolean)
+      .join(' ') || undefined;
 
   let input: ReactNode;
   // Whether the control is a Select, which opens as it mounts.
@@ -420,7 +427,7 @@ const StyleControl = ({
       >
         <Select.Trigger
           aria-label={name}
-          aria-describedby={definition.description ? descriptionId : undefined}
+          aria-describedby={describedBy}
           className={isSet ? styles.select : styles.selectUnset}
           placeholder="Not set"
         />
@@ -478,7 +485,7 @@ const StyleControl = ({
         checked={isSet}
         disabled={readOnly}
         aria-label={name}
-        aria-describedby={definition.description ? descriptionId : undefined}
+        aria-describedby={describedBy}
         onCheckedChange={(checked) =>
           onChange(checked ? options[0].id : undefined)
         }
@@ -490,7 +497,7 @@ const StyleControl = ({
         size="1"
         value={value ?? ''}
         aria-label={name}
-        aria-describedby={definition.description ? descriptionId : undefined}
+        aria-describedby={describedBy}
         aria-disabled={readOnly || undefined}
         data-disabled={readOnly || undefined}
         className={styles.segmented}
@@ -541,7 +548,7 @@ const StyleControl = ({
       >
         <Select.Trigger
           aria-label={name}
-          aria-describedby={definition.description ? descriptionId : undefined}
+          aria-describedby={describedBy}
           className={isSet ? styles.select : styles.selectUnset}
           placeholder="Not set"
         />
@@ -654,9 +661,7 @@ const StyleControl = ({
               <button
                 type="button"
                 className={`${labelClass}${scrubbable ? ` ${styles.scrub}` : ''}`}
-                aria-describedby={
-                  definition.description ? descriptionId : undefined
-                }
+                aria-describedby={describedBy}
                 onPointerDown={startScrub}
                 onClick={(event) => {
                   if (scrubbed.current) {
@@ -674,6 +679,7 @@ const StyleControl = ({
               </button>
             </Popover.Trigger>
             <Popover.Content
+              aria-label={definition.label}
               size="1"
               side="bottom"
               align="start"
@@ -729,7 +735,9 @@ const StyleControl = ({
                     <span>Reset</span>
                     <span className={styles.menuItemHint}>{resetHint}</span>
                   </span>
-                  <span className={styles.menuShortcut}>⌥ click</span>
+                  <span className={styles.menuShortcut} aria-hidden="true">
+                    ⌥ click
+                  </span>
                 </button>
               )}
             </Popover.Content>
@@ -757,6 +765,11 @@ const StyleControl = ({
           </button>
         )}
       </Flex>
+      {origin && (
+        <span id={originId} hidden>
+          {origin}
+        </span>
+      )}
       {definition.description && (
         <span id={descriptionId} hidden>
           {definition.description}

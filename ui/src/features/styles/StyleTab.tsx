@@ -505,7 +505,6 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
             <section
               key={category}
               className={styles.section}
-              aria-label={category}
               data-testid={`canvas-style-category-${category}`}
             >
               <Text
@@ -514,7 +513,13 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                 weight="medium"
                 className={styles.sectionTitle}
               >
-                <span className={styles.sectionLabel}>{category}</span>
+                <span
+                  className={styles.sectionLabel}
+                  role="heading"
+                  aria-level={3}
+                >
+                  {category}
+                </span>
                 {addable.length > 0 && (
                   <DropdownMenu.Root>
                     <DropdownMenu.Trigger>
@@ -578,7 +583,6 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
           <section
             key={part}
             className={`${styles.section}${focusedPart === part ? ` ${styles.sectionFocused}` : ''}`}
-            aria-label={label}
             data-testid={`canvas-style-part-${part}`}
             onPointerEnter={() => outline(part)}
             onPointerLeave={() => outline(null)}
@@ -590,7 +594,9 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
               className={styles.sectionTitle}
             >
               <span className={styles.partIcon} aria-hidden="true" />
-              {label}
+              <span role="heading" aria-level={3}>
+                {label}
+              </span>
             </Text>
             {partDefinitions.map((definition) => {
               const key = `${part}${PART_SEPARATOR}${definition.id}`;

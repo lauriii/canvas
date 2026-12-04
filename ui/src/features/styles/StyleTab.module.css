@@ -104,6 +104,11 @@
   background: var(--gray-a3);
 }
 
+.menuItem:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: -2px;
+}
+
 .menuIcon {
   flex: none;
   margin-top: 3px;
