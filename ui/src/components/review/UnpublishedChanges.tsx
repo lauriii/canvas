@@ -31,6 +31,7 @@ import {
   clearSelection,
   selectSelectedComponentUuid,
 } from '@/features/ui/uiSlice';
+import { assetLibraryApi } from '@/services/assetLibrary';
 import { brandKitApi } from '@/services/brandKit';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { contentApi, useGetContentListQuery } from '@/services/content';
@@ -204,6 +205,21 @@ const UnpublishedChanges = () => {
         // and re-initialize with the canonical (published) data.
         if (codeComponentId && codeComponentId === discardedCodeComponentId) {
           dispatch(setForceRefresh(true));
+          dispatch(resetCodeEditor());
+        }
+      }
+      if (selectedChange.entity_type === 'asset_library') {
+        const discardedAssetLibraryId = String(selectedChange.entity_id);
+        dispatch(
+          assetLibraryApi.util.invalidateTags([
+            { type: 'AssetLibraries', id: discardedAssetLibraryId },
+            { type: 'AssetLibrariesAutoSave', id: discardedAssetLibraryId },
+          ]),
+        );
+        // The open code editor holds the global asset library in its state,
+        // and would auto-save the discarded copy on the next change. Resetting
+        // it makes it refetch and re-initialize with the canonical data.
+        if (codeComponentId && discardedAssetLibraryId === 'global') {
           dispatch(resetCodeEditor());
         }
       }
