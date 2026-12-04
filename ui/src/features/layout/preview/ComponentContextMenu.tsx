@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { ContextMenu } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -200,10 +200,15 @@ export const ComponentContextMenuContent: React.FC<
     document.dispatchEvent(escapeEvent);
   };
 
+  const previousScale = useRef(editorViewPortScale);
   useEffect(() => {
     // If the user zooms, close the context menu. Panning is no problem as the context menu prevents scrolling with the
     // mouse wheel, and it is closed automatically when panning via clicking the mouse.
-    closeContextMenu();
+    // Not on mount: the Escape would also close any open popover, such as the publish panel.
+    if (previousScale.current !== editorViewPortScale) {
+      closeContextMenu();
+    }
+    previousScale.current = editorViewPortScale;
   }, [editorViewPortScale]);
 
   return (
