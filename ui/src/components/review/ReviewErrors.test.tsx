@@ -47,16 +47,40 @@ describe('ReviewErrors', () => {
     expect(screen.queryByTestId('publish-error-link')).not.toBeInTheDocument();
   });
 
-  it('keeps editor links for routable entity types', () => {
-    const componentUuid = '7f0b0d6d-5ec6-4f1a-bf53-0c5df5e2d2a1';
+  it('does not render an editor link for Global CSS publish errors', () => {
+    renderReviewErrors({
+      errors: [
+        {
+          code: 3,
+          detail:
+            'When publishing components you must also publish the Global CSS and any pending Brand kit changes. Please select them and retry.',
+          source: {
+            pointer: 'asset_library:global',
+          },
+          meta: {
+            entity_type: 'asset_library',
+            entity_id: 'global',
+            label: 'Global CSS',
+          },
+        },
+      ],
+    });
 
+    expect(screen.getByText('Global CSS')).toBeInTheDocument();
+    expect(screen.getByTestId('publish-error-detail')).toHaveTextContent(
+      'you must also publish the Global CSS',
+    );
+    expect(screen.queryByTestId('publish-error-link')).not.toBeInTheDocument();
+  });
+
+  it('links code component publish errors to the code editor', () => {
     renderReviewErrors({
       errors: [
         {
           code: 2,
           detail: 'Component publish failed.',
           source: {
-            pointer: `model.components.${componentUuid}`,
+            pointer: 'js_component:hero_banner',
           },
           meta: {
             entity_type: 'js_component',
@@ -70,7 +94,34 @@ describe('ReviewErrors', () => {
     expect(screen.getByText('Hero banner')).toBeInTheDocument();
     expect(screen.getByTestId('publish-error-link')).toHaveAttribute(
       'href',
-      `/editor/js_component/hero_banner/component/${componentUuid}`,
+      '/code-editor/component/hero_banner',
+    );
+  });
+
+  it('keeps editor links for routable entity types', () => {
+    const componentUuid = '7f0b0d6d-5ec6-4f1a-bf53-0c5df5e2d2a1';
+
+    renderReviewErrors({
+      errors: [
+        {
+          code: 2,
+          detail: 'Component publish failed.',
+          source: {
+            pointer: `model.components.${componentUuid}`,
+          },
+          meta: {
+            entity_type: 'canvas_page',
+            entity_id: 1,
+            label: 'Home',
+          },
+        },
+      ],
+    });
+
+    expect(screen.getByText('Home')).toBeInTheDocument();
+    expect(screen.getByTestId('publish-error-link')).toHaveAttribute(
+      'href',
+      `/editor/canvas_page/1/component/${componentUuid}`,
     );
   });
 });
