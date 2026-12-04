@@ -14,6 +14,7 @@ import {
   customValue,
   degradedEntries,
   describeSkipped,
+  editTarget,
   groupByCategory,
   machineNameFor,
   matchesFilter,
@@ -214,6 +215,17 @@ describe('breakpoint values', () => {
     expect(withValueAt({ base: 's', md: 'm' }, 'md', undefined)).toBe('s');
     expect(withValueAt({ md: 'm' }, 'md', undefined)).toBeUndefined();
     expect(withValueAt(undefined, 'base', 's')).toBe('s');
+  });
+
+  it('edits where the showing value is set, every size when none shows', () => {
+    // The Tablet preview edits the value every size shares ...
+    expect(editTarget(undefined, 'md')).toBe('base');
+    expect(editTarget('s', 'md')).toBe('base');
+    // ... unless a breakpoint overrides it there.
+    expect(editTarget({ base: 's', md: 'm' }, 'md')).toBe('md');
+    expect(editTarget({ base: 's', md: 'm' }, 'xl')).toBe('md');
+    // Phones don't see a Tablet value, so an edit there sets every size.
+    expect(editTarget({ md: 'm' }, 'base')).toBe('base');
   });
 });
 

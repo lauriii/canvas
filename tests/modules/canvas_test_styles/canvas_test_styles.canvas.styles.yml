@@ -12,3 +12,6 @@ spacing:
       px: { min: 0, max: 64, step: 4 }
     value: p-custom
     property: --p
+alignment:
+  responsive:
+    class: '{breakpoint}:{value}'

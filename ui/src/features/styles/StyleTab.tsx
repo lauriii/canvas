@@ -21,6 +21,7 @@ import { useStyleDecorations } from '@/features/styles/styleDecorations';
 import { useStylePartFocus } from '@/features/styles/stylePartFocus';
 import { useStyleElements } from '@/features/styles/stylePreview';
 import {
+  editTarget,
   groupByCategory,
   isCustomValue,
   PART_SEPARATOR,
@@ -181,40 +182,57 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     return null;
   }
 
-  // A responsive style edits the previewed breakpoint's value; others edit
-  // the value for every width.
-  const breakpointOf = (definition: StyleDefinition) =>
+  // A responsive style shows the previewed breakpoint's value; others have
+  // one value for every width.
+  const viewedAt = (definition: StyleDefinition) =>
     definition.responsive ? breakpoint.id : STYLE_BASE;
+  const sizesFrom = (at: string | undefined) =>
+    at === STYLE_BASE ? 'all sizes' : `${breakpointLabel(at)} and wider`;
+  // A style is edited where its showing value is set, so a change at the
+  // previewed size reaches every size unless a breakpoint overrides it. An
+  // override for the previewed size is made on purpose, from the label's
+  // menu.
   const controlValue = (key: string, definition: StyleDefinition) => {
-    const at = breakpointOf(definition);
-    const { value, from } = valueAt(selection[key], at);
-    const isSetHere = value !== undefined && from === at;
-    const setFor =
-      from === STYLE_BASE
-        ? 'Set for all sizes.'
-        : `Set for ${breakpointLabel(from)} and wider.`;
+    const at = viewedAt(definition);
+    const stored = selection[key];
+    const { value, from } = valueAt(stored, at);
+    const target = editTarget(stored, at);
+    // What shows here once the value is reset.
+    const after = valueAt(withValueAt(stored, target, undefined), at);
     return {
       value,
-      breakpoint: at,
-      isSetHere,
-      // An inherited value changes only from this breakpoint up: say so.
+      breakpoint: target,
+      scoped: from !== undefined && from !== STYLE_BASE,
       origin:
         value === undefined || !definition.responsive
           ? undefined
-          : isSetHere
-            ? setFor
-            : `${setFor} A change here applies to ${breakpoint.label} and wider.`,
+          : `Set for ${sizesFrom(from)}.`,
+      resetHint:
+        after.value === undefined
+          ? undefined
+          : `Back to the value set for ${sizesFrom(after.from)}`,
+      override:
+        definition.responsive && value !== undefined && from !== at
+          ? {
+              label: `Set differently for ${breakpoint.label} and wider`,
+              onSelect: () => setValue(key, withValueAt(stored, at, value)),
+            }
+          : undefined,
     };
   };
 
   const update = (
-    styleId: string,
+    key: string,
     optionId: string | undefined,
     definition: StyleDefinition,
   ) => {
     setValue(
-      styleId,
-      withValueAt(selection[styleId], breakpointOf(definition), optionId),
+      key,
+      withValueAt(
+        selection[key],
+        editTarget(selection[key], viewedAt(definition)),
+        optionId,
+      ),
     );
   };
 
@@ -276,11 +294,6 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
       {!canEdit && !lockedToLanguage && (
         <Text size="1" color="gray">
           You don&apos;t have permission to change styles.
-        </Text>
-      )}
-      {breakpoint.id !== STYLE_BASE && (
-        <Text size="1" color="gray" data-testid="canvas-style-breakpoint">
-          Changes apply to {breakpoint.label} and wider.
         </Text>
       )}
 

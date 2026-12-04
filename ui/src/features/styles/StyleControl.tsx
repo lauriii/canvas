@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDownIcon,
+  LaptopIcon,
   ResetIcon,
   TextAlignCenterIcon,
   TextAlignJustifyIcon,
@@ -61,19 +62,23 @@ const optionLabel = (option: StyleOption) =>
 
 interface StyleControlProps {
   definition: StyleDefinition;
-  /** The value showing: set at the breakpoint being edited, or cascaded. */
+  /** The value showing at the previewed breakpoint. */
   value: string | undefined;
   /**
-   * Whether `value` is set at the breakpoint being edited, not cascaded from
-   * a smaller one. Defaults to whether there is a value.
+   * The value is set from a breakpoint up, so a change doesn't reach smaller
+   * sizes.
    */
-  isSetHere?: boolean;
+  scoped?: boolean;
   /**
-   * Where `value` is set, such as "Set for Tablet and wider", shown in the
+   * Where `value` is set, such as "Set for Tablet and wider.", shown in the
    * label's menu.
    */
   origin?: string;
-  /** The breakpoint being edited, for previewing choices there. */
+  /** What Reset goes back to, when not the component's own design. */
+  resetHint?: string;
+  /** Sets a value for the previewed breakpoint and wider, from the menu. */
+  override?: { label: string; onSelect: () => void };
+  /** The breakpoint an edit goes to, for previewing choices there. */
   breakpoint?: string;
   readOnly: boolean;
   decoration?: StyleRowDecoration;
@@ -327,8 +332,10 @@ const CustomValueControl = ({
 const StyleControl = ({
   definition,
   value,
-  isSetHere = value !== undefined,
+  scoped = false,
   origin,
+  resetHint = "Back to the component's own design",
+  override,
   breakpoint,
   readOnly,
   decoration,
@@ -346,7 +353,7 @@ const StyleControl = ({
     uuid,
     selectionKey,
     definition,
-    isSetHere ? value : undefined,
+    value,
     breakpoint,
   );
   // A select focuses an item as it opens. Preview only once the pointer or
@@ -370,8 +377,7 @@ const StyleControl = ({
   const offersCustom =
     customAllowed(definition, limit) && canUseCustom && !readOnly;
   const control = chooseControl(options);
-  // A cascaded value shows, but as not set: Reset and Unset apply here only.
-  const isSet = isSetHere;
+  const isSet = value !== undefined;
   const pick = (next: string) => onChange(next === UNSET ? undefined : next);
   const name = partLabel
     ? `${partLabel}, ${accessibleName(definition, value)}`
@@ -603,15 +609,14 @@ const StyleControl = ({
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', end, { once: true });
   };
-  // A value set at a smaller breakpoint shows here, inherited.
-  const inherited = !isSet && value !== undefined && origin !== undefined;
-  // Nothing to show without a description, origin or reset: a plain label.
-  const hasMenu = canReset || Boolean(definition.description || origin);
-  const labelClass = isSet
-    ? styles.labelSet
-    : inherited
-      ? styles.labelInherited
-      : styles.label;
+  // Nothing to show without a description, origin or action: a plain label.
+  const hasMenu =
+    canReset || Boolean(definition.description || origin || override);
+  const labelClass = !isSet
+    ? styles.label
+    : scoped
+      ? styles.labelScoped
+      : styles.labelSet;
 
   return (
     <div
@@ -620,9 +625,9 @@ const StyleControl = ({
       data-style-set={isSet ? 'true' : 'false'}
     >
       <Flex align="center" gap="1" minWidth="0">
-        {/* The label's color says where the value comes from: set here,
-            inherited from a smaller breakpoint, or the component's own. It
-            opens the style's details and Reset; Option-click resets. */}
+        {/* The label's color says whether the value is set, and set for
+            some sizes only. It opens the style's details, the override and
+            Reset; Option-click resets. */}
         {!hasMenu ? (
           <span className={isSet ? styles.labelSet : styles.labelStatic}>
             {definition.label}
@@ -675,6 +680,25 @@ const StyleControl = ({
                   {definition.description}
                 </Text>
               )}
+              {override && !readOnly && (
+                <button
+                  type="button"
+                  className={styles.menuItem}
+                  data-testid="canvas-style-override"
+                  onClick={() => {
+                    override.onSelect();
+                    setMenuOpen(false);
+                  }}
+                >
+                  <LaptopIcon aria-hidden="true" className={styles.menuIcon} />
+                  <span className={styles.menuItemText}>
+                    <span>{override.label}</span>
+                    <span className={styles.menuItemHint}>
+                      Smaller sizes keep the current value
+                    </span>
+                  </span>
+                </button>
+              )}
               {canReset && (
                 <button
                   type="button"
@@ -687,9 +711,7 @@ const StyleControl = ({
                   <ResetIcon aria-hidden="true" className={styles.menuIcon} />
                   <span className={styles.menuItemText}>
                     <span>Reset</span>
-                    <span className={styles.menuItemHint}>
-                      Back to the component&apos;s own design
-                    </span>
+                    <span className={styles.menuItemHint}>{resetHint}</span>
                   </span>
                   <span className={styles.menuShortcut}>⌥ click</span>
                 </button>

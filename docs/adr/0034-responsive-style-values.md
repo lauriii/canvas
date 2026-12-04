@@ -22,7 +22,7 @@ The hard part is rendering, not storage. Core's options are fixed strings: `ts-d
    - `responsive: { class: '{breakpoint}:{value}' }` for utility frameworks, where a breakpoint prefix produces a different class. Canvas emits one class per breakpoint, from the pattern.
    - `responsive: property` for styles whose options set custom properties, the Tessera pattern. Canvas emits the base class, plus `--{property}-{breakpoint}` values in the inline style, and the theme's CSS reads them in its own media queries.
    - Without `responsive`, a style takes only a `base` value. The editor shows it as not responsive.
-4. **Editing:** the viewport selector in the toolbar sets the breakpoint being edited. A row with a value at the current breakpoint shows it set there. A row whose value comes from a smaller breakpoint shows where it comes from. Reset clears the current breakpoint only.
+4. **Editing:** the viewport selector in the toolbar sets the size the preview shows. An edit changes a responsive style's value where the showing value is set: `base` (every size) when nothing is set at or below the previewed breakpoint. The label's menu sets a value for the previewed breakpoint and wider on purpose, and such a value is marked as set for some sizes only. Reset clears the value where it is set. Amended: editing the previewed breakpoint by default turned ordinary first edits in the default Tablet preview into Tablet-and-wider values that never reached phones.
 5. **Resolution stays in one place:** `ComponentStyles::resolveWithDefinitions()` and its two client copies resolve per breakpoint against the shared test cases (ADR 0033 follow-up), so the server, the editor, and drupal-canvas agree.
 
 ## Implementation notes

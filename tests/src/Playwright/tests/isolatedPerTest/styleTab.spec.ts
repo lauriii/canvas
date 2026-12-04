@@ -1,7 +1,9 @@
 import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
-import { installStylePolyfill } from '../../utils/styles.js';
+import { addStyle, installStylePolyfill } from '../../utils/styles.js';
+
+import type { Page } from '@playwright/test';
 
 /**
  * The Style tab for a component with a named part (experimental).
@@ -19,6 +21,18 @@ import { installStylePolyfill } from '../../utils/styles.js';
  */
 
 const TEASER = 'sdc.canvas_test_styles.teaser';
+const SECTION = 'sdc.canvas_test_styles.section';
+
+/** Switches the preview to a viewport, such as "Mobile". */
+async function previewAt(page: Page, name: string): Promise<void> {
+  await page
+    .getByRole('button', { name: /^(Mobile|Tablet|Desktop|Large Desktop)$/ })
+    .first()
+    .click();
+  await page
+    .getByRole('menuitem', { name: new RegExp(`^${name} \\(`) })
+    .click();
+}
 const ARTICLE = 'article.teaser';
 const TITLE = 'article.teaser h2.teaser__title';
 
@@ -98,5 +112,70 @@ test.describe('Style tab', () => {
     await canvas.testInPreviewFrame(TITLE, async (title) => {
       await expect(title).toHaveClass(/\bp-2\b/);
     });
+  });
+
+  test('Responsive styles are edited where they are set', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    await drupal.loginAsAdmin();
+    await installStylePolyfill(page);
+    await canvas.openCanvas(await canvas.createCanvas());
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: SECTION });
+    await canvas.clickPreviewComponent(SECTION);
+    await page.getByTestId('canvas-settings-tab-style').click();
+
+    // The editor previews Tablet, but a first value applies to every size.
+    await addStyle(page, 'Layout', 'alignment');
+    const alignment = page.getByTestId('canvas-style-alignment');
+    const label = alignment.getByRole('button', {
+      name: 'Alignment',
+      exact: true,
+    });
+    await alignment.getByRole('radio', { name: 'Center' }).click();
+    await canvas.testInPreviewFrame('.styled-section', async (section) => {
+      await expect(section).toHaveClass(/\btext-center\b/);
+      await expect(section).not.toHaveClass(/md:/);
+    });
+    await label.click();
+    await expect(page.getByTestId('canvas-style-origin')).toHaveText(
+      'Set for all sizes.',
+    );
+
+    // A value for Tablet and wider is an explicit choice; phones keep theirs.
+    await page.getByTestId('canvas-style-override').click();
+    await alignment.getByRole('radio', { name: 'End' }).click();
+    await canvas.testInPreviewFrame('.styled-section', async (section) => {
+      await expect(section).toHaveClass(/\btext-center\b/);
+      await expect(section).toHaveClass(/\bmd:text-right\b/);
+    });
+
+    // The Mobile preview edits the value every size shares.
+    await previewAt(page, 'Mobile');
+    await expect(
+      alignment.getByRole('radio', { name: 'Center' }),
+    ).toHaveAttribute('data-state', 'on');
+    await alignment.getByRole('radio', { name: 'Start' }).click();
+    await canvas.testInPreviewFrame('.styled-section', async (section) => {
+      await expect(section).toHaveClass(/\btext-left\b/);
+      await expect(section).toHaveClass(/\bmd:text-right\b/);
+    });
+
+    // Reset in the Tablet preview clears the Tablet value only.
+    await previewAt(page, 'Tablet');
+    await label.click();
+    await expect(page.getByRole('button', { name: /^Reset/ })).toContainText(
+      'Back to the value set for all sizes',
+    );
+    await page.getByRole('button', { name: /^Reset/ }).click();
+    await canvas.testInPreviewFrame('.styled-section', async (section) => {
+      await expect(section).toHaveClass(/\btext-left\b/);
+      await expect(section).not.toHaveClass(/md:/);
+    });
+    await expect(
+      alignment.getByRole('radio', { name: 'Start' }),
+    ).toHaveAttribute('data-state', 'on');
   });
 });

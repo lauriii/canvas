@@ -215,6 +215,18 @@ export function valueAt(
 }
 
 /**
+ * Where an edit goes while the preview shows `breakpoint`: where the showing
+ * value is set, or `base` (every size) when nothing shows. A value for the
+ * previewed breakpoint alone is an override the editor asks for.
+ *
+ * @see docs/adr/0034-responsive-style-values.md
+ */
+export const editTarget = (
+  stored: StyleValue | undefined,
+  breakpoint: string,
+): string => valueAt(stored, breakpoint).from ?? STYLE_BASE;
+
+/**
  * A stored value with one breakpoint's value set, or cleared when `next` is
  * undefined. A value set only at `base` is stored as a plain string.
  */

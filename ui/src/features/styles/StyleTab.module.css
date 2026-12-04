@@ -10,7 +10,7 @@
 /* Labels are buttons: they open the style's details and Reset. */
 .label,
 .labelSet,
-.labelInherited,
+.labelScoped,
 .labelStatic {
   all: unset;
   overflow: hidden;
@@ -51,18 +51,19 @@
   background: var(--accent-a4);
 }
 
-/* A value inherited from a smaller breakpoint: colored, but not a chip. */
-.labelInherited {
+/* A value set for some sizes only: a change doesn't reach smaller ones. */
+.labelScoped {
   color: var(--orange-11);
+  background: var(--orange-a3);
 }
 
-.labelInherited:hover {
-  background: var(--orange-a3);
+.labelScoped:hover {
+  background: var(--orange-a4);
 }
 
 .label:focus-visible,
 .labelSet:focus-visible,
-.labelInherited:focus-visible {
+.labelScoped:focus-visible {
   outline: 2px solid var(--focus-8);
   outline-offset: 1px;
 }
