@@ -41,6 +41,7 @@ import {
   fieldMenuEntryKind,
   fieldMenuSections,
   filterFieldMenuEntries,
+  firstStepFieldCandidates,
   isAdaptedSource,
   isAdapterConfigurable,
   isChainComplete,
@@ -52,6 +53,7 @@ import {
   textTokensToSteps,
   textWithToken,
   transformMenuItems,
+  withFirstStepFieldReplaced,
 } from './adapterSource';
 import CandidateTreeMenuItems from './CandidateTreeMenu';
 import FieldTypeIcon from './FieldTypeIcon';
@@ -90,11 +92,17 @@ export interface PropLinkerProps {
 }
 
 // Where the field menu is shown: from the link icon, or as the field row of
-// the transform panel. `current` is the source whose field is checked.
-interface FieldMenuContext {
-  current: unknown;
-  inPanel: boolean;
-}
+// the transform panel. `current` is the source whose field is checked, and
+// `entries` are the fields that the menu lists. In the panel, `steps` are
+// the steps being edited, and `replaceSteps` puts others in their place.
+type FieldMenuContext = { current: unknown; entries: FieldMenuEntry[] } & (
+  | { inPanel: false }
+  | {
+      inPanel: true;
+      steps: AdapterStep[];
+      replaceSteps: (steps: AdapterStep[]) => void;
+    }
+);
 
 /**
  * Appears as a link icon. When clicked, a menu lists the fields that can
@@ -186,20 +194,19 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     () => fieldMenuEntries(fieldSuggestions, adapterSuggestions),
     [fieldSuggestions, adapterSuggestions],
   );
-  const sections = useMemo(() => fieldMenuSections(entries), [entries]);
   const propSchema = useMemo(
     () => propOutputSchema(adapterSuggestions),
     [adapterSuggestions],
   );
+  const conditionContext = useMemo(
+    () => ({ suggestions: configurableAdapterSuggestions, propSchema }),
+    [configurableAdapterSuggestions, propSchema],
+  );
   // The transforms of "Use a transform": the ones that test a value are one
   // "Condition" entry.
   const transformItems = useMemo(
-    () =>
-      transformMenuItems({
-        suggestions: configurableAdapterSuggestions,
-        propSchema,
-      }),
-    [configurableAdapterSuggestions, propSchema],
+    () => transformMenuItems(conditionContext),
+    [conditionContext],
   );
   const storedSource =
     selectedModel && isEvaluatedComponentModel(selectedModel)
@@ -325,9 +332,12 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   // does one that the server rejects: the panel shows why. Picking the field
   // that the prop reads again changes nothing, except that the transform
   // that reads it, whichever it is, opens for editing: it is not replaced.
-  // In the field row of the panel, a field without a conversion is linked
-  // and closes the panel; a conversion replaces the steps in the panel, and
-  // is stored on Apply.
+  // In the field row of the panel, the field of the first step is replaced
+  // when that step can read the picked field: its operator, its value to
+  // compare with, its branches and its settings are kept (see
+  // withFirstStepFieldReplaced). Otherwise a field without a conversion is
+  // linked and closes the panel, and a conversion replaces the steps in the
+  // panel, and is stored on Apply.
   const handleEntrySelect = async (
     entry: FieldMenuEntry,
     menu: FieldMenuContext,
@@ -345,6 +355,18 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       }
       return;
     }
+    const entrySource = entry.conversion?.candidate.source ?? entry.source;
+    if (menu.inPanel && entrySource) {
+      const replaced = withFirstStepFieldReplaced(
+        menu.steps,
+        { source: entrySource, label: entry.label },
+        conditionContext,
+      );
+      if (replaced) {
+        menu.replaceSteps(replaced);
+        return;
+      }
+    }
     if (!entry.conversion) {
       if (entry.source) {
         closeTransform();
@@ -359,7 +381,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     const source = stepsToSource([step]);
     // The panel is open: its steps are replaced at once.
     if (menu.inPanel) {
-      openTransformWith([step]);
+      menu.replaceSteps([step]);
       return;
     }
     if (
@@ -568,127 +590,156 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       );
     });
 
-  const showSearch = entries.length >= FIELD_MENU_SEARCH_MIN;
-  const results = query.trim() ? filterFieldMenuEntries(entries, query) : null;
-
   // The content of the field menu: the one of the link icon, and the one of
   // the field row of the transform panel, whose current field is that of the
   // transform being edited.
-  const renderFieldMenu = (menu: FieldMenuContext) => (
-    <>
-      {!menu.inPanel && currentAdapterSteps && (
-        <>
-          <DropdownMenu.Item
-            data-testid={`edit-transform-${propName}`}
-            onSelect={handleEditTransformClick}
-          >
-            <Pencil1Icon aria-hidden />
-            Edit transform
-          </DropdownMenu.Item>
-          <DropdownMenu.Separator />
-        </>
-      )}
-      {showSearch && (
-        <div className={styles.search}>
-          <TextField.Root
-            ref={searchRef}
-            size="1"
-            type="search"
-            placeholder="Search fields…"
-            aria-label={`Search the fields for ${propName}`}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              // The arrow keys lead into the list. Every other key but
-              // Escape is typed: the menu would read it as a search
-              // among its items.
-              if (event.key === 'ArrowDown') {
-                event.preventDefault();
-                const search = event.currentTarget;
-                // The first item after the search field: "Edit
-                // transform" comes before it.
-                [
-                  ...(search
-                    .closest('[role="menu"]')
-                    ?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
-                ]
-                  .find(
-                    (item) =>
-                      search.compareDocumentPosition(item) &
-                      Node.DOCUMENT_POSITION_FOLLOWING,
-                  )
-                  ?.focus();
-              } else if (event.key !== 'Escape') {
-                event.stopPropagation();
-              }
-            }}
-          >
-            <TextField.Slot>
-              <MagnifyingGlassIcon aria-hidden />
-            </TextField.Slot>
-          </TextField.Root>
-        </div>
-      )}
-      {results &&
-        (results.length > 0 ? (
-          results.map((entry, index) =>
-            renderEntry(entry, entry.label, 'search', `result-${index}`, menu),
-          )
-        ) : (
-          <div className={styles.empty} role="status">
-            No field matches.
+  const renderFieldMenu = (menu: FieldMenuContext) => {
+    const sections = fieldMenuSections(menu.entries);
+    const showSearch = menu.entries.length >= FIELD_MENU_SEARCH_MIN;
+    const results = query.trim()
+      ? filterFieldMenuEntries(menu.entries, query)
+      : null;
+    return (
+      <>
+        {!menu.inPanel && currentAdapterSteps && (
+          <>
+            <DropdownMenu.Item
+              data-testid={`edit-transform-${propName}`}
+              onSelect={handleEditTransformClick}
+            >
+              <Pencil1Icon aria-hidden />
+              Edit transform
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+          </>
+        )}
+        {showSearch && (
+          <div className={styles.search}>
+            <TextField.Root
+              ref={searchRef}
+              size="1"
+              type="search"
+              placeholder="Search fields…"
+              aria-label={`Search the fields for ${propName}`}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                // The arrow keys lead into the list. Every other key but
+                // Escape is typed: the menu would read it as a search
+                // among its items.
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  const search = event.currentTarget;
+                  // The first item after the search field: "Edit
+                  // transform" comes before it.
+                  [
+                    ...(search
+                      .closest('[role="menu"]')
+                      ?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
+                      []),
+                  ]
+                    .find(
+                      (item) =>
+                        search.compareDocumentPosition(item) &
+                        Node.DOCUMENT_POSITION_FOLLOWING,
+                    )
+                    ?.focus();
+                } else if (event.key !== 'Escape') {
+                  event.stopPropagation();
+                }
+              }}
+            >
+              <TextField.Slot>
+                <MagnifyingGlassIcon aria-hidden />
+              </TextField.Slot>
+            </TextField.Root>
           </div>
-        ))}
-      {!results &&
-        renderTree(buildCandidateTree(sections.main), 'root', 'main', menu)}
-      {!results && sections.more.length > 0 && (
-        <DropdownMenu.Sub>
-          <DropdownMenu.SubTrigger data-more-fields={propName}>
-            More fields
-          </DropdownMenu.SubTrigger>
-          <DropdownMenu.SubContent
-            className={clsx(styles.menu, styles.fieldMenu)}
-          >
-            {renderTree(
-              buildCandidateTree(sections.more),
-              'more',
-              'more',
-              menu,
-            )}
-          </DropdownMenu.SubContent>
-        </DropdownMenu.Sub>
-      )}
-      {transformItems.length > 0 && (
-        <>
-          <DropdownMenu.Separator />
+        )}
+        {results &&
+          (results.length > 0 ? (
+            results.map((entry, index) =>
+              renderEntry(
+                entry,
+                entry.label,
+                'search',
+                `result-${index}`,
+                menu,
+              ),
+            )
+          ) : (
+            <div className={styles.empty} role="status">
+              No field matches.
+            </div>
+          ))}
+        {!results &&
+          renderTree(buildCandidateTree(sections.main), 'root', 'main', menu)}
+        {!results && sections.more.length > 0 && (
           <DropdownMenu.Sub>
-            <DropdownMenu.SubTrigger data-transform-menu={propName}>
-              Use a transform
+            <DropdownMenu.SubTrigger data-more-fields={propName}>
+              More fields
             </DropdownMenu.SubTrigger>
             <DropdownMenu.SubContent
               className={clsx(styles.menu, styles.fieldMenu)}
             >
-              {transformItems.map((item) => (
-                <DropdownMenu.Item
-                  key={item.id}
-                  data-transform-option={item.id}
-                  onSelect={() => openAdapterPanel([item.create()])}
-                >
-                  {item.label}
-                </DropdownMenu.Item>
-              ))}
+              {renderTree(
+                buildCandidateTree(sections.more),
+                'more',
+                'more',
+                menu,
+              )}
             </DropdownMenu.SubContent>
           </DropdownMenu.Sub>
-        </>
-      )}
-    </>
-  );
+        )}
+        {transformItems.length > 0 && (
+          <>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Sub>
+              <DropdownMenu.SubTrigger data-transform-menu={propName}>
+                Use a transform
+              </DropdownMenu.SubTrigger>
+              <DropdownMenu.SubContent
+                className={clsx(styles.menu, styles.fieldMenu)}
+              >
+                {transformItems.map((item) => (
+                  <DropdownMenu.Item
+                    key={item.id}
+                    data-transform-option={item.id}
+                    onSelect={() => openAdapterPanel([item.create()])}
+                  >
+                    {item.label}
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Sub>
+          </>
+        )}
+      </>
+    );
+  };
 
-  // The field row of the transform panel: the field that the steps read
-  // first, which opens the field menu. A prop linked to a field without a
-  // transform has no step: its field is the stored one.
-  const renderFieldRow = (steps: AdapterStep[]) => {
-    // A transform whose steps were all removed reads no field.
+  // The fields that the field row of the transform panel lists: those of the
+  // field menu, and the other fields that the first step can read in its
+  // input that reads the field (see firstStepFieldCandidates). The field row
+  // is the one control of that input: the step does not show its own.
+  const panelEntries = (steps: AdapterStep[]): FieldMenuEntry[] => {
+    const labels = new Set(entries.map((entry) => entry.label));
+    return [
+      ...entries,
+      ...firstStepFieldCandidates(steps, conditionContext)
+        .filter((candidate) => !labels.has(candidate.label))
+        .map((candidate) => ({
+          label: candidate.label,
+          source: candidate.source,
+          candidate,
+        })),
+    ];
+  };
+
+  // The field that the field row of the transform panel names: the field
+  // that the steps read first, and its entry in the field menu. A prop
+  // linked to a field without a transform has no step: its field is the
+  // stored one. A transform whose steps were all removed reads no field.
+  const fieldRowField = (steps: AdapterStep[]) => {
     const current =
       steps.length > 0
         ? stepsFieldSource(steps)
@@ -696,7 +747,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
           ? undefined
           : storedSource;
     const entry = current
-      ? entries.find((item) =>
+      ? panelEntries(steps).find((item) =>
           fieldMenuEntryIsLinked(
             item,
             current,
@@ -705,6 +756,18 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
           ),
         )
       : undefined;
+    return { current, entry };
+  };
+
+  // The field row of the transform panel: the field that the steps read
+  // first, which opens the field menu. It is the one control of that field:
+  // the first step does not show one of its own (see `fieldAbove` of
+  // AdapterStepsEditor).
+  const renderFieldRow = (
+    steps: AdapterStep[],
+    replaceSteps: (steps: AdapterStep[]) => void,
+  ) => {
+    const { current, entry } = fieldRowField(steps);
     return (
       <Flex align="center" gap="2" className={styles.fieldRow}>
         <Text size="1" weight="medium">
@@ -746,7 +809,13 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
             aria-labelledby={undefined}
             aria-label={`Fields for ${propName}`}
           >
-            {renderFieldMenu({ current, inPanel: true })}
+            {renderFieldMenu({
+              current,
+              entries: panelEntries(steps),
+              inPanel: true,
+              steps,
+              replaceSteps,
+            })}
           </DropdownMenu.Content>
         </DropdownMenu.Root>
       </Flex>
@@ -847,7 +916,11 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
           aria-label={`Fields for ${propName}`}
           onCloseAutoFocus={closeMenu}
         >
-          {renderFieldMenu({ current: storedSource, inPanel: false })}
+          {renderFieldMenu({
+            current: storedSource,
+            entries,
+            inPanel: false,
+          })}
         </DropdownMenu.Content>
       </DropdownMenu.Root>
       <AdapterConfigPanel
@@ -863,6 +936,10 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         onApply={handleAdapterApply}
         returnFocusRef={linkerRef}
         renderFieldRow={renderFieldRow}
+        fieldRowSource={(steps) => {
+          const { current, entry } = fieldRowField(steps);
+          return entry ? (current as PropSource) : undefined;
+        }}
         field={
           linked && !isAdaptedSource(storedSource) ? storedSource : undefined
         }

@@ -66,9 +66,14 @@ describe('LinkedFieldBox', () => {
     expect(
       within(panel).getByRole('group', { name: 'Step 1: Condition' }),
     ).toBeInTheDocument();
+    // The Field row is the one control of the field: the condition names
+    // it, with no picker of its own.
+    expect(within(panel).getByTestId('adapter-field-above')).toHaveTextContent(
+      'Sponsor',
+    );
     expect(
-      within(panel).getByRole('button', { name: 'If: Sponsor' }),
-    ).toBeInTheDocument();
+      within(panel).queryByRole('button', { name: /^If:/ }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
@@ -121,9 +126,9 @@ describe('LinkedFieldBox', () => {
     expect(
       within(panel).getByRole('group', { name: 'Step 1: Condition' }),
     ).toBeInTheDocument();
-    expect(
-      within(panel).getByRole('button', { name: 'If: Breaking news' }),
-    ).toBeInTheDocument();
+    expect(within(panel).getByTestId('adapter-field-above')).toHaveTextContent(
+      'Breaking news',
+    );
     // A checkbox is tested for being on: "is set" would hold for an
     // unchecked box too.
     expect(
@@ -151,8 +156,8 @@ describe('LinkedFieldBox', () => {
       await screen.findByRole('menuitem', { name: 'Kicker, Is set' }),
     );
     expect(
-      await within(panel).findByRole('button', { name: 'If: Kicker' }),
-    ).toBeInTheDocument();
+      await within(panel).findByTestId('adapter-field-above'),
+    ).toHaveTextContent('Kicker');
     await user.click(within(panel).getByRole('button', { name: 'Add step' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Fallback' }));
     expect(within(panel).getAllByRole('group', { name: /^Step/ })).toHaveLength(
@@ -165,9 +170,9 @@ describe('LinkedFieldBox', () => {
     expect(screen.getByRole('dialog', { name: 'Transform Visible' })).toBe(
       panel,
     );
-    expect(
-      within(panel).getByRole('button', { name: 'If: Kicker' }),
-    ).toBeInTheDocument();
+    expect(within(panel).getByTestId('adapter-field-above')).toHaveTextContent(
+      'Kicker',
+    );
     expect(within(panel).getAllByRole('group', { name: /^Step/ })).toHaveLength(
       2,
     );

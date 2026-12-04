@@ -227,8 +227,8 @@ describe('PropLinker', () => {
         within(panel).getByRole('group', { name: 'Step 1: Date conversion' }),
       ).toBeInTheDocument();
       expect(
-        within(panel).getByRole('button', { name: 'Date: Updated' }),
-      ).toBeInTheDocument();
+        within(panel).getByTestId('adapter-field-above'),
+      ).toHaveTextContent('Updated');
       expect(
         within(panel).getByRole('combobox', { name: 'Format' }),
       ).toHaveTextContent('Default medium date');
@@ -264,8 +264,8 @@ describe('PropLinker', () => {
         name: 'Transform Heading',
       });
       expect(
-        within(panel).getByRole('button', { name: 'Date: Updated' }),
-      ).toBeInTheDocument();
+        within(panel).getByTestId('adapter-field-above'),
+      ).toHaveTextContent('Updated');
       expect(mocks.updates).toEqual([]);
 
       await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
@@ -316,28 +316,102 @@ describe('PropLinker', () => {
       ]);
     });
 
-    it('replaces the steps with a conversion, which is stored on Apply only', async () => {
-      const { user, panel, menu } = await openHeadingFieldRow();
+    it('changes the field of the first step, keeps its settings, and stores it on Apply only', async () => {
+      const { user, panel } = await openHeadingFieldRow();
+      await user.keyboard('{Escape}');
+      // A setting of the step, which the other field keeps.
+      await user.click(within(panel).getByRole('combobox', { name: 'Format' }));
+      await user.click(
+        await screen.findByRole('option', { name: 'Default long date' }),
+      );
+      await user.click(
+        within(panel).getByRole('button', {
+          name: 'Field of heading: Updated',
+        }),
+      );
 
       await user.click(
-        within(menu).getByRole('menuitem', {
+        await screen.findByRole('menuitem', {
           name: 'Authored on, Date conversion',
         }),
       );
 
-      expect(
-        await within(panel).findByRole('button', {
-          name: 'Date: Authored on',
-        }),
-      ).toBeInTheDocument();
       expect(
         within(panel).getByRole('button', {
           name: 'Field of heading: Authored on',
         }),
       ).toBeInTheDocument();
       expect(
+        within(panel).getByTestId('adapter-field-above'),
+      ).toHaveTextContent('Authored on');
+      expect(
+        within(panel).getByRole('combobox', { name: 'Format' }),
+      ).toHaveTextContent('Default long date');
+      expect(
         within(panel).getAllByRole('group', { name: /^Step/ }),
       ).toHaveLength(1);
+      expect(screen.getByRole('dialog')).toBe(panel);
+      expect(mocks.updates).toEqual([]);
+    });
+
+    it('lists the other fields that the first step can read, and changes the field of the step to one of them', async () => {
+      const { user } = renderPropForm(['visible']);
+      await user.click(
+        screen.getByRole('button', {
+          name: 'visible: Sponsor, Is set. Edit the link',
+        }),
+      );
+      const panel = await screen.findByRole('dialog', {
+        name: 'Transform Visible',
+      });
+      await user.click(
+        within(panel).getByRole('button', {
+          name: 'Field of visible: Sponsor',
+        }),
+      );
+      const menu = await screen.findByRole('menu', {
+        name: 'Fields for visible',
+      });
+      // Title is never empty: the menu does not offer to test whether it is
+      // set, but the condition of the step can test it.
+      expect(menuItemNames(menu)).toContain('Title');
+
+      await user.click(within(menu).getByRole('menuitem', { name: 'Title' }));
+
+      expect(
+        within(panel).getByRole('button', { name: 'Field of visible: Title' }),
+      ).toBeInTheDocument();
+      expect(
+        within(panel).getByTestId('adapter-field-above'),
+      ).toHaveTextContent('Title');
+      expect(
+        within(panel).getByRole('combobox', { name: 'Operator' }),
+      ).toHaveTextContent('is set');
+      expect(mocks.updates).toEqual([]);
+    });
+
+    it('puts a conversion in the place of steps that cannot read the field, and stores it on Apply only', async () => {
+      const { user, panel } = await openHeadingFieldRow();
+      await user.keyboard('{Escape}');
+      await user.click(
+        within(panel).getByRole('button', { name: 'Remove step 1' }),
+      );
+      await user.click(
+        within(panel).getByRole('button', { name: 'Field of heading: none' }),
+      );
+
+      await user.click(
+        await screen.findByRole('menuitem', {
+          name: 'Authored on, Date conversion',
+        }),
+      );
+
+      expect(
+        within(panel).getByRole('group', { name: 'Step 1: Date conversion' }),
+      ).toBeInTheDocument();
+      expect(
+        within(panel).getByTestId('adapter-field-above'),
+      ).toHaveTextContent('Authored on');
       expect(screen.getByRole('dialog')).toBe(panel);
       expect(mocks.updates).toEqual([]);
     });

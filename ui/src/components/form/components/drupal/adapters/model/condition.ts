@@ -796,13 +796,36 @@ export const withFirstStepField = (
   return candidate ? pickConditionField(step, 0, candidate, context) : step;
 };
 
+// The fields that the first step of the steps can read in its input that
+// reads the field: the fields of a condition (see conditionFieldCandidates),
+// or the fields that the primary input of another transform offers. None
+// when that step does not read a field there: a Compose text, a primary
+// input that holds a typed value, no step.
+export const firstStepFieldCandidates = (
+  steps: AdapterStep[],
+  context: ConditionContext,
+): SlotCandidate[] => {
+  const [step] = steps;
+  if (!step || isPatternAdapter(step.adapter)) {
+    return [];
+  }
+  const emptyAllowed = !stepMustHaveValue(steps, 0);
+  if (conditionOperatorOf(step, 0, context.propSchema) !== null) {
+    return conditionFieldCandidates(context, emptyAllowed);
+  }
+  const primary = getPrimaryInputName(step.adapter);
+  const slot = inputSlot(step.adapter, primary);
+  return slot && step.bindings[primary]?.mode === 'field'
+    ? offeredCandidates(slot, emptyAllowed)
+    : [];
+};
+
 // The steps with another field in the input of their first step that reads
-// the field, as the field row of the panel picks it: the field of a
-// condition (see pickConditionField), or the field in the primary input of
-// another transform. Everything else of the steps is kept: the operator, the
-// value to compare with, `then` and `else`, the settings. `null` when the
-// first step does not read a field there (a Compose text, a primary input
-// that holds a typed value), or does not offer that field: the field row
+// the field (see firstStepFieldCandidates), as the field row of the panel
+// picks it. The field of a condition is picked as the condition row picks
+// it (see pickConditionField). Everything else of the steps is kept: the
+// operator, the value to compare with, `then` and `else`, the settings.
+// `null` when the first step cannot read that field there: the field row
 // then applies the field as the field menu does.
 export const withFirstStepFieldReplaced = (
   steps: AdapterStep[],
@@ -810,41 +833,27 @@ export const withFirstStepFieldReplaced = (
   context: ConditionContext,
 ): AdapterStep[] | null => {
   const [step, ...rest] = steps;
-  if (!step || isPatternAdapter(step.adapter)) {
+  const candidate = firstStepFieldCandidates(steps, context).find(
+    (item) =>
+      sameSource(item.source, field.source) || item.label === field.label,
+  );
+  if (!step || !candidate) {
     return null;
   }
-  const emptyAllowed = !stepMustHaveValue(steps, 0);
-  const isField = (candidate: SlotCandidate) =>
-    sameSource(candidate.source, field.source) ||
-    candidate.label === field.label;
   if (conditionOperatorOf(step, 0, context.propSchema) !== null) {
-    const candidate = conditionFieldCandidates(context, emptyAllowed).find(
-      isField,
-    );
-    return candidate
-      ? normalizeChainSteps([
-          pickConditionField(step, 0, candidate, context),
-          ...rest,
-        ])
-      : null;
+    return normalizeChainSteps([
+      pickConditionField(step, 0, candidate, context),
+      ...rest,
+    ]);
   }
   const primary = getPrimaryInputName(step.adapter);
-  const binding = step.bindings[primary];
-  const slot = inputSlot(step.adapter, primary);
-  if (!slot || binding?.mode !== 'field') {
-    return null;
-  }
-  const candidate = offeredCandidates(slot, emptyAllowed).find(isField);
-  if (!candidate) {
-    return null;
-  }
   return normalizeChainSteps([
     bindSlotToCandidate(
       {
         ...step,
         bindings: {
           ...step.bindings,
-          [primary]: { ...binding, enabled: true },
+          [primary]: { ...step.bindings[primary], enabled: true },
         },
       },
       0,

@@ -94,6 +94,21 @@
   }
 }
 
+/* The field of the first step that the field row names: its name, where
+   the field picker would be. */
+.fieldAbove {
+  overflow: hidden;
+  align-self: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-inline: var(--space-1);
+
+  &:focus {
+    outline: 2px solid var(--blue-8);
+    outline-offset: 1px;
+  }
+}
+
 .requiredIndicator {
   color: var(--red-9);
 }

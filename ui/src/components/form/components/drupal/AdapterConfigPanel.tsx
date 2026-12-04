@@ -34,8 +34,16 @@ export interface AdapterConfigPanelProps {
   // closes.
   returnFocusRef: React.RefObject<HTMLElement>;
   // The field row at the top of the panel, for the steps being edited: the
-  // field menu of the prop (see PropLinker).
-  renderFieldRow?: (steps: AdapterStep[]) => React.ReactNode;
+  // field menu of the prop (see PropLinker). A field picked there replaces
+  // the steps, or the field of their first step, with `replaceSteps`.
+  renderFieldRow?: (
+    steps: AdapterStep[],
+    replaceSteps: (steps: AdapterStep[]) => void,
+  ) => React.ReactNode;
+  // The field that the field row names for the steps being edited, if any:
+  // the first step does not show a control of its own for it (see
+  // AdapterStepsEditor's `fieldAbove`).
+  fieldRowSource?: (steps: AdapterStep[]) => PropSource | undefined;
   // The field that the prop is linked to as it is (see AdapterStepsEditor).
   field?: PropSource;
 }
@@ -61,6 +69,7 @@ const AdapterConfigPanel = ({
   onApply,
   returnFocusRef,
   renderFieldRow,
+  fieldRowSource,
   field,
 }: AdapterConfigPanelProps) => {
   const [steps, setSteps] = useState<AdapterStep[]>(initialSteps);
@@ -98,6 +107,14 @@ const AdapterConfigPanel = ({
   }, [open, steps]);
 
   const preview = useAdapterPreview(open, steps, propName);
+
+  // Steps that the field row puts in place of the ones being edited: the
+  // editor remounts, as for a new seed, but what the panel opened with stays
+  // the same.
+  const replaceSteps = (next: AdapterStep[]) => {
+    setSteps(normalizeChainSteps(next));
+    setSeedKey((previous) => previous + 1);
+  };
 
   const handleApply = async () => {
     const source = stepsToSource(steps);
@@ -162,7 +179,7 @@ const AdapterConfigPanel = ({
             <Cross2Icon />
           </Popover.Close>
         </Flex>
-        {renderFieldRow?.(steps)}
+        {renderFieldRow?.(steps, replaceSteps)}
         {/* Long chains scroll inside the panel; the preview row and the
             Apply/Cancel footer below stay visible. */}
         <Box className={styles.scrollArea}>
@@ -174,6 +191,7 @@ const AdapterConfigPanel = ({
             variant="panel"
             fallbackFocus={() => panelRef.current}
             field={field}
+            fieldAbove={fieldRowSource?.(steps)}
           />
         </Box>
         {/* A field without a transform has nothing to preview. */}

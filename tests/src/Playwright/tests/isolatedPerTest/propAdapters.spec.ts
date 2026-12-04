@@ -184,8 +184,19 @@ test.describe('Prop adapters', () => {
     // stays Equals, and the value to compare with is typed. It holds the
     // text that No stores. What a condition tests against is usually typed,
     // so it opens on the literal editor although fields are offered for it.
-    await conditionRow.getByTestId('adapter-field-trigger').click();
-    await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
+    // The Field row names the field of the condition now, and is its one
+    // control: the condition names it, without a picker of its own.
+    await expect(conditionRow.getByTestId('adapter-field-above')).toHaveText(
+      'Published',
+    );
+    await expect(conditionRow.getByTestId('adapter-field-trigger')).toHaveCount(
+      0,
+    );
+    await page.getByTestId('transform-field-heading').click();
+    await page
+      .locator('[role="menu"] [data-link-suggestion-option="Title"]')
+      .first()
+      .click();
     await expect(operator).toHaveText('equals');
     const comparisonRow = panel.getByTestId('adapter-input-comparison');
     await expect(
@@ -672,10 +683,23 @@ test.describe('Prop adapters', () => {
       await expect(panel).toBeVisible();
     };
     const pickField = async (inputName: string, fieldLabel: string) => {
-      await panel
-        .getByTestId(`adapter-input-${inputName}`)
-        .getByTestId('adapter-field-trigger')
-        .click();
+      const input = panel.getByTestId(`adapter-input-${inputName}`);
+      // The field of the first step that the Field row names is picked
+      // there: the step names it, and has no picker of its own.
+      if (await input.getByTestId('adapter-field-above').count()) {
+        await page.getByTestId('transform-field-heading').click();
+        await page
+          .locator(
+            `[role="menu"] [data-link-suggestion-option="${fieldLabel}"]`,
+          )
+          .first()
+          .click();
+        await expect(input.getByTestId('adapter-field-above')).toHaveText(
+          fieldLabel,
+        );
+        return;
+      }
+      await input.getByTestId('adapter-field-trigger').click();
       await page
         .getByRole('menuitem', { name: fieldLabel, exact: true })
         .click();

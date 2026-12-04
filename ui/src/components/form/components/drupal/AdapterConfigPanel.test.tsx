@@ -83,7 +83,6 @@ describe('AdapterConfigPanel', () => {
       'Move step 1 up',
       'Move step 1 down',
       'Remove step 1',
-      'Date: Updated',
       'Add step',
       'Cancel',
       'Apply',
@@ -91,6 +90,11 @@ describe('AdapterConfigPanel', () => {
     expect(
       within(panel).getByRole('group', { name: 'Step 1: Date conversion' }),
     ).toBeInTheDocument();
+    // The field of the step is picked in the Field row, its one control: the
+    // step names it.
+    expect(within(panel).getByTestId('adapter-field-above')).toHaveTextContent(
+      'Updated',
+    );
     expect(
       within(panel).getByRole('combobox', { name: 'Format' }),
     ).toHaveTextContent('Default medium date');
@@ -296,23 +300,23 @@ describe('AdapterConfigPanel', () => {
 
   it('binds a field picked for an input of a step', async () => {
     const { user, panel } = await openHeadingPanel();
+    await user.click(within(panel).getByRole('button', { name: 'Add step' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Fallback' }));
 
     await user.click(
-      within(panel).getByRole('button', { name: 'Date: Updated' }),
+      within(panel).getByRole('button', { name: 'Default: Select a field' }),
     );
-    await user.click(
-      await screen.findByRole('menuitem', { name: 'Authored on' }),
-    );
+    await user.click(await screen.findByRole('menuitem', { name: 'Title' }));
 
     expect(
-      within(panel).getByRole('button', { name: 'Date: Authored on' }),
+      within(panel).getByRole('button', { name: 'Default: Title' }),
     ).toBeInTheDocument();
     await waitForPreviewRequest();
     expect(mocks.previewRequests.at(-1)?.source).toEqual({
-      sourceType: 'adapter:format_date',
+      sourceType: 'adapter:fallback',
       adapterInputs: {
-        date: storyCandidates.created.source,
-        format: literal(stringStatic, 'medium'),
+        value: noticeSources.heading,
+        default: storyCandidates.title.source,
       },
     });
   });
@@ -407,6 +411,14 @@ describe('AdapterConfigPanel', () => {
       within(panel).getByRole('button', { name: 'If: Select a field' }),
     );
     await user.click(await screen.findByRole('menuitem', { name: 'Kicker' }));
+    // The Field row names the field now, and is its one control: the
+    // condition names it, and takes the focus of the picker that is gone.
+    expect(
+      within(panel).getByRole('button', { name: 'Field of teaser: Kicker' }),
+    ).toBeInTheDocument();
+    const fieldName = within(panel).getByTestId('adapter-field-above');
+    expect(fieldName).toHaveTextContent('Kicker');
+    await waitFor(() => expect(fieldName).toHaveFocus());
     const operator = within(panel).getByRole('combobox', { name: 'Operator' });
     expect(operator).toHaveTextContent('is shorter than');
     await user.click(operator);

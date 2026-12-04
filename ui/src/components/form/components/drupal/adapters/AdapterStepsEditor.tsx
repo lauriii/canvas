@@ -32,6 +32,7 @@ import {
   chainInputNames,
   getPrimaryInputName,
   nestedTransformMustHaveValue,
+  sameSource,
   stepChainInputName,
 } from './model/chain';
 import {
@@ -197,6 +198,10 @@ export interface AdapterStepsEditorProps {
   // Panel: the field that the prop is linked to as it is. A transform added
   // to no step reads it.
   field?: PropSource;
+  // Panel: the field that the field row above the steps names. The input of
+  // the first step that reads it shows its name, not a control of its own:
+  // the field row is the one control of that field.
+  fieldAbove?: PropSource;
 }
 
 /**
@@ -230,6 +235,7 @@ export const AdapterStepsEditor = ({
   textLabel,
   fallbackFocus,
   field,
+  fieldAbove,
 }: AdapterStepsEditorProps) => {
   // Incremented each time a transform pill is removed: the boxes of the
   // pills after it take its place, and must not inherit the local state of
@@ -452,6 +458,34 @@ export const AdapterStepsEditor = ({
     const selectedCandidate = binding.candidateId
       ? slot.candidates.find((item) => item.id === binding.candidateId)
       : undefined;
+    // The field of the first step that the field row names is changed
+    // there: the step names it. It takes the focus when it was picked here.
+    const isFirstField =
+      !isNestedLocation(view.at) &&
+      view.at.stepIndex === 0 &&
+      slot.name === getPrimaryInputName(view.step.adapter);
+    if (
+      isFirstField &&
+      selectedCandidate &&
+      fieldAbove &&
+      sameSource(binding.source, fieldAbove)
+    ) {
+      return (
+        <Text
+          ref={(element: HTMLSpanElement | null) => {
+            focusTargets.current.set(focusKey('field', view.at), element);
+          }}
+          tabIndex={-1}
+          size="1"
+          weight="medium"
+          className={styles.fieldAbove}
+          title={`${selectedCandidate.label}: change it in the Field row`}
+          data-testid={viewTestId(view, 'field-above')}
+        >
+          {candidateShortLabel(selectedCandidate.label)}
+        </Text>
+      );
+    }
     // A bound source that matches no candidate (e.g. the candidate list
     // changed since it was written) is kept selectable so the configuration
     // survives an edit without rebinding.
@@ -465,6 +499,11 @@ export const AdapterStepsEditor = ({
     const label = slotLabel(view, slot);
 
     const selectCandidate = (candidate: SlotCandidate) => {
+      // The field of the first step can go to the field row, with the
+      // control that picked it.
+      if (isFirstField) {
+        moveFocusAfterRender(focusKey('field', view.at));
+      }
       updateStep(view.at, (step) =>
         asCondition
           ? pickConditionField(
@@ -493,6 +532,11 @@ export const AdapterStepsEditor = ({
             title={selectedCandidate ? selectedCandidate.label : undefined}
             aria-label={`${label}: ${triggerText}`}
             data-testid={viewTestId(view, 'field-trigger')}
+            ref={(element: HTMLButtonElement | null) => {
+              if (isFirstField) {
+                focusTargets.current.set(focusKey('field', view.at), element);
+              }
+            }}
           >
             <span className={styles.fieldTriggerText}>{triggerText}</span>
             <ChevronDownIcon className={styles.fieldTriggerIcon} />
