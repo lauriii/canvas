@@ -93,7 +93,6 @@ import {
   transformMenuItems,
 } from './model/steps';
 import { candidateShortLabel } from './model/suggestions';
-import { textTokenMustHaveValue } from './model/textTokens';
 import {
   bindSlotToCandidate,
   comparedValueChoices,
@@ -192,6 +191,10 @@ export interface AdapterStepsEditorProps {
   variant: 'panel' | 'text';
   // Text: the accessible name of the text runs of the pill editor.
   textLabel?: string;
+  // Text: opens the transform panel, where the transform of a pill is
+  // edited. A pill that is clicked or inserted leads there: no settings are
+  // shown under the input (ADR 0025 decision 22).
+  onOpenTransformPill?: () => void;
   // The element that takes the focus when the control that should take it
   // is gone.
   fallbackFocus: () => HTMLElement | null;
@@ -222,7 +225,8 @@ export interface AdapterStepsEditorProps {
  * renderNestedTransform(). It is one transform, one level deep. A Compose
  * text step that has a previous step can hold transform pills, each with a
  * transform of the same kind in a box under the pill editor: see
- * renderTransformPill().
+ * renderTransformPill(). In the `text` variant there are no such boxes: a
+ * transform pill opens the panel (see `onOpenTransformPill`).
  *
  * The caller holds the steps, and remounts the editor (with a `key`) when it
  * seeds them anew: the literal editors keep local state.
@@ -233,6 +237,7 @@ export const AdapterStepsEditor = ({
   adapterSuggestions,
   variant,
   textLabel,
+  onOpenTransformPill,
   fallbackFocus,
   field,
   fieldAbove,
@@ -1220,10 +1225,7 @@ export const AdapterStepsEditor = ({
       at: { stepIndex: view.at.stepIndex, nestedPart: partIndex },
       step: part.step,
       chainIndex: 0,
-      // In a text step, the pill that is stored as the previous step must
-      // have a value like that step (see textTokenMustHaveValue).
-      mustHaveValue:
-        variant === 'text' && textTokenMustHaveValue(view.step, partIndex),
+      mustHaveValue: false,
     };
     return (
       <Box
@@ -1302,16 +1304,19 @@ export const AdapterStepsEditor = ({
             updateStep(view.at, (current) => withCombineParts(current, next));
           }}
           onShowTransform={(partIndex) =>
-            focusTargets.current
-              .get(focusKey('pill', view.at, `${partIndex}`))
-              ?.focus()
+            variant === 'text'
+              ? onOpenTransformPill?.()
+              : focusTargets.current
+                  .get(focusKey('pill', view.at, `${partIndex}`))
+                  ?.focus()
           }
         />
-        {parts.map((part, partIndex) =>
-          part.kind === 'transform'
-            ? renderTransformPill(view, parts, part, partIndex, pillIndex++)
-            : null,
-        )}
+        {variant === 'panel' &&
+          parts.map((part, partIndex) =>
+            part.kind === 'transform'
+              ? renderTransformPill(view, parts, part, partIndex, pillIndex++)
+              : null,
+          )}
         {pillCount > 0 && !holdsTransformPills && (
           // The step was moved to the first place: its transform pill would
           // be read as the previous step. Apply is disabled (see

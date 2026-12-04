@@ -7,7 +7,7 @@ import { isPatternAdapter } from './catalog';
 import { sameSource, sourceToSteps, stepsToSource } from './chain';
 import { combineTransformPillSteps } from './combine';
 import { isAdapterConfigurable } from './slots';
-import { createStep, stepMustHaveValue } from './steps';
+import { createStep } from './steps';
 import { isAdaptedSource } from './suggestions';
 
 import type { AdapterStep, AdapterSuggestion, CombinePart } from './types';
@@ -91,16 +91,6 @@ export const textTokensToSteps = (step: AdapterStep): AdapterStep[] => {
     },
   ];
 };
-
-// Whether the transform pill at a position of a text step must have a value:
-// the pill that is stored as the previous step does, for a required prop (see
-// stepMustHaveValue). The other ones may be empty, as in the panel.
-export const textTokenMustHaveValue = (
-  step: AdapterStep,
-  partIndex: number,
-): boolean =>
-  partIndex === textTokenAnchorIndex(step.parts ?? []) &&
-  stepMustHaveValue(textTokensToSteps(step), 0);
 
 // The text step that the input of a text prop shows for its stored source, or
 // `null` when it cannot show it, and the badge is shown instead: it opens the

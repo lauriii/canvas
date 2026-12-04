@@ -16,9 +16,9 @@ import {
   createStepWithPrimaryField,
   isChainComplete,
   sourceToSteps,
+  stepMustHaveValue,
   stepsToSource,
   textTokenAnchorIndex,
-  textTokenMustHaveValue,
   textTokensPlainText,
   textTokenStep,
   textTokensToSteps,
@@ -293,9 +293,11 @@ describe('field tokens in a text prop', () => {
     };
     const parts = [pill(wrapStep('a')), text(' · '), pill(wrapStep('b'))];
     const required = { ...createStep(requiredCombine), parts };
-    expect(textTokenMustHaveValue(required, 0)).toBe(true);
-    expect(textTokenMustHaveValue(required, 2)).toBe(false);
-    expect(textTokenMustHaveValue(textStep(parts), 0)).toBe(false);
+    // The first pill is stored as the step before the text.
+    expect(stepMustHaveValue(textTokensToSteps(required), 0)).toBe(true);
+    expect(stepMustHaveValue(textTokensToSteps(textStep(parts)), 0)).toBe(
+      false,
+    );
     // A text of optional fields only is not complete for a required prop.
     const optional = textWithToken(requiredCombine, 'Photo: ', null, {
       kind: 'field',

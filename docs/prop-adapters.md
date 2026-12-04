@@ -1617,9 +1617,10 @@ stored as the transforms that exist, and nothing else
   transform needs its settings first.
 - **The input with tokens** (`TokenTextField`) is the pill editor of
   Compose text, as the panel shows it: text runs, field pills and
-  transform pills, "Insert field" and "Insert transform". The settings of a
-  transform token are in a box under the input, as in the panel. Tokens are
-  inserted at the caret.
+  transform pills, "Insert field" and "Insert transform". Tokens are
+  inserted at the caret. A transform token has no settings under the input
+  (ADR 0025 decision 22): inserting one, or clicking its pill, opens the
+  transform panel with the text as it is edited, where its settings are.
 - **The transform tokens.** The chain link rule reads the nested transform
   in the text input with the lowest number as the previous step. A text
   with transform tokens is therefore stored with its first transform token

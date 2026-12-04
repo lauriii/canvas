@@ -402,7 +402,9 @@ Build on the existing Adapter plugin system (adopt, not build):
       20).
     - The panel and the input with field tokens of a text prop (decision
       23) share one editor (`AdapterStepsEditor`): the controls, the rules
-      and the live preview are the same.
+      and the live preview are the same. The input shows no settings of a
+      transform token either: inserting one, or clicking its pill, opens
+      the panel with the text.
     - An edit is applied with Apply, which waits for the preview, in both.
       Applying every change as it is made was rejected: a text typed letter
       by letter would store incomplete values, each one a step of undo, and

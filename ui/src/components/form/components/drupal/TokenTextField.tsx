@@ -289,6 +289,7 @@ const TokenTextField = ({
         adapterSuggestions={adapterSuggestions}
         variant="text"
         textLabel={`${label}: text`}
+        onOpenTransformPill={openAdvanced}
         fallbackFocus={() => containerRef.current}
       />
       {dirty && plainText === null && preview.available && (

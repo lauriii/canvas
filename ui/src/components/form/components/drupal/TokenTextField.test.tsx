@@ -299,6 +299,39 @@ describe('TokenTextField', () => {
       within(panel).getByRole('button', { name: 'Field of text: Sponsor' }),
     ).toBeInTheDocument();
   });
+  it('edits a transform pill in the transform panel, not under the input', async () => {
+    const { user, field } = renderText();
+    await user.click(
+      within(field).getByRole('button', { name: 'Insert transform' }),
+    );
+    await user.click(await screen.findByRole('menuitem', { name: 'Fallback' }));
+
+    // The inserted transform opens in the panel, which holds its settings.
+    const panel = await screen.findByRole('dialog', { name: 'Transform Text' });
+    // The transform is the step before the text, as it is stored.
+    expect(
+      within(panel)
+        .getAllByRole('group', { name: /^Step \d/ })
+        .map((group) => group.getAttribute('aria-label')),
+    ).toEqual(['Step 1: Fallback', 'Step 2: Compose text']);
+    expect(
+      within(field).queryByRole('group', { name: /^Transform pill/ }),
+    ).toBeNull();
+    expect(within(field).queryByTestId('combine-transform')).toBeNull();
+
+    await user.click(within(panel).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(panel).not.toBeInTheDocument());
+    await user.click(
+      within(field).getByRole('button', {
+        name: /^Show the settings of Fallback/,
+      }),
+    );
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Transform Text' }),
+    ).toBeInTheDocument();
+  });
+
   describe('when its stored value changes while a text run has the focus (an undo, a redo)', () => {
     // No timer runs before the assertions: the focus must not wait on the
     // page meanwhile, where Backspace deletes the selected component.
