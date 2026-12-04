@@ -116,9 +116,22 @@ export const inputLabel = (
 ): string => slot.label ?? humanizeInputName(slot.name);
 
 // The label of a value that the schema of an input allows: the one the
-// catalog declares, else the value in words.
+// catalog declares, the one of the prop for an input that mirrors it (its
+// `meta:enum`), else the value in words.
 export const enumValueLabel = (
-  slot: Pick<AdapterInputSlot, 'enumLabels'>,
+  slot: Pick<AdapterInputSlot, 'enumLabels'> & {
+    schema?: AdapterInputSlot['schema'];
+  },
   value: LiteralEditorValue,
-): string =>
-  slot.enumLabels?.[String(value)] ?? humanizeEnumValue(String(value));
+): string => {
+  const propLabels = slot.schema?.['meta:enum'];
+  const propLabel =
+    propLabels !== null && typeof propLabels === 'object'
+      ? (propLabels as Record<string, unknown>)[String(value)]
+      : undefined;
+  return (
+    slot.enumLabels?.[String(value)] ??
+    (typeof propLabel === 'string' ? propLabel : undefined) ??
+    humanizeEnumValue(String(value))
+  );
+};

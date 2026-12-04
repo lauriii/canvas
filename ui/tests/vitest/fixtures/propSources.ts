@@ -356,6 +356,33 @@ const commentsPropSuggestions: PooledPropSuggestion[] = [
   },
 ];
 
+// The suggestions of a prop with allowed values that the component labels
+// (`meta:enum`): Fallback, whose inputs mirror the prop, with the labels.
+const sizeSchema = {
+  type: 'string',
+  enum: ['s', 'l'],
+  'meta:enum': { s: 'Small', l: 'Large' },
+};
+const sizePropSuggestions: PooledPropSuggestion[] = [
+  {
+    id: 'fallback_size',
+    label: 'Fallback',
+    adapter: {
+      id: 'fallback',
+      inputs: [
+        slot('value', true, 'texts', 'string', {
+          mirrorsOutput: true,
+          schema: sizeSchema,
+        }),
+        slot('default', true, null, 'string', {
+          mirrorsOutput: true,
+          schema: sizeSchema,
+        }),
+      ],
+    },
+  },
+];
+
 export const noticeSuggestions: PropSourceSuggestions = {
   props: {
     visible: booleanPropSuggestions,
@@ -367,6 +394,7 @@ export const noticeSuggestions: PropSourceSuggestions = {
     tone: mappingPropSuggestions,
     teaser: teaserPropSuggestions,
     comments: commentsPropSuggestions,
+    size: sizePropSuggestions,
   },
   candidates: storyCandidates,
   candidateSets: {
@@ -515,7 +543,9 @@ export const NOTICE_TYPE = 'sdc.canvas_showcase.notice';
 // - tone: a Mapping of Kicker, whose case "Breaking" gives "Urgent";
 // - teaser: a plain text, which a transform of another module can test;
 // - comments: Singular or plural of Comment count, in the two forms of
-//   English.
+//   English;
+// - size: a Fallback of Kicker to Large, of a prop whose allowed values the
+//   component labels.
 export const noticeSources = {
   visible: {
     sourceType: 'adapter:is_set',
@@ -561,6 +591,13 @@ export const noticeSources = {
       forms: literal(stringStatic, '@count comment\u0003@count comments'),
     },
   },
+  size: {
+    sourceType: 'adapter:fallback',
+    adapterInputs: {
+      value: storyCandidates.kicker.source,
+      default: literal(stringStatic, 'l'),
+    },
+  },
 } satisfies Record<string, PropSource>;
 
 export type NoticePropName = keyof typeof noticeSources;
@@ -577,6 +614,7 @@ export const noticeModel = (): EvaluatedComponentModel => ({
     tone: 'Urgent',
     teaser: 'Read more',
     comments: '3 comments',
+    size: 'l',
   },
 });
 
@@ -619,6 +657,7 @@ export const noticeComponents = {
       tone: propSourceOf(stringStatic, 'Calm'),
       teaser: propSourceOf(stringStatic, 'Read more'),
       comments: propSourceOf(stringStatic, 'No comments'),
+      size: propSourceOf(stringStatic, 's'),
     },
   },
 };

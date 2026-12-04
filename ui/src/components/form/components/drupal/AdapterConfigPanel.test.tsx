@@ -133,6 +133,55 @@ describe('AdapterConfigPanel', () => {
     expect(apply).toBeEnabled();
   });
 
+  it.each([
+    ['visible', 'Visible: Sponsor is set', true, 'Shown'],
+    ['visible', 'Visible: Sponsor is set', false, 'Hidden'],
+    ['featured', 'Featured', true, 'On'],
+    ['size', 'Size: Kicker, Fallback', 'l', 'Large'],
+  ] as const)(
+    'shows the preview of %s as what %j means for the prop: %j as %s',
+    async (propName, title, value, shown) => {
+      mocks.previewAnswer = () => ({ data: { value } });
+      const { user } = renderPropForm([propName]);
+      await user.click(
+        screen.getByRole('button', {
+          name: new RegExp(`^${propName}: .*Edit the link$`),
+        }),
+      );
+      const panel = await screen.findByRole('dialog');
+      expect(panel).toHaveAccessibleDescription(title);
+      if (propName === 'featured') {
+        // A field without a transform has no preview: add one.
+        await user.click(
+          within(panel).getByRole('button', { name: 'Add transform' }),
+        );
+        await user.click(
+          await screen.findByRole('menuitem', { name: 'Fallback' }),
+        );
+      }
+
+      await waitForPreviewRequest();
+
+      // The value as it is stored is the tooltip, and is read out after it.
+      const preview = within(panel).getByTestId('adapter-preview-value');
+      expect(preview).toHaveTextContent(`${shown} (${String(value)})`);
+      expect(preview).toHaveAttribute('title', String(value));
+      expect(within(panel).getByRole('status')).toContainElement(preview);
+    },
+  );
+
+  it('labels an allowed value of the prop as the component does', async () => {
+    const { user } = renderPropForm(['size']);
+    await user.click(
+      screen.getByRole('button', { name: /^size: .*Edit the link$/ }),
+    );
+    const panel = await screen.findByRole('dialog', { name: 'Transform Size' });
+
+    expect(
+      within(panel).getByRole('combobox', { name: 'Default' }),
+    ).toHaveTextContent('Large');
+  });
+
   it('disables Apply again while the preview of an edit is pending', async () => {
     const { user, panel } = await openHeadingPanel();
     await waitForPreviewRequest();

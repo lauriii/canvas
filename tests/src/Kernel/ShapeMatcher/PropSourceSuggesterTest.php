@@ -459,6 +459,11 @@ class PropSourceSuggesterTest extends CanvasKernelTestBase {
         self::assertSame($expected_static_source_type, $output['static']['sourceType'], "$prop_name: $input_name");
       }
     }
+    // An input that mirrors a prop with labeled allowed values has their
+    // labels: the editor shows a value by its label.
+    self::assertSame(['foo' => 'Foo', 'bar' => 'Bar'], $slot('test_string_enum', 'mapping', 'default')['schema']['meta:enum']);
+    self::assertSame(['foo' => 'Foo', 'bar' => 'Bar'], $slot('test_string_enum', 'mapping', 'output_1')['schema']['meta:enum']);
+    self::assertArrayNotHasKey('meta:enum', $slot('test_string', 'mapping', 'default')['schema']);
     self::assertContains('Title', $slot_candidate_labels('test_string', 'mapping', 'default'));
     // The pairs come in the order in which they are stored: a case, directly
     // followed by its output.

@@ -222,7 +222,11 @@ const AdapterConfigPanel = ({
         </Box>
         {/* A field without a transform has nothing to preview. */}
         {steps.length > 0 && preview.available && (
-          <AdapterPreviewRow preview={preview} />
+          <AdapterPreviewRow
+            preview={preview}
+            propName={propName}
+            propSchema={conditionContext.propSchema}
+          />
         )}
         {applyError && (
           <Text

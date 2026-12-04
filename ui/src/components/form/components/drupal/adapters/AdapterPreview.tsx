@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { useParams } from 'react-router';
-import { Flex, Text } from '@radix-ui/themes';
+import { Box, Flex, Text } from '@radix-ui/themes';
 
 import useInputUIData from '@/hooks/useInputUIData';
 import { usePreviewPropSourceMutation } from '@/services/componentAndLayout';
@@ -8,14 +8,12 @@ import { usePreviewPropSourceMutation } from '@/services/componentAndLayout';
 import { stepsToSource } from './model/chain';
 import { previewErrorText } from './model/previewErrors';
 import { isChainComplete } from './model/steps';
+import { propValueText } from './model/values';
 
 import type { PropSourcePreviewErrorResponse } from '@/services/componentAndLayout';
-import type { AdapterStep } from './model/types';
+import type { AdapterStep, SlotSchema } from './model/types';
 
 import styles from '../AdapterConfigPanel.module.css';
-
-const formatPreviewValue = (value: unknown): string =>
-  typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
 
 // The live preview of the value of a step list: the value that the server
 // evaluates for the preview entity of the editor, or why it cannot.
@@ -125,39 +123,79 @@ export const useAdapterPreview = (
   };
 };
 
-// The row that shows the live preview of a value.
+// The value of the preview as the author reads it (see propValueText), with
+// the value as it is stored in a tooltip and for assistive technology.
+const PreviewValue = ({
+  value,
+  propName,
+  propSchema,
+}: {
+  value: unknown;
+  propName: string;
+  propSchema?: SlotSchema;
+}) => {
+  const { text, raw } = propValueText(value, propSchema, propName);
+  return (
+    <Text
+      size="1"
+      className={styles.previewValue}
+      title={raw ?? undefined}
+      data-testid="adapter-preview-value"
+    >
+      {text}
+      {raw !== null && <span className="visually-hidden"> ({raw})</span>}
+    </Text>
+  );
+};
+
+// The row that shows the live preview of a value. It is a live region: a
+// screen reader announces the value, or why there is none, as it changes.
+// `propName` and `propSchema` say what a value means for the prop.
 export const AdapterPreviewRow = ({
   preview,
   testId = 'adapter-preview',
+  propName = '',
+  propSchema,
+  messageId,
 }: {
   preview: AdapterPreview;
   testId?: string;
+  propName?: string;
+  propSchema?: SlotSchema;
+  // The ID of the message of the row, for an element that it describes.
+  messageId?: string;
 }) => (
   <Flex
     direction="column"
     gap="1"
     className={styles.previewRow}
+    role="status"
+    aria-live="polite"
     data-testid={testId}
   >
     <Text size="1" weight="bold">
       Preview
     </Text>
-    {!preview.complete ? (
-      <Text size="1" color="gray">
-        Configure all required inputs to see a preview.
-      </Text>
-    ) : preview.loading ? (
-      <Text size="1" color="gray">
-        Evaluating…
-      </Text>
-    ) : preview.error ? (
-      <Text size="1" color="red" className={styles.previewValue}>
-        {preview.error}
-      </Text>
-    ) : preview.hasValue ? (
-      <Text size="1" className={styles.previewValue}>
-        {formatPreviewValue(preview.value)}
-      </Text>
-    ) : null}
+    <Box id={messageId}>
+      {!preview.complete ? (
+        <Text size="1" color="gray">
+          Configure all required inputs to see a preview.
+        </Text>
+      ) : preview.loading ? (
+        <Text size="1" color="gray">
+          Evaluating…
+        </Text>
+      ) : preview.error ? (
+        <Text size="1" color="red" className={styles.previewValue}>
+          {preview.error}
+        </Text>
+      ) : preview.hasValue ? (
+        <PreviewValue
+          value={preview.value}
+          propName={propName}
+          propSchema={propSchema}
+        />
+      ) : null}
+    </Box>
   </Flex>
 );

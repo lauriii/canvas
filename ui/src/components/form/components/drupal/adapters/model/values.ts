@@ -12,6 +12,7 @@ import type {
   AdapterInputSlot,
   AdapterStep,
   SlotCandidate,
+  SlotSchema,
 } from './types';
 
 // One of the values that a compared value can be picked from.
@@ -238,4 +239,55 @@ export const bindSlotToCandidate = (
     }
   }
   return next;
+};
+
+// The words of a prop name that say that the prop shows or hides something:
+// its true value is "Shown" (or "Hidden").
+const SHOWS_WORDS = ['visible', 'show', 'shown', 'display', 'displayed'];
+const HIDES_WORDS = ['hidden', 'hide', 'invisible'];
+
+// A value of a prop as the author reads it, for the preview: a boolean by
+// what it means for the prop (Shown or Hidden for a prop named for it, such
+// as `visible` or `showBadge`, else On or Off), an allowed value by its label
+// (`meta:enum`, which the server adds to the schema of the prop), a text as
+// it is. `raw` is the value as it is stored when the text says it in other
+// words, else `null`.
+export const propValueText = (
+  value: unknown,
+  schema: SlotSchema | undefined,
+  propName: string,
+): { text: string; raw: string | null } => {
+  const raw = typeof value === 'string' ? value : (JSON.stringify(value) ?? '');
+  if (typeof value === 'boolean') {
+    const words = propName
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .toLowerCase()
+      .split(/[^a-z]+/);
+    const shows = words.some((word) => SHOWS_WORDS.includes(word));
+    const hides = words.some((word) => HIDES_WORDS.includes(word));
+    const text = shows
+      ? value
+        ? 'Shown'
+        : 'Hidden'
+      : hides
+        ? value
+          ? 'Hidden'
+          : 'Shown'
+        : value
+          ? 'On'
+          : 'Off';
+    return { text, raw };
+  }
+  const labels = schema?.['meta:enum'];
+  if (
+    (typeof value === 'string' || typeof value === 'number') &&
+    labels !== null &&
+    typeof labels === 'object'
+  ) {
+    const label = (labels as Record<string, unknown>)[String(value)];
+    if (typeof label === 'string' && label !== raw) {
+      return { text: label, raw };
+    }
+  }
+  return { text: raw, raw: null };
 };

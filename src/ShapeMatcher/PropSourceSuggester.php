@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\ShapeMatcher;
 
+use Drupal\canvas\Component\Schema\PropChoiceOptionsResolver;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
 use Drupal\canvas\PropExpressions\Component\ComponentPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\EntityFieldBasedPropExpressionInterface;
@@ -75,6 +76,7 @@ final readonly class PropSourceSuggester {
     private EntityTypeManagerInterface $entityTypeManager,
     private EphemeralPropShapeRepository $propShapeRepository,
     private AdapterCatalog $adapterCatalog,
+    private PropChoiceOptionsResolver $propChoiceOptionsResolver,
   ) {}
 
   /**
@@ -354,6 +356,30 @@ final readonly class PropSourceSuggester {
   }
 
   /**
+   * The labels of the allowed values of a prop, by value.
+   *
+   * @param array<string, mixed> $prop_schema
+   *   The schema of the prop, as the component declares it.
+   *
+   * @return array<string, string>|null
+   *   The label of each allowed value, translated as the component form
+   *   translates it. NULL when the prop has no allowed values or does not
+   *   label them (`meta:enum`).
+   *
+   * @see \Drupal\canvas\Component\Schema\PropChoiceOptionsResolver
+   */
+  private function getValueLabels(array $prop_schema): ?array {
+    if (!isset($prop_schema['meta:enum'])) {
+      return NULL;
+    }
+    $labels = [];
+    foreach ($this->propChoiceOptionsResolver->resolveEnumOptions($prop_schema) as $option) {
+      $labels[\is_bool($option['value']) ? \var_export($option['value'], TRUE) : (string) $option['value']] = $option['label'];
+    }
+    return $labels === [] ? NULL : $labels;
+  }
+
+  /**
    * @return array<string, array{entity-field: array<EntityFieldPropSource>, adapter: list<AdapterSuggestion>, host-entity-url: array<HostEntityUrlPropSource>, host-entity: array<\Drupal\canvas\PropSource\HostEntityPropSource>}>
    */
   private function getRawMatches(string $component_plugin_id, ComponentMetadata $component_metadata, string $host_entity_type, string $host_entity_bundle): array {
@@ -389,6 +415,7 @@ final readonly class PropSourceSuggester {
         $host_entity_type,
         $host_entity_bundle,
         $slot_memo,
+        $this->getValueLabels($component_metadata->schema['properties'][$cpe->propName] ?? []),
       );
       $raw_matches[(string) $cpe][PropSource::HostEntityUrl->value] = $this->hostEntityUrlPropSourceMatcher->match($is_required, $prop_shape);
       $raw_matches[(string) $cpe][PropSource::HostEntity->value] = $this->hostEntityPropSourceMatcher->match($is_required, $prop_shape, $host_entity_type, $host_entity_bundle);
@@ -493,13 +520,17 @@ final readonly class PropSourceSuggester {
    *
    * @param list<\Drupal\canvas\Plugin\Adapter\AdapterInterface> $adapters
    * @param array<string, mixed> $slot_memo
+   * @param array<string, string>|null $value_labels
+   *   The labels of the allowed values of the prop (see ::getValueLabels()):
+   *   the schema of an input that mirrors the prop lists them as
+   *   `meta:enum`.
    *
    * @return list<AdapterSuggestion>
    *
    * @see ::getSlotCandidates()
    * @see ::isConsideredIrrelevantForSlot()
    */
-  private function buildAdapterSuggestions(array $adapters, bool $is_required, PropShape $prop_shape, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo): array {
+  private function buildAdapterSuggestions(array $adapters, bool $is_required, PropShape $prop_shape, string $host_entity_type_id, string $host_entity_bundle, array &$slot_memo, ?array $value_labels = NULL): array {
     $suggestions = [];
     foreach ($adapters as $adapter) {
       $definition = $adapter->getPluginDefinition();
@@ -602,8 +633,11 @@ final readonly class PropSourceSuggester {
           'name' => $input_name,
           'required' => $slot_required,
           'mirrorsOutput' => $mirrors_output,
+          // An input that mirrors the prop has the schema of the prop, with
+          // the labels of its allowed values: the editor shows a value that
+          // the prop gets by its label.
           'schema' => $mirrors_output
-            ? $prop_shape->resolvedSchema
+            ? $prop_shape->resolvedSchema + ($value_labels === NULL ? [] : ['meta:enum' => $value_labels])
             : ($declared_schema === [] ? NULL : $adapter->getInputSchema($input_name)),
           'candidates' => $candidates,
           // Whether the slot only offers the candidates that are never empty.

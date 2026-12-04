@@ -28,6 +28,7 @@ import {
   isConditionOperandSlot,
   isValueAmongChoices,
   mappingRowSlotsWithoutCase,
+  propValueText,
   sourceToSteps,
   stepsToSource,
 } from '@/components/form/components/drupal/adapterSource';
@@ -527,5 +528,47 @@ describe('the values a condition compares with', () => {
       { slot: 1, key: 'true', value: '' },
       { slot: 2, key: 'false', value: '' },
     ]);
+  });
+});
+
+describe('propValueText', () => {
+  it('says a boolean by what it means for the prop', () => {
+    expect(propValueText(true, { type: 'boolean' }, 'visible')).toEqual({
+      text: 'Shown',
+      raw: 'true',
+    });
+    expect(propValueText(false, { type: 'boolean' }, 'showBadge')).toEqual({
+      text: 'Hidden',
+      raw: 'false',
+    });
+    expect(propValueText(true, { type: 'boolean' }, 'is_hidden')).toEqual({
+      text: 'Hidden',
+      raw: 'true',
+    });
+    expect(propValueText(false, { type: 'boolean' }, 'featured')).toEqual({
+      text: 'Off',
+      raw: 'false',
+    });
+  });
+
+  it('says an allowed value by the label that the component gives it', () => {
+    const schema = {
+      type: 'integer',
+      enum: [1, 2],
+      'meta:enum': { 1: 'One column', 2: 'Two columns' },
+    };
+    expect(propValueText(2, schema, 'columns')).toEqual({
+      text: 'Two columns',
+      raw: '2',
+    });
+    // A value without a label, and a text, are shown as they are.
+    expect(propValueText(3, schema, 'columns')).toEqual({
+      text: '3',
+      raw: null,
+    });
+    expect(propValueText('Acme', { type: 'string' }, 'text')).toEqual({
+      text: 'Acme',
+      raw: null,
+    });
   });
 });
