@@ -6,6 +6,7 @@ import useInputUIData from '@/hooks/useInputUIData';
 import { usePreviewPropSourceMutation } from '@/services/componentAndLayout';
 
 import { stepsToSource } from './model/chain';
+import { optimisticCombineValue } from './model/combine';
 import { previewErrorText } from './model/previewErrors';
 import { isChainComplete } from './model/steps';
 import { propValueText } from './model/values';
@@ -27,10 +28,14 @@ export interface AdapterPreview {
   // flight. It is what checks that the targeted prop accepts the value, so a
   // value is only applied once it holds.
   settled: boolean;
+  // Whether the preview of the current configuration is debounced or in
+  // flight.
+  pending: boolean;
   // Whether the error, value or `hasValue` below belong to an earlier
-  // configuration, while the current one is debounced or in flight. They
-  // stay shown until the new result replaces them, so the row does not
-  // jump at every pause in typing.
+  // configuration, while the current one is pending. They stay shown until
+  // the new result replaces them, so the row does not jump at every pause in
+  // typing. A Compose text whose literal text changed is not stale: its
+  // value is known before the server confirms it (optimisticCombineValue).
   stale: boolean;
   error: string | null;
   value: unknown;
@@ -118,25 +123,36 @@ export const useAdapterPreview = (
   const previewSettled = current && (!available || previewState.isSuccess);
 
   // The last result, of this configuration or an earlier one.
-  const last = useRef<Pick<AdapterPreview, 'error' | 'value' | 'hasValue'>>({
-    error: null,
-    value: undefined,
-    hasValue: false,
-  });
+  const last = useRef<
+    Pick<AdapterPreview, 'error' | 'value' | 'hasValue'> & { source?: unknown }
+  >({ error: null, value: undefined, hasValue: false });
   if (previewState.isSuccess || previewState.isError) {
     last.current = {
       error: previewError,
       value: previewState.data?.value,
       hasValue: !!previewState.data,
+      source: previewState.originalArgs?.source,
     };
   }
+  const pending = complete && !current;
+  const { source: lastSource, ...shown } = last.current;
+  const optimistic =
+    pending && shown.hasValue && serializedJson
+      ? optimisticCombineValue(
+          lastSource,
+          shown.value,
+          JSON.parse(serializedJson),
+        )
+      : undefined;
 
   return {
     available,
     complete,
     settled: previewSettled,
-    stale: complete && !current,
-    ...last.current,
+    pending,
+    stale: pending && optimistic === undefined,
+    ...shown,
+    ...(optimistic !== undefined && { value: optimistic }),
   };
 };
 
@@ -169,7 +185,8 @@ const PreviewValue = ({
 // `propSchema` say what a value means for the prop.
 //
 // While the preview of the current configuration is pending, the last result
-// stays, dimmed; "Evaluating…" shows only while there is none yet.
+// stays, dimmed, or the value it is known to have (see AdapterPreview::stale);
+// "Evaluating…" shows only while there is no result yet.
 //
 // With `announce`, the message of the row (the value, the error, or why there
 // is none) is a live region that a screen reader reads out as it changes.
@@ -190,7 +207,7 @@ export const AdapterPreviewRow = ({
   announce?: boolean;
 }) => {
   const hasResult = preview.hasValue || !!preview.error;
-  const evaluating = preview.stale && !hasResult;
+  const evaluating = preview.pending && !hasResult;
   return (
     <Flex
       direction="column"
@@ -209,7 +226,7 @@ export const AdapterPreviewRow = ({
       <Box
         role={announce ? 'status' : undefined}
         aria-live={announce ? 'polite' : undefined}
-        aria-busy={preview.stale || undefined}
+        aria-busy={preview.pending || undefined}
         className={preview.stale ? styles.previewStale : undefined}
       >
         {evaluating ? null : !preview.complete ? (

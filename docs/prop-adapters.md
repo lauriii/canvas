@@ -1264,7 +1264,12 @@ configuration panel:
   "Evaluating…" are outside of it, so they are not read with every value.
   While the preview of an edit is debounced or in flight, the last value or
   error stays, dimmed and `aria-busy`; "Evaluating…" shows only while there
-  is no result yet. The row does not jump at every pause in typing.
+  is no result yet. The row does not jump at every pause in typing. When
+  only the literal text of a Compose text changed, the value is shown at
+  once, not dimmed: the literal text of the last pattern gives the value of
+  each pill (`optimisticCombineValue()`). A value that the literal text
+  splits in more than one way is not guessed. Apply still waits for the
+  server.
   The preview of the input with field tokens of a text prop is not
   announced: it runs anew at every pause in typing. The preview row shows
   the value as the author reads it (`propValueText()`): a boolean by what

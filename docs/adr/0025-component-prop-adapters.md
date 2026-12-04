@@ -1119,7 +1119,9 @@ Build on the existing Adapter plugin system (adopt, not build):
       (not its label, not "Evaluating…") is a polite live region. The
       input with field tokens does not announce its preview, which runs
       anew at every pause in typing. While a preview is pending, the last
-      result stays, dimmed, instead of "Evaluating…".
+      result stays, dimmed, instead of "Evaluating…". An edit of the
+      literal text of a Compose text shows its value at once, from the
+      values of the pills in the last result; the server confirms it.
     - A new condition starts with the operator for the kind of its field.
       Each operator declares the kinds it is the default for
       (`ConditionOperator::$defaultFor`): "is on" (checkbox), "is in the

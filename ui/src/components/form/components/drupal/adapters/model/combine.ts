@@ -641,3 +641,78 @@ export const combineInputCount = (parts: CombinePart[]): number => {
   }
   return parts.some((part) => part.kind === 'text' && part.text !== '') ? 1 : 0;
 };
+
+// The pattern of a Compose text source, and its other inputs, or null for any
+// other source.
+const combinePatternOf = (
+  source: unknown,
+): { pattern: string; others: string } | null => {
+  const { sourceType, adapterInputs } = (source ?? {}) as Partial<
+    Pick<AdaptedPropSource, 'sourceType' | 'adapterInputs'>
+  >;
+  const { pattern, ...others } = adapterInputs ?? {};
+  const value = (pattern as { value?: unknown } | undefined)?.value;
+  return sourceType === 'adapter:combine' && typeof value === 'string'
+    ? { pattern: value, others: JSON.stringify(others) }
+    : null;
+};
+
+// The value that the server will evaluate for `next`, a Compose text that
+// differs from `previous` only in its literal text, from the value it
+// evaluated for `previous`: the value of each pill is what the literal text
+// of the previous pattern leaves around it. Undefined when that is not
+// certain: other pills, no value, or a value that the literal text splits in
+// more than one way ("{1} · {2}" with "a · b · c").
+// @see \Drupal\canvas\Plugin\Adapter\CombineAdapter::applyPattern()
+export const optimisticCombineValue = (
+  previous: unknown,
+  previousValue: unknown,
+  next: unknown,
+): string | null | undefined => {
+  const before = combinePatternOf(previous);
+  const after = combinePatternOf(next);
+  if (!before || !after || before.others !== after.others) {
+    return undefined;
+  }
+  if (typeof previousValue !== 'string') {
+    return undefined;
+  }
+  const segments = parseCombinePattern(before.pattern);
+  const pills = [...new Set(segments.filter((s) => typeof s === 'number'))];
+  // A pill that repeats has the same value: a backreference.
+  const regExp = (lazy: boolean) =>
+    new RegExp(
+      `^${segments
+        .map((s, i) =>
+          typeof s === 'string'
+            ? s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+            : segments.indexOf(s) < i
+              ? `\\${pills.indexOf(s) + 1}`
+              : lazy
+                ? '([\\s\\S]*?)'
+                : '([\\s\\S]*)',
+        )
+        .join('')}$`,
+    );
+  const lazy = previousValue.match(regExp(true));
+  const greedy = previousValue.match(regExp(false));
+  if (!lazy || !greedy || lazy.join('\0') !== greedy.join('\0')) {
+    return undefined;
+  }
+  const values = new Map(pills.map((pill, i) => [pill, lazy[i + 1]]));
+  let text = '';
+  let hasValue = false;
+  for (const segment of parseCombinePattern(after.pattern)) {
+    if (typeof segment === 'string') {
+      text += segment;
+      continue;
+    }
+    const value = values.get(segment);
+    if (value === undefined) {
+      return undefined;
+    }
+    text += value;
+    hasValue ||= value !== '';
+  }
+  return hasValue ? text : null;
+};

@@ -172,10 +172,43 @@ describe('TokenTextField', () => {
     expect(preview).toHaveTextContent('Preview 1');
     expect(preview).not.toHaveTextContent('Evaluating…');
     expect(value).toHaveAttribute('aria-busy', 'true');
+    expect(value.className).toMatch(/previewStale/);
     expect(within(field).getByRole('button', { name: 'Apply' })).toBeDisabled();
     await waitForPreviewRequest();
     await waitFor(() => expect(preview).toHaveTextContent('Preview 2'));
     expect(value).not.toHaveAttribute('aria-busy');
+    expect(value.className).not.toMatch(/previewStale/);
+  });
+
+  it('shows the value of an edit of its text at once, from the value of the fields in the last preview', async () => {
+    // The server puts "Acme" in place of the pill of Sponsor.
+    mocks.previewAnswer = ({ source }) => ({
+      data: {
+        value: JSON.stringify(source)
+          .match(/"pattern":\{[^}]*"value":"([^"]*)"/)![1]
+          .replace('{1}', 'Acme'),
+      },
+    });
+    const { user, field, textRun } = renderText();
+    await user.type(textRun(2), '.');
+    await waitForPreviewRequest();
+    const preview = within(field).getByTestId('token-text-preview-text');
+    await waitFor(() => expect(preview).toHaveTextContent('Paid for by Acme.'));
+
+    await user.type(textRun(1), 'proudly ');
+
+    // Before the server answers, and not dimmed: only Apply waits for it.
+    const value = within(preview).getByTestId(
+      'adapter-preview-value',
+    ).parentElement!;
+    expect(preview).toHaveTextContent('Paid for by proudly Acme.');
+    expect(value).toHaveAttribute('aria-busy', 'true');
+    expect(value.className).not.toMatch(/previewStale/);
+    const apply = within(field).getByRole('button', { name: 'Apply' });
+    expect(apply).toBeDisabled();
+    await waitForPreviewRequest();
+    await waitFor(() => expect(apply).toBeEnabled());
+    expect(preview).toHaveTextContent('Paid for by proudly Acme.');
   });
 
   it('shows why an edit could not be applied', async () => {

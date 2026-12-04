@@ -194,7 +194,7 @@ const AdapterConfigPanel = ({
       ? steps.length === 0
         ? 'Add a transform to apply.'
         : 'Complete the required inputs to apply.'
-      : preview.stale
+      : preview.pending
         ? 'The preview is being evaluated.'
         : preview.error
           ? `The preview failed: ${preview.error}`

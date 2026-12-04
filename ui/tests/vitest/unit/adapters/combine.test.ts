@@ -31,6 +31,7 @@ import {
   isChainComplete,
   isStepComplete,
   normalizeChainSteps,
+  optimisticCombineValue,
   parseCombinePattern,
   previewErrorLocation,
   previousPillName,
@@ -722,6 +723,83 @@ describe('combine pill editor helpers', () => {
           ]);
         },
       );
+    });
+
+    describe('the value of a pattern whose literal text changed', () => {
+      const compose = (pattern: string, text_1: unknown = 'sponsor') => ({
+        sourceType: 'adapter:combine',
+        adapterInputs: {
+          pattern: { ...stringStatic, value: pattern },
+          text_1,
+          text_2: 'deck',
+        },
+      });
+
+      it.each([
+        [
+          'Paid for by {1}',
+          'Paid for by Acme',
+          'Paid for by {1}.',
+          'Paid for by Acme.',
+        ],
+        ['{1} · {2}', 'Acme · Big news', '{2} ({1})', 'Big news (Acme)'],
+        ['{1}, again {1}', 'Acme, again Acme', '{1}!', 'Acme!'],
+        ['{{{1}}}', '{Acme}', '[{1}]', '[Acme]'],
+        ['a.b {1} $1', 'a.b x $1', '{1}', 'x'],
+        // An empty pill leaves nothing behind, and nothing but empty pills
+        // is no value.
+        ['By {1}, {2}', 'By Acme, ', '{2} by {1}', ' by Acme'],
+        ['By {1}{2}', 'By ', '{1}{2}', null],
+      ])(
+        '%j evaluated to %j: %j evaluates to %j',
+        (before, value, after, expected) => {
+          expect(
+            optimisticCombineValue(compose(before), value, compose(after)),
+          ).toBe(expected);
+        },
+      );
+
+      it('is not known when it is not certain', () => {
+        // The literal text splits the value in more than one way.
+        expect(
+          optimisticCombineValue(
+            compose('{1} · {2}'),
+            'a · b · c',
+            compose('{1} - {2}'),
+          ),
+        ).toBeUndefined();
+        // Adjacent pills: "{1}{2}" splits "Acme" in more than one way.
+        expect(
+          optimisticCombineValue(
+            compose('By {1}{2}'),
+            'By Acme',
+            compose('{2} by {1}'),
+          ),
+        ).toBeUndefined();
+        // Another pill.
+        expect(
+          optimisticCombineValue(
+            compose('{1}'),
+            'Acme',
+            compose('{1}', 'author'),
+          ),
+        ).toBeUndefined();
+        // No value to split, a value that the pattern did not make, or not
+        // a Compose text.
+        expect(
+          optimisticCombineValue(compose('{1}'), null, compose('{1}.')),
+        ).toBeUndefined();
+        expect(
+          optimisticCombineValue(compose('By {1}'), 'Acme', compose('{1}')),
+        ).toBeUndefined();
+        expect(
+          optimisticCombineValue(
+            { ...compose('{1}'), sourceType: 'adapter:wrap' },
+            'Acme',
+            compose('{1}.'),
+          ),
+        ).toBeUndefined();
+      });
     });
 
     it('keeps what is not a placeholder as text', () => {
