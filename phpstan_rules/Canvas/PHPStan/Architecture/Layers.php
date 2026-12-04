@@ -81,7 +81,6 @@ use Drupal\media\Plugin\media\Source\Image;
 use Drupal\media\Plugin\media\Source\VideoFile;
 use Drupal\options\Plugin\Field\FieldType\ListFloatItem;
 use Drupal\options\Plugin\Field\FieldType\ListIntegerItem;
-use Drupal\telephone\Plugin\Field\FieldType\TelephoneItem;
 use Drupal\text\TextProcessed;
 use PHPat\Selector\Selector;
 use PHPat\Selector\SelectorInterface;
@@ -226,7 +225,6 @@ final class Layers {
         Selector::classname(FileUriItem::class),
         Selector::classname(ListFloatItem::class),
         Selector::classname(ListIntegerItem::class),
-        Selector::classname(TelephoneItem::class),
         Selector::classname(TextProcessed::class),
         // Plus specific classes for the most complex case: files.
         Selector::classname(ExtensionMimeTypeGuesser::class),

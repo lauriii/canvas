@@ -71,7 +71,7 @@ final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
    *
    * @see \Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher::IGNORE_FIELD_TYPES
    */
-  public const MATCHING_ALL_FIELD_TYPES = 0.8387096774193549;
+  public const MATCHING_ALL_FIELD_TYPES = 0.8709677419354839;
 
   /**
    * Current % of CLAIMED supported field type field properties.
@@ -85,12 +85,12 @@ final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
    *
    * (For example: the `password` field type never makes sense to match.)
    */
-  public const float MATCHING_ALL_FIELD_TYPE_PROPERTIES = 82 / 106;
+  public const float MATCHING_ALL_FIELD_TYPE_PROPERTIES = 86 / 110;
 
   /**
    * Drupal 11.3 doesn't have `resolvable_uri` on the `link` field type.
    */
-  public const float MATCHING_ALL_FIELD_TYPE_PROPERTIES_11_3 = 82 / 104;
+  public const float MATCHING_ALL_FIELD_TYPE_PROPERTIES_11_3 = 86 / 108;
 
   /**
    * Supported field types (keys), with explicitly unsupported props (values).
@@ -166,6 +166,7 @@ final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
     ],
     'string' => [],
     'string_long' => [],
+    'telephone' => [],
     'timestamp' => [],
     'uri' => [],
     'uuid' => [],

@@ -477,7 +477,8 @@ Explanation:
   `UriTargetMediaTypeConstraint`.
 - `x-allowed-schemes` - Optional; indicates which URI schemes are allowed for URIs passed into this shape. Specifying
   `[http, https]` conveys the URI must be resolvable by web browsers. (As opposed to something like Drupal's `public` or
-  `private`, or other proprietary URI schemes.)
+  `private`, or other proprietary URI schemes.) Specifying `[tel]` conveys a telephone link: optional props with this
+  shape can be linked to the computed `tel_uri` field property of `telephone` fields.
 
 #### 3.2.3 (Content) Entity objects
 A prop that wishes to receive a (content) entity object can use the
