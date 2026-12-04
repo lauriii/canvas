@@ -291,10 +291,11 @@ If a `ContentTemplate` is used for rendering a content entity, then `hook_entity
 A `ContentTemplate` for the `node` entity type and the `full` view mode may _expose_ slots (`exposed_slots`): a Site
 Builder marks slots in the template's component tree as editable per entity. Each exposed slot is a `component_tree`
 field on the template's bundle, one component tree per entity, and the field's machine name is the slot's key in
-`exposed_slots` and its stable identity. The expose dialog does one of these:
+`exposed_slots` and its stable identity. That machine name must start with `canvas_slot_`: Canvas keeps the tree of
+those fields shared by all translations. The expose dialog does one of these:
 1. It creates a new `canvas_slot_`-prefixed field storage, and a field for the template's bundle.
-2. It reuses a `component_tree` field that the template's bundle already has, and that no other exposed slot of the
-   template references. This restores the content that entities already stored in that field.
+2. It reuses a `canvas_slot_`-prefixed field that the template's bundle already has, and that no other exposed slot of
+   the template references. This restores the content that entities already stored in that field.
 3. It creates a field for the template's bundle on a `canvas_slot_`-prefixed field storage that another bundle of the
    same entity type already uses. Both bundles then share one machine name and one set of tables. The entities of the
    template's bundle have no content in this field yet, so they show the slot's default content.

@@ -30,13 +30,6 @@ import type {
 } from '../types/ContentTemplate';
 import type { Result } from '../types/Result';
 
-/**
- * The machine-name prefix of slot fields the slot-field endpoint can create.
- *
- * @see \Drupal\canvas\Controller\ApiContentTemplateSlotFieldController::FIELD_NAME_PREFIX
- */
-const SLOT_FIELD_PREFIX = 'canvas_slot_';
-
 export interface ContentTemplatePushResult {
   label: string;
   id: string;
@@ -242,11 +235,6 @@ export async function pushContentTemplates(
       for (const [fieldName, slot] of Object.entries(
         template.exposedSlots ?? {},
       )) {
-        // Only prefixed fields can be created. A reused field with another
-        // name must already exist on the target site.
-        if (!fieldName.startsWith(SLOT_FIELD_PREFIX)) {
-          continue;
-        }
         await apiService.createSlotField(template.id, fieldName, slot.label);
       }
     };

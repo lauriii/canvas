@@ -43,10 +43,12 @@ Each content template file contains a JSON object.
 | `elements` | Defines the template element tree. |
 | `exposedSlots` | Optional. Defines the [exposed slots](/guides/exposed-slots), keyed by the machine name of each slot's field. |
 
-Each `exposedSlots` entry contains `component_uuid` (the UUID or element ID of
-the component that contains the slot), `slot_name`, and `label`. The slot
-fields must exist on the bundle. `npx canvas pull` writes this key when the
-template exposes slots. `npx canvas push` converts element IDs to UUIDs.
+Each `exposedSlots` key must start with `canvas_slot_`, followed by lowercase
+letters, digits, or underscores, and be at most 32 characters long. Each entry
+contains `component_uuid` (the UUID or element ID of the component that
+contains the slot), `slot_name`, and `label`. `npx canvas pull` writes this key
+when the template exposes slots. `npx canvas push` converts element IDs to
+UUIDs, and creates each slot field that does not exist on the bundle yet.
 
 Each entry in `elements` must include a `type`. It can also include `props`
 and `slots`, which reference other element IDs from the same `elements`

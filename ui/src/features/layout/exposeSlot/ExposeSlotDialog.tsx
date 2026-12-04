@@ -50,8 +50,8 @@ const ExposeSlotDialog = () => {
 
   const [createSlotField, { isLoading: isCreating }] =
     useCreateSlotFieldMutation();
-  // The entity type's reusable component_tree fields (this bundle's plus slot
-  // fields on other bundles, which share storage), for the "use existing" path.
+  // The entity type's reusable slot fields (this bundle's plus those on other
+  // bundles, which share storage), for the "use existing" path.
   const { data: candidates, isFetching: candidatesLoading } =
     useGetSlotFieldCandidatesQuery(
       !isEditMode && open && contentTemplateId ? contentTemplateId : skipToken,

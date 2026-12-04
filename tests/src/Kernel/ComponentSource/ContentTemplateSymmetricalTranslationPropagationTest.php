@@ -63,11 +63,12 @@ final class ContentTemplateSymmetricalTranslationPropagationTest extends ConfigE
     // Use the `article` bundle: previewing a ContentTemplate goes through a
     // preview entity whose bundle the route validates against the template's.
     // Each exposed slot is backed by a `component_tree` field on the bundle
-    // whose machine name equals the exposed slot's key; the `test_slot` field
-    // below backs the `test_slot` exposed slot, and ContentTemplate::build()
-    // merges that field's per-entity content into the template's target slot.
+    // whose machine name equals the exposed slot's key; the `canvas_slot_test`
+    // field below backs the `canvas_slot_test` exposed slot, and
+    // ContentTemplate::build() merges that field's per-entity content into the
+    // template's target slot.
     NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
-    $this->createComponentTreeField('node', 'article', 'test_slot');
+    $this->createComponentTreeField('node', 'article', 'canvas_slot_test');
 
     $this->entity = ContentTemplate::create([
       'content_entity_type_id' => 'node',
@@ -75,7 +76,7 @@ final class ContentTemplateSymmetricalTranslationPropagationTest extends ConfigE
       'content_entity_type_view_mode' => 'full',
       'component_tree' => self::populateActiveComponentVersionPlaceholders($this->translatableComponentTree),
       'exposed_slots' => [
-        'test_slot' => [
+        'canvas_slot_test' => [
           'label' => 'Test slot',
           'component_uuid' => static::TRANSLATED_COMPONENT_INSTANCE_UUID,
           'slot_name' => 'test_slot',
@@ -142,7 +143,7 @@ final class ContentTemplateSymmetricalTranslationPropagationTest extends ConfigE
     ]);
     // Translations only override the translatable `label`; the structural keys
     // `component_uuid` and `slot_name` remain in the base config.
-    $override->set('exposed_slots.test_slot.label', 'ranura de prueba');
+    $override->set('exposed_slots.canvas_slot_test.label', 'ranura de prueba');
     $override->save();
     // @see \Drupal\canvas\Plugin\Validation\Constraint\CanvasConfigEntityTranslationsAreValidConstraintValidator
     self::assertEntityIsValid($this->entity);
@@ -160,7 +161,7 @@ final class ContentTemplateSymmetricalTranslationPropagationTest extends ConfigE
     // label survives, so the staged override is not empty.
     $staged = $this->entity->getTranslation('es');
     self::assertNull($staged->getData('component_tree'), 'Emptied component_tree must be pruned from the staged override.');
-    self::assertSame('ranura de prueba', $staged->getData('exposed_slots.test_slot.label'), 'Exposed slot label override must survive reconciliation.');
+    self::assertSame('ranura de prueba', $staged->getData('exposed_slots.canvas_slot_test.label'), 'Exposed slot label override must survive reconciliation.');
     self::assertFalse($staged->isEmpty(), 'Staged override must not be empty while the slot label remains.');
 
     // After publishing, the live override must NOT be deleted: only the
@@ -169,7 +170,7 @@ final class ContentTemplateSymmetricalTranslationPropagationTest extends ConfigE
     $live = $language_manager->getLanguageConfigOverride('es', $this->entity->getConfigDependencyName());
     \assert($live instanceof LanguageConfigOverride);
     self::assertFalse($live->isNew(), 'Override must survive because a non-tree translation (slot label) remains.');
-    self::assertSame('ranura de prueba', $live->get('exposed_slots.test_slot.label'), 'Translated slot label must survive publish.');
+    self::assertSame('ranura de prueba', $live->get('exposed_slots.canvas_slot_test.label'), 'Translated slot label must survive publish.');
     self::assertArrayNotHasKey('component_tree', $live->getRawData(), 'Emptied component_tree key must be removed entirely from the published override.');
   }
 

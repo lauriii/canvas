@@ -1013,8 +1013,8 @@ paths:
     get:
       summary: Lists the entity type's reusable slot fields for a content template.
       description: >
-        Lists the bundle's `component_tree` fields, plus slot fields (prefixed
-        `canvas_slot_`) that exist only on other bundles of the entity type and
+        Lists the entity type's `canvas_slot_`-prefixed `component_tree` fields:
+        those on the bundle, plus those that exist only on other bundles and
         can be attached here by sharing their storage. Sorted content-first.
       parameters:
         - name: content_template

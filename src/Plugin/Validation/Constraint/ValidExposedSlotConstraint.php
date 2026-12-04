@@ -36,6 +36,15 @@ final class ValidExposedSlotConstraint extends SymfonyConstraint {
    */
   public const string EXPOSED_SLOTS_ENTITY_TYPE_ID = 'node';
 
+  /**
+   * The machine-name prefix of slot fields: the fields backing exposed slots.
+   *
+   * Canvas keeps the tree of these fields shared by all translations.
+   *
+   * @see \Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSynchronizer::ensureSymmetricalSlotFields()
+   */
+  public const string SLOT_FIELD_NAME_PREFIX = 'canvas_slot_';
+
   #[HasNamedArguments]
   public function __construct(
     // The view mode in which the exposed slots will be used.
@@ -48,6 +57,8 @@ final class ValidExposedSlotConstraint extends SymfonyConstraint {
     // The violation message when no component tree field backs the exposed
     // slot.
     public string $missingFieldMessage = 'The exposed slot %field must be backed by a component tree field of that machine name on the bundle.',
+    // The violation message when the exposed slot's key lacks the prefix.
+    public string $missingPrefixMessage = 'The exposed slot %field must be backed by a component tree field whose machine name starts with %prefix.',
     // The violation message when a component does not have a slot.
     public string $undefinedSlotMessage = 'The component %id does not have a %slot slot.',
     // The violation message when the slot's component is inside another exposed
