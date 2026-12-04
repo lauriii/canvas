@@ -7,19 +7,29 @@ namespace Drupal\canvas\Controller;
 use Drupal\canvas\ContentTemplateRepository;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\Exception\AdapterInputException;
+use Drupal\canvas\MissingHostEntityException;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
+use Drupal\canvas\PropSource\AdaptedPropSource;
+use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\ShapeMatcher\PropSourceSuggester;
+use Drupal\Component\Plugin\Exception\PluginException;
+use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeBundleInfoInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinition;
 use Drupal\Core\Url;
+use Drupal\Core\Utility\Error;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
@@ -73,7 +83,11 @@ final class ApiUiContentTemplateControllers extends ApiControllerBase {
 
     return new JsonResponse(
       status: Response::HTTP_OK,
-      data: PropSourceSuggester::structureSuggestionsForHierarchicalResponse($suggestions),
+      // Every part of the response is a map: an empty one is a JSON object.
+      data: \array_map(
+        static fn (array $map): array|\stdClass => $map === [] ? new \stdClass() : $map,
+        $this->propSourceSuggester->structureSuggestionsForHierarchicalResponse($suggestions),
+      ),
     );
   }
 
@@ -99,6 +113,203 @@ final class ApiUiContentTemplateControllers extends ApiControllerBase {
     if (!\array_key_exists($bundle, $this->entityTypeBundleInfo->getBundleInfo($content_entity_type_id))) {
       throw new NotFoundHttpException(\sprintf("The `%s` content entity type does not have a `%s` bundle.", $content_entity_type_id, $bundle));
     }
+  }
+
+  /**
+   * Evaluates a candidate prop source against a host entity, for live preview.
+   *
+   * The client POSTs the array representation of a prop source (typically an
+   * AdaptedPropSource being configured in the editor) and receives the value
+   * it would produce for the given host entity — evaluated through the exact
+   * same code path used when rendering, so the preview cannot drift from
+   * reality.
+   *
+   * When the request names the targeted component prop (the optional `target`
+   * key), the evaluated value is also validated against that prop, using the
+   * same validation as saving the component tree. A value the prop would
+   * reject is reported as an error instead of a preview.
+   *
+   * @param \Symfony\Component\HttpFoundation\Request $request
+   *   The request; its body must be a JSON object with a `source` key, and
+   *   optionally a `target` key (`component_id`, `prop_name` and optionally
+   *   `component_version`).
+   * @param string $entity_type_id
+   *   The host entity type ID.
+   * @param \Drupal\Core\Entity\EntityInterface $entity
+   *   The (upcast) host entity to evaluate against.
+   *
+   * @return \Symfony\Component\HttpFoundation\JsonResponse
+   *   A JSON response: `{"value": …, "maxAge": …}` on success, where `maxAge`
+   *   is the number of seconds the value stays accurate, or NULL when it
+   *   does not expire. A 422 response with an `errors` list when the prop
+   *   source cannot be parsed or evaluated, or when the targeted prop does
+   *   not accept the evaluated value: each error has a `message` and a
+   *   `path`, which locates the transform that failed (see
+   *   ::previewError()). An unexpected failure is logged and results in a
+   *   500 response with a generic message.
+   *
+   * @throws \Symfony\Component\HttpKernel\Exception\BadRequestHttpException
+   * @throws \Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException
+   *   When the current user may not view an entity or field that the prop
+   *   source reads.
+   *
+   * @see \Drupal\canvas\PropSource\PropSource::parse()
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::validateComponentInput()
+   */
+  public static function previewPropSource(Request $request, string $entity_type_id, EntityInterface $entity): JsonResponse {
+    $body = self::decode($request);
+    if (!\array_key_exists('source', $body) || !\is_array($body['source']) || !\array_key_exists('sourceType', $body['source']) || !\is_string($body['source']['sourceType'])) {
+      throw new BadRequestHttpException('The request body must contain a `source` key with a prop source array representation.');
+    }
+    if (!$entity instanceof FieldableEntityInterface) {
+      throw new BadRequestHttpException(\sprintf('The `%s` entity type is not fieldable.', $entity_type_id));
+    }
+
+    // The component prop the candidate prop source is meant to populate.
+    $target_source = NULL;
+    $target_prop_name = '';
+    if (\array_key_exists('target', $body)) {
+      $target = $body['target'];
+      if (!\is_array($target) || !\is_string($target['component_id'] ?? NULL) || !\is_string($target['prop_name'] ?? NULL) || !\is_string($target['component_version'] ?? '')) {
+        throw new BadRequestHttpException('The `target` key must contain a `component_id` and a `prop_name`, and optionally a `component_version`.');
+      }
+      $target_prop_name = $target['prop_name'];
+      $component = Component::load($target['component_id']);
+      try {
+        if (isset($target['component_version'])) {
+          $component?->loadVersion($target['component_version']);
+        }
+        $target_source = $component?->getComponentSource();
+      }
+      catch (\OutOfRangeException) {
+        // A non-existent version: handled below.
+      }
+      if (!$target_source instanceof JsonSchemaPropsComponentSourceBase) {
+        throw new BadRequestHttpException('The `target` key must refer to an existing version of a component that defines its inputs using JSON Schema.');
+      }
+    }
+
+    // The array shape cannot be proven statically; PropSource::parse() throws
+    // on malformed input, which the catch below turns into a structured error.
+    /** @var array{sourceType: string} $candidate_source */
+    $candidate_source = $body['source'];
+
+    try {
+      // TRICKY: $is_required=FALSE: while configuring, intermediate states
+      // (e.g. an optional field without a value) must preview as "no value"
+      // rather than erroring.
+      $source = PropSource::parse($candidate_source);
+      $result = $source->evaluate($entity, is_required: FALSE);
+      $errors = [];
+      if ($target_source !== NULL) {
+        // Besides the value for this entity, validate the literals the source
+        // can output for other entities (e.g. a Fallback's default): those
+        // would otherwise only fail when such an entity is rendered.
+        $sources_to_validate = [$candidate_source];
+        if ($source instanceof AdaptedPropSource) {
+          foreach ($source->getLiteralOutputs() as $literal) {
+            $sources_to_validate[] = $literal->toArray();
+          }
+        }
+        // Only the targeted prop is given, so ignore the violations for other
+        // props (the missing required ones).
+        $target_path = "inputs.preview.$target_prop_name";
+        foreach ($sources_to_validate as $source_to_validate) {
+          foreach ($target_source->validateComponentInput([$target_prop_name => $source_to_validate], 'preview', $entity) as $violation) {
+            $path = $violation->getPropertyPath();
+            if ($path === $target_path || \str_starts_with($path, "$target_path.") || \str_starts_with($path, "{$target_path}[")) {
+              $errors[] = (string) $violation->getMessage();
+            }
+          }
+        }
+        // The value as a whole: not one transform.
+        $errors = \array_map(
+          static fn (string $message): array => ['message' => $message, 'path' => []],
+          \array_values(\array_unique($errors)),
+        );
+      }
+    }
+    catch (HttpExceptionInterface $e) {
+      // Not a configuration problem: the Evaluator denies access (403) to an
+      // entity or field that the prop source reads.
+      // @see \Drupal\canvas\PropExpressions\StructuredData\Evaluator::validateAccess()
+      throw $e;
+    }
+    // The exceptions that prop sources and adapters throw for an invalid
+    // configuration result in a structured error, not a 500: an in-progress
+    // configuration is often momentarily invalid, and the client renders
+    // this inline.
+    catch (\LogicException | PluginException | MissingHostEntityException $e) {
+      return new JsonResponse(
+        status: Response::HTTP_UNPROCESSABLE_ENTITY,
+        data: ['errors' => [self::previewError($e)]],
+      );
+    }
+    catch (\Throwable $e) {
+      // Anything else is a server fault (or a malformed request tripping a
+      // type check). Its message can expose internals such as server paths:
+      // log it and respond with a generic message.
+      Error::logException(\Drupal::logger('canvas'), $e);
+      return new JsonResponse(
+        status: Response::HTTP_INTERNAL_SERVER_ERROR,
+        data: ['message' => 'The prop source could not be evaluated due to an unexpected error.'],
+      );
+    }
+
+    // The targeted prop does not accept the evaluated value.
+    if ($errors !== []) {
+      return new JsonResponse(
+        status: Response::HTTP_UNPROCESSABLE_ENTITY,
+        data: ['errors' => $errors],
+      );
+    }
+
+    $max_age = $result->getCacheMaxAge();
+    return new JsonResponse(
+      status: Response::HTTP_OK,
+      data: [
+        'value' => self::normalizePreviewValue($result->value),
+        // How long the value stays accurate, e.g. a relative date.
+        'maxAge' => $max_age === Cache::PERMANENT ? NULL : $max_age,
+      ],
+    );
+  }
+
+  /**
+   * Describes why a prop source could not be previewed.
+   *
+   * @param \Throwable $e
+   *   The exception that the prop source threw for its configuration.
+   *
+   * @return array{message: string, path: list<string>}
+   *   The message, and the path to what failed: for the error of a
+   *   transform, the adapter IDs and input names on the way to it, outermost
+   *   first, and the input that failed, if any: `['fallback', 'value',
+   *   'format_date', 'format']`. An empty list for an error of the value as
+   *   a whole. The message does not repeat the path.
+   *
+   * @see \Drupal\canvas\Exception\AdapterInputException::getLocation()
+   */
+  private static function previewError(\Throwable $e): array {
+    return $e instanceof AdapterInputException
+      ? ['message' => $e->getReason(), 'path' => $e->getLocation()]
+      : ['message' => $e->getMessage(), 'path' => []];
+  }
+
+  /**
+   * Makes an evaluated prop source value JSON-representable.
+   *
+   * An entity is represented by its label, or by NULL when the current user
+   * may not view that label: the Evaluator only checks access to the entities
+   * it traverses into, not to an entity that is the evaluated value itself.
+   */
+  private static function normalizePreviewValue(mixed $value): mixed {
+    return match (TRUE) {
+      \is_array($value) => \array_map(self::normalizePreviewValue(...), $value),
+      $value instanceof EntityInterface => $value->access('view label') ? $value->label() : NULL,
+      $value instanceof \Stringable => (string) $value,
+      default => $value,
+    };
   }
 
   public function suggestPreviewContentEntities(string $entity_type_id, string $bundle): CacheableJsonResponse {

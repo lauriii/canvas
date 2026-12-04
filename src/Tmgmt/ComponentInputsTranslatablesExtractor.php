@@ -9,6 +9,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
+use Drupal\canvas\PropSource\StaticPropSource;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Config\Schema\ConfigSchemaDiscovery;
 use Drupal\Core\Config\Schema\Mapping;
@@ -19,6 +20,7 @@ use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Field\TypedData\FieldItemDataDefinitionInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\TypedData\DataDefinitionInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -157,6 +159,21 @@ final class ComponentInputsTranslatablesExtractor {
     $prop_field_definitions = $component_source->getConfiguration()['prop_field_definitions'] ?? [];
     foreach (\array_keys($prop_field_definitions + $config_data) as $prop_name) {
       $value = $config_data[$prop_name] ?? NULL;
+      // The literals of an adapted prop source that visitors read, in a prop
+      // that is translatable: the same as in the generated config schema.
+      // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::refineForInstance()
+      if (\array_key_exists($prop_name, $prop_field_definitions) && $component_source->isExplicitInputTranslatable($prop_name)) {
+        $adapted = JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::describeAdaptedPropSource(
+          $value,
+          fn (StaticPropSource $literal, array $raw_literal, TranslatableMarkup $label): array => $this->buildConcreteSchemaFromStaticPropSource($literal, TRUE, (string) $label),
+        );
+        if ($adapted !== NULL) {
+          $concrete_schema['mapping'][$prop_name] = $adapted + [
+            'label' => $component_source->getMetadata()->schema['properties'][$prop_name]['title'] ?? $prop_name,
+          ];
+          continue;
+        }
+      }
       if (!JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::isStaticPropSource($value)) {
         // No need to translate non-static prop sources.
         $concrete_schema['mapping'][$prop_name] = [
@@ -205,16 +222,44 @@ final class ComponentInputsTranslatablesExtractor {
    *   Concrete schema definition for the prop.
    */
   private function buildConcreteSchemaFromPropSource(string $prop_name, JsonSchemaPropsComponentSourceBase $component_source): array {
-    $concrete_schema = [
-      'type' => 'ignore',
-      'label' => $component_source->getMetadata()->schema['properties'][$prop_name]['title'] ?? $prop_name,
-    ];
+    $label = $component_source->getMetadata()->schema['properties'][$prop_name]['title'] ?? $prop_name;
     try {
       $static_prop_source = $component_source->getDefaultStaticPropSource($prop_name, FALSE);
     }
     catch (\OutOfRangeException) {
-      return $concrete_schema;
+      return [
+        'type' => 'ignore',
+        'label' => $label,
+      ];
     }
+    // A single stored property collapses to a scalar value. Decide whether it
+    // is translatable with the SAME rule the config schema generator uses —
+    // derived from this component *version's* stored prop field definitions,
+    // not the live implementation — so TMGMT never offers an input the
+    // generated config schema would reject on save (and vice versa).
+    // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::isExplicitInputTranslatable()
+    return $this->buildConcreteSchemaFromStaticPropSource($static_prop_source, $component_source->isExplicitInputTranslatable($prop_name), $label);
+  }
+
+  /**
+   * Build a concrete config schema for the value of a static prop source.
+   *
+   * @param \Drupal\canvas\PropSource\StaticPropSource $static_prop_source
+   *   The static prop source: the default one of a prop, or a literal in an
+   *   input of an adapted prop source.
+   * @param bool $is_translatable
+   *   Whether a value that collapses to a scalar is translatable.
+   * @param string $label
+   *   The label.
+   *
+   * @return array
+   *   Concrete schema definition for the value.
+   */
+  private function buildConcreteSchemaFromStaticPropSource(StaticPropSource $static_prop_source, bool $is_translatable, string $label): array {
+    $concrete_schema = [
+      'type' => 'ignore',
+      'label' => $label,
+    ];
     $field_type = $static_prop_source->fieldItemList->getFieldDefinition()->getType();
     $cardinality = $static_prop_source->getCardinality();
     // Use the unresolved definition, this preserves the originally specified
@@ -240,18 +285,13 @@ final class ComponentInputsTranslatablesExtractor {
     ));
 
     if ($stored_prop_count === 1) {
-      // A single stored property collapses to a scalar value. Decide whether it
-      // is translatable with the SAME rule the config schema generator uses —
-      // derived from this component *version's* stored prop field definitions,
-      // not the live implementation — so TMGMT never offers an input the
-      // generated config schema would reject on save (and vice versa). A
+      // A single stored property collapses to a scalar value. A
       // single-stored-property field reachable by a translatable shape is
       // always a plain string — rich text (value+format) and URI-esque strings
       // (link: uri+title+options) are multi-property field types — hence the
       // collapsed scalar is `type: label`.
-      // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::isExplicitInputTranslatable()
       // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::collapse()
-      if (!$component_source->isExplicitInputTranslatable($prop_name)) {
+      if (!$is_translatable) {
         // Leave $concrete_schema as `type: ignore`: not translatable.
         return $concrete_schema;
       }

@@ -44,5 +44,10 @@ describe('rtkQueryErrorHandler', () => {
     const { dispatch, next } = runMiddleware(rejectedAction('createSlotField'));
     expect(dispatch).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledOnce();
+    // The transform panel shows a preview that cannot be evaluated inline; it
+    // must not overwrite the latest error either.
+    const preview = runMiddleware(rejectedAction('previewPropSource'));
+    expect(preview.dispatch).not.toHaveBeenCalled();
+    expect(preview.next).toHaveBeenCalledOnce();
   });
 });

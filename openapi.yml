@@ -2752,6 +2752,9 @@ paths:
         '403':
           description: Access denied response.
           $ref: '#/components/responses/AuthenticationErrorResponse'
+        '422':
+          description: The model contains a malformed adapted prop source.
+          $ref: '#/components/responses/ClientErrorResponse'
         '409':
           description: >
             The layout could not be updated because the entity
@@ -4124,6 +4127,140 @@ paths:
         '404':
           description: Non-existent entity type or bundle, or invalid parent expression.
           $ref: '#/components/responses/ClientErrorResponse'
+  /canvas/api/v0/ui/content_template/prop-source-preview/{entityTypeId}/{entityId}:
+    description: Evaluates a candidate prop source against a host entity, for live preview while configuring adapters.
+    post:
+      summary: Evaluates a candidate prop source (typically an adapted one being configured in the editor) against a host entity and returns the resulting value.
+      parameters:
+        - $ref: '#/components/parameters/entityTypeId'
+        - $ref: '#/components/parameters/entityId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - source
+              properties:
+                source:
+                  type: object
+                  description: The array representation of the prop source to evaluate.
+                target:
+                  type: object
+                  description: The component prop the prop source is meant to populate. When present, the evaluated value is validated against that prop.
+                  required:
+                    - component_id
+                    - prop_name
+                  properties:
+                    component_id:
+                      type: string
+                      description: The component type ID (e.g., sdc.module.button).
+                    component_version:
+                      type: string
+                      description: The component version. Defaults to the active version.
+                    prop_name:
+                      type: string
+                      description: The name of the targeted prop.
+                  additionalProperties: false
+              additionalProperties: false
+            examples:
+              An adapted prop source:
+                value:
+                  target:
+                    component_id: sdc.my_theme.hero
+                    component_version: abc123def456
+                    prop_name: subheading
+                  source:
+                    sourceType: "adapter:format_date"
+                    adapterInputs:
+                      date:
+                        sourceType: "entity-field"
+                        expression: "ℹ︎␜entity:node:article␝field_event_date␞␟value"
+                      format:
+                        sourceType: "static:field_item:string"
+                        expression: "ℹ︎string␟value"
+                        value: "medium"
+      responses:
+        '200':
+          description: The evaluated prop source value for the given host entity.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - value
+                  - maxAge
+                properties:
+                  value:
+                    description: The evaluated value. Its type depends on the prop source and the targeted prop shape.
+                  maxAge:
+                    description: The number of seconds the value stays accurate (the max-age it was evaluated with), e.g. until a relative date changes. `null` when it does not expire.
+                    type:
+                      - integer
+                      - 'null'
+                    minimum: 0
+                additionalProperties: false
+              examples:
+                A formatted date:
+                  value:
+                    value: "May 6, 2024"
+                    maxAge: null
+                A relative date:
+                  value:
+                    value: "3 hours ago"
+                    maxAge: 600
+        '401':
+          description: Unauthorized (unauthenticated) response.
+          $ref: '#/components/responses/UnauthorizedErrorResponse'
+        '403':
+          description: Access denied response.
+          $ref: '#/components/responses/AuthenticationErrorResponse'
+        '400':
+          description: Invalid request from the UI.
+          $ref: '#/components/responses/ClientErrorResponse'
+        '404':
+          description: Non-existent content entity type or entity.
+          $ref: '#/components/responses/ClientErrorResponse'
+        '422':
+          description: The prop source could not be parsed or evaluated, or the targeted prop does not accept the evaluated value.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - errors
+                additionalProperties: false
+                properties:
+                  errors:
+                    type: array
+                    description: The errors.
+                    items:
+                      type: object
+                      required:
+                        - message
+                        - path
+                      additionalProperties: false
+                      properties:
+                        message:
+                          type: string
+                          description: What is wrong. It does not repeat the path.
+                        path:
+                          type: array
+                          description: Where the error is in the tree of transforms, outermost first. Adapter IDs and input names alternate. The path ends with the input that failed, or with the adapter when the error is about the transform as a whole. Empty when the error is about the value as a whole, e.g. when the targeted prop does not accept it.
+                          items:
+                            type: string
+              examples:
+                A transform in a step of a chain:
+                  value:
+                    errors:
+                      - message: "The `number` input must be a number."
+                        path: [fallback, value, format_number, number]
+                The targeted prop does not accept the value:
+                  value:
+                    errors:
+                      - message: "Does not have a value in the enumeration [\"primary\",\"secondary\"]"
+                        path: []
   /canvas/api/v0/ui/content_template/suggestions/preview/{entityTypeId}/{bundle}:
     description: Provides content that can be used for previewing content template targeting the specified entity type and bundle.
     get:
@@ -4220,74 +4357,161 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                # There may be 0 props for this component.
-                minProperties: 0
-                additionalProperties:
-                  $ref: '#/components/schemas/SuggestedPropSources'
+                $ref: '#/components/schemas/PropSourceSuggestions'
               examples:
                 Suggestions for a 'canvas_test_sdc.heading' SDC component instance in the context of an article node:
                   summary: "Typical example: several suggestions, some with non-selectable choices in the middle of the hierarchy"
                   value:
-                    text:
-                      -
-                        label: "Canonical absolute URL"
-                        id: 7ec753fd20670823
+                    props:
+                      text:
+                        -
+                          label: "Canonical absolute URL"
+                          id: 7ec753fd20670823
+                          source:
+                            sourceType: "host-entity-url"
+                        -
+                          label: "This Article's Title"
+                          id: 256dc2b8dcec7355
+                          source:
+                            sourceType: "dynamic"
+                            expression: "ℹ︎␜entity:node:article␝title␞␟value"
+                        -
+                          label: Image
+                          items:
+                            -
+                              label: Alternative text
+                              id: 41d0eef544f546ef
+                              source:
+                                sourceType: "dynamic"
+                                expression: "ℹ︎␜entity:node:article␝field_image␞␟alt"
+                            -
+                              label: Title
+                              id: 64b16de61768ca7b
+                              source:
+                                sourceType: "dynamic"
+                                expression: "ℹ︎␜entity:node:article␝field_image␞␟title"
+                      style: []
+                      element: []
+                    candidates: {}
+                    candidateSets: {}
+                    staticTemplates: {}
+                    adapters: {}
+                Suggestions with an adapter for the `text` prop of a 'canvas_test_sdc.heading' SDC component instance in the context of an article node:
+                  summary: "An adapter suggestion for a required prop: its two input slots refer to the same candidate set and to the same template for a literal value, and one of them only offers the candidate that is never empty"
+                  value:
+                    props:
+                      text:
+                        -
+                          label: Title
+                          id: 256dc2b8dcec7355
+                          source:
+                            sourceType: "entity-field"
+                            expression: "ℹ︎␜entity:node:article␝title␞␟value"
+                        -
+                          label: Fallback
+                          id: 1e0f4b1c7a0a4d6b
+                          adapter:
+                            id: fallback
+                            inputs:
+                              -
+                                name: value
+                                required: true
+                                mirrorsOutput: true
+                                schema:
+                                  type: string
+                                candidates: s1
+                                static: t1
+                              -
+                                name: default
+                                required: true
+                                mirrorsOutput: true
+                                schema:
+                                  type: string
+                                candidates: s1
+                                requiredCandidatesOnly: true
+                                static: t1
+                    candidates:
+                      256dc2b8dcec7355:
+                        label: Title
                         source:
-                          sourceType: "host-entity-url"
-                      -
-                        label: "This Article's Title"
-                        id: 256dc2b8dcec7355
-                        source:
-                          sourceType: "dynamic"
+                          sourceType: "entity-field"
                           expression: "ℹ︎␜entity:node:article␝title␞␟value"
-                      -
-                        label: Image
-                        items:
-                          -
-                            label: Alternative text
-                            id: 41d0eef544f546ef
-                            source:
-                              sourceType: "dynamic"
-                              expression: "ℹ︎␜entity:node:article␝field_image␞␟alt"
-                          -
-                            label: Title
-                            id: 64b16de61768ca7b
-                            source:
-                              sourceType: "dynamic"
-                              expression: "ℹ︎␜entity:node:article␝field_image␞␟title"
-                    style: []
-                    element: []
+                        schema:
+                          type: string
+                        required: true
+                      41d0eef544f546ef:
+                        label: "Image → Alternative text"
+                        source:
+                          sourceType: "entity-field"
+                          expression: "ℹ︎␜entity:node:article␝field_image␞␟alt"
+                        schema:
+                          type: string
+                        required: false
+                    candidateSets:
+                      s1:
+                        - 256dc2b8dcec7355
+                        - 41d0eef544f546ef
+                    staticTemplates:
+                      t1:
+                        source:
+                          sourceType: "static:field_item:string"
+                          value: null
+                          expression: "ℹ︎string␟value"
+                        textProperty: null
+                    adapters:
+                      fallback:
+                        label: Fallback
+                        inputs:
+                          value:
+                            label: Value
+                          default:
+                            label: Default
+                            branch: true
+                        fieldConversion:
+                          weight: -60
+                          forProp: any
+                          fields: optional
+                          opensPanel: true
                 Suggestions for a 'canvas_test_sdc.video' SDC component instance in the context of an article node:
                   summary: "There may be no suggestions at all"
                   value:
-                    video: []
-                    display_width: []
+                    props:
+                      video: []
+                      display_width: []
+                    candidates: {}
+                    candidateSets: {}
+                    staticTemplates: {}
+                    adapters: {}
                 Suggestions for the `test_string_format_uri` prop in the 'sdc_test_all_props.all-props' SDC component instance in the context of an article node:
                   summary: "Edge case: several suggestions, but with each level in the hierarchy selectable"
                   description: "Edge case: several suggestions, but with each level in the hierarchy selectable (possible by matching a main property or one derived from the main property, following a reference and matching its main property, and matching a non-main property on that same reference)"
                   value:
-                    test_string_format_uri:
-                      -
-                        label: image
-                        id: d9ab0f948b35e1f7
-                        source:
-                          sourceType: "dynamic"
-                          expression: "ℹ︎␜entity:node:article␝field_required_image␞␟src_with_alternate_widths"
-                        items:
-                          -
-                            label: URI
-                            id: 33a61863a57daac8
-                            source:
-                              sourceType: "dynamic"
-                              expression: "ℹ︎␜entity:node:article␝field_required_image␞␟entity␜␜entity:file␝uri␞␟value"
-                            items:
-                              -
-                                label: Root-relative file URL
-                                id: 2eda83e7aa37d2ba
-                                source:
-                                  sourceType: "dynamic"
-                                  expression: "ℹ︎␜entity:node:article␝field_required_image␞␟entity␜␜entity:file␝uri␞␟url"
+                    props:
+                      test_string_format_uri:
+                        -
+                          label: image
+                          id: d9ab0f948b35e1f7
+                          source:
+                            sourceType: "dynamic"
+                            expression: "ℹ︎␜entity:node:article␝field_required_image␞␟src_with_alternate_widths"
+                          items:
+                            -
+                              label: URI
+                              id: 33a61863a57daac8
+                              source:
+                                sourceType: "dynamic"
+                                expression: "ℹ︎␜entity:node:article␝field_required_image␞␟entity␜␜entity:file␝uri␞␟value"
+                              items:
+                                -
+                                  label: Root-relative file URL
+                                  id: 2eda83e7aa37d2ba
+                                  source:
+                                    sourceType: "dynamic"
+                                    expression: "ℹ︎␜entity:node:article␝field_required_image␞␟entity␜␜entity:file␝uri␞␟url"
+                    candidates: {}
+                    candidateSets: {}
+                    staticTemplates: {}
+                    adapters: {}
         # @todo fix in https://www.drupal.org/project/canvas/issues/3541366
         '401':
           description: Unauthorized (unauthenticated) response.
@@ -5764,6 +5988,259 @@ components:
             - string
             - 'null'
           description: The machine name of the page variant that renders pages without an explicit selection; null means no default (pages render through core block layout).
+    PropSourceSuggestions:
+      title: Suggested prop sources for the props of a component, in the context of an entity type and bundle
+      description: The input slots of the suggested adapters refer to their field candidates, so that every candidate and every list of candidates is sent once. What an editor needs to know about each adapter besides the fields that its inputs offer for a prop is sent once too, in `adapters`.
+      type: object
+      required:
+        - props
+        - candidates
+        - candidateSets
+        - staticTemplates
+        - adapters
+      properties:
+        props:
+          type: object
+          description: The suggested prop sources, keyed by prop name. There may be 0 props for this component.
+          additionalProperties:
+            $ref: '#/components/schemas/SuggestedPropSources'
+        candidates:
+          type: object
+          description: The entity field prop sources that populate an adapter input slot, keyed by an opaque identifier. Every candidate that a candidate set lists is present.
+          additionalProperties:
+            type: object
+            required:
+              - label
+              - source
+              - schema
+              - required
+            properties:
+              label:
+                type: string
+                description: Human-readable label
+              source:
+                type: object
+                description: The array representation of the prop source to use verbatim as the value of an input.
+              schema:
+                type: object
+                description: The shape of the value of the candidate, as a JSON schema with only `type` and `format`. A field has one shape, whichever input slot lists it. An integer field is an `integer`, also where it is listed for a `number` or a text input. A date field has the format `date-time`, whether or not it stores a time of day.
+                required:
+                  - type
+                properties:
+                  type:
+                    type: string
+                    enum: [string, integer, number, boolean, object, array]
+                  format:
+                    type: string
+                additionalProperties: false
+              required:
+                type: boolean
+                description: Whether the value of the candidate is never empty.
+              options:
+                type: array
+                description: Only for a list field. The options of the field, in their order.
+                items:
+                  type: object
+                  required:
+                    - value
+                    - label
+                  properties:
+                    value:
+                      type: string
+                      description: What the candidate evaluates to when this option is selected. The label of the option, or its stored key for a candidate that is offered by key.
+                    label:
+                      type: string
+                      description: The human-readable label of the option.
+                  additionalProperties: false
+            additionalProperties: false
+        candidateSets:
+          type: object
+          description: The lists of candidates that the adapter input slots offer, keyed by an identifier that has a meaning within this response only. Every candidate set that an input slot refers to is present.
+          additionalProperties:
+            type: array
+            description: The identifiers of the candidates, in the order in which they are offered.
+            minItems: 1
+            items:
+              type: string
+        staticTemplates:
+          type: object
+          description: The templates for populating an adapter input slot with a literal value, keyed by an identifier that has a meaning within this response only. Every template that an input slot refers to is present.
+          additionalProperties:
+            type: object
+            required:
+              - source
+              - textProperty
+            properties:
+              source:
+                type: object
+                description: The array representation of an empty StaticPropSource. The client fills in `value`.
+              textProperty:
+                type:
+                  - string
+                  - 'null'
+                description: The property of `value` that holds the text a human types, when the value is stored as an object of field properties (`uri` for a URL, which is stored as `{"uri":"https://…","options":[]}`). Null when the value is stored as it is typed.
+            additionalProperties: false
+        adapters:
+          type: object
+          description: Every installed adapter, keyed by its ID, with what its plugin declares for an editor. It does not depend on the props. Which adapters are offered for a prop, and the fields of their inputs, are in `props`. Labels are in the interface language.
+          additionalProperties:
+            $ref: '#/components/schemas/AdapterCatalogEntry'
+      additionalProperties: false
+    AdapterCatalogEntry:
+      title: What an adapter declares for an editor
+      type: object
+      required:
+        - label
+        - inputs
+      properties:
+        label:
+          type: string
+        inputs:
+          type: object
+          description: Every input of the adapter, keyed by its name, in the declared order.
+          additionalProperties:
+            type: object
+            required:
+              - label
+            properties:
+              label:
+                type: string
+                description: The declared label, else the input name in words.
+              description:
+                type: string
+              enumLabels:
+                type: object
+                description: The label of every value that the schema of the input allows, keyed by the value as text.
+                additionalProperties:
+                  type: string
+              default:
+                type: [string, number, integer, boolean]
+                description: The value that the adapter uses when the input is not configured.
+              defaultWhen:
+                type: object
+                description: Another default while another input holds a literal value, keyed by that input, then by its value.
+                additionalProperties:
+                  type: object
+              appliesWhen:
+                type: object
+                description: The input only applies while another input holds one of the listed literal values, keyed by that input.
+                additionalProperties:
+                  type: array
+              choices:
+                type: array
+                description: The values to pick from (the config entities that the literal can name, by label), and the adapters that a step becomes in place of a value.
+                items:
+                  type: object
+                  required:
+                    - label
+                  properties:
+                    value:
+                      type: string
+                    adapter:
+                      type: string
+                    label:
+                      type: string
+                  additionalProperties: false
+              branch:
+                type: boolean
+                enum: [true]
+                description: Present when the adapter outputs the value of the input as it is.
+              pluralForms:
+                type: array
+                description: Present when the literal of the input holds a text in each plural form of its language, joined by the character U+0003. The label of each plural form of the site's default language, in which a content template is written.
+                items:
+                  type: string
+            additionalProperties: false
+        condition:
+          type: object
+          description: Present when the adapter tests a value. An editor shows it with an operator.
+          required:
+            - weight
+            - operators
+          properties:
+            weight:
+              type: integer
+            operand:
+              type: string
+              description: The input that holds what the field is compared with.
+            operators:
+              type: object
+              description: Keyed by operator, in the declared order.
+              additionalProperties:
+                type: object
+                required:
+                  - label
+                  - settings
+                properties:
+                  label:
+                    type: string
+                  settings:
+                    type: object
+                    description: The literal value of each setting input that the operator stores.
+                  operandValue:
+                    type: string
+                    description: The literal that the operator stores in the operand input.
+                  fieldKinds:
+                    type: array
+                    description: The kinds of fields that the operator is offered for. Absent for every kind.
+                    items:
+                      type: string
+                      enum: [text, number, boolean, date, link, list, image, other]
+                  defaultFor:
+                    type: array
+                    description: The kinds of fields for which a new condition starts with this operator. Absent for none.
+                    items:
+                      type: string
+                      enum: [text, number, boolean, date, link, list, image, other]
+                additionalProperties: false
+          additionalProperties: false
+        fieldConversion:
+          type: object
+          description: Present when a field that does not fit a prop can be linked to it through this adapter.
+          required:
+            - weight
+            - forProp
+            - fields
+            - opensPanel
+          properties:
+            weight:
+              type: integer
+            forProp:
+              type: string
+              enum: [any, text, boolean, list]
+            fields:
+              type: string
+              enum: [any, optional, list, choices]
+            prefersKeys:
+              type: boolean
+            literals:
+              type: object
+            opensPanel:
+              type: boolean
+            appliesAtOnceFor:
+              type: array
+              items:
+                type: string
+            hint:
+              type: string
+          additionalProperties: false
+        editor:
+          type: string
+          enum: [pattern, pairs]
+          description: The editor of the numbered inputs of the adapter.
+        choiceOf:
+          type: object
+          description: The input of another adapter whose choices offer this adapter.
+          required:
+            - adapter
+            - input
+          properties:
+            adapter:
+              type: string
+            input:
+              type: string
+          additionalProperties: false
+      additionalProperties: false
     SuggestedPropSources:
       title: A list of suggested prop sources (a level in the tree of hierarchical suggestions)
       type: array
@@ -5772,6 +6249,7 @@ components:
         oneOf:
           - $ref: '#/components/schemas/HierarchicalPathToSuggestedPropSourcesItem'
           - $ref: '#/components/schemas/SuggestedPropSourceItem'
+          - $ref: '#/components/schemas/SuggestedPropSourceAdapterItem'
       minItems: 0
     HierarchicalPathToSuggestedPropSourcesItem:
       title: A path to a child level (so, a labeled parent) of suggested prop sources (path only, no choice; points towards a deeper actual choice)
@@ -5804,6 +6282,97 @@ components:
           description: The object representation of an EntityFieldPropSource or HostEntityUrlPropSource that, if selected by the human, the client should use verbatim as the source to populate this component instance's prop.
         items:
           $ref: '#/components/schemas/SuggestedPropSources'
+      additionalProperties: false
+    SuggestedPropSourceAdapterItem:
+      title: Suggested adapter, describing how the client can let a human configure an AdaptedPropSource to populate this prop
+      type: object
+      required:
+        - label
+        - id
+        - adapter
+      properties:
+        label:
+          type: string
+          description: Human-readable label
+        id:
+          type: string
+          description: Opaque identifier
+        adapter:
+          type: object
+          required:
+            - id
+            - inputs
+          properties:
+            id:
+              type: string
+              description: The Adapter plugin ID; the configured source's sourceType is `adapter:<id>`.
+            inputs:
+              type: array
+              description: The adapter's input slots, in declaration order. Input slots that repeat are described once.
+              items:
+                oneOf:
+                  - $ref: '#/components/schemas/SuggestedPropSourceAdapterInput'
+                  - $ref: '#/components/schemas/SuggestedPropSourceAdapterRepeatedInputs'
+          additionalProperties: false
+      additionalProperties: false
+    SuggestedPropSourceAdapterRepeatedInputs:
+      title: Input slots of a suggested adapter that repeat
+      description: The adapter has the input slots in `inputs` `repeat` times, in this order. The name of every slot ends in a number. The slots of a repetition have the names of the slots of the previous one with that number one higher (`case_1`, `output_1`, then `case_2`, `output_2`, …). They differ in nothing else.
+      type: object
+      required:
+        - repeat
+        - inputs
+      properties:
+        repeat:
+          type: integer
+          minimum: 2
+          description: The number of times the adapter has these input slots, the described ones included.
+        inputs:
+          type: array
+          description: The input slots of the first repetition.
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/SuggestedPropSourceAdapterInput'
+      additionalProperties: false
+    SuggestedPropSourceAdapterInput:
+      title: An input slot of a suggested adapter
+      type: object
+      required:
+        - name
+        - required
+        - mirrorsOutput
+        - schema
+        - candidates
+        - static
+      properties:
+        name:
+          type: string
+          description: The input slot name, used as the key in the configured source's adapterInputs.
+        required:
+          type: boolean
+          description: Whether the adapter requires this input to be configured.
+        mirrorsOutput:
+          type: boolean
+          description: Whether this input's shape mirrors the adapter's output shape (parametric adapters).
+        schema:
+          type:
+            - object
+            - 'null'
+          description: The JSON schema values for this input must conform to; null means any shape is accepted. For an input that mirrors a prop whose allowed values the component labels, `meta:enum` holds their labels, by value.
+        candidates:
+          type:
+            - string
+            - 'null'
+          description: The identifier of the candidate set (see `candidateSets` of the response) that lists the entity field prop sources that can populate this input slot. Null for an input that only a literal value populates (a setting, or an output of the `mapping` adapter).
+        requiredCandidatesOnly:
+          type: boolean
+          enum: [true]
+          description: Present when this input slot only offers the candidates of its candidate set that are never empty (`required`), because an empty value of this input would leave a required prop without a value. A slot without this key offers every candidate of its candidate set. A client may offer the other candidates where a later step of a chain handles an empty value. The first required input of an adapter can have this key while none of its candidates is never empty.
+        static:
+          type:
+            - string
+            - 'null'
+          description: The identifier of the template (see `staticTemplates` of the response) for populating this input with a literal value. Null if the shape is not storable.
       additionalProperties: false
     Error:
       type: object
@@ -6670,6 +7239,9 @@ components:
                 additionalProperties: true
               transforms:
                 $ref: '#/components/schemas/ClientSideTransforms'
+              propSourceSuggestions:
+                description: Only for a component instance of a content template. The suggested prop sources for the props of the component, the same as the suggestions endpoint responds with.
+                $ref: '#/components/schemas/PropSourceSuggestions'
     ClientErrorResponse:
       description: Errors in response to the client's request.
       content:

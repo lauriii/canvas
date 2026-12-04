@@ -1,20 +1,73 @@
+/* The name of the field keeps its width; it is cut only when it is wider
+   than the badge without its icon. Shrinking it by a fraction of a pixel
+   next to the hint would cut its last letters. */
 .text {
+  overflow: hidden;
+  flex: 0 0 auto;
+  max-width: calc(100% - 32px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: var(--font-size-2);
   line-height: 23px;
+}
+
+/* What is done with the field. It gives way to the name of the field. */
+.hint {
+  overflow: hidden;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-radius: var(--radius-1);
+  background-color: rgb(255, 255, 255, 0.24);
+  font-size: var(--font-size-1);
+  line-height: 18px;
 }
 
 .wrapper {
   display: flex;
   align-items: center;
   padding: var(--space-1);
-  color: #FFF;
+  transition: background-color 120ms;
+  color: #fff;
   border-radius: 4px;
-  background-color: #0090FF;
+  background-color: #0090ff;
   box-shadow: 0 0 0 1px rgb(0, 9, 50, 0.12) inset;
+  /* The badge is one button: it darkens as one surface. */
+  &:has(.badgeButton:hover) {
+    background-color: #0588f0;
+  }
+  &:has(.badgeButton:active) {
+    background-color: #0d74ce;
+  }
+}
+
+/* The field and what is done with it: opens the transform panel. */
+.badgeButton {
+  display: flex;
+  overflow: hidden;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: start;
+  color: inherit;
+  border: 0;
+  border-radius: var(--radius-2);
+  background: none;
+  font: inherit;
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+  }
 }
 
 .iconBox {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 24px;
@@ -36,5 +89,9 @@
   color: #fff;
   &:hover {
     background-color: rgb(255, 255, 255, 0.4);
+  }
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
   }
 }

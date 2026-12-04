@@ -108,7 +108,13 @@ export const normalizeError = (
  * slot-field name, say — and must not reach the global error screen, which
  * would replace the editor while the dialog is open.
  */
-const LOCALLY_HANDLED_ENDPOINTS = new Set(['createSlotField', 'setFrontends']);
+const LOCALLY_HANDLED_ENDPOINTS = new Set([
+  'createSlotField',
+  'setFrontends',
+  // The transform panel shows the 422 of a source that cannot be evaluated
+  // inline, once per debounced edit.
+  'previewPropSource',
+]);
 
 /**
  * Middleware to handle RTK Query errors

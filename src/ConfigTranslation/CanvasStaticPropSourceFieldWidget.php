@@ -9,6 +9,7 @@ use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\EmptyTargetEntityProviderInterface;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
+use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\PropSource\StaticPropSource;
 use Drupal\config_translation\FormElement\FormElementBase;
 use Drupal\Core\Config\Config;
@@ -95,28 +96,14 @@ final class CanvasStaticPropSourceFieldWidget extends FormElementBase {
     // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::collapse()
     $default_static_prop_source = self::getDefaultStaticPropSource($this->definition);
     \assert(!\is_null($default_static_prop_source));
-    // Multi-value field widgets append an 'add_more' pseudo-submit key to the
-    // submitted form values. Strip it — only integer delta keys are valid.
-    // Single-cardinality multi-property fields (e.g. link) must NOT be filtered
-    // because their keys are property names, not deltas.
-    if ($default_static_prop_source->getCardinality() !== 1 && \is_array($config_values)) {
-      $config_values = \array_filter($config_values, '\is_int', ARRAY_FILTER_USE_KEY);
-    }
-    $submitted_static_prop_source = $default_static_prop_source
-      ->withValue($config_values, allow_empty: TRUE);
+    $optimized_value = self::toStoredValue($default_static_prop_source, $config_values);
     // A translator may leave an optional input empty, including an input that
     // is empty in the source language. It is not a translation, so remove any
-    // stale override. Do not interpret a partially empty multi-value input as
-    // entirely empty; the strict ::withValue() call below must still reject it.
-    if ($submitted_static_prop_source->isEmpty()) {
+    // stale override.
+    if ($optimized_value === NULL) {
       $config_translation->clear($base_key);
       return;
     }
-    $optimized_value = $default_static_prop_source
-      // Pass the raw values expected by the field type.
-      ->withValue($config_values)
-      // Get the optimized value to store.
-      ->getValue();
 
     // Basic sanity check: the result must be either:
     // - a list of optimized values (cardinality >1)
@@ -160,12 +147,60 @@ final class CanvasStaticPropSourceFieldWidget extends FormElementBase {
   }
 
   /**
-   * @return array{component_id: string, component_version: string, prop_name: string}
+   * Converts the submitted values of the field widget to the value to store.
+   *
+   * Public yet internal, to allow the form element of an adapted prop source
+   * to validate the translated literals.
+   *
+   * @param \Drupal\canvas\PropSource\StaticPropSource $default_static_prop_source
+   *   The static prop source whose value is translated.
+   * @param mixed $config_values
+   *   The values submitted by its field widget.
+   *
+   * @return mixed
+   *   The optimized value, or NULL when the submitted value is empty.
+   *
+   * @throws \LogicException
+   *   When the submitted value is partially empty.
+   *
+   * @internal
+   */
+  public static function toStoredValue(StaticPropSource $default_static_prop_source, mixed $config_values): mixed {
+    // Multi-value field widgets append an 'add_more' pseudo-submit key to the
+    // submitted form values. Strip it — only integer delta keys are valid.
+    // Single-cardinality multi-property fields (e.g. link) must NOT be filtered
+    // because their keys are property names, not deltas.
+    if ($default_static_prop_source->getCardinality() !== 1 && \is_array($config_values)) {
+      $config_values = \array_filter($config_values, '\is_int', ARRAY_FILTER_USE_KEY);
+    }
+    $submitted_static_prop_source = $default_static_prop_source
+      ->withValue($config_values, allow_empty: TRUE);
+    // Do not interpret a partially empty multi-value input as entirely empty;
+    // the strict ::withValue() call below must still reject it.
+    if ($submitted_static_prop_source->isEmpty()) {
+      return NULL;
+    }
+    return $default_static_prop_source
+      // Pass the raw values expected by the field type.
+      ->withValue($config_values)
+      // Get the optimized value to store.
+      ->getValue();
+  }
+
+  /**
+   * Gets the context of the translated value.
+   *
+   * @return array{component_id: string, component_version: string, prop_name: string, static_prop_source?: array<string, mixed>}
+   *   The component instance and its prop. For a literal in an input of an
+   *   adapted prop source, also the stored static prop source of the literal,
+   *   without its value: its shape is not always the shape of the prop.
+   *
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentInstanceInputsConfigSchemaGenerator::refineForInstance()
    */
   private static function getTranslationContext(DataDefinition $definition): array {
     \assert(\array_key_exists('_canvas_config_translation_form_element_context', $definition->toArray()));
     $canvas_config_translation_form_element_context = $definition->toArray()['_canvas_config_translation_form_element_context'];
-    \assert(\array_keys($canvas_config_translation_form_element_context) === [
+    \assert(\array_slice(\array_keys($canvas_config_translation_form_element_context), 0, 3) === [
       'component_id',
       'component_version',
       'prop_name',
@@ -174,11 +209,24 @@ final class CanvasStaticPropSourceFieldWidget extends FormElementBase {
   }
 
   private static function getDefaultStaticPropSource(DataDefinition $definition): ?StaticPropSource {
+    $context = self::getTranslationContext($definition);
     [
       'component_id' => $component_id,
       'component_version' => $component_version,
       'prop_name' => $prop_name,
-    ] = self::getTranslationContext($definition);
+    ] = $context;
+
+    // A literal in an input of an adapted prop source.
+    $static_prop_source = $context['static_prop_source'] ?? NULL;
+    if (\is_array($static_prop_source)) {
+      try {
+        $parsed = PropSource::parse($static_prop_source);
+      }
+      catch (\LogicException) {
+        return NULL;
+      }
+      return $parsed instanceof StaticPropSource ? $parsed : NULL;
+    }
 
     if (!\is_string($component_id) || !\is_string($component_version) || !\is_string($prop_name)) {
       return NULL;

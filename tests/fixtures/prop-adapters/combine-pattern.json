@@ -1,0 +1,28 @@
+{
+  "description": [
+    "How a Compose text pattern is read: its literal text (a string) and the numbers of its placeholders, in the order of the pattern. See docs/prop-adapters.md, \"Compose text\".",
+    "A case with `segments` is a pattern that the server accepts. A case with `rejected` is one that the server rejects: a brace that is neither doubled nor part of a placeholder. The editor never writes one.",
+    "Phase1AdapterPluginsTest::testCombinePattern() checks these cases against CombineAdapter::parsePattern(). ui/tests/vitest/unit/adapters/combine.test.ts checks the accepted ones against parseCombinePattern() of the editor."
+  ],
+  "cases": [
+    { "pattern": "", "segments": [] },
+    { "pattern": "Only text", "segments": ["Only text"] },
+    { "pattern": "Zürich · €", "segments": ["Zürich · €"] },
+    { "pattern": "From {1} per {10}", "segments": ["From ", 1, " per ", 10] },
+    { "pattern": "{2}{1}", "segments": [2, 1] },
+    { "pattern": "{1}: {1}", "segments": [1, ": ", 1] },
+    { "pattern": "{{1}}", "segments": ["{1}"] },
+    { "pattern": "{{{1}}}", "segments": ["{", 1, "}"] },
+    { "pattern": "{1}{{2}}", "segments": [1, "{2}"] },
+    { "pattern": "}}{{", "segments": ["}{"] },
+    { "pattern": "{{{{", "segments": ["{{"] },
+    { "pattern": "{1} {", "rejected": true },
+    { "pattern": "{1} }", "rejected": true },
+    { "pattern": "{1}}", "rejected": true },
+    { "pattern": "{0}", "rejected": true },
+    { "pattern": "{11}", "rejected": true },
+    { "pattern": "{01}", "rejected": true },
+    { "pattern": "{ 1 }", "rejected": true },
+    { "pattern": "{name}", "rejected": true }
+  ]
+}

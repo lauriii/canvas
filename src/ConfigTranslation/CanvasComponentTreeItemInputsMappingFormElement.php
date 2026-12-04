@@ -7,6 +7,7 @@ namespace Drupal\canvas\ConfigTranslation;
 use Drupal\config_translation\FormElement\ListElement;
 use Drupal\Core\Config\Config;
 use Drupal\Core\Language\LanguageInterface;
+use Drupal\Core\Render\Element;
 use Drupal\language\Config\LanguageConfigOverride;
 
 /**
@@ -14,6 +15,10 @@ use Drupal\language\Config\LanguageConfigOverride;
  *
  * Tweaks compared to ListElement:
  *  - Ensures omitted inputs are still translatable
+ *  - Lets the form element of an input title its group, e.g. to name the
+ *    transform that populates the prop
+ *
+ * @see \Drupal\canvas\ConfigTranslation\CanvasAdaptedPropSourceFormElement
  *
  * @internal
  */
@@ -66,12 +71,28 @@ final class CanvasComponentTreeItemInputsMappingFormElement extends ListElement 
     // $source_config is populated accordingly to avoid PHP warnings.
     $source_config = $this->element->getValue();
 
-    // Same thing for `$translation_config[$key]`, but only if there is no
-    // translation yet.
+    // Same thing for `$translation_config[$key]`. A new translation starts
+    // from the source values. An existing one holds only the inputs that were
+    // translated (core stores only values that differ from the source), so
+    // the other inputs start from the source values too.
     if ($is_new_translation) {
       $translation_config = $this->element->getValue();
     }
-    return parent::getTranslationBuild($source_language, $translation_language, $source_config, $translation_config, $parents, $base_key);
+    else {
+      $translation_config = (\is_array($translation_config) ? $translation_config : []) + $source_config;
+    }
+    $build = parent::getTranslationBuild($source_language, $translation_language, $source_config, $translation_config, $parents, $base_key);
+    // ListElement titles the group of each input after its schema label, and
+    // keeps that title over the one the input's form element provides. (The
+    // key holds neither `title` nor `label`: ListElement::getGroupTitle()
+    // reads the keys that do as form elements.)
+    foreach (Element::children($build) as $key) {
+      if (isset($build[$key]['#canvas_group_heading'])) {
+        $build[$key]['#title'] = $build[$key]['#canvas_group_heading'];
+        unset($build[$key]['#canvas_group_heading']);
+      }
+    }
+    return $build;
   }
 
   /**

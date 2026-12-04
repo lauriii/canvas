@@ -105,6 +105,16 @@ class StaticPropSourceTest extends PropSourceTestBase {
     }
 
     $this->assertSame($value, $prop_source_example->getValue());
+    // - a value that has field property names as keys says which property
+    //   holds the text a human types. Any other value is the value of the
+    //   single stored property itself.
+    $text_property = $prop_source_example->getMainPropertyNameOfMultiPropertyValue();
+    foreach ($prop_source_example->getCardinality() === 1 ? [$value] : $value as $item_value) {
+      self::assertSame($text_property !== NULL, \is_array($item_value));
+      if (\is_array($item_value)) {
+        self::assertArrayHasKey((string) $text_property, $item_value);
+      }
+    }
     // Test the functionality of a StaticPropSource:
     // - evaluate it to populate an SDC prop
     if (isset($expected_user_value['src'])) {

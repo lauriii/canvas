@@ -63,7 +63,6 @@ const DrupalFormElementLabel = ({
           <PropLinker
             propName={propLinkData.prop_name}
             linked={propLinkData.linked}
-            suggestions={propLinkData.suggestions}
           />
         </div>
       );

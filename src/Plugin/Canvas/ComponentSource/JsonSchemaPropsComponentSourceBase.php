@@ -10,6 +10,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\EmptyTargetEntityProviderInterface;
 use Drupal\canvas\Entity\Pattern;
+use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\InvalidComponentInputsPropSourceException;
 use Drupal\canvas\MissingHostEntityException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
@@ -547,8 +548,13 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
       // Special case: optional `type: object`-shaped props if all key-value
       // pairs evaluated to NULL (which is only possible/allowed because the
       // entire object is optional).
+      // TRICKY: the prop's own static prop source does not tell whether the
+      // prop is object-shaped: an image prop defaults to a media reference.
+      // An empty field linked to such a prop evaluates to an empty array too.
       $prop_expression = StructuredDataPropExpression::fromString($prop_field_definitions[$prop]['expression']);
-      if (!$is_required && $prop_expression instanceof ObjectPropExpressionInterface && empty(array_filter($resolved_value->value))) {
+      $is_object_shaped = $prop_expression instanceof ObjectPropExpressionInterface
+        || \in_array('object', (array) ($this->getMetadata()->schema['properties'][$prop]['type'] ?? []), TRUE);
+      if (!$is_required && $is_object_shaped && \is_array($resolved_value->value) && empty(array_filter($resolved_value->value))) {
         unset($hydrated[self::EXPLICIT_INPUT_NAME][$prop]);
       }
     }
@@ -902,7 +908,31 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     // @see ::getExplicitInputDefinitions()
     $required_props = \array_keys(\array_filter($prop_field_definitions, static fn (array $definition) => $definition['required'] ?? FALSE));
     foreach ($inputValues as $component_prop_name => $raw_prop_source) {
-      $source = $this->uncollapse($raw_prop_source, $component_prop_name);
+      try {
+        $source = $this->uncollapse($raw_prop_source, $component_prop_name);
+      }
+      catch (\LogicException $e) {
+        // An adapted prop source validates its structure when it is parsed.
+        // @see \Drupal\canvas\PropSource\AdaptedPropSource::parse()
+        if (!\is_array($raw_prop_source) || !str_starts_with($raw_prop_source['sourceType'] ?? '', PropSource::Adapter->value)) {
+          throw $e;
+        }
+        $violations->add(new ConstraintViolation(
+          \sprintf('For component `%s`, prop `%s`, an invalid adapted prop source was detected: %s',
+            $component_instance_uuid,
+            $component_prop_name,
+            $e->getMessage()),
+          NULL,
+          [],
+          $entity,
+          "inputs.$component_instance_uuid.$component_prop_name",
+          $raw_prop_source,
+          // It cannot be parsed, so it cannot be evaluated nor optimized.
+          code: ComponentTreeItem::VIOLATION_CODE_GARBAGE_INPUT,
+        ));
+        unset($inputValues[$component_prop_name]);
+        continue;
+      }
       $raw_prop_source = $source->toArray();
       // Store the expanded prop source with all the values populated from the
       // composite field type.
@@ -1090,10 +1120,12 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     // Component config entity being created!)
 
     // Get suggested non-static prop sources for component instances on
-    // content templates.
+    // content templates. They are attached once to the form, not to every
+    // prop: the suggestions of the props refer to the same field candidates.
+    // @see \Drupal\canvas\ShapeMatcher\PropSourceSuggester::structureSuggestionsForHierarchicalResponse()
     $suggestions = NULL;
     if ($entity instanceof ContentTemplate) {
-      $suggestions = PropSourceSuggester::structureSuggestionsForHierarchicalResponse($this->propSourceSuggester->suggest(
+      $suggestions = $this->propSourceSuggester->structureSuggestionsForHierarchicalResponse($this->propSourceSuggester->suggest(
         $this->getSourceSpecificComponentId(),
         $this->getMetadata(),
         $entity->getTargetEntityDataDefinition(),
@@ -1172,7 +1204,7 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
       $form[$sdc_prop_name]['#disabled'] = $disabled;
 
       if ($entity instanceof ContentTemplate) {
-        $could_use_dynamic_prop_source = !empty($suggestions[$sdc_prop_name]);
+        $could_use_dynamic_prop_source = !empty($suggestions['props'][$sdc_prop_name]);
 
         // If the prop is already linked, replace the widget entirely. The
         // replacement will show the linker by the field label, and replace the
@@ -1186,19 +1218,19 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
             '#sdc_prop_label' => $label,
             '#prop_source' => $linkable_prop_source,
             '#entity_data_definition' => $entity->getTargetEntityDataDefinition(),
-            '#field_link_suggestions' => $suggestions[$sdc_prop_name],
             '#description' => $component_schema['properties'][$sdc_prop_name]['description'] ?? NULL,
             '#is_required' => $is_required,
           ];
         }
         // If the prop can be linked, but isn't yet, add attributes that will
-        // result in the prop linker appearing next to the field label.
+        // result in the prop linker appearing next to the field label. The
+        // prop linker finds the suggestions of its prop in the suggestions
+        // attached to the form.
         elseif ($could_use_dynamic_prop_source) {
           $form[$sdc_prop_name]['widget']['#prop_link_data'] = [
             'linked' => FALSE,
             'prop_name' => $form[$sdc_prop_name]['widget']['#field_name'],
             'description' => $component_schema['properties'][$sdc_prop_name]['description'] ?? NULL,
-            'suggestions' => $suggestions[$sdc_prop_name],
           ];
         }
       }
@@ -1225,6 +1257,8 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     }
     $form['#attached']['canvas-transforms'] = $transforms;
     if ($entity instanceof ContentTemplate) {
+      // @see \Drupal\canvas\Render\MainContent\CanvasTemplateRenderer::renderResponse()
+      $form['#attached']['canvas-prop-source-suggestions'] = $suggestions;
       $form['#after_build'][] = [static::class, 'moveSuggestionsToLabel'];
     }
     return $form;
@@ -1598,7 +1632,21 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
             $prop_source['value'] = 0;
           }
         }
-        $source = PropSource::parse($prop_source);
+        try {
+          $source = PropSource::parse($prop_source);
+        }
+        catch (\LogicException $e) {
+          // An adapted prop source validates its structure when it is parsed:
+          // a malformed one is a client error (422), not a server error.
+          // @see \Drupal\canvas\PropSource\AdaptedPropSource::parse()
+          // @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber
+          if (!str_starts_with($prop_source['sourceType'] ?? '', PropSource::Adapter->value)) {
+            throw $e;
+          }
+          throw new ConstraintViolationException(new ConstraintViolationList([
+            new ConstraintViolation($e->getMessage(), NULL, [], $host_entity, "model.$component_instance_uuid.$prop", $prop_source),
+          ]));
+        }
         if ($source instanceof EntityFieldPropSource) {
           if ($host_entity === NULL) {
             throw new \InvalidArgumentException('A host entity is required to set entity field prop sources.');

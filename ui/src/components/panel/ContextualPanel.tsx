@@ -184,6 +184,10 @@ const ContextualPanel: React.FC = () => {
   return (
     <Box
       data-testid="canvas-contextual-panel"
+      // Its controls edit the selected component: Backspace on one of them
+      // does not delete it.
+      // @see ui/src/utils/editorShortcuts.ts
+      data-canvas-skip-component-shortcuts
       pt="2"
       className={clsx(
         styles.contextualPanel,

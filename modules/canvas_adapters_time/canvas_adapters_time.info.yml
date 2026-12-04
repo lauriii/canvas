@@ -1,0 +1,7 @@
+name: 'Drupal Canvas Time-Based Transforms'
+type: module
+description: 'Adds transforms whose result depends on the current time: Compare date with now, Relative date and Count days from today. Pages that show them expire when the result changes.'
+package: Drupal Canvas
+core_version_requirement: ^11.3
+dependencies:
+  - canvas:canvas

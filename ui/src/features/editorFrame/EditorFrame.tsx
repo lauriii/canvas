@@ -37,6 +37,7 @@ import useResizeObserver from '@/hooks/useResizeObserver';
 import useSyncParamsToState from '@/hooks/useSyncParamsToState';
 import { useUndoRedo } from '@/hooks/useUndoRedo';
 import { isMarkerComponentType } from '@/services/pageVariants';
+import { componentShortcutOptions } from '@/utils/editorShortcuts';
 import { getHalfwayScrollPosition } from '@/utils/function-utils';
 
 import { selectLayout } from '../layout/layoutModelSlice';
@@ -170,25 +171,40 @@ const EditorFrame: React.FC = () => {
     keydown: false,
     keyup: true,
   });
-  useHotkeys(['Backspace', 'Delete'], () => {
-    if (selectedComponent && !selectedComponentIsMarker) {
-      // Route through the exposed-slot delete protection: in the template
-      // editor the confirmation dialog owns the deletion (and exposed slot cleanup)
-      // when the component hosts exposed slots.
-      const deferredToDialog = protectedDeleteNode(selectedComponent);
-      if (!deferredToDialog) {
-        unsetSelectedComponent();
+  // The shortcuts that act on the selected component skip a key pressed on a
+  // control of the Settings panel, a dialog or a menu: Backspace on a button
+  // there is not meant to delete the component (see isKeyForControl()).
+  useHotkeys(
+    ['Backspace', 'Delete'],
+    () => {
+      if (selectedComponent && !selectedComponentIsMarker) {
+        // Route through the exposed-slot delete protection: in the template
+        // editor the confirmation dialog owns the deletion (and exposed slot cleanup)
+        // when the component hosts exposed slots.
+        const deferredToDialog = protectedDeleteNode(selectedComponent);
+        if (!deferredToDialog) {
+          unsetSelectedComponent();
+        }
       }
-    }
-  });
-  useHotkeys('mod+c', () => {
-    if (!selectedComponentIsMarker) {
-      copySelectedComponent();
-    }
-  });
-  useHotkeys('mod+v', () => {
-    pasteAfterSelectedComponent();
-  });
+    },
+    componentShortcutOptions,
+  );
+  useHotkeys(
+    'mod+c',
+    () => {
+      if (!selectedComponentIsMarker) {
+        copySelectedComponent();
+      }
+    },
+    componentShortcutOptions,
+  );
+  useHotkeys(
+    'mod+v',
+    () => {
+      pasteAfterSelectedComponent();
+    },
+    componentShortcutOptions,
+  );
 
   // Update the width/height of the editorFrame to accommodate the scaled viewport.
   // CSS transforms don't affect layout, so we manually sync the parent's dimensions.

@@ -25,6 +25,10 @@ services:
       - { name: stream_wrapper, scheme: json-schema-definitions }
   Drupal\canvas\Plugin\AdapterManager:
     parent: default_plugin_manager
+    # Only services named `plugin.manager.*` get this tag automatically. A
+    # module that is installed or uninstalled adds or removes adapters.
+    tags:
+      - { name: plugin_manager_cache_clear }
   Drupal\canvas\ComponentDependencyUninstallValidator:
     public: true
     tags:
@@ -53,6 +57,7 @@ services:
 
   # Shape matching.
   Drupal\canvas\ShapeMatcher\PropSourceSuggester: {}
+  Drupal\canvas\ShapeMatcher\AdapterCatalog: {}
   Drupal\canvas\ShapeMatcher\AdaptedPropSourceMatcher:
     public: false
   Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher:
@@ -146,6 +151,7 @@ services:
     class: Drupal\canvas\EventSubscriber\CanvasRouteOptionsEventSubscriber
     tags:
       - { name: 'event_subscriber' }
+  Drupal\canvas\EventSubscriber\AdaptedPropTranslationPruner: ~
   Drupal\canvas\EventSubscriber\ColorConfigImportValidator: ~
   Drupal\canvas\EventSubscriber\ComponentConfigImportValidator: ~
   Drupal\canvas\EventSubscriber\ComponentTreeConfigEntityTransformer: ~

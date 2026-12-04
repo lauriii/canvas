@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel;
 
-// cspell:ignore editado
+// cspell:ignore editado nodo
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Controller\ApiAutoSaveController;
@@ -1184,7 +1184,7 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
       'access content',
     ]);
 
-    // 1. Create a JavaScriptComponent with two optional text props.
+    // 1. Create a JavaScriptComponent with three optional text props.
     $component = JavaScriptComponent::create([
       'machineName' => 'test_two_props_ct',
       'name' => 'Test Two Props CT',
@@ -1192,6 +1192,7 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
       'props' => [
         'text_one' => ['type' => 'string', 'title' => 'Text One'],
         'text_two' => ['type' => 'string', 'title' => 'Text Two'],
+        'text_three' => ['type' => 'string', 'title' => 'Text Three'],
       ],
       'js' => ['original' => 'console.log("test")', 'compiled' => 'console.log("test")'],
       'css' => ['original' => '.test{display:none;}', 'compiled' => '.test{display:none;}'],
@@ -1208,7 +1209,25 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $node = Node::create(['type' => 'article', 'title' => 'Preview node']);
     $node->save();
 
-    // 3. Create the ContentTemplate with the component in its tree.
+    // 3. Create the ContentTemplate with the component in its tree. The third
+    // prop is populated by a transform, whose literals are translatable.
+    $static_string = fn (string $value): array => [
+      'sourceType' => 'static:field_item:string',
+      'value' => $value,
+      'expression' => 'ℹ︎string␟value',
+    ];
+    $text_three = [
+      'sourceType' => 'adapter:mapping',
+      'adapterInputs' => [
+        'value' => [
+          'sourceType' => 'entity-field',
+          'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+        ],
+        'case_1' => $static_string('Preview node'),
+        'output_1' => $static_string('Hello node'),
+        'default' => $static_string('Hello all'),
+      ],
+    ];
     $template = ContentTemplate::create([
       'id' => 'node.article.full',
       'content_entity_type_id' => 'node',
@@ -1222,6 +1241,7 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
           'inputs' => [
             'text_one' => 'Hello',
             'text_two' => 'World',
+            'text_three' => $text_three,
           ],
         ],
       ],
@@ -1237,12 +1257,21 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
         'inputs' => [
           'text_one' => 'Hola',
           'text_two' => 'Hola 2',
+          'text_three' => [
+            'adapterInputs' => [
+              'output_1' => ['value' => 'Hola nodo'],
+              'default' => ['value' => 'Hola a todos'],
+            ],
+          ],
         ],
       ],
     ])->save();
 
     // 5. Remove the second prop from the component.
-    $component->set('props', ['text_one' => ['type' => 'string', 'title' => 'Text One']]);
+    $component->set('props', [
+      'text_one' => ['type' => 'string', 'title' => 'Text One'],
+      'text_three' => ['type' => 'string', 'title' => 'Text Three'],
+    ]);
     $component->save();
 
     // 6. Request the ContentTemplate layout — this triggers buildRegion() →
@@ -1264,7 +1293,23 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     $staged_es = $template->getTranslation('es');
     self::assertFalse($staged_es->isEmpty(), 'The ES staged override must not be empty after updateComponentInstances().');
 
-    // 8. Publish only the ContentTemplate auto-save via the auto-save API.
+    // 8. The draft reuses the number of the translated Mapping row for another
+    // case. The staged ES override still holds the translation of that row.
+    $draft = $auto_save_manager->getAutoSaveEntity($template)->entity;
+    \assert($draft instanceof ContentTemplate);
+    $draft_tree = $draft->get('component_tree');
+    foreach ($draft_tree as $key => $component_instance) {
+      if ($component_instance['uuid'] === self::REGION_COMPONENT_UUID) {
+        $draft_tree[$key]['inputs']['text_three']['adapterInputs']['case_1'] = $static_string('Another node');
+        $draft_tree[$key]['inputs']['text_three']['adapterInputs']['output_1'] = $static_string('Hello other node');
+      }
+    }
+    $draft->set('component_tree', $draft_tree);
+    $auto_save_manager->saveEntity($draft);
+    self::assertSame('Hola nodo', $template->getTranslation('es')->getData('component_tree.' . self::REGION_COMPONENT_UUID . '.inputs.text_three.adapterInputs.output_1.value'));
+    $all_auto_saves = $auto_save_manager->getAllAutoSaveList(with_entities: FALSE, with_conflicts: FALSE);
+
+    // 9. Publish only the ContentTemplate auto-save via the auto-save API.
     $response = $this->makePublishAllRequest([$template_key => \array_diff_key($all_auto_saves[$template_key], \array_flip(AutoSaveManager::AUTO_SAVE_INTERNAL_PROPERTIES))]);
     self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
 
@@ -1274,6 +1319,9 @@ final class ApiAutoSaveControllerTranslationTest extends CanvasKernelTestBase {
     self::assertIsArray($inputs);
     self::assertSame('Hola', $inputs['text_one'], 'The translated value for text_one must be preserved.');
     self::assertArrayNotHasKey('text_two', $inputs, 'The removed prop text_two must not appear in the published ES override.');
+    // The translation of the reused Mapping row is not published, the other
+    // literal's is.
+    self::assertSame(['adapterInputs' => ['default' => ['value' => 'Hola a todos']]], $inputs['text_three']);
   }
 
 }

@@ -25,6 +25,7 @@ import type { ExposedSlotServerDefinition } from '@/features/layout/exposedSlots
 import type {
   ExposedSlotDefinition,
   PerContentTemplateInfo,
+  PropSource,
   RootLayoutModel,
   SlotDefaultContent,
   SlotOverrideState,
@@ -137,6 +138,33 @@ export type PreviewContentEntity = {
 
 export type PreviewContentEntitiesResponse = {
   [key: string]: PreviewContentEntity;
+};
+
+export type PropSourcePreviewResponse = {
+  // The evaluated value. Its type depends on the prop source and the targeted
+  // prop shape.
+  value: unknown;
+  // The number of seconds the value stays accurate (e.g. a relative date), or
+  // null when it does not expire.
+  maxAge: number | null;
+};
+
+// The body of an error response of the prop source preview. A 422 has
+// `{message, path}` errors. A 400 or 403 comes from the API's exception
+// handler, whose errors are strings.
+// @see \Drupal\canvas\EventSubscriber\ApiExceptionSubscriber
+export type PropSourcePreviewErrorResponse = {
+  errors: Array<
+    | string
+    | {
+        message: string;
+        // Where the error is in the tree of transforms, outermost first:
+        // adapter IDs and input names alternate, and the input that failed
+        // ends it (e.g. `['fallback', 'value', 'format_number', 'number']`).
+        // Empty when the error is about the value as a whole.
+        path: string[];
+      }
+  >;
 };
 
 export type ComponentUsageListResponse = {
@@ -870,6 +898,32 @@ export const componentAndLayoutApi = createApi({
         { type: 'PreviewContentEntities', id: `${entityTypeId}-${bundle}` },
       ],
     }),
+    // Evaluates a candidate prop source (typically an adapted one being
+    // configured in the adapter panel) against a host entity, for live
+    // preview. Responds 422 with PropSourcePreviewErrorResponse when the
+    // source cannot be evaluated, or when the component prop named by
+    // `target` does not accept the evaluated value. The panel renders that inline, so the
+    // endpoint is exempt from the global error handler.
+    // @see LOCALLY_HANDLED_ENDPOINTS in ui/src/utils/rtkQuery-error.ts
+    previewPropSource: builder.mutation<
+      PropSourcePreviewResponse,
+      {
+        entityTypeId: string;
+        entityId: string;
+        source: PropSource;
+        target?: {
+          component_id: string;
+          component_version?: string;
+          prop_name: string;
+        };
+      }
+    >({
+      query: ({ entityTypeId, entityId, source, target }) => ({
+        url: `canvas/api/v0/ui/content_template/prop-source-preview/${entityTypeId}/${entityId}`,
+        method: 'POST',
+        body: { source, target },
+      }),
+    }),
   }),
 });
 
@@ -902,6 +956,7 @@ export const {
   useGetContentTemplatesQuery,
   useGetViewModesQuery,
   useGetPreviewContentEntitiesQuery,
+  usePreviewPropSourceMutation,
   useDeletePageTranslationMutation,
   useGetPreviewAssetsQuery,
 } = componentAndLayoutApi;

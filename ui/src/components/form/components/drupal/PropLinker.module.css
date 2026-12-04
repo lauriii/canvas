@@ -29,3 +29,97 @@
 :global(.canvas-linked-prop-label-wrapper) {
   display: flex;
 }
+
+/* The field-first menu: a field with the icon of its kind of value and, for
+   a field that fits through a conversion, what the conversion does. The
+   field that the prop reads is checked at the end of its entry: no column is
+   kept for the check, so that the entries line up with the search field. */
+.menu {
+  max-width: min(360px, calc(100vw - 32px));
+}
+
+/* The items start where the search field does: the icon of an item lines
+   up with the icon of the search field, not 4 px further in. */
+.fieldMenu:global(.rt-BaseMenuContent) {
+  --base-menu-item-padding-left: var(--space-2);
+}
+
+.entry {
+  gap: var(--space-2);
+}
+
+.check {
+  flex: none;
+  margin-left: auto;
+}
+
+.hint + .check {
+  margin-left: 0;
+}
+
+.typeIcon {
+  flex: none;
+  color: var(--slate-11);
+}
+
+/* The label keeps its width, so that a fraction of a pixel taken for the
+   hint does not cut its last letters. A long label leaves room for a part
+   of the hint. */
+.entryLabel {
+  overflow: hidden;
+  flex: 0 0 auto;
+  max-width: calc(100% - 96px);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hint {
+  overflow: hidden;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  padding-left: var(--space-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--slate-11);
+  font-size: var(--font-size-1);
+}
+
+.entry:is([data-highlighted]) .typeIcon,
+.entry:is([data-highlighted]) .hint {
+  color: inherit;
+}
+
+.current .entryLabel {
+  font-weight: 600;
+}
+
+.search {
+  padding: var(--space-1) var(--space-1) var(--space-2);
+}
+
+.empty {
+  padding: var(--space-2) var(--space-3);
+  color: var(--slate-11);
+  font-size: var(--font-size-2);
+}
+
+/* The field row of the transform panel: the field that the transform reads,
+   a button that opens the field menu. */
+.fieldRow {
+  margin-bottom: var(--space-2);
+}
+
+.fieldRowButton {
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+.fieldRowLabel {
+  overflow: hidden;
+  flex: 1;
+  text-align: start;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

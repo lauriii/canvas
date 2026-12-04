@@ -9,6 +9,7 @@ import {
 } from '@/services/baseQuery';
 import processResponseAssets from '@/services/processResponseAssets';
 
+import type { PropSourceSuggestions } from '@/components/form/components/drupal/adapterSource';
 import type { EditorFrameContext } from '@/features/ui/uiSlice';
 import type { TransformConfig } from '@/utils/transforms';
 
@@ -20,7 +21,12 @@ export const componentInstanceFormApi = createApi({
   tagTypes: ['ComponentInstanceForm'],
   endpoints: (builder) => ({
     getComponentInstanceForm: builder.query<
-      { html: string; transforms: TransformConfig },
+      {
+        html: string;
+        transforms: TransformConfig;
+        // Only a component instance form of a content template has these.
+        propSourceSuggestions?: PropSourceSuggestions;
+      },
       { queryString: string; type: EditorFrameContext }
     >({
       query: ({ queryString, type }) => {
@@ -73,7 +79,11 @@ export const componentInstanceFormApi = createApi({
         lastArgInUseByAnyComponent = currentArg?.queryString;
         return !noChangesFound;
       },
-      transformResponse: processResponseAssets(['html', 'transforms']),
+      transformResponse: processResponseAssets([
+        'html',
+        'transforms',
+        'propSourceSuggestions',
+      ]),
     }),
   }),
 });

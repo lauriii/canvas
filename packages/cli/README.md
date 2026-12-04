@@ -783,6 +783,11 @@ Pull context for AI agents working on content templates and write it to
 
 - `prop-sources.json` — for each entity bundle and component, the available
   field bindings agents can use as prop sources.
+- `prop-transforms.json` — for each entity bundle and component, the transforms
+  offered for each prop, with the fields and the literal templates that their
+  inputs take (`transforms`); what each adapter declares (`adapters`); and how a
+  transform is stored, including the chain link rule by which the editor reads a
+  stored transform as a list of steps (`about`).
 - `view-modes.json` — view modes available per entity type and bundle.
 - `content-entity-reference-expressions.json` — available entity field
   expressions for content-entity-reference props, grouped by entity type and
@@ -828,7 +833,8 @@ npx canvas agents-context cer-preview article-card
 
 Available providers:
 
-- `content-templates` — writes `prop-sources.json` and `view-modes.json`.
+- `content-templates` — writes `prop-sources.json`, `prop-transforms.json` and
+  `view-modes.json`.
 - `content-entity-reference-expressions` (`cer-expressions`)
 - `content-entity-reference-preview` (`cer-preview`) — requires a component
   ID/name argument. It uses the first preview entity suggestion for each CER

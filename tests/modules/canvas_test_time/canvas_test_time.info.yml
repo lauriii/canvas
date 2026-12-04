@@ -1,0 +1,4 @@
+name: 'Canvas test time'
+type: module
+description: 'Moves the current time of the site under test by a number of seconds that a test writes into settings.php, and provides a block whose output is accurate for ten minutes.'
+package: Testing

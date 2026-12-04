@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Adapter;
 
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\JsonSchemaInterpreter\JsonSchemaObjectRef;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
@@ -14,9 +15,12 @@ use Drupal\file\FileInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Make relative image URL absolute'),
   inputs: [
-    'image' => ['type' => 'object', '$ref' => JsonSchemaObjectRef::Image->value],
+    'image' => new AdapterInput(
+      label: new TranslatableMarkup('Image'),
+      schema: ['type' => 'object', '$ref' => JsonSchemaObjectRef::Image->value],
+      required: TRUE,
+    ),
   ],
-  requiredInputs: ['image'],
   output: ['type' => 'object', '$ref' => JsonSchemaObjectRef::Image->value],
 )]
 final class ImageAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
@@ -25,26 +29,27 @@ final class ImageAdapter extends AdapterBase implements ContainerFactoryPluginIn
 
   public const string PLUGIN_ID = 'image_url_rel_to_abs';
 
-  /**
-   * @var array{src: string, alt: string, width:integer, height:integer}
-   */
-  protected array $image;
-
-  public function adapt(): EvaluationResult {
+  public function adapt(array $inputs): EvaluationResult {
+    // Without an image there is nothing to adapt.
+    if (!\is_array($inputs['image'] ?? NULL)) {
+      return new EvaluationResult(NULL);
+    }
+    /** @var array{src: string, alt: string, width:integer, height:integer} $input_image */
+    $input_image = $inputs['image'];
     $files = $this->entityTypeManager
       ->getStorage('file')
-      ->loadByProperties(['filename' => urldecode(basename($this->image['src']))]);
+      ->loadByProperties(['filename' => urldecode(basename($input_image['src']))]);
     $image = reset($files);
     if (!$image instanceof FileInterface) {
-      throw new \Exception('No image file found');
+      throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter does not refer to an existing image file.', 'image', self::PLUGIN_ID), self::PLUGIN_ID, 'image');
     }
 
     return new EvaluationResult(
       [
         'src' => $image->createFileUrl(FALSE),
-        'alt' => $this->image['alt'],
-        'width' => $this->image['width'],
-        'height' => $this->image['height'],
+        'alt' => $input_image['alt'],
+        'width' => $input_image['width'],
+        'height' => $input_image['height'],
       ],
       $image,
     );

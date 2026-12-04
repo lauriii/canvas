@@ -1,0 +1,4 @@
+services:
+  datetime.time:
+    class: Drupal\canvas_test_time\TestTime
+    arguments: ['@request_stack']

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Plugin\Adapter;
 
+use Drupal\canvas\Exception\AdapterInputException;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
@@ -14,9 +15,12 @@ use Drupal\file\FileInterface;
   id: self::PLUGIN_ID,
   label: new TranslatableMarkup('Extract image URL'),
   inputs: [
-    'imageUri' => ['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/stream-wrapper-image-uri'],
+    'imageUri' => new AdapterInput(
+      label: new TranslatableMarkup('Image URI'),
+      schema: ['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/stream-wrapper-image-uri'],
+      required: TRUE,
+    ),
   ],
-  requiredInputs: ['imageUri'],
   output: ['type' => 'string', '$ref' => 'json-schema-definitions://canvas.module/image-uri'],
 )]
 final class ImageUriAdapter extends AdapterBase implements ContainerFactoryPluginInterface {
@@ -25,15 +29,17 @@ final class ImageUriAdapter extends AdapterBase implements ContainerFactoryPlugi
 
   public const string PLUGIN_ID = 'image_extract_url';
 
-  protected string $imageUri;
-
-  public function adapt(): EvaluationResult {
+  public function adapt(array $inputs): EvaluationResult {
+    // Without an image there is nothing to adapt.
+    if (!\is_string($inputs['imageUri'] ?? NULL)) {
+      return new EvaluationResult(NULL);
+    }
     $files = $this->entityTypeManager
       ->getStorage('file')
-      ->loadByProperties(['filename' => urldecode(basename($this->imageUri))]);
+      ->loadByProperties(['filename' => urldecode(basename($inputs['imageUri']))]);
     $image = reset($files);
     if (!$image instanceof FileInterface) {
-      throw new \Exception('No image file found');
+      throw new AdapterInputException(\sprintf('The `%s` input of the `%s` adapter does not refer to an existing image file.', 'imageUri', self::PLUGIN_ID), self::PLUGIN_ID, 'imageUri');
     }
 
     return new EvaluationResult(
