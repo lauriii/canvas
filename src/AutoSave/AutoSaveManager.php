@@ -484,6 +484,30 @@ class AutoSaveManager implements EventSubscriberInterface {
   }
 
   /**
+   * Returns who last saved an entity's auto-save entry, and when.
+   *
+   * Unlike ::getAllAutoSaveList() and ::getAutoSaveEntity(), this reads only
+   * the one entry and does not reconstruct the entity from it.
+   *
+   * @param \Drupal\Core\Entity\EntityInterface $entity
+   *   The entity, in the translation whose entry to read.
+   *
+   * @return array{owner: int, updated: int}|null
+   *   The user ID of the entry's owner and when it was last updated, as a Unix
+   *   timestamp, or NULL if the entity has no auto-save entry.
+   */
+  public function getAutoSaveEntryMetadata(EntityInterface $entity): ?array {
+    $entry = $this->autoSaveStore->get(self::getAutoSaveKey($entity));
+    if (!\is_array($entry)) {
+      return NULL;
+    }
+    return [
+      'owner' => (int) $entry['owner'],
+      'updated' => (int) $entry['updated'],
+    ];
+  }
+
+  /**
    * @param AutoSaveEntry $entry
    *
    * @todo Consider calling \Drupal\Core\Entity\EntityChangedInterface::setChangedTime() with the auto-save entry's 'updated' value in https://www.drupal.org/project/canvas/issues/3591544
@@ -901,9 +925,20 @@ class AutoSaveManager implements EventSubscriberInterface {
   }
 
   /**
+   * Deletes an entity's auto-save entry, and what is stored beside it.
+   *
+   * @param \Drupal\Core\Entity\EntityInterface $entity
+   *   The entity, or its auto-save entity.
+   * @param bool $component_instance_violations
+   *   Whether to also delete the component instance form violations of the
+   *   components in its component trees. They are keyed by component UUID
+   *   only, which the translations of a content entity share, so a caller
+   *   that deletes one translation's entry while another translation keeps
+   *   its own can pass FALSE to keep them for that other translation.
+   *
    * @see ::onCanvasConfigEntitySave()
    */
-  public function delete(EntityInterface $entity): void {
+  public function delete(EntityInterface $entity, bool $component_instance_violations = TRUE): void {
     $auto_save_entity = $this->getAutoSaveEntity($entity);
     if (!$auto_save_entity->isEmpty() && $auto_save_entity->entity instanceof CanvasHttpApiEligibleConfigEntityInterface) {
       BrandKit::clearAutoSaveFileUsage($auto_save_entity->entity, (string) $entity->id());
@@ -914,7 +949,7 @@ class AutoSaveManager implements EventSubscriberInterface {
     $this->formViolationsStore->delete($key);
     // A discarded auto-save entry must not leave an orphan health result.
     $this->healthRecords->deleteForEntity($entity, HealthCheck::AutoSave);
-    if ($entity instanceof ContentEntityInterface) {
+    if ($component_instance_violations && $entity instanceof ContentEntityInterface) {
       $canvas_fields = \array_keys(
         \array_filter(
           $entity->getFields(),

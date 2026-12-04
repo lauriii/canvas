@@ -113,7 +113,11 @@ export const usePublishPendingChanges = ({
       }
 
       dispatch(
-        contentApi.util.invalidateTags([{ type: 'Content', id: 'LIST' }]),
+        contentApi.util.invalidateTags([
+          { type: 'Content', id: 'LIST' },
+          // Publishing adds a revision to each published page's history.
+          { type: 'PageRevisions' },
+        ]),
       );
 
       if (changedCodeComponentIds.length) {

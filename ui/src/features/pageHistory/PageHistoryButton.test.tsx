@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import PageHistoryButton from './PageHistoryButton';
@@ -18,7 +18,10 @@ const earlier = {
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   restoreRevision: vi.fn(),
+  revisionsQuery: vi.fn(),
   draft: null as { updated: number; author: string | null } | null,
+  isFetching: false,
+  isRestoring: false,
   pathname: '/editor/canvas_page/1',
   params: { entityType: 'canvas_page', entityId: '1' } as Record<
     string,
@@ -33,13 +36,16 @@ vi.mock('react-router', () => ({
 }));
 
 vi.mock('@/services/content', () => ({
-  useGetPageRevisionsQuery: () => ({ data: { draft: mocks.draft } }),
+  useGetPageRevisionsQuery: (...args: unknown[]) => {
+    mocks.revisionsQuery(...args);
+    return { data: { draft: mocks.draft }, isFetching: mocks.isFetching };
+  },
 }));
 
 vi.mock('@/features/pageHistory/useRestorePageRevision', () => ({
   useRestorePageRevision: () => ({
     restoreRevision: mocks.restoreRevision,
-    isRestoring: false,
+    isRestoring: mocks.isRestoring,
   }),
 }));
 
@@ -72,6 +78,9 @@ describe('PageHistoryButton', () => {
     mocks.pathname = '/editor/canvas_page/1';
     mocks.params = { entityType: 'canvas_page', entityId: '1' };
     mocks.draft = null;
+    mocks.isFetching = false;
+    mocks.isRestoring = false;
+    mocks.restoreRevision.mockResolvedValue(true);
   });
 
   it('opens the history, like notifications', async () => {
@@ -109,6 +118,45 @@ describe('PageHistoryButton', () => {
     expect(mocks.restoreRevision).toHaveBeenCalledWith('1', 9);
   });
 
+  it('keeps the dialog open until the version is restored', async () => {
+    let finish: (restored: boolean) => void = () => {};
+    mocks.restoreRevision.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderButton();
+    await userEvent.click(screen.getByRole('button', { name: 'History' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Restore',
+      }),
+    );
+    // The dialog covers the editor, which must not change meanwhile.
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    finish(true);
+    await waitFor(() =>
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('cannot be closed while restoring', async () => {
+    mocks.isRestoring = true;
+    renderButton();
+    await userEvent.click(screen.getByRole('button', { name: 'History' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(
+      within(dialog).getByRole('button', { name: 'Restore' }),
+    ).toBeDisabled();
+    expect(
+      within(dialog).getByRole('button', { name: 'Cancel' }),
+    ).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  });
+
   it('warns that restoring replaces unpublished changes', async () => {
     mocks.draft = { updated: 1_777_100_000, author: 'Sam' };
     renderButton();
@@ -124,6 +172,46 @@ describe('PageHistoryButton', () => {
       within(dialog).getByRole('button', { name: 'Replace changes' }),
     );
     expect(mocks.restoreRevision).toHaveBeenCalledWith('1', 9);
+  });
+
+  it('reads the unpublished changes again when asked to restore', async () => {
+    renderButton();
+    expect(mocks.revisionsQuery).toHaveBeenLastCalledWith(
+      { entityId: '1' },
+      expect.objectContaining({ skip: true }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'History' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(mocks.revisionsQuery).toHaveBeenLastCalledWith(
+      { entityId: '1' },
+      { skip: false, refetchOnMountOrArgChange: true },
+    );
+  });
+
+  it('waits for the unpublished changes before restoring', async () => {
+    mocks.isFetching = true;
+    renderButton();
+    await userEvent.click(screen.getByRole('button', { name: 'History' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    const dialog = screen.getByRole('alertdialog');
+    expect(
+      within(dialog).getByRole('button', { name: 'Restore' }),
+    ).toBeDisabled();
+  });
+
+  it('gives the focus back to the history button', async () => {
+    renderButton();
+    await userEvent.click(screen.getByRole('button', { name: 'History' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await userEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Cancel',
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'History' })).toHaveFocus(),
+    );
+    expect(mocks.restoreRevision).not.toHaveBeenCalled();
   });
 
   it('is only there while editing a page', () => {

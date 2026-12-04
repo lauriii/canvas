@@ -4,6 +4,7 @@ import { HOMEPAGE_CONFIG_ID } from '@/components/pageInfo/PageInfo';
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
 
+import type { AutoSavesHash } from '@/types/AutoSaves';
 import type { StagedConfig } from '@/types/Config';
 import type { ContentStub } from '@/types/Content';
 
@@ -61,7 +62,8 @@ export interface PageRevision {
   message: string | null;
   title: string;
   published: boolean;
-  // Whether this is the revision visitors see now.
+  // Whether this is what the page shows now in this language, published or
+  // not. At most one listed revision is.
   live: boolean;
 }
 
@@ -75,8 +77,19 @@ export interface PageDraft {
   author: string | null;
 }
 
+export interface PageRevisionsRequest {
+  entityId: string;
+  // Lists the revisions older than this one, to load more of the history.
+  before?: number;
+}
+
 export interface PageRevisionsResponse {
+  // Newest first, one page of them.
   revisions: PageRevision[];
+  // Whether there are older revisions than those listed.
+  hasMore: boolean;
+  // The page's default revision, or NULL if it has none.
+  liveRevisionId: number | null;
   // NULL when the page has no unpublished changes.
   draft: PageDraft | null;
   canRestore: boolean;
@@ -90,7 +103,28 @@ export interface PageRevisionRequest {
 export interface PageRevisionPreviewResponse {
   html: string;
   revision: number;
-  updated: number;
+  // When it was made, as a Unix timestamp.
+  created: number;
+  // Who made it, or NULL if their account was deleted.
+  author: string | null;
+  title: string;
+  published: boolean;
+  message: string | null;
+  // Whether this is what the page shows now in this language.
+  live: boolean;
+}
+
+export interface RestorePageRevisionRequest extends PageRevisionRequest {
+  // The hashes the client holds for the page's layout, to detect that someone
+  // else changed the page since it was loaded.
+  autoSaves: AutoSavesHash;
+  clientInstanceId: string;
+}
+
+export interface RestorePageRevisionResponse {
+  hasDraft: boolean;
+  // The page's hashes after restoring, as the layout GET response has them.
+  autoSaves: AutoSavesHash;
 }
 
 export interface ContentListParams {
@@ -340,10 +374,15 @@ export const contentApi = createApi({
         { type: 'Content', id: 'LIST' },
       ],
     }),
-    getPageRevisions: builder.query<PageRevisionsResponse, string>({
-      query: (entityId) =>
-        `/canvas/api/v0/content/canvas_page/${entityId}/revisions`,
-      providesTags: (_result, _error, entityId) => [
+    getPageRevisions: builder.query<
+      PageRevisionsResponse,
+      PageRevisionsRequest
+    >({
+      query: ({ entityId, before }) => ({
+        url: `/canvas/api/v0/content/canvas_page/${entityId}/revisions`,
+        params: before === undefined ? undefined : { before },
+      }),
+      providesTags: (_result, _error, { entityId }) => [
         { type: 'PageRevisions', id: entityId },
       ],
     }),
@@ -354,15 +393,19 @@ export const contentApi = createApi({
     >({
       query: ({ entityId, revisionId }) =>
         `/canvas/api/v0/layout/canvas_page/${entityId}/revisions/${revisionId}`,
+      providesTags: (_result, _error, { entityId }) => [
+        { type: 'PageRevisions', id: entityId },
+      ],
     }),
     // Makes a revision the page's draft. Nothing is published.
     restorePageRevision: builder.mutation<
-      { hasDraft: boolean },
-      PageRevisionRequest
+      RestorePageRevisionResponse,
+      RestorePageRevisionRequest
     >({
-      query: ({ entityId, revisionId }) => ({
+      query: ({ entityId, revisionId, autoSaves, clientInstanceId }) => ({
         url: `/canvas/api/v0/content/canvas_page/${entityId}/revisions/${revisionId}/restore`,
         method: 'POST',
+        body: { autoSaves, clientInstanceId },
       }),
       invalidatesTags: (_result, _error, { entityId }) => [
         { type: 'Content', id: 'LIST' },
@@ -389,6 +432,7 @@ export const {
   useSetStagedConfigMutation,
   useSetLangcodeMutation,
   useGetPageRevisionsQuery,
+  useLazyGetPageRevisionsQuery,
   useGetPageRevisionPreviewQuery,
   useRestorePageRevisionMutation,
 } = contentApi;

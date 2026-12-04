@@ -69,6 +69,8 @@ export interface PageVersionContent {
   html: string;
   updated?: string;
   loading?: boolean;
+  // Shown instead of the version when it could not be loaded.
+  error?: string;
   changed?: boolean;
 }
 
@@ -277,6 +279,7 @@ export const PageVersionComparisonView = ({
             <VisualFrame
               html={publishedContentHtml}
               loading={!!publishedVersion.loading}
+              error={publishedVersion.error}
               version="published"
               onScrollAreaMount={handleVisualScrollAreaMount}
               onScrollAreaScroll={handleVisualScroll}
@@ -296,6 +299,7 @@ export const PageVersionComparisonView = ({
             <VisualFrame
               html={newContentHtml}
               loading={!!newVersion.loading}
+              error={newVersion.error}
               version="new"
               onScrollAreaMount={handleVisualScrollAreaMount}
               onScrollAreaScroll={handleVisualScroll}
@@ -456,12 +460,14 @@ const PreviewCard = ({
 const VisualFrame = ({
   html,
   loading,
+  error,
   version,
   onScrollAreaMount,
   onScrollAreaScroll,
 }: {
   html: string;
   loading: boolean;
+  error?: string;
   version: PageVersionId;
   onScrollAreaMount?: (
     version: PageVersionId,
@@ -709,7 +715,11 @@ const VisualFrame = ({
         onScroll={handleScroll}
         onWheel={handleWheel}
       >
-        {loading ? (
+        {error ? (
+          <Text as="p" size="2" color="red" role="alert" m="4">
+            {error}
+          </Text>
+        ) : loading ? (
           <Spinner />
         ) : (
           <div

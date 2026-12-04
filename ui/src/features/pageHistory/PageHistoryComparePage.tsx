@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Cross2Icon } from '@radix-ui/react-icons';
 import {
@@ -20,32 +20,78 @@ import {
   useGetPageRevisionsQuery,
 } from '@/services/content';
 
-import type { PageRevision } from '@/services/content';
+import type { PageRevisionPreviewResponse } from '@/services/content';
 
 import styles from '@/features/versionComparison/VersionComparisonPage.module.css';
 
 const EMPTY_HTML = '<main></main>';
 
+const isNotFound = (error: unknown) =>
+  typeof error === 'object' &&
+  error !== null &&
+  'status' in error &&
+  error.status === 404;
+
+const byline = ({ author, created }: PageRevisionPreviewResponse) =>
+  `${author ?? 'Deleted user'} · ${formatRevisionDate(created)}`;
+
 /**
  * An earlier version of a page side by side with what is live, to restore.
  */
 const PageHistoryComparePage = () => {
-  const { entityId = '', revisionId } = useParams();
+  const { entityId = '', revisionId: revisionParam } = useParams();
   const navigate = useNavigate();
   const { restoreRevision, isRestoring } = useRestorePageRevision();
-  const [toRestore, setToRestore] = useState<PageRevision | null>(null);
-  const { data } = useGetPageRevisionsQuery(entityId || skipToken);
-  const revision = data?.revisions.find(({ id }) => id === Number(revisionId));
-  const live = data?.revisions.find((item) => item.live);
-  const { data: earlier, isFetching: isEarlierLoading } =
-    useGetPageRevisionPreviewQuery(
-      revision ? { entityId, revisionId: revision.id } : skipToken,
-    );
-  const { data: current, isFetching: isLiveLoading } =
-    useGetPageRevisionPreviewQuery(
-      live ? { entityId, revisionId: live.id } : skipToken,
-    );
+  const restoreButtonRef = useRef<HTMLButtonElement>(null);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const revisionId = Number(revisionParam);
+  const isValidRevision = Number.isInteger(revisionId) && revisionId > 0;
+  // The history says which revision is live, whether there are unpublished
+  // changes, and whether they may be replaced. All may have changed since the
+  // history was last shown.
+  const {
+    data: history,
+    isError: isHistoryError,
+    isFetching: isHistoryFetching,
+    refetch: refetchHistory,
+  } = useGetPageRevisionsQuery(entityId ? { entityId } : skipToken, {
+    refetchOnMountOrArgChange: true,
+  });
+  // The compared revision is read on its own, as it may be older than the
+  // revisions the history lists at first.
+  const earlier = useGetPageRevisionPreviewQuery(
+    entityId && isValidRevision ? { entityId, revisionId } : skipToken,
+    { refetchOnMountOrArgChange: true },
+  );
+  const liveRevisionId = history?.liveRevisionId ?? null;
+  const current = useGetPageRevisionPreviewQuery(
+    entityId && liveRevisionId !== null
+      ? { entityId, revisionId: liveRevisionId }
+      : skipToken,
+    { refetchOnMountOrArgChange: true },
+  );
+  // Not what was loaded for another revision, while this one loads.
+  const revision = earlier.currentData;
+  const live = current.currentData;
   const backToEditor = () => navigate(`/editor/canvas_page/${entityId}`);
+
+  let earlierError: string | undefined;
+  if (!isValidRevision || (earlier.isError && isNotFound(earlier.error))) {
+    earlierError = 'This version of the page could not be found.';
+  } else if (earlier.isError) {
+    earlierError = 'This version of the page could not be loaded.';
+  }
+  const currentError =
+    isHistoryError || (history && liveRevisionId === null) || current.isError
+      ? 'The current version of the page could not be loaded.'
+      : undefined;
+
+  // Restoring what the page shows now only drops its unpublished changes, so
+  // it is only offered when there are some.
+  const canRestore =
+    revision !== undefined &&
+    history?.canRestore === true &&
+    !(revision.live && !history.draft);
 
   return (
     <div className={styles.page} data-testid="page-history-compare-page">
@@ -89,56 +135,74 @@ const PageHistoryComparePage = () => {
         </IconButton>
       </div>
       <div className={styles.content}>
-        {data && !revision ? (
-          <Text color="red">This version of the page could not be found.</Text>
-        ) : (
-          <PageVersionComparisonView
-            entityId={entityId}
-            entityType="canvas_page"
-            publishedVersion={{
-              html: earlier?.html || EMPTY_HTML,
-              loading: !earlier && isEarlierLoading,
-              updated: revision && formatRevisionDate(revision.created),
-            }}
-            newVersion={{
-              html: current?.html || EMPTY_HTML,
-              loading: !current && isLiveLoading,
-              updated: live && formatRevisionDate(live.created),
-            }}
-            publishedVersionTitle="Earlier version"
-            newVersionTitle="Live now"
-            showPreviewActions={false}
-          />
-        )}
+        <PageVersionComparisonView
+          entityId={entityId}
+          entityType="canvas_page"
+          publishedVersion={{
+            html: revision?.html || EMPTY_HTML,
+            loading: !revision && !earlierError,
+            error: earlierError,
+            updated: revision && formatRevisionDate(revision.created),
+          }}
+          newVersion={{
+            html: live?.html || EMPTY_HTML,
+            loading: !live && !currentError,
+            error: currentError,
+            updated: live && formatRevisionDate(live.created),
+          }}
+          publishedVersionTitle="Earlier version"
+          newVersionTitle={
+            live?.published === false ? 'Current version' : 'Live now'
+          }
+          showPreviewActions={false}
+        />
       </div>
       <div className={styles.footer}>
         <Flex direction="column">
           <Text size="2" color="gray">
-            {revision &&
-              `${revision.author ?? 'Deleted user'} · ${formatRevisionDate(revision.created)}`}
+            {revision && byline(revision)}
           </Text>
-          {data?.draft && (
+          {history?.draft && (
             <Text size="1" color="amber">
               The page also has unpublished changes on top of the live version,
               not shown here.
             </Text>
           )}
         </Flex>
-        {revision && data?.canRestore && (
-          <Button disabled={isRestoring} onClick={() => setToRestore(revision)}>
+        {canRestore && (
+          <Button
+            ref={restoreButtonRef}
+            // Not disabled while restoring, so the focus it gets back from the
+            // dialog is not lost.
+            aria-disabled={isRestoring}
+            onClick={() => {
+              if (isRestoring) {
+                return;
+              }
+              setIsConfirming(true);
+              void refetchHistory();
+            }}
+          >
             Restore this version
             <Spinner loading={isRestoring} />
           </Button>
         )}
         <RestoreRevisionDialog
-          revision={toRestore}
-          draft={data?.draft ?? null}
-          onCancel={() => setToRestore(null)}
+          revision={
+            isConfirming && revision
+              ? { id: revision.revision, created: revision.created }
+              : null
+          }
+          draft={history?.draft ?? null}
+          checking={isHistoryFetching}
+          returnFocusRef={restoreButtonRef}
+          restoring={isRestoring}
+          onCancel={() => setIsConfirming(false)}
           onRestore={async (chosen) => {
-            setToRestore(null);
-            if (await restoreRevision(entityId, chosen.id)) {
-              backToEditor();
-            }
+            // Restoring opens the restored draft in the editor. The dialog
+            // stays open until then.
+            await restoreRevision(entityId, chosen);
+            setIsConfirming(false);
           }}
         />
       </div>

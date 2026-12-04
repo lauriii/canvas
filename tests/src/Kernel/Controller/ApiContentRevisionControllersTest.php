@@ -8,10 +8,9 @@ use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Controller\ApiContentRevisionControllers;
 use Drupal\canvas\Controller\ApiLayoutController;
 use Drupal\canvas\Entity\Page;
-use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
-use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
+use Drupal\Tests\canvas\Kernel\Traits\PageHistoryTestTrait;
 use Drupal\Tests\canvas\Traits\AutoSaveRequestTestTrait;
 use Drupal\Tests\canvas\Traits\OpenApiSpecTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
@@ -21,20 +20,24 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Tests a page's history: listing, previewing and restoring revisions.
+ *
+ * @see \Drupal\Tests\canvas\Kernel\Controller\ApiContentRevisionControllersTranslationTest
  */
 #[RunTestsInSeparateProcesses]
 #[Group('canvas')]
 #[CoversClass(ApiContentRevisionControllers::class)]
 #[CoversMethod(ApiLayoutController::class, 'getRevision')]
+#[CoversMethod(AutoSaveManager::class, 'getAutoSaveEntryMetadata')]
 final class ApiContentRevisionControllersTest extends CanvasKernelTestBase {
 
   use AutoSaveRequestTestTrait;
   use OpenApiSpecTrait;
-  use RequestTrait;
+  use PageHistoryTestTrait;
   use UserCreationTrait;
 
   /**
@@ -80,19 +83,29 @@ final class ApiContentRevisionControllersTest extends CanvasKernelTestBase {
    */
   public function testList(): void {
     $data = $this->getJson('/canvas/api/v0/content/canvas_page/1/revisions');
+    $this->assertDataCompliesWithApiSpecification($data, 'PageRevisionList');
     self::assertTrue($data['canRestore']);
     self::assertSame(['About us', 'About'], \array_column($data['revisions'], 'title'));
     self::assertSame([TRUE, FALSE], \array_column($data['revisions'], 'live'));
+    self::assertSame((int) $this->storedPage()->getRevisionId(), $data['liveRevisionId']);
+    self::assertFalse($data['hasMore']);
     self::assertNull($data['draft']);
 
     // Unpublished changes are on top of the live version.
     $this->autoSaveManager()->saveEntity($this->storedPage()->set('title', 'About our team'));
-    $draft = $this->getJson('/canvas/api/v0/content/canvas_page/1/revisions')['draft'];
-    self::assertSame($this->container->get(AccountProxyInterface::class)->getDisplayName(), $draft['author']);
-    self::assertIsInt($draft['updated']);
-    foreach ($data['revisions'] as $revision) {
-      $this->assertDataCompliesWithApiSpecification($revision, 'PageRevision');
-    }
+    $data = $this->getJson('/canvas/api/v0/content/canvas_page/1/revisions');
+    $this->assertDataCompliesWithApiSpecification($data, 'PageRevisionList');
+    self::assertSame($this->container->get(AccountProxyInterface::class)->getDisplayName(), $data['draft']['author']);
+    self::assertIsInt($data['draft']['updated']);
+
+    // An unpublished page's newest revision is still the current one.
+    $page = $this->storedPage();
+    $page->setUnpublished();
+    $page->setNewRevision();
+    $page->save();
+    $data = $this->getJson('/canvas/api/v0/content/canvas_page/1/revisions');
+    self::assertSame([TRUE, FALSE, FALSE], \array_column($data['revisions'], 'live'));
+    self::assertSame([FALSE, TRUE, TRUE], \array_column($data['revisions'], 'published'));
 
     // Revisions are for people who may edit the page.
     $this->setUpCurrentUser([], ['access content']);
@@ -100,13 +113,69 @@ final class ApiContentRevisionControllersTest extends CanvasKernelTestBase {
   }
 
   /**
+   * The history is paged, newest first.
+   */
+  public function testPaging(): void {
+    // 30 revisions in all.
+    for ($i = 3; $i <= 30; $i++) {
+      $page = $this->storedPage();
+      $page->set('title', "About $i");
+      $page->setNewRevision();
+      $page->save();
+    }
+    $first = $this->getJson('/canvas/api/v0/content/canvas_page/1/revisions');
+    self::assertCount(25, $first['revisions']);
+    self::assertTrue($first['hasMore']);
+    self::assertSame('About 30', $first['revisions'][0]['title']);
+    self::assertSame('About 6', $first['revisions'][24]['title']);
+    $ids = \array_column($first['revisions'], 'id');
+    $sorted = $ids;
+    \rsort($sorted);
+    self::assertSame($sorted, $ids, 'Newest first.');
+    self::assertSame([TRUE, ...\array_fill(0, 24, FALSE)], \array_column($first['revisions'], 'live'));
+
+    $before = \end($ids);
+    $rest = $this->getJson("/canvas/api/v0/content/canvas_page/1/revisions?before=$before");
+    $this->assertDataCompliesWithApiSpecification($rest, 'PageRevisionList');
+    self::assertSame(['About 5', 'About 4', 'About 3', 'About us', 'About'], \array_column($rest['revisions'], 'title'));
+    self::assertFalse($rest['hasMore']);
+    self::assertNotContains(TRUE, \array_column($rest['revisions'], 'live'), 'Only the live revision is marked live, on whichever page lists it.');
+    self::assertSame($first['liveRevisionId'], $rest['liveRevisionId']);
+
+    // The OpenAPI request validation that runs in tests would reject this
+    // before the controller does.
+    $request = Request::create('/canvas/api/v0/content/canvas_page/1/revisions?before=latest');
+    $request->headers->set('X-NO-OPENAPI-VALIDATION', '1');
+    self::assertSame(Response::HTTP_BAD_REQUEST, $this->statusOf($request));
+  }
+
+  /**
    * A revision can be previewed, without becoming a draft.
    */
   public function testPreview(): void {
     $data = $this->getJson("/canvas/api/v0/layout/canvas_page/1/revisions/{$this->firstRevision}");
+    $this->assertDataCompliesWithApiSpecification($data, 'PageRevisionPreview');
     self::assertSame($this->firstRevision, $data['revision']);
+    self::assertSame('About', $data['title']);
+    self::assertTrue($data['published']);
+    self::assertFalse($data['live']);
+    self::assertNull($data['message']);
+    // The revision was saved without a revision author.
+    self::assertNull($data['author']);
+    self::assertSame((int) $this->page->getRevisionCreationTime(), $data['created']);
     self::assertStringContainsString('canvas-region-start-content', $data['html']);
     self::assertTrue($this->autoSaveManager()->getAutoSaveEntity($this->page)->isEmpty(), 'Previewing creates no draft.');
+
+    $page = $this->storedPage();
+    $page->setRevisionLogMessage('Renamed');
+    $page->setRevisionUserId((int) $this->container->get(AccountProxyInterface::class)->id());
+    $page->setNewRevision();
+    $page->save();
+    $data = $this->getJson("/canvas/api/v0/layout/canvas_page/1/revisions/{$page->getRevisionId()}");
+    $this->assertDataCompliesWithApiSpecification($data, 'PageRevisionPreview');
+    self::assertTrue($data['live']);
+    self::assertSame('Renamed', $data['message']);
+    self::assertSame($this->container->get(AccountProxyInterface::class)->getDisplayName(), $data['author']);
 
     // Only revisions of this page.
     $other = Page::create(['title' => 'Other', 'status' => TRUE, 'components' => []]);
@@ -118,14 +187,97 @@ final class ApiContentRevisionControllersTest extends CanvasKernelTestBase {
    * Restoring makes a revision the draft, and publishes nothing.
    */
   public function testRestore(): void {
-    $data = $this->postJson("/canvas/api/v0/content/canvas_page/1/revisions/{$this->firstRevision}/restore");
+    $data = $this->restore(1, $this->firstRevision);
+    $this->assertDataCompliesWithApiSpecification($data, 'PageRevisionRestoreResult');
     self::assertTrue($data['hasDraft']);
     $draft = $this->autoSaveManager()->getAutoSaveEntity($this->page, bypass_cache: TRUE)->entity;
     self::assertSame('About', $draft?->label());
     self::assertSame('About us', $this->storedPage()->label(), 'Nothing is published.');
+    // The client stores the new auto-saves, so its next write does not
+    // conflict.
+    self::assertSame($this->expectedAutoSaves(1), $data['autoSaves']);
+    self::assertNotNull($data['autoSaves']['canvas_page:1:en']['hash']);
 
-    // What is live is not a version to go back to.
-    self::assertSame(Response::HTTP_FORBIDDEN, $this->statusOf("/canvas/api/v0/content/canvas_page/1/revisions/{$this->storedPage()->getRevisionId()}/restore", 'POST'));
+    // Only revisions of this page.
+    $other = Page::create(['title' => 'Other', 'status' => TRUE, 'components' => []]);
+    $other->save();
+    self::assertSame(Response::HTTP_NOT_FOUND, $this->statusOf($this->restoreRequest(1, (int) $other->getRevisionId())));
+
+    // The request must carry the client's auto-saves.
+    $request = Request::create("/canvas/api/v0/content/canvas_page/1/revisions/{$this->firstRevision}/restore", 'POST', content: '{"clientInstanceId": "test-client"}');
+    $request->headers->set('Content-Type', 'application/json');
+    // The OpenAPI request validation that runs in tests would reject this
+    // before the controller does.
+    $request->headers->set('X-NO-OPENAPI-VALIDATION', '1');
+    self::assertSame(Response::HTTP_BAD_REQUEST, $this->statusOf($request));
+
+    // Restoring is for people who may edit the page.
+    $this->setUpCurrentUser([], ['access content']);
+    self::assertSame(Response::HTTP_FORBIDDEN, $this->statusOf($this->restoreRequest(1, $this->firstRevision)));
+  }
+
+  /**
+   * The live revision can only be restored to discard a draft.
+   */
+  public function testRestoreLiveRevision(): void {
+    $live = (int) $this->storedPage()->getRevisionId();
+    self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $this->statusOf($this->restoreRequest(1, $live)));
+
+    $this->autoSaveManager()->saveEntity($this->storedPage()->set('title', 'About our team'));
+    $data = $this->restore(1, $live);
+    self::assertFalse($data['hasDraft']);
+    self::assertTrue($this->autoSaveManager()->getAutoSaveEntity($this->page, bypass_cache: TRUE)->isEmpty());
+    self::assertSame($this->expectedAutoSaves(1), $data['autoSaves']);
+  }
+
+  /**
+   * Restoring replaces a draft, and what is kept beside it.
+   */
+  public function testRestoreOverDraft(): void {
+    $draft = $this->storedPage()->set('title', 'About our team');
+    $this->autoSaveManager()->saveEntity($draft, 'other-client');
+    $this->autoSaveManager()->saveEntityFormViolations($draft, new ConstraintViolationList([
+      new ConstraintViolation('Invalid', NULL, [], NULL, 'title', NULL),
+    ]));
+    self::assertCount(1, $this->autoSaveManager()->getEntityFormViolations($draft));
+
+    $data = $this->restore(1, $this->firstRevision);
+    self::assertTrue($data['hasDraft']);
+    self::assertSame('About', $this->autoSaveManager()->getAutoSaveEntity($this->page, bypass_cache: TRUE)->entity?->label());
+    self::assertCount(0, $this->autoSaveManager()->getEntityFormViolations($this->storedPage()), "The replaced draft's form violations are gone.");
+  }
+
+  /**
+   * A client without the latest changes gets a conflict.
+   */
+  public function testRestoreConflict(): void {
+    $this->autoSaveManager()->saveEntity($this->storedPage()->set('title', 'About our team'), 'other-client');
+    // What the client got before the other client's change.
+    $stale = $this->expectedAutoSaves(1);
+    $stale['canvas_page:1:en']['hash'] = NULL;
+    $this->assertRequestAutoSaveConflict($this->restoreRequest(1, $this->firstRevision, $stale));
+    self::assertSame('About our team', $this->autoSaveManager()->getAutoSaveEntity($this->page, bypass_cache: TRUE)->entity?->label(), 'The draft is kept.');
+
+    // A page published since the client loaded it is a conflict too.
+    $this->autoSaveManager()->delete($this->page);
+    $stale = $this->expectedAutoSaves(1);
+    $page = $this->storedPage();
+    $page->set('title', 'About them');
+    $page->setNewRevision();
+    $page->save();
+    $this->assertRequestAutoSaveConflict($this->restoreRequest(1, $this->firstRevision, $stale));
+  }
+
+  /**
+   * The auto-saves the layout GET responds with are what restoring expects.
+   */
+  public function testRestoreWithLayoutAutoSaves(): void {
+    $this->autoSaveManager()->saveEntity($this->storedPage()->set('title', 'About our team'), 'other-client');
+    $layout = $this->getJson('/canvas/api/v0/layout/canvas_page/1');
+    $data = $this->restore(1, $this->firstRevision, $layout['autoSaves']);
+    self::assertTrue($data['hasDraft']);
+    self::assertSame(\array_keys($layout['autoSaves']), \array_keys($data['autoSaves']));
+    self::assertSame($this->getJson('/canvas/api/v0/layout/canvas_page/1')['autoSaves'], $data['autoSaves']);
   }
 
   /**
@@ -138,64 +290,12 @@ final class ApiContentRevisionControllersTest extends CanvasKernelTestBase {
     $page->setNewRevision();
     $page->save();
 
-    $this->postJson("/canvas/api/v0/content/canvas_page/1/revisions/{$this->firstRevision}/restore");
+    $this->restore(1, $this->firstRevision);
     self::assertSame(Response::HTTP_OK, $this->makePublishAllRequest()->getStatusCode());
     $published = $this->storedPage();
     self::assertSame('About', $published->label());
     self::assertEmpty($published->getRevisionLogMessage());
     self::assertNotSame(1000, (int) $published->getRevisionCreationTime());
-  }
-
-  /**
-   * GETs a URL as the current user and decodes the JSON response.
-   *
-   * @return array<string, mixed>
-   *   The decoded response.
-   */
-  private function getJson(string $url): array {
-    $response = $this->request(Request::create($url));
-    self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
-    return self::decodeResponse($response);
-  }
-
-  /**
-   * POSTs to a URL as the current user and decodes the JSON response.
-   *
-   * @return array<string, mixed>
-   *   The decoded response.
-   */
-  private function postJson(string $url): array {
-    $response = $this->request(Request::create($url, 'POST'));
-    self::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
-    return self::decodeResponse($response);
-  }
-
-  /**
-   * The status code of a request, whether it returns or throws.
-   */
-  private function statusOf(string $url, string $method = 'GET'): int {
-    try {
-      return $this->request(Request::create($url, $method))->getStatusCode();
-    }
-    catch (HttpExceptionInterface $e) {
-      return $e->getStatusCode();
-    }
-  }
-
-  /**
-   * The page as stored, without drafts.
-   */
-  private function storedPage(): Page {
-    $page = $this->container->get(EntityTypeManagerInterface::class)->getStorage('canvas_page')->loadUnchanged(1);
-    \assert($page instanceof Page);
-    return $page;
-  }
-
-  /**
-   * The auto-save manager.
-   */
-  private function autoSaveManager(): AutoSaveManager {
-    return $this->container->get(AutoSaveManager::class);
   }
 
 }
