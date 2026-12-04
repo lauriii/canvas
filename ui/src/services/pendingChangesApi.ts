@@ -6,6 +6,7 @@ import {
   setErrors,
   setPreviousPendingChanges,
 } from '@/components/review/PublishReview.slice';
+import { notifyAutoSavesChanged } from '@/services/autoSavesBroadcast';
 import { baseQuery } from '@/services/baseQuery';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { patternApi } from '@/services/patterns';
@@ -166,6 +167,7 @@ export const pendingChangesApi = createApi({
       async onQueryStarted(body, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
+          notifyAutoSavesChanged();
 
           dispatch(
             pendingChangesApi.util.updateQueryData(
@@ -248,6 +250,7 @@ export const pendingChangesApi = createApi({
       async onQueryStarted(change, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
+          notifyAutoSavesChanged();
           if (change.pointer) {
             dispatch(
               pendingChangesApi.util.updateQueryData(
