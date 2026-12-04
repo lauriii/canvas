@@ -27,6 +27,7 @@ import {
   sourceToSteps,
   stepChainInputName,
   stepDisplayLabel,
+  stepsOutcome,
   stepsToSource,
   transformMenuItems,
   withFirstStepField,
@@ -965,6 +966,54 @@ describe('one condition row', () => {
         textProp,
       ),
     ).toBeNull();
+  });
+
+  it('says what the steps show', () => {
+    expect(stepsOutcome([], textProp)).toBeNull();
+    // A condition without a field says nothing yet.
+    expect(stepsOutcome([createConditionStep(textProp)!], textProp)).toBeNull();
+    expect(stepsOutcome([conditionOn(text)], textProp)).toBe('Sponsor is set');
+    expect(stepsOutcome([conditionOn(checkbox)], textProp)).toBe(
+      'Breaking is on',
+    );
+    // What the field is compared with: a number, a text in quotes, the
+    // label of an option of a list field.
+    const price5 = conditionOn(price);
+    price5.bindings.comparison = { mode: 'literal', enabled: true, value: 5 };
+    expect(stepsOutcome([price5], textProp)).toBe('Price is greater than 5');
+    const equals = convertConditionStep(
+      conditionOn(text),
+      0,
+      'equals',
+      textProp,
+    )!;
+    equals.bindings.comparison = {
+      mode: 'literal',
+      enabled: true,
+      value: 'Acme',
+    };
+    expect(stepsOutcome([equals], textProp)).toBe(
+      'Sponsor equals \u201cAcme\u201d',
+    );
+    const type = pickConditionField(equals, 0, list, textProp);
+    type.bindings.comparison = {
+      mode: 'literal',
+      enabled: true,
+      value: 'news',
+    };
+    expect(stepsOutcome([type], textProp)).toBe(
+      'Type (key) equals \u201cNews\u201d',
+    );
+    // Another transform is named after its field, and later steps by their
+    // labels.
+    const wrap = withFirstStepField(
+      createStep(wrapSuggestion),
+      altCandidate.source,
+      textProp,
+    );
+    expect(stepsOutcome([wrap, createStep(fallbackSuggestion)], textProp)).toBe(
+      'Alternative text, Wrap, Fallback',
+    );
   });
 
   it('lists every field that a condition can test once', () => {

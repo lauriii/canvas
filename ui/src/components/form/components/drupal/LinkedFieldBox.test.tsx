@@ -60,6 +60,8 @@ describe('LinkedFieldBox', () => {
     const panel = await screen.findByRole('dialog', {
       name: 'Transform Visible',
     });
+    // The title says what the prop shows, and describes the panel.
+    expect(panel).toHaveAccessibleDescription('Visible: Sponsor is set');
     expect(
       within(panel).getByRole('button', { name: 'Field of visible: Sponsor' }),
     ).toBeInTheDocument();
@@ -110,6 +112,9 @@ describe('LinkedFieldBox', () => {
       }),
     ).toBeInTheDocument();
     expect(within(panel).queryByRole('group')).not.toBeInTheDocument();
+    expect(within(panel).getByTestId('adapter-panel-title')).toHaveTextContent(
+      /^Featured$/,
+    );
     // A field without a transform has nothing to preview, nor to apply.
     expect(
       within(panel).queryByTestId('adapter-preview'),
@@ -134,6 +139,9 @@ describe('LinkedFieldBox', () => {
     expect(
       within(panel).getByRole('combobox', { name: 'Operator' }),
     ).toHaveTextContent('is on');
+    expect(within(panel).getByTestId('adapter-panel-title')).toHaveTextContent(
+      'Featured: Breaking news is on',
+    );
     expect(
       within(panel).getByRole('button', { name: 'Add step' }),
     ).toBeInTheDocument();

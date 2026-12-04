@@ -19,7 +19,8 @@ import {
   normalizeChainSteps,
   stepMustHaveValue,
 } from './steps';
-import { bindSlotToCandidate } from './values';
+import { candidateShortLabel } from './suggestions';
+import { bindSlotToCandidate, comparedValueChoices } from './values';
 
 import type { PropSource } from '@/features/layout/layoutModelSlice';
 import type { FieldValueKind } from './fieldMenu';
@@ -906,4 +907,99 @@ export const conditionRowOwnInputs = (
       ? [operand]
       : []),
   ];
+};
+
+// The field that the first step of the steps reads, by the last part of its
+// label: the first field of its text, or of its inputs, as the field row
+// names it (see stepsFieldSource). `null` when it reads none.
+const firstFieldLabel = (step: AdapterStep): string | null => {
+  const part = step.parts?.find((item) => item.kind === 'field');
+  if (part?.kind === 'field') {
+    return candidateShortLabel(part.label);
+  }
+  for (const slot of step.adapter.inputs) {
+    const binding = step.bindings[slot.name];
+    if (binding?.enabled && binding.mode === 'field') {
+      const candidate = slot.candidates.find(
+        (item) => item.id === binding.candidateId,
+      );
+      return candidate ? candidateShortLabel(candidate.label) : null;
+    }
+  }
+  return null;
+};
+
+// What a condition step compares its field with, in words: a typed value (a
+// text in quotes, a value of a list field or a checkbox by its label) or a
+// field. `null` when the operator decides it, or it is not set.
+const conditionOperandText = (
+  step: AdapterStep,
+  operator: ConditionOperator,
+): string | null => {
+  const { condition } = step.adapter;
+  if (
+    !condition?.operand ||
+    condition.operators[operator]?.operandValue !== undefined
+  ) {
+    return null;
+  }
+  const binding = step.bindings[condition.operand];
+  if (!binding?.enabled) {
+    return null;
+  }
+  if (binding.mode === 'field') {
+    const candidate = inputSlot(
+      step.adapter,
+      condition.operand,
+    )?.candidates.find((item) => item.id === binding.candidateId);
+    return candidate ? candidateShortLabel(candidate.label) : null;
+  }
+  const { value } = binding;
+  if (typeof value === 'number') {
+    return String(value);
+  }
+  if (typeof value !== 'string' || value === '') {
+    return null;
+  }
+  const choice = comparedValueChoices(step, 0)?.find(
+    (item) => item.value === value,
+  );
+  return `\u201c${choice?.label ?? value}\u201d`;
+};
+
+// What the prop shows, in words, for the title of the panel: the field that
+// the steps read, and what they do with it. A first step that the condition
+// row shows says what it tests ("Sponsor is set", "Price is greater than
+// 5"). Any other step adds its label ("Updated, Date conversion"). `null`
+// when there is no step, or the first step is a condition without a field.
+export const stepsOutcome = (
+  steps: AdapterStep[],
+  context: ConditionContext,
+): string | null => {
+  const [step, ...rest] = steps;
+  if (!step) {
+    return null;
+  }
+  const field = firstFieldLabel(step);
+  const operator = conditionOperatorOf(step, 0, context.propSchema);
+  let first: string;
+  if (operator !== null) {
+    if (field === null) {
+      return null;
+    }
+    const operand = conditionOperandText(step, operator);
+    first = [
+      field,
+      conditionOperatorLabel(operator, context, step),
+      ...(operand === null ? [] : [operand]),
+    ].join(' ');
+  } else {
+    first = field === null ? step.label : `${field}, ${step.label}`;
+  }
+  return [
+    first,
+    ...rest.map((later, index) =>
+      stepDisplayLabel(later, index + 1, context.propSchema),
+    ),
+  ].join(', ');
 };

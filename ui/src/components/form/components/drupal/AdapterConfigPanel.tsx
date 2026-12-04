@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Cross2Icon } from '@radix-ui/react-icons';
 import * as Popover from '@radix-ui/react-popover';
 import { Box, Button, Flex, Text } from '@radix-ui/themes';
@@ -10,7 +10,10 @@ import {
 import { AdapterStepsEditor } from './adapters/AdapterStepsEditor';
 import {
   humanizeInputName,
+  isAdapterConfigurable,
   normalizeChainSteps,
+  propOutputSchema,
+  stepsOutcome,
   stepsToSource,
 } from './adapterSource';
 
@@ -107,6 +110,20 @@ const AdapterConfigPanel = ({
   }, [open, steps]);
 
   const preview = useAdapterPreview(open, steps, propName);
+  const titleId = useId();
+  const conditionContext = useMemo(
+    () => ({
+      suggestions: adapterSuggestions.filter((item) =>
+        isAdapterConfigurable(item.adapter),
+      ),
+      propSchema: propOutputSchema(adapterSuggestions),
+    }),
+    [adapterSuggestions],
+  );
+  // The title says what the prop will show: "Visible: Sponsor is set". It
+  // is the label of the prop until the steps read a field.
+  const propLabel = humanizeInputName(propName);
+  const outcome = stepsOutcome(steps, conditionContext);
 
   // Steps that the field row puts in place of the ones being edited: the
   // editor remounts, as for a new seed, but what the panel opened with stays
@@ -167,13 +184,22 @@ const AdapterConfigPanel = ({
         // component in a dialog either.
         // @see ui/src/utils/editorShortcuts.ts
         data-canvas-unapplied-draft
-        aria-label={`Transform ${humanizeInputName(propName)}`}
+        // The name stays the same while the steps change: the title, which
+        // says what the steps do, describes the panel.
+        aria-label={`Transform ${propLabel}`}
+        aria-describedby={titleId}
         data-testid="adapter-config-panel"
       >
         {/* Panel header */}
         <Flex justify="between" align="center" className={styles.panelHeader}>
-          <Text size="1" weight="medium" className={styles.panelLabel}>
-            Transform {humanizeInputName(propName)}
+          <Text
+            id={titleId}
+            size="1"
+            weight="medium"
+            className={styles.panelLabel}
+            data-testid="adapter-panel-title"
+          >
+            {outcome === null ? propLabel : `${propLabel}: ${outcome}`}
           </Text>
           <Popover.Close aria-label="Close">
             <Cross2Icon />

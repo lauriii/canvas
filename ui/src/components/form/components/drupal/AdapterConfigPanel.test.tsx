@@ -87,6 +87,9 @@ describe('AdapterConfigPanel', () => {
       'Cancel',
       'Apply',
     ]);
+    expect(panel).toHaveAccessibleDescription(
+      'Heading: Updated, Date conversion',
+    );
     expect(
       within(panel).getByRole('group', { name: 'Step 1: Date conversion' }),
     ).toBeInTheDocument();
