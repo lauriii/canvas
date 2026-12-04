@@ -405,6 +405,11 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
     self::assertCount(1, $crawler->filter('.canvas-linked-prop-wrapper[data-drupal-selector*="-heading-"]'));
     self::assertCount(1, $crawler->filter('.canvas-linked-prop-label-wrapper[data-drupal-selector*="-subheading-"]'));
     self::assertCount(1, $crawler->filter('.canvas-linked-prop-wrapper[data-drupal-selector*="-subheading-"]'));
+    // The canvas_stark theme provides the `prop_linker` and `linked_field_box`
+    // theme hooks.
+    // @see \Drupal\canvas_stark\Hook\CanvasStarkHooks::theme()
+    self::assertCount(2, $crawler->filter('drupal-canvas-prop-linker'));
+    self::assertCount(2, $crawler->filter('drupal-canvas-linked-field-box'));
 
     // Third request: with an invalid expression in EntityFieldPropSource.
     // ⚠️ This cannot happen in the UI, but component trees could be manipulated
