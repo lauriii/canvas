@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { limitChips, withChoice } from './Styles';
+import { limitChips, withAdvanced, withChoice } from './Styles';
 
 import type { StyleDefinition } from '@/types/Styles';
 
@@ -45,6 +45,21 @@ describe('withChoice', () => {
       folders: ['Brand'],
       custom: false,
     });
+  });
+});
+
+describe('withAdvanced', () => {
+  it('marks a style advanced next to its limit, and drops an empty one', () => {
+    const limit = withAdvanced({ options: ['m'] }, true);
+    expect(limit).toEqual({ options: ['m'], advanced: true });
+    expect(withAdvanced(limit, false)).toEqual({ options: ['m'] });
+    expect(withAdvanced(withAdvanced(undefined, true), false)).toBe(undefined);
+  });
+
+  it('survives narrowing the choices', () => {
+    expect(
+      withChoice(definition, { advanced: true }, { option: 'xl' }, false),
+    ).toEqual({ advanced: true, options: ['m', 'l'] });
   });
 });
 

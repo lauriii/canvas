@@ -1,5 +1,5 @@
 name: Styled
 machineName: styled
 styles:
-  - surface
-  - spacing
+  surface: ~
+  spacing: { options: [s, m], advanced: true }

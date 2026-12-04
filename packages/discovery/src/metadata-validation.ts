@@ -75,6 +75,7 @@ export const STYLE_PARTS_SCHEMA = {
                     colors: LIMIT_LIST_SCHEMA,
                     options: LIMIT_LIST_SCHEMA,
                     custom: { type: 'boolean' },
+                    advanced: { type: 'boolean' },
                   },
                 },
               ],

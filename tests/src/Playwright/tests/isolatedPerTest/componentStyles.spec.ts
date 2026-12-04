@@ -33,15 +33,18 @@ test.describe('Component styles', () => {
     await installStylePolyfill(page);
     await canvas.openCanvas(await canvas.createCanvas());
     await canvas.openLibraryPanel();
-    await canvas.addComponent({ id: SECTION });
-    await canvas.clickPreviewComponent(SECTION);
+    await canvas.addComponent({ id: NARROW_CARD });
+    await canvas.clickPreviewComponent(NARROW_CARD);
 
     await page.getByTestId('canvas-settings-tab-style').click();
     const tab = page.getByTestId('canvas-style-tab');
     await expect(tab).toBeVisible();
 
-    // The section accepts more than eight styles: only the ones in use show,
-    // and each category's "+" adds the others.
+    // The card marks Spacing and Size advanced: they show once set, and their
+    // category's "+" adds them. Background color shows right away.
+    await expect(
+      page.getByTestId('canvas-style-background_color'),
+    ).toBeVisible();
     const spacing = page.getByTestId('canvas-style-spacing');
     await expect(spacing).toHaveCount(0);
     // Closing the menu without a choice returns focus to its "+".
@@ -58,8 +61,8 @@ test.describe('Component styles', () => {
     await expect(
       page.getByTestId('canvas-settings-tab-style').getByLabel('1 set').first(),
     ).toBeVisible();
-    await canvas.testInPreviewFrame('.styled-section', async (section) => {
-      await expect(section).toHaveClass(/\bp-8\b/);
+    await canvas.testInPreviewFrame('.narrow-card', async (card) => {
+      await expect(card).toHaveClass(/\bp-8\b/);
     });
 
     // An added list style opens its list. Labels too long for the row get a
@@ -77,8 +80,8 @@ test.describe('Component styles', () => {
     await page.getByRole('button', { name: 'Reset' }).click();
     // The cleared row stays where it was.
     await expect(spacing).toHaveAttribute('data-style-set', 'false');
-    await canvas.testInPreviewFrame('.styled-section', async (section) => {
-      await expect(section).not.toHaveClass(/\bp-8\b/);
+    await canvas.testInPreviewFrame('.narrow-card', async (card) => {
+      await expect(card).not.toHaveClass(/\bp-8\b/);
     });
 
     // Undo restores the removed style.
@@ -100,9 +103,10 @@ test.describe('Component styles', () => {
 
     await canvas.clickPreviewComponent(SECTION);
     await page.getByTestId('canvas-settings-tab-style').click();
-    await addStyle(page, 'Spacing', 'spacing');
+    // The section accepts every style and marks none advanced: all show, and
+    // no category has a "+".
+    await expect(page.getByTestId('canvas-style-add-Spacing')).toHaveCount(0);
     await pickSpacing(page, 'Small');
-    await addStyle(page, 'Shape', 'rounded');
     await page.getByTestId('canvas-style-rounded').getByRole('switch').click();
     await page.keyboard.press('Meta+Alt+c');
     await expect(page.getByText('Copied 2 styles.')).toBeVisible();

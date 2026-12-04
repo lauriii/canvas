@@ -19,9 +19,10 @@ gets a **Style** tab in the editor.
   provides the API. The styles endpoint, the headless keys, and the CLI file
   format can still change.
 
-  To turn styles on, run
-  `drush config:set canvas.settings experimental.styles true`. Until then,
-  `canvas pull` writes no style files.
+To turn styles on, run
+`drush config:set canvas.settings experimental.styles true`. Until then,
+`canvas pull` writes no style files.
+
 </Aside>
 
 ## Where styles come from
@@ -32,13 +33,13 @@ gets a **Style** tab in the editor.
 - **A site style library**, for sites without a custom theme, such as Acquia
   Source. Libraries live in your codebase as `styles/{library}.utilities.yml`
   and are pushed with the Canvas CLI.
-- **The brand kit.** Brand kit > Styles > New style defines a style with a
-  name, a group, and options that each add classes. It needs the _Administer
-  style libraries_ permission. Saving creates a draft of the `brand_kit` site
-  library and rebuilds the global CSS draft with the in-browser Tailwind build
-  the code editor uses, so option classes get CSS. Editors can use the style in
-  drafts right away. Publish it in Review changes: publishing a library also
-  publishes the global CSS. Once published, `canvas pull` writes it to
+- **The brand kit.** Brand kit > Styles > New style defines a style with a name,
+  a group, and options that each add classes. It needs the _Administer style
+  libraries_ permission. Saving creates a draft of the `brand_kit` site library
+  and rebuilds the global CSS draft with the in-browser Tailwind build the code
+  editor uses, so option classes get CSS. Editors can use the style in drafts
+  right away. Publish it in Review changes: publishing a library also publishes
+  the global CSS. Once published, `canvas pull` writes it to
   `styles/brand_kit.utilities.yml`.
 
 ```yaml
@@ -71,11 +72,10 @@ nothing to markup and only drives component logic. Site libraries may only set
 reuse a style ID a theme or module provides. `data-*` attributes that htmx or
 Drupal act on, such as `data-hx-*`, `data-drupal-*`, and `data-dialog-*`, are
 not allowed. Inline styles can only contain declarations: no `url()`, at-rules,
-backslashes, braces, or angle brackets. Changing libraries needs the
-_Administer style libraries_ permission, which is restricted. A library is
-published as soon as it is pushed. A library can't remove a style or option
-that content or a draft uses: Canvas refuses the push or the publish and names
-the style.
+backslashes, braces, or angle brackets. Changing libraries needs the _Administer
+style libraries_ permission, which is restricted. A library is published as soon
+as it is pushed. A library can't remove a style or option that content or a
+draft uses: Canvas refuses the push or the publish and names the style.
 
 ## Brand kit colors and custom values
 
@@ -106,13 +106,13 @@ headline_size:
 ```
 
 Canvas renders the `value` class, and sets `property` inline: a brand kit color
-as `var(--color-variable, fallback)`, a custom value as the number and unit. Your
-CSS reads the property: `.headline-custom { font-size: var(--headline); }`.
+as `var(--color-variable, fallback)`, a custom value as the number and unit.
+Your CSS reads the property: `.headline-custom { font-size: var(--headline); }`.
 
-A brand kit color is dark when white text contrasts more with it than black
-text does. For a dark color, Canvas also renders the `on_dark` classes. Use
-them to switch text and other colors on top of the surface, for example with a
-`dark` class your theme already styles.
+A brand kit color is dark when white text contrasts more with it than black text
+does. For a dark color, Canvas also renders the `on_dark` classes. Use them to
+switch text and other colors on top of the surface, for example with a `dark`
+class your theme already styles.
 
 Each unit has its own bounds, because 1 to 10 rem is not 1 to 10 px. For a
 number without a unit, put `min`, `max`, and `step` next to `value`, and add
@@ -121,8 +121,8 @@ permission can enter custom values.
 
 ## Different values per screen size
 
-A style's value can differ by screen size. In the Style tab, a value applies
-to every size (`base`) until an editor sets a value for the previewed size and
+A style's value can differ by screen size. In the Style tab, a value applies to
+every size (`base`) until an editor sets a value for the previewed size and
 wider. A value set for a smaller size carries up until a larger size sets its
 own. [Styling components](/guides/styles) shows how the Style tab marks where a
 value is set.
@@ -138,8 +138,8 @@ Canvas stores a single value as before, and several as a map:
 
 Style library styles vary by screen size with Tailwind's prefixes: a Tablet
 value of `p-8` renders `md:p-8`, and a custom value's property gets the
-breakpoint as a suffix (`md:p-(--space-md)`). A style whose options already
-name screen sizes, such as one that hides a component on phones, sets
+breakpoint as a suffix (`md:p-(--space-md)`). A style whose options already name
+screen sizes, such as one that hides a component on phones, sets
 `responsive: false`. A theme or module style takes one value for every width
 unless its `{provider}.canvas.styles.yml` declares a class pattern:
 
@@ -184,6 +184,11 @@ limit. A limit narrows what the style offers on this component only. A limit
 takes `folders`, `colors` (brand kit color names), `options`, and `custom`.
 `'*'` takes no limits.
 
+The same map can mark a style `advanced: true`. The Style tab lists an advanced
+style in its category's or part's **+** menu until an editor sets it. Every
+other style shows right away. Mark the styles editors rarely change, so the
+common ones stay in view.
+
 ```yaml
 # components/card/card.component.yml
 thirdPartySettings:
@@ -192,7 +197,7 @@ thirdPartySettings:
       surface: { folders: [Brand] } # brand kit colors in the Brand folder
       spacing: { options: [s, m] } # these options only
       radius: { custom: false } # no custom values
-      shadow: ~
+      shadow: { advanced: true } # in the + menu until set
 ```
 
 ```yaml
@@ -202,10 +207,10 @@ styles:
   spacing: { options: [m, l] }
 ```
 
-In the code editor, Component data > Styles lists the accepted styles with
-their options, brand kit color folders, and custom values. Click one to stop
-offering it on this component. Options the site doesn't offer show struck
-through.
+In the code editor, Component data > Styles lists the accepted styles with their
+options, brand kit color folders, and custom values. Click one to stop offering
+it on this component. Check **Advanced** to list the style under **+**. Options
+the site doesn't offer show struck through.
 
 ### Style elements inside a component
 
@@ -239,11 +244,11 @@ needs no checks:
 ```
 
 Code components declare parts as `styleParts` in `component.yml`, or with
-+ Part in Component data > Styles in the code editor, and receive each part's
-`className` and `style` in the `styleParts` prop. A part's ID comes from its
-name: "Small print" is `small_print`. In the editor
-preview, clicking or hovering a part works for SDCs only: for a code component,
-editors choose the part's group in the Style tab.
+**+ Part** in Component data > Styles in the code editor, and receive each
+part's `className` and `style` in the `styleParts` prop. A part's ID comes from
+its name: "Small print" is `small_print`. In the editor preview, clicking or
+hovering a part works for SDCs only: for a code component, editors choose the
+part's group in the Style tab.
 
 ```tsx
 <h1
@@ -293,8 +298,8 @@ export default function Hero({ heading, className, style }) {
 ### Rename a reserved prop
 
 A component that accepts styles cannot declare its own prop named `className`,
-`style`, or `styleParts`: Canvas uses those names for the selected styles. Saving such a
-component fails, and `canvas validate` reports the collision.
+`style`, or `styleParts`: Canvas uses those names for the selected styles.
+Saving such a component fails, and `canvas validate` reports the collision.
 
 1. Rename the prop, for example `style` to `variant`, in `component.yml` and in
    the component code.

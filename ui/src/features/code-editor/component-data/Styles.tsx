@@ -100,6 +100,23 @@ export function withChoice(
 }
 
 /**
+ * Marks a style advanced, or not. Advanced styles are listed in the Style
+ * tab's "+" menus until set.
+ *
+ * @returns
+ *   The limit, or undefined when it no longer says anything.
+ */
+export function withAdvanced(
+  limit: StyleLimit | undefined,
+  advanced: boolean,
+): StyleLimit | undefined {
+  const next: StyleLimit = { ...limit };
+  if (advanced) next.advanced = true;
+  else delete next.advanced;
+  return Object.keys(next).length > 0 ? next : undefined;
+}
+
+/**
  * A style's choices on one element, as chips: fixed options, brand kit color
  * folders, and custom values. The last fixed option or folder stays on:
  * removing the style is how to offer none. Options the site withdrew show
@@ -445,8 +462,32 @@ export default function Styles() {
               data-testid={`canvas-code-editor-style-${definition.id}`}
             >
               <div className={styles.styleHeader}>
-                <Text size="1" title={definition.description}>
+                <Text
+                  size="1"
+                  title={definition.description}
+                  className={styles.styleLabel}
+                >
                   {definition.label}
+                </Text>
+                <Text
+                  as="label"
+                  size="1"
+                  title="Editors add it from its group's + menu until it is set"
+                >
+                  <Flex gap="1" align="center">
+                    <Checkbox
+                      size="1"
+                      aria-label={`${definition.label} is advanced`}
+                      checked={limits[definition.id]?.advanced === true}
+                      onCheckedChange={(checked) =>
+                        setLimit(
+                          definition.id,
+                          withAdvanced(limits[definition.id], checked === true),
+                        )
+                      }
+                    />
+                    Advanced
+                  </Flex>
                 </Text>
                 <IconButton
                   size="1"

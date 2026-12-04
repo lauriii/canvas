@@ -88,6 +88,10 @@
                   },
                   "custom": {
                     "type": "boolean"
+                  },
+                  "advanced": {
+                    "type": "boolean",
+                    "description": "Listed in the Style tab's + menu until set."
                   }
                 }
               }

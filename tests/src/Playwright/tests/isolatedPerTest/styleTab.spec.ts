@@ -9,7 +9,8 @@ import type { Page } from '@playwright/test';
  * The Style tab for a component with a named part (experimental).
  *
  * The teaser SDC accepts `spacing` on its root and has a `title` part that
- * accepts `spacing` and `background_color`. Root styles land on the
+ * accepts `spacing` and, as an advanced style, `background_color`. Root
+ * styles land on the
  * `<article>`, title styles on the `<h2>` through `title_attributes`.
  *
  * The polyfill lets this run on cores without the Style API; it does nothing
@@ -65,6 +66,13 @@ test.describe('Style tab', () => {
     await expect(
       titlePart.getByRole('heading', { name: 'Title', exact: true }),
     ).toBeVisible();
+    // The part's advanced Background color is in the part's "+" menu.
+    const titleBackground = titlePart.getByTestId(
+      'canvas-style-title.background_color',
+    );
+    await expect(titleBackground).toHaveCount(0);
+    await addStyle(page, 'part-title', 'title.background_color');
+    await expect(titleBackground).toBeVisible();
 
     // Root Spacing: Large (`p-8`) goes on the article only. The root's
     // Spacing takes custom values, so its options are in the field's menu;
@@ -129,7 +137,6 @@ test.describe('Style tab', () => {
     await page.getByTestId('canvas-settings-tab-style').click();
 
     // The editor previews Tablet, but a first value applies to every size.
-    await addStyle(page, 'Layout', 'alignment');
     const alignment = page.getByTestId('canvas-style-alignment');
     const label = alignment.getByRole('button', {
       name: 'Alignment',

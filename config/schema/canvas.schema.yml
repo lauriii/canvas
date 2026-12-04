@@ -1948,7 +1948,7 @@ canvas.style_parts:
 
 canvas.style_limits:
   type: sequence
-  label: 'Per-style limits, keyed by style ID'
+  label: 'Per-style limits and settings, keyed by style ID'
   orderby: key
   sequence:
     type: mapping
@@ -1978,6 +1978,12 @@ canvas.style_limits:
       custom:
         type: boolean
         label: 'Whether custom values are allowed'
+        requiredKey: false
+      # Not a limit: the Style tab lists the style in its group's "+" menu
+      # until it is set.
+      advanced:
+        type: boolean
+        label: 'Whether the Style tab lists the style under "+" until set'
         requiredKey: false
 
 canvas.style_library_option:

@@ -363,27 +363,17 @@ export const machineNameFor = (label: string, taken: string[]) => {
 export const OTHER_CATEGORY = 'Other';
 
 /**
- * Above this many styles, the Style tab shows only the styles in use, and a
- * menu on each category adds the others, so a long list stays short.
- */
-export const SHORT_STYLE_LIST = 8;
-
-/**
- * Whether the Style tab shows a style as a control: every style of a short
- * list, and in a long one the styles set at any breakpoint, or added from
- * their category's menu or cleared during this selection.
+ * Whether the Style tab shows a style as a control: unless the component
+ * marks it `advanced`, and then once it is set at any breakpoint, or added
+ * from its group's menu or cleared during this selection.
  */
 export function showsControl(
-  definition: StyleDefinition,
+  key: string,
+  limit: StyleLimit | undefined,
   selection: StyleSelection,
   revealed: ReadonlySet<string>,
-  total: number,
 ): boolean {
-  return (
-    total <= SHORT_STYLE_LIST ||
-    selection[definition.id] !== undefined ||
-    revealed.has(definition.id)
-  );
+  return !limit?.advanced || selection[key] !== undefined || revealed.has(key);
 }
 
 /**

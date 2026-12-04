@@ -48,6 +48,10 @@
   gap: 6px;
 }
 
+.styleLabel {
+  flex: 1;
+}
+
 .styleHeader {
   display: flex;
   align-items: center;

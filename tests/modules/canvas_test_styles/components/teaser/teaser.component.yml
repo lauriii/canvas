@@ -11,7 +11,7 @@ thirdPartySettings:
         # takes custom values.
         styles:
           spacing: { custom: false }
-          background_color: { colors: [Lagoon] }
+          background_color: { colors: [Lagoon], advanced: true }
 props:
   type: object
   properties:

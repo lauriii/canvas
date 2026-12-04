@@ -30,14 +30,18 @@ export async function installStylePolyfill(page: Page): Promise<void> {
 }
 
 /**
- * Adds a style from its category's "+" menu in the Style tab. A component
- * that accepts many styles shows only the ones in use.
+ * Adds an advanced style from its group's "+" menu in the Style tab.
+ *
+ * @param group
+ *   A category, such as `Spacing`, or `part-{part}` for a named part.
+ * @param key
+ *   The selection key: the style ID, or `{part}.{style ID}`.
  */
 export async function addStyle(
   page: Page,
-  category: string,
-  styleId: string,
+  group: string,
+  key: string,
 ): Promise<void> {
-  await page.getByTestId(`canvas-style-add-${category}`).click();
-  await page.getByTestId(`canvas-style-add-item-${styleId}`).click();
+  await page.getByTestId(`canvas-style-add-${group}`).click();
+  await page.getByTestId(`canvas-style-add-item-${key}`).click();
 }

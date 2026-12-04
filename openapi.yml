@@ -4957,7 +4957,7 @@ components:
                 description: Per-style limits on this part, keyed by style ID.
         styleLimits:
           type: object
-          description: Experimental. Per-style limits on the choices this component offers, keyed by style ID. Present only when set.
+          description: Experimental. Per-style limits on the choices this component offers, and whether the style is advanced, keyed by style ID. Present only when set.
           additionalProperties:
             type: object
             additionalProperties: false
@@ -4976,6 +4976,9 @@ components:
                   type: string
               custom:
                 type: boolean
+              advanced:
+                type: boolean
+                description: Not a limit. The Style tab lists the style in its group's "+" menu until it is set.
         library:
           type: string
           description: Library ID

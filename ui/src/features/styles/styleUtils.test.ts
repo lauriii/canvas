@@ -22,7 +22,6 @@ import {
   parseCustomValue,
   pasteStyles,
   scrubPixelsPerStep,
-  SHORT_STYLE_LIST,
   showsControl,
   sizeRange,
   stepCustom,
@@ -291,16 +290,16 @@ describe('filtering and grouping', () => {
       groupByCategory([misc, padding]).map(({ category }) => category),
     ).toEqual(['Spacing', 'Other']);
   });
-  it('shows every control of a short list, and only used or added ones of a long list', () => {
-    const gap = style('gap', [option('s')]);
+  it('shows every style, and advanced ones once set or added', () => {
     const none = new Set<string>();
-    expect(showsControl(gap, {}, none, SHORT_STYLE_LIST)).toBe(true);
-    expect(showsControl(gap, {}, none, SHORT_STYLE_LIST + 1)).toBe(false);
-    // Set at any breakpoint, or added from its category's menu.
+    expect(showsControl('gap', undefined, {}, none)).toBe(true);
+    expect(showsControl('gap', { options: ['s'] }, {}, none)).toBe(true);
+    expect(showsControl('gap', { advanced: true }, {}, none)).toBe(false);
+    // Set at any breakpoint, or added from its group's menu.
     expect(
-      showsControl(gap, { gap: { md: 's' } }, none, SHORT_STYLE_LIST + 1),
+      showsControl('gap', { advanced: true }, { gap: { md: 's' } }, none),
     ).toBe(true);
-    expect(showsControl(gap, {}, new Set(['gap']), SHORT_STYLE_LIST + 1)).toBe(
+    expect(showsControl('gap', { advanced: true }, {}, new Set(['gap']))).toBe(
       true,
     );
   });

@@ -94,7 +94,8 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
 
     // SDCs accept every style by default, narrow, or opt out.
     self::assertContains('theme_mode', $this->styles->forComponent(self::component('sdc.canvas_test_styles.section')));
-    self::assertSame(['background_color', 'spacing'], $this->styles->forComponent(self::component('sdc.canvas_test_styles.narrow-card')));
+    self::assertSame(['background_color', 'size', 'spacing'], $this->styles->forComponent(self::component('sdc.canvas_test_styles.narrow-card')));
+    self::assertSame(['size' => ['advanced' => TRUE], 'spacing' => ['advanced' => TRUE]], ComponentStyles::limitsFor(self::component('sdc.canvas_test_styles.narrow-card')));
     self::assertSame([], $this->styles->forComponent(self::component('sdc.canvas_test_styles.divider')));
   }
 
@@ -125,12 +126,13 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame(['spacing' => 'spacing', 'title.gap' => 'gap', 'title.spacing' => 'spacing'], $this->styles->acceptedKeys($component));
     self::assertSame(['spacing' => ['options' => ['small']]], $this->styles->partsFor($component)['title']['limits']);
     self::assertSame(['title' => ['label' => 'Title', 'styles' => ['gap', 'spacing'], 'limits' => ['spacing' => ['options' => ['small']]]]], $hero->normalizeForClientSide()->values['styleParts']);
-    // Root styles take limits too, in the same shape.
-    $hero->updateFromClientSide(['styles' => ['gap' => NULL, 'spacing' => ['options' => ['small']]]]);
+    // Root styles take limits too, in the same shape, and `advanced`.
+    $hero->updateFromClientSide(['styles' => ['gap' => NULL, 'spacing' => ['options' => ['small'], 'advanced' => TRUE]]]);
+    self::assertCount(0, $hero->getTypedData()->validate());
     $hero->save();
-    self::assertSame(['options' => ['small']], ComponentStyles::limitFor(self::component('js.canvas_test_styles_hero'), 'spacing'));
+    self::assertEquals(['options' => ['small'], 'advanced' => TRUE], ComponentStyles::limitFor(self::component('js.canvas_test_styles_hero'), 'spacing'));
     self::assertSame(['gap', 'spacing'], $hero->normalizeForClientSide()->values['styles']);
-    self::assertSame(['spacing' => ['options' => ['small']]], $hero->normalizeForClientSide()->values['styleLimits']);
+    self::assertEquals(['spacing' => ['options' => ['small'], 'advanced' => TRUE]], $hero->normalizeForClientSide()->values['styleLimits']);
     // A list replaces them.
     $hero->updateFromClientSide(['styles' => ['spacing']]);
     self::assertSame([], $hero->getStyleLimits());
@@ -245,7 +247,7 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
       'title' => [
         'label' => 'Title',
         'styles' => ['spacing', 'background_color'],
-        'limits' => ['background_color' => ['colors' => ['Lagoon']], 'spacing' => ['custom' => FALSE]],
+        'limits' => ['background_color' => ['colors' => ['Lagoon'], 'advanced' => TRUE], 'spacing' => ['custom' => FALSE]],
       ],
     ], $this->styles->partsFor($teaser));
     self::assertSame(['spacing' => 'spacing', 'title.spacing' => 'spacing', 'title.background_color' => 'background_color'], $this->styles->acceptedKeys($teaser));

@@ -75,6 +75,62 @@ function focusControl(key: string): void {
     ?.focus();
 }
 
+/**
+ * A group's "+" menu: the advanced styles not shown yet. The added style's
+ * control takes focus once the menu closes, or opens its list itself.
+ */
+function AddStyleMenu({
+  label,
+  testId,
+  items,
+  onAdd,
+}: {
+  label: string;
+  testId: string;
+  items: Array<{ key: string; label: string }>;
+  onAdd: (key: string) => void;
+}) {
+  const added = useRef<string | null>(null);
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger>
+        <IconButton
+          size="1"
+          variant="ghost"
+          color="gray"
+          aria-label={`Add ${label} style`}
+          data-testid={`canvas-style-add-${testId}`}
+        >
+          <PlusIcon />
+        </IconButton>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content
+        size="1"
+        align="end"
+        onCloseAutoFocus={(event) => {
+          if (added.current === null) return;
+          event.preventDefault();
+          focusControl(added.current);
+          added.current = null;
+        }}
+      >
+        {items.map((item) => (
+          <DropdownMenu.Item
+            key={item.key}
+            data-testid={`canvas-style-add-item-${item.key}`}
+            onSelect={() => {
+              added.current = item.key;
+              onAdd(item.key);
+            }}
+          >
+            {item.label}
+          </DropdownMenu.Item>
+        ))}
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>
+  );
+}
+
 interface StyleTabProps {
   uuid: string;
 }
@@ -178,7 +234,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     [offered, degraded],
   );
   const groups = useMemo(() => groupByCategory(listed), [listed]);
-  // Styles added from their category's menu, or cleared, while this
+  // Advanced styles added from their group's menu, or cleared, while this
   // component is selected: their rows stay. The last one added opens its
   // list, or takes focus, as it appears.
   const [revealed, setRevealed] = useState<{
@@ -190,9 +246,6 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
       ids: new Set([...previous.ids, id]),
       last: last ? id : previous.last,
     }));
-  // The style the "+" menu just added: its control takes focus once the menu
-  // closes.
-  const added = useRef<string | null>(null);
 
   // A brand kit color no longer offered is named by the brand kit itself.
   // Called before any early return: hooks run in the same order every time.
@@ -249,6 +302,22 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
     };
   };
 
+  // A group's styles: the ones shown as controls, and the advanced ones its
+  // "+" menu adds. A read-only tab has no menu.
+  const split = (entries: Array<[string, StyleDefinition]>) => {
+    const shown = entries.filter(([key]) =>
+      showsControl(key, limits[key], selection, revealed.ids),
+    );
+    return [
+      shown.map(([key, definition]) => ({ key, definition })),
+      readOnly
+        ? []
+        : entries
+            .filter((entry) => !shown.includes(entry))
+            .map(([key, definition]) => ({ key, label: definition.label })),
+    ] as const;
+  };
+
   const update = (
     key: string,
     optionId: string | undefined,
@@ -259,7 +328,7 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
       editTarget(selection[key], viewedAt(definition)),
       optionId,
     );
-    // A row cleared in a long list stays where it is, under the pointer.
+    // A cleared advanced row stays where it is, under the pointer.
     if (value === undefined) reveal(key, false);
     setValue(key, value);
   };
@@ -324,6 +393,22 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
           You don&apos;t have permission to change styles.
         </Text>
       )}
+      {/* Read-only, a component whose styles are all advanced and unset
+          has no rows to show. */}
+      {readOnly &&
+        degradedIds.length === 0 &&
+        ![
+          ...listed.map(({ id }) => id),
+          ...partGroups.flatMap(({ part, definitions: partDefinitions }) =>
+            partDefinitions.map(({ id }) => `${part}${PART_SEPARATOR}${id}`),
+          ),
+        ].some((key) =>
+          showsControl(key, limits[key], selection, revealed.ids),
+        ) && (
+          <Text size="1" color="gray">
+            No styles are set on this component.
+          </Text>
+        )}
 
       {degradedIds.map((styleId) => {
         const reason = degraded[styleId];
@@ -514,15 +599,12 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
       })}
 
       <div>
-        {/* A short list shows every style as a control. A long one shows
-            the styles in use, and each category's "+" menu adds the others. */}
+        {/* Styles show as controls. Advanced ones show once set, and each
+            group's "+" menu adds the others. */}
         {groups.map(({ category, styles: categoryStyles }) => {
-          const shows = (definition: StyleDefinition) =>
-            showsControl(definition, selection, revealed.ids, listed.length);
-          const visible = categoryStyles.filter(shows);
-          const addable = readOnly
-            ? []
-            : categoryStyles.filter((definition) => !shows(definition));
+          const [visible, addable] = split(
+            categoryStyles.map((definition) => [definition.id, definition]),
+          );
           if (visible.length === 0 && addable.length === 0) return null;
           return (
             <section
@@ -544,60 +626,26 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                   {category}
                 </span>
                 {addable.length > 0 && (
-                  <DropdownMenu.Root>
-                    <DropdownMenu.Trigger>
-                      <IconButton
-                        size="1"
-                        variant="ghost"
-                        color="gray"
-                        aria-label={`Add ${category} style`}
-                        data-testid={`canvas-style-add-${category}`}
-                      >
-                        <PlusIcon />
-                      </IconButton>
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Content
-                      size="1"
-                      align="end"
-                      onCloseAutoFocus={(event) => {
-                        if (added.current === null) return;
-                        // An added list opens itself; other controls take
-                        // focus, instead of the "+".
-                        event.preventDefault();
-                        focusControl(added.current);
-                        added.current = null;
-                      }}
-                    >
-                      {addable.map((definition) => (
-                        <DropdownMenu.Item
-                          key={definition.id}
-                          data-testid={`canvas-style-add-item-${definition.id}`}
-                          onSelect={() => {
-                            added.current = definition.id;
-                            reveal(definition.id);
-                          }}
-                        >
-                          {definition.label}
-                        </DropdownMenu.Item>
-                      ))}
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Root>
+                  <AddStyleMenu
+                    label={category}
+                    testId={category}
+                    items={addable}
+                    onAdd={reveal}
+                  />
                 )}
               </Text>
-              {visible.map((definition) => (
+              {visible.map(({ key, definition }) => (
                 <StyleControl
-                  key={definition.id}
+                  key={key}
                   uuid={uuid}
                   definition={definition}
-                  {...controlValue(definition.id, definition)}
+                  {...controlValue(key, definition)}
                   readOnly={readOnly}
-                  decoration={rows[definition.id]}
-                  limit={limits[definition.id]}
+                  decoration={rows[key]}
+                  limit={limits[key]}
                   canUseCustom={canUseCustom}
-                  openOnMount={revealed.last === definition.id}
-                  onChange={(optionId) =>
-                    update(definition.id, optionId, definition)
-                  }
+                  openOnMount={revealed.last === key}
+                  onChange={(optionId) => update(key, optionId, definition)}
                 />
               ))}
             </section>
@@ -605,28 +653,46 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
         })}
         {/* Each named part is its own group, under the part's label: the
             elements inside the component, after the component itself. */}
-        {partGroups.map(({ part, label, definitions: partDefinitions }) => (
-          <section
-            key={part}
-            className={`${styles.section}${focusedPart === part ? ` ${styles.sectionFocused}` : ''}`}
-            data-testid={`canvas-style-part-${part}`}
-            onPointerEnter={() => outline(part)}
-            onPointerLeave={() => outline(null)}
-          >
-            <Text
-              as="div"
-              size="1"
-              weight="medium"
-              className={styles.sectionTitle}
+        {partGroups.map(({ part, label, definitions: partDefinitions }) => {
+          const [visible, addable] = split(
+            partDefinitions.map((definition) => [
+              `${part}${PART_SEPARATOR}${definition.id}`,
+              definition,
+            ]),
+          );
+          if (visible.length === 0 && addable.length === 0) return null;
+          return (
+            <section
+              key={part}
+              className={`${styles.section}${focusedPart === part ? ` ${styles.sectionFocused}` : ''}`}
+              data-testid={`canvas-style-part-${part}`}
+              onPointerEnter={() => outline(part)}
+              onPointerLeave={() => outline(null)}
             >
-              <span className={styles.partIcon} aria-hidden="true" />
-              <span role="heading" aria-level={3}>
-                {label}
-              </span>
-            </Text>
-            {partDefinitions.map((definition) => {
-              const key = `${part}${PART_SEPARATOR}${definition.id}`;
-              return (
+              <Text
+                as="div"
+                size="1"
+                weight="medium"
+                className={styles.sectionTitle}
+              >
+                <span className={styles.partIcon} aria-hidden="true" />
+                <span
+                  className={styles.sectionLabel}
+                  role="heading"
+                  aria-level={3}
+                >
+                  {label}
+                </span>
+                {addable.length > 0 && (
+                  <AddStyleMenu
+                    label={label}
+                    testId={`part-${part}`}
+                    items={addable}
+                    onAdd={reveal}
+                  />
+                )}
+              </Text>
+              {visible.map(({ key, definition }) => (
                 <StyleControl
                   key={key}
                   uuid={uuid}
@@ -638,12 +704,13 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                   decoration={rows[key]}
                   limit={limits[key]}
                   canUseCustom={canUseCustom}
+                  openOnMount={revealed.last === key}
                   onChange={(optionId) => update(key, optionId, definition)}
                 />
-              );
-            })}
-          </section>
-        ))}
+              ))}
+            </section>
+          );
+        })}
       </div>
     </Flex>
   );

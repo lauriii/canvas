@@ -20,7 +20,7 @@ describe('styleParts in component metadata', () => {
         'machineName: card',
         'styles:',
         '  surface: { options: [paper, navy] }',
-        '  gap: ~',
+        '  gap: { advanced: true }',
         'styleParts:',
         '  heading:',
         '    label: Heading',
@@ -29,13 +29,13 @@ describe('styleParts in component metadata', () => {
         '    label: Call to action',
         '    styles:',
         '      fill: { folders: [Brand], custom: false }',
-        '      text_size: ~',
+        '      text_size: { advanced: true }',
       ].join('\n'),
     );
     expect(validateComponentMetadataEnvelope(metadata)).toEqual([]);
     expect(normalizeComponentMetadata(metadata.value).styles).toEqual({
       surface: { options: ['paper', 'navy'] },
-      gap: null,
+      gap: { advanced: true },
     });
     expect(normalizeComponentMetadata(metadata.value).styleParts).toEqual({
       heading: { label: 'Heading', styles: ['text_size'] },
@@ -43,7 +43,7 @@ describe('styleParts in component metadata', () => {
         label: 'Call to action',
         styles: {
           fill: { folders: ['Brand'], custom: false },
-          text_size: null,
+          text_size: { advanced: true },
         },
       },
     });

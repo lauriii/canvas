@@ -1,11 +1,13 @@
 '$schema': 'https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json'
 name: Narrow card
-description: A card that accepts only background color and spacing.
+description: A card that accepts background color, and spacing and size as advanced styles.
 thirdPartySettings:
   canvas:
+    # Advanced styles are listed in the Style tab's "+" menus until set.
     styles:
-      - background_color
-      - spacing
+      background_color: ~
+      spacing: { advanced: true }
+      size: { advanced: true }
 props:
   type: object
   properties:

@@ -59,12 +59,14 @@ export interface StylePart {
   limits: Record<string, StyleLimit>;
 }
 
-/** A component's limit on one style's choices. */
+/** A component's limit on one style's choices, and how the Style tab lists it. */
 export interface StyleLimit {
   folders?: string[];
   colors?: string[];
   options?: string[];
   custom?: boolean;
+  /** Listed in its group's "+" menu (a category's or a part's) until set, instead of shown. */
+  advanced?: boolean;
 }
 
 export interface StyleDefinition {
