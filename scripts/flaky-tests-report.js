@@ -59,11 +59,15 @@
  * - node scripts/flaky-tests-report.js --shard-summary <playwright-json-report>
  *   Prints the tests that failed in one Playwright job, in a format this
  *   script reads back from the job log.
+ * - node scripts/flaky-tests-report.js --code-quality <playwright-json-report>
+ *   Prints the flaky tests of one Playwright job as a GitLab Code Quality
+ *   report, which GitLab shows in the merge request.
  *
  * See docs/testing/playwright.md#flaky-tests.
  */
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createGitLabApi, request } from './gitlab-api.js';
@@ -164,6 +168,8 @@ const INFRASTRUCTURE_FAILURES_FILE = 'infrastructure-failures.csv';
 const TEST_RUNS_FILE = 'test-runs.csv';
 const PLAYWRIGHT_JOBS_FILE = 'playwright-jobs.csv';
 const TEST_DURATIONS_FILE = 'test-durations.csv';
+// `testDir` in playwright.config.ts. File paths in reports are relative to it.
+const PLAYWRIGHT_TEST_DIR = 'tests/src/Playwright';
 // The Playwright test timeout, from `timeout` in playwright.config.ts.
 const TEST_TIMEOUT_MS = 120_000;
 // The `list` reporter rounds durations, so `2.0m` can be slightly below the
@@ -293,6 +299,29 @@ export function shardSummaryLines(report) {
     ),
     `${SHARD_SUMMARY_MARKER} end ${unexpected.length}`,
   ];
+}
+
+/**
+ * Converts the flaky tests in a Playwright JSON report to Code Quality issues.
+ *
+ * The fingerprint leaves out the line and the error, so GitLab recognizes the
+ * same flaky test in the reports of the source and target branches.
+ *
+ * @see https://docs.gitlab.com/ci/testing/code_quality/#code-quality-report-format
+ */
+export function toCodeQuality(report) {
+  return extractFlakyTests(report).map((test) => ({
+    description: `Flaky Playwright test: "${test.title}" passed on a retry after ${test.failedAttempts} failed attempt(s). First error: ${test.firstError || 'unknown'}`,
+    check_name: 'playwright-flaky-test',
+    fingerprint: createHash('sha256')
+      .update(JSON.stringify([test.project, test.file, test.title]))
+      .digest('hex'),
+    severity: 'minor',
+    location: {
+      path: posix.join(PLAYWRIGHT_TEST_DIR, test.file),
+      lines: { begin: test.line || 1 },
+    },
+  }));
 }
 
 /**
@@ -1751,6 +1780,12 @@ if (
 ) {
   const report = JSON.parse(readFileSync(process.argv[3], 'utf8'));
   console.log(shardSummaryLines(report).join('\n'));
+} else if (
+  process.argv[1] === fileURLToPath(import.meta.url) &&
+  process.argv[2] === '--code-quality'
+) {
+  const report = JSON.parse(readFileSync(process.argv[3], 'utf8'));
+  console.log(JSON.stringify(toCodeQuality(report), null, 2));
 } else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!process.argv[2]) {
     console.error(

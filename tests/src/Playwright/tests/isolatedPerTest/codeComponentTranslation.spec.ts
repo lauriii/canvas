@@ -14,7 +14,7 @@ import type { Page } from '@playwright/test';
  * @see docs/adr/0023-code-component-interface-translation.md
  */
 
-test.use({ modules: ['language', 'locale'] });
+test.use({ modules: ['canvas', 'language', 'locale'] });
 
 const code = (
   body: string,

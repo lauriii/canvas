@@ -49,23 +49,50 @@ npx playwright install chromium
 A full list of commands is available here:
 https://playwright.dev/docs/running-tests#running-tests
 
+On CI, the `playwright-reports` job merges the results of all shards into one
+HTML report. The job deploys it to the `Playwright report/<branch>`
+environment, so a merge request links to it under its deployments, also when
+tests fail. The `playwright-status` job fails when a `playwright` job failed.
+
 ## Writing Tests
 
-Import the `DrupalSite` fixture and this will setup and manage a minimal Drupal
-site install for testing. All tests in one file are run in serial, whilst
-separate files are run in parallel. You can override this per [test file](https://playwright.dev/docs/test-parallel#parallelize-tests-in-a-single-file)
-and opt into fully parallel mode, however keep in mind that for each test worker
-that starts it will install a new Drupal site. You will also incur any
-additional overhead required to set up Drupal Canvas for each worker.
+Import the `isolatedPerTest` fixture from `tests/src/Playwright/fixtures/test.ts`.
+It uses the `isolatedPerTestSnapshot` fixture from `@drupal/playwright`. Each
+worker installs a minimal Drupal site and sets up Canvas once, then takes a
+snapshot. The snapshot is restored before each test, so every test starts from
+the same state and no data leaks between tests.
 
-However, you should still write each test as if it could run in parallel i.e.
-do not rely on a state from the previous test. This is because when a test fails,
-crashes, or flakes, then it can retry. It will do this by first running the
-`beforeAll` function, and then skipping straight to the test in question.
+The snapshot requires an sqlite database: `DRUPAL_TEST_DB_URL` must be an
+`sqlite://` URL.
+
+Extra modules and test extensions are worker-scoped options. Set them once at
+the top of a file, not in a `test.describe()` block. Specs with different values
+run in separate workers, each with its own snapshot.
+
+`modules` defaults to `['canvas']`. A value set in a spec replaces the default,
+so include `canvas` unless one of the listed modules depends on it.
+
+Files with the same `modules`, in any order, and the same other options share
+workers and snapshots. Reuse an existing combination when you can, so a new
+spec file does not need its own Drupal install.
+
+```typescript
+test.use({ modules: ['canvas_test_sdc'], enableTestExtensions: true });
+```
+
+To skip the install and setup on later runs, cache the snapshots across runs:
+```
+DRUPAL_TEST_SNAPSHOT_CACHE=1 npx playwright test routing.spec.ts
+```
+The cache is rebuilt when the options or the Drupal root's git working tree
+change. Editing `*.spec.ts` files reuses the cache.
+
+Write each test as if it could run in parallel, i.e. do not rely on a state from
+the previous test.
 
 ```typescript
 import { expect } from '@playwright/test';
-import { test } from './fixtures/DrupalSite';
+import { isolatedPerTest as test } from '../../fixtures/test.js';
 
 test.describe('Canary', () => {
 
@@ -129,10 +156,16 @@ workers and 4 CPUs. Each failing test is retried up to 3 times. A test fails
 after 120s. A single action, wait, or navigation fails after 20s
 (`actionTimeout` and `navigationTimeout` in
 [playwright.config.ts](../../playwright.config.ts)), so a wait for a response
-that never arrives does not use the full test timeout. Site setup, which
-installs modules, uses 60s for both. A test that fails and then passes on a
-retry is flaky. A test that fails all its retries, and passes
-after its `playwright` job is retried in GitLab, is flaky too.
+that never arrives does not use the full test timeout. Site setup runs before
+the tests and does not use these: installing `modules` uses Playwright's default
+of 30s, and `setupSite()` uses 60s. A test that fails and then passes on a retry
+is flaky. A test that fails all its retries, and passes after its `playwright`
+job is retried in GitLab, is flaky too.
+
+Each `playwright` job reports the tests that passed on a retry as minor issues
+in a GitLab Code Quality report. A merge request lists the ones that its target
+branch does not have in the Code Quality section. They do not fail the job. The
+merge request's test summary counts these tests as passed.
 
 The nightly `flaky tests report` job records these tests. It reads
 `test-results/playwright.json` from the `playwright-reports` job of all

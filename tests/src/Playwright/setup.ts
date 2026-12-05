@@ -45,30 +45,20 @@ async function excludeConfigFromSchemaChecking(
   );
 }
 
-// Installing modules can take longer than the action and navigation timeouts
-// in playwright.config.ts, which are kept short so tests fail fast.
+// The first requests after installing modules run with cold caches, so they can
+// take longer than the action and navigation timeouts in playwright.config.ts,
+// which are kept short so tests fail fast.
 const SETUP_TIMEOUT = 60_000;
 
 /**
- * Installs Canvas and creates the editor user.
+ * Configures a site for testing Canvas and creates the editor user.
  *
- * Raises the page's action and navigation timeouts while it runs, then sets
- * them to `actionTimeout` and `navigationTimeout`. Pass the values from the
- * test fixtures of the same name; 0 means no timeout.
+ * Canvas must already be installed: the editor role uses its permissions.
+ *
+ * Sets the page's action and navigation timeouts to SETUP_TIMEOUT and does not
+ * restore them: pass a `drupal` object whose page is closed after setup.
  */
-export async function setupSite({
-  drupal,
-  modules = [],
-  enableTestExtensions = false,
-  actionTimeout = 0,
-  navigationTimeout = 0,
-}: {
-  drupal: Drupal;
-  modules?: string[];
-  enableTestExtensions?: boolean;
-  actionTimeout?: number;
-  navigationTimeout?: number;
-}) {
+export async function setupSite({ drupal }: { drupal: Drupal }) {
   const page = drupal.page;
   page.setDefaultTimeout(SETUP_TIMEOUT);
   page.setDefaultNavigationTimeout(SETUP_TIMEOUT);
@@ -78,10 +68,6 @@ export async function setupSite({
     await drupal.setTestCookie();
     await drupal.loginAsAdmin();
     await drupal.setPreprocessing({ css: true, javascript: true });
-    if (enableTestExtensions) {
-      await drupal.enableTestExtensions();
-    }
-    await drupal.installModules(['canvas', ...modules]);
     await drupal.createRole({ name: 'editor' });
     await drupal.addPermissions({
       role: 'editor',
@@ -125,8 +111,5 @@ export async function setupSite({
 
     // Re-throw the error so the test still fails
     throw error;
-  } finally {
-    page.setDefaultTimeout(actionTimeout);
-    page.setDefaultNavigationTimeout(navigationTimeout || actionTimeout);
   }
 }
