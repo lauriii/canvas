@@ -35,6 +35,7 @@ import { useGetPreviewContentEntitiesQuery } from '@/services/componentAndLayout
 import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 
 import type React from 'react';
+import type { ReactElement } from 'react';
 import type { SlotRegionState } from '@/features/layout/exposedSlots';
 import type { RegionNode } from '@/features/layout/layoutModelSlice';
 
@@ -60,7 +61,12 @@ const SLOT_STATE_BADGES: Record<
   },
 };
 
-const RegionLayer: React.FC<{ region: RegionNode }> = ({ region }) => {
+const RegionLayer: React.FC<{
+  region: RegionNode;
+  // Replace the region's name and icon, e.g. with the edited item's.
+  label?: string;
+  icon?: ReactElement;
+}> = ({ region, label, icon }) => {
   const dispatch = useAppDispatch();
   const isHovered = useAppSelector((state) => {
     return selectIsComponentHovered(state, region.id);
@@ -184,7 +190,8 @@ const RegionLayer: React.FC<{ region: RegionNode }> = ({ region }) => {
       onMouseOut={handleMouseOut}
       onClick={unsetSelectedComponent}
       draggable={false}
-      title={region.name}
+      title={label ?? region.name}
+      icon={icon}
       variant="page"
       open={!isInherited}
       hovered={isHovered}
