@@ -498,6 +498,10 @@ class TranslationTest extends FunctionalTestBase {
    * @see \Drupal\canvas\Hook\ContentTranslationHooks::fieldConfigPresave()
    */
   public function testSlotFieldFieldConfigEditFormOffersNoTranslationSyncChoice(): void {
+    // @todo Remove this in https://git.drupalcode.org/project/canvas/-/work_items/3592490 once https://www.drupal.org/project/drupal/issues/3643924 is fixed.
+    if (\PHP_VERSION_ID >= 80500) {
+      $this->markTestSkipped('On PHP 8.5, the settings form of a field type without a default widget triggers a deprecation in core.');
+    }
     $this->container->get(ModuleInstallerInterface::class)->install(['field_ui']);
     $this->createComponentTreeField('node', 'article', 'canvas_slot_sidebar');
     $this->createComponentTreeField('node', 'article', 'field_other_tree');

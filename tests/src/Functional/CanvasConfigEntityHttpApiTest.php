@@ -23,6 +23,7 @@ use Drupal\Component\Serialization\Json;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Component\Utility\Random;
 use Drupal\Component\Uuid\Uuid;
+use Drupal\Core\Block\BlockManagerInterface;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\Entity\ConfigEntityType;
@@ -43,6 +44,7 @@ use Drupal\Tests\canvas\Traits\OpenApiSpecTrait;
 use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
 use Drupal\Tests\system\Functional\Cache\AssertPageCacheContextsAndTagsTrait;
 use Drupal\user\UserInterface;
+use Drupal\views\Entity\View;
 use GuzzleHttp\RequestOptions;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -78,6 +80,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     'node',
     'field',
     'text',
+    'canvas_test_recent_content',
   ];
 
   /**
@@ -104,8 +107,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'type' => 'component',
       'weight' => 0,
       'items' => [
-        'block.views_block.content_recent-block_1',
-        'block.views_block.who_s_online-who_s_online_block',
+        'block.views_block.canvas_test_recent_content-block_1',
       ],
     ],
     '344a9eb6-7abe-457e-b732-2698672f0779' => [
@@ -115,15 +117,6 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'weight' => 0,
       'items' => [
         'block.user_login_block',
-      ],
-    ],
-    '359f17e0-9786-43e0-86cd-0619394bf12a' => [
-      'name' => 'User',
-      'id' => '359f17e0-9786-43e0-86cd-0619394bf12a',
-      'type' => 'component',
-      'weight' => 0,
-      'items' => [
-        'block.views_block.who_s_new-block_1',
       ],
     ],
     '54d29693-2b4e-46d2-83a6-8d6ffdbd7eae' => [
@@ -266,6 +259,8 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
 
   protected function setUp(): void {
     parent::setUp();
+    // @todo Remove this call and the method once Canvas requires Drupal 12.
+    $this->deleteViewsRemovedInDrupal12();
     $user = $this->createUser([
       'administer themes',
       Page::EDIT_PERMISSION,
@@ -287,6 +282,36 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $user2 = $this->createUser(['view media']);
     \assert($user2 instanceof UserInterface);
     $this->limitedPermissionsUser = $user2;
+  }
+
+  /**
+   * Deletes the core views that Drupal 12 removed, and their block Components.
+   *
+   * Then the test expects the same Components and Folders on Drupal 11 and
+   * Drupal 12.
+   */
+  private function deleteViewsRemovedInDrupal12(): void {
+    $view_blocks = [
+      'content_recent' => 'block_1',
+      'who_s_new' => 'block_1',
+      'who_s_online' => 'who_s_online_block',
+    ];
+    foreach ($view_blocks as $view_id => $display_id) {
+      View::load($view_id)?->delete();
+    }
+    // The block plugin list can still have the blocks of the deleted views.
+    // Canvas then fails to generate Components for them.
+    $this->container->get(BlockManagerInterface::class)->clearCachedDefinitions();
+    foreach ($view_blocks as $view_id => $display_id) {
+      Component::load("block.views_block.$view_id-$display_id")?->delete();
+    }
+    // Deleting the Components removes them from their Folders. Delete the
+    // Folders that are empty now.
+    foreach (Folder::loadMultiple() as $folder) {
+      if ($folder->get('items') === []) {
+        $folder->delete();
+      }
+    }
   }
 
   /**
@@ -2386,9 +2411,9 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     Component::load('block.system_menu_block.footer')->disable()->save();
     self::assertFalse(Component::load('block.system_menu_block.footer')->status());
     // - one that has been disabled by default and re-enabled for this test.
-    self::assertFalse(Component::load('block.views_block.content_recent-block_1')?->status());
-    Component::load('block.views_block.content_recent-block_1')->enable()->save();
-    self::assertTrue(Component::load('block.views_block.content_recent-block_1')->status());
+    self::assertFalse(Component::load('block.views_block.canvas_test_recent_content-block_1')?->status());
+    Component::load('block.views_block.canvas_test_recent_content-block_1')->enable()->save();
+    self::assertTrue(Component::load('block.views_block.canvas_test_recent_content-block_1')->status());
     // - one that does not originate from any extension, but is a code component
     //   created from scratch and exposed as a Component
     $this->createMyCtaComponentFromSdc();
@@ -2407,10 +2432,9 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       'config:system.menu.main',
       'config:system.site',
       'config:system.theme',
-      'config:views.view.content_recent',
+      'config:views.view.canvas_test_recent_content',
       'http_response',
       'node_list',
-      'user_list',
       AutoSaveManager::CACHE_TAG,
       // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\SingleDirectoryComponent::rewriteExampleUrl()
       'component_plugins',
@@ -2476,7 +2500,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     // cache life time of 1 hour.
     // @see \Drupal\canvas\Controller\ApiConfigControllers::list()
     // @see https://www.drupal.org/project/canvas/issues/3484671#comment-15848590
-    self::assertStringContainsString('No content available.', \json_decode($page->getContent(), TRUE)['block.views_block.content_recent-block_1']['default_markup']);
+    self::assertStringContainsString('No content available.', \json_decode($page->getContent(), TRUE)['block.views_block.canvas_test_recent_content-block_1']['default_markup']);
     $random = new Random();
     Node::create([
       'type' => 'article',
@@ -2484,9 +2508,9 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     ])->save();
     $this->drupalGet('canvas/api/v0/config/component');
     $this->assertDynamicPageCacheAccelerated(maxAge: '3600');
-    $this->assertCacheTags(Cache::mergeTags($expected_tags, ['node:1', 'user:2']), FALSE);
+    $this->assertCacheTags(Cache::mergeTags($expected_tags, ['node:1']), FALSE);
     $this->assertCacheContexts($expected_contexts);
-    $recent_content_preview = \json_decode($page->getContent(), TRUE)['block.views_block.content_recent-block_1']['default_markup'];
+    $recent_content_preview = \json_decode($page->getContent(), TRUE)['block.views_block.canvas_test_recent_content-block_1']['default_markup'];
     self::assertStringNotContainsString('No content available.', $recent_content_preview);
     self::assertStringContainsString('Jack', $recent_content_preview);
     self::assertStringContainsString('seconds ago', $recent_content_preview);

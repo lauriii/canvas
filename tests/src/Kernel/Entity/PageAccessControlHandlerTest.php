@@ -50,6 +50,8 @@ final class PageAccessControlHandlerTest extends CanvasKernelTestBase {
     self::assertNotNull($access_handler);
 
     $account = $this->createMock(AccountInterface::class);
+    // The access cache uses the account ID as an array key.
+    $account->method('id')->willReturn(1);
     $account->expects($this->atLeastOnce())
       ->method('hasPermission')
       ->willReturnCallback(fn ($permission) => \in_array($permission, $permissions, TRUE));
@@ -140,6 +142,8 @@ final class PageAccessControlHandlerTest extends CanvasKernelTestBase {
       ->getAccessControlHandler(Page::ENTITY_TYPE_ID);
 
     $account = $this->createMock(AccountInterface::class);
+    // The access cache uses the account ID as an array key.
+    $account->method('id')->willReturn(1);
     $account->expects($this->atLeastOnce())
       ->method('hasPermission')
       ->willReturnCallback(fn ($permission) => \in_array($permission, $permissions, TRUE));

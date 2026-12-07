@@ -406,7 +406,8 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
   /**
    * Tests published empty slots and draft slot placeholders in json-render.
    */
-  public function testCanvasContentJsonRenderEmptySlots(): void {
+  #[DataProvider('providerCanvasContentJsonRenderEmptySlots')]
+  public function testCanvasContentJsonRenderEmptySlots(bool $content_template): void {
     $component = JavaScriptComponent::create([
       'machineName' => 'canvas_headless_slots_test',
       'name' => 'Canvas Headless slots test',
@@ -423,25 +424,48 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
     self::assertEntityIsValid($component);
     $component->save();
 
-    $page = Page::create([
-      'title' => 'Empty slots',
-      'owner' => $this->editor->id(),
-      'status' => TRUE,
-      'components' => [[
+    $component_config = Component::load('js.canvas_headless_slots_test');
+    self::assertInstanceOf(Component::class, $component_config);
+    $component_tree = [
+      [
         'uuid' => '8c6ec83b-e2c5-4289-8eb2-ac3165f20a3a',
-        'component_id' => 'js.canvas_headless_slots_test',
+        'component_id' => $component_config->id(),
+        'component_version' => $component_config->getActiveVersion(),
         'inputs' => [],
       ],
-      ],
-    ]);
-    self::assertEntityIsValid($page);
-    $page->save();
+    ];
+    if ($content_template) {
+      $node = Node::create([
+        'type' => 'article',
+        'title' => 'Empty slots',
+        'uid' => $this->editor->id(),
+        'status' => TRUE,
+      ]);
+      $node->save();
+      ContentTemplate::create([
+        'id' => 'node.article.full',
+        'content_entity_type_id' => 'node',
+        'content_entity_type_bundle' => 'article',
+        'content_entity_type_view_mode' => 'full',
+        'component_tree' => $component_tree,
+        'status' => TRUE,
+      ])->save();
+      $path = '/node/' . $node->id();
+    }
+    else {
+      $page = Page::create([
+        'title' => 'Empty slots',
+        'owner' => $this->editor->id(),
+        'status' => TRUE,
+        'components' => $component_tree,
+      ]);
+      self::assertEntityIsValid($page);
+      $page->save();
+      $path = '/page/' . $page->id();
+    }
     $this->setCurrentAccount($this->editor);
 
-    $json_response = $this->renderContentPath(
-      '/page/' . $page->id(),
-      capabilities: 'json-render',
-    );
+    $json_response = $this->renderContentPath($path, capabilities: 'json-render');
     $elements = self::responseData($json_response)['content']['elements'];
     $components = \array_values(\array_filter(
       $elements,
@@ -457,10 +481,7 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
     );
 
     $this->setCurrentAccount($this->createTokenAccount(with_preview_scope: TRUE));
-    $preview_response = $this->renderContentPath(
-      '/page/' . $page->id(),
-      capabilities: 'json-render',
-    );
+    $preview_response = $this->renderContentPath($path, capabilities: 'json-render');
     $preview_elements = self::responseData($preview_response)['content']['elements'];
     $preview_components = \array_values(\array_filter(
       $preview_elements,
@@ -468,6 +489,8 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
     ));
     self::assertCount(1, $preview_components);
     self::assertArrayNotHasKey('canvasSlots', $preview_components[0]);
+    self::assertCount(1, $preview_components[0]['children']);
+    self::assertCount(1, $preview_components[0]['slots']['footer_slot'] ?? []);
     $default_placeholder_id = $preview_components[0]['children'][0];
     $footer_placeholder_id = $preview_components[0]['slots']['footer_slot'][0];
     self::assertSame([
@@ -481,10 +504,7 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
       'children' => [],
     ], $preview_elements[$footer_placeholder_id]);
 
-    $legacy_response = $this->renderContentPath(
-      '/page/' . $page->id(),
-      capabilities: '',
-    );
+    $legacy_response = $this->renderContentPath($path, capabilities: '');
     self::assertStringNotContainsString(
       'canvas-slot-placeholder',
       \json_encode(
@@ -492,6 +512,16 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
         JSON_THROW_ON_ERROR,
       ),
     );
+  }
+
+  /**
+   * Provides content rendered by its own tree or by a content template.
+   */
+  public static function providerCanvasContentJsonRenderEmptySlots(): array {
+    return [
+      'Canvas page' => [FALSE],
+      'content template' => [TRUE],
+    ];
   }
 
   /**
