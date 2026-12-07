@@ -16,22 +16,26 @@ import { setUnappliedEditOpen } from '@/features/ui/uiSlice';
 import { isAdaptedSource, sourceToSteps } from './adapterSource';
 
 import type { PropSource } from '@/features/layout/layoutModelSlice';
+import type { CombineInsertHandle } from './adapters/CombinePillEditor';
 import type { AdapterStep, AdapterSuggestion } from './adapterSource';
 
 /**
  * The state that the props of a component instance form share about their
  * links to fields and transforms.
  *
- * The link icon of a prop (PropLinker), its badge (LinkedFieldBox) and its
- * input with field tokens (TokenTextField) are rendered apart, from the form
- * that the server sends. They share:
+ * The "Add field" button of a prop (PropLinker), its badge (LinkedFieldBox)
+ * and its input with field tokens (TokenTextField) are rendered apart, from
+ * the form that the server sends. They share:
  * - the transform panel that is open: one at a time, because the state has
  *   room for one. Opening the panel of another prop closes the open one, as
  *   its Cancel would.
- * - the field menu of the link icon that is open, which the badge also
- *   opens.
- * The menu and the panel are those of one link icon: a prop of several
- * values has its link icon twice, with its label and in the header of the
+ * - the field menu of the "Add field" button that is open, which the badge
+ *   also opens.
+ * - the input with field tokens that is rendered for a prop: the field menu
+ *   inserts a token into its text as it is edited, at its caret (see
+ *   TokenInputHandle).
+ * The menu and the panel are those of one "Add field" button: a prop of
+ * several values has it twice, with its label and in the header of the
  * table of its values. Only the one that was clicked opens them; the badge
  * and the input with field tokens open those of the first one.
  * - where the focus goes once the form of the component is rendered anew:
@@ -48,7 +52,7 @@ import type { AdapterStep, AdapterSuggestion } from './adapterSource';
  */
 
 // The element of a prop that takes the focus once it is rendered anew: its
-// link icon, or a text run of its input with field tokens (from 1, or the
+// "Add field" button, or a text run of its input with field tokens (from 1, or the
 // last one).
 export type PropFocusTarget =
   { kind: 'linker' } | { kind: 'text'; textRun: number | 'last' };
@@ -58,23 +62,26 @@ interface PropRef {
   propName: string;
 }
 
-// A link icon of a prop: which one of the link icons of the prop in the
-// form, from 0 (see usePropLinkerIndex()).
+// An "Add field" button of a prop: which one of the buttons of the prop in
+// the form, from 0 (see usePropLinkerIndex()).
 interface LinkerRef extends PropRef {
   linker: number;
 }
 
 export interface PropLinkState {
-  // The link icon whose transform panel is open, and the steps it opened
-  // with.
+  // The "Add field" button whose transform panel is open, and the steps it
+  // opened with.
   panel: (LinkerRef & { steps: AdapterStep[] }) | null;
-  // The link icon whose field menu is open.
-  menu: LinkerRef | null;
+  // The "Add field" button whose field menu is open, and whether the menu
+  // inserts a token at the caret of the text of the prop, rather than
+  // replacing its value: decided when it opens, and kept while the form is
+  // mounted anew (see PropLinker).
+  menu: (LinkerRef & { inserts: boolean }) | null;
   // The element that takes the focus once it is rendered anew, once.
   focus: (PropRef & { target: PropFocusTarget }) | null;
   // The prop that takes the focus back each time it is rendered anew while
   // the focus is lost: the last text run of its input with field tokens,
-  // else its link icon. Set when the stored value of a prop changes while
+  // else its "Add field" button. Set when the stored value of a prop changes while
   // the focus is in its input with field tokens (an undo, a redo): the form
   // is rendered anew more than once then.
   keepFocus: PropRef | null;
@@ -87,16 +94,28 @@ const INITIAL_STATE: PropLinkState = {
   keepFocus: null,
 };
 
+// What the field menu of a prop reaches of its input with field tokens: the
+// text as it is edited, not the stored one. A transform token that is
+// inserted opens the transform panel with the text.
+export type TokenInputHandle = CombineInsertHandle;
+
 export interface PropLinkStore {
   getState: () => PropLinkState;
   subscribe: (listener: () => void) => () => void;
   update: (change: (state: PropLinkState) => PropLinkState) => void;
+  // The input with field tokens of each prop that renders one, by
+  // tokenInputKey(). Nothing renders from it: it is not state.
+  tokenInputs: Map<string, TokenInputHandle>;
 }
+
+const tokenInputKey = (componentId: string, propName: string) =>
+  JSON.stringify([componentId, propName]);
 
 export const createPropLinkStore = (): PropLinkStore => {
   let state = INITIAL_STATE;
   const listeners = new Set<() => void>();
   return {
+    tokenInputs: new Map(),
     getState: () => state,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -117,7 +136,7 @@ const PropLinkControllerContext = createContext<PropLinkStore | null>(null);
 const isProp = (ref: PropRef | null, componentId: string, propName: string) =>
   ref?.componentId === componentId && ref.propName === propName;
 
-// Whether the menu or the panel is that of a link icon of the prop: of any
+// Whether the menu or the panel is that of a button of the prop: of any
 // one of them when `linker` is undefined, of none when it is null.
 const isLinker = (
   ref: LinkerRef | null,
@@ -259,9 +278,10 @@ export const storedPanelSteps = (
   (linked && !isAdaptedSource(storedSource) ? [] : null);
 
 /**
- * Which one of the link icons of a prop in the form the element of `ref` is,
- * from 0, in the order of the page; null until it is rendered. `rendered`
- * tells whether the element is rendered: it is measured each time it is.
+ * Which one of the "Add field" buttons of a prop in the form the element of
+ * `ref` is, from 0, in the order of the page; null until it is rendered.
+ * `rendered` tells whether the element is rendered: it is measured each time
+ * it is.
  */
 export const usePropLinkerIndex = (
   ref: React.RefObject<HTMLElement | null>,
@@ -269,7 +289,7 @@ export const usePropLinkerIndex = (
   rendered: boolean,
 ) => {
   const [index, setIndex] = useState<number | null>(null);
-  // Once the form is in the page: the link icons of a prop are rendered
+  // Once the form is in the page: the buttons of a prop are rendered
   // together.
   useLayoutEffect(() => {
     const linker = ref.current;
@@ -287,13 +307,13 @@ export const usePropLinkerIndex = (
 
 /**
  * The links of one prop of the selected component: its transform panel, its
- * field menu and its focus requests.
+ * field menu, its input with field tokens and its focus requests.
  *
- * `linker` is which link icon of the prop renders the menu and the panel
- * (see usePropLinkerIndex()): they are open for that one only, and are
+ * `linker` is which "Add field" button of the prop renders the menu and the
+ * panel (see usePropLinkerIndex()): they are open for that one only, and are
  * opened for it. Null while it is not known: they are not open for it.
  * Undefined for the badge and the input with field tokens: they open those of
- * the first link icon, and read whether any one of them is open.
+ * the first button, and read whether any one of them is open.
  */
 export const usePropLinkController = (
   componentId: string,
@@ -314,7 +334,11 @@ export const usePropLinkController = (
   const menuOpen = useSyncExternalStore(store.subscribe, () =>
     isLinker(store.getState().menu, componentId, propName, linker),
   );
-  // The link icon that the menu and the panel are opened for.
+  const menuInserts = useSyncExternalStore(store.subscribe, () => {
+    const { menu } = store.getState();
+    return isLinker(menu, componentId, propName, linker) && !!menu?.inserts;
+  });
+  // The button that the menu and the panel are opened for.
   const owner = linker ?? 0;
 
   // Opens the panel with these steps, in place of what it shows.
@@ -352,13 +376,19 @@ export const usePropLinkController = (
       ),
     [store, componentId, propName],
   );
+  // Opens the field menu, as one that inserts a token at the caret when
+  // `inserts` is set (see PropLinkState::menu), or closes it. A menu that is
+  // open keeps what it does.
   const setMenuOpen = useCallback(
-    (open: boolean) =>
+    (open: boolean, inserts: boolean = false) =>
       store.update((state) => {
         if (open) {
           return isLinker(state.menu, componentId, propName, owner)
             ? state
-            : { ...state, menu: { componentId, propName, linker: owner } };
+            : {
+                ...state,
+                menu: { componentId, propName, linker: owner, inserts },
+              };
         }
         return isLinker(state.menu, componentId, propName, linker)
           ? { ...state, menu: null }
@@ -407,7 +437,7 @@ export const usePropLinkController = (
     [store, componentId, propName],
   );
   // Gives the focus back to the prop that keeps it, if the focus is lost.
-  // Called once the link icon or the input with field tokens of a prop is
+  // Called once the "Add field" button or the input with field tokens of a prop is
   // rendered (anew).
   const restoreKeptFocus = useCallback(() => {
     if (!isProp(store.getState().keepFocus, componentId, propName)) {
@@ -441,10 +471,33 @@ export const usePropLinkController = (
     restoreKeptFocus();
   }, [store, componentId, propName, restoreKeptFocus]);
 
+  // The input with field tokens of the prop registers itself while it is
+  // rendered: the field menu inserts into it (see TokenInputHandle). Returns
+  // the function that removes it.
+  const registerTokenInput = useCallback(
+    (handle: TokenInputHandle) => {
+      const key = tokenInputKey(componentId, propName);
+      store.tokenInputs.set(key, handle);
+      return () => {
+        if (store.tokenInputs.get(key) === handle) {
+          store.tokenInputs.delete(key);
+        }
+      };
+    },
+    [store, componentId, propName],
+  );
+  // The input with field tokens of the prop, if one is rendered.
+  const tokenInput = useCallback(
+    (): TokenInputHandle | undefined =>
+      store.tokenInputs.get(tokenInputKey(componentId, propName)),
+    [store, componentId, propName],
+  );
+
   return useMemo(
     () => ({
       panel,
       menuOpen,
+      menuInserts,
       openTransform,
       openTransformWith,
       closeTransform,
@@ -454,10 +507,13 @@ export const usePropLinkController = (
       takeFocusRequest,
       keepFocus,
       restoreKeptFocus,
+      registerTokenInput,
+      tokenInput,
     }),
     [
       panel,
       menuOpen,
+      menuInserts,
       openTransform,
       openTransformWith,
       closeTransform,
@@ -467,6 +523,8 @@ export const usePropLinkController = (
       takeFocusRequest,
       keepFocus,
       restoreKeptFocus,
+      registerTokenInput,
+      tokenInput,
     ],
   );
 };

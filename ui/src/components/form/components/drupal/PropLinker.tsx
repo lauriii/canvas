@@ -1,11 +1,16 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import clsx from 'clsx';
 import {
   CheckIcon,
-  Link1Icon,
-  LinkNone1Icon,
   MagnifyingGlassIcon,
-  Pencil1Icon,
   PlusIcon,
 } from '@radix-ui/react-icons';
 import {
@@ -51,6 +56,7 @@ import {
   sourceToSteps,
   stepsFieldSource,
   stepsToSource,
+  textTokenStep,
   textTokensToSteps,
   textWithToken,
   transformMenuItems,
@@ -70,6 +76,7 @@ import type {
   EvaluatedComponentModel,
   PropSource,
 } from '@/features/layout/layoutModelSlice';
+import type { PropSourceComponent } from '@/types/Component';
 import type {
   AdapterStep,
   AdapterSuggestion,
@@ -92,7 +99,38 @@ export interface PropLinkerProps {
   linked: boolean;
 }
 
-// Where the field menu is shown: from the link icon, or as the field row of
+// What the field menu of "Add field" does with a pick, decided when it opens:
+// it replaces the value of the prop (links the whole prop), or inserts a
+// token at the caret of its text.
+type FieldMenuMode = 'replace' | 'insert';
+
+// The plain input of a prop: the one that the label next to the "Add field"
+// button labels.
+const plainInputOf = (
+  linker: HTMLElement | null,
+): HTMLInputElement | HTMLTextAreaElement | null => {
+  const labelFor = linker
+    ?.closest('.canvas-linked-prop-label-wrapper')
+    ?.querySelector('label')
+    ?.getAttribute('for');
+  const input = labelFor ? document.getElementById(labelFor) : null;
+  return input instanceof HTMLInputElement ||
+    input instanceof HTMLTextAreaElement
+    ? input
+    : null;
+};
+
+// The label of the prop that "Add field" is next to: the label in its label
+// row, or the heading of the table of the values of a prop of several
+// values. Null when it has none.
+const propLabelOf = (linker: HTMLElement | null): HTMLElement | null =>
+  linker
+    ?.closest(
+      '.canvas-linked-prop-label-wrapper, .canvas-linked-prop-label-wrapper--multiple-values',
+    )
+    ?.querySelector<HTMLElement>('label, h4') ?? null;
+
+// Where the field menu is shown: from "Add field", or as the field row of
 // the transform panel. `current` is the source whose field is checked, and
 // `entries` are the fields that the menu lists. In the panel, `steps` are
 // the steps being edited, and `replaceSteps` puts others in their place.
@@ -106,36 +144,46 @@ type FieldMenuContext = { current: unknown; entries: FieldMenuEntry[] } & (
 );
 
 /**
- * Appears as a link icon. When clicked, a menu lists the fields that can
- * populate the prop, so that the prop can be linked to one of them.
+ * Appears as "+ Add field" at the end of the label row of a prop: the one
+ * field entry point of the prop, linked or not, text or not. When clicked, a
+ * menu lists the fields that can populate the prop. A header line at its
+ * top says what a pick does, decided when the menu opens (ADR 0025
+ * decision 46):
  *
- * The menu is field first: it lists the fields that fit the prop as they
- * are (the direct suggestions), and the ones that fit through a conversion
- * that it applies when the field is picked: "Is set" for a text field on a
- * boolean prop, a date format for a date on a text prop, a Mapping for a
- * list field on a prop with allowed values: each transform declares its
- * conversion (see fieldMenuEntries in adapters/model/fieldMenu.ts). Every
- * transform stays reachable through "Use a transform", where the transforms
- * that test a value are one "Condition" entry (see transformMenuItems), and
- * a prop that holds a transform offers
- * "Edit transform". The panel that they open is also opened by the badge of
- * the prop, and by the input with field tokens of a text prop, as
- * "Advanced": which panel is open is shared state of the form (see
- * PropLinkController). The same menu is the field row of the panel (see
- * renderFieldRow).
+ * - "Replaces the value": for every prop that is not a text, and for a plain
+ *   text that is empty, fully selected or the example value of the prop. The
+ *   menu is field first: it lists the fields that fit the prop as they are
+ *   (the direct suggestions), and the ones that fit through a conversion
+ *   that it applies when the field is picked: "Is set" for a text field on a
+ *   boolean prop, a date format for a date on a text prop, a Mapping for a
+ *   list field on a prop with allowed values: each transform declares its
+ *   conversion (see fieldMenuEntries in adapters/model/fieldMenu.ts). Every
+ *   transform stays reachable through "Use a transform", where the
+ *   transforms that test a value are one "Condition" entry (see
+ *   transformMenuItems). A pick links the whole prop.
+ * - "Inserted at the cursor": for a plain text with other text in it, and
+ *   for a text that the input with field tokens shows (see TokenTextField).
+ *   The menu lists the fields of the text inputs of Compose text, and
+ *   "Insert transform". A pick inserts a token at the caret, else at the
+ *   end. Into a plain text, it stores the text as a Compose text and shows
+ *   it as the input with field tokens; a transform token, and a text that is
+ *   not complete with its token, open the panel instead. Into the input with
+ *   field tokens, it goes into the text as it is edited (see
+ *   TokenInputHandle), and a transform token opens the panel with that
+ *   text.
  *
- * A plain text prop that is not linked also gets "Insert a field": it puts a
- * field token into its text, at the caret, which stores the text as a
- * Compose text and shows it as the input with field tokens (see
- * TokenTextField). A transform token, and a text that is not complete with
- * its token, open the panel instead.
+ * The transform panel is also opened by the badge of the prop and by the
+ * pills of the input with field tokens: which panel is open is shared state
+ * of the form (see PropLinkController). The field menu is also the field row
+ * of the panel (see renderFieldRow).
  *
  * The suggestions are those of the prop in the suggestions that the server
  * sent with the component instance form. They are generated by
  * \Drupal\canvas\ShapeMatcher\PropSourceSuggester.
  *
  * @param {string} propName
- *   The machine name of the prop being linked.
+ *   The machine name of the prop being linked. The button and its menu are
+ *   named by the label of the prop next to it, else by this name.
  * @param {boolean} linked
  *   Whether the field is currently linked.
  *
@@ -154,12 +202,13 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   const selectedModel: ComponentModel | EvaluatedComponentModel | boolean =
     model?.[selectedComponentId] || false;
   const linkerRef = useRef<HTMLButtonElement>(null);
-  // A prop of several values has its link icon twice: the menu and the panel
-  // are those of the one that was clicked.
+  // A prop of several values has its "Add field" button twice: the menu and
+  // the panel are those of the one that was clicked.
   const linkerIndex = usePropLinkerIndex(linkerRef, propName, !!selectedModel);
   const {
     panel,
     menuOpen: linkerOpen,
+    menuInserts,
     setMenuOpen: setLinkerOpen,
     openTransformWith,
     closeTransform,
@@ -167,11 +216,27 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     cancelFocusRequest,
     takeFocusRequest,
     restoreKeptFocus,
+    tokenInput,
   } = usePropLinkController(selectedComponentId, propName, linkerIndex);
-  const [insertMenuOpen, setInsertMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const [fieldRowMenuOpen, setFieldRowMenuOpen] = useState(false);
+  // The button and its menus are named by the label of the prop, as it is
+  // shown next to them. The label is cut short before the button: it shows
+  // the whole label on hover. It is read once the button is rendered, and
+  // again when its menu opens.
+  const [propLabel, setPropLabel] = useState(propName);
+  const rendered = !!selectedModel;
+  useLayoutEffect(() => {
+    const label = propLabelOf(linkerRef.current);
+    const text = label?.textContent?.trim();
+    if (label && text && !label.title) {
+      label.title = text;
+    }
+    setPropLabel(text || propName);
+  }, [propName, rendered, linkerOpen]);
+  const headerId = useId();
+  const capId = useId();
   // Transform suggestions carry an `adapter` key instead of `source`.
   const fieldSuggestions = useMemo(
     () => suggestions.filter((item) => !item.adapter),
@@ -213,8 +278,8 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     selectedModel && isEvaluatedComponentModel(selectedModel)
       ? selectedModel.source?.[propName]
       : undefined;
-  // When the prop is already linked to an adapter source, unwrap it so the
-  // panel can be re-opened pre-filled via the "Edit transform" item.
+  // When the prop is already linked to an adapter source, unwrap it so that
+  // picking the field that it reads opens the panel pre-filled.
   const currentAdapterSteps = useMemo(
     () =>
       storedSource ? sourceToSteps(storedSource, adapterSuggestions) : null,
@@ -241,6 +306,36 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         : [],
     [combineSuggestion],
   );
+  // The input with field tokens shows the stored text (see LinkedFieldBox).
+  const showsTokenText = useMemo(
+    () => textTokenStep(storedSource, adapterSuggestions) !== null,
+    [storedSource, adapterSuggestions],
+  );
+  // Whether a pick of the field menu can be inserted into the text.
+  const canInsert =
+    tokenCandidates.length > 0 && (takesTokens || showsTokenText);
+  // The field menu of a prop whose text cannot take a token replaces its
+  // value, also when it was opened as one that inserts (a stale state).
+  const menuMode: FieldMenuMode =
+    canInsert && menuInserts ? 'insert' : 'replace';
+
+  // Whether the author placed the caret in the plain input of the prop: a
+  // token goes at the end of a text whose caret was never placed.
+  const caretPlacedRef = useRef(false);
+  useEffect(() => {
+    const input = takesTokens ? plainInputOf(linkerRef.current) : null;
+    if (!input) {
+      return;
+    }
+    if (document.activeElement === input) {
+      caretPlacedRef.current = true;
+    }
+    const placed = () => {
+      caretPlacedRef.current = true;
+    };
+    input.addEventListener('focus', placed);
+    return () => input.removeEventListener('focus', placed);
+  }, [takesTokens]);
 
   // The search field takes the focus when the menu opens, after the menu
   // focused itself or its first item.
@@ -253,8 +348,8 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   }, [linkerOpen, fieldRowMenuOpen]);
 
   // Linking or unlinking a prop renders its form element anew, with a new
-  // link icon: the element that had the focus is gone. The link icon takes
-  // the focus (see PropLinkController).
+  // "Add field" button: the element that had the focus is gone. The button
+  // takes the focus (see PropLinkController).
   useEffect(() => {
     if (takeFocusRequest('linker')) {
       const give = () => {
@@ -275,11 +370,15 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   // dismissal of the menu as its own, and close at once.
   const menuShownRef = useRef(false);
   const panelAfterMenuRef = useRef<AdapterStep[] | null>(null);
+  // Set when a pick inserted a token into the input with field tokens: the
+  // caret goes after a field token, and the panel that a transform token
+  // opens takes the focus (see CombinePillEditor), not "Add field".
+  const focusInTextRef = useRef(false);
   useEffect(() => {
-    if (linkerOpen || insertMenuOpen) {
+    if (linkerOpen) {
       menuShownRef.current = true;
     }
-  }, [linkerOpen, insertMenuOpen]);
+  }, [linkerOpen]);
   const openAdapterPanel = (steps: AdapterStep[]) => {
     if (menuShownRef.current) {
       panelAfterMenuRef.current = steps;
@@ -287,11 +386,17 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     }
     openTransformWith(steps);
   };
-  // The menu of the link icon or "Insert a field" has closed, and gives the
-  // focus back to its trigger, unless an item of it opens the panel: the
-  // panel takes the focus.
+  // The menu of "Add field" has closed, and gives the focus back to its
+  // trigger, unless an item of it opens the panel: the panel takes the
+  // focus. A token inserted into the input with field tokens moves the caret
+  // after itself, or opens the panel (see CombinePillEditor). The menu
+  // closes with an animation, after that panel may have taken the focus.
   const closeMenu = (event: Event) => {
     menuShownRef.current = false;
+    if (focusInTextRef.current) {
+      focusInTextRef.current = false;
+      event.preventDefault();
+    }
     const steps = panelAfterMenuRef.current;
     if (steps) {
       panelAfterMenuRef.current = null;
@@ -303,7 +408,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   if (!selectedModel) {
     return null;
   }
-  // Focuses the link icon once the form is rendered anew, unless `focus` is
+  // Focuses "Add field" once the form is rendered anew, unless `focus` is
   // false: something else takes the focus then.
   const linkSource = async (newSource: PropSource, focus: boolean = true) => {
     if (focus) {
@@ -323,7 +428,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     }
     return error;
   };
-  const handleEditTransformClick = () => {
+  const openStoredTransform = () => {
     if (currentAdapterSteps) {
       openAdapterPanel(currentAdapterSteps);
     }
@@ -366,7 +471,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       )
     ) {
       if (!menu.inPanel && currentAdapterSteps) {
-        handleEditTransformClick();
+        openStoredTransform();
       }
       return;
     }
@@ -401,23 +506,17 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
   };
   // The plain text of the prop and the caret in it, as the input shows them:
   // the stored value may not hold what was typed last yet.
+  // A caret that the author never placed is none: a token goes at the end.
   const readPlainText = (): {
     text: string;
     caret: { start: number; end: number } | null;
   } => {
-    const labelFor = linkerRef.current
-      ?.closest('.canvas-linked-prop-label-wrapper')
-      ?.querySelector('label')
-      ?.getAttribute('for');
-    const input = labelFor ? document.getElementById(labelFor) : null;
-    if (
-      input instanceof HTMLInputElement ||
-      input instanceof HTMLTextAreaElement
-    ) {
+    const input = plainInputOf(linkerRef.current);
+    if (input) {
       return {
         text: input.value,
         caret:
-          input.selectionStart === null
+          !caretPlacedRef.current || input.selectionStart === null
             ? null
             : {
                 start: input.selectionStart,
@@ -434,12 +533,44 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       caret: null,
     };
   };
-  // Inserts a token into the plain text, at the caret. A text that is
-  // complete with a field token is stored at once, and the caret goes after
-  // the token in the input with field tokens. A transform token needs its
-  // settings, and a text of optional fields only needs a field that is never
-  // empty for a required prop: the panel opens with the text.
+  // What the field menu does with a pick, when it opens: it inserts into a
+  // text with field tokens, and into a plain text with other text in it
+  // than its example value; it replaces an empty text, a text that is fully
+  // selected, the example value, and the value of any other prop.
+  const decideMenuMode = (): FieldMenuMode => {
+    if (!canInsert) {
+      return 'replace';
+    }
+    if (showsTokenText) {
+      return 'insert';
+    }
+    const { text, caret } = readPlainText();
+    // The type says an object: the example of a text prop is its text.
+    const example: unknown = (
+      inputUIData.components?.[inputUIData.selectedComponentType] as
+        PropSourceComponent | undefined
+    )?.propSources?.[propName]?.default_values?.resolved;
+    const fullySelected =
+      caret !== null && caret.start === 0 && caret.end === text.length;
+    return text === '' || fullySelected || text === example
+      ? 'replace'
+      : 'insert';
+  };
+  // Inserts a token at the caret: into the text that the input with field
+  // tokens edits, else into the plain text. In the plain text, a text that
+  // is complete with a field token is stored at once, and the caret goes
+  // after the token in the input with field tokens. A transform token needs
+  // its settings, and a text of optional fields only needs a field that is
+  // never empty for a required prop: the panel opens with the text.
   const insertToken = async (token: CombinePart) => {
+    if (showsTokenText) {
+      const input = tokenInput();
+      if (input) {
+        focusInTextRef.current = true;
+        input.insert(token);
+      }
+      return;
+    }
     if (!combineSuggestion) {
       return;
     }
@@ -593,9 +724,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       );
     });
 
-  // The content of the field menu: the one of the link icon, and the one of
-  // the field row of the transform panel, whose current field is that of the
-  // transform being edited.
+  // The content of the field menu that replaces the value: the one of "Add
+  // field", and the one of the field row of the transform panel, whose
+  // current field is that of the transform being edited.
   const renderFieldMenu = (menu: FieldMenuContext) => {
     const sections = fieldMenuSections(menu.entries);
     const showSearch = menu.entries.length >= FIELD_MENU_SEARCH_MIN;
@@ -604,18 +735,6 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       : null;
     return (
       <>
-        {!menu.inPanel && currentAdapterSteps && (
-          <>
-            <DropdownMenu.Item
-              data-testid={`edit-transform-${propName}`}
-              onSelect={handleEditTransformClick}
-            >
-              <Pencil1Icon aria-hidden />
-              Edit transform
-            </DropdownMenu.Item>
-            <DropdownMenu.Separator />
-          </>
-        )}
         {showSearch && (
           <div className={styles.search}>
             <TextField.Root
@@ -623,7 +742,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
               size="1"
               type="search"
               placeholder="Search fields…"
-              aria-label={`Search the fields for ${propName}`}
+              aria-label={`Search the fields for ${propLabel}`}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
@@ -633,8 +752,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
                 if (event.key === 'ArrowDown') {
                   event.preventDefault();
                   const search = event.currentTarget;
-                  // The first item after the search field: "Edit
-                  // transform" comes before it.
+                  // The first item after the search field.
                   [
                     ...(search
                       .closest('[role="menu"]')
@@ -798,7 +916,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
               variant="surface"
               color="gray"
               className={styles.fieldRowButton}
-              aria-label={`Field of ${propName}: ${entry ? candidateShortLabel(entry.label) : 'none'}`}
+              aria-label={`Field of ${propLabel}: ${entry ? candidateShortLabel(entry.label) : 'none'}`}
               data-testid={`transform-field-${propName}`}
             >
               {entry && (
@@ -817,7 +935,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
             // Named by its label, not by its trigger: Radix names a menu by
             // its trigger unless it is told otherwise.
             aria-labelledby={undefined}
-            aria-label={`Fields for ${propName}`}
+            aria-label={`Fields for ${propLabel}`}
           >
             {renderFieldMenu({
               current,
@@ -832,105 +950,122 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     );
   };
 
+  // Once the text that the input with field tokens edits holds as many
+  // fields and transforms as it can: why no token can be inserted.
+  const capMessage =
+    linkerOpen && menuMode === 'insert' && showsTokenText
+      ? (tokenInput()?.capMessage() ?? null)
+      : null;
+  // The content of the field menu that inserts a token at the caret. At the
+  // cap, the items stay and cannot be picked: the menu says why, also to a
+  // screen reader (see its description).
+  const renderInsertMenu = () => {
+    return (
+      <>
+        {capMessage && (
+          <div
+            id={capId}
+            className={styles.empty}
+            data-testid={`field-menu-cap-${propName}`}
+          >
+            {capMessage}
+          </div>
+        )}
+        <CandidateTreeMenuItems
+          candidates={tokenCandidates}
+          onSelect={insertFieldToken}
+          disabled={capMessage !== null}
+        />
+        {transformItems.length > 0 && (
+          <>
+            <DropdownMenu.Separator />
+            <DropdownMenu.Sub>
+              <DropdownMenu.SubTrigger
+                disabled={capMessage !== null}
+                data-token-transform-menu={propName}
+              >
+                Insert transform
+              </DropdownMenu.SubTrigger>
+              <DropdownMenu.SubContent>
+                {transformItems.map((item) => (
+                  <DropdownMenu.Item
+                    key={item.id}
+                    disabled={capMessage !== null}
+                    data-token-transform-option={item.id}
+                    onSelect={() =>
+                      insertToken({
+                        kind: 'transform',
+                        step: item.create(),
+                      })
+                    }
+                  >
+                    {item.label}
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.SubContent>
+            </DropdownMenu.Sub>
+          </>
+        )}
+      </>
+    );
+  };
+
   return (
     <>
-      {takesTokens && tokenCandidates.length > 0 && (
-        <DropdownMenu.Root
-          open={insertMenuOpen}
-          onOpenChange={setInsertMenuOpen}
-        >
-          <DropdownMenu.Trigger>
-            <button
-              type="button"
-              className={styles.linker}
-              aria-label={`Insert a field into ${propName}`}
-              title="Insert a field into the text"
-              data-testid={`insert-token-${propName}`}
-            >
-              <PlusIcon className={styles.default} aria-hidden />
-            </button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content
-            align="end"
-            side="bottom"
-            className={styles.menu}
-            // Named by its label, not by its trigger: Radix names a menu by
-            // its trigger unless it is told otherwise.
-            aria-labelledby={undefined}
-            aria-label={`Fields to insert into ${propName}`}
-            onCloseAutoFocus={closeMenu}
-          >
-            <CandidateTreeMenuItems
-              candidates={tokenCandidates}
-              onSelect={insertFieldToken}
-            />
-            {transformItems.length > 0 && (
-              <>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Sub>
-                  <DropdownMenu.SubTrigger data-token-transform-menu={propName}>
-                    Insert transform
-                  </DropdownMenu.SubTrigger>
-                  <DropdownMenu.SubContent>
-                    {transformItems.map((item) => (
-                      <DropdownMenu.Item
-                        key={item.id}
-                        data-token-transform-option={item.id}
-                        onSelect={() =>
-                          insertToken({
-                            kind: 'transform',
-                            step: item.create(),
-                          })
-                        }
-                      >
-                        {item.label}
-                      </DropdownMenu.Item>
-                    ))}
-                  </DropdownMenu.SubContent>
-                </DropdownMenu.Sub>
-              </>
-            )}
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-      )}
       <DropdownMenu.Root
         open={linkerOpen}
         onOpenChange={(open) => {
-          setLinkerOpen(open);
+          // What a pick does is decided now, from the caret and the text as
+          // they are before the menu takes the focus.
+          setLinkerOpen(open, open && decideMenuMode() === 'insert');
           if (!open) {
             setQuery('');
           }
         }}
       >
         <DropdownMenu.Trigger>
-          <button
+          <Button
             ref={linkerRef}
-            className={clsx(styles.linker, {
-              [styles.linkerOpen]: linkerOpen,
-            })}
-            aria-label={`Link ${propName} to an other field`}
+            size="1"
+            variant="ghost"
+            className={styles.addField}
+            aria-label={`Add field to ${propLabel}`}
             data-prop-linker={propName}
             data-canvas-link-suggestions={JSON.stringify(flatSuggestions)}
           >
-            {linked && <Link1Icon className={styles.default} />}
-            {!linked && <LinkNone1Icon className={styles.default} />}
-          </button>
+            <PlusIcon aria-hidden />
+            Add field
+          </Button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Content
           align="end"
           side="bottom"
           className={clsx(styles.menu, styles.fieldMenu)}
           // Named by its label, not by its trigger: Radix names a menu by
-          // its trigger unless it is told otherwise.
+          // its trigger unless it is told otherwise. Described by its header
+          // line, which a screen reader does not read among the items, and
+          // by why nothing can be inserted.
           aria-labelledby={undefined}
-          aria-label={`Fields for ${propName}`}
+          aria-label={
+            menuMode === 'insert'
+              ? `Fields to insert into ${propLabel}`
+              : `Fields for ${propLabel}`
+          }
+          aria-describedby={capMessage ? `${headerId} ${capId}` : headerId}
           onCloseAutoFocus={closeMenu}
         >
-          {renderFieldMenu({
-            current: storedSource,
-            entries,
-            inPanel: false,
-          })}
+          <DropdownMenu.Label id={headerId} className={styles.menuHeader}>
+            {menuMode === 'insert'
+              ? 'Inserted at the cursor'
+              : 'Replaces the value'}
+          </DropdownMenu.Label>
+          {menuMode === 'insert'
+            ? renderInsertMenu()
+            : renderFieldMenu({
+                current: storedSource,
+                entries,
+                inPanel: false,
+              })}
         </DropdownMenu.Content>
       </DropdownMenu.Root>
       <AdapterConfigPanel

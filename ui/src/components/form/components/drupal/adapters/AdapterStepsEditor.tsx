@@ -101,6 +101,7 @@ import {
 } from './model/values';
 
 import type { PropSource } from '@/features/layout/layoutModelSlice';
+import type { CombineInsertHandle } from './CombinePillEditor';
 import type { ConditionContext, ConditionOperator } from './model/condition';
 import type { TransformMenuItem } from './model/steps';
 import type {
@@ -192,9 +193,14 @@ export interface AdapterStepsEditorProps {
   // Text: the accessible name of the text runs of the pill editor.
   textLabel?: string;
   // Text: opens the transform panel, where the transform of a pill is
-  // edited. A pill that is clicked or inserted leads there: no settings are
-  // shown under the input (ADR 0025 decision 22).
-  onOpenTransformPill?: () => void;
+  // edited. A pill that is clicked (a field or a transform) or a transform
+  // that is inserted leads there: no settings are shown under the input
+  // (ADR 0025 decisions 22 and 46).
+  onOpenPanel?: () => void;
+  // Text: receives the handle through which the field menu of the prop
+  // inserts tokens into the text, at its caret. The input shows no insert
+  // buttons of its own (ADR 0025 decision 46).
+  textHandleRef?: React.Ref<CombineInsertHandle>;
   // The element that takes the focus when the control that should take it
   // is gone.
   fallbackFocus: () => HTMLElement | null;
@@ -226,7 +232,8 @@ export interface AdapterStepsEditorProps {
  * text step that has a previous step can hold transform pills, each with a
  * transform of the same kind in a box under the pill editor: see
  * renderTransformPill(). In the `text` variant there are no such boxes: a
- * transform pill opens the panel (see `onOpenTransformPill`).
+ * pill opens the panel (see `onOpenPanel`), and tokens are inserted from the
+ * field menu of the prop (see `textHandleRef`).
  *
  * The caller holds the steps, and remounts the editor (with a `key`) when it
  * seeds them anew: the literal editors keep local state.
@@ -237,7 +244,8 @@ export const AdapterStepsEditor = ({
   adapterSuggestions,
   variant,
   textLabel,
-  onOpenTransformPill,
+  onOpenPanel,
+  textHandleRef,
   fallbackFocus,
   field,
   fieldAbove,
@@ -1305,10 +1313,17 @@ export const AdapterStepsEditor = ({
           }}
           onShowTransform={(partIndex) =>
             variant === 'text'
-              ? onOpenTransformPill?.()
+              ? onOpenPanel?.()
               : focusTargets.current
                   .get(focusKey('pill', view.at, `${partIndex}`))
                   ?.focus()
+          }
+          onShowField={variant === 'text' ? onOpenPanel : undefined}
+          insertButtons={variant === 'panel'}
+          handleRef={
+            variant === 'text' && !isNestedLocation(view.at)
+              ? textHandleRef
+              : undefined
           }
         />
         {variant === 'panel' &&

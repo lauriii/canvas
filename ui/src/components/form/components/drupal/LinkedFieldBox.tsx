@@ -169,9 +169,10 @@ const LinkedFieldBox = ({
       cancelFocusRequest();
     }
   };
-  // The panel of the prop, rendered with its link icon (see PropLinker),
-  // opens with the stored transform. When it cannot show it, the field menu
-  // of the link icon opens instead.
+  // The panel of the prop, rendered with its "Add field" button (see
+  // PropLinker), opens with the stored transform. When it cannot show it,
+  // the field menu of "Add field" opens instead, as one that replaces the
+  // value.
   const editLink = () => {
     if (
       !openTransform(storedPanelSteps(storedSource, adapterSuggestions, true))

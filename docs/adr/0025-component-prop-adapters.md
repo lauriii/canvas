@@ -325,7 +325,8 @@ Build on the existing Adapter plugin system (adopt, not build):
     - The mechanism stays reachable: "Use a transform" lists every
       transform, and "Edit transform" is the first item while the prop
       holds one. A stored value that no field of the menu stands for is
-      edited there, unchanged.
+      edited there, unchanged. Amended by decision 46: "Edit transform" is
+      gone, and the badge opens the panel.
     - The field that the prop reads is checked, whichever transform reads
       it, and picking it opens that transform. A pick replaces a stored
       transform only when it is another field: one click on the field that
@@ -404,7 +405,8 @@ Build on the existing Adapter plugin system (adopt, not build):
       23) share one editor (`AdapterStepsEditor`): the controls, the rules
       and the live preview are the same. The input shows no settings of a
       transform token either: inserting one, or clicking its pill, opens
-      the panel with the text.
+      the panel with the text. Amended by decision 46: "Advanced…" is gone,
+      and a pill of a field opens the panel too.
     - An edit is applied with Apply, which waits for the preview, in both.
       Applying every change as it is made was rejected: a text typed letter
       by letter would store incomplete values, each one a step of undo, and
@@ -426,12 +428,14 @@ Build on the existing Adapter plugin system (adopt, not build):
       the Compose text that is the first step was rejected: the chain link
       rule would read it as the previous step, and a stored format change
       was out of scope.
-    - Inserting the first token into the plain input stores the text at
-      once when it is complete: it holds no value that the author must
-      still set. A transform token, and a text whose fields can all be
-      empty for a required prop, open the panel instead. After that, edits
-      are applied with Apply, as in the panel (decision 22): the form is
-      rendered anew after every stored change, which would lose the caret.
+    - Inserting the first token into the plain input (amended by decision
+      46: from the field menu of "+ Add field", whose separate insert menu
+      is gone) stores the text at once when it is complete: it holds no
+      value that the author must still set. A transform token, and a text
+      whose fields can all be empty for a required prop, open the panel
+      instead. After that, edits are applied with Apply, as in the panel
+      (decision 22): the form is rendered anew after every stored change,
+      which would lose the caret.
     - Removing the last token stores the plain text again, not a Compose
       text of literal text: the prop is back to the value it had before
       tokens, and its own input.
@@ -789,6 +793,10 @@ Build on the existing Adapter plugin system (adopt, not build):
       opened their menu and their panel at once. An ID of the
       `PropLinker` instance was rejected: the instance is mounted anew
       with the form, and the open panel would close.
+    - Amended by decision 46: the open field menu also records whether it
+      inserts at the cursor, so that its mode outlives a remount. The input
+      with field tokens registers an insert handle with the controller,
+      which is not state. The link icon is now "+ Add field".
 
 32. **The editor code is split by domain, without a change of behavior.**
     `adapterSource.ts` held the logic of the editor in about 4,400 lines,
@@ -1296,6 +1304,44 @@ Build on the existing Adapter plugin system (adopt, not build):
       adapter plugin of Canvas is not marked `@internal`.
     - "Adding an adapter" in the docs is now "Writing an adapter", a guide
       for the author of another module.
+46. **A prop has one field entry point: "+ Add field".** A product review
+    found two entry points confusing: a link icon in the label row, and,
+    for a text with field tokens, "Insert field", "Insert transform" and
+    "Advanced…" under the input, with a second "+" icon next to the link
+    icon of a plain text that is not linked. A prop now shows "+ Add field"
+    at the end of its label row, the same on every prop that can be
+    linked. It opens one field menu, which works in one of two modes,
+    decided when it opens and named by a header line at the top of the
+    menu.
+    - "Replaces the value": every prop that takes no field token, and a
+      plain text that is empty, fully selected or its example value. The
+      menu is the field-first menu of decision 20, and a pick links the
+      whole prop, as before.
+    - "Inserted at the cursor": a plain text with other text in it, and a
+      text that the input with field tokens shows. The menu is the one that
+      the "+" icon had: the fields of the text inputs of Compose text and
+      "Insert transform". A pick inserts a token at the caret, at the end
+      when the caret was never placed. Into a plain text, the first token
+      is stored as decision 23 says. Into the input with field tokens, the
+      token goes into the text as it is edited, through a handle that the
+      input registers with the prop link controller (decision 31), and is
+      applied with Apply. Once the text holds as many tokens as Compose
+      text can, the items cannot be picked, and the menu says why.
+    - The mode is decided from the text, not picked: a menu with both
+      lists, or a choice of mode, would be two entry points again. A text
+      that holds its example value is a value to replace, not a text to
+      complete: a new component shows its examples.
+    - Amends decision 20: "Edit transform" leaves the menu. The badge opens
+      the panel, also for a stored value that no field of the menu stands
+      for, and picking the field that a transform reads still opens it.
+    - Amends decision 22: "Advanced…" goes from the input with field
+      tokens. A pill of a field opens the transform panel with the text as
+      it is edited, as a pill of a transform already did. The panel keeps
+      "Insert field" and "Insert transform" in its Compose text step.
+    - Amends decision 23: the separate insert menu merges into the field
+      menu. The input with field tokens shows no insert buttons.
+    - No stored format and no server change. The badge stays for a prop
+      that is linked as a whole.
 
 Resolved design questions:
 

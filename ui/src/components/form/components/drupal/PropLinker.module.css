@@ -1,33 +1,45 @@
-.linker {
+/* "Add field": the label of the prop at the start of its label row, the
+   button at the end. The label is cut short before the button is, and shows
+   the whole label on hover (see PropLinker). Global as the class of the row
+   comes from a render array: the label row of a prop, and the header of the
+   table of the values of a prop of several values (see
+   canvas_stark_preprocess_field_multiple_value_form()). */
+:global(.canvas-linked-prop-label-wrapper),
+:global(.canvas-linked-prop-label-wrapper--multiple-values) {
   display: flex;
-  margin-bottom: 3px;
-  cursor: pointer;
-  border-radius: 4px;
-  font-size: 1em;
-  margin-inline: 6px;
-  &:focus {
-    outline: 2px solid var(--blue-9);
-    outline-offset: 1px;
-  }
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
-.default {
+:global(.canvas-linked-prop-label-wrapper) > label {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The required marker is drawn after the text of the label: it keeps a place
+   of its own at the end, so that it is not the first thing cut off. */
+:global(.canvas-linked-prop-label-wrapper) > label:global(.form-required) {
+  position: relative;
+  padding-inline-end: 1ch;
+}
+
+:global(.canvas-linked-prop-label-wrapper) > label:global(.form-required)::after {
+  position: absolute;
+  inset-inline-end: 0;
+}
+
+.addField {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+/* What a pick of the field menu does: a line at its top, which takes no
+   focus. */
+.menuHeader {
   color: var(--slate-11);
-}
-
-.linkerOpen {
-  .default {
-    color: var(--blue-9);
-  }
-}
-
-.default:hover {
-  color: var(--blue-9);
-}
-
-/* Global as sometimes this class comes from a render array. */
-:global(.canvas-linked-prop-label-wrapper) {
-  display: flex;
 }
 
 /* The field-first menu: a field with the icon of its kind of value and, for

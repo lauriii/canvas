@@ -225,8 +225,8 @@ const AdapterConfigPanel = ({
     >
       {/* The panel floats to the side of the form, next to the prop being
           edited, like the multivalue prop popovers: it is placed at the
-          start of the label row of the prop, not at its link icon, which
-          would put it over the form. */}
+          start of the label row of the prop, not at its "Add field"
+          button, which would put it over the form. */}
       <Popover.Anchor virtualRef={anchorRef} />
       <Popover.Content
         ref={panelRef}

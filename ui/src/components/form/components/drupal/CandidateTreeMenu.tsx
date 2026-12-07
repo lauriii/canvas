@@ -8,35 +8,39 @@ import type { CandidateTreeNode, SlotCandidate } from './adapterSource';
 // children, a selectable leaf otherwise. A node with both a candidate and
 // children exposes the candidate as its own item inside the submenu (the same
 // convention the field linker uses for a selectable parent).
+// A disabled node can be neither opened nor picked.
 const renderNode = (
   node: CandidateTreeNode,
   onSelect: (candidate: SlotCandidate) => void,
   keyPath: string,
+  disabled: boolean,
 ) => {
+  const select = () => {
+    if (!disabled && node.candidate) {
+      onSelect(node.candidate);
+    }
+  };
   if (node.children && node.children.length > 0) {
     return (
       <DropdownMenu.Sub key={keyPath}>
-        <DropdownMenu.SubTrigger>{node.label}</DropdownMenu.SubTrigger>
+        <DropdownMenu.SubTrigger disabled={disabled}>
+          {node.label}
+        </DropdownMenu.SubTrigger>
         <DropdownMenu.SubContent>
           {node.candidate && (
-            <DropdownMenu.Item
-              onClick={() => node.candidate && onSelect(node.candidate)}
-            >
+            <DropdownMenu.Item disabled={disabled} onClick={select}>
               {node.label}
             </DropdownMenu.Item>
           )}
           {node.children.map((child, index) =>
-            renderNode(child, onSelect, `${keyPath}-${index}`),
+            renderNode(child, onSelect, `${keyPath}-${index}`, disabled),
           )}
         </DropdownMenu.SubContent>
       </DropdownMenu.Sub>
     );
   }
   return (
-    <DropdownMenu.Item
-      key={keyPath}
-      onClick={() => node.candidate && onSelect(node.candidate)}
-    >
+    <DropdownMenu.Item key={keyPath} disabled={disabled} onClick={select}>
       {node.label}
     </DropdownMenu.Item>
   );
@@ -49,17 +53,21 @@ const renderNode = (
  * repeating the path text.
  *
  * Must be rendered inside a DropdownMenu.Content or DropdownMenu.SubContent.
+ * With `disabled`, the items are shown and cannot be picked: the caller says
+ * why.
  */
 const CandidateTreeMenuItems = ({
   candidates,
   onSelect,
+  disabled = false,
 }: {
   candidates: SlotCandidate[];
   onSelect: (candidate: SlotCandidate) => void;
+  disabled?: boolean;
 }) => (
   <>
     {buildCandidateTree(candidates).map((node, index) =>
-      renderNode(node, onSelect, `${index}`),
+      renderNode(node, onSelect, `${index}`, disabled),
     )}
   </>
 );

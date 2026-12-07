@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useImperativeHandle, useRef } from 'react';
 import { Cross2Icon, PlusIcon } from '@radix-ui/react-icons';
 import { Box, Button, DropdownMenu, Flex, Text } from '@radix-ui/themes';
 
@@ -32,6 +32,23 @@ export const ensureTrailingText = (parts: CombinePart[]): CombinePart[] =>
     : parts;
 
 /**
+ * What a control outside the pill editor reaches of it: the field menu of a
+ * text prop inserts its tokens through it (see TokenTextField).
+ */
+export interface CombineInsertHandle {
+  // Inserts a pill where the caret was last in the text, else at the end,
+  // as the insert buttons of the editor do.
+  insert: (part: CombinePart) => void;
+  // Why no pill can be inserted, or null: the value holds as many fields and
+  // transforms as it can.
+  capMessage: () => string | null;
+}
+
+// Why no pill can be inserted into a value of `maxParts` pills.
+const combineCapMessage = (maxParts: number): string =>
+  `A combined value can hold at most ${maxParts} fields and transforms`;
+
+/**
  * Token/pill editor for the combine adapter: the author writes free text and
  * inserts field references as inline pills. The ordered parts serialize to
  * combine's `pattern` input, which holds the text with a placeholder for
@@ -45,7 +62,9 @@ export const ensureTrailingText = (parts: CombinePart[]): CombinePart[] =>
  * A pill is inserted where the caret was last in the text (see
  * insertCombinePart), else at the end, and the caret then goes after it.
  * The same editor is the input of a text prop that holds fields (see
- * TokenTextField).
+ * TokenTextField). There it shows no insert buttons (`insertButtons`): the
+ * field menu of the prop inserts through `handleRef`, and a pill of a field
+ * leads to the transform panel (`onShowField`), as a transform pill does.
  */
 export const CombinePillEditor = ({
   parts,
@@ -55,8 +74,11 @@ export const CombinePillEditor = ({
   transformItems = [],
   needsNeverEmptyPart,
   textLabel = 'Combined text',
+  insertButtons = true,
+  handleRef,
   onChange,
   onShowTransform,
+  onShowField,
 }: {
   parts: CombinePart[];
   // The number of pills the adapter can store (see combineMaxParts).
@@ -68,6 +90,13 @@ export const CombinePillEditor = ({
   transformItems?: TransformMenuItem[];
   // Moves to the box that holds the transform of a pill.
   onShowTransform?: (partIndex: number) => void;
+  // Set when a pill of a field leads somewhere too: its label is a button.
+  onShowField?: () => void;
+  // Whether the editor shows "Insert field" and "Insert transform". Without
+  // them, pills are inserted through `handleRef`.
+  insertButtons?: boolean;
+  // Receives the handle that inserts a pill from outside the editor.
+  handleRef?: React.Ref<CombineInsertHandle>;
   // Set when the value holds optional fields only: for a required prop it
   // needs a part that is never empty (see combineHasContent).
   needsNeverEmptyPart?: boolean;
@@ -142,7 +171,8 @@ export const CombinePillEditor = ({
     }
   });
   // Where the caret was last in the text: a pill is inserted there. A text run
-  // keeps its selection when it loses the focus to "Insert field".
+  // keeps its selection when it loses the focus to "Insert field" or to the
+  // field menu of the prop.
   const lastCaret = useRef<CombineCaret | null>(null);
   const keepCaret = (index: number, input: HTMLInputElement) => {
     lastCaret.current = {
@@ -250,6 +280,17 @@ export const CombinePillEditor = ({
   const insertTransform = (item: TransformMenuItem) => {
     insertPart({ kind: 'transform', step: item.create() });
   };
+  // Inserts a pill from outside the editor: the caret moves after it, or a
+  // transform pill leads to its transform, as for an insert button. The menu
+  // that inserted it is not one of the editor's (see `inserted`): it keeps
+  // the focus from going back to its trigger itself.
+  useImperativeHandle(handleRef, () => ({
+    insert: (part: CombinePart) => {
+      insertPart(part);
+      inserted.current = false;
+    },
+    capMessage: () => (atCap ? combineCapMessage(maxParts) : null),
+  }));
 
   const onlyEmpty =
     parts.length === 1 && parts[0].kind === 'text' && parts[0].text === '';
@@ -307,14 +348,20 @@ export const CombinePillEditor = ({
                     : undefined
               }
             >
-              {part.kind === 'transform' ? (
+              {part.kind === 'transform' ||
+              (part.kind === 'field' && onShowField) ? (
                 // The transform of the pill is edited in a box under the
-                // editor: the pill leads there.
+                // editor: the pill leads there. In the input of a text prop,
+                // every pill leads to the transform panel.
                 <button
                   type="button"
                   className={styles.combinePillLink}
                   aria-label={`Show the settings of ${label}`}
-                  onClick={() => onShowTransform?.(index)}
+                  onClick={() =>
+                    part.kind === 'transform'
+                      ? onShowTransform?.(index)
+                      : onShowField?.()
+                  }
                 >
                   {label}
                 </button>
@@ -338,80 +385,87 @@ export const CombinePillEditor = ({
         })}
       </Flex>
       {/* The buttons wrap in a narrow Settings panel. */}
-      <Flex align="center" gap="4" mt="2" wrap="wrap">
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger>
-            <Button
-              size="1"
-              variant="ghost"
-              disabled={atCap || candidates.length === 0}
-              data-testid="combine-insert-field"
-            >
-              <PlusIcon />
-              Insert field
-            </Button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content onCloseAutoFocus={onMenuCloseAutoFocus}>
-            {previousLabel !== undefined && !hasPrevious && (
-              <DropdownMenu.Item
-                data-testid="combine-insert-previous"
-                onClick={insertPrevious}
-              >
-                {previousPillName(previousLabel)}
-              </DropdownMenu.Item>
-            )}
-            <CandidateTreeMenuItems
-              candidates={candidates}
-              onSelect={insertField}
-            />
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-        {transformItems.length > 0 && (
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger>
-              <Button
-                size="1"
-                variant="ghost"
-                disabled={atCap}
-                data-testid="combine-insert-transform"
-              >
-                <PlusIcon />
-                Insert transform
-              </Button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content onCloseAutoFocus={onMenuCloseAutoFocus}>
-              {transformItems.map((item) => (
-                <DropdownMenu.Item
-                  key={item.id}
-                  data-transform-option={item.id}
-                  onClick={() => insertTransform(item)}
+      {(insertButtons ||
+        atCap ||
+        (previousLabel !== undefined && !hasPrevious) ||
+        needsNeverEmptyPart) && (
+        <Flex align="center" gap="4" mt="2" wrap="wrap">
+          {insertButtons && (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                <Button
+                  size="1"
+                  variant="ghost"
+                  disabled={atCap || candidates.length === 0}
+                  data-testid="combine-insert-field"
                 >
-                  {item.label}
-                </DropdownMenu.Item>
-              ))}
-            </DropdownMenu.Content>
-          </DropdownMenu.Root>
-        )}
-        {atCap && (
-          // A step that became a later chain step gains the pill of the
-          // previous step, which can exceed the cap: Apply is disabled until
-          // a field is removed (see isStepComplete).
-          <Text size="1" color={inputCount > maxParts ? 'red' : 'gray'}>
-            A combined value can hold at most {maxParts} fields and transforms
-          </Text>
-        )}
-        {previousLabel !== undefined && !hasPrevious && (
-          <Text size="1" color="gray">
-            Insert the previous step&#8217;s value to complete this step
-          </Text>
-        )}
-        {needsNeverEmptyPart && (
-          <Text size="1" color="gray">
-            Add a required field: the text is not shown when every field is
-            empty
-          </Text>
-        )}
-      </Flex>
+                  <PlusIcon />
+                  Insert field
+                </Button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content onCloseAutoFocus={onMenuCloseAutoFocus}>
+                {previousLabel !== undefined && !hasPrevious && (
+                  <DropdownMenu.Item
+                    data-testid="combine-insert-previous"
+                    onClick={insertPrevious}
+                  >
+                    {previousPillName(previousLabel)}
+                  </DropdownMenu.Item>
+                )}
+                <CandidateTreeMenuItems
+                  candidates={candidates}
+                  onSelect={insertField}
+                />
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          )}
+          {insertButtons && transformItems.length > 0 && (
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                <Button
+                  size="1"
+                  variant="ghost"
+                  disabled={atCap}
+                  data-testid="combine-insert-transform"
+                >
+                  <PlusIcon />
+                  Insert transform
+                </Button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content onCloseAutoFocus={onMenuCloseAutoFocus}>
+                {transformItems.map((item) => (
+                  <DropdownMenu.Item
+                    key={item.id}
+                    data-transform-option={item.id}
+                    onClick={() => insertTransform(item)}
+                  >
+                    {item.label}
+                  </DropdownMenu.Item>
+                ))}
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          )}
+          {atCap && (
+            // A step that became a later chain step gains the pill of the
+            // previous step, which can exceed the cap: Apply is disabled until
+            // a field is removed (see isStepComplete).
+            <Text size="1" color={inputCount > maxParts ? 'red' : 'gray'}>
+              {combineCapMessage(maxParts)}
+            </Text>
+          )}
+          {previousLabel !== undefined && !hasPrevious && (
+            <Text size="1" color="gray">
+              Insert the previous step&#8217;s value to complete this step
+            </Text>
+          )}
+          {needsNeverEmptyPart && (
+            <Text size="1" color="gray">
+              Add a required field: the text is not shown when every field is
+              empty
+            </Text>
+          )}
+        </Flex>
+      )}
     </Box>
   );
 };

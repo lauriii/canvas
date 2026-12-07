@@ -475,7 +475,7 @@ test.describe('Templates - General', () => {
     await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
 
     // Link heading to Title field
-    await page.getByLabel('Link heading to an other field').click();
+    await page.getByLabel('Add field to heading').click();
     await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
 
     // Verify the linked field box appears

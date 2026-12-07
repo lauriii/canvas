@@ -122,8 +122,8 @@ system_prompt: |-
   * The new template opens in the editor. At least one item of that content type must exist to build it. Without one, the editor shows "No preview content is available" and a button to add an item.
   * Choose which item to preview with "Select content to preview" in the top bar. The item does not have to be published, but you need permission to view it.
   * Build the layout as on a page: drag components from the Library and arrange them.
-  * To show the content's own values, select a component and click the link icon next to a setting's label in the right panel. Choose a field from the list. Fields of related content, such as the author, open in a submenu. The setting then shows that field's value for each item, and the preview shows the value of the item being previewed.
-  * The link icon only appears next to settings that a field of the content type can fill. Other settings hold a fixed value, which is the same for every item.
+  * To show the content's own values, select a component and click "+ Add field" at the end of a setting's label row in the right panel. Choose a field from the list. Fields of related content, such as the author, open in a submenu. The setting then shows that field's value for each item, and the preview shows the value of the item being previewed.
+  * "+ Add field" only appears on settings that a field of the content type can fill. Other settings hold a fixed value, which is the same for every item.
   * A linked setting shows the field's name instead of an input. Click × to unlink it. The setting then goes back to the component's default value.
   * A new template takes effect once it is published through "Review N changes". From then on every item of that type uses it. A single item cannot differ from its template.
   * Under "Templates" > "Content types", each template's menu has "Delete template". The "Full content" template's menu also has "Page template", to choose which page template surrounds it: "Site default" or a named one. This needs the "Administer page template" permission.

@@ -1,14 +1,14 @@
 // The props of a component instance form, as far as the transforms ("prop
-// adapters") are concerned: each prop has its label with its link icon (see
-// PropLinker), and the badge of its link (see LinkedFieldBox) or its plain
+// adapters") are concerned: each prop has its label with its "Add field"
+// button (see PropLinker), and the badge of its link (see LinkedFieldBox) or its plain
 // input, with the label and the description of its stored source. The
 // server renders the form anew when a prop is linked or unlinked:
 // here the elements of a prop are rendered anew when its stored source
 // changes.
 //
-// A prop of several values gets its link icon twice, as the server renders
-// its form: with its label, and in the header of the table of its values
-// (see canvas_stark_preprocess_field_multiple_value_form()).
+// A prop of several values gets its "Add field" button twice, as the server
+// renders its form: with its label, and in the header of the table of its
+// values (see canvas_stark_preprocess_field_multiple_value_form()).
 //
 // Test files mock the server with propAdapterMocks.ts.
 // @see ui/src/components/ComponentInstanceForm.tsx

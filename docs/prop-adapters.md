@@ -693,11 +693,25 @@ see [Editor UI](#editor-ui).
 
 ## Editor UI
 
-In the content template editor, the prop picker (the link icon next to a prop
-label) is a menu of fields. It lists the fields that can populate the prop:
-the ones that fit it as they are, and the ones that fit through a
-conversion that the menu applies when the field is picked. A field is not
-picked by choosing a transform first.
+In the content template editor, each prop has one field entry point:
+"+ Add field" at the end of its label row (`PropLinker`), the same button
+on every prop that can be linked, linked or not, text or not. The label
+of the prop is cut short before the button is, keeps its required marker,
+and shows in full on hover. The button is named `Add field to <label>`,
+by the label of the prop next to it (else by its machine name). It opens
+one field menu, which works in one of two modes, decided when it opens. A
+header line at the top of the menu, which takes no focus, names the mode
+and describes the menu (`aria-describedby`) (ADR 0025 decision 46):
+
+| Mode | For | The menu lists | A pick |
+|---|---|---|---|
+| Replaces the value | every prop that takes no field token (not a text, a rich text, a text with a badge); a plain text that is empty, fully selected, or its example value | the fields, field first (below), "More fields" and "Use a transform" | links the whole prop |
+| Inserted at the cursor | a plain text with other text in it; a text that the input with field tokens shows | the fields of the text inputs of Compose text, and "Insert transform" | inserts a token at the caret, at the end if the caret was never placed (see [Field tokens in a text prop](#field-tokens-in-a-text-prop)) |
+
+The menu that replaces the value is the prop picker: a menu of fields. It
+lists the fields that can populate the prop: the ones that fit it as they
+are, and the ones that fit through a conversion that the menu applies when
+the field is picked. A field is not picked by choosing a transform first.
 
 - **The fields that fit the prop come first**, in the order of the
   suggestions. Then the fields that fit through a conversion, conversion by
@@ -765,10 +779,11 @@ picked by choosing a transform first.
 - **Every transform stays available.** "Use a transform" lists the
   transforms that are offered for the prop, and opens the panel with the
   one that is picked. The transforms that test a value are one entry there,
-  "Condition" (see [One condition row](#one-condition-row)). A prop that holds a transform that the panel can show
-  has "Edit transform" as the first item of the menu. A stored transform
-  that no field of the menu stands for (a chain, a Compose text) is edited
-  there.
+  "Condition" (see [One condition row](#one-condition-row)). A stored
+  transform is edited from the badge of the prop, which opens the panel,
+  also one that no field of the menu stands for (a chain, a Compose text
+  that the input with field tokens cannot show). The menu has no "Edit
+  transform" item.
 - **The settings of a transform are edited in the transform panel**: the
   operator of a condition, the cases of a Mapping, the format of a date.
   The badge is one button: it opens the panel. The field row at the top of
@@ -1200,7 +1215,7 @@ configuration panel:
   - The badge is one button, named `<prop>: <field>, <transform>. Edit the
     link`. It opens the transform panel, whose field row changes the
     field; when the panel cannot show the stored transform, it opens the
-    menu of the link icon instead. The badge and the link icon are rendered
+    menu of "Add field" instead. The badge and "Add field" are rendered
     apart, from the form that the server sends: they share which panel and
     which menu are open through the prop link controller (see
     [The prop link controller](#the-prop-link-controller)). Hovering the
@@ -1303,9 +1318,9 @@ of an Equals. A component that fails to render logs the full path too:
 
 The panel closes only after the layout update succeeds. When the server
 rejects the update, the panel stays open with the configuration and shows the
-server's message. Closing the panel returns focus to the prop's link icon.
+server's message. Closing the panel returns focus to "Add field" of the prop.
 Linking a prop, applying a transform and unlinking render the form element
-of the prop anew: its new link icon takes the focus (a focus request of the
+of the prop anew: its new "Add field" takes the focus (a focus request of the
 prop link controller), so that it does not drop to the page.
 A control that removes itself keeps the focus in the panel, where Backspace
 and Delete do not delete the selected component: "Use a transform" moves it
@@ -1315,7 +1330,7 @@ the button that shows it again, and removing a step to "Add step".
 The editor's shortcuts that act on the selected component (delete, copy,
 paste) skip a key pressed in the Settings panel, in a dialog such as the
 panel, and in a menu (`ui/src/utils/editorShortcuts.ts`, ADR 0025 decision
-27): Backspace and Delete on the link icon of a prop, "Insert a field", the
+27): Backspace and Delete on "Add field" of a prop, the
 items of its menus, its badge, the unlink button or a pill do not delete
 the component. Undo and redo skip the panel, which holds an edit that is not
 applied (`data-canvas-unapplied-draft`): an undo would change the layout
@@ -1328,25 +1343,28 @@ nothing anywhere else either (`ui.unappliedEditOpen`, see `UndoRedo.tsx`):
 Apply or Cancel first.
 
 The field menus are named by what they list: "Fields for heading" for the
-menu of the link icon and of the field row, "Fields to insert into note" for
-"Insert a field". A Radix menu is otherwise named by its trigger
+menu of "Add field" that replaces the value and for the menu of the field
+row, "Fields to insert into note" for the menu of "Add field" that inserts
+at the cursor. A Radix menu is otherwise named by its trigger
 (`aria-labelledby`), so the menus set `aria-labelledby` to nothing.
 
 Component tests (Vitest and React Testing Library) cover these interactions,
 next to the components in `ui/src/components/form/components/drupal/`:
-`PropLinker.test.tsx` (the field menus, the field row, one panel at a time,
-the link icon of a prop of several values, the panel and the menu when
-another component is selected, the first field token, a transform inserted
-into a plain text, a focus that the author moved),
+`PropLinker.test.tsx` ("Add field" in the label row, the two modes of the
+field menu, the field row, one panel at a time, "Add field" of a prop of
+several values, the panel and the menu when another component is selected,
+the first field token, a transform inserted into a plain text, a focus that
+the author moved),
 `LinkedFieldBox.test.tsx` (the badge, unlinking),
 `AdapterConfigPanel.test.tsx` (the preview and Apply, the title, the
 preview of a boolean and of an allowed value, why Apply is disabled, the
 question before Cancel, the close button and Escape discard a changed
 draft, the preview error, Undo and Redo disabled while it is open, the
-date format, moving a step, the rows of a Mapping) and `TokenTextField.test.tsx` (pills, the caret, Apply and
-Reset, the focus that stays in the prop when its stored value changes). They render the props of a component instance form with
+date format, moving a step, the rows of a Mapping) and `TokenTextField.test.tsx` (pills, a token of the field menu
+inserted at the caret, the pills that open the panel, Apply and Reset, the
+focus that stays in the prop when its stored value changes). They render the props of a component instance form with
 `ui/tests/vitest/components/PropAdapterForm.tsx`: each prop has its label
-with its link icon, and its badge or its plain input, and is rendered anew
+with its "Add field" button, and its badge or its plain input, and is rendered anew
 when its stored source changes, as the server renders the form anew (a test
 can turn that off, so that the elements of the prop get the new source). The
 suggestions and the stored sources are a fixture of a component in a story
@@ -1420,9 +1438,9 @@ a component test edits in the panel without code of its own, and
 
 ### The prop link controller
 
-The link icon of a prop (`PropLinker`), its badge (`LinkedFieldBox`) and
-its input with field tokens (`TokenTextField`) are rendered apart, from the
-form that the server sends. They share state through one React context,
+The "Add field" button of a prop (`PropLinker`), its badge
+(`LinkedFieldBox`) and its input with field tokens (`TokenTextField`) are
+rendered apart, from the form that the server sends. They share state through one React context,
 `PropLinkControllerProvider`
 (`ui/src/components/form/components/drupal/PropLinkController.tsx`). It is
 provided once, above the form in `ComponentInstanceForm.tsx`, so it outlives
@@ -1434,32 +1452,42 @@ the form, which is mounted anew on every undo and redo. It holds:
   `openTransform()`, which tells whether the panel opened: it keeps the
   draft of a panel of the same prop that is open, and returns false when
   the panel cannot show the stored transform; the badge then opens the
-  menu. "Advanced…" of the input with field tokens and the menu items call
+  menu. The pills of the input with field tokens and the menu items call
   `openTransformWith()` with their steps.
-- **The open field menu** of a link icon, which the badge also opens.
+- **The open field menu** of an "Add field" button, which the badge also
+  opens, and its mode: whether it inserts at the cursor (`inserts`). The
+  mode is decided when the menu opens, and is kept while the form is
+  mounted anew, whose plain input shows the stored text again. The badge
+  opens the menu that replaces the value.
+- **The input with field tokens** of a prop, while it is rendered: it
+  registers a handle (`registerTokenInput()`, `TokenInputHandle`) through
+  which the field menu inserts a token into the text as it is edited, at
+  its caret, and reads whether the text holds as many tokens as it can
+  (`tokenInput()`). The handle is not state: nothing renders from it.
 - **A focus request**: the element of a prop that takes the focus once it
-  is rendered anew, once: its link icon after a link, an Apply or an
+  is rendered anew, once: its "Add field" button after a link, an Apply or an
   unlink, a text run of its input with field tokens after the first field
   token or an Apply there. It is taken in an effect of the element that is
-  rendered (anew) for that prop and component: the link icon when it mounts
+  rendered (anew) for that prop and component: "Add field" when it mounts
   or its linked state changes, the input with field tokens when it mounts or
   its stored value changes. It moves only a focus that is lost (on the page,
   or on an element that is gone): an author who moved the focus while the
   update was stored keeps it there. An update that fails drops the request.
 - **The prop that keeps the focus**: set when the stored value of a prop
   changes while the focus is in its input with field tokens (an undo, a
-  redo). Each time its link icon or input is rendered anew while the focus
-  is lost, the last text run takes it, else the link icon.
+  redo). Each time its "Add field" button or input is rendered anew while
+  the focus is lost, the last text run takes it, else "Add field".
 
-The menu and the panel are those of one link icon. A prop of several values
-has its link icon twice: with its label, and in the header of the table of
-its values (`canvas_stark_preprocess_field_multiple_value_form()`). Each
-`PropLinker` knows which link icon of the prop it renders, by its position
-among them in the form (`usePropLinkerIndex()`), and the state names it.
-Only the link icon that was clicked opens its menu and its panel; the badge
-and the input with field tokens open those of the first one. The position,
-not an ID of the instance, names it, so the panel stays open when the form
-is mounted anew. So does the field menu: the link icon mounted anew shows
+The menu and the panel are those of one "Add field" button. A prop of
+several values has the button twice: with its label, and in the header of
+the table of its values
+(`canvas_stark_preprocess_field_multiple_value_form()`). Each `PropLinker`
+knows which button of the prop it renders, by its position among them in
+the form (`usePropLinkerIndex()`), and the state names it. Only the button
+that was clicked opens its menu and its panel; the badge and the input with
+field tokens open those of the first one. The position, not an ID of the
+instance, names it, so the panel stays open when the form is mounted anew.
+So does the field menu: the button mounted anew shows
 it open, and the field picked in it is linked, also when the form is
 mounted anew between the press and the release of the item
 (`PropLinker.test.tsx`).
@@ -1467,7 +1495,7 @@ mounted anew between the press and the release of the item
 A request lasts until it is taken, until another request replaces it, or
 until the next click (`pointerdown`): a click decides where the focus goes.
 The prop that keeps the focus is also dropped once the focus moves out of
-its link icon and input. No request expires after a time. Each part of the
+its "Add field" button and input. No request expires after a time. Each part of the
 state names its component, and the props of another component do not read
 it. The panel and the menu close when another component is selected, not
 while no component is selected, so that a selection that is cleared for a
@@ -1605,22 +1633,33 @@ stored as the transforms that exist, and nothing else
 | Text and fields | A Compose text: the text as its pattern, a field in a text input |
 | Text, fields and transforms | The transform of the first transform token as the step before a Compose text, whose pill of the previous step stands where that token is. The other transform tokens are transform pills |
 
-- **The first token goes into the plain input.** A text prop for which
-  Compose text is offered has a "+" button next to its link icon, "Insert a
-  field into <prop>". It lists the fields of the text inputs of Compose
-  text, and "Insert transform". The field is inserted at the caret of the
-  input (a selected text is replaced), and the text is stored as a Compose
-  text at once (`textWithToken()`). The prop then shows the input with
+- **Tokens are inserted from "Add field".** For a text prop for which
+  Compose text is offered, the field menu of "Add field" inserts at the
+  cursor when the text holds other text than its example value, and when
+  the input with field tokens shows it (see [Editor UI](#editor-ui)). It
+  lists the fields of the text inputs of Compose text, and "Insert
+  transform". An empty text, a fully selected one and the example value are
+  replaced instead: the menu links the whole prop, as for any other prop.
+- **The first token goes into the plain input.** The field is inserted at
+  the caret of the input (a selected text is replaced), at the end when the
+  author never placed the caret, and the text is stored as a Compose text
+  at once (`textWithToken()`). The prop then shows the input with
   tokens, with the caret after the token. A text that is not complete with
   its token (for a required prop, a text whose fields can all be empty) and
   a transform token open the transform panel with the text, because a
   transform needs its settings first.
 - **The input with tokens** (`TokenTextField`) is the pill editor of
   Compose text, as the panel shows it: text runs, field pills and
-  transform pills, "Insert field" and "Insert transform". Tokens are
-  inserted at the caret. A transform token has no settings under the input
-  (ADR 0025 decision 22): inserting one, or clicking its pill, opens the
-  transform panel with the text as it is edited, where its settings are.
+  transform pills. It has no insert buttons of its own (ADR 0025 decision
+  46): the field menu of "Add field" inserts a token into the text as it is
+  edited, at the caret where it was last, else at the end, and the text is
+  applied with Apply. Once the text holds as many fields and transforms as
+  Compose text can, the items of the menu cannot be picked, and the menu
+  says why, in a line that also describes it. A token has no settings under the input (ADR 0025 decision
+  22): inserting a transform, or clicking a pill of a field or of a
+  transform, opens the transform panel with the text as it is edited,
+  where the settings are. The panel keeps "Insert field" and "Insert
+  transform" in its Compose text step.
 - **The transform tokens.** The chain link rule reads the nested transform
   in the text input with the lowest number as the previous step. A text
   with transform tokens is therefore stored with its first transform token
@@ -1634,11 +1673,10 @@ stored as the transforms that exist, and nothing else
   as it is stored. A longer chain, a transform that holds another transform,
   a stored transform that the panel cannot show, a separator that is not a
   literal, and a source without a pattern are shown with the badge, are
-  edited through "Edit transform" in its menu, and stay as they are
-  stored.
+  edited in the panel that the badge opens, and stay as they are stored.
 - **Removing the last token turns the text back into plain text.** Applied,
   a text without tokens is stored as the static value of the prop, and the
-  prop shows its plain input again, with the link icon focused. An empty
+  prop shows its plain input again, with "Add field" focused. An empty
   text stores the default value of the prop, as unlinking does. The form
   keeps the value that the plain input had before the prop held tokens:
   Apply clears it, so that the plain input shows the stored text.
@@ -1647,25 +1685,26 @@ stored as the transforms that exist, and nothing else
   Apply is enabled once the preview of the edited text succeeded, so a text
   that is not complete is never stored. A text without tokens needs no
   preview. After Apply the last text run takes the focus, and after Reset
-  too. "Advanced…" opens the transform panel with the text as it is
-  edited, as two steps when it holds a transform token.
+  too. A pill opens the transform panel with the text as it is edited, as
+  two steps when it holds a transform token.
 - **Focus and keys.** Backspace and Delete in the input do not reach the
   editor's shortcuts, as nowhere in the Settings panel, and neither do
   undo and redo while an edit is not applied (`data-canvas-unapplied-draft`). An undo or a redo with the focus in the input renders it anew:
-  its last text run takes the focus, or the link icon of the prop when the
+  its last text run takes the focus, or "Add field" of the prop when the
   stored value is no text with tokens any more, such as the plain text. The
   prop takes the focus back again when the form of the component is
   rendered anew a moment later, but only while the focus is on the page
   (the prop that keeps the focus, see
   [The prop link controller](#the-prop-link-controller)). The input is a group named `Text of <prop>`, its
-  text runs are named `<prop>: text 1`, `<prop>: text 2`, and the buttons
-  of the pills `Remove <field>`. The group is described by the whole text
+  text runs are named `<prop>: text 1`, `<prop>: text 2`, the buttons
+  of the pills `Show the settings of <field>` and `Remove <field>`. The group is described by the whole text
   as it is edited, with each pill as its name in brackets: `Paid for by
   [Sponsor]` (`combinePartsText()`), so a screen reader also reads the text
   that its inputs split up. The buttons wrap in a narrow Settings panel.
 - **Rich text props take no tokens.** Compose text outputs plain text,
   which the shape matcher does not offer for a prop with
-  `contentMediaType: text/html`, so such a prop has no "+" button. A value
+  `contentMediaType: text/html`, so the field menu of such a prop always
+  replaces its value. A value
   inserted into HTML would need escaping, and a field of formatted text
   would bring markup of its own. A rich text prop is linked to a field of
   formatted text as a whole, or to a condition, a Mapping or a Fallback.
@@ -2893,8 +2932,15 @@ adapters, with its own updates.
 - Field tokens in a text prop have these limits:
   - Each text run between two tokens is an input of one line. A long run
     does not wrap: it scrolls within its line in a narrow Settings panel.
-  - The "+" button that inserts the first token is next to the label of the
-    prop, not inside its input. It takes the caret that the input had last.
+  - "Add field", which inserts the tokens, is at the end of the label row
+    of the prop, not inside its input. It takes the caret that the input
+    had last. Which mode its menu opens in is decided from the text: to
+    insert a field into a text that holds its example value, change the
+    text first.
+  - The menu that inserts at the cursor cannot link the whole prop. To
+    replace the text with a field, empty or select the whole plain text
+    first; a text with field tokens is turned back into plain text by
+    removing its tokens.
   - Backspace at the edge of a token does not remove it: its button does.
   - A transform token, and a field token that leaves the text incomplete,
     open the transform panel from the plain input.
@@ -2987,7 +3033,7 @@ adapters, with its own updates.
     every date field. So the panel opens for a date text, with the preview,
     for the author to pick the format; only a timestamp, which always has a
     time of day, is applied at once (`conversionOpensPanel()`). Another
-    format is picked in the panel, through "Edit transform".
+    format is picked in the panel, which the badge opens.
   - Fields are told apart by their labels. Two candidates with the same
     label (a created date as a date and as a number) are listed once.
   - "More fields" is decided by the label: a field whose label is a path.
@@ -2995,9 +3041,9 @@ adapters, with its own updates.
     (`Image → Alternative text`) is listed there too.
   - The search filters the labels of the fields, not the names of the
     conversions or the transforms.
-  - Opened from the badge, the menu is placed at the link icon of the prop
+  - Opened from the badge, the menu is placed at "Add field" of the prop
     and can cover the badge.
-  - Picking another field in the menu of the link icon applies the
+  - Picking another field in the menu of "Add field" applies the
     conversion of that field anew: an operator, a value, `then` and `else`
     that were set are not kept. Change the field in the field row of the
     panel to keep them.

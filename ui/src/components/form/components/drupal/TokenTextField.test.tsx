@@ -7,6 +7,7 @@ import {
 import { mocks, resetMocks } from '@tests/vitest/components/propAdapterMocks';
 import {
   literal,
+  noticeSuggestions,
   storyCandidates,
   stringStatic,
 } from '@tests/vitest/fixtures/propSources';
@@ -50,13 +51,21 @@ const renderText = (options: Parameters<typeof renderPropForm>[1] = {}) => {
   return { ...rendered, field, textRun };
 };
 
+// Opens the field menu of the prop from "Add field".
+const openFieldMenu = async (
+  user: ReturnType<typeof renderPropForm>['user'],
+) => {
+  await user.click(screen.getByRole('button', { name: 'Add field to text' }));
+  return screen.findByRole('menu', { name: 'Fields to insert into text' });
+};
+
 const composeText = (pattern: string, inputs: Record<string, unknown>) => ({
   sourceType: 'adapter:combine',
   adapterInputs: { pattern: literal(stringStatic, pattern), ...inputs },
 });
 
 describe('TokenTextField', () => {
-  it('shows the text with its fields as pills, in place of a badge', () => {
+  it('shows the text with its fields as pills, in place of a badge, and no button to insert a token', () => {
     const { field, textRun } = renderText();
 
     expect(textRun(1)).toHaveValue('Paid for by ');
@@ -70,12 +79,11 @@ describe('TokenTextField', () => {
         .map(
           (button) => button.getAttribute('aria-label') ?? button.textContent,
         ),
-    ).toEqual([
-      'Remove Sponsor',
-      'Insert field',
-      'Insert transform',
-      'Edit the text of Text in the transform panel',
-    ]);
+    ).toEqual(['Show the settings of Sponsor', 'Remove Sponsor']);
+    // The field menu of the prop inserts the tokens.
+    expect(
+      within(field).queryByRole('button', { name: /Insert|Advanced/ }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('linked-field-label-text'),
     ).not.toBeInTheDocument();
@@ -85,21 +93,24 @@ describe('TokenTextField', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('inserts a field where the caret was, and the caret goes after it', async () => {
+  it('inserts a field of the field menu into the text as it is edited, where the caret was, and the caret goes after it', async () => {
     const { user, field, textRun } = renderText();
+    await user.type(textRun(2), '.');
     await user.click(textRun(1));
     // The caret after "Paid ".
     textRun(1).setSelectionRange(5, 5);
 
-    await user.click(
-      within(field).getByRole('button', { name: 'Insert field' }),
-    );
-    await user.click(await screen.findByRole('menuitem', { name: 'Kicker' }));
+    const menu = await openFieldMenu(user);
+    expect(menu).toHaveAccessibleDescription('Inserted at the cursor');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Kicker' }));
 
     expect(textRun(1)).toHaveValue('Paid ');
     expect(textRun(2)).toHaveValue('for by ');
-    expect(textRun(3)).toHaveValue('');
-    expect(field).toHaveAccessibleDescription('Paid [Kicker]for by [Sponsor]');
+    expect(textRun(3)).toHaveValue('.');
+    expect(field).toHaveAccessibleDescription('Paid [Kicker]for by [Sponsor].');
+    // It is applied with Apply, as an edit of the text.
+    expect(mocks.updates).toEqual([]);
+    expect(within(field).getByText('Not applied')).toBeInTheDocument();
     await waitFor(() => expect(textRun(2)).toHaveFocus());
     expect(textRun(2).selectionStart).toBe(0);
     expect(
@@ -259,7 +270,7 @@ describe('TokenTextField', () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: 'Link text to an other field' }),
+        screen.getByRole('button', { name: 'Add field to text' }),
       ).toHaveFocus(),
     );
   });
@@ -278,13 +289,13 @@ describe('TokenTextField', () => {
     expect(mocks.updates).toEqual([]);
   });
 
-  it('opens the text as it is edited in the transform panel', async () => {
+  it('opens the text as it is edited in the transform panel from the pill of a field', async () => {
     const { user, field, textRun } = renderText();
     await user.type(textRun(2), '!');
 
     await user.click(
       within(field).getByRole('button', {
-        name: 'Edit the text of Text in the transform panel',
+        name: 'Show the settings of Sponsor',
       }),
     );
 
@@ -301,13 +312,28 @@ describe('TokenTextField', () => {
   });
   it('edits a transform pill in the transform panel, not under the input', async () => {
     const { user, field } = renderText();
-    await user.click(
-      within(field).getByRole('button', { name: 'Insert transform' }),
-    );
-    await user.click(await screen.findByRole('menuitem', { name: 'Fallback' }));
+    const menu = await openFieldMenu(user);
+    // The panel takes the focus: the menu, which closes with an animation,
+    // gives it back to "Add field" behind the panel in a browser otherwise.
+    const addField = screen.getByRole('button', {
+      name: 'Add field to text',
+      hidden: true,
+    });
+    const focusedAddField = vi.fn();
+    addField.addEventListener('focus', focusedAddField);
+    // The submenu opens from the keyboard: the pointer would leave it on its
+    // way to an item, as nothing has a size here.
+    within(menu).getByRole('menuitem', { name: 'Insert transform' }).focus();
+    await user.keyboard('{ArrowRight}');
+    (await screen.findByRole('menuitem', { name: 'Fallback' })).focus();
+    await user.keyboard('{Enter}');
 
     // The inserted transform opens in the panel, which holds its settings.
     const panel = await screen.findByRole('dialog', { name: 'Transform Text' });
+    await waitFor(() =>
+      expect(panel).toContainElement(document.activeElement as HTMLElement),
+    );
+    expect(focusedAddField).not.toHaveBeenCalled();
     // The transform is the step before the text, as it is stored.
     expect(
       within(panel)
@@ -330,6 +356,49 @@ describe('TokenTextField', () => {
     expect(
       await screen.findByRole('dialog', { name: 'Transform Text' }),
     ).toBeInTheDocument();
+  });
+
+  it('disables the items of the field menu, and says why, once the text holds as many fields and transforms as it can', async () => {
+    // A Compose text of one text input: "Paid for by [Sponsor]" is full.
+    const suggestions = noticeSuggestions.props.text;
+    noticeSuggestions.props.text = suggestions.map((suggestion) =>
+      suggestion.adapter?.id === 'combine'
+        ? {
+            ...suggestion,
+            adapter: {
+              ...suggestion.adapter,
+              inputs: suggestion.adapter.inputs.filter(
+                (input) => !('repeat' in input),
+              ),
+            },
+          }
+        : suggestion,
+    );
+    try {
+      const { user, field } = renderText();
+
+      const menu = await openFieldMenu(user);
+
+      const message =
+        'A combined value can hold at most 1 fields and transforms';
+      expect(screen.getByTestId('field-menu-cap-text')).toHaveTextContent(
+        message,
+      );
+      expect(menu).toHaveAccessibleDescription(
+        `Inserted at the cursor ${message}`,
+      );
+      for (const name of ['Title', 'Kicker', 'Sponsor', 'Insert transform']) {
+        expect(within(menu).getByRole('menuitem', { name })).toHaveAttribute(
+          'aria-disabled',
+          'true',
+        );
+      }
+      await user.click(within(menu).getByRole('menuitem', { name: 'Kicker' }));
+      expect(field).toHaveAccessibleDescription('Paid for by [Sponsor]');
+      expect(within(field).queryByText('Not applied')).not.toBeInTheDocument();
+    } finally {
+      noticeSuggestions.props.text = suggestions;
+    }
   });
 
   describe('when its stored value changes while a text run has the focus (an undo, a redo)', () => {
@@ -361,7 +430,7 @@ describe('TokenTextField', () => {
       },
     );
 
-    it('gives the focus to the link icon at once when the prop holds a plain text', async () => {
+    it('gives the focus to "Add field" at once when the prop holds a plain text', async () => {
       const { user, textRun } = renderText();
       await user.click(textRun(2));
       await act(() => vi.advanceTimersByTimeAsync(100));
@@ -374,7 +443,7 @@ describe('TokenTextField', () => {
         'Plain',
       );
       expect(
-        screen.getByRole('button', { name: 'Link text to an other field' }),
+        screen.getByRole('button', { name: 'Add field to text' }),
       ).toHaveFocus();
     });
   });

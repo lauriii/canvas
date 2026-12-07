@@ -223,7 +223,7 @@ describe('LinkedFieldBox', () => {
     expect(mocks.updates).toEqual([]);
   });
 
-  it('unlinks the prop: stores its default value and gives the focus to its link icon at once', async () => {
+  it('unlinks the prop: stores its default value and gives the focus to its "Add field" button at once', async () => {
     const { store, user } = renderPropForm(['visible']);
     let storeUpdate = () => {};
     mocks.linkHold = new Promise((resolve) => {
@@ -256,7 +256,7 @@ describe('LinkedFieldBox', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', {
-        name: 'Link visible to an other field',
+        name: 'Add field to visible',
       }),
     ).toHaveFocus();
   });

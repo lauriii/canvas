@@ -235,7 +235,7 @@ describe('AdapterConfigPanel', () => {
     expect(within(panel).getByRole('button', { name: 'Apply' })).toBeDisabled();
   });
 
-  it('applies the transform, closes, and gives the focus to the link icon of the prop', async () => {
+  it('applies the transform, closes, and gives the focus to "Add field" of the prop', async () => {
     const { store, user, panel } = await openHeadingPanel();
     await user.click(within(panel).getByRole('button', { name: 'Add step' }));
     await user.click(
@@ -261,7 +261,7 @@ describe('AdapterConfigPanel', () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: 'Link heading to an other field' }),
+        screen.getByRole('button', { name: 'Add field to heading' }),
       ).toHaveFocus(),
     );
   });
@@ -368,7 +368,7 @@ describe('AdapterConfigPanel', () => {
       );
       expect(mocks.updates).toEqual([]);
       expect(
-        screen.getByRole('button', { name: 'Link heading to an other field' }),
+        screen.getByRole('button', { name: 'Add field to heading' }),
       ).toHaveFocus();
       // It opens again with the stored transform.
       await user.click(
@@ -535,7 +535,7 @@ describe('AdapterConfigPanel', () => {
     // knows nothing else about it.
     const { store, user } = renderPropForm(['teaser']);
     await user.click(
-      screen.getByRole('button', { name: 'Link teaser to an other field' }),
+      screen.getByRole('button', { name: 'Add field to teaser' }),
     );
     const menu = await screen.findByRole('menu', { name: 'Fields for teaser' });
     // The submenu opens from the keyboard: the pointer would leave it on its

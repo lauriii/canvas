@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { MixerHorizontalIcon } from '@radix-ui/react-icons';
 import { Button, Flex, Text } from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -36,6 +35,7 @@ import PropSourceSuggestionsContext from './PropSourceSuggestionsContext';
 
 import type { PropSource } from '@/features/layout/layoutModelSlice';
 import type { PropSourceComponent } from '@/types/Component';
+import type { CombineInsertHandle } from './adapters/CombinePillEditor';
 import type { AdapterStep, AdapterSuggestion } from './adapterSource';
 
 import styles from './TokenTextField.module.css';
@@ -52,19 +52,23 @@ export interface TokenTextFieldProps {
 /**
  * The input of a text prop that holds field tokens: "Paid for by [Sponsor]".
  *
- * The author types text and inserts fields and transforms as pills, in the
- * pill editor of the transform panel (see AdapterStepsEditor, variant
- * `text`). The text is stored as the transforms that exist (see
- * textTokensToSteps): a Compose text, with the transform of a pill as the
- * step before it. A text without tokens is stored as the plain text of the
- * prop, which then shows its own input again. The first token is inserted
- * there (see "Insert a field" in PropLinker).
+ * The author types text and edits pills in the pill editor of the transform
+ * panel (see AdapterStepsEditor, variant `text`). Fields and transforms are
+ * inserted from the one field menu of the prop, "Add field" in its label
+ * row, at the caret of this input: it registers itself with the prop link
+ * controller for that (see TokenInputHandle and PropLinker). The input
+ * shows no insert buttons of its own. The text is stored as the transforms
+ * that exist (see textTokensToSteps): a Compose text, with the transform of
+ * a pill as the step before it. A text without tokens is stored as the
+ * plain text of the prop, which then shows its own input again. The first
+ * token is inserted there, from the same menu.
  *
  * An edit is applied like in the transform panel: Apply is enabled once the
  * preview of the edited text succeeded, so an incomplete text is never
- * stored, and Reset goes back to the stored text. "Advanced…" opens the
- * transform panel with the text as it is edited. A stored Compose text that
- * this input cannot show is edited there only (see LinkedFieldBox).
+ * stored, and Reset goes back to the stored text. A pill, of a field or of a
+ * transform, opens the transform panel with the text as it is edited. A
+ * stored Compose text that this input cannot show is edited there only (see
+ * LinkedFieldBox).
  *
  * The group is described by the text that its runs and pills compose, as it
  * is edited: "Paid for by [Sponsor]" (see combinePartsText).
@@ -99,6 +103,7 @@ const TokenTextField = ({
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const insertRef = useRef<CombineInsertHandle>(null);
   const {
     openTransformWith,
     requestFocus,
@@ -106,7 +111,19 @@ const TokenTextField = ({
     takeFocusRequest,
     keepFocus,
     restoreKeptFocus,
+    registerTokenInput,
   } = usePropLinkController(selectedComponent, propName);
+  // The field menu of the prop inserts its tokens into the text as it is
+  // edited, through the pill editor, which is mounted anew when the text is
+  // seeded anew.
+  useEffect(
+    () =>
+      registerTokenInput({
+        insert: (part) => insertRef.current?.insert(part),
+        capMessage: () => insertRef.current?.capMessage() ?? null,
+      }),
+    [registerTokenInput],
+  );
 
   // Another stored value (an Apply from the panel, an undo) is shown as it
   // is: what was edited here and not applied is dropped. The editor is
@@ -262,9 +279,9 @@ const TokenTextField = ({
     // Reset and Apply go: the last text run takes the focus.
     setTimeout(() => focusTextRun('last', 'end'));
   };
-  // The panel of the prop, rendered with its link icon (see PropLinker),
-  // opens with the text as it is edited.
-  const openAdvanced = () => openTransformWith(steps);
+  // The panel of the prop, rendered with its "Add field" button (see
+  // PropLinker), opens with the text as it is edited: a pill leads there.
+  const openPanel = () => openTransformWith(steps);
   return (
     <div
       ref={containerRef}
@@ -289,7 +306,8 @@ const TokenTextField = ({
         adapterSuggestions={adapterSuggestions}
         variant="text"
         textLabel={`${label}: text`}
-        onOpenTransformPill={openAdvanced}
+        onOpenPanel={openPanel}
+        textHandleRef={insertRef}
         fallbackFocus={() => containerRef.current}
       />
       {dirty && plainText === null && preview.available && (
@@ -309,19 +327,8 @@ const TokenTextField = ({
           The text could not be applied: {applyError}
         </Text>
       )}
-      <Flex align="center" justify="between" gap="2" wrap="wrap" mt="2">
-        <Button
-          size="1"
-          variant="ghost"
-          className={styles.advanced}
-          aria-label={`Edit the text of ${label} in the transform panel`}
-          onClick={openAdvanced}
-          data-testid={`token-text-advanced-${propName}`}
-        >
-          <MixerHorizontalIcon aria-hidden />
-          Advanced…
-        </Button>
-        {dirty && (
+      {dirty && (
+        <Flex align="center" justify="between" gap="2" wrap="wrap" mt="2">
           <Flex gap="2" ml="auto" align="center">
             <span className={styles.unapplied}>Not applied</span>
             <Button
@@ -344,8 +351,8 @@ const TokenTextField = ({
               Apply
             </Button>
           </Flex>
-        )}
-      </Flex>
+        </Flex>
+      )}
     </div>
   );
 };

@@ -48,11 +48,12 @@ test.describe('Prop adapters', () => {
     await canvas.openLibraryPanel();
     await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
 
-    // The prop linker lists the fields that reach the prop through a
+    // The field menu of "Add field" replaces the value of a prop that holds
+    // its example value. It lists the fields that reach the prop through a
     // conversion: a date is linked at once, as a date conversion with a
     // default format. The badge names the field, and the conversion next to
     // it.
-    await page.getByLabel('Link heading to an other field').click();
+    await page.getByLabel('Add field to heading').click();
     await page
       .getByRole('menuitem', {
         name: 'Authored on, Date conversion',
@@ -69,7 +70,7 @@ test.describe('Prop adapters', () => {
     // The badge opens the transform panel: its field row holds the field,
     // and its steps the transform.
     const panel = page.getByTestId('adapter-config-panel');
-    const linkIcon = page.getByLabel('Link heading to an other field');
+    const linkIcon = page.getByLabel('Add field to heading');
     // The form of the component can be rendered anew a moment after an undo,
     // which closes a menu that was just opened: the menu is opened again.
     const editTransform = async () => {
@@ -99,7 +100,7 @@ test.describe('Prop adapters', () => {
     await expect(page.getByTestId('adapter-apply')).toBeEnabled();
     await page.getByTestId('adapter-apply').click();
     await expect(panel).toBeHidden();
-    // The link icon of the prop takes the focus from the panel that is gone.
+    // "Add field" of the prop takes the focus from the panel that is gone.
     await expect(linkIcon).toBeFocused();
     // An undo with the focus on the prop keeps the focus there, also once the
     // form of the component is rendered anew, not on the page, where
@@ -142,7 +143,7 @@ test.describe('Prop adapters', () => {
 
     // Every transform stays available: the transforms that test a value are
     // one "Condition" entry in the "Use a transform" submenu.
-    await page.getByLabel('Link heading to an other field').click();
+    await page.getByLabel('Add field to heading').click();
     await page.locator('[data-transform-menu="heading"]').click();
     await expect(page.locator('[data-transform-option="equals"]')).toHaveCount(
       0,
@@ -498,21 +499,19 @@ test.describe('Prop adapters', () => {
     await canvas.openLibraryPanel();
     await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
 
-    // Open the heading prop linker and pick the "Combine" transform.
-    await page.getByLabel('Link heading to an other field').click();
+    // Open the field menu of the heading and pick the "Combine" transform.
+    await page.getByLabel('Add field to heading').click();
     await page.locator('[data-transform-menu="heading"]').click();
     await page.locator('[data-transform-option="combine"]').click();
 
     const panel = page.getByTestId('adapter-config-panel');
     await expect(panel).toBeVisible();
 
-    // Closing the panel returns focus to the prop's linker button.
+    // Closing the panel returns focus to "Add field" of the prop.
     await panel.getByRole('button', { name: 'Cancel' }).click();
     await expect(panel).toBeHidden();
-    await expect(
-      page.getByLabel('Link heading to an other field'),
-    ).toBeFocused();
-    await page.getByLabel('Link heading to an other field').click();
+    await expect(page.getByLabel('Add field to heading')).toBeFocused();
+    await page.getByLabel('Add field to heading').click();
     await page.locator('[data-transform-menu="heading"]').click();
     await page.locator('[data-transform-option="combine"]').click();
     await expect(panel).toBeVisible();
@@ -581,23 +580,19 @@ test.describe('Prop adapters', () => {
     );
 
     // Removing the last token turns the value back into the plain text of
-    // the prop, once it is applied. The link icon takes the focus.
+    // the prop, once it is applied. "Add field" takes the focus.
     await tokenText
       .getByRole('button', { name: 'Remove Title', exact: true })
       .click();
     await expect(textRun(1)).toBeFocused();
     await page.getByTestId('token-text-apply-heading').click();
     await expect(tokenText).toHaveCount(0);
-    await expect(
-      page.getByLabel('Link heading to an other field'),
-    ).toBeFocused();
+    await expect(page.getByLabel('Add field to heading')).toBeFocused();
     const headingInput = page.getByLabel('Heading', { exact: true });
     await expect(headingInput).toHaveValue('Re: ');
-    // Backspace and Delete on the link icon and on "Insert a field" do not
-    // delete the component.
-    const linkIcon = page.getByLabel('Link heading to an other field');
+    // Backspace and Delete on "Add field" do not delete the component.
+    const linkIcon = page.getByLabel('Add field to heading');
     await page.keyboard.press('Backspace');
-    await page.getByLabel('Insert a field into heading').focus();
     await page.keyboard.press('Delete');
     // The editor would have removed the component by the next frames.
     await page.evaluate(
@@ -609,8 +604,9 @@ test.describe('Prop adapters', () => {
     await expect(linkIcon).toBeVisible();
     await expect(headingInput).toBeVisible();
 
-    // The plain text takes a field token at its caret: it is stored as a
-    // Compose text at once, and the caret goes after the token.
+    // The plain text takes a field token at its caret: the menu of "Add
+    // field" inserts into a text other than the example value. The text is
+    // stored as a Compose text at once, and the caret goes after the token.
     await headingInput.focus();
     await headingInput.press('End');
     const tokenUpdate = page.waitForRequest(
@@ -618,7 +614,10 @@ test.describe('Prop adapters', () => {
         request.method() === 'PATCH' &&
         /\/canvas\/api\/v0\/layout-content-template\//.test(request.url()),
     );
-    await page.getByLabel('Insert a field into heading').click();
+    await linkIcon.click();
+    await expect(
+      page.getByRole('menu', { name: 'Fields to insert into heading' }),
+    ).toContainText('Inserted at the cursor');
     await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
     expect((await tokenUpdate).postData() ?? '').toContain('Re: {1}');
     await expect(textRun(2)).toBeFocused();
@@ -631,7 +630,7 @@ test.describe('Prop adapters', () => {
     );
 
     // An undo with the focus in the text turns it back into the plain text:
-    // the input with tokens goes, and the link icon takes the focus, also
+    // the input with tokens goes, and "Add field" takes the focus, also
     // once the form of the component is rendered anew, not the page, where
     // Backspace would delete the component.
     await expect(textRun(2)).toBeFocused();
@@ -684,7 +683,7 @@ test.describe('Prop adapters', () => {
     const panel = page.getByTestId('adapter-config-panel');
     const apply = page.getByTestId('adapter-apply');
     const openTransform = async (adapterId: string) => {
-      await page.getByLabel('Link heading to an other field').click();
+      await page.getByLabel('Add field to heading').click();
       await page.locator('[data-transform-menu="heading"]').click();
       await page.locator(`[data-transform-option="${adapterId}"]`).click();
       await expect(panel).toBeVisible();

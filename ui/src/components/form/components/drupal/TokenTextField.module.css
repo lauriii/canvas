@@ -4,10 +4,6 @@
   min-width: 0;
 }
 
-.advanced {
-  margin-inline-start: 0;
-}
-
 /* Says that the text was edited and not applied yet. */
 .unapplied {
   flex: none;
