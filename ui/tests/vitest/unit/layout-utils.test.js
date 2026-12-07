@@ -7,6 +7,7 @@ import {
   findParentRegion,
   findSiblings,
   findUnavailableComponentType,
+  getDisplayNameForNode,
   isChildNode,
   replaceUUIDsAndUpdateModel,
 } from '@/features/layout/layoutUtils';
@@ -448,6 +449,20 @@ describe('disabled and unknown components', () => {
         components: children,
       },
     ],
+  });
+
+  it('names disabled components, and labels unknown ones', () => {
+    expect(getDisplayNameForNode(node('sdc.old'), null, components)).to.equal(
+      'Old card',
+    );
+    expect(
+      getDisplayNameForNode(node('sdc.removed'), null, components),
+    ).to.equal('Unavailable component');
+    // Slot titles come from disabled components too.
+    const parent = node('sdc.old');
+    expect(getDisplayNameForNode(parent.slots[0], parent, components)).to.equal(
+      'Body',
+    );
   });
 
   it('finds the first disabled or unknown component in trees', () => {

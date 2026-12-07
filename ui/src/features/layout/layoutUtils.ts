@@ -798,7 +798,7 @@ export function getDisplayNameForNode(
   if ('type' in node) {
     // ComponentNode
     const [nodeType] = node.type.split('@');
-    return componentsData?.[nodeType]?.name || 'Component';
+    return componentsData?.[nodeType]?.name || 'Unavailable component';
   } else {
     // SlotNode
     if (parentComponentNode && parentComponentNode.type && node.name) {
