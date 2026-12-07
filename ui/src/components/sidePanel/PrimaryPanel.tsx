@@ -18,6 +18,7 @@ import {
   unsetActivePanel,
 } from '@/features/ui/primaryPanelSlice';
 import useHidePanelClasses from '@/hooks/useHidePanelClasses';
+import useWorkspaceMode, { BUILD_PANELS } from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
@@ -30,6 +31,7 @@ export const PrimaryPanel = () => {
   const activePanel = useAppSelector(selectActivePanel);
   const dispatch = useAppDispatch();
   const offLeftClasses = useHidePanelClasses('left');
+  const { mode } = useWorkspaceMode();
 
   useEffect(() => {
     if (
@@ -42,7 +44,11 @@ export const PrimaryPanel = () => {
     if (activePanel === 'brandKit' && !hasPermission('brandKit')) {
       dispatch(unsetActivePanel());
     }
-  }, [activePanel, dispatch]);
+    // A "build" panel can be remembered from before switching to "edit" mode.
+    if (mode === 'edit' && BUILD_PANELS.includes(activePanel)) {
+      dispatch(unsetActivePanel());
+    }
+  }, [activePanel, dispatch, mode]);
 
   const panelMap: Record<string, string> = {
     library: 'Library',
