@@ -32,7 +32,6 @@ import type React from 'react';
 import styles from './VersionComparisonPage.module.css';
 
 const EMPTY_HTML = '<main></main>';
-const PREVIEW_FIT_PADDING = 96;
 const PREVIEW_DRAG_THRESHOLD = 3;
 const WHEEL_ZOOM_SENSITIVITY = 0.001;
 
@@ -310,20 +309,6 @@ export const PageVersionComparisonView = ({
 const ComparisonGrid = ({ children }: { children: React.ReactNode }) => (
   <div className={styles.comparisonGrid}>{children}</div>
 );
-
-const findClosestPreviewScaleValue = (desiredScale: number) => {
-  const filteredScales = scaleValues.filter(
-    (value) => value.scale <= desiredScale - 0.01,
-  );
-
-  if (filteredScales.length > 0) {
-    return filteredScales.reduce((previous, current) =>
-      current.scale > previous.scale ? current : previous,
-    );
-  }
-
-  return scaleValues[0];
-};
 
 interface PreviewCardProps {
   title: string;
@@ -784,31 +769,30 @@ const PageVersionPreviewControls = ({
       return;
     }
 
-    const availableWidth = Math.max(
-      previewScrollArea.clientWidth - PREVIEW_FIT_PADDING,
-      0,
-    );
-    const availableHeight = Math.max(
-      previewScrollArea.clientHeight - PREVIEW_FIT_PADDING,
-      0,
-    );
+    // Fit the width only, as the editor's "Scale to fit" does: the page then
+    // scrolls vertically. Fitting the height too shrinks any page taller than
+    // the box, and the frame is at least the viewport's minimum height.
+    // clientWidth leaves out the scrollbar gutter, which is always reserved.
+    const availableWidth = previewScrollArea.clientWidth;
     const frameWidth = previewFrameWrapper.offsetWidth;
-    const frameHeight = previewFrameWrapper.offsetHeight;
 
-    if (!availableWidth || !availableHeight || !frameWidth || !frameHeight) {
+    if (!availableWidth || !frameWidth) {
       dispatch(setEditorFrameViewPort({ scale: 1 }));
       return;
     }
 
-    const scaleToFit = Math.min(
-      availableWidth / frameWidth,
-      availableHeight / frameHeight,
-    );
-    const closestScale = findClosestPreviewScaleValue(scaleToFit);
-
+    // The exact width, not the nearest zoom step: a step leaves up to a
+    // third of the box empty.
     dispatch(
       setEditorFrameViewPort({
-        scale: closestScale.scale < 1 ? closestScale.scale : 1,
+        // Scales up as well, so a narrow device width still fills the box.
+        scale: Math.max(
+          scaleValues[0].scale,
+          Math.min(
+            availableWidth / frameWidth,
+            scaleValues[scaleValues.length - 1].scale,
+          ),
+        ),
       }),
     );
   };
