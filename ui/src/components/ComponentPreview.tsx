@@ -150,11 +150,13 @@ const ComponentPreview: React.FC<ComponentPreviewProps> = ({
   const { data: previewAssets, error: previewAssetsError } =
     useGetPreviewAssetsQuery();
 
-  const css = (previewAssets?.css ?? '') + component.css;
-  const js_footer = (previewAssets?.jsFooter ?? '') + component.js_footer;
-  const js_header = (previewAssets?.jsHeader ?? '') + component.js_header;
+  const css = (previewAssets?.css ?? '') + (component.css ?? '');
+  const js_footer =
+    (previewAssets?.jsFooter ?? '') + (component.js_footer ?? '');
+  const js_header =
+    (previewAssets?.jsHeader ?? '') + (component.js_header ?? '');
 
-  const markup = component.default_markup;
+  const markup = component.default_markup ?? '';
   const base_url = window.location.origin + baseUrl;
 
   let html = `
