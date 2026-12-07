@@ -119,15 +119,13 @@ describe('PageHistory', () => {
     const [current, older] = rows();
 
     expect(within(current).getByText('Live')).toBeInTheDocument();
-    expect(
-      within(current).getByText('Published by Kim · About us'),
-    ).toBeInTheDocument();
+    expect(within(current).getByText('Published by Kim')).toBeInTheDocument();
     expect(within(current).queryByRole('button')).not.toBeInTheDocument();
 
     // Earlier versions say they were published, without claiming to be live.
     expect(within(older).queryByText('Live')).not.toBeInTheDocument();
     expect(
-      within(older).getByText('Published by Deleted user · About'),
+      within(older).getByText('Published by Deleted user'),
     ).toBeInTheDocument();
     expect(within(older).getByText('Spring campaign')).toBeInTheDocument();
   });
@@ -139,9 +137,7 @@ describe('PageHistory', () => {
     };
     renderList();
     const [current] = rows();
-    expect(
-      within(current).getByText('Unpublished by Kim · About us'),
-    ).toBeInTheDocument();
+    expect(within(current).getByText('Unpublished by Kim')).toBeInTheDocument();
     expect(within(current).queryByText('Live')).not.toBeInTheDocument();
   });
 
@@ -157,11 +153,9 @@ describe('PageHistory', () => {
     renderList();
     const [, saved, created] = rows();
     expect(
-      within(saved).getByText('Saved by Deleted user · About'),
+      within(saved).getByText('Saved by Deleted user'),
     ).toBeInTheDocument();
-    expect(
-      within(created).getByText('Created by Sam · About'),
-    ).toBeInTheDocument();
+    expect(within(created).getByText('Created by Sam')).toBeInTheDocument();
   });
 
   it('asks to compare or restore an earlier version', async () => {

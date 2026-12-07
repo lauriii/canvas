@@ -131,7 +131,7 @@ const PageHistory = ({ entityId, onCompare, onRestore }: PageHistoryProps) => {
             </Flex>
             <Text as="p" size="1" color="gray">
               {EVENT_LABELS[revision.event]} by{' '}
-              {revision.author ?? 'Deleted user'} · {revision.title}
+              {revision.author ?? 'Deleted user'}
             </Text>
             {revision.message && (
               <Text as="p" size="1" className={styles.message}>
