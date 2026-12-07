@@ -174,8 +174,13 @@ styles: [surface, spacing, tone]
 # styles: '*'
 ```
 
-Changing the list creates a new component version. Existing instances keep their
-version, and their styles, until they are upgraded.
+Changing the list creates a new component version. Styles always render with the
+latest version, so every instance gets the change right away, even one that
+still records an older version. Values the latest version no longer accepts are
+kept but don't render, and the Style tab lists them. When an editor opens a
+page, Canvas updates the instances it can, as
+[Managing component changes](/headless/managing-component-changes#what-happens-to-your-pages)
+describes.
 
 ### Limit a style on one component
 
@@ -366,8 +371,9 @@ export const cn = extendCn({
    matching the prop's values where possible.
 2. List the style in the component's `styles`, remove the prop, and apply
    `className` (or read `useStyleOptions()` for logic-only values).
-3. Push. Existing instances keep the old version, and their prop value, until
-   they are upgraded; set the style on upgraded instances in the Style tab.
+3. Push. Every instance offers the style in the Style tab right away: set it
+   there on each instance. Existing instances keep their prop value until Canvas
+   updates them.
 
 ## Using the CLI
 

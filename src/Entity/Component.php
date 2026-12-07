@@ -395,7 +395,9 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
         'source' => (string) $this->getComponentSource()->getPluginDefinition()['label'],
         'version' => $this->getActiveVersion(),
         // The styles the active version accepts, only when styles are active.
+        // Every instance, whatever its version, renders with these.
         // @see \Drupal\canvas\Style\ComponentStyles::forComponent()
+        // @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList::getHydratedValue()
         ...($component_styles->isActive() ? ['styles' => $component_styles->forComponent($this)] : []),
         // Per-style limits on the choices, such as color folders.
         // @see \Drupal\canvas\Style\ComponentStyles::limitsFor()

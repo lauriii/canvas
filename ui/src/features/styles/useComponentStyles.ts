@@ -31,6 +31,11 @@ import type {
 /**
  * The selection keys a component instance accepts, from the component list:
  * its own style IDs, then `part.style_id` for each named part.
+ *
+ * Ignores the instance's version on purpose, as do useStyleParts(),
+ * useStyleLimits() and useStyleClipboard(): styles render with the
+ * component's active version, which the component list describes.
+ * @see ComponentTreeItemList::getHydratedValue() in PHP.
  */
 export function useAcceptedStyles(): (node: ComponentNode) => string[] {
   const { data: components } = useGetComponentsQuery();
@@ -46,7 +51,11 @@ export function useAcceptedStyles(): (node: ComponentNode) => string[] {
 
 const NO_PARTS: Record<string, StylePart> = {};
 
-/** A component instance's named parts, from the component list. */
+/**
+ * A component instance's named parts, from the component list.
+ *
+ * @see useAcceptedStyles() for why the instance's version is ignored.
+ */
 export function useStyleParts(): (
   node: ComponentNode,
 ) => Record<string, StylePart> {
@@ -65,6 +74,8 @@ const EMPTY: Record<string, string> = {};
 /**
  * Each component's limits, keyed by selection key: the root's by style ID,
  * each part's by `part.style_id`.
+ *
+ * @see useAcceptedStyles() for why the instance's version is ignored.
  */
 export function useStyleLimits(): (
   node: ComponentNode,
