@@ -6,6 +6,7 @@ import {
   DEFAULT_REGION,
   selectEditorFrameContext,
 } from '@/features/ui/uiSlice';
+import { selectComponentsForInstances } from '@/services/componentsForInstances';
 import { previewApi } from '@/services/preview';
 import { hasSlotDefinitions, isPropSourceComponent } from '@/types/Component';
 import {
@@ -26,26 +27,13 @@ import {
 
 import type { PayloadAction } from '@reduxjs/toolkit';
 import type { StateWithHistory } from 'redux-undo';
-import type { AppThunk, RootState } from '@/app/store';
+import type { AppThunk } from '@/app/store';
 import type { EditorFrameContext } from '@/features/ui/uiSlice';
-import type {
-  CanvasComponent,
-  ComponentsList,
-  PropSourceComponent,
-} from '@/types/Component';
+import type { CanvasComponent, PropSourceComponent } from '@/types/Component';
 import type { InputUIData } from '@/types/Form';
 import type { UUID } from '@/types/UUID';
 
 const canvasSettings = getCanvasSettings();
-
-// Reads the components from the RTK Query cache. The component API cannot be
-// used here: it imports this slice.
-// @see componentAndLayoutApi.endpoints.getComponents
-export const selectCachedComponents = (
-  state: RootState,
-): ComponentsList | undefined =>
-  state?.componentAndLayoutApi?.queries?.['getComponents(undefined)']?.data as
-    ComponentsList | undefined;
 
 export enum NodeType {
   Region = 'region',
@@ -1056,7 +1044,7 @@ export const updateExistingComponentValues =
   async (dispatch, getState) => {
     const { componentSelectionUtils } = canvasSettings;
     const state = getState();
-    const components = selectCachedComponents(state);
+    const components = selectComponentsForInstances(state);
     if (!components) {
       console.warn('No components list found, cannot update component values.');
       return;
@@ -1152,7 +1140,7 @@ export const _linkPropToEntityValue =
   }): AppThunk =>
   async (dispatch, getState) => {
     const state = getState();
-    const components = selectCachedComponents(state);
+    const components = selectComponentsForInstances(state);
     if (!components) {
       console.warn('No components list found, cannot update component values.');
       return;

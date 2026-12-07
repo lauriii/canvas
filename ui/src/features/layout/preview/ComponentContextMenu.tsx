@@ -17,11 +17,11 @@ import {
   unsetHoveredComponent,
 } from '@/features/ui/uiSlice';
 import useComponentSelection from '@/hooks/useComponentSelection';
+import useComponentsForInstances from '@/hooks/useComponentsForInstances';
 import useCopyPasteComponents from '@/hooks/useCopyPasteComponents';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useGetComponentName from '@/hooks/useGetComponentName';
 import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
-import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
 
 import type React from 'react';
@@ -59,7 +59,7 @@ export const ComponentContextMenuContent: React.FC<
   }
 > = ({ component, menuType = 'context' }) => {
   const dispatch = useAppDispatch();
-  const { data: components } = useGetComponentsQuery();
+  const { data: components } = useComponentsForInstances();
   const componentName = useGetComponentName(component);
   const editorViewPortScale = useAppSelector(selectEditorViewPortScale);
   const selectedComponent = useAppSelector(selectSelectedComponentUuid);

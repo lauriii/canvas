@@ -29,11 +29,11 @@ import {
   selectLatestUndoRedoActionId,
   selectSelectedComponentUuid,
 } from '@/features/ui/uiSlice';
+import useComponentsForInstances from '@/hooks/useComponentsForInstances';
 import { useDrupalBehaviors } from '@/hooks/useDrupalBehaviors';
 import useInputUIData from '@/hooks/useInputUIData';
 import hyperscriptify from '@/local_packages/hyperscriptify';
 import propsify from '@/local_packages/hyperscriptify/propsify/standard/index.js';
-import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { useGetComponentInstanceFormQuery } from '@/services/componentInstanceForm';
 import { isMarkerComponentType } from '@/services/pageVariants';
 import {
@@ -286,7 +286,7 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
   const dispatch = useAppDispatch();
   const model = useAppSelector(selectModel);
   const layout = useAppSelector(selectLayout);
-  const { data: components, error } = useGetComponentsQuery();
+  const { data: components, error } = useComponentsForInstances();
   const { showBoundary } = useErrorBoundary();
   const selectedComponent = useAppSelector(selectSelectedComponentUuid);
   const latestUndoRedoActionId = useAppSelector(selectLatestUndoRedoActionId);

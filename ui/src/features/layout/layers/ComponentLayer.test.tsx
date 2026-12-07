@@ -16,9 +16,10 @@ const mocks = vi.hoisted(() => ({
   components: vi.fn(),
 }));
 
-vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
-  ...(await importOriginal()),
-  useGetComponentsQuery: mocks.components,
+// Existing instances are looked up in the merged list, in which the components
+// that may only be seen are flagged as disabled.
+vi.mock('@/hooks/useComponentsForInstances', () => ({
+  default: mocks.components,
 }));
 
 const LOCK_DESCRIPTION = 'You can edit this component, but not add more.';
@@ -28,6 +29,10 @@ const component = (id: string, name: string, disabled?: boolean) => ({
   name,
   library: 'dynamic_components' as const,
   source: 'Blocks',
+  default_markup: '',
+  css: '',
+  js_header: '',
+  js_footer: '',
   version: 'abc',
   broken: false,
   ...(disabled ? { disabled } : {}),

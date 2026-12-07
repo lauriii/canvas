@@ -17,7 +17,7 @@ import {
   selectEditorFrameContext,
   unsetHoveredComponent,
 } from '@/features/ui/uiSlice';
-import { useGetComponentsQuery } from '@/services/componentAndLayout';
+import useComponentsForInstances from '@/hooks/useComponentsForInstances';
 
 import type { ComponentsList } from '@/types/Component';
 
@@ -37,7 +37,7 @@ export default function useProtectedDeleteNode() {
   const exposedSlots = useAppSelector(selectExposedSlots);
   const isTemplateContext =
     useAppSelector(selectEditorFrameContext) === EditorFrameContext.TEMPLATE;
-  const { data: components } = useGetComponentsQuery();
+  const { data: components } = useComponentsForInstances();
 
   return useCallback(
     (componentUuid: string): boolean => {

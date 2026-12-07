@@ -26,8 +26,8 @@ import {
   unsetHoveredComponent,
 } from '@/features/ui/uiSlice';
 import useComponentSelection from '@/hooks/useComponentSelection';
+import useComponentsForInstances from '@/hooks/useComponentsForInstances';
 import useGetComponentName from '@/hooks/useGetComponentName';
-import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
 
 import type React from 'react';
@@ -67,7 +67,7 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
   const componentId = component.uuid;
   const isCollapsed = collapsedLayers.includes(componentId);
   const nodeName = useGetComponentName(component);
-  const { data: components } = useGetComponentsQuery();
+  const { data: components } = useComponentsForInstances();
   const isMarker = isMarkerComponentType(component.type);
   // An instance of a disabled component may be edited, but no more instances
   // may be added.

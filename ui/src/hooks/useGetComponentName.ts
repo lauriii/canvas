@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 
 import { getDisplayNameForNode } from '@/features/layout/layoutUtils';
-import { useGetComponentsQuery } from '@/services/componentAndLayout';
+import useComponentsForInstances from '@/hooks/useComponentsForInstances';
 
 import type {
   ComponentNode,
@@ -15,7 +15,7 @@ const useGetComponentName = (
   node: LayoutChildNode | null,
   parentNode?: LayoutNode | null,
 ) => {
-  const { data: components } = useGetComponentsQuery();
+  const { data: components } = useComponentsForInstances();
 
   // Helper to cast parentNode to ComponentNode if needed
   const getParentComponentNode = (

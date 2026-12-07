@@ -38,19 +38,17 @@ interface BaseComponent {
   name: string;
   library: string;
   source: string;
-  // The preview is absent from disabled components: they are never added, so
-  // the server builds no preview for them.
-  default_markup?: string;
-  css?: string;
-  js_header?: string;
-  js_footer?: string;
+  default_markup: string;
+  css: string;
+  js_header: string;
+  js_footer: string;
   version: string;
   broken: boolean;
   metadata?: { [key: string]: any };
   // Set by the client only, for components whose existing instances may be
   // edited, but that the current user may not add: disabled components, and
   // components a module restricts. Absent means the component may be added.
-  // @see \Drupal\canvas\Controller\ApiUiDisabledComponentsController
+  // @see mergeComponentLists
   disabled?: boolean;
 }
 

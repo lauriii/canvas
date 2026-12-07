@@ -187,32 +187,6 @@ function normalizeFolderFromApi(raw: unknown): Record<string, unknown> {
   };
 }
 
-/**
- * Merges the components that may be added with those that may not.
- *
- * The component list only lists components the current user may add. Existing
- * instances of other components still need their metadata, so those are
- * fetched separately, and flagged as disabled. A component in both lists may
- * be added, so the component list wins.
- *
- * @see \Drupal\canvas\Controller\ApiUiDisabledComponentsController
- */
-export function mergeComponentLists(
-  addable: ComponentsList,
-  disabled: ComponentsList | undefined,
-): ComponentsList {
-  const merged: ComponentsList = {};
-  Object.entries(disabled ?? {}).forEach(([id, component]) => {
-    merged[id] = { ...component, disabled: true };
-  });
-  Object.entries(addable).forEach(([id, component]) => {
-    merged[id] = component;
-  });
-  return Object.fromEntries(
-    Object.entries(merged).sort(([, a], [, b]) => a.name.localeCompare(b.name)),
-  );
-}
-
 export const componentAndLayoutApi = createApi({
   reducerPath: 'componentAndLayoutApi',
   baseQuery: baseQueryWithAutoSaves,
@@ -231,35 +205,23 @@ export const componentAndLayoutApi = createApi({
       ComponentsList,
       getComponentsQueryOptions | void
     >({
-      queryFn: async (_arg, _api, _extraOptions, baseQuery) => {
-        const [addableResult, disabledResult] = await Promise.all([
-          baseQuery(`canvas/api/v0/config/component`),
-          baseQuery(`canvas/api/v0/ui/components/disabled`),
-        ]);
-        if (addableResult.error) {
-          return { error: addableResult.error };
-        }
-        // Without the disabled components, existing instances of them lose
-        // their metadata, but everything else keeps working: never fail the
-        // editor because of them.
-        const { data: disabled } = disabledResult;
-        const hasDisabled =
-          !disabledResult.error &&
-          typeof disabled === 'object' &&
-          disabled !== null &&
-          !Array.isArray(disabled);
-        if (!hasDisabled) {
-          console.warn(
-            'The disabled components could not be loaded, so their instances are shown as unavailable.',
-          );
-        }
-        return {
-          data: mergeComponentLists(
-            addableResult.data as ComponentsList,
-            hasDisabled ? (disabled as ComponentsList) : undefined,
+      query: () => `canvas/api/v0/config/component`,
+      providesTags: () => [{ type: 'Components', id: 'LIST' }],
+      transformResponse: (response: ComponentsList) => {
+        return Object.fromEntries(
+          Object.entries(response).sort(([, a], [, b]) =>
+            a.name.localeCompare(b.name),
           ),
-        };
+        );
       },
+    }),
+    // The components the current user may see, but not add, such as disabled
+    // ones still in use. Only existing instances need them, so they are kept
+    // out of the component list above, which every way of adding reads.
+    // @see useComponentsForInstances
+    // @see \Drupal\canvas\Controller\ApiConfigControllers::listDisabledComponents()
+    getDisabledComponents: builder.query<ComponentsList, void>({
+      query: () => `canvas/api/v0/ui/components/disabled`,
       providesTags: () => [{ type: 'Components', id: 'LIST' }],
     }),
     // Global assets for component preview <iframe>s, rendered with the
@@ -922,6 +884,7 @@ export const componentAndLayoutApi = createApi({
 
 export const {
   useGetComponentsQuery,
+  useGetDisabledComponentsQuery,
   useGetComponentUsageDetailsQuery,
   useGetComponentUsageListQuery,
   useGetPageLayoutQuery,
