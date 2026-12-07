@@ -219,7 +219,9 @@ final class StyleDeclaration {
    */
   private static function declaredKeys(array $settings): array {
     $root = \is_array($settings['styles'] ?? NULL) ? $settings['styles'] : [];
-    $all = \in_array(ComponentStyles::ALL, $root, TRUE);
+    // As when rendering: `*` listed with other IDs is not every style.
+    // @see \Drupal\canvas\Style\ComponentStyles::acceptedSetting()
+    $all = $root === [ComponentStyles::ALL];
     $keys = [];
     foreach ($all ? [] : $root as $style_id) {
       $keys[(string) $style_id] = (string) $style_id;

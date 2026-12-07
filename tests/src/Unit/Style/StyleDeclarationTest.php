@@ -87,6 +87,14 @@ final class StyleDeclarationTest extends UnitTestCase {
 
     // The target already has a value: kept as it is.
     self::assertSame(['display_size' => 'l', 'heading.display_size' => 'xl'], StyleDeclaration::migrateSelection(['display_size' => 'l', 'heading.display_size' => 'xl'], $v1, $v2));
+
+    // `*` listed with style IDs accepts only those, as when rendering: a value
+    // that never rendered does not start to.
+    // @see \Drupal\canvas\Style\ComponentStyles::acceptedSetting()
+    $mixed = ['styles' => ['*', 'display_size']];
+    $v4 = ['style_parts' => ['heading' => ['label' => 'Heading', 'styles' => ['palette']]]];
+    self::assertSame(['palette' => 'plum'], StyleDeclaration::migrateSelection(['palette' => 'plum'], $mixed, $v4));
+    self::assertSame(['heading.palette' => 'plum'], StyleDeclaration::migrateSelection(['palette' => 'plum'], ['styles' => ['*']], $v4));
   }
 
 }
