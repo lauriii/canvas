@@ -238,7 +238,6 @@ function canvas_post_update_0010_migrate_auto_save(): void {
     // part of the SharedTempStore public API.
     $reflection = new \ReflectionObject($tempstore);
     $storage_property = $reflection->getProperty('storage');
-    $storage_property->setAccessible(TRUE);
     $tempstore_storage = $storage_property->getValue($tempstore);
 
     foreach ($tempstore_storage->getAll() as $key => $value) {
@@ -685,11 +684,8 @@ function canvas_post_update_0026_rehash_auto_save_items(): void {
   // AutoSaveManager's normalization helpers are private static. Use reflection
   // to reach the necessary helpers without converting them to public.
   $normalize = new \ReflectionMethod(AutoSaveManager::class, 'normalizeEntity');
-  $normalize->setAccessible(TRUE);
   $generate_hash = new \ReflectionMethod(AutoSaveManager::class, 'generateHash');
-  $generate_hash->setAccessible(TRUE);
   $to_storable = new \ReflectionMethod(AutoSaveManager::class, 'toStorableArray');
-  $to_storable->setAccessible(TRUE);
 
   foreach ($auto_save_store->getAll() as $key => $item) {
     \assert(\is_array($item));

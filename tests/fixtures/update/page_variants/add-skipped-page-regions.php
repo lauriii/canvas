@@ -45,20 +45,20 @@ $disabled_stark_region = [
   ],
 ];
 
-// An ENABLED region in a theme (claro) that is installed but not the default.
-// It rendered nowhere on the live site (only the active/default theme's regions
-// did), so the migration must create no `theme_claro` variant and must not
-// promote it to the site default.
-$enabled_claro_region = [
+// An ENABLED region in a theme (canvas_stark) that is installed but not the
+// default. It rendered nowhere on the live site (only the active/default
+// theme's regions did), so the migration must create no `theme_canvas_stark`
+// variant and must not promote it to the site default.
+$enabled_canvas_stark_region = [
   'uuid' => 'd3e4f5a6-b7c8-49d0-a1e2-f3a4b5c6d7e8',
   'langcode' => 'en',
   'status' => TRUE,
   'dependencies' => [
     'config' => ['canvas.component.block.system_messages_block'],
-    'theme' => ['claro'],
+    'theme' => ['canvas_stark'],
   ],
-  'id' => 'claro.sidebar_first',
-  'theme' => 'claro',
+  'id' => 'canvas_stark.sidebar_first',
+  'theme' => 'canvas_stark',
   'region' => 'sidebar_first',
   'component_tree' => [
     'b2c3d4e5-f6a7-48b9-8ac1-d2e3f4a5b6c7' => [
@@ -75,7 +75,7 @@ $enabled_claro_region = [
 
 $insert = $connection->insert('config')
   ->fields(['collection', 'name', 'data']);
-foreach ([$disabled_stark_region, $enabled_claro_region] as $region_data) {
+foreach ([$disabled_stark_region, $enabled_canvas_stark_region] as $region_data) {
   $insert->values([
     'collection' => '',
     'name' => 'canvas.page_region.' . $region_data['id'],

@@ -32,7 +32,7 @@ final class ConfigComponentInputsMustBeArraysUpdateTest extends CanvasUpdatePath
    * {@inheritdoc}
    */
   protected function setDatabaseDumpFiles(): void {
-    $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/drupal-11.2.2-with-canvas-1.0.0-alpha1.bare.php.gz';
+    $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/drupal-11.3.0-with-canvas-1.0.0-alpha1.bare.php.gz';
     // This fixture stores inputs as arrays. This is not the typical scenario,
     // but it is essential to test that the update path does not break such
     // config on existing sites, as this was possible due to `type: ignore`.

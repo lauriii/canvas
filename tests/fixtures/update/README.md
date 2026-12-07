@@ -32,7 +32,7 @@ drush pm-uninstall -y canvas_dev_standard
 4) Create any content or config as needed. Usually you will prefer to start with `bare` in an update path test though and append to it. So: try to resist.
 5) Use core's db-tools to export a new dump
 ```
-php core/scripts/db-tools.php dump-database-d8-mysql > modules/contrib/canvas/tests/fixtures/update/drupal-11.2.2-with-canvas-1.0.0-alpha1.bare.php
+php core/scripts/db-tools.php dump-database-d8-mysql > modules/contrib/canvas/tests/fixtures/update/drupal-11.3.0-with-canvas-1.0.0-alpha1.bare.php
 ```
 6) The DB dump tool doesn't correctly dump JSON fields - open the file from step 5 and make the following edits - search for all instances as there will be two for each field - one for the data table and one for the revision
 
@@ -58,7 +58,7 @@ php core/scripts/db-tools.php dump-database-d8-mysql > modules/contrib/canvas/te
 7) gzip the resultant file
 
 ```
-gzip modules/contrib/canvas/tests/fixtures/update/drupal-11.2.2-with-canvas-1.0.0-alpha1.bare.php
+gzip modules/contrib/canvas/tests/fixtures/update/drupal-11.3.0-with-canvas-1.0.0-alpha1.bare.php
 ```
 
 ### Updating an existing dump
@@ -69,13 +69,52 @@ drush sql-drop -y
 ```
 2) Gunzip the data dump
 ```
-gunzip modules/contrib/canvas/tests/fixtures/update/drupal-11.2.2-with-canvas-1.0.0-alpha1.bare.php.gz
+gunzip modules/contrib/canvas/tests/fixtures/update/drupal-11.3.0-with-canvas-1.0.0-alpha1.bare.php.gz
 ```
 3) Import the dump
 ```
-php core/scripts/db-tools.php import modules/contrib/canvas/tests/fixtures/update/drupal-11.2.2-with-canvas-1.0.0-alpha1.bare.php
+php core/scripts/db-tools.php import modules/contrib/canvas/tests/fixtures/update/drupal-11.3.0-with-canvas-1.0.0-alpha1.bare.php
 ```
 4) Repeat steps 4-7 from the _Creating a new dump_ section
+
+### Moving a dump to a newer Drupal core version
+
+The dumps must start from a Drupal core version that every supported core
+version can update from. Drupal 12 only updates sites from Drupal 11.3 or later,
+and it no longer has the Claro theme. The dumps were moved from Drupal 11.2 to
+Drupal 11.3.0 like this, keeping the Canvas version and its data unchanged:
+
+1) Set up the new core version with the Canvas version in the dump's file name,
+   for example `git archive 1.2.0` into `modules/contrib/canvas`. Add
+   `$settings['extension_discovery_scan_tests'] = TRUE;` to `settings.php`, so
+   the Canvas test modules are found. Install `justinrainbow/json-schema`
+   6.6.3, the version that the Drupal 11.3.0 release locks. Canvas 1.2.0
+   disables the image components of `canvas_test_sdc` with json-schema 6.9.0 or
+   later, see https://www.drupal.org/project/canvas/issues/3591629.
+```
+composer update justinrainbow/json-schema --with=justinrainbow/json-schema:6.6.3
+```
+2) Import the dump, as in steps 1-3 of _Updating an existing dump_
+3) Run core's updates, and check that no Canvas update is pending, as the Canvas
+   updates are what the tests check
+```
+drush updatedb:status
+drush updatedb -y
+```
+4) Switch the admin theme to Stark and uninstall Claro, which Drupal 12 removed
+```
+drush config:set system.theme admin stark -y
+drush theme:uninstall claro -y
+```
+5) Delete the `body` fields. Drupal 12 only updates sites with
+   `text_with_summary` fields when the contributed text_with_summary module is
+   installed, which needs Drupal 11.5 or later. Core's 11.3 dumps have no such
+   fields either.
+```
+drush php:eval 'foreach (["node.body", "block_content.body"] as $id) { \Drupal\field\Entity\FieldStorageConfig::load($id)?->delete(); } field_purge_batch(1000);'
+```
+6) Repeat steps 5-7 from the _Creating a new dump_ section, and rename the file
+   to the new core version
 
 ### Troubleshooting
 
