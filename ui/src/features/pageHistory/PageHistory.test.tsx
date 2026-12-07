@@ -117,13 +117,17 @@ describe('PageHistory', () => {
     const [current, older] = rows();
 
     expect(within(current).getByText('Published')).toBeInTheDocument();
+    expect(within(current).getByText('Live')).toBeInTheDocument();
     expect(within(current).queryByRole('button')).not.toBeInTheDocument();
+
+    expect(within(older).getByText('Published')).toBeInTheDocument();
+    expect(within(older).queryByText('Live')).not.toBeInTheDocument();
 
     expect(within(older).getByText('Deleted user · About')).toBeInTheDocument();
     expect(within(older).getByText('Spring campaign')).toBeInTheDocument();
   });
 
-  it('calls an unpublished current version unpublished', () => {
+  it('marks an unpublished current version unpublished, not live', () => {
     mocks.data = {
       ...mocks.data,
       revisions: [{ ...live, published: false }, earlier],
@@ -131,7 +135,8 @@ describe('PageHistory', () => {
     renderList();
     const [current] = rows();
     expect(within(current).getByText('Unpublished')).toBeInTheDocument();
-    expect(within(current).queryByText('Published')).not.toBeInTheDocument();
+    // Visitors see nothing while the page is unpublished.
+    expect(within(current).queryByText('Live')).not.toBeInTheDocument();
   });
 
   it('marks earlier unpublished versions', () => {
@@ -185,8 +190,8 @@ describe('PageHistory', () => {
     await waitFor(() => expect(rows()).toHaveLength(3));
     const [current, , older] = rows();
     expect(within(current).getByText('Published')).toBeInTheDocument();
-    // Only the version the page shows now is marked published.
-    expect(within(older).queryByText('Published')).not.toBeInTheDocument();
+    // Only the version visitors see is live.
+    expect(within(older).queryByText('Live')).not.toBeInTheDocument();
     expect(
       within(older).getByRole('button', { name: 'Compare with live' }),
     ).toBeInTheDocument();

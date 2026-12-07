@@ -185,23 +185,27 @@ const PageHistory = ({ entityId, onCompare, onRestore }: PageHistoryProps) => {
 };
 
 /**
- * The page status the top bar shows, for the version the page shows now, and
- * marks earlier versions that were never published.
+ * A version's status, as the top bar shows it, and whether it is the version
+ * visitors see.
  */
-const RevisionBadge = ({ revision }: { revision: PageRevision }) => {
-  if (!revision.published) {
-    return (
+const RevisionBadge = ({ revision }: { revision: PageRevision }) => (
+  <>
+    {revision.published ? (
+      <Badge color="green" variant="solid" size="1">
+        Published
+      </Badge>
+    ) : (
       <Badge color="gray" variant="solid" size="1">
         Unpublished
       </Badge>
-    );
-  }
-  return revision.live ? (
-    <Badge color="green" variant="solid" size="1">
-      Published
-    </Badge>
-  ) : null;
-};
+    )}
+    {revision.live && revision.published && (
+      <Badge color="green" variant="soft" size="1">
+        Live
+      </Badge>
+    )}
+  </>
+);
 
 /**
  * Rows shaped like the versions, while they load.

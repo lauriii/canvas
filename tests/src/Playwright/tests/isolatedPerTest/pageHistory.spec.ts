@@ -32,15 +32,12 @@ test.describe('Page history', () => {
     ).toHaveText('Second heading');
     await canvas.publishAllChanges();
 
-    // The newest version is published; the one before it can be compared with it.
+    // The newest version is live; the one before it can be compared with it.
     await page.getByRole('button', { name: 'History', exact: true }).click();
     const versions = page.getByRole('list', { name: 'Versions' });
     await expect(versions).toBeVisible();
     await expect(
-      versions
-        .getByRole('listitem')
-        .first()
-        .getByText('Published', { exact: true }),
+      versions.getByRole('listitem').first().getByText('Live', { exact: true }),
     ).toBeVisible();
     await versions
       .getByRole('listitem')
