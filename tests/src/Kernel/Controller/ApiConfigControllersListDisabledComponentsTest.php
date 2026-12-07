@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Kernel\Controller;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Controller\ApiConfigControllers;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
@@ -58,6 +59,13 @@ final class ApiConfigControllersListDisabledComponentsTest extends CanvasKernelT
   private const string IN_AUTO_SAVE = 'sdc.canvas_test_sdc.my-hero';
 
   /**
+   * Disabled and switched to the fallback source, used only by a Pattern.
+   *
+   * @see \Drupal\canvas\Entity\Component::onDependencyRemoval()
+   */
+  private const string FALLBACK = 'sdc.canvas_test_sdc.grid-container';
+
+  /**
    * Disabled, used by the latest revision of a Page.
    */
   private const string BLOCK = 'block.canvas_test_block_input_validatable_crash';
@@ -96,7 +104,7 @@ final class ApiConfigControllersListDisabledComponentsTest extends CanvasKernelT
   }
 
   public function testList(): void {
-    $all_ids = [self::RESTRICTED, self::IN_CONTENT_REVISION, self::IN_CONFIG, self::IN_AUTO_SAVE, self::BLOCK, self::UNUSED, self::HIDDEN];
+    $all_ids = [self::RESTRICTED, self::IN_CONTENT_REVISION, self::IN_CONFIG, self::IN_AUTO_SAVE, self::FALLBACK, self::BLOCK, self::UNUSED, self::HIDDEN];
     $components = Component::loadMultiple($all_ids);
     self::assertCount(\count($all_ids), $components);
 
@@ -133,6 +141,7 @@ final class ApiConfigControllersListDisabledComponentsTest extends CanvasKernelT
       'component_tree' => [
         self::treeItem(self::IN_CONFIG, ['heading' => 'Hi']),
         self::treeItem(self::HIDDEN, ['heading' => 'Hi']),
+        self::treeItem(self::FALLBACK, ['direction' => 'horizontal']),
       ],
     ])->save();
     $draft = Page::create(['title' => 'Has a draft that uses a disabled component']);
@@ -146,6 +155,14 @@ final class ApiConfigControllersListDisabledComponentsTest extends CanvasKernelT
     foreach ([self::IN_CONTENT_REVISION, self::IN_CONFIG, self::IN_AUTO_SAVE, self::BLOCK, self::UNUSED, self::HIDDEN] as $id) {
       $components[$id]->disable()->save();
     }
+    // Switch one to the fallback source, as removing its dependency would.
+    // @see \Drupal\canvas\Entity\Component::onDependencyRemoval()
+    $fallback = $components[self::FALLBACK];
+    $last_active_version = $fallback->getActiveVersion();
+    $fallback->createVersion(ComponentInterface::FALLBACK_VERSION)
+      ->setSettings(['last_active_version' => $last_active_version])
+      ->disable()
+      ->save();
     self::assertFalse(Component::load(Marker::EMPTY_SLOT_COMPONENT_ID)?->status());
     $this->container->get('keyvalue')->get('canvas_test_access')->set('component_access', [
       self::RESTRICTED => ['use' => 'forbidden'],
@@ -161,7 +178,7 @@ final class ApiConfigControllersListDisabledComponentsTest extends CanvasKernelT
 
     // Exactly the restricted Component and the disabled ones in use are
     // listed, sorted by ID.
-    $expected_ids = [self::BLOCK, self::RESTRICTED, self::IN_CONTENT_REVISION, self::IN_AUTO_SAVE, self::IN_CONFIG];
+    $expected_ids = [self::BLOCK, self::FALLBACK, self::RESTRICTED, self::IN_CONTENT_REVISION, self::IN_AUTO_SAVE, self::IN_CONFIG];
     self::assertSame($expected_ids, \array_keys($list));
 
     // Each entry is its public entry, from when it could still be added,
@@ -169,11 +186,19 @@ final class ApiConfigControllersListDisabledComponentsTest extends CanvasKernelT
     // are unique within a request, and these requests share that state.
     // @see \Drupal\Component\Utility\Html::getUniqueId()
     foreach ($list as $id => $entry) {
+      $this->assertDataCompliesWithApiSpecification($entry, 'Component');
+      if ($id === self::FALLBACK) {
+        continue;
+      }
       self::assertNotEmpty($entry['default_markup'], $id);
       self::assertSame(\array_diff_key($public_list[$id], ['default_markup' => TRUE]), \array_diff_key($entry, ['default_markup' => TRUE]), $id);
       self::assertFalse($entry['broken'], $id);
-      $this->assertDataCompliesWithApiSpecification($entry, 'Component');
     }
+    // A fallback Component keeps the slots of its last active version, so its
+    // instances keep their slots.
+    self::assertSame(ComponentInterface::FALLBACK_VERSION, $list[self::FALLBACK]['version']);
+    self::assertSame('Fallback component', $list[self::FALLBACK]['source']);
+    self::assertSame(['content'], \array_keys($list[self::FALLBACK]['metadata']['slots']));
     // An entry has the metadata that existing instances need.
     self::assertSame(['the_body', 'the_footer', 'the_colophon'], \array_keys($list[self::IN_CONFIG]['metadata']['slots']));
     self::assertSame(['heading'], \array_keys($list[self::IN_CONFIG]['propSources']));

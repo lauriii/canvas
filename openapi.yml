@@ -4912,6 +4912,10 @@ components:
         broken:
           type: boolean
           description: Whether this Component is safe to instantiate (false) or broken (true).
+        field_data:
+          type: array
+          maxItems: 0
+          description: Only present for fallback Components, which are disabled, so only listed as Components that may be seen, but not added. Always empty.
     CodeComponent:
       title: Code Component
       type: object
