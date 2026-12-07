@@ -55,24 +55,6 @@ test.describe('Disabled components', () => {
     await lock.hover();
     await expect(page.getByRole('tooltip')).toContainText(LOCK_DESCRIPTION);
 
-    // The instance can still be moved, pasted after, and deleted, but no
-    // copies can be added.
-    await heroLayer.hover();
-    await heroLayer.getByLabel('Open contextual menu').click();
-    const menu = page.getByRole('menu');
-    await expect(menu).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: 'Duplicate' })).toHaveCount(
-      0,
-    );
-    await expect(menu.getByRole('menuitem', { name: 'Copy' })).toHaveCount(0);
-    await expect(
-      menu.getByRole('menuitem', { name: 'Create pattern' }),
-    ).toHaveCount(0);
-    await expect(menu.getByRole('menuitem', { name: 'Move' })).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(menu).toBeHidden();
-
     // The Library does not offer the disabled component, in any folder.
     await canvas.openLibraryPanel();
     const collapsedFolderButtonsSelector =

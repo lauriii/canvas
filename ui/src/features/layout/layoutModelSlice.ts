@@ -17,7 +17,6 @@ import { isEmptySlotMarkerNode } from './exposedSlots';
 import {
   findComponentByUuid,
   findNodePathByUuid,
-  findUnavailableComponentType,
   insertNodeAtPath,
   moveNodeToPath,
   recurseNodes,
@@ -372,12 +371,6 @@ export const syncPropSourcesToResolvedValues = (
 /**
  * Copies the slot's template default (fresh UUIDs, models included) and marks
  * the slot overridden, in one reducer.
- *
- * This copies components that may not be added, such as disabled ones, too.
- * That is deliberate: the copy is what the page already shows, so overriding
- * is not adding. Refusing would also make it impossible to add anything else
- * to such a slot.
- * @see docs/adr/0035-separate-seeing-a-component-from-adding-new-instances.md
  */
 function forkSlotToOverride(
   state: LayoutModelSliceState,
@@ -914,16 +907,6 @@ export const _addNewComponentToLayout =
       );
       return;
     }
-    // Existing instances of disabled components may be edited, but no new ones
-    // may be added. Reducers cannot read the component list, so the thunks that
-    // add components refuse them.
-    if (
-      component.disabled ||
-      selectCachedComponents(getState())?.[component.id]?.disabled
-    ) {
-      console.error(`Cannot add component. "${component.id}" is disabled.`);
-      return;
-    }
     // Populate the model data with the default values
     const buildInitialData = (component: CanvasComponent): ComponentModel => {
       if (isPropSourceComponent(component)) {
@@ -1229,16 +1212,6 @@ export const addNewPatternToLayout =
     const { to, layoutModel } = payload;
 
     if (!to || !layoutModel) {
-      return;
-    }
-    const components = selectCachedComponents(getState());
-    const unavailableType = components
-      ? findUnavailableComponentType(layoutModel.layout, components)
-      : null;
-    if (unavailableType) {
-      console.error(
-        `Cannot add pattern. "${unavailableType}" is disabled or unknown.`,
-      );
       return;
     }
 

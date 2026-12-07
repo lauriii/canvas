@@ -5,10 +5,7 @@ import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import PermissionCheck from '@/components/PermissionCheck';
 import { UnifiedMenu } from '@/components/UnifiedMenu';
 import { duplicateNode, shiftNode } from '@/features/layout/layoutModelSlice';
-import {
-  componentSubtreeMatchesType,
-  findUnavailableComponentType,
-} from '@/features/layout/layoutUtils';
+import { componentSubtreeMatchesType } from '@/features/layout/layoutUtils';
 import ComponentContextMenuMoveInto from '@/features/layout/preview/ComponentContextMenuMoveInto';
 import { SlotMenuItems } from '@/features/layout/preview/SlotContextMenu';
 import { setDialogOpen } from '@/features/ui/dialogSlice';
@@ -96,13 +93,6 @@ export const ComponentContextMenuContent: React.FC<
     component,
     isMarkerComponentType,
   );
-  // Instances of disabled components may be edited, moved, and deleted, but
-  // not added: so neither may a subtree that contains one be duplicated,
-  // copied, or saved as a pattern.
-  const containsUnavailable =
-    !!components &&
-    findUnavailableComponentType([component], components) !== null;
-  const mayAddCopies = !isMarker && !containsUnavailable;
 
   const handleDeleteClick = useCallback(
     (ev: React.MouseEvent<HTMLElement>) => {
@@ -233,12 +223,12 @@ export const ComponentContextMenuContent: React.FC<
       )}
       <UnifiedMenu.Separator />
 
-      {mayAddCopies && (
+      {!isMarker && (
         <UnifiedMenu.Item onClick={handleDuplicateClick} shortcut="⌘ D">
           Duplicate
         </UnifiedMenu.Item>
       )}
-      {mayAddCopies && (
+      {!isMarker && (
         <UnifiedMenu.Item onClick={handleCopyClick} shortcut="⌘ C">
           Copy
         </UnifiedMenu.Item>
@@ -246,7 +236,7 @@ export const ComponentContextMenuContent: React.FC<
       <UnifiedMenu.Item onClick={handlePasteClick} shortcut="⌘ V">
         Paste
       </UnifiedMenu.Item>
-      {mayAddCopies && (
+      {!isMarker && (
         <PermissionCheck hasPermission="patterns">
           <UnifiedMenu.Separator />
           <UnifiedMenu.Item onClick={handleCreatePatternClick}>

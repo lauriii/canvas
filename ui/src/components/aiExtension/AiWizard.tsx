@@ -294,13 +294,7 @@ const operationsHandler = {
           if (isStopped()) {
             return;
           }
-          // Disabled components are known for their existing instances only:
-          // never add new ones.
-          if (
-            component.id &&
-            availableComponents[component.id] &&
-            !availableComponents[component.id].disabled
-          ) {
+          if (component.id && availableComponents[component.id]) {
             const componentToUse: CanvasComponent =
               availableComponents[component.id];
             const componentAfterFilteringImageProps = removeMediaFields(

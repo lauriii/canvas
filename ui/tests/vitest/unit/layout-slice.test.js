@@ -1,7 +1,6 @@
 import { makeStore } from '@/app/store';
 import {
   _addNewComponentToLayout,
-  addNewPatternToLayout,
   deleteNode,
   duplicateNode,
   initialState,
@@ -20,7 +19,6 @@ import {
   initialState as uiInitialState,
   UndoRedoActionCreators,
 } from '@/features/ui/uiSlice';
-import { componentAndLayoutApi } from '@/services/componentAndLayout';
 
 import layoutFixture from '../../fixtures/layout-default.json';
 
@@ -400,127 +398,5 @@ describe('Add new component to layout', () => {
     expect(selectLayout(store.getState())).to.deep.equal(layoutBefore);
 
     consoleErrorSpy.mockRestore();
-  });
-});
-
-describe('Adding disabled components', () => {
-  const enabledComponent = {
-    id: 'sdc.card',
-    name: 'Card',
-    library: 'elements',
-    source: 'SDC',
-    version: 'abc',
-    broken: false,
-    propSources: {},
-    metadata: {},
-    transforms: {},
-  };
-  const disabledComponent = {
-    ...enabledComponent,
-    id: 'sdc.old',
-    name: 'Old card',
-    version: 'def',
-    disabled: true,
-  };
-  const node = (type, uuid) => ({
-    nodeType: 'component',
-    uuid,
-    type,
-    slots: [],
-  });
-  const setup = async () => {
-    const store = makeStore();
-    store.dispatch(
-      setLayoutModel({
-        layout: [
-          {
-            nodeType: 'region',
-            id: 'content',
-            name: 'Content',
-            components: [],
-          },
-        ],
-        model: {},
-      }),
-    );
-    await store.dispatch(
-      componentAndLayoutApi.util.upsertQueryData('getComponents', undefined, {
-        'sdc.card': enabledComponent,
-        'sdc.old': disabledComponent,
-      }),
-    );
-    return store;
-  };
-  const types = (store) =>
-    selectLayout(store.getState())[0].components.map((n) => n.type);
-
-  it('adds enabled components', async () => {
-    const store = await setup();
-    store.dispatch(
-      _addNewComponentToLayout(
-        { to: [0, 0], component: enabledComponent },
-        () => {},
-      ),
-    );
-    expect(types(store)).to.deep.equal(['sdc.card@abc']);
-  });
-
-  it('refuses to add disabled components', async () => {
-    const store = await setup();
-    const consoleErrorSpy = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => {});
-    store.dispatch(
-      _addNewComponentToLayout(
-        { to: [0, 0], component: disabledComponent },
-        () => {},
-      ),
-    );
-    // Also when the caller passes a component without the flag.
-    const { disabled, ...unflagged } = disabledComponent;
-    store.dispatch(
-      _addNewComponentToLayout({ to: [0, 0], component: unflagged }, () => {}),
-    );
-    expect(types(store)).to.deep.equal([]);
-    expect(consoleErrorSpy).toHaveBeenCalledTimes(2);
-  });
-
-  it('refuses to add patterns that contain a disabled or unknown component', async () => {
-    const store = await setup();
-    const consoleErrorSpy = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => {});
-    const pattern = (layout) => ({
-      to: [0, 0],
-      layoutModel: { layout, model: {} },
-    });
-    store.dispatch(
-      addNewPatternToLayout(
-        pattern([
-          {
-            ...node('sdc.card@abc', 'a'),
-            slots: [
-              {
-                nodeType: 'slot',
-                id: 'a/body',
-                name: 'body',
-                components: [node('sdc.old@def', 'b')],
-              },
-            ],
-          },
-        ]),
-        () => {},
-      ),
-    );
-    store.dispatch(
-      addNewPatternToLayout(pattern([node('sdc.removed@abc', 'c')]), () => {}),
-    );
-    expect(types(store)).to.deep.equal([]);
-    expect(consoleErrorSpy).toHaveBeenCalledTimes(2);
-
-    store.dispatch(
-      addNewPatternToLayout(pattern([node('sdc.card@abc', 'd')]), () => {}),
-    );
-    expect(types(store)).to.deep.equal(['sdc.card@abc']);
   });
 });

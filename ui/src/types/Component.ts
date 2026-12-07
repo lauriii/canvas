@@ -156,23 +156,3 @@ export const hasSlotDefinitions = (
 } => {
   return typeof component?.metadata?.slots === 'object';
 };
-
-/**
- * Checks whether new instances of a component type may not be added.
- *
- * @param {ComponentsList | undefined} components
- *   The components the editor knows.
- * @param {string} type
- *   A component ID, optionally followed by `@<version>`.
- *
- * @return boolean
- *   TRUE if the component is disabled, or unknown to the editor.
- */
-export const isUnavailableComponentType = (
-  components: ComponentsList | undefined,
-  type: string,
-): boolean => {
-  const [componentId] = type.split('@');
-  const component = components?.[componentId];
-  return !component || component.disabled === true;
-};
