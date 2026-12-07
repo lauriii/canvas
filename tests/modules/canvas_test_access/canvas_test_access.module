@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface;
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Entity\EntityInterface;
@@ -24,4 +25,21 @@ function canvas_test_access_canvas_page_access(EntityInterface $entity, string $
   }
 
   return AccessResult::neutral();
+}
+
+/**
+ * Implements hook_entity_access().
+ *
+ * Adds cacheability to view access of Canvas config entities, without changing
+ * the outcome: this simulates a module that varies that access, for example by
+ * role. Inert unless the cache contexts or cache tags are set in key-value.
+ */
+function canvas_test_access_entity_access(EntityInterface $entity, string $operation, AccountInterface $account): AccessResultInterface {
+  if ($operation !== 'view' || !$entity instanceof CanvasHttpApiEligibleConfigEntityInterface) {
+    return AccessResult::neutral();
+  }
+  $key_value = \Drupal::keyValue('canvas_test_access');
+  return AccessResult::neutral()
+    ->addCacheContexts($key_value->get('config_entity_view_cache_contexts', []))
+    ->addCacheTags($key_value->get('config_entity_view_cache_tags', []));
 }
