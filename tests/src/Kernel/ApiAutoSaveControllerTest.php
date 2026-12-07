@@ -17,6 +17,7 @@ use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\StagedConfigUpdate;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\Storage\ComponentTreeLoader;
+use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Core\Access\CsrfRequestHeaderAccessCheck;
 use Drupal\Core\Access\CsrfTokenGenerator;
 use Drupal\Core\Cache\CacheableJsonResponse;
@@ -1525,6 +1526,7 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
         $this->container->get(ComponentSourceManager::class),
         $this->container->get(ComponentTreeLoader::class),
         $this->container->get(ModuleHandlerInterface::class),
+        $this->container->get(TimeInterface::class),
     ));
 
     $response = $this->makePublishAllRequest([
@@ -1894,6 +1896,8 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     $autoSave = $this->container->get(AutoSaveManager::class);
     $entity_type_manager = $this->container->get(EntityTypeManagerInterface::class);
     $node_storage = $entity_type_manager->getStorage('node');
+    // A revision creation time well before the publish requests below.
+    $old_revision_timestamp = 1000;
 
     // Test Case 1: Published page with changes that will remain published.
     // This verifies that published pages can have changes published while
@@ -1902,10 +1906,13 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       'type' => 'article',
       'title' => 'Published Article',
       'status' => TRUE,
+      'revision_timestamp' => $old_revision_timestamp,
     ]);
     self::assertSame(SAVED_NEW, $published_node->save());
     self::assertTrue($published_node->isPublished());
     $published_node_id = $published_node->id();
+    $published_node_base_revision_id = $published_node->getRevisionId();
+    self::assertNotNull($published_node_base_revision_id);
     self::assertNotNull($published_node_id);
     // Verify it's not a draft since it was published.
     self::assertFalse(AutoSaveManager::entityIsConsideredNew($published_node));
@@ -1930,6 +1937,12 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     \assert($published_node instanceof NodeInterface);
     self::assertTrue($published_node->isPublished());
     self::assertSame('Updated Published Article', $published_node->getTitle());
+    // Publishing creates a new revision, which must not inherit the creation
+    // time of the revision it was based on.
+    self::assertGreaterThan($old_revision_timestamp, $published_node->getRevisionCreationTime());
+    $base_revision = $node_storage->loadRevision($published_node_base_revision_id);
+    \assert($base_revision instanceof NodeInterface);
+    self::assertSame($old_revision_timestamp, (int) $base_revision->getRevisionCreationTime());
 
     // Test Case 2: Published page that will be unpublished.
     // This tests the ability to unpublish a published page by
@@ -2027,6 +2040,7 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       'type' => 'article',
       'title' => self::NEW_NODE_TITLE,
       'status' => FALSE,
+      'revision_timestamp' => $old_revision_timestamp,
     ]);
     self::assertSame(SAVED_NEW, $draft_node->save());
     self::assertFalse($draft_node->isPublished());
@@ -2055,6 +2069,44 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     \assert($draft_node instanceof NodeInterface);
     self::assertTrue($draft_node->isPublished());
     self::assertSame('Updated Draft Article', $draft_node->getTitle());
+    // A draft is published without a new revision, so the revision keeps its
+    // creation time.
+    self::assertSame($old_revision_timestamp, (int) $draft_node->getRevisionCreationTime());
+
+    // Test Case 5: Published pages whose title makes them look like drafts.
+    // The draft check is title based, so a published copy or a published page
+    // with the default title is republished without a new revision. That
+    // existing, already published revision must keep its creation time.
+    foreach (['Published Article' . AutoSaveManager::ENTITY_DUPLICATE_SUFFIX, self::NEW_NODE_TITLE] as $title) {
+      $published_lookalike_node = Node::create([
+        'type' => 'article',
+        'title' => $title,
+        'status' => TRUE,
+        'revision_timestamp' => $old_revision_timestamp,
+      ]);
+      self::assertSame(SAVED_NEW, $published_lookalike_node->save());
+      $published_lookalike_node_id = $published_lookalike_node->id();
+      self::assertNotNull($published_lookalike_node_id);
+      $published_lookalike_revision_id = $published_lookalike_node->getRevisionId();
+      self::assertTrue(AutoSaveManager::entityIsConsideredNew($published_lookalike_node));
+
+      $published_lookalike_node->set('title', $title . ' edited');
+      $autoSave->saveEntity($published_lookalike_node);
+      $auto_save_data = $this->getAutoSaveStatesFromServer();
+      $published_lookalike_node_key = AutoSaveManager::getAutoSaveKey($published_lookalike_node);
+      self::assertArrayHasKey($published_lookalike_node_key, $auto_save_data);
+
+      $response = $this->makePublishAllRequest([
+        $published_lookalike_node_key => $auto_save_data[$published_lookalike_node_key],
+      ]);
+      self::assertEquals(Response::HTTP_OK, $response->getStatusCode());
+
+      $published_lookalike_node = $node_storage->loadUnchanged($published_lookalike_node_id);
+      \assert($published_lookalike_node instanceof NodeInterface);
+      self::assertSame($title . ' edited', $published_lookalike_node->getTitle());
+      self::assertSame($published_lookalike_revision_id, $published_lookalike_node->getRevisionId(), $title);
+      self::assertSame($old_revision_timestamp, (int) $published_lookalike_node->getRevisionCreationTime(), $title);
+    }
   }
 
   /**

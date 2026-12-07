@@ -19,6 +19,7 @@ use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Validation\Constraint\AutoSaveEntityConflictConstraint;
 use Drupal\canvas\Storage\ComponentTreeLoader;
 use Drupal\canvas\Validation\ConstraintPropertyPathTranslatorTrait;
+use Drupal\Component\Datetime\TimeInterface;
 use Drupal\Component\Render\PlainTextOutput;
 use Drupal\content_translation\FieldTranslationSynchronizerInterface;
 use Drupal\Core\Cache\CacheableJsonResponse;
@@ -78,6 +79,7 @@ final class ApiAutoSaveController extends ApiControllerBase {
     private readonly ComponentSourceManager $componentSourceManager,
     private readonly ComponentTreeLoader $componentTreeLoader,
     private readonly ModuleHandlerInterface $moduleHandler,
+    private readonly TimeInterface $time,
     // The synchronizer belongs to content_translation, an optional dependency,
     // so it is NULL when that module is not installed.
     // @see \Drupal\canvas\CanvasServiceProvider
@@ -902,6 +904,14 @@ final class ApiAutoSaveController extends ApiControllerBase {
       $revision_id_key = $entity_definition->getKey('revision');
       \assert(\is_string($revision_id_key));
       $entity->set($revision_id_key, NULL);
+      // A new revision must not inherit the creation time of the revision it
+      // is based on. Drafts reuse their revision, so they keep its creation
+      // time.
+      // @see \Drupal\Core\Entity\ContentEntityForm::buildEntity()
+      if ($revision_created = $entity_definition->getRevisionMetadataKey('revision_created')) {
+        \assert(\is_string($revision_created));
+        $entity->set($revision_created, $this->time->getRequestTime());
+      }
     }
     $entity->isDefaultRevision(TRUE);
     // Always set the revision user to the current user. Even though we might
