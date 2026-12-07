@@ -53,6 +53,10 @@ final class ComponentAudit extends ConfigAuditBase {
    *   The subset of $component_ids that is used, in the same order.
    */
   public function filterComponentIdsInUse(array $component_ids): array {
+    if ($component_ids === []) {
+      return [];
+    }
+
     // The IDs not yet found to be used, as keys.
     $remaining = \array_fill_keys($component_ids, TRUE);
 
@@ -61,6 +65,9 @@ final class ComponentAudit extends ConfigAuditBase {
       foreach ($this->entityTypeManager->getStorage($entity_type_id)->loadMultiple() as $entity) {
         \assert($entity instanceof ComponentTreeEntityInterface);
         $remaining = \array_diff_key($remaining, \array_flip($entity->getComponentTree()->getComponentIdList()));
+        if ($remaining === []) {
+          return \array_values($component_ids);
+        }
       }
     }
 

@@ -243,6 +243,8 @@ class ComponentAuditTest extends ComponentAuditTestBase {
       'sdc.canvas_test_sdc.my-hero',
     ], $audit->filterComponentIdsInUse($component_ids));
     self::assertSame(['sdc.canvas_test_sdc.my-hero'], $audit->filterComponentIdsInUse(['sdc.canvas_test_sdc.my-section', 'sdc.canvas_test_sdc.my-hero']));
+    // Once config entities use all the given IDs, the search stops there.
+    self::assertSame(['sdc.canvas_test_sdc.props-no-slots'], $audit->filterComponentIdsInUse(['sdc.canvas_test_sdc.props-no-slots']));
   }
 
   /**
