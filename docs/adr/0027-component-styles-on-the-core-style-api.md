@@ -55,7 +55,11 @@ stores per-node selections in the same shape: a map of style ID to option ID.
 4. **Validate shapes only.** Unavailable or no-longer-accepted entries are
    kept, filtered out before anything renders, reported by data health, and
    recoverable in the editor. A theme switch never blocks saves. This
-   deliberately differs from UI Styles' `selected_mapping`.
+   deliberately differs from UI Styles' `selected_mapping`. An SDC's
+   declaration shape is checked when it is discovered, against
+   `component-metadata.schema.json`: a malformed one makes the SDC ineligible,
+   with the reasons at `/admin/appearance/component/status`. Style IDs the
+   site does not provide are not a shape error (2026-12-07).
 5. **Rendering.** For SDCs and blocks, Canvas merges each option into
    `#attributes` itself, with core's algorithm
    (`StyleDefinition::applyOrBubbleOnArray()` for local targets), instead of

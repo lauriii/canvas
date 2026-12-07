@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Style;
 
 use Drupal\canvas\Entity\ComponentInterface;
+use JsonSchema\Validator;
 
 /**
  * Which styles a component accepts, per element, with their limits.
@@ -31,6 +32,9 @@ use Drupal\canvas\Entity\ComponentInterface;
  * and writes the authored shape: ::toAuthored() is the inverse of
  * ::fromAuthored().
  *
+ * `*` is valid only as the root's whole value: `styles: '*'`.
+ *
+ * @see ::validateAuthored()
  * @see docs/adr/0033-style-parts.md
  *
  * @phpstan-import-type StyleLimits from \Drupal\canvas\Style\ComponentStyles
@@ -77,6 +81,119 @@ final class StyleDeclaration {
     }
     ksort($limits);
     return [\array_values(\array_unique($styles)), $limits];
+  }
+
+  /**
+   * The wrapper schema ::validateAuthored() validates against.
+   */
+  private static ?object $authoredSchema = NULL;
+
+  /**
+   * Checks the shape of an SDC's authored `thirdPartySettings.canvas`.
+   *
+   * Validates against component-metadata.schema.json, the schema code
+   * components and the CLI use, including the part ID and style ID patterns
+   * it states as `propertyNames`. `*` is valid only as the root's whole value.
+   * Whether the site offers the listed styles, options or folders is not
+   * checked: a declaration is portable across sites, and data health lists
+   * style IDs that no installed extension provides.
+   *
+   * @return list<string>
+   *   Messages, each starting with the path it is about. Empty when valid.
+   *
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\SingleDirectoryComponentDiscovery::checkRequirements()
+   */
+  public static function validateAuthored(array $canvas): array {
+    // Omitted, `~` and `{}` mean none, as in ::fromAuthored().
+    $canvas = \array_filter($canvas, static fn (mixed $value): bool => $value !== NULL && $value !== []);
+    if ($canvas === []) {
+      return [];
+    }
+    $at = static fn (string $path): string => 'thirdPartySettings.canvas' . ($path === '' ? '' : ".$path");
+    $messages = [];
+    $hinted = [];
+    // @todo Drop the part ID and style ID checks once justinrainbow/json-schema enforces `propertyNames` outside strict mode.
+    $element = static function (mixed $styles, string $path) use ($at, &$messages, &$hinted): mixed {
+      if ($styles === ComponentStyles::ALL && $path === 'styles') {
+        return $styles;
+      }
+      if ($styles === ComponentStyles::ALL || (\is_array($styles) && (\in_array(ComponentStyles::ALL, $styles, TRUE) || \array_key_exists(ComponentStyles::ALL, $styles)))) {
+        $messages[] = \sprintf("[%s] `*` accepts every style: write `styles: '*'` on the root, alone. Parts list their styles.", $at($path));
+        $hinted[] = $path;
+        return $styles;
+      }
+      if (!\is_array($styles)) {
+        return $styles;
+      }
+      if (\array_is_list($styles)) {
+        // YAML reads all-digit style IDs as integers, which ::split() accepts.
+        return \array_map(static fn (mixed $id): mixed => \is_int($id) ? (string) $id : $id, $styles);
+      }
+      foreach ($styles as $style_id => $limit) {
+        if (!preg_match(ComponentStyles::STYLE_ID_PATTERN, (string) $style_id)) {
+          $messages[] = \sprintf('[%s] "%s" is not a valid style ID. Style IDs contain only lowercase letters, numbers, and underscores.', $at($path), $style_id);
+        }
+        // `{}` is no limit, as in ::split().
+        if ($limit === []) {
+          $styles[$style_id] = NULL;
+        }
+      }
+      return $styles;
+    };
+    if (\array_key_exists('styles', $canvas)) {
+      $canvas['styles'] = $element($canvas['styles'], 'styles');
+    }
+    foreach (\is_array($canvas['style_parts'] ?? NULL) ? $canvas['style_parts'] : [] as $part => $definition) {
+      if (!preg_match(ComponentStyles::PART_ID_PATTERN, (string) $part)) {
+        $messages[] = \sprintf('[%s] "%s" is not a valid part ID. Part IDs start with a lowercase letter and contain only lowercase letters, numbers, and underscores.', $at('style_parts'), $part);
+      }
+      if (\is_array($definition) && \array_key_exists('styles', $definition)) {
+        $canvas['style_parts'][$part]['styles'] = $element($definition['styles'], "style_parts.$part.styles");
+      }
+    }
+
+    $validator = new Validator();
+    $document = Validator::arrayToObjectRecursive($canvas);
+    $validator->validate($document, self::authoredSchema());
+    $schema_messages = [];
+    foreach ($validator->getErrors() as $error) {
+      $property = (string) $error['property'];
+      // A root list or map that fails is not meant to be `*`: "Does not have
+      // a value equal to *" would suggest writing it.
+      if ($property === 'styles' && \is_array($canvas['styles']) && ($error['constraint']['name'] ?? NULL) === 'const') {
+        continue;
+      }
+      // The `*` hint says what to write instead.
+      foreach ($hinted as $path) {
+        if ($property === $path || str_starts_with($property, "$path.") || str_starts_with($property, "{$path}[")) {
+          continue 2;
+        }
+      }
+      $schema_messages[] = \sprintf('[%s] %s', $at($property), $error['message']);
+    }
+    return \array_values(\array_unique([...$schema_messages, ...$messages]));
+  }
+
+  /**
+   * The schema of `thirdPartySettings.canvas`, from the metadata schema.
+   *
+   * The metadata schema describes a code component's `component.yml`, whose
+   * `styleParts` SDCs write as `style_parts`.
+   */
+  private static function authoredSchema(): object {
+    if (self::$authoredSchema === NULL) {
+      $metadata = json_decode((string) file_get_contents(\dirname(__DIR__, 2) . '/component-metadata.schema.json'), FALSE, 512, JSON_THROW_ON_ERROR);
+      self::$authoredSchema = (object) [
+        'type' => 'object',
+        'additionalProperties' => FALSE,
+        'properties' => (object) [
+          'styles' => $metadata->properties->styles,
+          'style_parts' => $metadata->properties->styleParts,
+        ],
+        'definitions' => $metadata->definitions,
+      ];
+    }
+    return self::$authoredSchema;
   }
 
   /**

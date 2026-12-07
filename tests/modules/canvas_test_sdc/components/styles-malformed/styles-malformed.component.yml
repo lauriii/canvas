@@ -1,0 +1,23 @@
+$schema: https://git.drupalcode.org/project/drupal/-/raw/HEAD/core/assets/schemas/v1/metadata.schema.json
+name: Canvas test SDC with malformed styles
+description: Incompatible component, its style declaration is malformed
+thirdPartySettings:
+  canvas:
+    styles: ['*', spacing]
+    # Removed key: limits go in the `styles` map.
+    style_limits: { spacing: { options: [s] } }
+    style_parts:
+      Heading: { label: Heading, styles: [spacing] }
+      intro: { label: Intro, styles: '*' }
+      outro: { label: Outro, styles: { '*': ~ } }
+      body: { label: Body, styles: { spacing: { option: [s] } } }
+      aside: { label: Aside, styles: [spacing, spacing] }
+      footer: { label: Footer }
+props:
+  type: object
+  properties:
+    heading:
+      type: string
+      title: Heading
+      examples:
+        - Malformed styles

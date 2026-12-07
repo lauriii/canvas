@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Unit\Style;
 use Drupal\canvas\Style\StyleDeclaration;
 use Drupal\Tests\UnitTestCase;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
 /**
@@ -68,6 +69,103 @@ final class StyleDeclarationTest extends UnitTestCase {
     self::assertSame(['styles' => ['100', 'palette']], StyleDeclaration::fromAuthored(['styles' => [100, 'palette']]));
     // A list with gaps stays a list.
     self::assertSame(['styles' => ['palette', 'fill']], StyleDeclaration::fromAuthored(['styles' => [0 => 'palette', 2 => 'fill']]));
+  }
+
+  /**
+   * @param array $canvas
+   *   An SDC's `thirdPartySettings.canvas`.
+   * @param list<string> $expected
+   *   The messages.
+   */
+  #[DataProvider('providerValidateAuthored')]
+  public function testValidateAuthored(array $canvas, array $expected): void {
+    self::assertSame($expected, StyleDeclaration::validateAuthored($canvas));
+  }
+
+  /**
+   * @return array<string, array{0: array, 1: list<string>}>
+   */
+  public static function providerValidateAuthored(): array {
+    $hint = static fn (string $path): string => "[thirdPartySettings.canvas.$path] `*` accepts every style: write `styles: '*'` on the root, alone. Parts list their styles.";
+    return [
+      'nothing' => [[], []],
+      'every style' => [['styles' => '*'], []],
+      'list' => [['styles' => ['palette', 'fill']], []],
+      'map' => [['styles' => ['fill' => ['folders' => ['Brand'], 'advanced' => TRUE], 'palette' => NULL]], []],
+      '`~` and `{}` are omitted' => [['styles' => NULL, 'style_parts' => []], []],
+      'all-digit style IDs' => [['styles' => [100 => NULL]], []],
+      'all-digit style IDs in a list' => [['style_parts' => ['heading' => ['label' => 'Heading', 'styles' => [100, 'palette']]]], []],
+      '`{}` is no limit' => [['styles' => ['spacing' => []], 'style_parts' => ['heading' => ['label' => 'Heading', 'styles' => ['spacing' => []]]]], []],
+      'part' => [['styles' => ['spacing'], 'style_parts' => ['heading' => ['label' => 'Heading', 'styles' => ['spacing' => ['options' => ['s']]]]]], []],
+      // Unknown style IDs are portable, not malformed.
+      'unknown style ID' => [['styles' => ['no_such_style']], []],
+      '`*` with style IDs' => [['styles' => ['*', 'palette']], [$hint('styles')]],
+      '`*` in a list' => [['styles' => ['*']], [$hint('styles')]],
+      '`*` as a map key' => [['styles' => ['*' => NULL]], [$hint('styles')]],
+      '`*` on a part' => [['style_parts' => ['heading' => ['label' => 'Heading', 'styles' => '*']]], [$hint('style_parts.heading.styles')]],
+      '`*` as a part map key' => [['style_parts' => ['heading' => ['label' => 'Heading', 'styles' => ['*' => NULL]]]], [$hint('style_parts.heading.styles')]],
+      'invalid part ID' => [
+        ['style_parts' => ['Heading' => ['label' => 'Heading', 'styles' => ['palette']]]],
+        ['[thirdPartySettings.canvas.style_parts] "Heading" is not a valid part ID. Part IDs start with a lowercase letter and contain only lowercase letters, numbers, and underscores.'],
+      ],
+      'invalid style ID' => [
+        ['styles' => ['Palette' => NULL]],
+        ['[thirdPartySettings.canvas.styles] "Palette" is not a valid style ID. Style IDs contain only lowercase letters, numbers, and underscores.'],
+      ],
+      'part without label' => [
+        ['style_parts' => ['heading' => ['styles' => ['palette']]]],
+        ['[thirdPartySettings.canvas.style_parts.heading.label] The property label is required'],
+      ],
+      'part without styles' => [
+        ['style_parts' => ['heading' => ['label' => 'Heading']]],
+        ['[thirdPartySettings.canvas.style_parts.heading.styles] The property styles is required'],
+      ],
+      'duplicate style ID' => [
+        ['styles' => ['palette', 'palette']],
+        [
+          '[thirdPartySettings.canvas.styles] Array value found, but an object is required',
+          '[thirdPartySettings.canvas.styles] There are no duplicates allowed in the array',
+          '[thirdPartySettings.canvas.styles] Failed to match exactly one schema',
+        ],
+      ],
+      'unknown limit key' => [
+        ['styles' => ['spacing' => ['option' => ['s']]]],
+        [
+          '[thirdPartySettings.canvas.styles.spacing] The property option is not defined and the definition does not allow additional properties',
+          '[thirdPartySettings.canvas.styles.spacing] Object value found, but a null is required',
+          '[thirdPartySettings.canvas.styles.spacing] Failed to match exactly one schema',
+          '[thirdPartySettings.canvas.styles] Object value found, but an array is required',
+          '[thirdPartySettings.canvas.styles] Failed to match exactly one schema',
+        ],
+      ],
+      'limit that is not a map' => [
+        ['styles' => ['spacing' => TRUE]],
+        [
+          '[thirdPartySettings.canvas.styles.spacing] Boolean value found, but an object is required',
+          '[thirdPartySettings.canvas.styles.spacing] Boolean value found, but a null is required',
+          '[thirdPartySettings.canvas.styles.spacing] Failed to match exactly one schema',
+          '[thirdPartySettings.canvas.styles] Object value found, but an array is required',
+          '[thirdPartySettings.canvas.styles] Failed to match exactly one schema',
+        ],
+      ],
+      'root that is neither `*` nor a list or map' => [
+        ['styles' => 'palette'],
+        [
+          '[thirdPartySettings.canvas.styles] String value found, but an object is required',
+          '[thirdPartySettings.canvas.styles] String value found, but an array is required',
+          '[thirdPartySettings.canvas.styles] Failed to match exactly one schema',
+          '[thirdPartySettings.canvas.styles] Does not have a value equal to *',
+        ],
+      ],
+      'removed `style_limits` key' => [
+        ['styles' => ['spacing'], 'style_limits' => ['spacing' => ['options' => ['s']]]],
+        ['[thirdPartySettings.canvas] The property style_limits is not defined and the definition does not allow additional properties'],
+      ],
+      'code component spelling' => [
+        ['styleParts' => ['heading' => ['label' => 'Heading', 'styles' => ['palette']]]],
+        ['[thirdPartySettings.canvas] The property styleParts is not defined and the definition does not allow additional properties'],
+      ],
+    ];
   }
 
   public function testMigrateSelection(): void {

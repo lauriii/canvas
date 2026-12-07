@@ -235,6 +235,24 @@ final class SingleDirectoryComponentTest extends JsonSchemaPropsComponentSourceB
       'sdc.canvas_test_sdc.sparkline_no_min' => [
         'Multiple-cardinality prop "data" is required, but does not specify `minItems: 1`.',
       ],
+      // Shape errors in the style declaration, then hand checks.
+      // @see \Drupal\Tests\canvas\Unit\Style\StyleDeclarationTest::providerValidateAuthored()
+      'sdc.canvas_test_sdc.styles-malformed' => [
+        '[thirdPartySettings.canvas.style_parts.body.styles.spacing] The property option is not defined and the definition does not allow additional properties',
+        '[thirdPartySettings.canvas.style_parts.body.styles.spacing] Object value found, but a null is required',
+        '[thirdPartySettings.canvas.style_parts.body.styles.spacing] Failed to match exactly one schema',
+        '[thirdPartySettings.canvas.style_parts.body.styles] Object value found, but an array is required',
+        '[thirdPartySettings.canvas.style_parts.body.styles] Failed to match exactly one schema',
+        '[thirdPartySettings.canvas.style_parts.aside.styles] Array value found, but an object is required',
+        '[thirdPartySettings.canvas.style_parts.aside.styles] There are no duplicates allowed in the array',
+        '[thirdPartySettings.canvas.style_parts.aside.styles] Failed to match exactly one schema',
+        '[thirdPartySettings.canvas.style_parts.footer.styles] The property styles is required',
+        '[thirdPartySettings.canvas] The property style_limits is not defined and the definition does not allow additional properties',
+        "[thirdPartySettings.canvas.styles] `*` accepts every style: write `styles: '*'` on the root, alone. Parts list their styles.",
+        '[thirdPartySettings.canvas.style_parts] "Heading" is not a valid part ID. Part IDs start with a lowercase letter and contain only lowercase letters, numbers, and underscores.',
+        "[thirdPartySettings.canvas.style_parts.intro.styles] `*` accepts every style: write `styles: '*'` on the root, alone. Parts list their styles.",
+        "[thirdPartySettings.canvas.style_parts.outro.styles] `*` accepts every style: write `styles: '*'` on the root, alone. Parts list their styles.",
+      ],
     ], $this->findIneligibleComponents(SingleDirectoryComponent::SOURCE_PLUGIN_ID, 'canvas_test_sdc'));
     self::assertSame([
       'sdc.sdc_theme_test.css-load-order' => ['Prop "dummy" must have title'],

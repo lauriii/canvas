@@ -264,6 +264,20 @@ If a new version of a component moves a style from the component to one of its
 parts, or back, upgrading an instance moves its stored value too. Values that
 can't move on their own are listed in the Style tab, with a button to move them.
 
+### When a declaration is malformed
+
+`'*'` is only valid as the whole value of the component's `styles`: not in a
+list or map, and not on a part. Each part needs a `label` and `styles`. Canvas
+checks an SDC's `thirdPartySettings.canvas` when it discovers the component,
+against the same rules as a code component's `component.yml`. An SDC with an
+unknown key, a malformed list or map, an invalid part or style ID, a duplicate
+style ID, or an unknown limit key is not available in Canvas.
+`/admin/appearance/component/status` lists why.
+
+A style ID the site doesn't offer is not an error: a component's declaration
+works on every site, and the site's styles can change. The `canvas:doctor`
+command lists those style IDs under its component styles check.
+
 ## The code component contract
 
 A code component that accepts styles receives React's standard `className` and
