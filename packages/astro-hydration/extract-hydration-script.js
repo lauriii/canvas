@@ -1,32 +1,67 @@
-/* Extract the <script/> contents from the Astro generated index.html file which contains
- * Astro's hydration code and write it to /astro-hydration/dist/hydration.js. */
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+/**
+ * Builds Astro's inline hydration setup and Canvas's island element together.
+ * Vite hashes the final classic script and CSS and emits their native manifest.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const root = path.dirname(fileURLToPath(import.meta.url));
+const outDir = path.join(root, 'dist');
+const manifestPath = path.join(outDir, '.vite', 'manifest.json');
+const astroManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+const html = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
+const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gm)]
+  .map((match) => match[1].trim())
+  .join('\n');
 
-// Define the path to the generated index.html
-const indexPath = path.join(__dirname, 'dist', 'index.html');
-const elementPath = path.join(__dirname, 'dist', 'canvas-island.js');
-// Define the path for the output file
-const outputFilePath = path.join(__dirname, 'dist', 'hydration.js');
+await build({
+  root,
+  configFile: false,
+  publicDir: false,
+  plugins: [
+    {
+      name: 'canvas-astro-hydration-setup',
+      resolveId(id) {
+        if (id === 'virtual:astro-hydration') {
+          return '\0virtual:astro-hydration';
+        }
+      },
+      load(id) {
+        if (id === '\0virtual:astro-hydration') {
+          return scripts;
+        }
+      },
+    },
+  ],
+  build: {
+    outDir,
+    emptyOutDir: false,
+    manifest: true,
+    lib: {
+      entry: path.join(root, 'src/hydration.ts'),
+      formats: ['iife'],
+      name: 'CanvasHydration',
+      cssFileName: 'hydration',
+    },
+    // Drupal loads this script synchronously in the header, before any island
+    // markup or module scripts. Keep Astro's setup and Canvas's subclass in one
+    // classic script, in their source import order.
+    // Library builds use unhashed filenames by default, so set these explicitly.
+    rolldownOptions: {
+      output: {
+        entryFileNames: '[name]-[hash].js',
+        assetFileNames: '[name]-[hash][extname]',
+      },
+    },
+  },
+});
 
-// Read the HTML file
-const html = fs.readFileSync(indexPath, 'utf8');
-
-// Regular expression to match <script> tags and capture their contents
-const scriptRegex = /<script\b[^>]*>([\s\S]*?)<\/script>/gm;
-let match;
-let scriptContents = '';
-
-// Iterate over all matches and concatenate their contents
-while ((match = scriptRegex.exec(html)) !== null) {
-  scriptContents += match[1].trim() + '\n';
-}
-
-scriptContents = `${scriptContents}\n${fs.readFileSync(elementPath, 'utf8')}\n`;
-
-// Write the script contents to hydration.js
-fs.writeFileSync(outputFilePath, scriptContents);
+// Both builds emit Vite's native manifest schema. Retain Astro's entries when
+// adding the classic hydration entry and its extracted stylesheet.
+const hydrationManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+fs.writeFileSync(
+  manifestPath,
+  JSON.stringify({ ...astroManifest, ...hydrationManifest }, null, 2),
+);

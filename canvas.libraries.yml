@@ -1,13 +1,15 @@
 canvas-ui:
   header: true
+  # Canvas libraries with assetManifest use Vite manifest keys for JS and CSS.
+  # Stylesheets listed for JS entries are included automatically.
+  # @see \Drupal\canvas\Asset\ViteAssetManifest
+  # @see \Drupal\canvas\Hook\LibraryHooks::libraryInfoAlter()
+  assetManifest: { root: ui }
   js:
-    ui/dist/assets/index.js:
+    index.html:
       attributes: { type: module }
       preprocess: false
       minified: true
-  css:
-    theme:
-      ui/dist/assets/index.css: { preprocess: false, minified: true }
   dependencies:
     - core/drupal
     - core/drupalSettings
@@ -101,8 +103,10 @@ ajax.hyperscriptify:
 # renderer wrapped with the drupal-canvas context providers.
 # @see packages/astro-hydration/src/lib/canvas-client.ts
 astro.client:
+  # The keys under js refer to Vite manifest entries.
+  assetManifest: { root: packages/astro-hydration }
   js:
-    packages/astro-hydration/dist/canvas-client.js: {}
+    src/lib/canvas-client.ts: {}
   license:
     name: MIT
     url: https://raw.githubusercontent.com/withastro/astro/refs/heads/main/LICENSE
@@ -110,11 +114,14 @@ astro.client:
 
 astro.hydration:
   header: true
+  # The keys under js and css refer to Vite manifest entries.
+  assetManifest: { root: packages/astro-hydration }
   js:
-    packages/astro-hydration/dist/hydration.js: {}
+    src/hydration.ts: {}
   css:
     theme:
-      packages/astro-hydration/dist/styles/hydration.css: {}
+      # Vite's library build records its CSS as a separate entry.
+      style.css: {}
   license:
     name: MIT
     url: https://raw.githubusercontent.com/withastro/astro/refs/heads/main/LICENSE

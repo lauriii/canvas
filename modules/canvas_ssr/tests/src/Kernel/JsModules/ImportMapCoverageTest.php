@@ -63,16 +63,16 @@ final class ImportMapCoverageTest extends CanvasSsrKernelTestBase {
       // bundle itself and no export list needs maintaining. The bundle is
       // provided under that module URL, so its relative chunks load beside
       // it.
-      'drupal-canvas maps to the real package bundle' => function () use ($provided, $ssr_import_map, $drupal_root): void {
+      'drupal-canvas maps to the real package bundle' => function () use ($provided, $ssr_import_map, $global_imports, $drupal_root): void {
         $canvas_path = $this->container->get(ExtensionPathResolver::class)->getPath('module', 'canvas');
-        $bundle = \realpath(DRUPAL_ROOT . '/' . $canvas_path . '/packages/astro-hydration/dist/drupal-canvas.js');
+        $expected_url = $global_imports->getImportMap()['imports']['drupal-canvas'];
+        $bundle = \realpath(DRUPAL_ROOT . '/' . \substr($expected_url, \strlen(\base_path())));
         self::assertIsString($bundle, 'Expected the drupal-canvas bundle to exist.');
 
         // The module URL is the URL, not the realpath, so import.meta.url and
         // stack frames don't leak directories above the Drupal root. With
         // base_path "/", it's the path relative to DRUPAL_ROOT.
-        $expected_url = \substr($bundle, \strlen($drupal_root));
-        self::assertStringStartsWith('/', $expected_url);
+        self::assertStringStartsWith(\base_path() . $canvas_path . '/packages/astro-hydration/dist/', $expected_url);
         self::assertStringNotContainsString($drupal_root, $expected_url);
 
         $sources = $provided->sources();

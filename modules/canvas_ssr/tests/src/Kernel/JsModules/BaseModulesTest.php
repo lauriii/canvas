@@ -373,16 +373,16 @@ final class BaseModulesTest extends CanvasSsrKernelTestBase {
         }
         $dist = \array_filter(
           FileAccessRecorder::$accessed,
-          static fn(string $access): bool => \str_contains($access, '/astro-hydration/dist/'),
+          static fn(string $access): bool => \str_contains($access, '/astro-hydration/dist/') && \str_ends_with($access, '.js'),
         );
         self::assertNotSame([], $dist, 'The cold request reads module sources.');
 
         $container = $this->container->get('kernel')->rebuildContainer();
         // A real warm request has entity discovery cached, and Canvas has
-        // built the island's import map before asking for its markup. The
-        // rebuilt container has neither, so do what that request already did.
+        // built the island's import map and preloads before asking for markup.
         $container->get(EntityTypeManagerInterface::class)->getDefinitions();
         $container->get(GlobalImports::class)->getImportMap();
+        $container->get(GlobalImports::class)->getPreloadUrls();
         $warm = $this->ssrRenderer($container);
         SpyRunner::$invoked = [];
         FileAccessRecorder::start();
@@ -426,6 +426,7 @@ final class BaseModulesTest extends CanvasSsrKernelTestBase {
         // As for the warm request without file access.
         $container->get(EntityTypeManagerInterface::class)->getDefinitions();
         $container->get(GlobalImports::class)->getImportMap();
+        $container->get(GlobalImports::class)->getPreloadUrls();
         $preview = $this->ssrRenderer($container);
         SpyRunner::$invoked = [];
         SpyRunner::$modules = [];

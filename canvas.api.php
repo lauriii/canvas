@@ -122,8 +122,8 @@ function hook_canvas_storable_prop_shape_alter(CandidateStorablePropShape $stora
  * import map used by Canvas code components. The import map follows the
  * standard import map specification structure.
  *
- * For global imports cache-busting query strings are appended after this hook
- * fires.
+ * Canvas uses the supplied URLs as-is. Change the URL when the file changes,
+ * using a content-hashed filename or a version query string.
  *
  * @param array $import_maps
  *   The import map array following the import map spec structure:
@@ -138,10 +138,10 @@ function hook_canvas_importmap_alter(array &$import_maps): void {
   $module_path = \Drupal::service(ExtensionPathResolver::class)->getPath('module', 'my_module');
 
   // Add a new globally available package for code components.
-  $import_maps[ImportMapResponseAttachmentsProcessor::GLOBAL_IMPORTS]['my-library'] = \base_path() . $module_path . '/js/my-library.js';
+  $import_maps[ImportMapResponseAttachmentsProcessor::GLOBAL_IMPORTS]['my-library'] = \base_path() . $module_path . '/js/my-library.js?v=1.0.0';
 
   // Replace an existing global import with a custom build.
-  $import_maps[ImportMapResponseAttachmentsProcessor::GLOBAL_IMPORTS]['clsx'] = \base_path() . $module_path . '/js/custom-clsx.js';
+  $import_maps[ImportMapResponseAttachmentsProcessor::GLOBAL_IMPORTS]['clsx'] = \base_path() . $module_path . '/js/custom-clsx.js?v=2.0.0';
 }
 
 /**

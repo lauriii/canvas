@@ -15,7 +15,9 @@
  * </script>
  * @endcode
  *
- * This file is copied to the dist directory by Vite when the app is built.
+ * Vite emits this file as a content-hashed asset. The iframe's import map
+ * resolves its bare imports.
+ * @see ui/src/features/code-editor/Preview.tsx
  * @see ui/vite.config.ts
  */
 

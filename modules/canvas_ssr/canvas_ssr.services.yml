@@ -97,6 +97,7 @@ services:
     arguments:
       - '@extension.path.resolver'
       - '@Drupal\canvas_ssr\JsModules\TamedProperties'
+      - '@canvas.vite_asset_manifest.astro-hydration'
     tags:
       # Highest, so its SSR-only modules can replace other providers' ones,
       # like swr.
@@ -128,7 +129,7 @@ services:
 
   Drupal\canvas_ssr\JsModules\Provider\CanvasDistModuleProvider:
     arguments:
-      - '@extension.path.resolver'
+      - '@canvas.vite_asset_manifest.astro-hydration'
     tags:
       - { name: canvas_ssr.js_module_provider, priority: 0 }
 

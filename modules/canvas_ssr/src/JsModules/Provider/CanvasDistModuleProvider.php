@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Drupal\canvas_ssr\JsModules\Provider;
 
+use Drupal\canvas\Asset\ViteAssetManifest;
 use Drupal\canvas_ssr\JsModules\ProvidedModule;
 use Drupal\canvas_ssr\JsModules\ProvidedModules;
 use Drupal\Core\Cache\CacheableMetadata;
-use Drupal\Core\Extension\ExtensionPathResolver;
 
 /**
  * Supplies the packages Canvas ships in its astro-hydration dist.
@@ -17,11 +17,9 @@ use Drupal\Core\Extension\ExtensionPathResolver;
  *
  * Each file is named by the URL the browser loads it from. That way the
  * import map entries point at these names, and a relative "./chunk.js"
- * import resolves to the same file it does in the browser. The dist is
- * flat, so there are no subdirectories to scan.
+ * import resolves to the same file it does in the browser.
  *
- * The whole directory is provided, not just what the import map lists, so
- * the chunks are included. Its contents aren't checked: Canvas ships them.
+ * Vite's manifest supplies the JavaScript entries and shared chunks.
  * The site's own pushed code is CanvasPushedManifestModuleProvider's, and is
  * checked there.
  *
@@ -35,32 +33,22 @@ use Drupal\Core\Extension\ExtensionPathResolver;
  */
 final readonly class CanvasDistModuleProvider implements ModuleProviderInterface {
 
-  /**
-   * Canvas's built hydration bundle, relative to the canvas module root.
-   *
-   * SsrOnlyModuleProvider reads one of its files too.
-   */
-  public const string DIST_DIRECTORY = '/packages/astro-hydration/dist/';
-
   public function __construct(
-    private ExtensionPathResolver $extensionPathResolver,
+    private ViteAssetManifest $astroHydrationManifest,
   ) {}
 
   /**
    * {@inheritdoc}
    */
   public function getModules(): ProvidedModules {
-    $canvas_path = $this->extensionPathResolver->getPath('module', 'canvas');
-    $directory = DRUPAL_ROOT . '/' . $canvas_path . self::DIST_DIRECTORY;
-    $web_base = \base_path() . $canvas_path . self::DIST_DIRECTORY;
-
-    // glob() returns FALSE on error. Treat that like an empty directory.
     $modules = [];
-    $paths = \glob($directory . '*.js');
-    foreach ($paths === FALSE ? [] : $paths as $path) {
+    foreach ($this->astroHydrationManifest->getFiles() as $file) {
+      if (!\str_ends_with($file, '.js')) {
+        continue;
+      }
       $modules[] = ProvidedModule::fromFile(
-        url: $web_base . \basename($path),
-        path: $path,
+        url: $this->astroHydrationManifest->getPublicUrlForFile($file),
+        path: $this->astroHydrationManifest->getFilesystemPath($file),
       );
     }
 

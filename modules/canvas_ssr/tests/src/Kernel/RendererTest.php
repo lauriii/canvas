@@ -744,12 +744,10 @@ final class RendererTest extends CanvasSsrKernelTestBase {
 
         $output = $this->renderComponent($component);
 
-        // Compare with the map, not a literal: the cache-busting query
-        // changes with the Canvas version.
+        // Compare with the URL Canvas gives the browser.
         $global_imports = $this->container->get(GlobalImports::class);
         \assert($global_imports instanceof GlobalImports);
         $expected = $global_imports->getImportMap()[ImportMapResponseAttachmentsProcessor::GLOBAL_IMPORTS]['@/assets/logo.svg'];
-        self::assertStringContainsString('?', $expected);
 
         self::assertStringNotContainsString(self::CLIENT_ONLY_ATTRIBUTE, $output);
         self::assertSame(
@@ -913,7 +911,7 @@ final class RendererTest extends CanvasSsrKernelTestBase {
     $normalized = preg_replace('/ renderer-url="[^"]*"/', ' renderer-url="{renderer-url}"', $normalized) ?? '';
     $normalized = preg_replace('/ opts="[^"]*"/', ' opts="{opts}"', $normalized) ?? '';
     $canvas_path = $this->container->get(ExtensionPathResolver::class)->getPath('module', 'canvas');
-    $normalized = preg_replace('#<script type="module" src="/' . preg_quote($canvas_path, '#') . '/packages/astro-hydration/dist/(?:canvas-)?client\.js\?[^"]+" blocking="render"></script>#', '<script type="module" src="{client-src}" blocking="render"></script>', $normalized) ?? '';
+    $normalized = preg_replace('#<script type="module" src="/' . preg_quote($canvas_path, '#') . '/packages/astro-hydration/dist/_astro/canvas-client\.[\w-]+\.js" blocking="render"></script>#', '<script type="module" src="{client-src}" blocking="render"></script>', $normalized) ?? '';
     $normalized = preg_replace('#<script type="module" src="/canvas/api/v0/auto-saves/js/js_component/[^"]+" blocking="render"></script>#', '<script type="module" src="{entry-src}" blocking="render"></script>', $normalized) ?? '';
     return $normalized;
   }

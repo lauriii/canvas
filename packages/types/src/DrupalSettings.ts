@@ -69,6 +69,8 @@ export interface DrupalSettings {
     componentSelectionUtils: PropsValues;
     navUtils: PropsValues;
     canvasModulePath: string;
+    // Drupal URL of the built code editor preview script, including its content hash.
+    codeEditorPreviewUrl: string;
     selectedComponent: string;
     devMode: boolean;
     // @todo Remove the use of 'canvas_dev_cd' flag in https://git.drupalcode.org/project/canvas/-/work_items/3591732

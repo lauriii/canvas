@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\canvas\GlobalImports;
-use Drupal\Tests\canvas\Kernel\Traits\CacheBustingTrait;
+use Drupal\Core\Extension\ExtensionPathResolver;
+use Drupal\Tests\canvas\Kernel\Traits\ViteAssetManifestTrait;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * Tests GlobalImports.
@@ -18,41 +20,49 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[RunTestsInSeparateProcesses]
 final class GlobalImportsTest extends CanvasKernelTestBase {
 
-  use CacheBustingTrait;
+  use ViteAssetManifestTrait;
 
-  public function testGetImportMapReturnsBaseImports(): void {
-    $this->setCacheBustingQueryString($this->container, '1.2.3');
+  #[TestWith(['/'])]
+  #[TestWith(['/subdirectory/'])]
+  public function testGetImportMapReturnsBaseImports(string $base_path): void {
+    $this->setViteAssetManifests($this->container);
     $globalImports = $this->container->get(GlobalImports::class);
-    $map = $globalImports->getImportMap();
+    $original_base_path = $GLOBALS['base_path'];
+    $GLOBALS['base_path'] = $base_path;
+    try {
+      $map = $globalImports->getImportMap();
+      $preloads = $globalImports->getPreloadUrls();
+    }
+    finally {
+      $GLOBALS['base_path'] = $original_base_path;
+    }
 
-    self::assertArrayHasKey('imports', $map);
-
-    // Spot-check some known imports.
-    self::assertArrayHasKey('preact', $map['imports']);
-    self::assertArrayHasKey('clsx', $map['imports']);
-    self::assertArrayHasKey('drupal-canvas', $map['imports']);
-    self::assertStringEndsWith('/drupal-canvas-react.js?1.2.3', $map['imports']['drupal-canvas/react']);
-
-    // Cache-busting query strings are appended.
-    self::assertStringEndsWith('?1.2.3', $map['imports']['preact']);
+    $module_url = $base_path . $this->container->get(ExtensionPathResolver::class)->getPath('module', 'canvas');
+    self::assertSame(self::expectedViteImportMap($module_url), $map);
+    $prefix = $module_url . '/packages/astro-hydration/dist/';
+    self::assertSame([
+      $prefix . 'preload-helper-12345678.js',
+      $prefix . 'client-12345678.js',
+    ], $preloads);
   }
 
   public function testHookCanAlterGlobalImports(): void {
     $this->enableModules(['canvas_test_importmap_alter']);
-    $this->setCacheBustingQueryString($this->container, '1.2.3');
+    $this->setViteAssetManifests($this->container);
     $globalImports = $this->container->get(GlobalImports::class);
     $map = $globalImports->getImportMap();
 
     // The hook added a new global import.
     self::assertArrayHasKey('test-added-package', $map['imports']);
-    self::assertSame('/modules/test/js/test-added-package.js?1.2.3', $map['imports']['test-added-package']);
+    self::assertSame('/modules/test/js/test-added-package.js', $map['imports']['test-added-package']);
 
-    // The hook overrode an existing global import.
-    self::assertSame('/modules/test/js/custom-clsx.js?1.2.3', $map['imports']['clsx']);
+    // Preserve the hook's own version, other query parameters, and fragment.
+    self::assertSame('/modules/test/js/custom-clsx.js?v=2.0.0&variant=testing#module', $map['imports']['clsx']);
   }
 
   public function testHookCanAddScopedImports(): void {
     $this->enableModules(['canvas_test_importmap_alter']);
+    $this->setViteAssetManifests($this->container);
     $globalImports = $this->container->get(GlobalImports::class);
     $map = $globalImports->getImportMap();
 

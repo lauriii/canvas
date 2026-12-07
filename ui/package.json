@@ -9,7 +9,7 @@
   },
   "type": "module",
   "scripts": {
-    "drupaldev": "VITE_DRUPAL=true vite",
+    "drupaldev": "turbo run build --filter=@drupal-canvas/ui^... && VITE_DRUPAL=true vite",
     "start": "vite",
     "build": "turbo run build:app --filter=@drupal-canvas/ui",
     "build:app": "vite build",

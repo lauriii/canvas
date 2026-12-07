@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Element;
 
+use Drupal\canvas\Asset\ViteAssetManifest;
 use Drupal\canvas\Element\AstroIsland;
+use Drupal\canvas\Element\RenderSafeComponentContainer;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Render\ImportMapResponseAttachmentsProcessor;
 use Drupal\Component\Serialization\Json;
@@ -15,7 +17,7 @@ use Drupal\Core\Cache\CacheCollectorInterface;
 use Drupal\Core\Extension\ExtensionPathResolver;
 use Drupal\Core\Template\Attribute;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
-use Drupal\Tests\canvas\Kernel\Traits\CacheBustingTrait;
+use Drupal\Tests\canvas\Kernel\Traits\ViteAssetManifestTrait;
 use Drupal\Tests\canvas\Traits\CrawlerTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use PHPUnit\Framework\Attributes\Group;
@@ -33,7 +35,7 @@ final class AstroIslandTest extends CanvasKernelTestBase {
 
   use CrawlerTrait;
   use UserCreationTrait;
-  use CacheBustingTrait;
+  use ViteAssetManifestTrait;
 
   /**
    * {@inheritdoc}
@@ -41,7 +43,7 @@ final class AstroIslandTest extends CanvasKernelTestBase {
   protected function setUp(): void {
     parent::setUp();
     $this->installEntitySchema('user');
-    $this->setCacheBustingQueryString($this->container, '2.1.0-alpha3');
+    $this->setViteAssetManifests($this->container);
   }
 
   /**
@@ -152,7 +154,7 @@ final class AstroIslandTest extends CanvasKernelTestBase {
     self::assertEquals($component_url, $element->attr('component-url'));
 
     $canvas_directory = $this->container->get(ExtensionPathResolver::class)->getPath('module', 'canvas');
-    self::assertEquals(\sprintf('/%s/packages/astro-hydration/dist/canvas-client.js?2.1.0-alpha3', $canvas_directory), $element->attr('renderer-url'));
+    self::assertEquals(\sprintf('/%s/packages/astro-hydration/dist/canvas-client-12345678.js', $canvas_directory), $element->attr('renderer-url'));
 
     $scripts = $element->filter('script[type="module"][blocking="render"]');
     self::assertCount(2, $scripts);
@@ -259,6 +261,27 @@ final class AstroIslandTest extends CanvasKernelTestBase {
         $element->outerHtml(),
       );
     }
+  }
+
+  public function testMissingRendererShowsComponentError(): void {
+    $manifest = $this->container->get('canvas.vite_asset_manifest.astro-hydration');
+    \assert($manifest instanceof ViteAssetManifest);
+    self::assertTrue(\unlink($manifest->getFilesystemPath('.vite/manifest.json')));
+
+    $build = [
+      '#type' => RenderSafeComponentContainer::PLUGIN_ID,
+      '#component_uuid' => 'island-without-renderer',
+      '#is_preview' => TRUE,
+      '#component' => [
+        '#type' => AstroIsland::PLUGIN_ID,
+        '#component_url' => '/component.js',
+        '#name' => 'Component without a renderer',
+      ],
+    ];
+    $crawler = $this->crawlerForRenderArray($build);
+    self::assertTrue($build['#render_crashed']);
+    self::assertSame('Component failed to render, check logs for more detail.', $crawler->filter('[data-component-uuid="island-without-renderer"]')->text());
+    self::assertCount(0, $crawler->filter('canvas-island, script'));
   }
 
   public function testInvalidElement(): void {

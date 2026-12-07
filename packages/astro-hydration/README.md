@@ -16,18 +16,13 @@ This directory is an Astro project and is defined as an
 [npm workspace](https://docs.npmjs.com/cli/v7/using-npm/workspaces) in
 ui/package.json. It is built as part of Canvas UI's build process.
 
-The build step `astro build` generates bundles for Preact (preact.module.js),
-hooks (hooks.module.js), etc. that the in-browser-editable components depend on.
+The build emits content-hashed assets and two manifests. Drupal uses
+`dist/import-map.json` for bare imports and `dist/.vite/manifest.json` to
+resolve library files, preloads, and server-side rendering modules. Deploy both
+manifests with the generated assets.
 
-`client.js`, `client.css`, and `hydration.js` are defined as libraries in
-`canvas.libraries.yml` to make them accessible to the JS component source
-plugin.
-
-The `client.css` file contains basic styling for Astro elements to ensure proper
-display using `display: contents`.
-
-**\*The rest of the built files do not need to be defined as Drupal libraries
-because they are imported by `client.js`.**
+The hydration library loads Astro's setup and Canvas's island element in a
+classic script. Its stylesheet applies `display: contents` to the islands.
 
 ---
 

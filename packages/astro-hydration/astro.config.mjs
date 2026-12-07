@@ -4,26 +4,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { esmExternalRequirePlugin } from 'rolldown/plugins';
+import { normalizePath } from 'vite';
+import { emitImportMap, internalImports } from './build/import-map.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const require = createRequire(import.meta.url);
 const pkg = require('./package.json');
 
-// Bare import-map specifier for each `drupal-canvas` subpath file, so Rolldown
-// rewrites the package's relative sibling imports (`./drupal-utils.js`) back to
-// specifiers the import map resolves. Keys mirror GlobalImports.php.
-// @see \Drupal\canvas\GlobalImports::getImportMap()
-const drupalCanvasImportMapSpecifiers = new Map([
-  ['index.js', 'drupal-canvas'],
-  ['react.js', 'drupal-canvas/react'],
-  ['FormattedText.js', '@/lib/FormattedText'],
-  ['drupal-utils.js', '@/lib/drupal-utils'],
-  ['jsonapi-utils.js', '@/lib/jsonapi-utils'],
-  ['utils.js', '@/lib/utils'],
-  ['next-image-standalone.js', 'next-image-standalone'],
-  ['jsonapi-client.js', '@drupal-api-client/json-api-client'],
-]);
+// The import-map plugin resolves these package modules before client bundling.
+// Reuse its public aliases when package-internal sibling imports stay external.
+const drupalCanvasImportMapSpecifiers = new Map();
 
 /**
  * Resolves a `drupal-canvas` package-internal relative import to its bare
@@ -44,12 +35,12 @@ const resolveDrupalCanvasSubpath = (source, importer) => {
   if (!importer || !source.startsWith('.') || !importer.includes('/drupal-canvas/dist/')) {
     return null;
   }
-  const basename = path.basename(source);
-  const specifier = drupalCanvasImportMapSpecifiers.get(basename);
+  const resolved = normalizePath(path.resolve(path.dirname(importer), source));
+  const specifier = drupalCanvasImportMapSpecifiers.get(resolved);
   // Don't rewrite a file to its own specifier; only rewrite cross-subpath
   // imports. Internal chunks not listed above (e.g. `migration-*.js`) stay
   // relative: they are not import map entries.
-  if (!specifier || importer.endsWith(`/${basename}`)) {
+  if (!specifier || importer === resolved) {
     return null;
   }
   return specifier;
@@ -57,13 +48,11 @@ const resolveDrupalCanvasSubpath = (source, importer) => {
 
 
 // Import map entries for Canvas's own use, not for Code Components, which
-// the island client renderer imports by these specifiers. Keys mirror
-// GlobalImports.php.
+// the island client renderer imports by these specifiers. The generated
+// import map and externalizer share the same declarations.
 // @see docs/adr/0024-import-map-entries-for-canvas-own-use.md
 // @see \Drupal\canvas\GlobalImports::getImportMap()
-const internalImportMapSpecifiers = new Set([
-  '@drupal-canvas/astro-hydration/hydration-data',
-]);
+const internalImportMapSpecifiers = new Set(Object.keys(internalImports));
 
 /**
  * Keeps import map libraries external in Astro's client build.
@@ -82,9 +71,8 @@ const externalizeImportMapLibraries = () => ({
           // @see docs/adr/0008-astro-hydration-bundled-dependencies-as-external.md
           // Libraries in the import map need special handling when imported from
           // nested dependencies. Without this, Rollup creates shared chunks with
-          // relative imports (e.g., ./clsx.js) that bypass import maps, breaking
-          // cache busting. Marking them external forces bare specifier imports
-          // that the import map intercepts.
+          // relative imports (e.g., ./clsx.js) that bypass import-map overrides.
+          // Marking them external keeps their bare specifiers.
           const buildOnly = pkg.canvas?.buildOnly ?? [];
           const importMapLibraries = Object.keys(pkg.dependencies)
             .filter(dep => !buildOnly.includes(dep));
@@ -112,12 +100,11 @@ const externalizeImportMapLibraries = () => ({
             }
             // Preact subpaths are separate output chunks (each with its own
             // import map entry). Their internal imports must use bare specifiers
-            // so they don't bypass the import map. This applies to:
+            // so they share the import map's module instances. This applies to:
             // - Cross-subpath imports within preact itself (e.g., hooks → preact)
             // - The @astrojs/preact client directive importing preact
-            // Without this, Rollup uses relative imports (e.g., ./preact.module.js)
-            // that lack the cache-busting query string from the import map,
-            // causing the browser to load two separate Preact instances.
+            // Without this, relative imports (e.g., ./preact.module.js) bypass
+            // import-map overrides and can load a separate Preact instance.
             if (matchedLibrary === 'preact' &&
                 (parent?.includes('/node_modules/preact/') || parent?.includes('/node_modules/@astrojs/preact/')) &&
                 (id === 'preact' || id === 'preact/hooks' || id === 'preact/compat')) {
@@ -188,6 +175,20 @@ const esmExternalRequireImportMapSpecifiers = () => {
   return plugin;
 };
 
+/**
+ * Emits Vite's native asset manifest for Drupal's library and import-map lookup.
+ */
+const enableClientManifest = () => ({
+  name: 'canvas-asset-manifest',
+  configEnvironment(name) {
+    // Astro reconstructs the client build options, so enable its manifest in
+    // this hook after Astro has applied that configuration.
+    if (name === 'client') {
+      return { build: { manifest: true } };
+    }
+  },
+});
+
 // https://astro.build/config
 export default defineConfig({
   cacheDir: '../../.cache/astro',
@@ -195,45 +196,10 @@ export default defineConfig({
   // Enable Preact to support Preact JSX components.
   integrations: [preact()],
   vite: {
-    plugins: [externalizeImportMapLibraries(), esmExternalRequireImportMapSpecifiers()],
+    plugins: [enableClientManifest(), emitImportMap({ drupalCanvasImportMapSpecifiers }), externalizeImportMapLibraries(), esmExternalRequireImportMapSpecifiers()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, 'src/'),
-      },
-    },
-    environments: {
-      client: {
-        build: {
-          rolldownOptions: {
-            output: {
-              // Filename pattern for the output files
-              entryFileNames: '[name].js',
-              chunkFileNames: (chunkInfo) => {
-                // Make sure the output chunks for dependencies have useful file
-                // names so we can easily distinguish between them.
-                const matches = {
-                  'astro-hydration/src/lib/jsx-runtime-default.js': 'jsx-runtime-default.js',
-                  'preact-render-to-string': 'preact-render-to-string.js',
-                  clsx: 'clsx.js',
-                  'class-variance-authority': 'class-variance-authority.js',
-                  'tailwind-merge': 'tailwind-merge.js',
-                  'astro-hydration/src/lib/jsonapi-params.ts': 'jsonapi-params.js',
-                  'astro-hydration/src/lib/swr.ts': 'swr.js',
-                  'astro-hydration/src/lib/hydration-data.ts': 'hydration-data.js',
-                  'astro-hydration/src/lib/canvas-client.ts': 'canvas-client.js',
-                  'drupal-canvas': 'drupal-canvas.js',
-                };
-                return Object.entries(matches).reduce((carry, [key, value]) => {
-                  if (chunkInfo.facadeModuleId?.includes(`node_modules/${key}`)) {
-                    return value;
-                  }
-                  return carry;
-                }, '[name].js');
-              },
-              assetFileNames: '[name][extname]',
-            },
-          },
-        },
       },
     },
   },

@@ -63,6 +63,16 @@ services:
     public: false
 
   # Utilities.
+  canvas.vite_asset_manifest.ui:
+    class: Drupal\canvas\Asset\ViteAssetManifest
+    public: true
+    arguments:
+      $root: ui
+  canvas.vite_asset_manifest.astro-hydration:
+    class: Drupal\canvas\Asset\ViteAssetManifest
+    public: true
+    arguments:
+      $root: packages/astro-hydration
   Drupal\canvas\CanvasNotificationHandler: {}
   Drupal\canvas\AssetRenderer: {}
   Drupal\canvas\Utility\HomePageHelper: {}
@@ -96,7 +106,6 @@ services:
       - { name: cache.bin.memory }
   Drupal\canvas\Storage\ComponentTreeLoader: {}
   Drupal\canvas\CodeComponentDataProvider: {}
-  Drupal\canvas\Version: {}
   Drupal\canvas\CanvasConfigUpdater: ~
   Drupal\canvas\ComponentTreeInputExtractor: {}
   Drupal\canvas\GlobalImports: {}

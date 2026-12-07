@@ -29,7 +29,6 @@ import {
 } from '@/features/code-editor/utils/utils';
 import { useGetCodeComponentsQuery } from '@/services/componentAndLayout';
 import {
-  getBaseUrl,
   getCanvasSettings,
   getDrupal,
   getDrupalSettings,
@@ -46,10 +45,7 @@ import type { BrandKit } from '@/types/CodeComponent';
 import styles from './Preview.module.css';
 
 const Drupal = getDrupal();
-const CANVAS_MODULE_PATH =
-  `${getBaseUrl()}${getCanvasSettings().canvasModulePath}` as const;
-const CANVAS_MODULE_UI_PATH = `${CANVAS_MODULE_PATH}/ui` as const;
-const PREVIEW_LIB_PATH = 'dist/assets/code-editor-preview.js' as const;
+const previewScriptUrl = getCanvasSettings()?.codeEditorPreviewUrl;
 
 const Preview = ({ isLoading = false }: { isLoading?: boolean }) => {
   const dispatch = useAppDispatch();
@@ -168,7 +164,7 @@ const Preview = ({ isLoading = false }: { isLoading?: boolean }) => {
         <script id="canvas-code-editor-preview-data" type="application/json">
           ${previewJsData}
         </script>
-        <script type="module" src="${CANVAS_MODULE_UI_PATH}/${PREVIEW_LIB_PATH}"></script>
+        <script type="module" src="${previewScriptUrl}"></script>
       </head>
       <body>
         <div id="canvas-code-editor-preview-root"></div>

@@ -20,7 +20,7 @@ test.describe('Theming', () => {
     // We expect the correct CSS files to be loaded for the Drupal Canvas UI.
     await expect(
       page.locator(
-        'link[rel="stylesheet"][href^="/modules/contrib/canvas/ui/dist/assets/index.css"]',
+        'link[rel="stylesheet"][href^="/modules/contrib/canvas/ui/dist/assets/index-"]',
       ),
     ).toHaveCount(1);
     // But we do not expect the base CSS of the active theme to be loaded.

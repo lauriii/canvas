@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Hook;
 
+use Drupal\canvas\Asset\ViteAssetManifest;
 use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\JavaScriptComponent;
-use Drupal\canvas\Version;
+use Drupal\canvas\Exception\ViteAssetManifestException;
 use Drupal\Core\Asset\LibraryDiscoveryParser;
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Extension\ExtensionPathResolver;
 use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Extension\ThemeHandlerInterface;
@@ -19,6 +21,8 @@ use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Theme\ThemeInitializationInterface;
 use Drupal\Core\Theme\ThemeManagerInterface;
 use Drupal\Core\Url;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Defines a class for library hooks.
@@ -33,7 +37,11 @@ final class LibraryHooks {
     private readonly ConfigFactoryInterface $configFactory,
     private readonly ThemeHandlerInterface $themeHandler,
     private readonly ModuleExtensionList $moduleExtensionList,
-    private readonly Version $version,
+    #[Autowire(param: 'app.root')]
+    private readonly string $appRoot,
+    private readonly ExtensionPathResolver $extensionPathResolver,
+    #[Autowire(service: 'logger.channel.canvas')]
+    private readonly LoggerInterface $logger,
   ) {
   }
 
@@ -80,17 +88,81 @@ final class LibraryHooks {
     if ($extension === 'navigation') {
       $libraries['internal.navigation']['dependencies'][] = 'canvas/navigation.canvas.override';
     }
-    if ($extension === 'canvas') {
-      $version = $this->version->getVersion();
-      // Only add the version for tagged releases. If version is not present,
-      // AssetQueryStringInterface is used automatically.
-      if ($version !== '0.0.0') {
-        // For astro.client and astro.hydration we don't use their versions, but
-        // the Canvas UI version.
-        $libraries['astro.client']['version'] = $this->version->getVersion();
-        $libraries['astro.hydration']['version'] = $this->version->getVersion();
-        $libraries['canvas-ui']['version'] = $this->version->getVersion();
+    if ($extension !== 'canvas') {
+      return;
+    }
+    foreach ($libraries as $name => &$library) {
+      if (!\array_key_exists('assetManifest', $library)) {
+        continue;
       }
+      $options = $library['assetManifest'];
+      unset($library['assetManifest']);
+      if (!\is_array($options) || !isset($options['root'])
+        || \array_diff_key($options, ['root' => TRUE, 'outDir' => TRUE, 'manifestPath' => TRUE]) !== []
+        || \array_filter($options, static fn(mixed $value): bool => !\is_string($value) || $value === '') !== []) {
+        throw new \InvalidArgumentException(\sprintf('The "assetManifest" option in Canvas library "%s" requires a "root" and accepts optional "outDir" and "manifestPath" settings. All paths must be non-empty strings.', $name));
+      }
+      /** @var array{root: non-empty-string, outDir?: non-empty-string, manifestPath?: non-empty-string} $options */
+      $manifest = new ViteAssetManifest($this->appRoot, $this->extensionPathResolver, ...$options);
+      $this->resolveManifestAssets($library, $manifest, $name);
+    }
+  }
+
+  /**
+   * Resolves matching Vite keys and leaves standalone asset paths intact.
+   *
+   * Logs manifest load failures before falling back to an asset-free library.
+   */
+  private function resolveManifestAssets(array &$library, ViteAssetManifest $manifest, string $name): void {
+    try {
+      $entries = $manifest->getManifest();
+    }
+    catch (ViteAssetManifestException $exception) {
+      $this->logger->error('Cannot load assets for Canvas library %library. @error', [
+        '%library' => $name,
+        '@error' => $exception->getMessage(),
+        'exception' => $exception,
+      ]);
+      $entries = [];
+    }
+    if ($entries === []) {
+      // Keep the library discoverable if its manifest could not be loaded.
+      $library['js'] = [];
+      $library['css'] = [];
+      return;
+    }
+    $defaults = [
+      'preprocess' => FALSE,
+      'minified' => TRUE,
+      // Renderers check isset(preprocessed) to skip query strings. Keep its
+      // value FALSE so optimizers do not treat this as an aggregate. Keeping
+      // type=file preserves JavaScript translation discovery.
+      'preprocessed' => FALSE,
+    ];
+    foreach ($library['css'] ?? [] as $category => $styles) {
+      $library['css'][$category] = [];
+      foreach ($styles as $source => $options) {
+        if (isset($entries[$source])) {
+          $source = $manifest->getLibraryPath($entries[$source]['file']);
+          $options = ($options ?? []) + $defaults;
+        }
+        $library['css'][$category][$source] = $options;
+      }
+    }
+    if (!isset($library['js'])) {
+      return;
+    }
+    $scripts = $library['js'];
+    $library['js'] = [];
+    foreach ($scripts as $source => $options) {
+      if (isset($entries[$source])) {
+        foreach ($manifest->getCss($source) as $style) {
+          $library['css']['theme'][$manifest->getLibraryPath($style)] ??= $defaults;
+        }
+        $source = $manifest->getLibraryPath($entries[$source]['file']);
+        $options = ($options ?? []) + $defaults;
+      }
+      $library['js'][$source] = $options;
     }
   }
 
