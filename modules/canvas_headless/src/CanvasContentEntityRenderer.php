@@ -213,15 +213,17 @@ final class CanvasContentEntityRenderer {
       if ($template !== NULL) {
         $cacheability->addCacheableDependency($template);
       }
-      if ($is_preview && $template !== NULL && $preview_language !== NULL) {
-        // Auto-saved config lives outside the config override system. Merge
-        // translations onto its draft tree, as the coupled preview does.
-        $template = clone $template;
-        $template->setComponentTree(self::previewComponentTree($template, $preview_language)->getValue());
-        $build = $template->build($entity, TRUE);
+      if ($is_preview && $template !== NULL) {
+        if ($preview_language !== NULL) {
+          // Auto-saved config lives outside the config override system. Merge
+          // translations onto its draft tree, as the coupled preview does.
+          $template = clone $template;
+          $template->setComponentTree(self::previewComponentTree($template, $preview_language)->getValue());
+        }
+        $build = $template->build($entity, isPreview: TRUE);
       }
       else {
-        $build = $view_builder !== NULL && $template !== NULL && ($is_preview || $template->status())
+        $build = $view_builder !== NULL && $template?->status()
           ? $view_builder->build($view_builder->view($entity, $view_mode))
           : NULL;
       }
