@@ -27,7 +27,9 @@ use Drupal\canvas\Entity\ComponentInterface;
  *
  * Stored settings keep root styles as a list (`styles`) and root limits
  * apart (`style_limits`), so components without limits keep their version
- * hash; each part stores `styles` and `limits`.
+ * hash; each part stores `styles` and `limits`. The code component API reads
+ * and writes the authored shape: ::toAuthored() is the inverse of
+ * ::fromAuthored().
  *
  * @see docs/adr/0033-style-parts.md
  *
@@ -41,60 +43,40 @@ final class StyleDeclaration {
   /**
    * Splits an authored style list or map into style IDs and limits.
    *
+   * List items are a style ID, or a one-entry map of style ID to limit. In a
+   * map, each entry is a style ID and its limit (or NULL). JSON and YAML turn
+   * all-digit style IDs into integer keys and values: in a map, an integer key
+   * with a limit or NULL is a style ID, so a list with gaps stays a list. A
+   * map whose keys are exactly 0 to n-1 is read as a list.
+   *
    * @return array{0: list<string>, 1: array<string, StyleLimits>}
    */
   public static function split(mixed $authored): array {
     if (!\is_array($authored)) {
       return [[], []];
     }
+    $is_list = \array_is_list($authored);
     $styles = [];
     $limits = [];
     foreach ($authored as $key => $value) {
-      // List items: a style ID, or a one-entry map of style ID to limit.
-      if (\is_int($key)) {
-        if (\is_string($value)) {
-          $styles[] = $value;
-        }
-        elseif (\is_array($value) && \count($value) === 1) {
-          [$key, $value] = [(string) \array_key_first($value), \reset($value)];
-        }
-        else {
+      if (\is_int($key) && ($is_list || !($value === NULL || \is_array($value)))) {
+        if (\is_string($value) || \is_int($value)) {
+          $styles[] = (string) $value;
           continue;
         }
-      }
-      if (\is_string($key)) {
-        $styles[] = $key;
-        if (\is_array($value) && $value !== []) {
-          $limits[$key] = $value;
+        if (!\is_array($value) || \count($value) !== 1) {
+          continue;
         }
+        [$key, $value] = [\array_key_first($value), \reset($value)];
+      }
+      $key = (string) $key;
+      $styles[] = $key;
+      if (\is_array($value) && $value !== []) {
+        $limits[$key] = $value;
       }
     }
     ksort($limits);
     return [\array_values(\array_unique($styles)), $limits];
-  }
-
-  /**
-   * Folds separate limits into a list of style IDs, in the authored shape.
-   *
-   * Each item becomes a one-entry map of style ID to its limit (or NULL), so
-   * all-digit style IDs stay style IDs. A map or `*` is returned as is: its
-   * limits are already authored.
-   *
-   * @see ui/src/features/styles/authoredStyles.ts
-   */
-  public static function withLimits(mixed $styles, mixed $limits): mixed {
-    if (!\is_array($styles) || !\array_is_list($styles) || !\is_array($limits) || $limits === []) {
-      return $styles;
-    }
-    $authored = [];
-    foreach ($styles as $style_id) {
-      // List items that carry their own limit are authored already.
-      if (!\is_string($style_id)) {
-        return $styles;
-      }
-      $authored[] = [$style_id => $limits[$style_id] ?? NULL];
-    }
-    return $authored;
   }
 
   /**
@@ -123,6 +105,45 @@ final class StyleDeclaration {
       ...($styles !== [] ? ['styles' => $styles] : []),
       ...($limits !== [] ? ['style_limits' => $limits] : []),
       ...($parts !== [] ? ['style_parts' => $parts] : []),
+    ];
+  }
+
+  /**
+   * Stored settings in the authored shape: the inverse of ::fromAuthored().
+   *
+   * Each element (the root and each part) is `*` when the root accepts every
+   * style, a list of style IDs when none of its styles has a limit, or
+   * otherwise a map of style ID to its limit (or NULL), in stored order.
+   *
+   * @return array{styles?: '*'|list<string>|array<string, StyleLimits|null>, style_parts?: array<string, array{label: string, styles: list<string>|array<string, StyleLimits|null>}>}
+   */
+  public static function toAuthored(array $stored): array {
+    $element = static function (mixed $styles, mixed $limits): array {
+      $styles = \is_array($styles) ? \array_values($styles) : [];
+      $limits = \is_array($limits) ? \array_intersect_key($limits, \array_flip($styles)) : [];
+      if ($limits === []) {
+        return $styles;
+      }
+      $authored = [];
+      foreach ($styles as $style_id) {
+        $authored[$style_id] = $limits[$style_id] ?? NULL;
+      }
+      return $authored;
+    };
+    $styles = \is_array($stored['styles'] ?? NULL) ? $stored['styles'] : [];
+    $parts = [];
+    foreach (\is_array($stored['style_parts'] ?? NULL) ? $stored['style_parts'] : [] as $part => $definition) {
+      if (!\is_array($definition)) {
+        continue;
+      }
+      $parts[(string) $part] = [
+        'label' => (string) ($definition['label'] ?? ''),
+        'styles' => $element($definition['styles'] ?? [], $definition['limits'] ?? []),
+      ];
+    }
+    return [
+      ...($styles === [] ? [] : ['styles' => $styles === [ComponentStyles::ALL] ? ComponentStyles::ALL : $element($styles, $stored['style_limits'] ?? [])]),
+      ...($parts === [] ? [] : ['style_parts' => $parts]),
     ];
   }
 

@@ -112,6 +112,7 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $accepted = $this->styles->forComponent(self::component('js.canvas_test_styles_hero'));
     self::assertContains('gap', $accepted);
     self::assertNotContains('theme_mode', $accepted);
+    self::assertSame('*', $hero->normalizeForClientSide()->values['styles']);
 
     // Reserved prop names.
     $hero->set('props', $hero->get('props') + ['className' => ['title' => 'Class', 'type' => 'string', 'examples' => ['x']]]);
@@ -125,14 +126,15 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $component = self::component('js.canvas_test_styles_hero');
     self::assertSame(['spacing' => 'spacing', 'title.gap' => 'gap', 'title.spacing' => 'spacing'], $this->styles->acceptedKeys($component));
     self::assertSame(['spacing' => ['options' => ['small']]], $this->styles->partsFor($component)['title']['limits']);
-    self::assertSame(['title' => ['label' => 'Title', 'styles' => ['gap', 'spacing'], 'limits' => ['spacing' => ['options' => ['small']]]]], $hero->normalizeForClientSide()->values['styleParts']);
+    // Reads return the shape writes take.
+    self::assertSame(['title' => ['label' => 'Title', 'styles' => ['gap' => NULL, 'spacing' => ['options' => ['small']]]]], $hero->normalizeForClientSide()->values['styleParts']);
     // Root styles take limits too, in the same shape, and `advanced`.
     $hero->updateFromClientSide(['styles' => ['gap' => NULL, 'spacing' => ['options' => ['small'], 'advanced' => TRUE]]]);
     self::assertCount(0, $hero->getTypedData()->validate());
     $hero->save();
     self::assertEquals(['options' => ['small'], 'advanced' => TRUE], ComponentStyles::limitFor(self::component('js.canvas_test_styles_hero'), 'spacing'));
-    self::assertSame(['gap', 'spacing'], $hero->normalizeForClientSide()->values['styles']);
-    self::assertEquals(['spacing' => ['options' => ['small'], 'advanced' => TRUE]], $hero->normalizeForClientSide()->values['styleLimits']);
+    self::assertEquals(['gap' => NULL, 'spacing' => ['options' => ['small'], 'advanced' => TRUE]], $hero->normalizeForClientSide()->values['styles']);
+    self::assertArrayNotHasKey('styleLimits', $hero->normalizeForClientSide()->values);
     // `advanced` and part labels only change how the Style tab lists styles:
     // the active version is updated in place.
     $version = self::component('js.canvas_test_styles_hero')->getActiveVersion();
@@ -145,14 +147,16 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame($version, $component->getActiveVersion());
     self::assertSame(['spacing' => ['options' => ['small']]], ComponentStyles::limitsFor($component));
     self::assertEquals(['label' => 'Heading', 'styles' => ['gap', 'spacing'], 'limits' => ['gap' => ['advanced' => TRUE], 'spacing' => ['options' => ['small']]]], $this->styles->partsFor($component)['title']);
-    // Limits sent back as reads return them are kept: a list plus
-    // `styleLimits`, and each part's `limits`.
-    $hero->updateFromClientSide(\array_intersect_key($hero->normalizeForClientSide()->values, \array_flip(['styles', 'styleLimits', 'styleParts'])));
+    // A read sent back as is, through JSON, keeps its limits.
+    $read = \array_intersect_key($hero->normalizeForClientSide()->values, \array_flip(['styles', 'styleParts']));
+    $hero->updateFromClientSide(json_decode(json_encode($read, JSON_THROW_ON_ERROR), TRUE));
     self::assertSame(['spacing' => ['options' => ['small']]], $hero->getStyleLimits());
     self::assertEquals(['gap' => ['advanced' => TRUE], 'spacing' => ['options' => ['small']]], $hero->get('style_parts')['title']['limits']);
-    // All-digit style IDs stay style IDs.
-    $hero->updateFromClientSide(['styles' => ['100', 'spacing'], 'styleLimits' => ['spacing' => ['options' => ['small']]]]);
+    self::assertEquals($read, \array_intersect_key($hero->normalizeForClientSide()->values, $read));
+    // All-digit style IDs in a map stay style IDs.
+    $hero->updateFromClientSide(json_decode('{"styles": {"100": null, "spacing": {"options": ["small"]}}}', TRUE));
     self::assertSame(['100', 'spacing'], $hero->get('styles'));
+    self::assertSame(['spacing' => ['options' => ['small']]], $hero->getStyleLimits());
     $hero->updateFromClientSide(['styles' => ['gap' => NULL, 'spacing' => ['options' => ['small']]]]);
     // Reordering parts updates the active version in place too.
     $title = ['label' => 'Heading', 'styles' => ['gap' => ['advanced' => TRUE], 'spacing' => ['options' => ['small']]]];
@@ -167,7 +171,7 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     // A list replaces them.
     $hero->updateFromClientSide(['styles' => ['spacing']]);
     self::assertSame([], $hero->getStyleLimits());
-    self::assertArrayNotHasKey('styleLimits', $hero->normalizeForClientSide()->values);
+    self::assertSame(['spacing'], $hero->normalizeForClientSide()->values['styles']);
     // `styleParts` is reserved, like `className` and `style`.
     $hero->set('props', $props + ['styleParts' => ['title' => 'Parts', 'type' => 'string', 'examples' => ['x']]]);
     $messages = \array_map(static fn ($v) => strip_tags((string) $v->getMessage()), iterator_to_array($hero->getTypedData()->validate()));

@@ -276,6 +276,13 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
     // config entities are ever normalized: those that have passed validation
     // against config schema.
     $linkCollection = $this->getEntityOperations();
+    // The authored shape, as writes accept it: `*`, a list, or a map of style
+    // ID to limit (or NULL), for the root and each part.
+    $authored = StyleDeclaration::toAuthored([
+      'styles' => $this->styles,
+      'style_limits' => $this->style_limits,
+      'style_parts' => $this->style_parts,
+    ]);
     $values = [
       'machineName' => $this->id(),
       'name' => (string) $this->label(),
@@ -286,9 +293,8 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
       'props' => $this->toSdcDefinition()['props']['properties'] ?? $this->props,
       'required' => $this->required,
       'slots' => $this->slots,
-      'styles' => $this->getStylesForClientSide(),
-      ...(empty($this->style_limits) ? [] : ['styleLimits' => $this->style_limits]),
-      ...(empty($this->style_parts) ? [] : ['styleParts' => $this->style_parts]),
+      'styles' => $authored['styles'] ?? [],
+      ...(isset($authored['style_parts']) ? ['styleParts' => $authored['style_parts']] : []),
     ];
     if (!$this->isExternal()) {
       \assert(\is_array($this->js));
@@ -317,15 +323,6 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
       preview: $this->isExternal() ? NULL : $this->buildPreview(),
     )->addCacheableDependency($this)
       ->addCacheableDependency($linkCollection);
-  }
-
-  /**
-   * The accepted styles as the client and the CLI express them.
-   *
-   * @return '*'|list<string>
-   */
-  public function getStylesForClientSide(): string|array {
-    return $this->styles === ['*'] ? '*' : ($this->styles ?? []);
   }
 
   /**
@@ -549,23 +546,15 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
     ])) as $key => $value) {
       $this->set($key, $value);
     }
-    // Same shape as SDC metadata: each part's styles are a list, or a map of
-    // style ID to limit.
-    // Limits may also arrive as reads return them: a list plus `styleLimits`,
-    // and each part's `limits`.
+    // Same shape as SDC metadata, and as reads return it: each part's styles
+    // are a list, or a map of style ID to limit.
     if (\array_key_exists('styleParts', $data)) {
-      $authored_parts = \is_array($data['styleParts']) ? \array_map(
-        static fn (mixed $part): mixed => \is_array($part)
-          ? ['styles' => StyleDeclaration::withLimits($part['styles'] ?? [], $part['limits'] ?? [])] + $part
-          : $part,
-        $data['styleParts'],
-      ) : $data['styleParts'];
-      $parts = StyleDeclaration::fromAuthored(['style_parts' => $authored_parts])['style_parts'] ?? [];
+      $parts = StyleDeclaration::fromAuthored(['style_parts' => $data['styleParts']])['style_parts'] ?? [];
       $this->set('style_parts', $parts === [] ? NULL : $parts);
     }
     // Root styles too: `*`, a list, or a map of style ID to limit.
     if (\array_key_exists('styles', $data)) {
-      $stored = StyleDeclaration::fromAuthored(['styles' => StyleDeclaration::withLimits($data['styles'], $data['styleLimits'] ?? [])]);
+      $stored = StyleDeclaration::fromAuthored(['styles' => $data['styles']]);
       $this->set('styles', $stored['styles'] ?? NULL);
       $this->set('style_limits', $stored['style_limits'] ?? NULL);
     }

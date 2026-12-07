@@ -21,6 +21,7 @@ Core's Style API has no concept of parts: an option's `target` names a page-leve
 5. **Editing:** the Style tab lists the component's own styles by category, then one group per part under its label. The component decides which styles are advanced; there is no threshold by count, and a component that accepts every style (`'*'`) shows them all. Hovering a group outlines the part in the preview; clicking a part of the selected component in the preview opens its group. Previews mark parts with `data-canvas-style-part`.
 6. **Moving values:** when a component version moves a style between the root and a part, upgrading an instance moves its value if exactly one new place accepts that style and has no value. Otherwise the Style tab offers "Move to {part}".
 7. **Canvas-only:** parts sit on top of how Canvas applies styles, with no core changes. They can be proposed upstream once proven.
+8. **One shape in the API** (2026-12-07). A code component's styles are read and written in the authored shape, for the root (`styles`) and for each part (`styleParts`, each `{label, styles}`): `*`, a list of style IDs when no style on that element has a limit, or otherwise a map of style ID to a limit (or `null`). A client sends back what it read without converting it, and the CLI writes it to `component.yml` unchanged. The component list (`Component`) is a resolved, read-only view of the active version instead: `styles` lists the style IDs the version accepts, with `*` expanded and unavailable styles left out, in join order, and limits are kept apart in `styleLimits` and each part's `limits`. It describes SDCs and blocks too, and is never written back.
 
 ## Consequences
 
@@ -29,8 +30,12 @@ Core's Style API has no concept of parts: an option's `target` names a page-leve
 - Templates must print part attributes; a part the template does not print has no effect.
 - Ambiguous moves (two parts accept the moved style) stay degraded until an editor resolves them.
 - Headless output doesn't carry part attributes yet.
+- Editors of a code component's styles split the authored shape into style IDs and limits only inside their own state; the API has no second shape to round trip.
+- `CodeComponent.styles` is what the author declared; `Component.styles` is what the active version accepts after resolution.
+- JSON clients may reorder a map's all-digit style IDs, which changes the stored order and creates a new component version.
 
 ## References
 
 - ADR 0027: core Style API in Canvas
 - `ComponentStyles::partsFor()`, `ComponentStyles::acceptedKeys()`
+- `StyleDeclaration::fromAuthored()`, `StyleDeclaration::toAuthored()`

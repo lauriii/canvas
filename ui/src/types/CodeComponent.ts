@@ -59,6 +59,7 @@ export interface DataDependencies {
 export interface CodeComponentSerialized extends Omit<
   CodeComponent,
   | 'styles'
+  | 'styleLimits'
   | 'styleParts'
   | 'props'
   | 'slots'
@@ -71,8 +72,11 @@ export interface CodeComponentSerialized extends Omit<
   | 'importedJsComponents'
 > {
   /**
-   * As component.yml has them: limits are in a map of style ID to limit.
-   * Responses list style IDs, with limits in `styleLimits`.
+   * As component.yml has them, for reads and writes: `'*'`, a list of style
+   * IDs, or a map of style ID to a limit (or null). Reads return a list when
+   * no listed style has a limit.
+   *
+   * @see \Drupal\canvas\Style\StyleDeclaration::toAuthored()
    */
   styles?: AuthoredStyles<StyleLimit>;
   /** Each part's styles take the same shape, without `'*'`. */
@@ -81,7 +85,6 @@ export interface CodeComponentSerialized extends Omit<
     {
       label: string;
       styles: Exclude<AuthoredStyles<StyleLimit>, '*'>;
-      limits?: Record<string, StyleLimit>;
     }
   >;
   props: Record<string, CodeComponentPropSerialized>;

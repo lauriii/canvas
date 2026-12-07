@@ -4935,12 +4935,12 @@ components:
           # @see \Drupal\canvas\Plugin\Canvas\ComponentSource\SingleDirectoryComponent::getSourceLabel()
         styles:
           type: array
-          description: Experimental. The styles the active version accepts. Present only when component styles are active.
+          description: Experimental. The styles the active version accepts, resolved and read only, in join order. `*` is expanded and unavailable styles are left out. A code component's own resource has what its author declared. Present only when component styles are active.
           items:
             type: string
         styleParts:
           type: object
-          description: Experimental. Named parts inside the component that take styles of their own, keyed by part ID. Selection keys for a part are `part.style_id`. Present only when declared.
+          description: Experimental. Named parts inside the component that take styles of their own, keyed by part ID, resolved like `styles`. Selection keys for a part are `part.style_id`. Present only when declared.
           additionalProperties:
             type: object
             required: [label, styles, limits]
@@ -4955,30 +4955,13 @@ components:
               limits:
                 type: object
                 description: Per-style limits on this part, keyed by style ID.
+                additionalProperties:
+                  $ref: '#/components/schemas/StyleLimit'
         styleLimits:
           type: object
-          description: Experimental. Per-style limits on the choices this component offers, and whether the style is advanced, keyed by style ID. Present only when set.
+          description: Experimental. Per-style limits on the choices the active version offers on its root, and whether the style is advanced, keyed by style ID. Read only. Present only when set.
           additionalProperties:
-            type: object
-            additionalProperties: false
-            properties:
-              folders:
-                type: array
-                items:
-                  type: string
-              colors:
-                type: array
-                items:
-                  type: string
-              options:
-                type: array
-                items:
-                  type: string
-              custom:
-                type: boolean
-              advanced:
-                type: boolean
-                description: Not a limit. The Style tab lists the style in its group's "+" menu until it is set.
+            $ref: '#/components/schemas/StyleLimit'
         library:
           type: string
           description: Library ID
@@ -5092,23 +5075,15 @@ components:
           type: string
           description: Machine name
         styles:
-          description: Experimental. The core Style API styles the component accepts, `*` for every class and style style. Responses list style IDs and put limits in `styleLimits`. Requests may also send a map of style ID to limit (or null), which replaces `styleLimits`.
+          description: Experimental. The core Style API styles the component's root accepts, in the authored component.yml shape, for reads and writes. `*` for every style it receives as `className` and `style`, a list of style IDs, or a map of style ID to a limit (or null). Reads return a list when no listed style has a limit.
           oneOf:
             - type: string
               enum: ['*']
-            - type: array
-              items:
-                type: string
-                pattern: '^[a-z0-9_]+$'
-            # PHP decodes `[]` and `{}` alike: only a non-empty map is one.
-            - type: object
-              minProperties: 1
-        styleLimits:
-          type: object
-          description: Experimental. Per-style limits on the root's choices, keyed by style ID. Present only when set. A write may send `styles` as a list with these limits, as reads return them; a map in `styles` wins.
+            - $ref: '#/components/schemas/AuthoredStyleList'
+            - $ref: '#/components/schemas/AuthoredStyleMap'
         styleParts:
           type: object
-          description: Experimental. Named parts that take styles of their own, keyed by part ID. Each part's styles are a list of style IDs, or a map of style ID to limit. The component receives each part's `className` and `style` in the `styleParts` prop.
+          description: Experimental. Named parts that take styles of their own, keyed by part ID. Each part's `styles` take the root's shape, without `*`. The component receives each part's `className` and `style` in the `styleParts` prop.
           additionalProperties:
             type: object
             required: [label, styles]
@@ -5117,12 +5092,8 @@ components:
                 type: string
               styles:
                 oneOf:
-                  - type: array
-                    items:
-                      type: string
-                  - type: object
-              limits:
-                type: object
+                  - $ref: '#/components/schemas/AuthoredStyleList'
+                  - $ref: '#/components/schemas/AuthoredStyleMap'
         name:
           type: string
           description: Human-readable code component label
@@ -5260,6 +5231,45 @@ components:
       # @see https://github.com/thephpleague/openapi-psr7-validator/issues/124#issuecomment-1483323527
       # @see https://github.com/thephpleague/openapi-psr7-validator/issues/163#issuecomment-2359233087
       unevaluatedProperties: false
+    StyleLimit:
+      type: object
+      description: Experimental. A component's limit on one style's choices, and whether the style is advanced.
+      additionalProperties: false
+      properties:
+        folders:
+          type: array
+          items:
+            type: string
+        colors:
+          type: array
+          items:
+            type: string
+        options:
+          type: array
+          items:
+            type: string
+        custom:
+          type: boolean
+        advanced:
+          type: boolean
+          description: Not a limit. The Style tab lists the style in its group's "+" menu until it is set.
+    AuthoredStyleList:
+      type: array
+      description: Experimental. Style IDs an element accepts, with no limits.
+      items:
+        type: string
+        pattern: '^[a-z0-9_]+$'
+    AuthoredStyleMap:
+      type: object
+      description: Experimental. Style IDs an element accepts, each mapped to its limit, or null for none.
+      # PHP decodes `[]` and `{}` alike: only a non-empty map is one.
+      minProperties: 1
+      propertyNames:
+        pattern: '^[a-z0-9_]+$'
+      additionalProperties:
+        oneOf:
+          - type: ['null']
+          - $ref: '#/components/schemas/StyleLimit'
     StyleSelection:
       title: StyleSelection
       description: Experimental. A core Style API selection, keyed by style ID, or by `part.style_id` for a named part. Values are option IDs, custom values (`=24px`), or brand kit color references (`canvas-color:<uuid>`), or for a responsive style a map of breakpoint (`base`, then the IDs in `breakpoints` of the styles endpoint) to one of those. Omitted when empty.

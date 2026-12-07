@@ -29,12 +29,7 @@ import {
   serializeStyleLibrary,
   STYLE_LIBRARY_FILE_SUFFIX,
 } from '../lib/styles/style-library';
-import {
-  authoredStyleParts,
-  authoredStyles,
-  styleIds,
-  writeCanvasStyleOutputs,
-} from '../lib/styles/style-outputs';
+import { styleIds, writeCanvasStyleOutputs } from '../lib/styles/style-outputs';
 import { createApiService, ensureAuthConfig } from '../services/api';
 import {
   applySyncOptionAliasesAndWarnings,
@@ -354,10 +349,10 @@ export function createComponentsPullTask(
       // change component.yml files for components that accept none.
       ...(component.styles === '*' ||
       (component.styles !== undefined && styleIds(component.styles).length > 0)
-        ? { styles: authoredStyles(component.styles, component.styleLimits) }
+        ? { styles: component.styles }
         : {}),
       ...(component.styleParts && Object.keys(component.styleParts).length > 0
-        ? { styleParts: authoredStyleParts(component.styleParts) }
+        ? { styleParts: component.styleParts }
         : {}),
       dataDependencies: component.dataDependencies?.entityFields
         ? { entityFields: component.dataDependencies.entityFields }

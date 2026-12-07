@@ -36,24 +36,18 @@ export type StyleDefinitionSummary = Pick<StyleDefinition, 'id'> &
   };
 
 /**
- * What a component accepts: `'*'`, a list of style IDs, a map of style ID to
- * limit, or nothing.
+ * What a component accepts, as component.yml and the API express it: `'*'`,
+ * a list of style IDs, a map of style ID to limit, or nothing.
  */
 export type AcceptedStyles = Component['styles'];
 
-/** Named parts as component.yml or the API expresses them. */
+/** Named parts, as component.yml and the API express them. */
 export type StyleParts = NonNullable<Component['styleParts']>;
 
 /** The style IDs a part accepts, from a list or a map of limits. */
 export function partStyleIds(part: StyleParts[string]): string[] {
   return styleIds(part.styles);
 }
-
-// Shared with the code editor, which sends styles back in the authored shape.
-export {
-  authoredStyleParts,
-  authoredStyles,
-} from '@drupal-canvas/ui/features/styles/authoredStyles';
 
 /** The style IDs an element accepts, from a list or a map of limits. */
 export function styleIds(styles: string[] | Record<string, unknown>): string[] {

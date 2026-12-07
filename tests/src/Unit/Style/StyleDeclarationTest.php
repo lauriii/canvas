@@ -42,6 +42,32 @@ final class StyleDeclarationTest extends UnitTestCase {
     self::assertSame(['styles' => ['palette', 'fill']], StyleDeclaration::fromAuthored(['styles' => ['palette', 'fill']]));
     self::assertSame(['styles' => ['*']], StyleDeclaration::fromAuthored(['styles' => '*']));
     self::assertSame([], StyleDeclaration::fromAuthored([]));
+
+    // Reads return the authored shape, which writes take back unchanged.
+    self::assertSame([
+      'styles' => ['palette' => NULL, 'fill' => ['folders' => ['Brand']]],
+      'style_parts' => [
+        'heading' => [
+          'label' => 'Heading',
+          'styles' => ['text_size' => ['options' => ['l', 'xl']], 'face' => NULL],
+        ],
+      ],
+    ], StyleDeclaration::toAuthored($stored));
+    self::assertSame($stored, StyleDeclaration::fromAuthored(StyleDeclaration::toAuthored($stored)));
+    self::assertSame($stored, StyleDeclaration::fromAuthored(json_decode(json_encode(StyleDeclaration::toAuthored($stored), JSON_THROW_ON_ERROR), TRUE)));
+    // A list when no style has a limit, `*`, or nothing.
+    self::assertSame(['styles' => ['palette', 'fill']], StyleDeclaration::toAuthored(['styles' => ['palette', 'fill']]));
+    self::assertSame(['styles' => '*'], StyleDeclaration::toAuthored(['styles' => ['*']]));
+    self::assertSame([], StyleDeclaration::toAuthored([]));
+    self::assertSame(['style_parts' => ['body' => ['label' => 'Body', 'styles' => []]]], StyleDeclaration::toAuthored(['style_parts' => ['body' => ['label' => 'Body', 'styles' => []]]]));
+
+    // All-digit style IDs are integer keys once decoded, and stay style IDs.
+    $digits = StyleDeclaration::fromAuthored(['styles' => json_decode('{"100": null, "spacing": {"options": ["small"]}}', TRUE)]);
+    self::assertSame(['styles' => ['100', 'spacing'], 'style_limits' => ['spacing' => ['options' => ['small']]]], $digits);
+    self::assertSame($digits, StyleDeclaration::fromAuthored(json_decode(json_encode(StyleDeclaration::toAuthored($digits), JSON_THROW_ON_ERROR), TRUE)));
+    self::assertSame(['styles' => ['100', 'palette']], StyleDeclaration::fromAuthored(['styles' => [100, 'palette']]));
+    // A list with gaps stays a list.
+    self::assertSame(['styles' => ['palette', 'fill']], StyleDeclaration::fromAuthored(['styles' => [0 => 'palette', 2 => 'fill']]));
   }
 
   public function testMigrateSelection(): void {

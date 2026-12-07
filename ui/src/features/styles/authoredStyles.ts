@@ -1,6 +1,3 @@
-// No imports: the CLI bundles this file.
-// @see packages/cli/src/lib/styles/style-outputs.ts
-
 // Any limit; its contents are passed through.
 type Limit = object;
 
@@ -14,7 +11,7 @@ export type AuthoredStyles<L extends Limit = Limit> =
  * (or null) when a listed style has one. Limits of styles not listed are
  * dropped.
  *
- * @see \Drupal\canvas\Style\StyleDeclaration::split()
+ * @see \Drupal\canvas\Style\StyleDeclaration::toAuthored()
  */
 export const authoredStyles = <L extends Limit>(
   styles: AuthoredStyles<L>,
@@ -25,34 +22,36 @@ export const authoredStyles = <L extends Limit>(
     : styles;
 
 /** The same for each named part, which keeps `styles` and `limits`. */
-export const authoredStyleParts = <
-  T extends Record<
+export const authoredStyleParts = <L extends Limit>(
+  parts: Record<
     string,
-    { label: string; styles: AuthoredStyles; limits?: Record<string, Limit> }
+    { label: string; styles: string[]; limits?: Record<string, L> }
   >,
->(
-  parts: T,
-): T =>
+): Record<string, { label: string; styles: Exclude<AuthoredStyles<L>, '*'> }> =>
   Object.fromEntries(
     Object.entries(parts).map(([id, { label, styles, limits }]) => [
       id,
-      { label, styles: authoredStyles(styles, limits) },
+      {
+        label,
+        styles: authoredStyles(styles, limits) as Exclude<
+          AuthoredStyles<L>,
+          '*'
+        >,
+      },
     ]),
-  ) as T;
+  );
 
 /**
  * Splits a list or a map of style ID to limit (or null) into style IDs and
- * limits: the inverse of authoredStyles(). A list keeps the limits given
- * with it.
+ * limits: the inverse of authoredStyles().
  *
  * @see \Drupal\canvas\Style\StyleDeclaration::split()
  */
 export const splitStyles = <L extends Limit>(
   styles: Exclude<AuthoredStyles<L>, '*'>,
-  limits: Record<string, L> = {},
 ): { styles: string[]; limits: Record<string, L> } =>
   Array.isArray(styles)
-    ? { styles, limits }
+    ? { styles, limits: {} }
     : {
         styles: Object.keys(styles),
         limits: Object.fromEntries(

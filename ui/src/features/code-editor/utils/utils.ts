@@ -903,9 +903,7 @@ export function deserializeCodeComponent(
   // @see selectCodeComponentSerialized
   const { styles, styleParts } = codeComponent;
   const root =
-    styles === undefined || styles === '*'
-      ? styles
-      : splitStyles(styles, codeComponent.styleLimits);
+    styles === undefined || styles === '*' ? styles : splitStyles(styles);
   return {
     ...codeComponent,
     ...(typeof root === 'object'
@@ -916,7 +914,7 @@ export function deserializeCodeComponent(
       Object.fromEntries(
         Object.entries(styleParts).map(([id, part]) => [
           id,
-          { label: part.label, ...splitStyles(part.styles, part.limits) },
+          { label: part.label, ...splitStyles(part.styles) },
         ]),
       ),
     type: codeComponent.type ?? 'react',

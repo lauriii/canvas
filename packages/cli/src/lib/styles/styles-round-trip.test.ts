@@ -172,8 +172,7 @@ describe('styles pull and push round trip', () => {
         styleParts: {
           heading: {
             label: 'Heading',
-            styles: ['surface'],
-            limits: { surface: { options: ['light'] } },
+            styles: { surface: { options: ['light'] } },
           },
           body: { label: 'Body', styles: ['surface'] },
         },

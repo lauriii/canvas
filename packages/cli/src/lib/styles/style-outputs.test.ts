@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   acceptedStyleDefinitions,
-  authoredStyleParts,
-  authoredStyles,
   collectOptionClasses,
   definitionsFromStyleLibrary,
   generateStylesCss,
@@ -283,31 +281,6 @@ describe('.canvas style outputs', () => {
           '    };',
         ].join('\n'),
       );
-    });
-
-    it('converts stored parts to the authored shape', () => {
-      expect(
-        authoredStyleParts({
-          heading: {
-            label: 'Heading',
-            styles: ['fill', 'text_size'],
-            limits: { fill: { folders: ['Brand'] } },
-          },
-          body: { label: 'Body', styles: ['text_size'] },
-        }),
-      ).toEqual({
-        heading: {
-          label: 'Heading',
-          styles: { fill: { folders: ['Brand'] }, text_size: null },
-        },
-        body: { label: 'Body', styles: ['text_size'] },
-      });
-      // Root styles, which the API stores as a list plus `styleLimits`.
-      expect(
-        authoredStyles(['fill', 'gap'], { fill: { options: ['a'] } }),
-      ).toEqual({ fill: { options: ['a'] }, gap: null });
-      expect(authoredStyles(['gap'], {})).toEqual(['gap']);
-      expect(authoredStyles('*')).toBe('*');
     });
   });
 });
