@@ -81,8 +81,10 @@ export interface DrupalSettings {
     pageExtensions: PageExtension[];
     // ⚠️ This is highly experimental and *will* be refactored.
     aiExtensionAvailable: boolean;
-    // Set by the canvas_dev_ai module's hook_js_settings_alter() to route the AI chat to the mock dev endpoint; absent otherwise.
+    // Set by the canvas_dev_ai module's hook_js_settings_alter() to turn on AI chat features still in development; absent otherwise.
     aiDevMode?: boolean;
+    // Set by the canvas_ai_legacy module's hook_js_settings_alter() to render the legacy AI chat; absent otherwise.
+    aiLegacyMode?: boolean;
     // Tools the AI chat's Tools dropdown can offer. Absent or empty hides the dropdown trigger.
     ai?: {
       tools: AiTool[];

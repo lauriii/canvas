@@ -1,5 +1,5 @@
 /**
- * Serializes the Redux layout into the dev chat's current_layout parameter.
+ * Serializes the Redux layout into the chat's current_layout parameter.
  *
  * @see \Drupal\canvas_ai\Controller\CanvasBuilder::render()
  */

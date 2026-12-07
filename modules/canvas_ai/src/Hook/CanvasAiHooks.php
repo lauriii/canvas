@@ -9,7 +9,6 @@ use Drupal\canvas_ai\Form\CanvasAiAgentSelectionForm;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
-use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\Render\BubbleableMetadata;
 use Drupal\Core\Session\AccountInterface;
@@ -29,7 +28,6 @@ class CanvasAiHooks {
   public function __construct(
     private readonly AccountInterface $currentUser,
     private readonly ConfigFactoryInterface $configFactory,
-    private readonly ModuleHandlerInterface $moduleHandler,
     private readonly EntityTypeManagerInterface $entityTypeManager,
   ) {}
 
@@ -168,12 +166,6 @@ class CanvasAiHooks {
       $file_upload_size_bytes = $file_upload_size_mb * 1024 * 1024;
       $settings['canvas']['canvasAiMaxFileSize'] = $file_upload_size_bytes;
       $settings['canvas']['permissions']['useCanvasAi'] = $this->currentUser->hasPermission(CanvasAiPermissions::USE_CANVAS_AI);
-      // Renders the client-side orchestrated chat unless the legacy chat is
-      // installed.
-      // @todo Rename AiWizard to AiWizardLegacy and render it on an aiLegacyMode flag set by canvas_ai_legacy, rename AiWizardDev to AiWizard, and set aiDevMode only from canvas_dev_ai, see https://git.drupalcode.org/project/canvas/-/work_items/3592374
-      if (!$this->moduleHandler->moduleExists('canvas_ai_legacy')) {
-        $settings['canvas']['aiDevMode'] = TRUE;
-      }
       $tools = $this->getToolDescriptors();
       if ($tools !== []) {
         $settings['canvas']['ai']['tools'] = $tools;

@@ -22,7 +22,7 @@ import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
 import AiWizard from '../aiExtension/AiWizard';
-import AiWizardDev from '../aiExtension/AiWizardDev';
+import AiWizardLegacy from '../aiExtension/AiWizardLegacy';
 
 import styles from '@/components/sidePanel/PrimaryPanel.module.css';
 
@@ -119,10 +119,11 @@ export const PrimaryPanel = () => {
                     <ExtensionsList />
                   </ErrorBoundary>
                 )}
+                {/* @todo Remove the unreachable aiWizard branch, see https://git.drupalcode.org/project/canvas/-/work_items/3592482 */}
                 {activePanel === 'aiWizard' && (
                   <ErrorBoundary>
-                    {getCanvasSettings()?.aiDevMode ? (
-                      <AiWizardDev />
+                    {getCanvasSettings()?.aiLegacyMode ? (
+                      <AiWizardLegacy />
                     ) : (
                       <AiWizard />
                     )}

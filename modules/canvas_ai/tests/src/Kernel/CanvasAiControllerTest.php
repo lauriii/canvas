@@ -95,22 +95,30 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Tests that the `aiDevMode` flag is unset only while the legacy chat is on.
+   * Tests that the `aiLegacyMode` and `aiDevMode` flags follow install state.
    */
-  public function testAiDevModeFlagFollowsInstallState(): void {
-    $this->assertTrue($this->alterJsSettings()['canvas']['aiDevMode']);
+  public function testAiModeFlagsFollowInstallState(): void {
+    $settings = $this->alterJsSettings()['canvas'];
+    $this->assertArrayNotHasKey('aiLegacyMode', $settings);
+    $this->assertArrayNotHasKey('aiDevMode', $settings);
 
     $this->container->get(ModuleInstallerInterface::class)->install(['canvas_ai_legacy']);
     $this->refreshContainer();
-    $this->assertArrayNotHasKey('aiDevMode', $this->alterJsSettings()['canvas']);
+    $settings = $this->alterJsSettings()['canvas'];
+    $this->assertTrue($settings['aiLegacyMode']);
+    $this->assertArrayNotHasKey('aiDevMode', $settings);
 
     $this->container->get(ModuleInstallerInterface::class)->install(['canvas_dev_ai']);
     $this->refreshContainer();
-    $this->assertTrue($this->alterJsSettings()['canvas']['aiDevMode']);
+    $settings = $this->alterJsSettings()['canvas'];
+    $this->assertTrue($settings['aiLegacyMode']);
+    $this->assertTrue($settings['aiDevMode']);
 
     $this->container->get(ModuleInstallerInterface::class)->uninstall(['canvas_dev_ai', 'canvas_ai_legacy']);
     $this->refreshContainer();
-    $this->assertTrue($this->alterJsSettings()['canvas']['aiDevMode']);
+    $settings = $this->alterJsSettings()['canvas'];
+    $this->assertArrayNotHasKey('aiLegacyMode', $settings);
+    $this->assertArrayNotHasKey('aiDevMode', $settings);
   }
 
   /**

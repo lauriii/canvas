@@ -39,21 +39,21 @@ Experimental features are documented in
 | `--ref <ref>`        | Custom Git ref to use when cloning the template repository. For example, a branch name or a tag.                                                  |
 | `--agents -a`        | Comma-separated list of additional agents to support, or `none` to skip compatibility symlink creation.                                           |
 | `--site-name <name>` | Site name to slugify and suggest as the interactive project name.                                                                                 |
-| `--site-url <url>`   | Canvas site URL to write to the generated `.env`. Takes precedence over `CANVAS_SITE_URL`.                                                        |
+| `--site-url <url>`   | Canvas site URL to write to the generated `.env`. Takes precedence over `CANVAS_SITE_URL`, `DRUPAL_URI` and `DDEV_PRIMARY_URL`.                   |
 
 ### Interactive and non-interactive input
 
 A run is interactive when both standard input and output are attached to a
 terminal. Non-interactive runs never prompt.
 
-| Input        | CLI input                         | Interactive when omitted                         | Non-interactive when omitted            |
-| ------------ | --------------------------------- | ------------------------------------------------ | --------------------------------------- |
-| Project name | Positional `[project-name]`       | Prompted                                         | Error                                   |
-| Template     | `--template`, `-t`                | Default frontend selected automatically          | Default frontend selected automatically |
-| Site name    | `--site-name`                     | Used to suggest the project name                 | Ignored                                 |
-| Site URL     | `--site-url` or `CANVAS_SITE_URL` | Prompted                                         | Optional; no `.env` when omitted        |
-| Git ref      | `--ref`, `-r`                     | Template default applies                         | Template default applies                |
-| Agents       | `--agents`, `-a`                  | Prompted when the template includes agent skills | Optional; compatibility is skipped      |
+| Input        | CLI input                   | Interactive when omitted                         | Non-interactive when omitted            |
+| ------------ | --------------------------- | ------------------------------------------------ | --------------------------------------- |
+| Project name | Positional `[project-name]` | Prompted                                         | Error                                   |
+| Template     | `--template`, `-t`          | Default frontend selected automatically          | Default frontend selected automatically |
+| Site name    | `--site-name`               | Used to suggest the project name                 | Ignored                                 |
+| Site URL     | `--site-url` or environment | Inferred, otherwise prompted                     | Optional; no `.env` when omitted        |
+| Git ref      | `--ref`, `-r`               | Template default applies                         | Template default applies                |
+| Agents       | `--agents`, `-a`            | Prompted when the template includes agent skills | Optional; compatibility is skipped      |
 
 ### Example
 
@@ -85,13 +85,16 @@ CANVAS_SITE_URL='https://canvas.example.com' \
   npx @drupal-canvas/create@latest my-project
 ```
 
-When neither value is provided, interactive runs prompt for the site URL.
-Non-interactive runs continue without creating `.env`. When a URL is provided
-and the template includes `.env.example`, the CLI copies it to `.env` and
-updates or appends `CANVAS_SITE_URL`. Otherwise, it creates a new `.env`. If
-`.env` already exists, the CLI adds or fills `CANVAS_SITE_URL`; when a non-empty
-value is already configured, it keeps that value. The CLI prints a message for
-each outcome and ensures `.env` is listed in `.gitignore`.
+When neither value is provided, the CLI uses the first valid URL it finds in
+`DRUPAL_URI` (read by Drupal's `dr` command) or `DDEV_PRIMARY_URL` (set by
+DDEV). If none is found, interactive runs prompt for the site URL, with
+`http://localhost` as the default. Non-interactive runs continue without
+creating `.env`. When a URL is provided and the template includes
+`.env.example`, the CLI copies it to `.env` and updates or appends
+`CANVAS_SITE_URL`. Otherwise, it creates a new `.env`. If `.env` already exists,
+the CLI adds or fills `CANVAS_SITE_URL`; when a non-empty value is already
+configured, it keeps that value. The CLI prints a message for each outcome and
+ensures `.env` is listed in `.gitignore`.
 
 Non-interactive runs require a positional project name. When multiple templates
 are enabled, `--template` is also required. The `--site-name` option does not

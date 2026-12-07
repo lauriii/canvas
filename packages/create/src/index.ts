@@ -9,7 +9,11 @@ import createProject from './create.js';
 import { parseAgentSelection } from './lib/agent-selection.js';
 import { printCommandIntro } from './lib/command-intro.js';
 import { getDescription, getName, getVersion } from './lib/meta-info.js';
-import { validateSiteUrl } from './lib/site-url.js';
+import {
+  DEFAULT_SITE_URL,
+  resolveSiteUrl,
+  validateSiteUrl,
+} from './lib/site-url.js';
 import {
   DEFAULT_PROJECT_NAME,
   slugifyProjectName,
@@ -146,11 +150,18 @@ program
           }
         }
 
-        let siteUrl = options.siteUrl ?? process.env.CANVAS_SITE_URL;
-        if (!siteUrl?.trim()) {
+        const resolvedSiteUrl = resolveSiteUrl(options.siteUrl, process.env);
+        let siteUrl = resolvedSiteUrl?.url;
+        if (resolvedSiteUrl && resolvedSiteUrl.source !== '--site-url') {
+          p.log.info(
+            `Using site URL ${resolvedSiteUrl.url} from ${resolvedSiteUrl.source}.`,
+          );
+        }
+        if (!siteUrl) {
           if (interactive) {
             const enteredSiteUrl = await p.text({
               message: 'Enter the Drupal site URL',
+              initialValue: DEFAULT_SITE_URL,
               validate: (value) => validateSiteUrl((value ?? '').trim()),
             });
 

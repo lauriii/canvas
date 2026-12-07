@@ -26,7 +26,7 @@ export const TOOL_ICONS: Record<string, typeof ReaderIcon> = {
 // The Tools menu for the dev AI chat. Its trigger lives in deep-chat's shadow
 // DOM, so the popover anchors to a zero-size span in the light DOM instead
 // (see AiToolSelector.module.css) and the trigger's onClick drives `open`.
-// AiWizardDev sets the trigger's ARIA attributes. Single-select: choosing the
+// AiWizard sets the trigger's ARIA attributes. Single-select: choosing the
 // active tool again clears it.
 const AiToolSelector = ({
   tools,

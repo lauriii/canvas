@@ -61,6 +61,16 @@ final class CanvasAiLegacyHooks {
   }
 
   /**
+   * Implements hook_js_settings_alter().
+   */
+  #[Hook('js_settings_alter')]
+  public function jsSettingsAlter(array &$settings): void {
+    if (!empty($settings['canvas']['aiExtensionAvailable'])) {
+      $settings['canvas']['aiLegacyMode'] = TRUE;
+    }
+  }
+
+  /**
    * Implements hook_form_FORM_ID_alter() for ai_agent_edit_form.
    */
   #[Hook('form_ai_agent_edit_form_alter')]

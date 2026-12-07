@@ -42,6 +42,46 @@ export function validateSiteUrl(value: string): string | undefined {
   return 'Canvas site URL must be an http:// or https:// URL';
 }
 
+// Environment variables that commonly hold the URL of the local Drupal site,
+// in order of precedence.
+const INFERRED_ENV_VARIABLES = ['DRUPAL_URI', 'DDEV_PRIMARY_URL'] as const;
+
+export const DEFAULT_SITE_URL = 'http://localhost';
+
+export type ResolvedSiteUrl = {
+  url: string;
+  source: string;
+};
+
+/**
+ * Finds the site URL without prompting.
+ *
+ * Order: the `--site-url` flag, CANVAS_SITE_URL, DRUPAL_URI, DDEV_PRIMARY_URL.
+ * The first two are explicit, so an invalid value is returned as-is and
+ * rejected by the caller. Inferred values that are not valid URLs are skipped.
+ */
+export function resolveSiteUrl(
+  flagValue: string | undefined,
+  env: NodeJS.ProcessEnv,
+): ResolvedSiteUrl | undefined {
+  if (flagValue?.trim()) {
+    return { url: flagValue.trim(), source: '--site-url' };
+  }
+
+  if (env.CANVAS_SITE_URL?.trim()) {
+    return { url: env.CANVAS_SITE_URL.trim(), source: 'CANVAS_SITE_URL' };
+  }
+
+  for (const name of INFERRED_ENV_VARIABLES) {
+    const value = env[name]?.trim();
+    if (value && !validateSiteUrl(value)) {
+      return { url: value, source: name };
+    }
+  }
+
+  return undefined;
+}
+
 async function ensureEnvIsIgnored(projectDir: string): Promise<void> {
   const gitignorePath = join(projectDir, '.gitignore');
   let gitignore = '';
