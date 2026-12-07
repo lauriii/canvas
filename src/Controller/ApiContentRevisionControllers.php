@@ -81,20 +81,28 @@ final class ApiContentRevisionControllers extends ApiControllerBase {
     }
     $result = $query->execute();
     \assert(\is_array($result));
-    $revision_ids = \array_keys($result);
-    $has_more = \count($revision_ids) > self::LIMIT;
-    $revision_ids = \array_slice($revision_ids, 0, self::LIMIT);
+    // The extra one, if any, is loaded too: what a listed revision did
+    // depends on the one before it.
+    $fetched_ids = \array_keys($result);
+    $has_more = \count($fetched_ids) > self::LIMIT;
 
     $live_row_id = self::liveRowRevisionId($storage, $canvas_page, $langcode);
-    $loaded = $storage->loadMultipleRevisions($revision_ids);
-    $revisions = [];
+    $loaded = $storage->loadMultipleRevisions($fetched_ids);
     // Newest first: in the query's order.
-    foreach ($revision_ids as $revision_id) {
+    $translations = [];
+    foreach ($fetched_ids as $revision_id) {
       $revision = $loaded[$revision_id] ?? NULL;
       \assert($revision instanceof Page);
       $translation = $revision->getTranslation($langcode);
       \assert($translation instanceof Page);
-      $revisions[] = self::describeRevision($translation, (int) $revision_id === $live_row_id);
+      $translations[] = $translation;
+    }
+    $revisions = [];
+    foreach (\array_slice($translations, 0, self::LIMIT) as $index => $translation) {
+      $previous = $translations[$index + 1] ?? NULL;
+      $revisions[] = self::describeRevision($translation, (int) $translation->getRevisionId() === $live_row_id) + [
+        'event' => self::event($translation->isPublished(), $previous?->isPublished()),
+      ];
     }
     return new JsonResponse([
       'revisions' => $revisions,
@@ -129,6 +137,33 @@ final class ApiContentRevisionControllers extends ApiControllerBase {
       'published' => $translation->isPublished(),
       'live' => $live,
     ];
+  }
+
+  /**
+   * What a revision did.
+   *
+   * Judged by whether it and the revision before it are published.
+   *
+   * @param bool $published
+   *   Whether the revision is published.
+   * @param bool|null $previous_published
+   *   Whether the revision before it in the language is published, or NULL if
+   *   there is none.
+   *
+   * @return 'created'|'published'|'unpublished'|'saved'
+   *   'published' if it went live, 'unpublished' if it took the page offline,
+   *   'saved' if it changed the page while offline, and 'created' for an
+   *   unpublished first revision.
+   */
+  private static function event(bool $published, ?bool $previous_published): string {
+    // ponytail: with older revisions deleted, the oldest left reads as
+    // 'created'. Compare against the page's first revision ID if that matters.
+    return match (TRUE) {
+      $published => 'published',
+      $previous_published === NULL => 'created',
+      $previous_published => 'unpublished',
+      default => 'saved',
+    };
   }
 
   /**

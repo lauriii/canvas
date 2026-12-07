@@ -13,6 +13,7 @@ const earlier = {
   title: 'About',
   published: true,
   live: false,
+  event: 'published' as const,
 };
 
 const mocks = vi.hoisted(() => ({

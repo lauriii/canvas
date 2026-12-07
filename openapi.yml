@@ -5894,6 +5894,7 @@ components:
         - title
         - published
         - live
+        - event
       properties:
         id:
           type: integer
@@ -5918,6 +5919,14 @@ components:
             the newest listed revision that was the default revision. At most
             one listed revision is live. It does not depend on whether the
             revision is published.
+        event:
+          type: string
+          enum: [created, published, unpublished, saved]
+          description: >
+            What the revision did, from whether it and the revision before it in
+            this language are published: `published` if it went live,
+            `unpublished` if it took the page offline, `saved` if it changed the
+            page while offline, and `created` for an unpublished first revision.
       additionalProperties: false
     PageRevisionList:
       type: object

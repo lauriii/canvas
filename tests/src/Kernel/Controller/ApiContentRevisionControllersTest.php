@@ -113,6 +113,31 @@ final class ApiContentRevisionControllersTest extends CanvasKernelTestBase {
   }
 
   /**
+   * Each revision says what it did.
+   *
+   * It went live, took the page offline, changed it while offline, or created
+   * it.
+   */
+  public function testEvents(): void {
+    $page = $this->storedPage();
+    $page->setUnpublished()->setNewRevision();
+    $page->save();
+    $page->set('title', 'About our team')->setNewRevision();
+    $page->save();
+    $page->setPublished()->setNewRevision();
+    $page->save();
+    $data = $this->getJson('/canvas/api/v0/content/canvas_page/1/revisions');
+    $this->assertDataCompliesWithApiSpecification($data, 'PageRevisionList');
+    self::assertSame(['published', 'saved', 'unpublished', 'published', 'published'], \array_column($data['revisions'], 'event'));
+
+    // A page made unpublished starts with its creation.
+    $new = Page::create(['title' => 'Untitled page', 'status' => FALSE, 'components' => []]);
+    $new->save();
+    $data = $this->getJson("/canvas/api/v0/content/canvas_page/{$new->id()}/revisions");
+    self::assertSame(['created'], \array_column($data['revisions'], 'event'));
+  }
+
+  /**
    * The history is paged, newest first.
    */
   public function testPaging(): void {
@@ -120,6 +145,11 @@ final class ApiContentRevisionControllersTest extends CanvasKernelTestBase {
     for ($i = 3; $i <= 30; $i++) {
       $page = $this->storedPage();
       $page->set('title', "About $i");
+      // Two unpublished revisions across the page boundary.
+      $page->setPublished();
+      if ($i === 5 || $i === 6) {
+        $page->setUnpublished();
+      }
       $page->setNewRevision();
       $page->save();
     }
@@ -133,12 +163,15 @@ final class ApiContentRevisionControllersTest extends CanvasKernelTestBase {
     \rsort($sorted);
     self::assertSame($sorted, $ids, 'Newest first.');
     self::assertSame([TRUE, ...\array_fill(0, 24, FALSE)], \array_column($first['revisions'], 'live'));
+    // The last listed revision's event depends on one the page does not list.
+    self::assertSame('saved', $first['revisions'][24]['event']);
 
     $before = \end($ids);
     $rest = $this->getJson("/canvas/api/v0/content/canvas_page/1/revisions?before=$before");
     $this->assertDataCompliesWithApiSpecification($rest, 'PageRevisionList');
     self::assertSame(['About 5', 'About 4', 'About 3', 'About us', 'About'], \array_column($rest['revisions'], 'title'));
     self::assertFalse($rest['hasMore']);
+    self::assertSame(['unpublished', 'published', 'published', 'published', 'published'], \array_column($rest['revisions'], 'event'));
     self::assertNotContains(TRUE, \array_column($rest['revisions'], 'live'), 'Only the live revision is marked live, on whichever page lists it.');
     self::assertSame($first['liveRevisionId'], $rest['liveRevisionId']);
 

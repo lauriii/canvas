@@ -65,6 +65,9 @@ export interface PageRevision {
   // Whether this is what the page shows now in this language, published or
   // not. At most one listed revision is.
   live: boolean;
+  // What it did: went live, took the page offline, changed the page while
+  // offline, or created it unpublished.
+  event: 'published' | 'unpublished' | 'saved' | 'created';
 }
 
 /**

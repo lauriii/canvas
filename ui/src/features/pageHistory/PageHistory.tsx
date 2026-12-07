@@ -110,15 +110,14 @@ const PageHistory = ({ entityId, onCompare, onRestore }: PageHistoryProps) => {
           <li className={styles.item}>
             <Flex align="center" gap="2" wrap="wrap">
               <Text size="2" weight="medium">
-                Unpublished changes
+                {formatRevisionDate(data.draft.updated)}
               </Text>
               <Badge color="amber" variant="solid" size="1">
                 Changed
               </Badge>
             </Flex>
             <Text as="p" size="1" color="gray">
-              {data.draft.author ?? 'Deleted user'} ·{' '}
-              {formatRevisionDate(data.draft.updated)}
+              Edited by {data.draft.author ?? 'Deleted user'}
             </Text>
           </li>
         )}
@@ -131,7 +130,7 @@ const PageHistory = ({ entityId, onCompare, onRestore }: PageHistoryProps) => {
               <RevisionBadge revision={revision} />
             </Flex>
             <Text as="p" size="1" color="gray">
-              {revision.published ? 'Published' : 'Not published'} by{' '}
+              {EVENT_LABELS[revision.event]} by{' '}
               {revision.author ?? 'Deleted user'} · {revision.title}
             </Text>
             {revision.message && (
@@ -185,9 +184,17 @@ const PageHistory = ({ entityId, onCompare, onRestore }: PageHistoryProps) => {
   );
 };
 
+// Past tense, so a row stays true whatever the page is now.
+const EVENT_LABELS: Record<PageRevision['event'], string> = {
+  published: 'Published',
+  unpublished: 'Unpublished',
+  saved: 'Saved',
+  created: 'Created',
+};
+
 /**
- * Marks the version visitors see now. Rows only say in words whether a version
- * was published, because a status badge would read as the page's state now.
+ * Marks the version visitors see now. Rows say in words what each version did,
+ * because a status badge would read as the page's state now.
  */
 const RevisionBadge = ({ revision }: { revision: PageRevision }) =>
   revision.live && revision.published ? (

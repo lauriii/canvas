@@ -15,6 +15,7 @@ const live: PageRevision = {
   title: 'About us',
   published: true,
   live: true,
+  event: 'published',
 };
 
 const earlier: PageRevision = {
@@ -25,6 +26,7 @@ const earlier: PageRevision = {
   title: 'About',
   published: true,
   live: false,
+  event: 'published',
 };
 
 const oldest: PageRevision = {
@@ -36,6 +38,7 @@ const oldest: PageRevision = {
   published: true,
   // A later page marks its newest default revision, which is not live now.
   live: true,
+  event: 'published',
 };
 
 const mocks = vi.hoisted(() => ({
@@ -90,16 +93,15 @@ describe('PageHistory', () => {
     };
   });
 
-  it('lists unpublished changes above the live version', () => {
+  it('lists the unpublished changes above the live version', () => {
     mocks.data = {
       ...mocks.data,
       draft: { updated: 1_777_100_000, author: 'Sam' },
     };
     renderList();
     const [draft, current] = rows();
-    expect(within(draft).getByText('Unpublished changes')).toBeInTheDocument();
     expect(within(draft).getByText('Changed')).toBeInTheDocument();
-    expect(within(draft).getByText(/^Sam ·/)).toBeInTheDocument();
+    expect(within(draft).getByText('Edited by Sam')).toBeInTheDocument();
     expect(within(draft).queryByRole('button')).not.toBeInTheDocument();
     expect(within(current).getByText('Live')).toBeInTheDocument();
   });
@@ -133,22 +135,33 @@ describe('PageHistory', () => {
   it('marks no version live while the page is unpublished', () => {
     mocks.data = {
       ...mocks.data,
-      revisions: [{ ...live, published: false }, earlier],
+      revisions: [{ ...live, published: false, event: 'unpublished' }, earlier],
     };
     renderList();
     const [current] = rows();
-    expect(within(current).getByText(/^Not published by/)).toBeInTheDocument();
+    expect(
+      within(current).getByText('Unpublished by Kim · About us'),
+    ).toBeInTheDocument();
     expect(within(current).queryByText('Live')).not.toBeInTheDocument();
   });
 
-  it('says which earlier versions were not published', () => {
+  it('says what each earlier version did', () => {
     mocks.data = {
       ...mocks.data,
-      revisions: [live, { ...earlier, published: false }],
+      revisions: [
+        live,
+        { ...earlier, published: false, event: 'saved' },
+        { ...oldest, live: false, published: false, event: 'created' },
+      ],
     };
     renderList();
-    const [, older] = rows();
-    expect(within(older).getByText(/^Not published by/)).toBeInTheDocument();
+    const [, saved, created] = rows();
+    expect(
+      within(saved).getByText('Saved by Deleted user · About'),
+    ).toBeInTheDocument();
+    expect(
+      within(created).getByText('Created by Sam · About'),
+    ).toBeInTheDocument();
   });
 
   it('asks to compare or restore an earlier version', async () => {
