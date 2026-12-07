@@ -31,9 +31,10 @@ export interface CodeComponent {
   dataDependencies: DataDependencies;
   /**
    * The styles the component accepts: `'*'` for every class and style
-   * style, a list of style IDs, or none.
+   * style, a list of style IDs, or none. The editor keeps limits apart.
    *
    * @see \Drupal\canvas\Entity\JavaScriptComponent::$styles
+   * @see deserializeCodeComponent()
    */
   styles?: '*' | string[];
   /** Limits on the choices of accepted styles, keyed by style ID. */
@@ -43,7 +44,7 @@ export interface CodeComponent {
     string,
     {
       label: string;
-      styles: string[] | Record<string, StyleLimit | null>;
+      styles: string[];
       limits?: Record<string, StyleLimit>;
     }
   >;
@@ -58,6 +59,7 @@ export interface DataDependencies {
 export interface CodeComponentSerialized extends Omit<
   CodeComponent,
   | 'styles'
+  | 'styleParts'
   | 'props'
   | 'slots'
   | 'dataFetches'
@@ -72,7 +74,16 @@ export interface CodeComponentSerialized extends Omit<
    * As component.yml has them: limits are in a map of style ID to limit.
    * Responses list style IDs, with limits in `styleLimits`.
    */
-  styles?: AuthoredStyles;
+  styles?: AuthoredStyles<StyleLimit>;
+  /** Each part's styles take the same shape, without `'*'`. */
+  styleParts?: Record<
+    string,
+    {
+      label: string;
+      styles: Exclude<AuthoredStyles<StyleLimit>, '*'>;
+      limits?: Record<string, StyleLimit>;
+    }
+  >;
   props: Record<string, CodeComponentPropSerialized>;
   slots: Record<string, CodeComponentSlotSerialized>;
   dataDependencies: DataDependencies;

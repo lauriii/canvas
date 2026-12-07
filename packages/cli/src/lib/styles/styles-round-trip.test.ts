@@ -134,12 +134,14 @@ describe('styles pull and push round trip', () => {
       hero: component('hero', ['surface']),
       card: component('card', '*'),
       button: component('button', []),
+      banner: component('banner', { surface: { options: ['light'] } }),
     });
 
     for (const [name, expected] of [
       ['hero', ['surface']],
       ['card', '*'],
       ['button', undefined],
+      ['banner', { surface: { options: ['light'] } }],
     ] as const) {
       const metadata = await readValidatedComponentMetadata(
         path.join(componentDir, name, 'component.yml'),

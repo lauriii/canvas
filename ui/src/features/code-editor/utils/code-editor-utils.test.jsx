@@ -21,6 +21,10 @@ import {
   serializeRequired,
   serializeSlots,
 } from '@/features/code-editor/utils/utils';
+import {
+  authoredStyleParts,
+  authoredStyles,
+} from '@/features/styles/authoredStyles';
 
 const {
   deserialized: deserializedPropsFixture,
@@ -1012,6 +1016,29 @@ describe('deserializeCodeComponent', () => {
       required: ['title'],
     });
     expect(result.required).toEqual([result.props[0].id]);
+  });
+
+  it('splits styles into style IDs and limits, and joins them back', () => {
+    const styles = { gap: null, spacing: { options: ['small'] } };
+    const styleParts = {
+      title: { label: 'Title', styles: { gap: { advanced: true } } },
+      body: { label: 'Body', styles: ['gap'] },
+    };
+    const result = deserializeCodeComponent({ styles, styleParts });
+    expect(result.styles).toEqual(['gap', 'spacing']);
+    expect(result.styleLimits).toEqual({ spacing: { options: ['small'] } });
+    expect(result.styleParts).toEqual({
+      title: {
+        label: 'Title',
+        styles: ['gap'],
+        limits: { gap: { advanced: true } },
+      },
+      body: { label: 'Body', styles: ['gap'], limits: {} },
+    });
+    // What auto-save and the serialized selector send back.
+    expect(authoredStyles(result.styles, result.styleLimits)).toEqual(styles);
+    expect(authoredStyleParts(result.styleParts)).toEqual(styleParts);
+    expect(deserializeCodeComponent({ styles: '*' }).styles).toBe('*');
   });
 
   describe('round-trips a list content entity reference prop', () => {

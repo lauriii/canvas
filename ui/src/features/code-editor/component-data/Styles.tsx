@@ -57,16 +57,11 @@ const onlySetsClassOrStyle = (definition: StyleDefinition) =>
 const ROOT = ':root';
 type Part = NonNullable<CodeComponent['styleParts']>[string];
 
-/** A part's styles and limits, from either shape the part can have. */
-const storedPart = (part: Part) =>
-  Array.isArray(part.styles)
-    ? { styles: part.styles, limits: part.limits ?? {} }
-    : {
-        styles: Object.keys(part.styles),
-        limits: Object.fromEntries(
-          Object.entries(part.styles).filter(([, limit]) => limit !== null),
-        ) as Record<string, StyleLimit>,
-      };
+/** A part's styles and limits. */
+const storedPart = (part: Part) => ({
+  styles: part.styles,
+  limits: part.limits ?? {},
+});
 
 /**
  * Checks or unchecks one choice in a limit: a fixed option, a brand kit

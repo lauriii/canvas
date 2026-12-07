@@ -6,6 +6,7 @@ import * as p from '@clack/prompts';
 import { transformColorExamplesInProps } from '@drupal-canvas/discovery';
 import { getImportsFromAst } from '@drupal-canvas/ui/features/code-editor/utils/ast-utils';
 
+import { styleIds } from '../lib/styles/style-outputs';
 import { getGlobalCss } from './build-tailwind.js';
 import { sortByDependencies } from './dependency-sort';
 import { createProgressCallback, processInPool } from './request-pool';
@@ -103,7 +104,7 @@ async function buildComponentUploadTasks(
       if (
         componentPayload.styles === undefined &&
         (remoteStyles === '*' ||
-          (Array.isArray(remoteStyles) && remoteStyles.length > 0))
+          (remoteStyles !== undefined && styleIds(remoteStyles).length > 0))
       ) {
         componentPayload = { ...componentPayload, styles: [] };
       }

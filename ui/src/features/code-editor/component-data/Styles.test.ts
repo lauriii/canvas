@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  authoredStyleParts,
+  authoredStyles,
+  splitStyles,
+} from '@/features/styles/authoredStyles';
+
+import {
   attributeSnippet,
   limitChips,
   withAdvanced,
@@ -117,5 +123,56 @@ describe('attributeSnippet', () => {
     expect(attributeSnippet(theme({ dark_mode: 'dark', light: 'light' }))).toBe(
       'data-theme={{"dark_mode":"dark","light":"light"}[useStyleOptions().theme]}',
     );
+  });
+});
+
+describe('authoredStyles and splitStyles', () => {
+  it('joins limits into a map only when a listed style has one', () => {
+    expect(
+      authoredStyles(['fill', 'gap'], { fill: { options: ['a'] } }),
+    ).toEqual({ fill: { options: ['a'] }, gap: null });
+    // `advanced` alone makes it a map too.
+    expect(authoredStyles(['gap'], { gap: { advanced: true } })).toEqual({
+      gap: { advanced: true },
+    });
+    expect(authoredStyles(['gap'], {})).toEqual(['gap']);
+    // Limits of styles that are not listed are dropped.
+    expect(authoredStyles(['gap'], { fill: { options: ['a'] } })).toEqual([
+      'gap',
+    ]);
+    expect(authoredStyles('*')).toBe('*');
+  });
+
+  it('joins each part the same way', () => {
+    expect(
+      authoredStyleParts({
+        heading: {
+          label: 'Heading',
+          styles: ['fill', 'text_size'],
+          limits: { fill: { folders: ['Brand'] } },
+        },
+        body: { label: 'Body', styles: ['text_size'] },
+      }),
+    ).toEqual({
+      heading: {
+        label: 'Heading',
+        styles: { fill: { folders: ['Brand'] }, text_size: null },
+      },
+      body: { label: 'Body', styles: ['text_size'] },
+    });
+  });
+
+  it('splits a map into style IDs and limits, and back', () => {
+    const map = { fill: { options: ['a'] }, gap: null };
+    const split = splitStyles(map);
+    expect(split).toEqual({
+      styles: ['fill', 'gap'],
+      limits: { fill: { options: ['a'] } },
+    });
+    expect(authoredStyles(split.styles, split.limits)).toEqual(map);
+    // A list keeps the limits given with it.
+    expect(splitStyles(['gap'])).toEqual({ styles: ['gap'], limits: {} });
+    // Removing the last limit joins back to a list.
+    expect(authoredStyles(['fill', 'gap'], {})).toEqual(['fill', 'gap']);
   });
 });
