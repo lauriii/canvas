@@ -250,8 +250,8 @@ readonly final class CodeComponentDataProvider {
    * Returns main entity data for V0 of drupalSettings.canvasData.
    *
    * @param \Drupal\Core\Cache\RefinableCacheableDependencyInterface|null $cacheability
-   *   (optional) When given, the cacheability of the per-translation `view`
-   *   access results embedded in the returned data is added to it.
+   *   (optional) When given, the cacheability of the embedded language names
+   *   and per-translation `view` access results is added to it.
    *
    * @return array
    */

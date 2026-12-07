@@ -141,6 +141,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
       'entity_bundles',
       'entity_types',
       'config:configurable_language_list',
+      'config:language.entity.en',
       'http_response',
     ], $response->getCacheableMetadata()->getCacheTags());
 
@@ -202,6 +203,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
       'entity_bundles',
       'entity_types',
       'config:configurable_language_list',
+      'config:language.entity.en',
       'http_response',
     ], $response->getCacheableMetadata()->getCacheTags());
   }
@@ -224,6 +226,37 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
     self::assertSame('http://localhost', $this->drupalSettings['canvas']['siteUrl']);
     $module_path = $this->container->get(ExtensionPathResolver::class)->getPath('module', 'canvas');
     self::assertSame(\base_path() . $module_path . '/ui/dist/assets/code-editor-preview-12345678.js', $this->drupalSettings['canvas']['codeEditorPreviewUrl']);
+  }
+
+  /**
+   * Tests that no language config cache tags are emitted without Language.
+   *
+   * The `language.entity.*` config entities (and the list tag) exist only when
+   * the Language module is installed. Without it, nothing could ever invalidate
+   * those tags.
+   */
+  public function testNoLanguageCacheTagsWithoutLanguageModule(): void {
+    $this->disableModules(['language']);
+    $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    $this->setUpCurrentUser([], ['access content', Page::CREATE_PERMISSION, Page::EDIT_PERMISSION]);
+
+    /** @var \Drupal\Core\Render\HtmlResponse $response */
+    $response = $this->request(Request::create(Url::fromRoute('canvas.boot.empty', [
+      'entity_type' => '',
+      'entity' => '',
+    ])->toString()));
+
+    // The site default language is still exposed to the UI.
+    self::assertSame(['en'], array_column($this->drupalSettings['canvas']['languages'], 'id'));
+    self::assertCanvasControllerCacheContexts($response);
+    self::assertSame([
+      'config:system.site',
+      'test_create_access_cache_tag',
+      'entity_field_info',
+      'entity_bundles',
+      'entity_types',
+      'http_response',
+    ], $response->getCacheableMetadata()->getCacheTags());
   }
 
   public static function permissionsData(): array {
@@ -360,6 +393,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
       'entity_bundles',
       'entity_types',
       'config:configurable_language_list',
+      'config:language.entity.en',
       'http_response',
     ], $response->getCacheableMetadata()->getCacheTags());
   }
@@ -439,6 +473,7 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
       'entity_bundles',
       'entity_types',
       'config:configurable_language_list',
+      'config:language.entity.en',
       'http_response',
     ], $response->getCacheableMetadata()->getCacheTags());
 
