@@ -63,7 +63,6 @@ use Drupal\file\Plugin\Field\FieldType\FileItem;
 use Drupal\file\Plugin\Field\FieldType\FileUriItem;
 use Drupal\options\Plugin\Field\FieldType\ListFloatItem;
 use Drupal\options\Plugin\Field\FieldType\ListIntegerItem;
-use Drupal\telephone\Plugin\Field\FieldType\TelephoneItem;
 use Drupal\text\TextProcessed;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Validator\Constraint;
@@ -153,10 +152,6 @@ final class EntityFieldPropSourceMatcher {
     // displayed in a component instance.
     // @see \Drupal\Core\Field\Plugin\Field\FieldType\PasswordItem
     'password' => ['class' => PasswordItem::class, 'allowed' => []],
-    // JSON Schema has no way to represent telephone numbers codes, plus this is
-    // not a common need in components.
-    // @todo Consider adding a computed `tel_uri` property in https://www.drupal.org/i/3549940 to expose this as a `tel:…` URI, which then would be matchable against `type: string, format: uri, x-allowed-schemes: [tel]`
-    'telephone' => ['class' => TelephoneItem::class, 'allowed' => []],
   ];
 
   /**

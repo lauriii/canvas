@@ -11,6 +11,7 @@ use Drupal\canvas\PropShape\PropShape;
 use Drupal\canvas\PropSource\EntityFieldPropSource;
 use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\ShapeMatcher\EntityFieldPropSourceMatcher;
+use Drupal\canvas\TypedData\TelephoneUri;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
 use Drupal\Core\Entity\EntityTypeBundleInfoInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -21,6 +22,7 @@ use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\link\LinkItemInterface;
 use Drupal\link\LinkTitleVisibility;
+use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
 use Drupal\Tests\field\Traits\EntityReferenceFieldCreationTrait;
 use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
@@ -1137,6 +1139,56 @@ class EntityFieldPropSourceMatcherTest extends PropSourceMatcherTestBase {
     );
 
     self::assertContains('ℹ︎␜entity:node:foo␝many_from_a_float_list␞␟value', $matches);
+  }
+
+  /**
+   * Tests matching and computing the `telephone` field type's properties.
+   *
+   * @see \Drupal\canvas\Plugin\Field\FieldTypeOverride\TelephoneItemOverride
+   * @see \Drupal\canvas\TypedData\TelephoneUri
+   */
+  public function testTelephone(): void {
+    FieldStorageConfig::create([
+      'entity_type' => 'node',
+      'field_name' => 'field_phone',
+      'type' => 'telephone',
+    ])->save();
+    FieldConfig::create([
+      'entity_type' => 'node',
+      'field_name' => 'field_phone',
+      'bundle' => 'foo',
+      'required' => TRUE,
+    ])->save();
+
+    $matcher = \Drupal::service(EntityFieldPropSourceMatcher::class);
+    \assert($matcher instanceof EntityFieldPropSourceMatcher);
+    $field_phone_matches = fn (bool $required, array $prop_schema): array => \array_values(\array_filter(
+      \array_map(
+        fn (EntityFieldPropSource $s): string => (string) $s->expression,
+        $matcher->match($required, PropShape::normalize($prop_schema), 'node', 'foo'),
+      ),
+      fn (string $match): bool => \str_starts_with($match, 'ℹ︎␜entity:node:foo␝field_phone␞'),
+    ));
+
+    // A plain string prop gets the telephone number as entered.
+    self::assertSame(['ℹ︎␜entity:node:foo␝field_phone␞␟value'], $field_phone_matches(TRUE, ['type' => 'string']));
+    // A `tel:` URI prop gets the computed `tel:` URI, but only if optional: not
+    // every telephone number can be represented as a `tel:` URI.
+    // @see \Drupal\canvas\TypedData\TelephoneUri::getValue()
+    $tel_uri_prop = ['type' => 'string', 'format' => 'uri', 'x-allowed-schemes' => ['tel']];
+    self::assertSame(['ℹ︎␜entity:node:foo␝field_phone␞␟tel_uri'], $field_phone_matches(FALSE, $tel_uri_prop));
+    self::assertSame([], $field_phone_matches(TRUE, $tel_uri_prop));
+    // Props accepting any URI also accept a `tel:` URI.
+    self::assertSame(['ℹ︎␜entity:node:foo␝field_phone␞␟tel_uri'], $field_phone_matches(FALSE, ['type' => 'string', 'format' => 'uri']));
+    self::assertSame(['ℹ︎␜entity:node:foo␝field_phone␞␟tel_uri'], $field_phone_matches(FALSE, ['type' => 'string', 'format' => 'uri-reference']));
+    // A web link prop gets neither.
+    self::assertSame([], $field_phone_matches(FALSE, ['type' => 'string', 'format' => 'uri', 'x-allowed-schemes' => ['http', 'https']]));
+
+    // The computed `tel:` URI meets its own validation constraints.
+    $tel_uri = Node::create(['type' => 'foo', 'field_phone' => '+1 (555) 010-0123'])->get('field_phone')->first()?->get('tel_uri');
+    \assert($tel_uri instanceof TelephoneUri);
+    self::assertSame('tel:+1(555)010-0123', $tel_uri->getValue());
+    self::assertCount(0, $tel_uri->validate());
   }
 
   /**
