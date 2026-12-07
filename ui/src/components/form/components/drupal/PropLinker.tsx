@@ -31,7 +31,6 @@ import useInputUIData from '@/hooks/useInputUIData';
 import { normalizeError } from '@/utils/rtkQuery-error';
 
 import AdapterConfigPanel from './AdapterConfigPanel';
-import { isPatternAdapter } from './adapters/model/catalog';
 import {
   buildCandidateTree,
   candidateShortLabel,
@@ -53,9 +52,12 @@ import {
   isStepComplete,
   propOutputSchema,
   sameSource,
-  sourceToSteps,
   stepsFieldSource,
   stepsToSource,
+  textTokensCombineSuggestion,
+  textTokensSinglePill,
+  textTokensSource,
+  textTokensStoredSource,
   textTokenStep,
   textTokensToSteps,
   textWithToken,
@@ -120,6 +122,12 @@ const plainInputOf = (
     : null;
 };
 
+// The badge button of a prop that is linked as a whole (see LinkedFieldBox).
+const badgeButtonOf = (propName: string): HTMLElement | null =>
+  document.querySelector<HTMLElement>(
+    `[data-testid="linked-field-box-${propName}"] button[aria-haspopup]`,
+  );
+
 // The label of the prop that "Add field" is next to: the label in its label
 // row, or the heading of the table of the values of a prop of several
 // values. Null when it has none.
@@ -145,7 +153,9 @@ type FieldMenuContext = { current: unknown; entries: FieldMenuEntry[] } & (
 
 /**
  * Appears as "+ Add field" at the end of the label row of a prop: the one
- * field entry point of the prop, linked or not, text or not. When clicked, a
+ * field entry point of the prop, text or not. A prop that shows the badge
+ * hides it: the badge is the control of a field linked as a whole (ADR 0025
+ * decision 48). When clicked, a
  * menu lists the fields that can populate the prop. A header line at its
  * top says what a pick does, decided when the menu opens (ADR 0025
  * decision 46):
@@ -162,7 +172,9 @@ type FieldMenuContext = { current: unknown; entries: FieldMenuEntry[] } & (
  *   transforms that test a value are one "Condition" entry (see
  *   transformMenuItems). A pick links the whole prop.
  * - "Inserted at the cursor": for a plain text with other text in it, and
- *   for a text that the input with field tokens shows (see TokenTextField).
+ *   for a text that the input with field tokens shows (see TokenTextField),
+ *   which is also a text prop linked to a field of Compose text, or to one
+ *   transform, as a text of one pill (ADR 0025 decision 47).
  *   The menu lists the fields of the text inputs of Compose text, and
  *   "Insert transform". A pick inserts a token at the caret, else at the
  *   end. Into a plain text, it stores the text as a Compose text and shows
@@ -278,21 +290,11 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     selectedModel && isEvaluatedComponentModel(selectedModel)
       ? selectedModel.source?.[propName]
       : undefined;
-  // When the prop is already linked to an adapter source, unwrap it so that
-  // picking the field that it reads opens the panel pre-filled.
-  const currentAdapterSteps = useMemo(
-    () =>
-      storedSource ? sourceToSteps(storedSource, adapterSuggestions) : null,
-    [storedSource, adapterSuggestions],
-  );
   // A plain text takes field tokens: Compose text is offered for the prop,
   // and the prop holds its static value.
   const combineSuggestion = useMemo(
-    () =>
-      configurableAdapterSuggestions.find((item) =>
-        isPatternAdapter(item.adapter),
-      ),
-    [configurableAdapterSuggestions],
+    () => textTokensCombineSuggestion(adapterSuggestions),
+    [adapterSuggestions],
   );
   const takesTokens =
     !linked &&
@@ -306,10 +308,37 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         : [],
     [combineSuggestion],
   );
-  // The input with field tokens shows the stored text (see LinkedFieldBox).
+  // The input with field tokens shows the stored text (see LinkedFieldBox),
+  // also a field or a transform of a linked prop, as a text of one pill.
   const showsTokenText = useMemo(
     () => textTokenStep(storedSource, adapterSuggestions) !== null,
     [storedSource, adapterSuggestions],
+  );
+  // The stored source as that input writes it: a Compose text of one pill
+  // that an earlier version stored is the field linked as it is, or the
+  // transform alone. The panel opens it as such (see TokenTextField).
+  const storedLinkSource = useMemo(
+    () => textTokensStoredSource(storedSource, adapterSuggestions),
+    [storedSource, adapterSuggestions],
+  );
+  // A prop that shows the badge hides "Add field": a field could only
+  // replace its value there, which the badge does (it opens the panel, or
+  // the field menu, and its unlink button removes the field). The hidden
+  // button stays in place as the anchor of that menu and of the panel, and
+  // the badge takes the focus that the button would (ADR 0025 decision 48).
+  const showsBadge = linked && !showsTokenText;
+  const showsBadgeRef = useRef(showsBadge);
+  showsBadgeRef.current = showsBadge;
+  const focusRef = useMemo(
+    () => ({
+      get current(): HTMLElement | null {
+        return (
+          (showsBadgeRef.current ? badgeButtonOf(propName) : null) ??
+          linkerRef.current
+        );
+      },
+    }),
+    [propName],
   );
   // Whether a pick of the field menu can be inserted into the text.
   const canInsert =
@@ -349,12 +378,18 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
 
   // Linking or unlinking a prop renders its form element anew, with a new
   // "Add field" button: the element that had the focus is gone. The button
-  // takes the focus (see PropLinkController).
+  // takes the focus (see PropLinkController), or the badge of a prop that
+  // shows it. "Add field" that a link hid while it had the focus (the form
+  // element is not rendered anew) gives it to the badge too.
   useEffect(() => {
     if (takeFocusRequest('linker')) {
       const give = () => {
-        if (isFocusLost()) {
-          linkerRef.current?.focus();
+        if (
+          isFocusLost() ||
+          (showsBadgeRef.current &&
+            document.activeElement === linkerRef.current)
+        ) {
+          focusRef.current?.focus();
         }
       };
       // At once, so that no key reaches the page meanwhile, and again after
@@ -363,7 +398,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       window.setTimeout(give);
     }
     restoreKeptFocus();
-  }, [takeFocusRequest, restoreKeptFocus, linked]);
+  }, [takeFocusRequest, restoreKeptFocus, linked, focusRef]);
 
   // A menu item that opens the panel opens it once its menu has closed (see
   // closeMenu()): a panel that opens while the menu closes would take the
@@ -403,6 +438,11 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
       event.preventDefault();
       openTransformWith(steps);
     }
+    // The hidden "Add field" of a prop with the badge takes no focus.
+    if (!event.defaultPrevented && showsBadge) {
+      event.preventDefault();
+      focusRef.current?.focus();
+    }
   };
 
   if (!selectedModel) {
@@ -428,16 +468,11 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     }
     return error;
   };
-  const openStoredTransform = () => {
-    if (currentAdapterSteps) {
-      openAdapterPanel(currentAdapterSteps);
-    }
-  };
   // Picking a field links it, or applies its conversion. A conversion that
   // needs more from the author opens the panel with the field bound, and so
   // does one that the server rejects: the panel shows why. Picking the field
-  // that the prop reads again changes nothing, except that the transform
-  // that reads it, whichever it is, opens for editing: it is not replaced.
+  // that the prop reads again changes nothing: the transform that reads it
+  // is not replaced (the badge opens it, see LinkedFieldBox).
   // In the field row of the panel, the field of the first step is replaced
   // when that step can read the picked field: its operator, its value to
   // compare with, its branches and its settings are kept (see
@@ -470,9 +505,6 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         propSourceSuggestions?.adapters,
       )
     ) {
-      if (!menu.inPanel && currentAdapterSteps) {
-        openStoredTransform();
-      }
       return;
     }
     if (!entry.conversion) {
@@ -577,7 +609,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     const { text, caret } = readPlainText();
     const step = textWithToken(combineSuggestion, text, caret, token);
     const steps = textTokensToSteps(step);
-    const source = stepsToSource(steps);
+    const source = textTokensSource(step);
     if (token.kind === 'transform' || !source || !isChainComplete(steps)) {
       openAdapterPanel(steps);
       return;
@@ -598,8 +630,18 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
 
   // The panel closes only once the layout update succeeded: a rejected update
   // keeps it open, so the configuration is not lost, and returns the message.
+  // A Compose text of one field pill and no text is stored as the input with
+  // field tokens stores it: that field linked as it is, when the prop takes
+  // it so (see textTokensSource). A step added after a transform is stored as
+  // the author built it.
   const handleAdapterApply = async (newSource: PropSource) => {
-    const error = await linkSource(newSource);
+    const textStep = textTokenStep(newSource, adapterSuggestions);
+    const error = await linkSource(
+      (textStep &&
+        textTokensSinglePill(textStep)?.kind === 'field' &&
+        textTokensSource(textStep)) ||
+        newSource,
+    );
     if (error) {
       return normalizeError(error).message;
     }
@@ -871,9 +913,9 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
     const current =
       steps.length > 0
         ? stepsFieldSource(steps)
-        : isAdaptedSource(storedSource)
+        : isAdaptedSource(storedLinkSource)
           ? undefined
-          : storedSource;
+          : storedLinkSource;
     const entry = current
       ? panelEntries(steps).find((item) =>
           fieldMenuEntryIsLinked(
@@ -1029,6 +1071,7 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
             size="1"
             variant="ghost"
             className={styles.addField}
+            style={showsBadge ? { visibility: 'hidden' } : undefined}
             aria-label={`Add field to ${propLabel}`}
             data-prop-linker={propName}
             data-canvas-link-suggestions={JSON.stringify(flatSuggestions)}
@@ -1079,14 +1122,16 @@ const PropLinker = ({ propName, linked }: PropLinkerProps) => {
         initialSteps={panel?.steps ?? NO_STEPS}
         adapterSuggestions={adapterSuggestions}
         onApply={handleAdapterApply}
-        returnFocusRef={linkerRef}
+        returnFocusRef={focusRef}
         renderFieldRow={renderFieldRow}
         fieldRowSource={(steps) => {
           const { current, entry } = fieldRowField(steps);
           return entry ? (current as PropSource) : undefined;
         }}
         field={
-          linked && !isAdaptedSource(storedSource) ? storedSource : undefined
+          linked && !isAdaptedSource(storedLinkSource)
+            ? storedLinkSource
+            : undefined
         }
       />
     </>

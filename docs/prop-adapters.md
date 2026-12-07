@@ -695,7 +695,11 @@ see [Editor UI](#editor-ui).
 
 In the content template editor, each prop has one field entry point:
 "+ Add field" at the end of its label row (`PropLinker`), the same button
-on every prop that can be linked, linked or not, text or not. The label
+on every prop that can be linked, text or not. A prop that shows the badge
+(a field linked as a whole that is not shown as a pill) hides it: the badge
+is its control, which opens the panel or the field menu, and its unlink
+button removes the field, after which "+ Add field" shows again. The badge
+takes the focus that the button would (ADR 0025 decision 48). The label
 of the prop is cut short before the button is, keeps its required marker,
 and shows in full on hover. The button is named `Add field to <label>`,
 by the label of the prop next to it (else by its machine name). It opens
@@ -706,7 +710,7 @@ and describes the menu (`aria-describedby`) (ADR 0025 decision 46):
 | Mode | For | The menu lists | A pick |
 |---|---|---|---|
 | Replaces the value | every prop that takes no field token (not a text, a rich text, a text with a badge); a plain text that is empty, fully selected, or its example value | the fields, field first (below), "More fields" and "Use a transform" | links the whole prop |
-| Inserted at the cursor | a plain text with other text in it; a text that the input with field tokens shows | the fields of the text inputs of Compose text, and "Insert transform" | inserts a token at the caret, at the end if the caret was never placed (see [Field tokens in a text prop](#field-tokens-in-a-text-prop)) |
+| Inserted at the cursor | a plain text with other text in it; a text that the input with field tokens shows, also a field or a transform of a linked text prop as one pill | the fields of the text inputs of Compose text, and "Insert transform" | inserts a token at the caret, at the end if the caret was never placed (see [Field tokens in a text prop](#field-tokens-in-a-text-prop)) |
 
 The menu that replaces the value is the prop picker: a menu of fields. It
 lists the fields that can populate the prop: the ones that fit it as they
@@ -780,10 +784,13 @@ the field is picked. A field is not picked by choosing a transform first.
   transforms that are offered for the prop, and opens the panel with the
   one that is picked. The transforms that test a value are one entry there,
   "Condition" (see [One condition row](#one-condition-row)). A stored
-  transform is edited from the badge of the prop, which opens the panel,
-  also one that no field of the menu stands for (a chain, a Compose text
-  that the input with field tokens cannot show). The menu has no "Edit
-  transform" item.
+  transform is edited from the badge of the prop, or from the pill of a
+  text of one pill, which open the panel, also one that no field of the
+  menu stands for (a chain, a Compose text that the input with field tokens
+  cannot show). The menu has no "Edit transform" item. The "Add field"
+  menu of a text prop whose input shows the stored value inserts at the
+  cursor: another transform takes the place of the stored one from the
+  field row of the panel, whose "Use a transform" replaces the steps.
 - **The settings of a transform are edited in the transform panel**: the
   operator of a condition, the cases of a Mapping, the format of a date.
   The badge is one button: it opens the panel. The field row at the top of
@@ -1221,9 +1228,12 @@ configuration panel:
     [The prop link controller](#the-prop-link-controller)). Hovering the
     badge darkens it.
   - The button that unlinks the prop is named `Unlink <prop>`.
-  - A Compose text that the input of the prop can show has no badge: the
-    input shows it (see
-    [Field tokens in a text prop](#field-tokens-in-a-text-prop)).
+  - A text prop whose stored value the input of the prop can show has no
+    badge: the input shows it (see
+    [Field tokens in a text prop](#field-tokens-in-a-text-prop)). That is
+    a Compose text, and also a field of the text inputs of Compose text
+    linked as it is, or one transform that a pill can hold, each as a text
+    of one pill (ADR 0025 decision 47).
 - A live preview shows the evaluated output for the currently selected
   preview entity while configuring, debounced, via
   `POST /canvas/api/v0/ui/content_template/prop-source-preview/{entity_type_id}/{entity}`
@@ -1355,14 +1365,15 @@ field menu, the field row, one panel at a time, "Add field" of a prop of
 several values, the panel and the menu when another component is selected,
 the first field token, a transform inserted into a plain text, a focus that
 the author moved),
-`LinkedFieldBox.test.tsx` (the badge, unlinking),
+`LinkedFieldBox.test.tsx` (the badge, which props keep it, unlinking),
 `AdapterConfigPanel.test.tsx` (the preview and Apply, the title, the
 preview of a boolean and of an allowed value, why Apply is disabled, the
 question before Cancel, the close button and Escape discard a changed
 draft, the preview error, Undo and Redo disabled while it is open, the
 date format, moving a step, the rows of a Mapping) and `TokenTextField.test.tsx` (pills, a token of the field menu
-inserted at the caret, the pills that open the panel, Apply and Reset, the
-focus that stays in the prop when its stored value changes). They render the props of a component instance form with
+inserted at the caret, the pills that open the panel, Apply and Reset, a
+text of one pill, the focus that stays in the prop when its stored value
+changes). They render the props of a component instance form with
 `ui/tests/vitest/components/PropAdapterForm.tsx`: each prop has its label
 with its "Add field" button, and its badge or its plain input, and is rendered anew
 when its stored source changes, as the server renders the form anew (a test
@@ -1448,11 +1459,14 @@ the form, which is mounted anew on every undo and redo. It holds:
 
 - **The open transform panel**: the prop, its component and the steps it
   opened with. There is room for one, so opening the panel of another prop
-  closes the open one, as its Cancel would. The badge calls
-  `openTransform()`, which tells whether the panel opened: it keeps the
-  draft of a panel of the same prop that is open, and returns false when
-  the panel cannot show the stored transform; the badge then opens the
-  menu. The pills of the input with field tokens and the menu items call
+  closes the open one, as its Cancel would. The badge, and the pill of a
+  stored text of one pill (see
+  [Field tokens in a text prop](#field-tokens-in-a-text-prop)), call
+  `openStoredLink()`. It opens the panel through `openTransform()`, which
+  tells whether the panel opened: it keeps the draft of a panel of the same
+  prop that is open, and returns false when the panel cannot show the
+  stored transform. `openStoredLink()` then opens the field menu. The other
+  pills of the input with field tokens and the menu items call
   `openTransformWith()` with their steps.
 - **The open field menu** of an "Add field" button, which the badge also
   opens, and its mode: whether it inserts at the cursor (`inserts`). The
@@ -1625,11 +1639,13 @@ and inserts fields, and transforms, as tokens where they go. "This article
 was paid for by [Sponsor] and produced by our partnerships team." is one
 input, not a transform that is picked first. The text with its tokens is
 stored as the transforms that exist, and nothing else
-(`textTokensToSteps()`):
+(`textTokensSource()`, `textTokensToSteps()`):
 
 | The text | Is stored as |
 |---|---|
 | Text only | The plain text of the prop, its static value |
+| One field, no text | The field, linked as it is, as picking it in the menu that replaces the value links it |
+| One transform, no text | The transform alone, as picking it in the panel stores it |
 | Text and fields | A Compose text: the text as its pattern, a field in a text input |
 | Text, fields and transforms | The transform of the first transform token as the step before a Compose text, whose pill of the previous step stands where that token is. The other transform tokens are transform pills |
 
@@ -1670,14 +1686,55 @@ stored as the transforms that exist, and nothing else
   tokens may be empty, as transform pills.
 - **What the input shows** (`textTokenStep()`): a Compose text, and a
   Compose text after one transform, when the editor writes it back exactly
-  as it is stored. A longer chain, a transform that holds another transform,
-  a stored transform that the panel cannot show, a separator that is not a
-  literal, and a source without a pattern are shown with the badge, are
-  edited in the panel that the badge opens, and stay as they are stored.
+  as it is stored. For a prop that takes tokens (Compose text is offered
+  for it, `textTokensCombineSuggestion()`), also a field linked as it is
+  that is one of the plain text fields of the text inputs of Compose text,
+  and one
+  transform that a pill can hold (a Fallback, a Date conversion, a
+  condition), each as a text of one pill: for text, a link is a text that
+  holds one pill (ADR 0025 decision 47). A longer chain, a transform that
+  holds another transform, a stored transform that the panel cannot show, a
+  separator that is not a literal, a source without a pattern, a field that
+  Compose text does not offer (a field of the host entity, a list field by
+  its keys), and every value of a prop that takes no tokens (not a text, a
+  rich text) are shown with the badge, are edited in the panel that the
+  badge opens, and stay as they are stored.
+- **A text of one pill** (one field or one transform, and no text) works
+  as the badge did:
+  - Its pill opens the transform panel with the stored transform, or with
+    the field row of the field and "Add transform"
+    (`storedPanelSteps()`, `openStoredLink()` of the prop link
+    controller). The panel opens the source that the text is written as
+    (`textTokensSource()`), also for a Compose text of one pill that an
+    earlier version stored. Apply there stores what the panel stores,
+    except that a Compose text of one field pill and no text is stored as
+    that field linked as it is, as the input stores it.
+  - Its remove button stores the empty text at once, which stores the
+    default value of the prop, as the unlink button of the badge does, and
+    "Add field" takes the focus. Any removal that leaves the whole text
+    empty does so, also of a pill whose text the author cleared first.
+    With other text left, removing a pill edits the text, which waits for
+    Apply.
+  - Text typed next to the pill edits the text: Apply stores a Compose
+    text. Text is typed after the pill: the text runs of a text start with
+    a pill, not with a text run. A Compose text that is edited down to one
+    pill is stored as that pill stands for.
+  - A field whose value is no plain text (a number, an email address) is
+    linked to a text prop through Compose text only: the server offers it
+    in the text inputs of Compose text, not for the prop. One pill of such
+    a field is stored as a Compose text of that field (the pattern `{1}`),
+    and is read back as the same pill.
+  - "Add field" inserts at the cursor.
+  - A Compose text of one pill that an earlier version stored (the pattern
+    `{1}` with the field, or with the transform as the step before it)
+    shows as the same pill, and is not an edit: the input compares the
+    text with what the stored text is written as, not with the stored
+    source. It is written anew only when the author applies an edit.
 - **Removing the last token turns the text back into plain text.** Applied,
   a text without tokens is stored as the static value of the prop, and the
   prop shows its plain input again, with "Add field" focused. An empty
-  text stores the default value of the prop, as unlinking does. The form
+  text stores the default value of the prop, as unlinking does: a removal
+  that leaves the whole text empty stores it at once, without Apply. The form
   keeps the value that the plain input had before the prop held tokens:
   Apply clears it, so that the plain input shows the stored text.
 - **An edit is applied like in the transform panel**: Apply and Reset
@@ -1686,7 +1743,10 @@ stored as the transforms that exist, and nothing else
   that is not complete is never stored. A text without tokens needs no
   preview. After Apply the last text run takes the focus, and after Reset
   too. A pill opens the transform panel with the text as it is edited, as
-  two steps when it holds a transform token.
+  two steps when it holds a transform token, or, for a text of one
+  transform pill, as that transform alone. An edited text of one field
+  pill opens as the Compose text of that field, which the panel stores as
+  the field.
 - **Focus and keys.** Backspace and Delete in the input do not reach the
   editor's shortcuts, as nowhere in the Settings panel, and neither do
   undo and redo while an edit is not applied (`data-canvas-unapplied-draft`). An undo or a redo with the focus in the input renders it anew:
@@ -2948,6 +3008,12 @@ adapters, with its own updates.
     `text_1`, as the panel stores a text without pills) opens as a text
     without tokens. Applied after an edit, it is stored as the plain text of
     the prop.
+  - The pill of a text of one pill that was edited and not applied (a
+    Compose text whose text was deleted) opens the panel with the text as
+    it is edited, as a Compose text step: only the stored text of one pill
+    opens the panel as the badge does.
+  - A text of one field pill is previewed as the Compose text of that
+    field, while it is stored as the field linked as it is.
   - What is edited and not applied is lost when another component is
     selected, or when the stored value changes (an undo).
 - A transform pill of a Compose text has these limits:
@@ -3033,7 +3099,7 @@ adapters, with its own updates.
     every date field. So the panel opens for a date text, with the preview,
     for the author to pick the format; only a timestamp, which always has a
     time of day, is applied at once (`conversionOpensPanel()`). Another
-    format is picked in the panel, which the badge opens.
+    format is picked in the panel, which the badge or the pill opens.
   - Fields are told apart by their labels. Two candidates with the same
     label (a created date as a date and as a number) are listed once.
   - "More fields" is decided by the label: a field whose label is a path.

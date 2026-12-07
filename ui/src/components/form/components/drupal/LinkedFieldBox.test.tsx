@@ -9,6 +9,7 @@ import {
   booleanStatic,
   literal,
   noticeComponents,
+  noticeSources,
   storyCandidates,
   stringStatic,
 } from '@tests/vitest/fixtures/propSources';
@@ -52,6 +53,71 @@ describe('LinkedFieldBox', () => {
     expect(
       within(box).getByTestId('linked-field-hint-visible'),
     ).toHaveTextContent('Is set');
+  });
+
+  it.each([
+    [
+      'a text prop linked to a field that Compose text does not offer',
+      'text',
+      storyCandidates.updated.source,
+    ],
+    [
+      'a text prop linked to a chain of transforms without a Compose text',
+      'text',
+      {
+        sourceType: 'adapter:fallback',
+        adapterInputs: {
+          value: noticeSources.heading,
+          default: literal(stringStatic, 'Soon'),
+        },
+      },
+    ],
+    ['a text prop that takes no field tokens', 'tone', noticeSources.tone],
+    ['a prop that is not a text', 'featured', storyCandidates.breaking.source],
+  ] as const)(
+    'is shown for %s, which hides its "Add field"',
+    (_, propName, source) => {
+      renderPropForm([propName]);
+      act(() => mocks.storeSource(propName, source));
+
+      expect(
+        within(screen.getByTestId(`linked-field-box-${propName}`)).getByRole(
+          'button',
+          { name: /Edit the link$/ },
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId(`token-text-${propName}`),
+      ).not.toBeInTheDocument();
+      // It stays in its place in the label row, as the anchor of the field
+      // menu and of the panel that the badge opens.
+      expect(
+        screen.queryByRole('button', { name: `Add field to ${propName}` }),
+      ).not.toBeInTheDocument();
+      const linker = screen.getByLabelText(`Add field to ${propName}`);
+      expect(
+        linker.closest('.canvas-linked-prop-label-wrapper'),
+      ).not.toBeNull();
+      expect(linker).toHaveStyle({ visibility: 'hidden' });
+      expect(linker).not.toBeVisible();
+    },
+  );
+
+  it('is not shown for a text prop linked to a field that Compose text offers: its input shows the field as a pill, and "Add field" shows', () => {
+    renderPropForm(['heading']);
+    act(() => mocks.storeSource('heading', storyCandidates.title.source));
+
+    expect(
+      within(screen.getByTestId('token-text-heading')).getByRole('button', {
+        name: 'Show the settings of Title',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('linked-field-label-heading'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Add field to heading' }),
+    ).toBeVisible();
   });
 
   it('names the operator of a condition with branches, as the title of the panel does', async () => {
@@ -223,7 +289,7 @@ describe('LinkedFieldBox', () => {
     expect(mocks.updates).toEqual([]);
   });
 
-  it('unlinks the prop: stores its default value and gives the focus to its "Add field" button at once', async () => {
+  it('unlinks the prop: stores its default value, and shows its "Add field" button again, which takes the focus at once', async () => {
     const { store, user } = renderPropForm(['visible']);
     let storeUpdate = () => {};
     mocks.linkHold = new Promise((resolve) => {
@@ -254,10 +320,10 @@ describe('LinkedFieldBox', () => {
     expect(
       screen.queryByTestId('linked-field-box-visible'),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', {
-        name: 'Add field to visible',
-      }),
-    ).toHaveFocus();
+    const linker = screen.getByRole('button', {
+      name: 'Add field to visible',
+    });
+    expect(linker).toBeVisible();
+    expect(linker).toHaveFocus();
   });
 });

@@ -51,8 +51,8 @@ test.describe('Prop adapters', () => {
     // The field menu of "Add field" replaces the value of a prop that holds
     // its example value. It lists the fields that reach the prop through a
     // conversion: a date is linked at once, as a date conversion with a
-    // default format. The badge names the field, and the conversion next to
-    // it.
+    // default format. The text prop shows the conversion as one pill in its
+    // input, which names the conversion and the field.
     await page.getByLabel('Add field to heading').click();
     await page
       .getByRole('menuitem', {
@@ -60,15 +60,18 @@ test.describe('Prop adapters', () => {
         exact: true,
       })
       .click();
-    await expect(page.getByTestId('linked-field-label-heading')).toHaveText(
-      'Authored on',
+    const tokenText = page.getByTestId('token-text-heading');
+    const onePill = tokenText.getByRole('button', {
+      name: /^Show the settings of /,
+    });
+    await expect(onePill).toHaveAccessibleName(
+      /^Show the settings of Date conversion\b/,
     );
-    await expect(page.getByTestId('linked-field-hint-heading')).toHaveText(
-      'Date conversion',
-    );
+    await expect(page.getByTestId('linked-field-label-heading')).toHaveCount(0);
 
-    // The badge opens the transform panel: its field row holds the field,
-    // and its steps the transform.
+    // The pill opens the transform panel, as the badge of a prop that holds
+    // a chain does: its field row holds the field, and its steps the
+    // transform.
     const panel = page.getByTestId('adapter-config-panel');
     const linkIcon = page.getByLabel('Add field to heading');
     // The form of the component can be rendered anew a moment after an undo,
@@ -78,9 +81,13 @@ test.describe('Prop adapters', () => {
         if (await page.getByRole('menu').count()) {
           await page.keyboard.press('Escape');
         }
+        // The badge, or the pill of a text of one pill.
         await page
           .getByTestId('linked-field-box-heading')
-          .getByRole('button', { name: /Edit the link/ })
+          .getByRole('button', {
+            name: /Edit the link$|^Show the settings of /,
+          })
+          .first()
           .click({ timeout: 5000 });
         await expect(panel).toBeVisible({ timeout: 5000 });
       }).toPass({ timeout: 60_000 });
@@ -120,12 +127,8 @@ test.describe('Prop adapters', () => {
     );
     await expect(linkIcon).toBeFocused();
     await page.keyboard.press('Backspace');
-    // Backspace and Delete on the badge do not delete the component.
-    await page
-      .getByRole('button', {
-        name: /^heading: Authored on, .*\. Edit the link$/,
-      })
-      .focus();
+    // Backspace and Delete on the pill do not delete the component.
+    await onePill.focus();
     await page.keyboard.press('Delete');
     // The editor would have removed the component by the next frames.
     await page.evaluate(
@@ -141,9 +144,22 @@ test.describe('Prop adapters', () => {
     await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(panel).toBeHidden();
 
-    // Every transform stays available: the transforms that test a value are
-    // one "Condition" entry in the "Use a transform" submenu.
-    await page.getByLabel('Add field to heading').click();
+    // "Add field" of a text of one pill inserts at the cursor.
+    await expect(async () => {
+      if (await page.getByRole('menu').count()) {
+        await page.keyboard.press('Escape');
+      }
+      await linkIcon.click({ timeout: 5000 });
+      await expect(
+        page.getByRole('menu', { name: 'Fields to insert into heading' }),
+      ).toContainText('Inserted at the cursor', { timeout: 5000 });
+    }).toPass({ timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    // Every transform stays available in the field row of the panel: the
+    // transforms that test a value are one "Condition" entry in its "Use a
+    // transform" submenu, which takes the place of the steps.
+    await editTransform();
+    await page.getByTestId('transform-field-heading').click();
     await page.locator('[data-transform-menu="heading"]').click();
     await expect(page.locator('[data-transform-option="equals"]')).toHaveCount(
       0,
@@ -238,15 +254,15 @@ test.describe('Prop adapters', () => {
     await page.getByTestId('adapter-apply').click();
     await expect(panel).toBeHidden();
 
-    // The prop shows as linked to the adapter source.
+    // The prop shows the condition as one pill in its input, which names the
+    // condition, not the date conversion that it replaced.
     await expect(page.getByTestId('linked-field-box-heading')).toBeVisible();
-    await expect(page.getByTestId('linked-field-label-heading')).toHaveText(
-      'Title',
+    await expect(page.getByTestId('linked-field-label-heading')).toHaveCount(0);
+    await expect(onePill).toHaveCount(1);
+    await expect(onePill).toHaveAccessibleName(
+      /^Show the settings of (Condition|Equals)\b/,
     );
-    // The badge says what the condition tests, as the panel's title does.
-    await expect(page.getByTestId('linked-field-hint-heading')).toHaveText(
-      'Equals \u201cx\u201d',
-    );
+    await expect(tokenText.getByRole('textbox')).toHaveValue('');
 
     // The editor preview renders the evaluated value.
     await canvas.testInPreviewFrame(
@@ -259,8 +275,12 @@ test.describe('Prop adapters', () => {
     // A second condition takes the first one as its `else`: "if the article
     // is not published then Unpublished, else (the previous step)". In a
     // later step the primary input and the inputs that mirror the prop
-    // offer the previous step, which starts in the primary input.
+    // offer the previous step, which starts in the primary input. The pill
+    // opens the panel with the condition, whose field row names its field.
     await editTransform();
+    await expect(page.getByTestId('transform-field-heading')).toHaveText(
+      'Title',
+    );
     await panel.getByTestId('adapter-add-step').click();
     await page
       .getByRole('menuitem', { name: 'Condition', exact: true })

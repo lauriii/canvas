@@ -353,7 +353,7 @@ export const usePropLinkController = (
   // Opens the panel with the stored transform (see storedPanelSteps()), and
   // tells whether it is open: the panel of the prop that is open keeps what
   // is being edited, and a transform that the panel cannot show (null) does
-  // not open it.
+  // not open it. Used by openStoredLink() only.
   const openTransform = useCallback(
     (storedSteps: AdapterStep[] | null): boolean => {
       if (isProp(store.getState().panel, componentId, propName)) {
@@ -397,6 +397,17 @@ export const usePropLinkController = (
     [store, componentId, propName, linker, owner],
   );
 
+  // Opens the panel with the stored transform of a linked prop, as its badge
+  // does, or the field menu when the panel cannot show it (null). The pill of
+  // a text of one pill opens it the same way (see TokenTextField).
+  const openStoredLink = useCallback(
+    (storedSteps: AdapterStep[] | null) => {
+      if (!openTransform(storedSteps)) {
+        setMenuOpen(true);
+      }
+    },
+    [openTransform, setMenuOpen],
+  );
   // The element of the prop that takes the focus once it is rendered anew,
   // in place of a request made before.
   const requestFocus = useCallback(
@@ -498,8 +509,8 @@ export const usePropLinkController = (
       panel,
       menuOpen,
       menuInserts,
-      openTransform,
       openTransformWith,
+      openStoredLink,
       closeTransform,
       setMenuOpen,
       requestFocus,
@@ -514,8 +525,8 @@ export const usePropLinkController = (
       panel,
       menuOpen,
       menuInserts,
-      openTransform,
       openTransformWith,
+      openStoredLink,
       closeTransform,
       setMenuOpen,
       requestFocus,

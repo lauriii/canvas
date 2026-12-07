@@ -7,6 +7,7 @@ import {
 import { mocks, resetMocks } from '@tests/vitest/components/propAdapterMocks';
 import {
   literal,
+  noticeSources,
   noticeSuggestions,
   storyCandidates,
   stringStatic,
@@ -247,6 +248,8 @@ describe('TokenTextField', () => {
       within(field).getByRole('button', { name: 'Remove Sponsor' }),
     );
 
+    // Other text is left: the edit waits for Apply.
+    expect(mocks.updates).toEqual([]);
     // A plain text has nothing to preview.
     await user.click(within(field).getByRole('button', { name: 'Apply' }));
 
@@ -401,6 +404,248 @@ describe('TokenTextField', () => {
     }
   });
 
+  describe('a text of one pill and no text', () => {
+    // "Date conversion" of Updated, as the prop "heading" holds it.
+    const dateConversion = noticeSources.heading;
+    // The text prop "text" holds this source.
+    const renderOnePill = (source: Parameters<typeof mocks.storeSource>[1]) => {
+      const rendered = renderText();
+      act(() => mocks.storeSource('text', source));
+      const field = screen.getByRole('group', { name: 'Text of Text' });
+      return { ...rendered, field };
+    };
+
+    it.each([
+      ['a field linked as it is', storyCandidates.sponsor.source, 'Sponsor'],
+      [
+        'a Compose text of the field alone, as an earlier version stored it',
+        composeText('{1}', { text_1: storyCandidates.sponsor.source }),
+        'Sponsor',
+      ],
+      ['a transform', dateConversion, 'Date conversion: Updated'],
+      [
+        'a Compose text of the transform alone, as an earlier version stored it',
+        composeText('{1}', { text_1: dateConversion }),
+        'Date conversion: Updated',
+      ],
+    ])(
+      'shows %s as one pill in place of a badge, with nothing to apply',
+      async (_, source, pill) => {
+        const { field, textRun } = renderOnePill(source);
+
+        expect(
+          within(field)
+            .getAllByRole('button')
+            .map((button) => button.getAttribute('aria-label')),
+        ).toEqual([`Show the settings of ${pill}`, `Remove ${pill}`]);
+        expect(field).toHaveAccessibleDescription(`[${pill}]`);
+        expect(textRun(1)).toHaveValue('');
+        expect(
+          screen.queryByTestId('linked-field-label-text'),
+        ).not.toBeInTheDocument();
+        // The stored value is not an edit, whichever form it has.
+        await waitForPreviewRequest();
+        expect(
+          within(field).queryByText('Not applied'),
+        ).not.toBeInTheDocument();
+        expect(field).not.toHaveAttribute('data-canvas-unapplied-draft');
+        expect(mocks.previewRequests).toEqual([]);
+      },
+    );
+
+    it.each([
+      ['linked as it is', storyCandidates.sponsor.source],
+      [
+        'as a Compose text of the field alone, as an earlier version stored it',
+        composeText('{1}', { text_1: storyCandidates.sponsor.source }),
+      ],
+    ])(
+      'opens the panel from the pill of a field %s as the badge did: with its Field row only',
+      async (_, source) => {
+        const { user, field } = renderOnePill(source);
+
+        await user.click(
+          within(field).getByRole('button', {
+            name: 'Show the settings of Sponsor',
+          }),
+        );
+
+        const panel = await screen.findByRole('dialog', {
+          name: 'Transform Text',
+        });
+        expect(
+          within(panel).getByRole('button', { name: 'Field of text: Sponsor' }),
+        ).toBeInTheDocument();
+        // Not the Compose text of the field.
+        expect(within(panel).queryByRole('group')).not.toBeInTheDocument();
+        expect(
+          within(panel).getByRole('button', { name: 'Add transform' }),
+        ).toBeInTheDocument();
+      },
+    );
+
+    it.each([
+      ['stored alone', dateConversion],
+      [
+        'stored in a Compose text alone, as an earlier version stored it',
+        composeText('{1}', { text_1: dateConversion }),
+      ],
+    ])(
+      'opens the panel from the pill of a transform %s as the badge did: with the transform alone',
+      async (_, source) => {
+        const { user, field } = renderOnePill(source);
+
+        await user.click(
+          within(field).getByRole('button', {
+            name: 'Show the settings of Date conversion: Updated',
+          }),
+        );
+
+        const panel = await screen.findByRole('dialog', {
+          name: 'Transform Text',
+        });
+        // The transform as the text is written, whichever form is stored.
+        expect(
+          within(panel)
+            .getAllByRole('group', { name: /^Step \d/ })
+            .map((group) => group.getAttribute('aria-label')),
+        ).toEqual(['Step 1: Date conversion']);
+        expect(
+          within(panel).getByRole('button', { name: 'Field of text: Updated' }),
+        ).toBeInTheDocument();
+      },
+    );
+
+    it('stores the default value at once when its pill is removed, as the unlink button of the badge does, and gives the focus to "Add field"', async () => {
+      const { store, user, field } = renderOnePill(
+        storyCandidates.sponsor.source,
+      );
+
+      await user.click(
+        within(field).getByRole('button', { name: 'Remove Sponsor' }),
+      );
+
+      expect(mocks.updates).toEqual([
+        {
+          propName: 'text',
+          source: {
+            expression: stringStatic.expression,
+            sourceType: stringStatic.sourceType,
+            sourceTypeSettings: undefined,
+          },
+          resolved: 'Join the list.',
+        },
+      ]);
+      expect(storedSource(store, 'text')?.sourceType).toBe(
+        'static:field_item:string',
+      );
+      expect(screen.queryByTestId('token-text-text')).not.toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'text' })).toHaveValue(
+        'Join the list.',
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: 'Add field to text' }),
+        ).toHaveFocus(),
+      );
+    });
+
+    it('stores a text typed next to its pill as a Compose text, on Apply', async () => {
+      const { store, user, field, textRun } = renderOnePill(
+        storyCandidates.sponsor.source,
+      );
+
+      await user.type(textRun(1), ' today');
+
+      expect(mocks.updates).toEqual([]);
+      expect(within(field).getByText('Not applied')).toBeInTheDocument();
+      await waitForPreviewRequest();
+      const apply = within(field).getByRole('button', { name: 'Apply' });
+      await waitFor(() => expect(apply).toBeEnabled());
+      await user.click(apply);
+
+      const applied = composeText('{1} today', {
+        text_1: storyCandidates.sponsor.source,
+      });
+      expect(mocks.updates).toEqual([{ propName: 'text', source: applied }]);
+      expect(storedSource(store, 'text')).toEqual(applied);
+    });
+
+    it('stores a Compose text edited down to one field as that field, on Apply', async () => {
+      const { store, user, field, textRun } = renderText();
+
+      await user.clear(textRun(1));
+      await waitForPreviewRequest();
+      const apply = within(field).getByRole('button', { name: 'Apply' });
+      await waitFor(() => expect(apply).toBeEnabled());
+      await user.click(apply);
+
+      expect(mocks.updates).toEqual([
+        { propName: 'text', source: storyCandidates.sponsor.source },
+      ]);
+      expect(storedSource(store, 'text')).toEqual(
+        storyCandidates.sponsor.source,
+      );
+      expect(
+        within(screen.getByRole('group', { name: 'Text of Text' })).getByRole(
+          'button',
+          { name: 'Show the settings of Sponsor' },
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('stores a Compose text edited down to one field as that field from the panel too', async () => {
+      const { store, user, field, textRun } = renderText();
+      await user.clear(textRun(1));
+
+      await user.click(
+        within(field).getByRole('button', {
+          name: 'Show the settings of Sponsor',
+        }),
+      );
+      const panel = await screen.findByRole('dialog', {
+        name: 'Transform Text',
+      });
+      await waitForPreviewRequest();
+      const apply = within(panel).getByRole('button', { name: 'Apply' });
+      await waitFor(() => expect(apply).toBeEnabled());
+      await user.click(apply);
+
+      // Not a Compose text of the field alone: the input stores the same.
+      expect(mocks.updates).toEqual([
+        { propName: 'text', source: storyCandidates.sponsor.source },
+      ]);
+      expect(storedSource(store, 'text')).toEqual(
+        storyCandidates.sponsor.source,
+      );
+    });
+
+    it('stores the default value at once when a Compose text emptied of its text loses its last pill', async () => {
+      const { store, user, field, textRun } = renderText();
+      await user.clear(textRun(1));
+      expect(mocks.updates).toEqual([]);
+
+      await user.click(
+        within(field).getByRole('button', { name: 'Remove Sponsor' }),
+      );
+
+      expect(mocks.updates).toEqual([
+        {
+          propName: 'text',
+          source: {
+            expression: stringStatic.expression,
+            sourceType: stringStatic.sourceType,
+            sourceTypeSettings: undefined,
+          },
+          resolved: 'Join the list.',
+        },
+      ]);
+      expect(storedSource(store, 'text')?.sourceType).toBe(
+        'static:field_item:string',
+      );
+    });
+  });
+
   describe('when its stored value changes while a text run has the focus (an undo, a redo)', () => {
     // No timer runs before the assertions: the focus must not wait on the
     // page meanwhile, where Backspace deletes the selected component.
@@ -429,6 +674,20 @@ describe('TokenTextField', () => {
         expect(textRun(2).selectionStart).toBe(' today'.length);
       },
     );
+
+    it('gives the focus to the text run of a text of one pill at once, when the prop holds a field linked as it is', async () => {
+      const { user, textRun } = renderText();
+      await user.click(textRun(1));
+      await act(() => vi.advanceTimersByTimeAsync(100));
+
+      act(() => mocks.storeSource('text', storyCandidates.sponsor.source));
+
+      expect(textRun(1)).toHaveValue('');
+      expect(textRun(1)).toHaveFocus();
+      expect(
+        screen.getByRole('button', { name: 'Show the settings of Sponsor' }),
+      ).toBeInTheDocument();
+    });
 
     it('gives the focus to "Add field" at once when the prop holds a plain text', async () => {
       const { user, textRun } = renderText();

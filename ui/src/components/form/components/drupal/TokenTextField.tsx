@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -26,11 +27,16 @@ import {
   expandPropSuggestions,
   humanizeInputName,
   sameSource,
-  stepsToSource,
   textTokensPlainText,
+  textTokensSinglePill,
+  textTokensSource,
   textTokensToSteps,
 } from './adapterSource';
-import { isFocusLost, usePropLinkController } from './PropLinkController';
+import {
+  isFocusLost,
+  storedPanelSteps,
+  usePropLinkController,
+} from './PropLinkController';
 import PropSourceSuggestionsContext from './PropSourceSuggestionsContext';
 
 import type { PropSource } from '@/features/layout/layoutModelSlice';
@@ -42,8 +48,8 @@ import styles from './TokenTextField.module.css';
 
 export interface TokenTextFieldProps {
   propName: string;
-  // The stored source of the prop: a Compose text that the input shows (see
-  // textTokenStep).
+  // The stored source of the prop that the input shows (see textTokenStep):
+  // a Compose text, a field linked as it is, or a transform alone.
   storedSource: PropSource | undefined;
   // The text step that the input shows for it.
   storedStep: AdapterStep;
@@ -58,17 +64,29 @@ export interface TokenTextFieldProps {
  * row, at the caret of this input: it registers itself with the prop link
  * controller for that (see TokenInputHandle and PropLinker). The input
  * shows no insert buttons of its own. The text is stored as the transforms
- * that exist (see textTokensToSteps): a Compose text, with the transform of
- * a pill as the step before it. A text without tokens is stored as the
- * plain text of the prop, which then shows its own input again. The first
- * token is inserted there, from the same menu.
+ * that exist (see textTokensSource): a Compose text, with the transform of
+ * a pill as the step before it. A text that is one pill and no text is
+ * stored as that field linked as it is, or that transform alone: a text prop
+ * that is linked to a field shows it as a pill here, not as a badge (ADR
+ * 0025 decision 47). A field whose value is no plain text (a number) stays
+ * a Compose text of one pill: the prop takes it through Compose text only.
+ * A text without tokens is stored as the plain text of the prop, which then
+ * shows its own input again. The first token is inserted there, from the
+ * same menu.
  *
  * An edit is applied like in the transform panel: Apply is enabled once the
  * preview of the edited text succeeded, so an incomplete text is never
- * stored, and Reset goes back to the stored text. A pill, of a field or of a
- * transform, opens the transform panel with the text as it is edited. A
- * stored Compose text that this input cannot show is edited there only (see
- * LinkedFieldBox).
+ * stored, and Reset goes back to the stored text. The text counts as edited
+ * once it would be stored otherwise than the stored text would be: a stored
+ * value that an earlier version wrote (a Compose text of one pill) is no
+ * edit, and is only written anew by an Apply. A pill, of a field or of a
+ * transform, opens the transform panel with the text as it is edited. The
+ * pill of a stored text of one pill and no text opens it as the badge does,
+ * with the transform that the text is written as, or the field row of its
+ * field. A removal that leaves the whole text empty (the remove button of
+ * the last pill of a text without other text) stores it at once, as the
+ * unlink button of the badge does. A stored value that this input cannot
+ * show is edited in the panel only (see LinkedFieldBox).
  *
  * The group is described by the text that its runs and pills compose, as it
  * is edited: "Paid for by [Sponsor]" (see combinePartsText).
@@ -106,6 +124,7 @@ const TokenTextField = ({
   const insertRef = useRef<CombineInsertHandle>(null);
   const {
     openTransformWith,
+    openStoredLink,
     requestFocus,
     cancelFocusRequest,
     takeFocusRequest,
@@ -203,8 +222,15 @@ const TokenTextField = ({
   // described by the whole text, as it is edited.
   const composedText = combinePartsText(step.parts ?? []);
   const steps = useMemo(() => textTokensToSteps(step), [step]);
-  const draftSource = useMemo(() => stepsToSource(steps), [steps]);
-  const dirty = !sameSource(draftSource, storedSource);
+  const draftSource = useMemo(() => textTokensSource(step), [step]);
+  // Compared with what the stored text is written as, not with the stored
+  // source: a stored value that an earlier version wrote otherwise (a
+  // Compose text of one pill) is not an edit.
+  const storedDraftSource = useMemo(
+    () => textTokensSource(storedStep),
+    [storedStep],
+  );
+  const dirty = !sameSource(draftSource, storedDraftSource);
   // A text without tokens is a plain text: there is nothing to evaluate.
   const preview = useAdapterPreview(
     dirty && plainText === null,
@@ -272,6 +298,31 @@ const TokenTextField = ({
       setApplying(false);
     }
   };
+  // An edit that leaves the whole text empty stores it at once, as the
+  // unlink button of the badge does: there is nothing left to edit. That is
+  // the remove button of the last pill of a text without other text, also
+  // of a text whose other text the author cleared first (see editDraft).
+  const storeEmptied = useRef(false);
+  const editDraft = useCallback(
+    (action: React.SetStateAction<AdapterStep[]>) =>
+      setDraft((previous) => {
+        const next = typeof action === 'function' ? action(previous) : action;
+        if (
+          textTokensPlainText(previous[0]) === null &&
+          textTokensPlainText(next[0]) === ''
+        ) {
+          storeEmptied.current = true;
+        }
+        return next;
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (storeEmptied.current) {
+      storeEmptied.current = false;
+      void apply();
+    }
+  });
   const reset = () => {
     setDraft([storedStep]);
     setSeedKey((previous) => previous + 1);
@@ -281,7 +332,24 @@ const TokenTextField = ({
   };
   // The panel of the prop, rendered with its "Add field" button (see
   // PropLinker), opens with the text as it is edited: a pill leads there.
-  const openPanel = () => openTransformWith(steps);
+  // A stored text of one pill and no text opens it as the badge does: with
+  // the stored transform, or the Field row of the stored field. That is the
+  // source that the text is written as, also for a Compose text of one pill
+  // that an earlier version stored. An edited text of one field pill opens
+  // as its Compose text: the panel stores it as the field (see PropLinker).
+  const openPanel = () => {
+    if (!dirty && textTokensSinglePill(step)) {
+      openStoredLink(
+        storedPanelSteps(
+          storedDraftSource ?? storedSource,
+          adapterSuggestions,
+          true,
+        ),
+      );
+      return;
+    }
+    openTransformWith(steps);
+  };
   return (
     <div
       ref={containerRef}
@@ -302,7 +370,7 @@ const TokenTextField = ({
       <AdapterStepsEditor
         key={seedKey}
         steps={draft}
-        setSteps={setDraft}
+        setSteps={editDraft}
         adapterSuggestions={adapterSuggestions}
         variant="text"
         textLabel={`${label}: text`}

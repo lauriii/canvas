@@ -439,6 +439,10 @@ Build on the existing Adapter plugin system (adopt, not build):
     - Removing the last token stores the plain text again, not a Compose
       text of literal text: the prop is back to the value it had before
       tokens, and its own input.
+    - Amended by decision 47: a text of one field or one transform and no
+      text is stored as that field linked as it is, or that transform
+      alone, and a field or a transform that the input can show is shown
+      there, not with the badge.
     - A stored value that the input would write otherwise (a chain of more
       steps, a separator, a transform that the panel cannot show) keeps the
       badge, is edited through "Edit transform", and is not changed.
@@ -1341,7 +1345,77 @@ Build on the existing Adapter plugin system (adopt, not build):
     - Amends decision 23: the separate insert menu merges into the field
       menu. The input with field tokens shows no insert buttons.
     - No stored format and no server change. The badge stays for a prop
-      that is linked as a whole.
+      that is linked as a whole (amended by decision 47).
+
+47. **For text, a link is a text that holds one pill.** A product review
+    asked why a text prop linked to a text field shows the badge, while the
+    same field inserted into a text shows a pill: two designs for one
+    thing. A text prop that takes field tokens (Compose text is offered for
+    it) now shows a field linked as it is, and one transform that a pill
+    can hold, as a pill in its input with field tokens, not as the badge.
+    - The input shows, besides a Compose text: a field that is one of the
+      plain text fields of the text inputs of Compose text, as one field
+      pill, and one
+      transform that a pill can hold (a Fallback, a Date conversion, a
+      condition, Format number), as one transform pill. The badge stays for
+      every other value: a prop that is not a text, a rich text, a field
+      that Compose text does not offer (a field of the host entity, a list
+      field by its keys), and a chain that the input cannot write back.
+    - A text of one pill and no text is stored as that pill stands for: the
+      field linked as it is, as picking the field stores it, or the
+      transform alone, as the panel stores it. Everything else is stored
+      as decision 23 says. A field whose value is no plain text (a number,
+      an email address) is offered in the text inputs of Compose text, not
+      for the prop: one pill of it stays a Compose text of one pill, which
+      the prop takes. The panel stores a Compose text of one field pill and
+      no text as the input does. Storing it as a Compose text of one pill was
+      rejected: the stored value of a link would depend on where the field
+      was picked.
+    - An earlier version stored a text of one pill as a Compose text whose
+      pattern is `{1}`, with the field, or with the transform as the step
+      before it. It shows as the same pill. The input compares the edited
+      text with what the stored text is written as, not with the stored
+      source, so such a value is not an edit, and is written anew only when
+      the author applies one. Rewriting it on read was rejected: a stored
+      value that nobody edited would change.
+    - The pill works as the badge did. Clicking it opens the panel with the
+      transform that the text is written as, or with the field row only,
+      whichever form is stored. A removal that leaves the whole text empty
+      stores it at once, as the unlink button of the badge does; with
+      other text left it edits the text, which waits for Apply.
+      Text typed next to the pill is applied with Apply as a Compose text.
+      "+ Add field" inserts at the cursor: another transform takes the
+      place of the stored one from the field row of the panel.
+    - Amends decision 23: a field and one transform are stored as they are
+      when the text holds nothing else, and the badge stays only for a
+      stored value that the input cannot show.
+    - Amends decision 46: the badge is no longer shown for a text prop
+      that is linked as a whole to a field or to one transform that the
+      input can show; "+ Add field" inserts at the cursor there.
+    - No stored format and no server change. A pill of a field or of a
+      transform keeps its look.
+
+48. **"+ Add field" shows only where a field can be added.** A product
+    review asked why a prop linked as a whole still offers to add a field.
+    On a prop that shows the badge, a pick of the menu could only replace
+    the field, so "+ Add field" is hidden there: the badge is the control.
+    It opens the panel (with its field row), or the field menu when the
+    panel cannot show the value, and its unlink button removes the field,
+    after which "+ Add field" shows again. A text prop keeps the button,
+    also when it holds one pill: there a pick inserts another token
+    (decision 47).
+    - The hidden button stays in its place, invisible (`visibility:
+      hidden`), as the anchor of the field menu that the badge opens and
+      of the panel. The badge takes the focus that the button would take:
+      after the panel or that menu closes, and after a link or an undo.
+    - Showing "+ Add field" on every prop and replacing the value from it
+      was rejected: its label says "add" where nothing can be added.
+    - Amends decision 46: the button is no longer the same on every prop.
+    - Amends decision 20: the field menu of a prop with a stored transform
+      opens only from its badge, and only when the panel cannot show the
+      value, so picking the field that the transform reads there changes
+      nothing. The panel, which the badge opens otherwise, edits the
+      transform.
 
 Resolved design questions:
 

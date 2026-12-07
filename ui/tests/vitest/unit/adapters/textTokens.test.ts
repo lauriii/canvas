@@ -4,8 +4,11 @@ import {
   allSuggestions,
   altCandidate,
   combineSuggestion,
+  equalsSuggestion,
   fallbackSuggestion,
+  promotedCandidate,
   serializedEquals,
+  sizeCandidate,
   titleCandidate,
   wrapSuggestion,
 } from '@tests/vitest/fixtures/adapterSuggestions';
@@ -19,7 +22,10 @@ import {
   stepMustHaveValue,
   stepsToSource,
   textTokenAnchorIndex,
+  textTokensCombineSuggestion,
   textTokensPlainText,
+  textTokensSinglePill,
+  textTokensSource,
   textTokenStep,
   textTokensToSteps,
   textWithToken,
@@ -218,11 +224,186 @@ describe('field tokens in a text prop', () => {
     ]);
   });
 
+  it('opens a field linked as it is, and one transform, as a text of one pill', () => {
+    // A field of the text inputs of Compose text.
+    const field = textTokenStep(titleCandidate.source, suggestions)!;
+    expect(field.adapter.id).toBe('combine');
+    expect(field.parts).toEqual([titlePill()]);
+    expect(textTokensSource(field)).toEqual(titleCandidate.source);
+    // A transform that a pill holds: Wrap, Equals, Fallback.
+    const wrap = textTokenStep(wrapped('a'), suggestions)!;
+    expect(wrap.parts).toEqual([pill(wrapStep('a'))]);
+    expect(textTokensToSteps(wrap)).toEqual([wrapStep('a')]);
+    expect(textTokensSource(wrap)).toEqual(wrapped('a'));
+    const equals = textTokenStep(serializedEquals, suggestions)!;
+    expect(equals.parts?.map((part) => part.kind)).toEqual(['transform']);
+    expect(textTokensSource(equals)).toEqual(serializedEquals);
+    const fallback = {
+      sourceType: 'adapter:fallback',
+      adapterInputs: {
+        value: titleCandidate.source,
+        default: { ...stringStatic, value: 'Staff' },
+      },
+    };
+    expect(textTokensSource(textTokenStep(fallback, suggestions)!)).toEqual(
+      fallback,
+    );
+  });
+
+  it('stores a text of one pill and no text as what the pill stands for', () => {
+    // A field pill: the field, linked as it is, also with empty text runs.
+    for (const parts of [[titlePill()], [text(''), titlePill(1), text('')]]) {
+      const step = textStep(parts);
+      expect(textTokensSinglePill(step)).toEqual(
+        parts.find((part) => part.kind === 'field'),
+      );
+      expect(textTokensSource(step)).toEqual(titleCandidate.source);
+      // It is previewed and judged as the Compose text of the field.
+      expect(textTokensToSteps(step)).toEqual([step]);
+    }
+    // A transform pill: the transform alone, also one read with a number.
+    for (const parts of [[pill(wrapStep('a'))], [pill(wrapStep('a'), 1)]]) {
+      const step = textStep(parts);
+      expect(textTokensToSteps(step)).toEqual([wrapStep('a')]);
+      expect(textTokensSource(step)).toEqual(wrapped('a'));
+    }
+    // Text next to the pill, or a second pill: a Compose text.
+    expect(textTokensSinglePill(textStep([titlePill(), text('!')]))).toBe(null);
+    expect(textTokensSource(textStep([titlePill(), text('!')]))).toEqual(
+      combineSource({
+        pattern: pattern('{1}!'),
+        text_1: titleCandidate.source,
+      }),
+    );
+    expect(
+      textTokensSinglePill(textStep([pill(wrapStep('a')), titlePill()])),
+    ).toBe(null);
+    expect(
+      textTokensToSteps(textStep([pill(wrapStep('a')), text(' · ')])).map(
+        (step) => step.adapter.id,
+      ),
+    ).toEqual(['wrap', 'combine']);
+    // No pill: a plain text.
+    expect(textTokensSinglePill(textStep([text('')]))).toBe(null);
+  });
+
+  it('opens a Compose text of one pill, as an earlier version stored it, as the same pill', () => {
+    // The pattern `{1}` with a field.
+    const field = combineSource({
+      pattern: pattern('{1}'),
+      text_1: titleCandidate.source,
+    });
+    const fieldStep = textTokenStep(field, suggestions)!;
+    expect(fieldStep.parts).toEqual([titlePill(1)]);
+    // It is written as the field: the input compares the text with what the
+    // stored text is written as, so the stored value is not an edit.
+    expect(textTokensSource(fieldStep)).toEqual(titleCandidate.source);
+    expect(textTokensSource(fieldStep)).toEqual(
+      textTokensSource(textTokenStep(titleCandidate.source, suggestions)!),
+    );
+    // The pattern `{1}` with the transform as the step before it.
+    const transform = combineSource({
+      pattern: pattern('{1}'),
+      text_1: wrapped('a'),
+    });
+    const transformStep = textTokenStep(transform, suggestions)!;
+    expect(transformStep.parts).toEqual([pill(wrapStep('a'), 1)]);
+    expect(textTokensSource(transformStep)).toEqual(wrapped('a'));
+  });
+
+  it('stores one pill of a field that the prop does not take as it is as a Compose text', () => {
+    // A number: the text inputs of Compose text offer it, the prop takes it
+    // through Compose text only.
+    const priceCandidate = {
+      id: 'candidate-price',
+      label: 'Price',
+      source: {
+        sourceType: 'entity-field',
+        expression: 'ℹ︎␜entity:node:article␝field_price␞␟value',
+      },
+      schema: { type: 'number' },
+      required: false,
+    };
+    const combineWithPrice: AdapterSuggestion = {
+      ...combineSuggestion,
+      adapter: {
+        ...combineSuggestion.adapter,
+        inputs: combineSuggestion.adapter.inputs.map((slot) =>
+          /^text_\d+$/.test(slot.name)
+            ? { ...slot, candidates: [...slot.candidates, priceCandidate] }
+            : slot,
+        ),
+      },
+    };
+    const withPrice = suggestions.map((item) =>
+      item === combineSuggestion ? combineWithPrice : item,
+    );
+    const pricePill: CombinePart = {
+      kind: 'field',
+      label: 'Price',
+      source: priceCandidate.source,
+      candidateId: priceCandidate.id,
+    };
+    const composedPrice = combineSource({
+      pattern: pattern('{1}'),
+      text_1: priceCandidate.source,
+    });
+    const step = { ...createStep(combineWithPrice), parts: [pricePill] };
+    expect(textTokensSource(step)).toEqual(composedPrice);
+    // It is read back as the same pill, which is written as it is stored.
+    const stored = textTokenStep(composedPrice, withPrice)!;
+    expect(stored.parts).toEqual([{ ...pricePill, slot: 1 }]);
+    expect(textTokensSource(stored)).toEqual(composedPrice);
+    // The field linked as it is is no text of one pill: the badge shows it.
+    expect(textTokenStep(priceCandidate.source, withPrice)).toBeNull();
+    // A plain text field next to it is still linked as it is.
+    expect(
+      textTokensSource({
+        ...createStep(combineWithPrice),
+        parts: [titlePill()],
+      }),
+    ).toEqual(titleCandidate.source);
+  });
+
   it('leaves every other stored value to the panel', () => {
-    // Not a Compose text.
-    expect(textTokenStep(serializedEquals, suggestions)).toBeNull();
-    expect(textTokenStep(titleCandidate.source, suggestions)).toBeNull();
+    // Not a Compose text, and not a text of one pill.
     expect(textTokenStep(undefined, suggestions)).toBeNull();
+    // A field that Compose text does not offer: a checkbox, a list field by
+    // its key.
+    expect(textTokenStep(promotedCandidate.source, suggestions)).toBeNull();
+    expect(textTokenStep(sizeCandidate.source, suggestions)).toBeNull();
+    // A prop that takes no tokens: Compose text is not offered for it (not a
+    // text, a rich text).
+    const withoutCombine = [equalsSuggestion, wrapSuggestion];
+    expect(textTokensCombineSuggestion(withoutCombine)).toBeUndefined();
+    expect(textTokensCombineSuggestion(suggestions)).toBe(combineSuggestion);
+    expect(textTokenStep(titleCandidate.source, withoutCombine)).toBeNull();
+    expect(textTokenStep(wrapped('a'), withoutCombine)).toBeNull();
+    expect(textTokenStep(serializedEquals, withoutCombine)).toBeNull();
+    // A transform that holds another transform, and a chain of two
+    // transforms without a Compose text.
+    const unknownSource = { sourceType: 'adapter:unknown', adapterInputs: {} };
+    expect(
+      textTokenStep(
+        {
+          sourceType: 'adapter:wrap',
+          adapterInputs: {
+            value: titleCandidate.source,
+            suffix: unknownSource,
+          },
+        },
+        suggestions,
+      ),
+    ).toBeNull();
+    expect(
+      textTokenStep(
+        {
+          sourceType: 'adapter:wrap',
+          adapterInputs: { value: wrapped('a') },
+        },
+        suggestions,
+      ),
+    ).toBeNull();
     // A Compose text after a chain of two steps.
     const wrapOfWrap = {
       sourceType: 'adapter:wrap',

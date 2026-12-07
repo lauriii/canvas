@@ -50,9 +50,13 @@ const SLASH_SEPARATOR = ' / ';
  * transform. A field without a transform opens the panel with its field row
  * only.
  *
- * A text prop that holds a Compose text shows no badge: its input shows the
- * text with its fields as tokens (see TokenTextField), when that input can
- * show the stored value.
+ * A text prop that takes field tokens shows no badge when its input can show
+ * the stored value: the input shows the text with its fields as tokens (see
+ * TokenTextField and textTokenStep). That is a Compose text, and also a
+ * plain text field of the text inputs of Compose text that is linked as it
+ * is, or one transform that a pill can hold: a text of one pill (ADR 0025
+ * decision 47). Every other prop, and every other stored value, shows the
+ * badge.
  *
  * @see ui/src/components/form/components/drupal/PropLinker.tsx
  */
@@ -136,7 +140,7 @@ const LinkedFieldBox = ({
   );
   const name = badge.field ?? title;
 
-  const { openTransform, setMenuOpen, requestFocus, cancelFocusRequest } =
+  const { openStoredLink, requestFocus, cancelFocusRequest } =
     usePropLinkController(selectedComponent, propName);
   const patchProp = usePatchProp();
   const unlinkField = async () => {
@@ -173,13 +177,8 @@ const LinkedFieldBox = ({
   // PropLinker), opens with the stored transform. When it cannot show it,
   // the field menu of "Add field" opens instead, as one that replaces the
   // value.
-  const editLink = () => {
-    if (
-      !openTransform(storedPanelSteps(storedSource, adapterSuggestions, true))
-    ) {
-      setMenuOpen(true);
-    }
-  };
+  const editLink = () =>
+    openStoredLink(storedPanelSteps(storedSource, adapterSuggestions, true));
 
   return (
     <Box

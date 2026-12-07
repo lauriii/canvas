@@ -261,9 +261,12 @@ test.describe('Templates - General', () => {
       .locator('xpath=//*[@data-canvas-link-suggestions=\'["Title"]\']')
       .click();
     await page.locator('[data-link-suggestion-option="Title"]').click();
-    await expect(page.getByTestId('linked-field-label-heading')).toHaveText(
-      'Title',
-    );
+    // A text prop linked to a field shows the field as a pill in its input.
+    await expect(
+      page
+        .getByTestId('token-text-heading')
+        .getByText('Title', { exact: true }),
+    ).toBeVisible();
     await canvas.testInPreviewFrame(
       '[data-component-id="canvas_test_sdc:my-hero"] h1',
       async (h1) => {
@@ -434,9 +437,11 @@ test.describe('Templates - General', () => {
       .locator('xpath=//*[@data-canvas-link-suggestions=\'["Title"]\']')
       .click();
     await page.locator('[data-link-suggestion-option="Title"]').click();
-    await expect(page.getByTestId('linked-field-label-heading')).toHaveText(
-      'Title',
-    );
+    await expect(
+      page
+        .getByTestId('token-text-heading')
+        .getByText('Title', { exact: true }),
+    ).toBeVisible();
     await canvas.testInPreviewFrame(
       '[data-component-id="canvas_test_sdc:my-hero"] h1',
       async (h1) => {
@@ -478,8 +483,13 @@ test.describe('Templates - General', () => {
     await page.getByLabel('Add field to heading').click();
     await page.getByRole('menuitem', { name: 'Title', exact: true }).click();
 
-    // Verify the linked field box appears
+    // Verify the link appears: the field as a pill in the input of the prop.
     await expect(page.getByTestId('linked-field-box-heading')).toBeVisible();
+    await expect(
+      page
+        .getByTestId('token-text-heading')
+        .getByText('Title', { exact: true }),
+    ).toBeVisible();
 
     // The preview iframe must be as tall as its content. View modes other than
     // "full" have their height driven entirely by their content, so a

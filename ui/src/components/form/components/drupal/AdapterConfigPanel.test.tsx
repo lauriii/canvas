@@ -58,7 +58,7 @@ const openHeadingPanel = async () => {
   const rendered = renderPropForm(['heading']);
   await rendered.user.click(
     screen.getByRole('button', {
-      name: 'heading: Updated, Date conversion. Edit the link',
+      name: 'Show the settings of Date conversion: Updated',
     }),
   );
   const panel = await screen.findByRole('dialog', {
@@ -300,7 +300,7 @@ describe('AdapterConfigPanel', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: 'heading: Updated, Date conversion. Edit the link',
+        name: 'Show the settings of Date conversion: Updated',
       }),
     );
     const panel = await screen.findByRole('dialog', {
@@ -373,7 +373,7 @@ describe('AdapterConfigPanel', () => {
       // It opens again with the stored transform.
       await user.click(
         screen.getByRole('button', {
-          name: 'heading: Updated, Date conversion. Edit the link',
+          name: 'Show the settings of Date conversion: Updated',
         }),
       );
       const reopened = await screen.findByRole('dialog', {
