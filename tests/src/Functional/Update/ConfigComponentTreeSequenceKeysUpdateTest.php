@@ -30,7 +30,7 @@ final class ConfigComponentTreeSequenceKeysUpdateTest extends CanvasUpdatePathTe
    * {@inheritdoc}
    */
   protected function setDatabaseDumpFiles(): void {
-    $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/drupal-11.2.2-with-canvas-1.0.0-alpha1.bare.php.gz';
+    $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/drupal-11.3.0-with-canvas-1.0.0-alpha1.bare.php.gz';
     $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/collapsed_inputs/collapsed-inputs-fixture.php';
   }
 

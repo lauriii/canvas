@@ -33,7 +33,7 @@ final class SymmetricalCanvasPageComponentsTranslationUpdateTest extends CanvasU
    * {@inheritdoc}
    */
   protected function setDatabaseDumpFiles(): void {
-    $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/drupal-11.2.10-with-canvas-1.2.0.bare.php.gz';
+    $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/drupal-11.3.0-with-canvas-1.2.0.bare.php.gz';
   }
 
   /**

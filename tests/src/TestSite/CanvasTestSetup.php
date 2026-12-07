@@ -17,6 +17,7 @@ use Drupal\Component\FileCache\FileCacheFactory;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
 use Drupal\Core\Entity\EntityFieldManagerInterface;
+use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\Theme\ThemeManagerInterface;
@@ -253,15 +254,19 @@ class CanvasTestSetup implements TestSetupInterface {
     $violations = self::violationsToArray($media2->validate());
     \assert([] === $violations, print_r($violations, TRUE));
     $media2->save();
-    $module_installer->install([
+    $modules = [
       'canvas',
-      // Enabling Canvas OAuth to ensure that we don't break any routes for
-      // non-OAuth2 requests.
-      'canvas_oauth',
       'canvas_test_sdc',
       'canvas_e2e_support',
       'system',
-    ]);
+    ];
+    // Enabling Canvas OAuth to ensure that we don't break any routes for
+    // non-OAuth2 requests, where it supports the installed core version.
+    // @todo Always install canvas_oauth once it supports Drupal 12.
+    if (!\Drupal::service(ModuleExtensionList::class)->checkIncompatibility('canvas_oauth')) {
+      $modules[] = 'canvas_oauth';
+    }
+    $module_installer->install($modules);
     $this->createComponentTreeField('node', 'article', 'field_canvas_demo');
     \Drupal::service(EntityDisplayRepositoryInterface::class)
       ->getViewDisplay('node', 'article')

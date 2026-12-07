@@ -30,7 +30,7 @@ final class PageVariantsInstallAndMigrateUpdateTest extends CanvasUpdatePathTest
    * {@inheritdoc}
    */
   protected function setDatabaseDumpFiles(): void {
-    $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/drupal-11.2.10-with-canvas-1.2.0.bare.php.gz';
+    $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/drupal-11.3.0-with-canvas-1.2.0.bare.php.gz';
     $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/page_variants/add-stark-page-region.php';
     $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/page_variants/add-skipped-page-regions.php';
     $this->databaseDumpFiles[] = \dirname(__DIR__, 3) . '/fixtures/update/page_variants/add-page-region-draft-translation-and-stale-region.php';
@@ -102,10 +102,11 @@ final class PageVariantsInstallAndMigrateUpdateTest extends CanvasUpdatePathTest
     $this->assertArrayNotHasKey('block.system_messages_block', $by_component);
     $this->assertTrue(\Drupal::config('canvas.page_region.stark.legacy_zone')->isNew());
 
-    // Claro is not the default theme, so its region is not migrated even though
-    // it is enabled: only the default theme rendered through regions. No
-    // `theme_claro` variant is created, and the site default stays `theme_stark`.
-    $this->assertNull(PageVariant::load('theme_claro'));
+    // Canvas Stark is not the default theme, so its region is not migrated even
+    // though it is enabled: only the default theme rendered through regions. No
+    // `theme_canvas_stark` variant is created, and the site default stays
+    // `theme_stark`.
+    $this->assertNull(PageVariant::load('theme_canvas_stark'));
     $this->assertSame('theme_stark', \Drupal::config('canvas.settings')->get(PageVariant::DEFAULT_SETTING));
 
     // The pending `stark.sidebar_first` draft was converted into one
