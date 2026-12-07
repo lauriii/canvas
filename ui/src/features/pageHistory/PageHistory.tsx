@@ -131,6 +131,7 @@ const PageHistory = ({ entityId, onCompare, onRestore }: PageHistoryProps) => {
               <RevisionBadge revision={revision} />
             </Flex>
             <Text as="p" size="1" color="gray">
+              {revision.published ? 'Published' : 'Not published'} by{' '}
               {revision.author ?? 'Deleted user'} · {revision.title}
             </Text>
             {revision.message && (
@@ -145,7 +146,7 @@ const PageHistory = ({ entityId, onCompare, onRestore }: PageHistoryProps) => {
                   variant="ghost"
                   onClick={() => onCompare(revision)}
                 >
-                  Compare with live
+                  Compare
                 </Button>
                 {data.canRestore && (
                   <Button
@@ -185,27 +186,15 @@ const PageHistory = ({ entityId, onCompare, onRestore }: PageHistoryProps) => {
 };
 
 /**
- * A version's status, as the top bar shows it, and whether it is the version
- * visitors see.
+ * Marks the version visitors see now. Rows only say in words whether a version
+ * was published, because a status badge would read as the page's state now.
  */
-const RevisionBadge = ({ revision }: { revision: PageRevision }) => (
-  <>
-    {revision.published ? (
-      <Badge color="green" variant="solid" size="1">
-        Published
-      </Badge>
-    ) : (
-      <Badge color="gray" variant="solid" size="1">
-        Unpublished
-      </Badge>
-    )}
-    {revision.live && revision.published && (
-      <Badge color="green" variant="soft" size="1">
-        Live
-      </Badge>
-    )}
-  </>
-);
+const RevisionBadge = ({ revision }: { revision: PageRevision }) =>
+  revision.live && revision.published ? (
+    <Badge color="green" variant="soft" size="1">
+      Live
+    </Badge>
+  ) : null;
 
 /**
  * Rows shaped like the versions, while they load.

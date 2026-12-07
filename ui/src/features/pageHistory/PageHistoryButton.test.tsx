@@ -59,7 +59,7 @@ vi.mock('@/features/pageHistory/PageHistory', () => ({
     onRestore: (revision: typeof earlier) => void;
   }) => (
     <div>
-      <button onClick={() => onCompare(earlier)}>Compare with live</button>
+      <button onClick={() => onCompare(earlier)}>Compare</button>
       <button onClick={() => onRestore(earlier)}>Restore</button>
     </div>
   ),
@@ -94,9 +94,7 @@ describe('PageHistoryButton', () => {
   it('closes it to compare a version with what is live', async () => {
     renderButton();
     await userEvent.click(screen.getByRole('button', { name: 'History' }));
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Compare with live' }),
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Compare' }));
     expect(mocks.navigate).toHaveBeenCalledWith('/history/canvas_page/1/9');
     expect(
       screen.queryByRole('heading', { name: 'History' }),

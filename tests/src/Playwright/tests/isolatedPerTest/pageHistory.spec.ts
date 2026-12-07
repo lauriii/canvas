@@ -42,7 +42,7 @@ test.describe('Page history', () => {
     await versions
       .getByRole('listitem')
       .nth(1)
-      .getByRole('button', { name: 'Compare with live' })
+      .getByRole('button', { name: 'Compare' })
       .click();
 
     const comparison = page.getByTestId('page-history-compare-page');
