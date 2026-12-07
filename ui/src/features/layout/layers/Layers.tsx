@@ -33,7 +33,8 @@ const Layers: React.FC<LayersProps> = () => {
   const { urlForTemplateEditor } = useEditorNavigation();
   const contentTemplate = useMatchingContentTemplate();
   // The single content region holds the edited item's whole tree, so it is
-  // named after that item rather than the theme region.
+  // named after that item rather than the theme region, like in the preview.
+  // @see \Drupal\canvas\Controller\ApiLayoutController::buildRegion()
   const editedItem = useEditedItemLabel();
 
   return (
@@ -62,7 +63,7 @@ const Layers: React.FC<LayersProps> = () => {
           <RegionLayer
             region={contentRegion}
             label={editedItem.label}
-            icon={editedItem.icon}
+            icon={<editedItem.Icon />}
           />
         )}
       </PageVariantLayer>

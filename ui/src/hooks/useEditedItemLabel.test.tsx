@@ -1,14 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FileTextIcon, HomeIcon } from '@radix-ui/react-icons';
+import { renderHook, waitFor } from '@testing-library/react';
 import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
+import { setHomepagePath } from '@/features/configuration/configurationSlice';
 import { setPageData } from '@/features/pageData/pageDataSlice';
 import {
   EditorFrameContext,
   setEditorFrameContext,
 } from '@/features/ui/uiSlice';
 import { useEditedItemLabel } from '@/hooks/useEditedItemLabel';
+import { contentApi } from '@/services/content';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 
 import type { PropsWithChildren } from 'react';
@@ -20,7 +23,7 @@ vi.mock('@/services/patterns', async (importOriginal) => ({
   useGetPatternsQuery: () => ({ data: { card: { id: 'card', name: 'Card' } } }),
 }));
 
-const labelOn = (
+const itemOn = (
   location: string,
   path: string,
   setUp: (store: AppStore) => void = () => {},
@@ -34,14 +37,21 @@ const labelOn = (
       </AppWrapper>
     ),
   });
-  return result.current.label;
+  return result;
 };
+
+const labelOn = (...args: Parameters<typeof itemOn>) =>
+  itemOn(...args).current.label;
 
 const inPatternContext = (store: AppStore) => {
   store.dispatch(setEditorFrameContext(EditorFrameContext.PATTERN));
 };
 
 describe('useEditedItemLabel', () => {
+  beforeEach(() => {
+    getCanvasSettings().entityTypeKeys = { canvas_page: { label: 'title' } };
+  });
+
   afterEach(() => {
     delete getCanvasSettings().entityTypeKeys;
   });
@@ -64,12 +74,36 @@ describe('useEditedItemLabel', () => {
         '/editor/canvas_page/1',
         '/editor/:entityType/:entityId',
         (store) => {
-          getCanvasSettings().entityTypeKeys = {
-            canvas_page: { label: 'title' },
-          };
           store.dispatch(setPageData({ 'title[0][value]': 'Home' }));
         },
       ),
     ).toBe('Home');
+  });
+
+  it('uses the home icon only for the homepage', async () => {
+    const onPage = (id: string) =>
+      itemOn(
+        `/editor/canvas_page/${id}`,
+        '/editor/:entityType/:entityId',
+        (store) => {
+          store.dispatch(setHomepagePath('/page/1'));
+          // Seed the first page of the pages list, which the hook reads.
+          store.dispatch(
+            contentApi.util.upsertQueryData(
+              'getContentList',
+              { entityType: 'canvas_page', search: '', offset: 0 },
+              {
+                items: [{ id: 1, internalPath: '/page/1' }],
+              } as Parameters<
+                typeof contentApi.util.upsertQueryData<'getContentList'>
+              >[2],
+            ),
+          );
+        },
+      );
+    const homepage = onPage('1');
+    const otherPage = onPage('2');
+    await waitFor(() => expect(homepage.current.Icon).toBe(HomeIcon));
+    expect(otherPage.current.Icon).toBe(FileTextIcon);
   });
 });

@@ -14,6 +14,7 @@ import {
   selectEditorViewPortScale,
   selectZooming,
 } from '@/features/ui/uiSlice';
+import { useEditedItemLabel } from '@/hooks/useEditedItemLabel';
 import useResizeObserver from '@/hooks/useResizeObserver';
 import useTransitionEndListener from '@/hooks/useTransitionEndListener';
 import useWindowResizeListener from '@/hooks/useWindowResizeListener';
@@ -38,6 +39,7 @@ const ViewportOverlay: React.FC<ViewportOverlayProps> = (props) => {
   const editorViewPortScale = useAppSelector(selectEditorViewPortScale);
   const contentRegion = useAppSelector(selectContentRegion);
   const layout = useAppSelector(selectLayout);
+  const editedItem = useEditedItemLabel();
   const perContentMode = useAppSelector(selectIsPerContentMode);
   const [rect, setRect] = useState<Rect | null>(null);
   const { treeDragging } = useAppSelector(selectDragging);
@@ -121,7 +123,11 @@ const ViewportOverlay: React.FC<ViewportOverlayProps> = (props) => {
           <RegionOverlay key={region.id} region={region} />
         ))
       ) : (
-        <RegionOverlay region={contentRegion} />
+        <RegionOverlay
+          region={contentRegion}
+          label={editedItem.label}
+          icon={<editedItem.Icon width={10} height={10} />}
+        />
       )}
     </div>,
     portalRoot,

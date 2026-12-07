@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
 import { NavLink, useParams } from 'react-router';
-import {
-  ChevronLeftIcon,
-  CodeIcon,
-  GlobeIcon,
-  HomeIcon,
-} from '@radix-ui/react-icons';
+import { ChevronLeftIcon, CodeIcon, GlobeIcon } from '@radix-ui/react-icons';
 import { Button, ChevronDownIcon, Flex, Popover } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -17,7 +12,6 @@ import Panel from '@/components/Panel';
 import { selectCodeComponentProperty } from '@/features/code-editor/codeEditorSlice';
 import {
   extractHomepagePathFromStagedConfig,
-  selectHomepagePath,
   selectHomepageStagedConfigExists,
   setHomepagePath,
 } from '@/features/configuration/configurationSlice';
@@ -66,7 +60,6 @@ const PageInfo = () => {
     items: pageItems,
     isLoading: isPageItemsLoading,
     error: pageItemsError,
-    isSuccess: isGetPageItemsSuccess,
     hasMore,
     handleLoadMore,
   } = usePaginatedContentList('canvas_page', searchTerm);
@@ -79,7 +72,6 @@ const PageInfo = () => {
       isSuccess: isCreateContentSuccess,
     },
   ] = useCreateContentMutation();
-  const homepagePath = useAppSelector(selectHomepagePath);
   const homepageStagedConfigExists = useAppSelector(
     selectHomepageStagedConfigExists,
   );
@@ -89,21 +81,7 @@ const PageInfo = () => {
       // unnecessary API calls that return 404s.
       skip: !homepageStagedConfigExists,
     });
-  const [isCurrentPageHomepage, setIsCurrentPageHomepage] =
-    useState<boolean>(false);
   const [popoverOpen, setPopoverOpen] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (isGetPageItemsSuccess) {
-      // Check if the current page is the homepage.
-      const homepage = pageItems?.find(
-        (page) => page.internalPath === homepagePath,
-      );
-      setIsCurrentPageHomepage(
-        entityType === 'canvas_page' && entityId === String(homepage?.id),
-      );
-    }
-  }, [entityId, entityType, homepagePath, isGetPageItemsSuccess, pageItems]);
 
   useEffect(() => {
     if (isGetStagedUpdateSuccess) {
@@ -288,8 +266,7 @@ const PageInfo = () => {
                 </>
               ) : (
                 <>
-                  {/* Only a canvas_page can be the homepage. */}
-                  {isCurrentPageHomepage ? <HomeIcon /> : editedItem.icon}
+                  <editedItem.Icon />
                   <span className={styles.pageTitle} title={editedItem.label}>
                     {editedItem.label}
                   </span>
