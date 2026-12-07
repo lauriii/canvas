@@ -16,10 +16,10 @@ function my_module_canvas_importmap_alter(array &$import_maps): void {
     ->getPath('module', 'my_module');
 
   // Add a new package.
-  $import_maps['imports']['my-library'] = \base_path() . $module_path . '/js/my-library.js';
+  $import_maps['imports']['my-library'] = \base_path() . $module_path . '/js/my-library.js?v=1.0.0';
 
   // Replace an existing global import with a custom build.
-  $import_maps['imports']['clsx'] = \base_path() . $module_path . '/js/custom-clsx.js';
+  $import_maps['imports']['clsx'] = \base_path() . $module_path . '/js/custom-clsx.js?v=1.0.0';
 }
 ```
 
@@ -27,6 +27,8 @@ The `$import_maps` array follows the [import map spec](https://developer.mozilla
 
 - `imports` — Global import entries mapping specifiers to URLs.
 - `scopes` — (optional) Scoped import entries. Within a given scope URL prefix, bare specifiers can resolve to different URLs than the global entries.
+
+Canvas uses the supplied URLs as-is. Use a content-hashed filename or a version query string, and change the URL when the file changes.
 
 ## Examples
 
@@ -40,7 +42,7 @@ function my_module_canvas_importmap_alter(array &$import_maps): void {
     ->getPath('module', 'my_module');
 
   // Register a Tailwind CSS plugin.
-  $import_maps['imports']['@tailwindcss/forms'] = \base_path() . $module_path . '/js/tailwindcss-forms.js';
+  $import_maps['imports']['@tailwindcss/forms'] = \base_path() . $module_path . '/js/tailwindcss-forms.js?v=1.0.0';
 }
 ```
 

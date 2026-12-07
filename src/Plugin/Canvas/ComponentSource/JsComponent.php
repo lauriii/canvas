@@ -616,10 +616,8 @@ final class JsComponent extends JsonSchemaPropsComponentSourceBase implements Ur
     $component_url = $component->getComponentUrl($this->fileUrlGenerator, $isPreview);
 
     $build = [];
-    $base_path = \base_path();
     $build['#attached']['library'][] = $component->getAssetLibrary($isPreview);
 
-    $canvas_path = $this->extensionPathResolver->getPath('module', 'canvas');
     // Build base import map.
     $import_maps = $this->globalImports->getImportMap();
     // For scoped dependencies we don't need cache-busting query strings, as
@@ -640,17 +638,13 @@ final class JsComponent extends JsonSchemaPropsComponentSourceBase implements Ur
     }
 
     $global_brand_kit = $this->getActiveGlobalBrandKit($isPreview);
-    // Resource hints.
-    $resource_hints = [
-      'preact/signals' => \sprintf('%s%s/packages/astro-hydration/dist/signals.module.js', $base_path, $canvas_path),
-      '@/lib/preload-helper' => \sprintf('%s%s/packages/astro-hydration/dist/preload-helper.js', $base_path, $canvas_path),
-    ];
-    foreach ($resource_hints as $url) {
+    // Resource hints use the same generated URLs as the module graph.
+    foreach ($this->globalImports->getPreloadUrls() as $url) {
       $build['#attached']['html_head_link'][] = [
         [
           'rel' => 'modulepreload',
           'fetchpriority' => 'high',
-          'href' => $url . '?' . $this->globalImports->getQueryString(),
+          'href' => $url,
         ],
       ];
     }

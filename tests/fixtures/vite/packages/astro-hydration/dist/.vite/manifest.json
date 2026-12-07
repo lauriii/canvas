@@ -1,0 +1,80 @@
+{
+  "../../node_modules/preact/dist/preact.module.js": {
+    "file": "_astro/preact.module-12345678.js",
+    "src": "../../node_modules/preact/dist/preact.module.js",
+    "isEntry": true
+  },
+  "../../node_modules/preact/hooks/dist/hooks.module.js": {
+    "file": "_astro/hooks.module-12345678.js",
+    "src": "../../node_modules/preact/hooks/dist/hooks.module.js",
+    "isEntry": true
+  },
+  "../../node_modules/preact/compat/dist/compat.module.js": {
+    "file": "_astro/compat.module-12345678.js",
+    "src": "../../node_modules/preact/compat/dist/compat.module.js",
+    "isEntry": true
+  },
+  "../../node_modules/clsx/dist/clsx.mjs": {
+    "file": "_astro/clsx-12345678.js",
+    "src": "../../node_modules/clsx/dist/clsx.mjs",
+    "isEntry": true
+  },
+  "src/lib/jsx-runtime-default.js": {
+    "file": "_astro/jsx-runtime-default-12345678.js",
+    "src": "src/lib/jsx-runtime-default.js",
+    "isEntry": true
+  },
+  "../drupal-canvas/dist/index.js": {
+    "file": "_astro/drupal-canvas-12345678.js",
+    "src": "../drupal-canvas/dist/index.js",
+    "isEntry": true
+  },
+  "../drupal-canvas/dist/react.js": {
+    "file": "_astro/drupal-canvas-react-12345678.js",
+    "src": "../drupal-canvas/dist/react.js",
+    "isEntry": true
+  },
+  "src/lib/canvas-client.ts": {
+    "file": "canvas-client-12345678.js",
+    "src": "src/lib/canvas-client.ts",
+    "isEntry": true,
+    "imports": [
+      "_client.js",
+      "_preload-helper.js"
+    ]
+  },
+  "src/hydration.ts": {
+    "file": "hydration-12345678.js",
+    "src": "src/hydration.ts",
+    "isEntry": true
+  },
+  "_signals.js": {
+    "file": "signals.module-12345678.js"
+  },
+  "_preload-helper.js": {
+    "file": "preload-helper-12345678.js"
+  },
+  "style.css": {
+    "file": "hydration-12345678.css",
+    "src": "style.css"
+  },
+  "src/lib/hydration-data.ts": {
+    "file": "_astro/hydration-data-12345678.js",
+    "src": "src/lib/hydration-data.ts",
+    "isDynamicEntry": true
+  },
+  "src/lib/preact-render-to-string.ts": {
+    "file": "chunks/preact-render-to-string-12345678.js",
+    "src": "src/lib/preact-render-to-string.ts",
+    "isDynamicEntry": true
+  },
+  "_client.js": {
+    "file": "client-12345678.js",
+    "imports": [
+      "_preload-helper.js"
+    ],
+    "dynamicImports": [
+      "_signals.js"
+    ]
+  }
+}

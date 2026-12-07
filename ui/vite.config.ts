@@ -6,10 +6,13 @@ import react from '@vitejs/plugin-react';
 
 // https://vitejs.dev/config/
 
-export default defineConfig(({ command, mode }) => {
+export default defineConfig(({ mode }) => {
   // https://vitejs.dev/config/#using-environment-variables-in-config
   const env = loadEnv(mode, process.cwd(), '');
   return {
+    // Assets must resolve relative to the built files, including when Drupal
+    // is installed in a subdirectory or the UI runs on its own.
+    base: './',
     define: {
       __APP_ENV__: JSON.stringify(env.APP_ENV),
       // The browser-side translation extractor imports @babel/traverse, which
@@ -25,15 +28,19 @@ export default defineConfig(({ command, mode }) => {
       react(),
       svgr(),
       {
-        // Copy the code editor preview script to the dist directory when the
-        // app is built.
-        // @see ui/lib/code-editor-preview.js
         name: 'copy-code-editor-preview',
-        writeBundle() {
-          fs.copyFileSync(
-            'lib/code-editor-preview.js',
-            'dist/assets/code-editor-preview.js',
-          );
+        apply: 'build',
+        buildStart() {
+          // Preserve the iframe's bare imports while letting Vite hash the file
+          // and record it in the manifest for Drupal.
+          this.emitFile({
+            type: 'asset',
+            name: 'code-editor-preview.js',
+            originalFileName: 'lib/code-editor-preview.js',
+            source: fs.readFileSync(
+              path.resolve(import.meta.dirname, 'lib/code-editor-preview.js'),
+            ),
+          });
         },
       },
     ],
@@ -57,15 +64,9 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     build: {
+      // Drupal resolves the UI entry point and its CSS through Vite's manifest.
+      manifest: true,
       reportCompressedSize: false,
-      rolldownOptions: {
-        // external: ['react', 'react-dom', "redux", "@reduxjs/toolkit"],
-        output: {
-          entryFileNames: `assets/[name].js`,
-          chunkFileNames: `assets/[name].js`,
-          assetFileNames: `assets/[name].[ext]`,
-        },
-      },
     },
     resolve: {
       alias: {

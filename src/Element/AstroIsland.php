@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Element;
 
-use Drupal\canvas\GlobalImports;
 use Drupal\Component\Utility\Html;
 use Drupal\Component\Uuid\UuidInterface;
 use Drupal\Core\Asset\LibraryDiscoveryInterface;
@@ -111,6 +110,9 @@ class AstroIsland extends RenderElementBase {
 
   /**
    * Pre-render callback.
+   *
+   * @throws \RuntimeException
+   *   If the Astro island has no client renderer URL.
    */
   public static function preRenderIsland(array $element): array {
     $component_url = $element['#component_url'] ?? NULL;
@@ -124,6 +126,10 @@ class AstroIsland extends RenderElementBase {
     }
 
     $renderer_url = static::buildRendererUrl();
+    if ($renderer_url === NULL) {
+      throw new \RuntimeException('The renderer script is missing from the canvas/astro.client library. Make sure the @drupal-canvas/astro-hydration package has been built.');
+    }
+
     $attributes = new Attribute([
       'uid' => $element['#uuid'] ?? \Drupal::service(UuidInterface::class)->generate(),
       'component-url' => $component_url,
@@ -185,14 +191,15 @@ class AstroIsland extends RenderElementBase {
   }
 
   /**
-   * Builds the renderer URL with cache-busting query string.
+   * Builds the renderer URL using its content-hashed library asset.
    */
-  protected static function buildRendererUrl(): string {
+  protected static function buildRendererUrl(): ?string {
     $client = \Drupal::service(LibraryDiscoveryInterface::class)->getLibraryByName('canvas', 'astro.client');
-    \assert(isset($client['js'][0]['data']) && count($client['js']) === 1);
-    // We handle manually adding this library, so we need to handle the cache
-    // busting too.
-    return base_path() . $client['js'][0]['data'] . '?' . \Drupal::service(GlobalImports::class)->getQueryString();
+    if (!isset($client['js'][0]['data'])) {
+      return NULL;
+    }
+    \assert(count($client['js']) === 1);
+    return base_path() . $client['js'][0]['data'];
   }
 
   /**

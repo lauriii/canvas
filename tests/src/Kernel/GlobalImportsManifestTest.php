@@ -7,6 +7,8 @@ namespace Drupal\Tests\canvas\Kernel;
 use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\GlobalImports;
 use Drupal\canvas\Render\ImportMapResponseAttachmentsProcessor;
+use Drupal\Core\File\FileUrlGeneratorInterface;
+use Drupal\Tests\canvas\Kernel\Traits\ViteAssetManifestTrait;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -17,11 +19,14 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[RunTestsInSeparateProcesses]
 class GlobalImportsManifestTest extends CanvasKernelTestBase {
 
+  use ViteAssetManifestTrait;
+
   /**
    * {@inheritdoc}
    */
   protected function setUp(): void {
     parent::setUp();
+    $this->setViteAssetManifests($this->container);
     $this->installEntitySchema('file');
     $this->installSchema('file', ['file_usage']);
   }
@@ -34,32 +39,34 @@ class GlobalImportsManifestTest extends CanvasKernelTestBase {
     $entity = AssetLibrary::load(AssetLibrary::GLOBAL_ID);
     self::assertNotNull($entity);
 
+    $motion_uri = AssetLibrary::ARTIFACTS_DIRECTORY . 'vendor/motion-12345678.js';
+    $react_uri = AssetLibrary::ARTIFACTS_DIRECTORY . 'vendor/react-12345678.js';
+    $image_uri = AssetLibrary::ARTIFACTS_DIRECTORY . 'assets/hero-12345678.svg';
     $entity->setImports([
       [
         'name' => 'motion',
-        /* cspell:disable-next-line */
-        'uri' => AssetLibrary::ARTIFACTS_DIRECTORY . 'vendor/motion-l0sNRNKZ.js',
+        'uri' => $motion_uri,
+      ],
+      [
+        'name' => 'react',
+        'uri' => $react_uri,
       ],
     ]);
     $entity->setAssets([
       [
-        'name' => '@/components/hero/index.js',
-        'uri' => AssetLibrary::ARTIFACTS_DIRECTORY . 'components/hero/index.js',
+        'name' => '@/assets/hero.svg',
+        'uri' => $image_uri,
       ],
     ]);
     $entity->save();
 
     $global_imports = $this->container->get(GlobalImports::class);
-    $imports = $global_imports->getImportMap();
-
-    // Manifest entries should be present.
-    self::assertArrayHasKey('motion', $imports[ImportMapResponseAttachmentsProcessor::GLOBAL_IMPORTS]);
-    self::assertArrayHasKey('@/components/hero/index.js', $imports[ImportMapResponseAttachmentsProcessor::GLOBAL_IMPORTS]);
-
-    // URLs should contain the file path and a cache-busting query string.
-    /* cspell:disable-next-line */
-    self::assertStringContainsString('vendor/motion-l0sNRNKZ.js', $imports[ImportMapResponseAttachmentsProcessor::GLOBAL_IMPORTS]['motion']);
-    self::assertStringContainsString('?', $imports[ImportMapResponseAttachmentsProcessor::GLOBAL_IMPORTS]['motion']);
+    $imports = $global_imports->getImportMap()[ImportMapResponseAttachmentsProcessor::GLOBAL_IMPORTS];
+    $url_generator = $this->container->get(FileUrlGeneratorInterface::class);
+    \assert($url_generator instanceof FileUrlGeneratorInterface);
+    self::assertSame($url_generator->generateString($motion_uri), $imports['motion']);
+    self::assertSame($url_generator->generateString($react_uri), $imports['react']);
+    self::assertSame($url_generator->generateString($image_uri), $imports['@/assets/hero.svg']);
   }
 
   /**

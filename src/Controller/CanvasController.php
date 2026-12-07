@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Controller;
 
+use Drupal\canvas\Asset\ViteAssetManifest;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\Config\ThemeSettingsDiscovery;
@@ -65,6 +66,8 @@ final class CanvasController {
     private readonly GlobalImports $globalImports,
     private readonly ContentTemplateRepository $contentTemplateRepository,
     private readonly LanguageManagerInterface $languageManager,
+    #[Autowire(service: 'canvas.vite_asset_manifest.ui')]
+    private readonly ViteAssetManifest $uiManifest,
   ) {}
 
   private const HTML = <<<HTML
@@ -110,6 +113,10 @@ HTML;
     // @phpstan-ignore-next-line function.alreadyNarrowedType
     \assert($this->validateTransformAssetLibraries());
     $canvas_module_path = $this->moduleHandler->getModule('canvas')->getPath();
+    $preview_path = $this->libraryDiscovery->getLibraryByName('canvas', 'canvas-ui')['codeEditorPreviewPath'] ?? NULL;
+    $preview_url = $preview_path === NULL
+      ? $this->uiManifest->getPublicUrl('lib/code-editor-preview.js')
+      : \base_path() . $canvas_module_path . '/' . $preview_path;
     $dev_mode = $this->moduleHandler->moduleExists('canvas_dev_mode');
     // @todo Remove the use of 'canvas_dev_cd' flag in https://git.drupalcode.org/project/canvas/-/work_items/3591732
     $dev_conflict_detection = $this->moduleHandler->moduleExists('canvas_dev_cd');
@@ -248,6 +255,7 @@ HTML;
             'aiExtensionAvailable' => $ai_extension_available,
             'personalizationExtensionAvailable' => $personalization_extension_available,
             'canvasModulePath' => $canvas_module_path,
+            'codeEditorPreviewUrl' => $preview_url,
             'permissions' => [
               'pageVariants' => $this->currentUser->hasPermission(PageVariant::ADMIN_PERMISSION),
               'patterns' => $this->currentUser->hasPermission(Pattern::ADMIN_PERMISSION),

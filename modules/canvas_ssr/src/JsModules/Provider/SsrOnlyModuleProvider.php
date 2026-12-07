@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Drupal\canvas_ssr\JsModules\Provider;
 
+use Drupal\canvas\Asset\ViteAssetManifest;
 use Drupal\canvas_ssr\JsModules\ProvidedModule;
 use Drupal\canvas_ssr\JsModules\ProvidedModules;
 use Drupal\canvas_ssr\JsModules\TamedProperties;
+use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Extension\ExtensionPathResolver;
 
 /**
@@ -25,8 +27,8 @@ use Drupal\Core\Extension\ExtensionPathResolver;
  *   shim gives a hydrated island's first render in the browser the state
  *   it rendered with on the server.
  *
- * The browser never loads these, so they take module URLs under
- * PATH_PREFIX, where Drupal serves nothing.
+ * The bundled Preact renderer uses its generated URL for relative imports.
+ * The other modules take URLs under PATH_PREFIX, where Drupal serves nothing.
  *
  * This provider has the highest priority, so it's the place to replace any
  * other provider's module that doesn't work under SSR.
@@ -107,6 +109,7 @@ final readonly class SsrOnlyModuleProvider implements ModuleProviderInterface {
   public function __construct(
     private ExtensionPathResolver $extensionPathResolver,
     private TamedProperties $tamedProperties,
+    private ViteAssetManifest $astroHydrationManifest,
   ) {}
 
   /**
@@ -114,7 +117,7 @@ final readonly class SsrOnlyModuleProvider implements ModuleProviderInterface {
    */
   public function getModules(): ProvidedModules {
     $ssr_root = DRUPAL_ROOT . '/' . $this->extensionPathResolver->getPath('module', 'canvas_ssr');
-    $dist = DRUPAL_ROOT . '/' . $this->extensionPathResolver->getPath('module', 'canvas') . CanvasDistModuleProvider::DIST_DIRECTORY;
+    $renderer_file = $this->astroHydrationManifest->getFile('src/lib/preact-render-to-string.ts');
 
     $setup_path = $ssr_root . '/js/realm-setup.js';
     $tamed_globals = $this->tamedProperties->globals();
@@ -134,8 +137,8 @@ final readonly class SsrOnlyModuleProvider implements ModuleProviderInterface {
         specifiers: [self::REALM_SETUP_SPECIFIER],
       ),
       ProvidedModule::fromFile(
-        url: self::PATH_PREFIX . 'preact-render-to-string.js',
-        path: $dist . 'preact-render-to-string.js',
+        url: $this->astroHydrationManifest->getPublicUrlForFile($renderer_file),
+        path: $this->astroHydrationManifest->getFilesystemPath($renderer_file),
         specifiers: ['preact-render-to-string'],
       ),
     ];
@@ -170,9 +173,10 @@ final readonly class SsrOnlyModuleProvider implements ModuleProviderInterface {
       path: $ssr_root . '/js/tw-merge-warmup.js',
     );
 
-    // No cacheability: these files ship with modules, so they don't change
-    // within a request.
-    return new ProvidedModules($modules);
+    return new ProvidedModules(
+      $modules,
+      (new CacheableMetadata())->addCacheContexts(['url.site']),
+    );
   }
 
 }

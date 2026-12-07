@@ -8,7 +8,8 @@
 const { ...preact } = await import('preact');
 const { ...preactCompat } = await import('preact/compat');
 const { ...preactHooks } = await import('preact/hooks');
-const { ...preactRenderToString } = await import('preact-render-to-string');
+const { ...preactRenderToString } =
+  await import('../lib/preact-render-to-string');
 const { ...jsxRuntime } = await import('../lib/jsx-runtime-default');
 const { default: clsx } = await import('clsx');
 const { ...tailwindMerge } = await import('tailwind-merge');
@@ -16,10 +17,10 @@ const { cva } = await import('class-variance-authority');
 const { DrupalJsonApiParams } = await import('../lib/jsonapi-params');
 const useSwr = await import('../lib/swr');
 const hydrationData = await import('../lib/hydration-data');
-const tailwindTypography = await import('../lib/tailwindcss-typography');
+const tailwindTypography = await import('@tailwindcss/typography');
 
-const { ...drupalCanvas } = await import('../lib/drupal-canvas');
-const { ...drupalCanvasReact } = await import('../lib/drupal-canvas-react');
+const { ...drupalCanvas } = await import('drupal-canvas');
+const { ...drupalCanvasReact } = await import('drupal-canvas/react');
 // For backward compatibility import separately elements that were moved to the drupal-canvas package
 // so they have separate files in dist that can be used in backward compatible import map entries.
 const FormattedText = await import('drupal-canvas/FormattedText');
@@ -34,10 +35,9 @@ const { ...jsonApiClient } = await import('drupal-canvas/jsonapi-client');
 const { getNodePath, sortMenu } = await import('drupal-canvas/jsonapi-utils');
 
 // Only load in the browser: Astro evaluates this module during SSR/build when
-// we add the SSR directive <Stub client:load/> and canvas-island touches
-// customElements (not available server-side)
+// we add the SSR directive <Stub client:load/>. The client renderer reads
+// Drupal settings, which are only available in the browser.
 if (typeof window !== 'undefined' && typeof customElements !== 'undefined') {
-  await import('../lib/canvas-island.ts');
   // The client renderer Drupal points every island at; it wraps Astro's Preact
   // renderer with the drupal-canvas context providers.
   await import('../lib/canvas-client.ts');

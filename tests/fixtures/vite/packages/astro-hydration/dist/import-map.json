@@ -1,0 +1,14 @@
+{
+  "imports": {
+    "preact": "./_astro/preact.module-12345678.js",
+    "preact/hooks": "./_astro/hooks.module-12345678.js",
+    "react/jsx-runtime": "./_astro/jsx-runtime-default-12345678.js",
+    "react": "./_astro/compat.module-12345678.js",
+    "react-dom": "./_astro/compat.module-12345678.js",
+    "react-dom/client": "./_astro/compat.module-12345678.js",
+    "clsx": "./_astro/clsx-12345678.js",
+    "drupal-canvas": "./_astro/drupal-canvas-12345678.js",
+    "drupal-canvas/react": "./_astro/drupal-canvas-react-12345678.js",
+    "@drupal-canvas/astro-hydration/hydration-data": "./_astro/hydration-data-12345678.js"
+  }
+}
