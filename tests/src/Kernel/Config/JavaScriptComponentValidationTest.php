@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\Config;
 
-// cspell:ignore sofie componente extraño
+// cspell:ignore sofie componente extraño заголовок
 
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Exception\ConstraintViolationException;
@@ -1666,6 +1666,45 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
       '' => 'Slot "test_slot" must have title',
       'slots.test_slot' => "'title' is a required key.",
     ]);
+  }
+
+  /**
+   * Tests prop names that are not valid Twig variable names.
+   *
+   * Since Drupal 11.5, core only allows prop names that are valid Twig variable
+   * names. The props of code components are not Twig variables, so code
+   * components can keep using other names. The code editor makes prop names
+   * like these from a name such as "Заголовок", "标题" or "3 columns".
+   *
+   * @see https://www.drupal.org/i/3465228
+   */
+  #[TestWith(['заголовок'])]
+  #[TestWith(['标题'])]
+  #[TestWith(['3Columns'])]
+  #[TestWith(['my-prop'])]
+  public function testPropNamesThatAreNotTwigVariables(string $prop_name): void {
+    $this->entity->set('props', [
+      $prop_name => [
+        'type' => 'string',
+        'title' => 'Heading',
+        'examples' => ['Hello'],
+      ],
+    ]);
+    $this->entity->set('required', [$prop_name]);
+    $this->assertValidationErrors([]);
+
+    // Errors from core's component validator name the prop by its own name.
+    $this->entity->set('props', [
+      $prop_name => [
+        'type' => 'string',
+        'title' => 'Heading',
+        'enum' => [],
+        'examples' => ['Hello'],
+      ],
+    ]);
+    $violations = $this->entity->getTypedData()->validate();
+    $this->assertCount(1, $violations);
+    $this->assertStringContainsString("[props.properties.$prop_name.enum] There must be a minimum of 1 items in the array, 0 found", (string) $violations->get(0)->getMessage());
   }
 
   public function testCollisionBetweenPropsAndSlots(): void {
