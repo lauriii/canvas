@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Kernel\Controller;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Controller\ApiUiDisabledComponentsController;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
@@ -59,6 +60,13 @@ final class ApiUiDisabledComponentsControllerTest extends CanvasKernelTestBase {
   private const string IN_AUTO_SAVE = 'sdc.canvas_test_sdc.my-hero';
 
   /**
+   * Disabled and switched to the fallback source, used only by a Pattern.
+   *
+   * @see \Drupal\canvas\Entity\Component::onDependencyRemoval()
+   */
+  private const string FALLBACK = 'sdc.canvas_test_sdc.grid-container';
+
+  /**
    * Disabled, used by a Page, and its build would crash.
    */
   private const string BLOCK = 'block.canvas_test_block_input_validatable_crash';
@@ -97,7 +105,7 @@ final class ApiUiDisabledComponentsControllerTest extends CanvasKernelTestBase {
   }
 
   public function testList(): void {
-    $all_ids = [self::RESTRICTED, self::IN_CONTENT_REVISION, self::IN_CONFIG, self::IN_AUTO_SAVE, self::BLOCK, self::UNUSED, self::HIDDEN];
+    $all_ids = [self::RESTRICTED, self::IN_CONTENT_REVISION, self::IN_CONFIG, self::IN_AUTO_SAVE, self::FALLBACK, self::BLOCK, self::UNUSED, self::HIDDEN];
     $components = Component::loadMultiple($all_ids);
     self::assertCount(\count($all_ids), $components);
 
@@ -134,6 +142,7 @@ final class ApiUiDisabledComponentsControllerTest extends CanvasKernelTestBase {
       'component_tree' => [
         self::treeItem(self::IN_CONFIG, ['heading' => 'Hi']),
         self::treeItem(self::HIDDEN, ['heading' => 'Hi']),
+        self::treeItem(self::FALLBACK, ['direction' => 'horizontal']),
       ],
     ])->save();
     $draft = Page::create(['title' => 'Has a draft that uses a disabled component']);
@@ -147,6 +156,14 @@ final class ApiUiDisabledComponentsControllerTest extends CanvasKernelTestBase {
     foreach ([self::IN_CONTENT_REVISION, self::IN_CONFIG, self::IN_AUTO_SAVE, self::BLOCK, self::UNUSED, self::HIDDEN] as $id) {
       $components[$id]->disable()->save();
     }
+    // Switch one to the fallback source, as removing its dependency would.
+    // @see \Drupal\canvas\Entity\Component::onDependencyRemoval()
+    $fallback = $components[self::FALLBACK];
+    $last_active_version = $fallback->getActiveVersion();
+    $fallback->createVersion(ComponentInterface::FALLBACK_VERSION)
+      ->setSettings(['last_active_version' => $last_active_version])
+      ->disable()
+      ->save();
     self::assertFalse(Component::load(Marker::EMPTY_SLOT_COMPONENT_ID)?->status());
     $this->container->get('keyvalue')->get('canvas_test_access')->set('component_access', [
       self::RESTRICTED => ['use' => 'forbidden'],
@@ -170,17 +187,25 @@ final class ApiUiDisabledComponentsControllerTest extends CanvasKernelTestBase {
 
     // Exactly the restricted Component and the disabled ones in use are
     // listed, sorted by ID.
-    $expected_ids = [self::BLOCK, self::RESTRICTED, self::IN_CONTENT_REVISION, self::IN_AUTO_SAVE, self::IN_CONFIG];
+    $expected_ids = [self::BLOCK, self::FALLBACK, self::RESTRICTED, self::IN_CONTENT_REVISION, self::IN_AUTO_SAVE, self::IN_CONFIG];
     self::assertSame($expected_ids, \array_keys($list));
 
     // Each entry is its public entry, without the preview.
     $preview_keys = ['default_markup', 'css', 'js_header', 'js_footer'];
     foreach ($list as $id => $entry) {
       self::assertSame([], \array_intersect($preview_keys, \array_keys($entry)), $id);
-      self::assertSame(\array_diff_key($public_list[$id], \array_flip($preview_keys)), $entry, $id);
+      if ($id !== self::FALLBACK) {
+        self::assertSame(\array_diff_key($public_list[$id], \array_flip($preview_keys)), $entry, $id);
+      }
       self::assertFalse($entry['broken'], $id);
       $this->assertDataCompliesWithApiSpecification($entry, 'ComponentMetadata');
     }
+    // A fallback Component keeps the slots of its last active version, so its
+    // instances keep their slots.
+    self::assertSame(ComponentInterface::FALLBACK_VERSION, $list[self::FALLBACK]['version']);
+    self::assertSame('Fallback component', $list[self::FALLBACK]['source']);
+    self::assertSame(['content'], \array_keys($list[self::FALLBACK]['metadata']['slots']));
+    self::assertArrayNotHasKey('propSources', $list[self::FALLBACK]);
     // An entry has the metadata that existing instances need.
     self::assertSame(['the_body', 'the_footer', 'the_colophon'], \array_keys($list[self::IN_CONFIG]['metadata']['slots']));
     self::assertSame(['heading'], \array_keys($list[self::IN_CONFIG]['propSources']));
