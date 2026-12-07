@@ -48,6 +48,7 @@ import {
   validateSlotFieldName,
 } from '@/features/validation/validation';
 import useOverrideSlot from '@/hooks/useOverrideSlot';
+import { componentAndLayoutApi } from '@/services/componentAndLayout';
 
 // The expose/detach *dialog* UI coverage (the single "Slot field" Select that
 // defaults to reusing an existing field, the "Add new slot…" create path, and
@@ -815,5 +816,50 @@ describe('useOverrideSlot', () => {
     const forkedUuid = exposedSlotComponents(store.getState())[0].uuid;
     expect(forkedUuid).not.toBe('default-1');
     expect(selectSelectedComponentUuid(store.getState())).toBe(forkedUuid);
+  });
+
+  it('overrides a slot whose default contains a component that may not be added', async () => {
+    const store = makeStore({});
+    // The template default's only component is disabled.
+    await store.dispatch(
+      componentAndLayoutApi.util.upsertQueryData('getComponents', undefined, {
+        'sdc.canvas_test_all_props': {
+          id: 'sdc.canvas_test_all_props',
+          name: 'All props',
+          library: 'elements',
+          source: 'Single-directory component',
+          version: '1',
+          broken: false,
+          disabled: true,
+        },
+      }),
+    );
+    store.dispatch(
+      setInitialLayoutModel({
+        ...buildPerContentModel(),
+        updatePreview: false,
+      }),
+    );
+    const { result } = renderHook(() => useOverrideSlot(), {
+      wrapper: ({ children }) => (
+        <Provider store={store}>
+          <MemoryRouter>{children}</MemoryRouter>
+        </Provider>
+      ),
+    });
+
+    act(() => result.current('hero'));
+
+    // An override copies what the page already shows, so it is not adding:
+    // the copy of the disabled component is made.
+    // @see docs/adr/0035-separate-seeing-a-component-from-adding-new-instances.md
+    const components = exposedSlotComponents(store.getState());
+    expect(components).toHaveLength(1);
+    expect(components[0].type).toBe('sdc.canvas_test_all_props@1');
+    expect(components[0].uuid).not.toBe('default-1');
+    expect(selectSlotOverrides(store.getState()).hero).toEqual({
+      overridden: true,
+      empty: false,
+    });
   });
 });

@@ -85,14 +85,20 @@ final class ApiUiDisabledComponentsController extends ApiControllerBase {
 
     // Deliberately, no cacheable dependency on usage is added: that would make
     // this response vary with every save of any content entity, config entity
-    // with a component tree, or auto-save. The consequence is a ceiling: a
-    // disabled Component whose last instance is removed stays listed until the
-    // next change to any Component, which is harmless because it is metadata
-    // only. New usages of a disabled Component cannot appear without a change
-    // to that Component: disabling it saves it, which invalidates this
-    // response. Only importing content or config, or a client that adds
-    // instances of disabled Components anyway, adds usages unnoticed.
+    // with a component tree, or auto-save. The consequence is a ceiling, until
+    // the next change to any Component:
+    // - a disabled Component whose last instance is removed stays listed,
+    //   which is harmless because it is metadata only;
+    // - a disabled Component that gains its first instance after it was
+    //   disabled is missing, so that instance shows as unavailable. Disabling
+    //   a Component saves it, which invalidates this response, and an
+    //   up-to-date Canvas UI never adds disabled Components. But importing
+    //   content or config, a client that adds instances of disabled
+    //   Components anyway, and a Canvas UI opened before the Component was
+    //   disabled (it does not reload the component list on its own) add usages
+    //   unnoticed. Refusing new instances on the server would close that gap.
     // @see \Drupal\canvas\Audit\ConfigAuditBase::getUsageCacheTags()
+    // @see docs/adr/0035-separate-seeing-a-component-from-adding-new-instances.md
     $in_use_ids = $this->componentAudit->filterComponentIdsInUse(\array_map('strval', \array_keys($disabled)));
     $listed += \array_intersect_key($disabled, \array_flip($in_use_ids));
     \ksort($listed);

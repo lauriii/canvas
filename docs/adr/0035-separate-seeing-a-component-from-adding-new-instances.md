@@ -39,7 +39,12 @@ Terms used in this ADR:
 
 - To **add** a component is to create a new instance of it in a component
   tree: by inserting it, by duplicating, copying, or pasting an instance, or by
-  inserting a pattern that contains it.
+  inserting a pattern that contains it. Overriding an exposed slot that a
+  content template provides is not adding, although it copies the slot's
+  default content into the content entity's own component tree: the copy is
+  what the content entity already shows. Refusing it would also make it
+  impossible to add anything else to that slot, because adding to an inherited
+  slot overrides it first.
 - An **existing instance** is an instance that a component tree already
   contains.
 - A component is **in use** when any component tree contains an instance of
@@ -120,12 +125,18 @@ usage changes: that would make it change with every save of any content
 entity, any config entity with a component tree, or any auto-save, so it would
 hardly ever be served from cache.
 
-This sets a ceiling on its accuracy: a disabled component whose last instance
-is removed stays listed until any component changes next. That is harmless,
-because entries are metadata only. New instances of a disabled component do
-not arise in the Canvas UI, which never adds them, and disabling a component
-changes it. Only importing content or config, or a client that adds instances
-of disabled components anyway, adds usage without changing the list.
+This sets a ceiling on its accuracy, in two ways:
+
+- A disabled component whose last instance is removed stays listed until any
+  component changes next. That is harmless, because entries are metadata only.
+- A disabled component that gains its first instance after it was disabled is
+  missing until any component changes next. Its instances then show as
+  unavailable components. Disabling a component changes it, and an up-to-date
+  Canvas UI never adds disabled components. But usage is still added without
+  changing the list by importing content or config, by a client that adds
+  instances of disabled components anyway, and by a Canvas UI that was opened
+  before the component was disabled: it does not reload the component list on
+  its own, so it still offers that component for adding.
 
 Expected to be revisited if stale entries turn out to matter, for example on
 sites that disable many components that content no longer uses.
@@ -137,7 +148,9 @@ Nothing on the server refuses a new instance of a component that may not be
 added, not even of a disabled one, because the HTTP API that saves drafts does
 not validate them. Expected to be decided by a separate ADR, because refusing
 new instances needs a definition of which instances already existed, across
-drafts, revisions, translations, and exposed slots.
+drafts, revisions, translations, and exposed slots. Refusing them would also
+close the gap in decision 5 that a Canvas UI opened before a component was
+disabled leaves.
 
 ### 7. Rejected alternatives
 
@@ -181,7 +194,8 @@ drafts, revisions, translations, and exposed slots.
    uses it. To keep a component from a user entirely, a module must forbid
    `view` (decision 3).
 6. `-O` A disabled component can stay listed after its last instance is removed,
-   until any component changes next (decision 5).
+   and its first instance added after it was disabled can show as an
+   unavailable component, until any component changes next (decision 5).
 7. `-T` Computing the internal list without a cached copy searches every
    component tree field, every config entity component tree, and every
    auto-save, once for all disabled components (decisions 3 and 5).

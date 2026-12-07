@@ -372,6 +372,12 @@ export const syncPropSourcesToResolvedValues = (
 /**
  * Copies the slot's template default (fresh UUIDs, models included) and marks
  * the slot overridden, in one reducer.
+ *
+ * This copies components that may not be added, such as disabled ones, too.
+ * That is deliberate: the copy is what the page already shows, so overriding
+ * is not adding. Refusing would also make it impossible to add anything else
+ * to such a slot.
+ * @see docs/adr/0035-separate-seeing-a-component-from-adding-new-instances.md
  */
 function forkSlotToOverride(
   state: LayoutModelSliceState,
