@@ -13,7 +13,7 @@
   background: none;
 
   &:hover,
-  &[data-state='open'] {
+  &[data-state="open"] {
     color: var(--blue-12);
     background: var(--blue-3);
   }

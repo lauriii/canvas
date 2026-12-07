@@ -98,9 +98,10 @@ describe('PageHistory', () => {
     renderList();
     const [draft, current] = rows();
     expect(within(draft).getByText('Unpublished changes')).toBeInTheDocument();
+    expect(within(draft).getByText('Changed')).toBeInTheDocument();
     expect(within(draft).getByText(/^Sam ·/)).toBeInTheDocument();
     expect(within(draft).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(current).getByText('Live')).toBeInTheDocument();
+    expect(within(current).getByText('Published')).toBeInTheDocument();
   });
 
   it('shows rows shaped like versions while they load', () => {
@@ -115,23 +116,22 @@ describe('PageHistory', () => {
     renderList();
     const [current, older] = rows();
 
-    expect(within(current).getByText('Live')).toBeInTheDocument();
+    expect(within(current).getByText('Published')).toBeInTheDocument();
     expect(within(current).queryByRole('button')).not.toBeInTheDocument();
 
     expect(within(older).getByText('Deleted user · About')).toBeInTheDocument();
     expect(within(older).getByText('Spring campaign')).toBeInTheDocument();
   });
 
-  it('calls an unpublished current version current, not live', () => {
+  it('calls an unpublished current version unpublished', () => {
     mocks.data = {
       ...mocks.data,
       revisions: [{ ...live, published: false }, earlier],
     };
     renderList();
     const [current] = rows();
-    expect(within(current).getByText('Current')).toBeInTheDocument();
-    expect(within(current).queryByText('Live')).not.toBeInTheDocument();
-    expect(within(current).queryByText('Unpublished')).not.toBeInTheDocument();
+    expect(within(current).getByText('Unpublished')).toBeInTheDocument();
+    expect(within(current).queryByText('Published')).not.toBeInTheDocument();
   });
 
   it('marks earlier unpublished versions', () => {
@@ -184,9 +184,9 @@ describe('PageHistory', () => {
     expect(mocks.loadOlder).toHaveBeenCalledWith({ entityId: '1', before: 9 });
     await waitFor(() => expect(rows()).toHaveLength(3));
     const [current, , older] = rows();
-    expect(within(current).getByText('Live')).toBeInTheDocument();
-    // Only the newest version marked live is.
-    expect(within(older).queryByText('Live')).not.toBeInTheDocument();
+    expect(within(current).getByText('Published')).toBeInTheDocument();
+    // Only the version the page shows now is marked published.
+    expect(within(older).queryByText('Published')).not.toBeInTheDocument();
     expect(
       within(older).getByRole('button', { name: 'Compare with live' }),
     ).toBeInTheDocument();

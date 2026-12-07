@@ -112,8 +112,8 @@ const PageHistory = ({ entityId, onCompare, onRestore }: PageHistoryProps) => {
               <Text size="2" weight="medium">
                 Unpublished changes
               </Text>
-              <Badge color="amber" variant="soft" size="1">
-                Not live
+              <Badge color="amber" variant="solid" size="1">
+                Changed
               </Badge>
             </Flex>
             <Text as="p" size="1" color="gray">
@@ -185,26 +185,22 @@ const PageHistory = ({ entityId, onCompare, onRestore }: PageHistoryProps) => {
 };
 
 /**
- * Says whether a revision is what the page shows now, and if it was published.
+ * The page status the top bar shows, for the version the page shows now, and
+ * marks earlier versions that were never published.
  */
 const RevisionBadge = ({ revision }: { revision: PageRevision }) => {
-  if (revision.live) {
-    // What the page shows now is only live, to visitors, if it is published.
-    return revision.published ? (
-      <Badge color="green" variant="soft" size="1">
-        Live
-      </Badge>
-    ) : (
-      <Badge color="gray" variant="soft" size="1">
-        Current
+  if (!revision.published) {
+    return (
+      <Badge color="gray" variant="solid" size="1">
+        Unpublished
       </Badge>
     );
   }
-  return revision.published ? null : (
-    <Badge color="gray" variant="soft" size="1">
-      Unpublished
+  return revision.live ? (
+    <Badge color="green" variant="solid" size="1">
+      Published
     </Badge>
-  );
+  ) : null;
 };
 
 /**
