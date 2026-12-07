@@ -43,3 +43,20 @@ function canvas_test_access_entity_access(EntityInterface $entity, string $opera
     ->addCacheContexts($key_value->get('config_entity_view_cache_contexts', []))
     ->addCacheTags($key_value->get('config_entity_view_cache_tags', []));
 }
+
+/**
+ * Implements hook_ENTITY_TYPE_access().
+ *
+ * Sets the access result of operations on Components, as listed in key-value:
+ * component ID => operation => 'allowed' or 'forbidden'. Each such result
+ * varies by the `user.roles` cache context, as a module that restricts
+ * components by role would.
+ */
+function canvas_test_access_component_access(EntityInterface $entity, string $operation, AccountInterface $account): AccessResultInterface {
+  $results = \Drupal::keyValue('canvas_test_access')->get('component_access', []);
+  return match ($results[$entity->id()][$operation] ?? NULL) {
+    'allowed' => AccessResult::allowed()->addCacheContexts(['user.roles']),
+    'forbidden' => AccessResult::forbidden('Restricted by canvas_test_access.')->addCacheContexts(['user.roles']),
+    default => AccessResult::neutral(),
+  };
+}
