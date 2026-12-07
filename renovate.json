@@ -51,6 +51,12 @@
       "enabled": false
     },
     {
+      "description": "Versions from 1.6.28 require TypeScript 6. Remove this rule when upgrading to TypeScript 6.",
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["@vitest/eslint-plugin"],
+      "allowedVersions": "<1.6.28"
+    },
+    {
       "matchManagers": ["npm"],
       "matchPackageNames": ["vite", "vite-*", "@vitejs/**", "astro", "@astrojs/**", "@playwright/test"],
       "enabled": false

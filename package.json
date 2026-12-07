@@ -17,7 +17,7 @@
     "docs/user",
     "tests/modules/canvas_test_extension"
   ],
-  "packageManager": "npm@11.20.0",
+  "packageManager": "npm@11.21.3",
   "scripts": {
     "changeset:prompt": "node scripts/changeset-prompt.js",
     "packages:build": "turbo run build --filter='./packages/*'",
@@ -70,8 +70,8 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "~7.1.0",
     "globals": "^17.12.0",
-    "prettier": "~3.9.0",
-    "stylelint": "~17.15.0",
+    "prettier": "~3.10.0",
+    "stylelint": "~17.16.0",
     "stylelint-checkstyle-formatter": "^0.1.2",
     "stylelint-config-standard": "^40.0.0",
     "stylelint-order": "^8.1.1",
