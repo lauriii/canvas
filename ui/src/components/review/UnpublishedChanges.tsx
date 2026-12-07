@@ -25,7 +25,9 @@ import { setInitialized } from '@/features/layout/layoutModelSlice';
 import { selectPageData } from '@/features/pageData/pageDataSlice';
 import {
   getReviewRouteForChange,
+  getReviewRouteStatePointers,
   isReviewableChange,
+  REVIEW_CHANGES_QUERY_PARAM,
 } from '@/features/review/reviewChanges';
 import {
   clearSelection,
@@ -54,7 +56,6 @@ import type { UnpublishedChange } from '@/types/Review';
 import type { WorkspaceStatusTransition } from '@/types/Workspaces';
 
 const REFETCH_INTERVAL_MS = 10000;
-const REVIEW_CHANGES_QUERY_PARAM = 'reviewChanges';
 
 const STALE_STATE_NOTICE: ReviewNotice = {
   tone: 'info',
@@ -257,19 +258,18 @@ const UnpublishedChanges = () => {
     );
   };
 
-  const navigateToReview = (selectedChanges: UnpublishedChange[]) => {
-    if (!conflictUxEnabled) {
-      return;
-    }
-    const reviewableChanges = selectedChanges.filter(isReviewableChange);
-    const firstReviewableChange = reviewableChanges[0];
-    if (!firstReviewableChange) {
-      return;
-    }
-    navigate(getReviewRouteForChange(firstReviewableChange), {
+  // Opens the comparison of one Page. Previous and Next step through every
+  // reviewable Page change, in panel order.
+  const navigateToReview = (change: UnpublishedChange) => {
+    navigate(getReviewRouteForChange(change), {
       state: {
-        selectedPointers: selectedChanges.map((change) => change.pointer),
-        reviewPointers: reviewableChanges.map((change) => change.pointer),
+        reviewPointers: unpublishedChanges
+          .filter(isReviewableChange)
+          .map(({ pointer }) => pointer),
+        // Opened from the review page itself: keep that page's origin.
+        returnTo:
+          getReviewRouteStatePointers(location.state).returnTo ??
+          `${location.pathname}${location.search}`,
       },
     });
   };
@@ -376,11 +376,8 @@ const UnpublishedChanges = () => {
       onOpenChangeCallback={onOpenChangeHandler}
       onPublishClick={onPublishClick}
       onDiscardClick={onDiscardClick}
-      onViewClick={
-        conflictUxEnabled ? (change) => navigateToReview([change]) : undefined
-      }
-      onReviewAllChanges={conflictUxEnabled ? navigateToReview : undefined}
-      isViewChangeAvailable={conflictUxEnabled ? isReviewableChange : undefined}
+      onViewClick={navigateToReview}
+      isViewChangeAvailable={isReviewableChange}
       onResolveConflict={(change) => {
         if (change && conflictUxEnabled) {
           navigate(getConflictRouteForChange(change));

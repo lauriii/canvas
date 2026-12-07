@@ -1,18 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Provider } from 'react-redux';
 import { fn } from 'storybook/test';
 import { configureStore } from '@reduxjs/toolkit';
 
-import {
-  ReviewChangesView,
-  ReviewCompleteState,
-} from '@/features/review/ReviewChangesView';
+import { ReviewChangesView } from '@/features/review/ReviewChangesView';
 import { uiSliceReducer } from '@/features/ui/uiSlice';
 import { PageVersionComparisonView } from '@/features/versionComparison/PageVersionComparisonView';
 
 import type React from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
-import type { PageVersionSelection } from '@/features/versionComparison/PageVersionComparisonView';
 
 const oldPageHtml = `
   <!doctype html>
@@ -104,70 +100,26 @@ const StoryFrame = ({ children }: { children: React.ReactNode }) => {
 
 const onPrevious = fn().mockName('onPrevious');
 const onNext = fn().mockName('onNext');
-const onApplyVersionSelection = fn().mockName('onApplyVersionSelection');
-const onClose = fn().mockName('onClose');
-const onNavigateToCanvas = fn().mockName('onNavigateToCanvas');
-const onNavigateToReview = fn().mockName('onNavigateToReview');
+const onDone = fn().mockName('onDone');
+const onDiscard = fn().mockName('onDiscard');
+const onBack = fn().mockName('onBack');
 const onNewEditClick = fn().mockName('onNewEditClick');
 const onPublishedPreviewClick = fn().mockName('onPublishedPreviewClick');
 const onNewPreviewClick = fn().mockName('onNewPreviewClick');
 
-const ReviewComparison = ({
-  selectedVersion,
-  onSelectVersion,
-}: {
-  selectedVersion?: PageVersionSelection;
-  onSelectVersion?: (version: Exclude<PageVersionSelection, undefined>) => void;
-}) => (
+const ReviewComparison = () => (
   <PageVersionComparisonView
     entityType="canvas_page"
     entityId="1"
     publishedVersion={oldVersion}
     newVersion={newVersion}
-    publishedVersionTitle="Old version"
+    publishedVersionTitle="Published version"
     newVersionTitle="New version"
-    selectedVersion={selectedVersion}
-    onSelectVersion={onSelectVersion}
     onPublishedPreviewClick={onPublishedPreviewClick}
     onNewPreviewClick={onNewPreviewClick}
     onNewEditClick={onNewEditClick}
   />
 );
-
-const ReviewChangesStory = ({
-  defaultSelectedVersion = 'new',
-  ...args
-}: React.ComponentProps<typeof ReviewChangesView> & {
-  defaultSelectedVersion?: PageVersionSelection;
-}) => {
-  const [selectedVersion, setSelectedVersion] = useState<PageVersionSelection>(
-    defaultSelectedVersion,
-  );
-
-  const selectVersion = (version: Exclude<PageVersionSelection, undefined>) => {
-    setSelectedVersion((currentVersion) =>
-      currentVersion === version ? undefined : version,
-    );
-  };
-
-  return (
-    <ReviewChangesView
-      {...args}
-      selectedVersion={selectedVersion}
-      isSelectedForPublishing={selectedVersion === 'new'}
-      canPublish={selectedVersion === 'new'}
-      onSelectedForPublishingChange={(checked) =>
-        setSelectedVersion(checked ? 'new' : 'published')
-      }
-      comparison={
-        <ReviewComparison
-          selectedVersion={selectedVersion}
-          onSelectVersion={selectVersion}
-        />
-      }
-    />
-  );
-};
 
 const meta = {
   title: 'Features/Review Changes/Page Comparison',
@@ -177,76 +129,44 @@ const meta = {
     docs: {
       description: {
         component:
-          'Review Changes compares selected non-conflicted Page changes before publishing. Selecting Old version discards the auto-save; selecting New version keeps it selected for publishing.',
+          'Compares the published and the new version of each changed Page. Publishing covers the whole workspace, so it stays in the publish panel; "Done" returns there.',
       },
     },
   },
   args: {
     label: 'Homepage',
-    comparison: <ReviewComparison selectedVersion="new" />,
-    onClose,
+    comparison: <ReviewComparison />,
+    onBack,
     reviewIndex: 0,
     reviewTotal: 3,
-    selectedVersion: 'new',
-    isSelectedForPublishing: true,
-    isApplyingSelection: false,
-    canPublish: true,
-    canPrevious: false,
-    onSelectedForPublishingChange: fn(),
-    onPrevious,
+    isDiscarding: false,
+    onDiscard,
     onNext,
-    onApplyVersionSelection,
-    onNavigateToCanvas,
-    onNavigateToReview,
+    onDone,
   },
   argTypes: {
     comparison: {
       control: false,
       description: 'Page version comparison content.',
     },
-    selectedVersion: {
-      control: false,
-    },
-    isSelectedForPublishing: {
-      control: false,
-    },
-    canPublish: {
-      control: false,
-    },
   },
+  render: (args) => (
+    <StoryFrame>
+      <ReviewChangesView {...args} />
+    </StoryFrame>
+  ),
 } satisfies Meta<typeof ReviewChangesView>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const SelectedForPublishing: Story = {
-  render: (args) => (
-    <StoryFrame>
-      <ReviewChangesStory {...args} defaultSelectedVersion="new" />
-    </StoryFrame>
-  ),
-};
+export const FirstPage: Story = {};
 
-export const OldVersionSelected: Story = {
-  render: (args) => (
-    <StoryFrame>
-      <ReviewChangesStory {...args} defaultSelectedVersion="published" />
-    </StoryFrame>
-  ),
-};
-
-export const AllFilesReviewed: Story = {
-  render: () => (
-    <StoryFrame>
-      <ReviewCompleteState
-        selectedCount={2}
-        isPublishing={false}
-        onPublish={fn()}
-        onClose={onClose}
-        onPrevious={onPrevious}
-        canPrevious
-      />
-    </StoryFrame>
-  ),
+export const LastPage: Story = {
+  args: {
+    reviewIndex: 2,
+    onPrevious,
+    onNext: undefined,
+  },
 };

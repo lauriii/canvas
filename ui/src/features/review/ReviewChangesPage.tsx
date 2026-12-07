@@ -2,17 +2,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 
 import { useAppDispatch } from '@/app/hooks';
-import { usePublishPendingChanges } from '@/components/review/usePublishPendingChanges';
-import { isConflictUxEnabled } from '@/features/conflict/conflictUtils';
 import {
   findReviewIndex,
   getReviewQueue,
   getReviewRouteFromEntry,
   getReviewRouteStatePointers,
+  withPublishPanelOpen,
 } from '@/features/review/reviewChanges';
 import {
   ReviewChangesView,
-  ReviewCompleteState,
   ReviewLoadingState,
 } from '@/features/review/ReviewChangesView';
 import { unsetActivePanel } from '@/features/ui/primaryPanelSlice';
@@ -24,29 +22,15 @@ import {
   useGetAllPendingChangesQuery,
 } from '@/services/pendingChangesApi';
 
-import type { PageVersionSelection } from '@/features/versionComparison/PageVersionComparisonView';
-import type {
-  PendingChange,
-  PendingChanges,
-} from '@/services/pendingChangesApi';
-import type { UnpublishedChange } from '@/types/Review';
+import type { PendingChanges } from '@/services/pendingChangesApi';
 
-const getPendingChangeFromEntry = (
-  pointer: string,
-  change: PendingChange,
-): UnpublishedChange => ({
-  ...change,
-  pointer,
-});
-
-const ReviewChangesPage = () =>
-  isConflictUxEnabled() ? (
-    <EnabledReviewChangesPage />
-  ) : (
-    <Navigate to="/editor" replace />
-  );
-
-const EnabledReviewChangesPage = () => {
+/**
+ * Compares the published and the new version of each changed Page.
+ *
+ * Publishing covers the whole workspace, so it stays in the publish panel.
+ * This page only compares, and can discard one Page's changes.
+ */
+const ReviewChangesPage = () => {
   const { entityType, entityId } = useParams<{
     entityType?: string;
     entityId?: string;
@@ -54,29 +38,15 @@ const EnabledReviewChangesPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const {
-    data: pendingChanges,
-    isFetching,
-    refetch,
-  } = useGetAllPendingChangesQuery(undefined, {
-    refetchOnMountOrArgChange: true,
-  });
-  const [publishPendingChanges, { isLoading: isPublishing }] =
-    usePublishPendingChanges();
+  const { data: pendingChanges, isFetching } = useGetAllPendingChangesQuery(
+    undefined,
+    { refetchOnMountOrArgChange: true },
+  );
   const [discardChange, { isLoading: isDiscarding }] =
     useDiscardPendingChangeMutation();
   const routeState = useMemo(
     () => getReviewRouteStatePointers(location.state),
     [location.state],
-  );
-  const [versionSelections, setVersionSelections] = useState<
-    Record<string, Exclude<PageVersionSelection, undefined>>
-  >({});
-  const [selectedPointers, setSelectedPointers] = useState<string[]>(
-    () => routeState.selectedPointers ?? [],
-  );
-  const [hasInitializedSelection, setHasInitializedSelection] = useState(
-    () => !!routeState.selectedPointers,
   );
   const [pendingChangesSnapshot, setPendingChangesSnapshot] =
     useState<PendingChanges>();
@@ -86,8 +56,8 @@ const EnabledReviewChangesPage = () => {
   }, [dispatch]);
 
   useEffect(() => {
-    // Keep the active review stable. New pending changes should appear only
-    // after leaving and reopening the review page.
+    // Keep the open comparison stable. New pending changes appear only after
+    // leaving and reopening the review page.
     if (
       pendingChangesSnapshot !== undefined ||
       isFetching ||
@@ -102,221 +72,69 @@ const EnabledReviewChangesPage = () => {
     () => getReviewQueue(pendingChangesSnapshot, routeState.reviewPointers),
     [pendingChangesSnapshot, routeState.reviewPointers],
   );
-  const reviewPointers = useMemo(
-    () => reviewQueue.map(({ pointer }) => pointer),
-    [reviewQueue],
-  );
-  const defaultSelectedPointers = useMemo(
-    () =>
-      routeState.selectedPointers ?? reviewQueue.map(({ pointer }) => pointer),
-    [reviewQueue, routeState.selectedPointers],
-  );
 
-  useEffect(() => {
-    if (hasInitializedSelection || pendingChangesSnapshot === undefined) {
-      return;
-    }
-    setSelectedPointers(defaultSelectedPointers);
-    setHasInitializedSelection(true);
-  }, [
-    defaultSelectedPointers,
-    hasInitializedSelection,
-    pendingChangesSnapshot,
-  ]);
-
-  const selectedPointerSet = useMemo(
-    () => new Set(selectedPointers),
-    [selectedPointers],
-  );
-  const selectedChanges = useMemo(
-    () =>
-      selectedPointers.flatMap((pointer) => {
-        const change = pendingChangesSnapshot?.[pointer];
-        return change && !change.hasConflict
-          ? [getPendingChangeFromEntry(pointer, change)]
-          : [];
-      }),
-    [pendingChangesSnapshot, selectedPointers],
-  );
-
-  const currentIndex = findReviewIndex(reviewQueue, entityType, entityId);
-  const currentEntry =
-    currentIndex >= 0 ? reviewQueue[currentIndex] : undefined;
-  const navigationSelectedPointers = hasInitializedSelection
-    ? selectedPointers
-    : defaultSelectedPointers;
-  const routeStateForNavigation = {
-    selectedPointers: navigationSelectedPointers,
-    reviewPointers,
-  };
-  const navigateToReviewOverview = () => {
-    navigate('/review', {
-      state: routeStateForNavigation,
-    });
-  };
+  const returnTo = routeState.returnTo;
+  const navigateBack = (fallback = '/editor') => navigate(returnTo ?? fallback);
+  // Leaving through "Done" reopens the publish panel, where publishing is.
+  const finishReview = (fallback = '/editor') =>
+    navigate(withPublishPanelOpen(returnTo ?? fallback));
   const navigateToReviewEntry = (entry: (typeof reviewQueue)[number]) => {
     navigate(getReviewRouteFromEntry(entry), {
-      state: routeStateForNavigation,
+      state: {
+        reviewPointers: reviewQueue.map(({ pointer }) => pointer),
+        returnTo,
+      },
     });
   };
-  const reviewComplete =
-    routeState.reviewComplete ||
-    (!entityType && !entityId && reviewQueue.length === 0);
 
   if (pendingChangesSnapshot === undefined) {
-    return (
-      <ReviewLoadingState
-        onClose={() => navigate('/editor')}
-        onNavigateToCanvas={() => navigate('/editor')}
-        onNavigateToReview={() => navigate('/review')}
-      />
-    );
+    return <ReviewLoadingState onBack={() => navigateBack()} />;
   }
 
-  if (!entityType || !entityId) {
-    if (reviewComplete || !reviewQueue.length) {
-      const previousEntry = reviewQueue[reviewQueue.length - 1];
-      return (
-        <ReviewCompleteState
-          selectedCount={selectedChanges.length}
-          isPublishing={isPublishing}
-          onPublish={async () => {
-            const didPublish = await publishPendingChanges(selectedChanges);
-            if (didPublish) {
-              navigate('/editor');
-            }
-          }}
-          onClose={() => navigate('/editor')}
-          onPrevious={() =>
-            previousEntry && navigateToReviewEntry(previousEntry)
-          }
-          canPrevious={!!previousEntry}
-          onNavigateToCanvas={() => navigate('/editor')}
-          onNavigateToReview={navigateToReviewOverview}
-        />
-      );
-    }
-
-    return (
-      <Navigate
-        to={getReviewRouteFromEntry(reviewQueue[0])}
-        replace
-        state={{
-          selectedPointers: navigationSelectedPointers,
-          reviewPointers,
-        }}
-      />
-    );
-  }
-
-  if (!currentEntry) {
+  const currentIndex = findReviewIndex(reviewQueue, entityType, entityId);
+  if (currentIndex < 0) {
     return reviewQueue.length > 0 ? (
       <Navigate
         to={getReviewRouteFromEntry(reviewQueue[0])}
         replace
         state={{
-          selectedPointers: navigationSelectedPointers,
-          reviewPointers,
+          reviewPointers: reviewQueue.map(({ pointer }) => pointer),
+          returnTo,
         }}
       />
     ) : (
-      <Navigate
-        to="/review"
-        replace
-        state={{
-          selectedPointers,
-          reviewComplete: true,
-        }}
-      />
+      <Navigate to={withPublishPanelOpen(returnTo ?? '/editor')} replace />
     );
   }
 
-  const activeChange = currentEntry.change;
-  const activePointer = currentEntry.pointer;
+  const { pointer: activePointer, change: activeChange } =
+    reviewQueue[currentIndex];
   const activeDraftVersionKey = `${activeChange.data_hash}:${activeChange.updated}`;
-  const selectedVersion =
-    versionSelections[activePointer] ??
-    (selectedPointerSet.has(activePointer) ? 'new' : undefined);
-  const isSelectedForPublishing = selectedVersion === 'new';
-  const isApplyingSelection = isPublishing || isDiscarding;
+  const previousEntry = reviewQueue[currentIndex - 1];
+  const nextEntry = reviewQueue[currentIndex + 1];
+  const activeEditorPath = `/editor/${activeChange.entity_type}/${activeChange.entity_id}`;
 
-  const setActiveVersionSelection = (
-    version: Exclude<PageVersionSelection, undefined>,
-  ) => {
-    setVersionSelections((currentSelections) => ({
-      ...currentSelections,
-      [activePointer]: version,
-    }));
-    setSelectedPointers((currentPointers) => {
-      if (version === 'new') {
-        return currentPointers.includes(activePointer)
-          ? currentPointers
-          : [...currentPointers, activePointer];
-      }
-      return currentPointers.filter((pointer) => pointer !== activePointer);
-    });
-  };
-
-  const handleSelectedForPublishingChange = (checked: boolean) => {
-    setActiveVersionSelection(checked ? 'new' : 'published');
-  };
-
-  const navigateAfterCurrentReview = (nextSelectedPointers: string[]) => {
-    const nextEntry = reviewQueue[currentIndex + 1];
-    if (nextEntry) {
-      navigate(getReviewRouteFromEntry(nextEntry), {
-        state: {
-          ...routeStateForNavigation,
-          selectedPointers: nextSelectedPointers,
-        },
-      });
+  const handleDiscard = async () => {
+    try {
+      await discardChange({ ...activeChange, pointer: activePointer }).unwrap();
+    } catch {
+      // Error state is handled in pendingChangesApi.discardPendingChange.
       return;
     }
-
-    navigate('/review', {
-      state: {
-        ...routeStateForNavigation,
-        selectedPointers: nextSelectedPointers,
-        reviewComplete: true,
-      },
-    });
-  };
-
-  const handleNext = () => {
-    navigateAfterCurrentReview(selectedPointers);
-  };
-
-  const handleApplyVersionSelection = async () => {
-    if (selectedVersion === 'published') {
-      const nextSelectedPointers = selectedPointers.filter(
-        (pointer) => pointer !== activePointer,
-      );
-      try {
-        await discardChange({
-          ...activeChange,
-          pointer: activePointer,
-        }).unwrap();
-        dispatch(
-          componentAndLayoutApi.util.invalidateTags([{ type: 'Layout' }]),
-        );
-        dispatch(
-          contentApi.util.invalidateTags([{ type: 'Content', id: 'LIST' }]),
-        );
-        setSelectedPointers(nextSelectedPointers);
-        await refetch();
-        navigateAfterCurrentReview(nextSelectedPointers);
-      } catch {
-        // Error state is handled in pendingChangesApi.discardPendingChange.
-      }
+    dispatch(componentAndLayoutApi.util.invalidateTags([{ type: 'Layout' }]));
+    dispatch(contentApi.util.invalidateTags([{ type: 'Content', id: 'LIST' }]));
+    // Drop the discarded Page from the queue, so Previous cannot reach it.
+    const remainingPointers = reviewQueue
+      .map(({ pointer }) => pointer)
+      .filter((pointer) => pointer !== activePointer);
+    const target = nextEntry ?? previousEntry;
+    if (!target) {
+      finishReview(activeEditorPath);
       return;
     }
-
-    if (selectedVersion === 'new') {
-      const didPublish = await publishPendingChanges(selectedChanges);
-      if (didPublish) {
-        navigate('/editor');
-      }
-    }
+    navigate(getReviewRouteFromEntry(target), {
+      state: { reviewPointers: remainingPointers, returnTo },
+    });
   };
 
   return (
@@ -329,35 +147,21 @@ const EnabledReviewChangesPage = () => {
           entityType={activeChange.entity_type}
           autoSaveUpdated={activeChange.updated}
           draftVersionKey={activeDraftVersionKey}
-          publishedVersionTitle="Old version"
+          publishedVersionTitle="Published version"
           newVersionTitle="New version"
-          selectedVersion={selectedVersion}
-          onSelectVersion={setActiveVersionSelection}
-          onNewEditClick={() =>
-            navigate(
-              `/editor/${activeChange.entity_type}/${activeChange.entity_id}`,
-            )
-          }
+          onNewEditClick={() => navigate(activeEditorPath)}
         />
       }
-      onClose={() =>
-        navigate(
-          `/editor/${activeChange.entity_type}/${activeChange.entity_id}`,
-        )
-      }
-      onNavigateToCanvas={() => navigate('/editor')}
-      onNavigateToReview={navigateToReviewOverview}
+      onBack={() => navigateBack(activeEditorPath)}
       reviewIndex={currentIndex}
       reviewTotal={reviewQueue.length}
-      selectedVersion={selectedVersion}
-      isSelectedForPublishing={isSelectedForPublishing}
-      isApplyingSelection={isApplyingSelection}
-      canPublish={selectedChanges.length > 0}
-      onSelectedForPublishingChange={handleSelectedForPublishingChange}
-      onPrevious={() => navigateToReviewEntry(reviewQueue[currentIndex - 1])}
-      onNext={handleNext}
-      onApplyVersionSelection={handleApplyVersionSelection}
-      canPrevious={currentIndex > 0}
+      isDiscarding={isDiscarding}
+      onDiscard={handleDiscard}
+      onPrevious={
+        previousEntry ? () => navigateToReviewEntry(previousEntry) : undefined
+      }
+      onNext={nextEntry ? () => navigateToReviewEntry(nextEntry) : undefined}
+      onDone={() => finishReview(activeEditorPath)}
     />
   );
 };

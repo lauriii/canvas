@@ -21,12 +21,17 @@ export const isReviewableChange = (
   change: Pick<UnpublishedChange, 'entity_type' | 'hasConflict'>,
 ): boolean => change.entity_type === 'canvas_page' && !change.hasConflict;
 
+// The query parameter that opens the publish panel on load.
+export const REVIEW_CHANGES_QUERY_PARAM = 'reviewChanges';
+
+export const withPublishPanelOpen = (path: string): string =>
+  `${path}${path.includes('?') ? '&' : '?'}${REVIEW_CHANGES_QUERY_PARAM}=1`;
+
 export const getReviewRouteStatePointers = (
   state: unknown,
 ): {
-  selectedPointers?: string[];
   reviewPointers?: string[];
-  reviewComplete?: boolean;
+  returnTo?: string;
 } => {
   if (!state || typeof state !== 'object') {
     return {};
@@ -35,13 +40,15 @@ export const getReviewRouteStatePointers = (
   const candidate = state as Record<string, unknown>;
 
   return {
-    selectedPointers: isPointerList(candidate.selectedPointers)
-      ? candidate.selectedPointers
-      : undefined,
     reviewPointers: isPointerList(candidate.reviewPointers)
       ? candidate.reviewPointers
       : undefined,
-    reviewComplete: candidate.reviewComplete === true,
+    // Where the review was opened from, for the back and "Done" buttons.
+    returnTo:
+      typeof candidate.returnTo === 'string' &&
+      candidate.returnTo.startsWith('/')
+        ? candidate.returnTo
+        : undefined,
   };
 };
 

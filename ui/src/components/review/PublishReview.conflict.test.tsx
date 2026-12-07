@@ -160,71 +160,24 @@ describe('PublishReview conflict UI', () => {
     expect(screen.getByRole('button', { name: 'Publish now' })).toBeEnabled();
   });
 
-  it('reviews every reviewable change from the footer button', async () => {
+  it('closes the popover when comparing a Page from its menu', async () => {
     const user = userEvent.setup();
-    const { props } = renderReview(
-      [
-        baseChange,
-        {
-          ...baseChange,
-          pointer: 'canvas_page:2:en',
-          label: 'Page 2',
-          entity_id: 2,
-        },
-        {
-          ...baseChange,
-          pointer: 'canvas_page:3:en',
-          label: 'Conflicted page',
-          entity_id: 3,
-          hasConflict: true,
-        },
-        {
-          ...baseChange,
-          pointer: 'js_component:hero:en',
-          label: 'Hero',
-          entity_type: 'js_component',
-          entity_id: 'hero',
-        },
-      ],
-      { onReviewAllChanges: vi.fn() },
-    );
+    const onViewClick = vi.fn();
+    const { props } = renderReview([baseChange], { onViewClick });
 
     await user.click(screen.getByTestId('canvas-publish-review'));
+    await user.click(screen.getByRole('button', { name: 'More options' }));
     await user.click(
-      screen.getByRole('button', { name: 'Review all changes' }),
+      screen.getByRole('menuitem', { name: 'Compare versions' }),
     );
 
-    // Conflicted pages and non-page changes have no side-by-side review.
-    expect(props.onReviewAllChanges).toHaveBeenCalledWith([
-      baseChange,
-      expect.objectContaining({ pointer: 'canvas_page:2:en' }),
-    ]);
+    expect(onViewClick).toHaveBeenCalledWith(baseChange);
     expect(props.onOpenChangeCallback).toHaveBeenLastCalledWith(false);
-  });
-
-  it('disables the review button when no change can be reviewed', async () => {
-    const user = userEvent.setup();
-    renderReview([{ ...baseChange, hasConflict: true }], {
-      onReviewAllChanges: vi.fn(),
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId('canvas-publish-reviews-content'),
+      ).not.toBeInTheDocument();
     });
-
-    await user.click(screen.getByTestId('canvas-publish-review'));
-
-    expect(
-      screen.getByRole('button', { name: 'Review all changes' }),
-    ).toBeDisabled();
-  });
-
-  it('hides the side-by-side review action when conflict UX is disabled', async () => {
-    const user = userEvent.setup();
-    conflictUxEnabled = false;
-    renderReview([baseChange], { onReviewAllChanges: vi.fn() });
-
-    await user.click(screen.getByTestId('canvas-publish-review'));
-
-    expect(
-      screen.queryByRole('button', { name: 'Review all changes' }),
-    ).not.toBeInTheDocument();
   });
 
   // A click on Publish snapshots the pending pointers, and the "Published"

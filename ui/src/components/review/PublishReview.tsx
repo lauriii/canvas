@@ -68,7 +68,6 @@ interface PublishReviewProps {
   onPublishClick: () => void;
   onDiscardClick: (selectedChange: UnpublishedChange) => void;
   onViewClick?: (change: UnpublishedChange) => void;
-  onReviewAllChanges?: (changes: UnpublishedChange[]) => void;
   onResolveConflict?: (change?: UnpublishedChange) => void;
   onOpenChangeCallback: (open: boolean) => void;
   isViewChangeAvailable?: (change: UnpublishedChange) => boolean;
@@ -98,7 +97,6 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   onPublishClick,
   onDiscardClick,
   onViewClick,
-  onReviewAllChanges,
   onResolveConflict,
   onOpenChangeCallback,
   isViewChangeAvailable,
@@ -139,18 +137,6 @@ const PublishReview: React.FC<PublishReviewProps> = ({
     () => changes.find((change) => change.hasConflict),
     [changes],
   );
-
-  // The changes the side-by-side review page can show, in list order.
-  const reviewableChanges = useMemo(() => {
-    if (!conflictUxEnabled) {
-      return [];
-    }
-    return changes.filter(
-      (change) =>
-        !change.hasConflict &&
-        (isViewChangeAvailable ? isViewChangeAvailable(change) : true),
-    );
-  }, [changes, conflictUxEnabled, isViewChangeAvailable]);
 
   // Publishing covers the whole workspace: snapshot the pending pointers and
   // show the "Published" flash once they have all left the change list.
@@ -300,14 +286,9 @@ const PublishReview: React.FC<PublishReviewProps> = ({
     onResolveConflict?.(change ?? firstConflictedChange);
   };
 
-  // Review every reviewable change in turn on the side-by-side page.
-  const handleReviewAllChanges = () => {
-    if (!reviewableChanges.length) {
-      return;
-    }
-    setHasPublished(false);
+  const handleViewClick = (change: UnpublishedChange) => {
     onOpenChangeHandler(false);
-    onReviewAllChanges?.(reviewableChanges);
+    onViewClick?.(change);
   };
 
   // Review transitions need their own permissions, not the publish one, so
@@ -550,7 +531,7 @@ const PublishReview: React.FC<PublishReviewProps> = ({
                       groups={groups}
                       isBusy={isBusy}
                       onDiscardClick={onDiscardClick}
-                      onViewClick={onViewClick}
+                      onViewClick={onViewClick ? handleViewClick : undefined}
                       isViewChangeAvailable={isViewChangeAvailable}
                       onResolveConflict={handleResolveConflict}
                       pageStatusMap={pageStatusMap}
@@ -561,16 +542,6 @@ const PublishReview: React.FC<PublishReviewProps> = ({
             </Box>
             <Divider />
             <Flex p="4" justify="end" align="center" gap="4" width="100%">
-              {conflictUxEnabled && onReviewAllChanges && (
-                <Button
-                  size="1"
-                  variant="ghost"
-                  disabled={isBusy || !reviewableChanges.length}
-                  onClick={handleReviewAllChanges}
-                >
-                  Review all changes
-                </Button>
-              )}
               {renderActions()}
             </Flex>
           </Box>

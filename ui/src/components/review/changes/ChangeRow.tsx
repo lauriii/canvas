@@ -53,7 +53,6 @@ const ChangeRow = ({
   const conflictUxEnabled = isConflictUxEnabled();
   const hasConflict = conflictUxEnabled && !!change.hasConflict;
   const canViewChange =
-    conflictUxEnabled &&
     !!onViewClick &&
     !hasConflict &&
     (isViewChangeAvailable ? isViewChangeAvailable(change) : true);
@@ -181,7 +180,7 @@ const ChangeRow = ({
                 )}
                 {canViewChange && (
                   <DropdownMenu.Item onSelect={() => onViewClick?.(change)}>
-                    Review changes
+                    Compare versions
                   </DropdownMenu.Item>
                 )}
                 <DropdownMenu.Item onSelect={() => onDiscardClick(change)}>
