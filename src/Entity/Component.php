@@ -382,6 +382,11 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
     }
 
     $component_styles = \Drupal::service(ComponentStyles::class);
+    // Empty limits are sent as an object, as openapi.yml defines them.
+    $parts = \array_map(
+      static fn (array $part): array => ['limits' => $part['limits'] ?: new \stdClass()] + $part,
+      $component_styles->isActive() ? $component_styles->partsFor($this) : [],
+    );
     return ClientSideRepresentation::create(
       values: $info + [
         'id' => $this->id(),
@@ -396,7 +401,7 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
         // @see \Drupal\canvas\Style\ComponentStyles::limitsFor()
         ...($component_styles->isActive() && ComponentStyles::limitsFor($this) !== [] ? ['styleLimits' => ComponentStyles::limitsFor($this)] : []),
         // @see \Drupal\canvas\Style\ComponentStyles::partsFor()
-        ...($component_styles->isActive() && $component_styles->partsFor($this) !== [] ? ['styleParts' => $component_styles->partsFor($this)] : []),
+        ...($component_styles->isActive() && $parts !== [] ? ['styleParts' => $parts] : []),
       ],
       preview: $build,
     )->addCacheableDependency($this)

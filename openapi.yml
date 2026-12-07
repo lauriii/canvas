@@ -5105,8 +5105,7 @@ components:
               minProperties: 1
         styleLimits:
           type: object
-          description: Experimental. Per-style limits on the root's choices, keyed by style ID. Read only; present only when set.
-          readOnly: true
+          description: Experimental. Per-style limits on the root's choices, keyed by style ID. Present only when set. A write may send `styles` as a list with these limits, as reads return them; a map in `styles` wins.
         styleParts:
           type: object
           description: Experimental. Named parts that take styles of their own, keyed by part ID. Each part's styles are a list of style IDs, or a map of style ID to limit. The component receives each part's `className` and `style` in the `styleParts` prop.

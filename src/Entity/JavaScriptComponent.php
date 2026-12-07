@@ -356,7 +356,7 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
   }
 
   /**
-   * Rejects props named `className` or `style` on components with styles.
+   * Rejects reserved prop names on components whose root accepts styles.
    *
    * Validates `type: canvas.js_component.*` config.
    */
@@ -364,6 +364,34 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
     if (empty($styles)) {
       return;
     }
+    self::validateReservedProps($context);
+  }
+
+  /**
+   * Rejects reserved prop names when only named parts accept styles.
+   *
+   * Validates `type: canvas.js_component.*` config.
+   */
+  public static function validateStyleParts(mixed $parts, ExecutionContextInterface $context): void {
+    // ::validateStyles() covers components whose root accepts styles.
+    // An unset `styles` is not a property of the config entity adapter.
+    $root = $context->getRoot()?->getValue();
+    $styles = $root instanceof self ? $root->get('styles') : (\is_array($root) ? ($root['styles'] ?? NULL) : NULL);
+    if (!empty($styles)) {
+      return;
+    }
+    foreach (\is_array($parts) ? $parts : [] as $part) {
+      if (\is_array($part) && !empty($part['styles'])) {
+        self::validateReservedProps($context);
+        return;
+      }
+    }
+  }
+
+  /**
+   * Rejects props named like the props Canvas passes styles in.
+   */
+  private static function validateReservedProps(ExecutionContextInterface $context): void {
     $props = $context->getRoot()?->get('props')?->getValue() ?? [];
     foreach (self::RESERVED_STYLE_PROP_NAMES as $reserved) {
       if (\is_array($props) && \array_key_exists($reserved, $props)) {
@@ -523,13 +551,21 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
     }
     // Same shape as SDC metadata: each part's styles are a list, or a map of
     // style ID to limit.
+    // Limits may also arrive as reads return them: a list plus `styleLimits`,
+    // and each part's `limits`.
     if (\array_key_exists('styleParts', $data)) {
-      $parts = StyleDeclaration::fromAuthored(['style_parts' => $data['styleParts']])['style_parts'] ?? [];
+      $authored_parts = \is_array($data['styleParts']) ? \array_map(
+        static fn (mixed $part): mixed => \is_array($part)
+          ? ['styles' => StyleDeclaration::withLimits($part['styles'] ?? [], $part['limits'] ?? [])] + $part
+          : $part,
+        $data['styleParts'],
+      ) : $data['styleParts'];
+      $parts = StyleDeclaration::fromAuthored(['style_parts' => $authored_parts])['style_parts'] ?? [];
       $this->set('style_parts', $parts === [] ? NULL : $parts);
     }
     // Root styles too: `*`, a list, or a map of style ID to limit.
     if (\array_key_exists('styles', $data)) {
-      $stored = StyleDeclaration::fromAuthored(['styles' => $data['styles']]);
+      $stored = StyleDeclaration::fromAuthored(['styles' => StyleDeclaration::withLimits($data['styles'], $data['styleLimits'] ?? [])]);
       $this->set('styles', $stored['styles'] ?? NULL);
       $this->set('style_limits', $stored['style_limits'] ?? NULL);
     }

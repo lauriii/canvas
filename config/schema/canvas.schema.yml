@@ -233,6 +233,9 @@ canvas.js_component.*:
     style_parts:
       type: canvas.style_parts
       requiredKey: false
+      constraints:
+        Callback:
+          callback: [\Drupal\canvas\Entity\JavaScriptComponent, validateStyleParts]
     js:
       type: canvas.compilable_code
       label: 'JS'

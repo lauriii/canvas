@@ -74,6 +74,30 @@ final class StyleDeclaration {
   }
 
   /**
+   * Folds separate limits into a list of style IDs, in the authored shape.
+   *
+   * Each item becomes a one-entry map of style ID to its limit (or NULL), so
+   * all-digit style IDs stay style IDs. A map or `*` is returned as is: its
+   * limits are already authored.
+   *
+   * @see ui/src/features/styles/authoredStyles.ts
+   */
+  public static function withLimits(mixed $styles, mixed $limits): mixed {
+    if (!\is_array($styles) || !\array_is_list($styles) || !\is_array($limits) || $limits === []) {
+      return $styles;
+    }
+    $authored = [];
+    foreach ($styles as $style_id) {
+      // List items that carry their own limit are authored already.
+      if (!\is_string($style_id)) {
+        return $styles;
+      }
+      $authored[] = [$style_id => $limits[$style_id] ?? NULL];
+    }
+    return $authored;
+  }
+
+  /**
    * Turns an SDC's authored `thirdPartySettings.canvas` into stored settings.
    *
    * @return array{styles?: list<string>, style_limits?: array<string, StyleLimits>, style_parts?: array<string, StoredPart>}
@@ -100,41 +124,6 @@ final class StyleDeclaration {
       ...($limits !== [] ? ['style_limits' => $limits] : []),
       ...($parts !== [] ? ['style_parts' => $parts] : []),
     ];
-  }
-
-  /**
-   * A component's limits for one element: the root, or a named part.
-   *
-   * @return array<string, StyleLimits>
-   */
-  public static function limits(ComponentInterface $component, ?string $part = NULL): array {
-    $settings = $component->getSettings();
-    $limits = $part === NULL
-      ? ($settings['style_limits'] ?? [])
-      : ($settings['style_parts'][$part]['limits'] ?? []);
-    return \is_array($limits) ? $limits : [];
-  }
-
-  /**
-   * The selection keys stored settings accept, before availability.
-   *
-   * @return array{keys: array<string, string>, all: bool}
-   *   Style IDs keyed by selection key, and whether the root accepts every
-   *   style ('*').
-   */
-  private static function declaredKeys(array $settings): array {
-    $root = \is_array($settings['styles'] ?? NULL) ? $settings['styles'] : [];
-    $all = \in_array(ComponentStyles::ALL, $root, TRUE);
-    $keys = [];
-    foreach ($all ? [] : $root as $style_id) {
-      $keys[(string) $style_id] = (string) $style_id;
-    }
-    foreach (\is_array($settings['style_parts'] ?? NULL) ? $settings['style_parts'] : [] as $part => $definition) {
-      foreach ((array) ($definition['styles'] ?? []) as $style_id) {
-        $keys[$part . ComponentStyles::PART_SEPARATOR . $style_id] = (string) $style_id;
-      }
-    }
-    return ['keys' => $keys, 'all' => $all];
   }
 
   /**
@@ -185,6 +174,41 @@ final class StyleDeclaration {
       }
     }
     return $settings;
+  }
+
+  /**
+   * A component's limits for one element: the root, or a named part.
+   *
+   * @return array<string, StyleLimits>
+   */
+  public static function limits(ComponentInterface $component, ?string $part = NULL): array {
+    $settings = $component->getSettings();
+    $limits = $part === NULL
+      ? ($settings['style_limits'] ?? [])
+      : ($settings['style_parts'][$part]['limits'] ?? []);
+    return \is_array($limits) ? $limits : [];
+  }
+
+  /**
+   * The selection keys stored settings accept, before availability.
+   *
+   * @return array{keys: array<string, string>, all: bool}
+   *   Style IDs keyed by selection key, and whether the root accepts every
+   *   style ('*').
+   */
+  private static function declaredKeys(array $settings): array {
+    $root = \is_array($settings['styles'] ?? NULL) ? $settings['styles'] : [];
+    $all = \in_array(ComponentStyles::ALL, $root, TRUE);
+    $keys = [];
+    foreach ($all ? [] : $root as $style_id) {
+      $keys[(string) $style_id] = (string) $style_id;
+    }
+    foreach (\is_array($settings['style_parts'] ?? NULL) ? $settings['style_parts'] : [] as $part => $definition) {
+      foreach ((array) ($definition['styles'] ?? []) as $style_id) {
+        $keys[$part . ComponentStyles::PART_SEPARATOR . $style_id] = (string) $style_id;
+      }
+    }
+    return ['keys' => $keys, 'all' => $all];
   }
 
   /**

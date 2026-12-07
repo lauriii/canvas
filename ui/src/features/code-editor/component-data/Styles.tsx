@@ -29,7 +29,7 @@ import type { StyleDefinition, StyleLimit } from '@/types/Styles';
 import styles from './Styles.module.css';
 
 /** Prop names reserved for components that accept styles. */
-export const RESERVED_STYLE_PROP_NAMES = ['className', 'style'];
+export const RESERVED_STYLE_PROP_NAMES = ['className', 'style', 'styleParts'];
 const RENAME_GUIDE =
   'https://project.pages.drupalcode.org/canvas/code-components/styles#rename-a-reserved-prop';
 const CLASS_NAME_SNIPPET = "className={cn('…', className)}";
@@ -249,13 +249,15 @@ export default function Styles() {
   }
 
   const acceptsStyles = listed.length > 0 && !part;
-  const hasParts = Object.keys(parts).length > 0;
-  const reserved = props.filter(
-    (prop) =>
-      ((everyStyle || accepted.length > 0) &&
-        RESERVED_STYLE_PROP_NAMES.includes(prop.name)) ||
-      (hasParts && prop.name === 'styleParts'),
-  );
+  // Like the server and `canvas validate`: all three names, once anything
+  // accepts styles.
+  // @see \Drupal\canvas\Entity\JavaScriptComponent::validateStyles()
+  const reserved =
+    everyStyle ||
+    accepted.length > 0 ||
+    Object.values(parts).some((p) => storedPart(p).styles.length > 0)
+      ? props.filter((prop) => RESERVED_STYLE_PROP_NAMES.includes(prop.name))
+      : [];
   const ignoresClassName = acceptsStyles && !/\bclassName\b/.test(sourceCodeJs);
 
   const chosen = listed.map((id) => definitions[id]).filter(Boolean);

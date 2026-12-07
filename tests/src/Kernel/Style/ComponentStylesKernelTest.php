@@ -145,6 +145,15 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame($version, $component->getActiveVersion());
     self::assertSame(['spacing' => ['options' => ['small']]], ComponentStyles::limitsFor($component));
     self::assertEquals(['label' => 'Heading', 'styles' => ['gap', 'spacing'], 'limits' => ['gap' => ['advanced' => TRUE], 'spacing' => ['options' => ['small']]]], $this->styles->partsFor($component)['title']);
+    // Limits sent back as reads return them are kept: a list plus
+    // `styleLimits`, and each part's `limits`.
+    $hero->updateFromClientSide(\array_intersect_key($hero->normalizeForClientSide()->values, \array_flip(['styles', 'styleLimits', 'styleParts'])));
+    self::assertSame(['spacing' => ['options' => ['small']]], $hero->getStyleLimits());
+    self::assertEquals(['gap' => ['advanced' => TRUE], 'spacing' => ['options' => ['small']]], $hero->get('style_parts')['title']['limits']);
+    // All-digit style IDs stay style IDs.
+    $hero->updateFromClientSide(['styles' => ['100', 'spacing'], 'styleLimits' => ['spacing' => ['options' => ['small']]]]);
+    self::assertSame(['100', 'spacing'], $hero->get('styles'));
+    $hero->updateFromClientSide(['styles' => ['gap' => NULL, 'spacing' => ['options' => ['small']]]]);
     // Reordering parts updates the active version in place too.
     $title = ['label' => 'Heading', 'styles' => ['gap' => ['advanced' => TRUE], 'spacing' => ['options' => ['small']]]];
     $hero->updateFromClientSide(['styleParts' => ['title' => $title, 'body' => ['label' => 'Body', 'styles' => ['gap']]]]);
@@ -163,6 +172,10 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $hero->set('props', $props + ['styleParts' => ['title' => 'Parts', 'type' => 'string', 'examples' => ['x']]]);
     $messages = \array_map(static fn ($v) => strip_tags((string) $v->getMessage()), iterator_to_array($hero->getTypedData()->validate()));
     self::assertNotEmpty(\array_filter($messages, static fn (string $m) => str_contains($m, 'The prop "styleParts" is reserved')));
+    // Also when only parts accept styles.
+    $hero->set('styles', NULL)->set('props', $props + ['className' => ['title' => 'Class', 'type' => 'string', 'examples' => ['x']]]);
+    $messages = \array_map(static fn ($v) => strip_tags((string) $v->getMessage()), iterator_to_array($hero->getTypedData()->validate()));
+    self::assertCount(1, \array_filter($messages, static fn (string $m) => str_contains($m, 'The prop "className" is reserved')));
 
     // A code component that does not opt in accepts nothing.
     $hero->set('props', $props)->set('styles', NULL)->set('style_parts', NULL)->save();
