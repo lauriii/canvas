@@ -164,8 +164,7 @@ const PageHistoryComparePage = () => {
           </Text>
           {history?.draft && (
             <Text size="1" color="amber">
-              The page also has unpublished changes on top of the live version,
-              not shown here.
+              Unpublished changes aren&rsquo;t shown.
             </Text>
           )}
         </Flex>

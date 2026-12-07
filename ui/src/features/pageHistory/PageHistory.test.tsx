@@ -90,7 +90,7 @@ describe('PageHistory', () => {
     };
   });
 
-  it('says when there are unpublished changes on top of the live version', () => {
+  it('lists unpublished changes above the live version', () => {
     mocks.data = {
       ...mocks.data,
       draft: { updated: 1_777_100_000, author: 'Sam' },

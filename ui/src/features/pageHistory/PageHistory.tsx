@@ -120,9 +120,6 @@ const PageHistory = ({ entityId, onCompare, onRestore }: PageHistoryProps) => {
               {data.draft.author ?? 'Deleted user'} ·{' '}
               {formatRevisionDate(data.draft.updated)}
             </Text>
-            <Text as="p" size="1" color="gray" className={styles.message}>
-              On top of the live version. Review changes to publish them.
-            </Text>
           </li>
         )}
         {revisions.map((revision) => (
