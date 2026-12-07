@@ -1,0 +1,7 @@
+name: 'Canvas Test Recent Content'
+type: module
+description: 'Provides a views block that lists recently changed content with relative dates.'
+package: Testing
+dependencies:
+  - drupal:node
+  - drupal:views

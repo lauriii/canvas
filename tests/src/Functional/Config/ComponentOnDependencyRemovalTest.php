@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas\Functional\Config;
 use Drupal\canvas\Audit\ComponentAudit;
 use Drupal\canvas\Audit\RevisionAuditEnum;
 use Drupal\canvas\AutoSave\AutoSaveManager;
+use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Fallback;
@@ -39,6 +40,21 @@ class ComponentOnDependencyRemovalTest extends FunctionalTestBase {
    * {@inheritdoc}
    */
   protected $defaultTheme = 'test_theme_child';
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+    // Since Drupal 12, the installer installs this test's modules before the
+    // default theme. Canvas creates Components when it is installed, so the
+    // Components of the default theme are missing. Generate the Components
+    // again to add them. Without this, every test method fails on its first
+    // check.
+    // @see https://www.drupal.org/project/drupal/issues/3614825
+    // @see \Drupal\canvas\Hook\ComponentSourceHooks::modulesInstalled()
+    $this->container->get(ComponentSourceManager::class)->generateComponents();
+  }
 
   public function switchDefaultTheme(bool $withUninstall): void {
     $theme_installer = $this->container->get(ThemeInstallerInterface::class);

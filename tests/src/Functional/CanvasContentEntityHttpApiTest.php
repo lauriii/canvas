@@ -380,7 +380,7 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
     // Test searching by query parameter — search returns {data: [...]} without meta/links.
     $search_url = Url::fromUri('base:/canvas/api/v0/content/canvas_page', ['query' => ['search' => 'Page 1']]);
     // Because page 2 isn't in these results, we don't get its cache tag.
-    $expected_tags_without_page_2 = \array_diff($expected_tags, ['canvas_page:2']);
+    $expected_tags_without_page_2 = \array_values(\array_diff($expected_tags, ['canvas_page:2']));
     // Confirm that the cache is not hit when a different request is made with query parameter.
     $search_body = $this->assertExpectedResponse('GET', $search_url, [], 200, ['languages:' . LanguageInterface::TYPE_CONTENT, 'url.query_args:search', 'user.permissions'], $expected_tags_without_page_2, 'UNCACHEABLE (request policy)', 'MISS');
     \assert(\is_array($search_body));

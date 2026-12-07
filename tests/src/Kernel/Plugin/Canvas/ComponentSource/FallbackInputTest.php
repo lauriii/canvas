@@ -81,6 +81,8 @@ final class FallbackInputTest extends ApiLayoutControllerTestBase {
    */
   protected function setUp(): void {
     parent::setUp();
+    // The system configuration includes the default image toolkit.
+    $this->installConfig(['system']);
     // Install and configure the default theme.
     $this->container->get(ThemeInstallerInterface::class)->install(['stark']);
     $this->container->get(ConfigFactoryInterface::class)->getEditable('system.theme')->set('default', 'stark')->save();

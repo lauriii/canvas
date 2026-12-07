@@ -577,11 +577,9 @@ phpunit (11.5 mysql):
     DRUPAL_CORE: $DRUPAL_CORE_NEXT_NEXT_MINOR
 
 # Some dev dependencies don't support Drupal 12 yet, so this job ignores their
-# core constraints. It only runs on demand, and is allowed to fail.
+# core constraints.
 phpunit (12 sqlite):
   extends: phpunit (11.3 sqlite)
-  rules:
-    - *manual-rule
   image:
     name: ghcr.io/drupal-canvas/drupal-testing/canvas:nightly-php8.5
   variables:

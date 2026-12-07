@@ -408,7 +408,9 @@ class ComponentTest extends CanvasKernelTestBase {
     self::assertFalse($reloaded->status());
 
     // The admin UI does not offer to enable it, and the route denies access.
-    $admin = $this->createMock(AccountInterface::class);
+    $admin = $this->createStub(AccountInterface::class);
+    // The access cache uses the account ID as an array key.
+    $admin->method('id')->willReturn(1);
     $admin->method('hasPermission')->willReturn(TRUE);
     self::assertFalse($reloaded->access('enable', $admin));
     $list_builder = $this->container->get(EntityTypeManagerInterface::class)->getListBuilder(Component::ENTITY_TYPE_ID);

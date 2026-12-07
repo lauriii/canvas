@@ -1,0 +1,98 @@
+langcode: en
+status: true
+dependencies:
+  module:
+    - node
+    - user
+id: canvas_test_recent_content
+label: 'Canvas test recent content'
+module: views
+description: 'Lists recently changed content, with how long ago it changed.'
+# Canvas creates the Component for this block as disabled, as the view has
+# the "default" tag, like the views in core.
+# @see \Drupal\canvas\Plugin\Canvas\ComponentSource\BlockComponentDiscovery::computeInitialComponentStatus()
+tag: default
+base_table: node_field_data
+base_field: nid
+display:
+  default:
+    id: default
+    display_title: Default
+    display_plugin: default
+    position: 0
+    display_options:
+      title: 'Recent content'
+      fields:
+        title:
+          id: title
+          table: node_field_data
+          field: title
+          entity_type: node
+          entity_field: title
+          plugin_id: field
+          label: ''
+          type: string
+          settings:
+            link_to_entity: true
+        # The timestamp_ago formatter makes the rendered block's max-age short.
+        changed:
+          id: changed
+          table: node_field_data
+          field: changed
+          entity_type: node
+          entity_field: changed
+          plugin_id: field
+          label: ''
+          type: timestamp_ago
+          settings: {  }
+      pager:
+        type: some
+        options:
+          offset: 0
+          items_per_page: 10
+      access:
+        type: perm
+        options:
+          perm: 'access content'
+      cache:
+        type: tag
+        options: {  }
+      empty:
+        area_text_custom:
+          id: area_text_custom
+          table: views
+          field: area_text_custom
+          plugin_id: text_custom
+          empty: true
+          content: 'No content available.'
+          tokenize: false
+      sorts:
+        changed:
+          id: changed
+          table: node_field_data
+          field: changed
+          entity_type: node
+          entity_field: changed
+          plugin_id: date
+          order: DESC
+          granularity: second
+      filters:
+        status_extra:
+          id: status_extra
+          table: node_field_data
+          field: status_extra
+          entity_type: node
+          plugin_id: node_status
+          operator: '='
+          value: false
+          group: 1
+      style:
+        type: html_list
+      row:
+        type: fields
+  block_1:
+    id: block_1
+    display_title: Block
+    display_plugin: block
+    position: 1
+    display_options: {  }

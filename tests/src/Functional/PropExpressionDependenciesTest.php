@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Functional;
 
+use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\JavaScriptComponent;
@@ -68,6 +69,21 @@ class PropExpressionDependenciesTest extends FunctionalTestBase {
   ];
 
   protected $defaultTheme = 'stark';
+
+  /**
+   * {@inheritdoc}
+   */
+  protected function setUp(): void {
+    parent::setUp();
+    // Since Drupal 12, the installer installs this test's modules together
+    // with the site. During site installation, Canvas does not save how it
+    // stores each prop type. Generate the Components again to save it. Without
+    // this, installing the Media module does not change how image props are
+    // stored, and they are not stored as media references.
+    // @see https://www.drupal.org/project/drupal/issues/3614825
+    // @see \Drupal\canvas\PropShape\PersistentPropShapeRepository::invalidateTags()
+    $this->container->get(ComponentSourceManager::class)->generateComponents();
+  }
 
   /**
    * Ensures multiple references are tested correctly.
