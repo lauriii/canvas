@@ -444,6 +444,17 @@ final class BlockComponent extends ComponentSourceBase implements ContainerFacto
   /**
    * {@inheritdoc}
    */
+  public function getClientSideMetadata(ComponentEntity $component): array {
+    // Block plugins provide their own input UX, so the client side needs no
+    // metadata besides what the Component config entity provides. Building the
+    // block would run its access check and its build, which may even query.
+    // @see ::clientModelToInput()
+    return [];
+  }
+
+  /**
+   * {@inheritdoc}
+   */
   public function clientModelToInput(string $component_instance_uuid, ComponentEntity $component, array $client_model, ?FieldableEntityInterface $host_entity, ?ConstraintViolationListInterface $violations = NULL): array {
     // @todo Remove this in https://www.drupal.org/project/canvas/issues/3500994#comment-15951774 — the client should send the right data.
     $defaults = $component->get('settings')['default_settings'];

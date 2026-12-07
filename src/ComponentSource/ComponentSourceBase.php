@@ -201,6 +201,18 @@ abstract class ComponentSourceBase extends PluginBase implements ComponentSource
   }
 
   /**
+   * {@inheritdoc}
+   *
+   * This default still builds the preview, and then drops it. Override it in
+   * sources where building is expensive or has side effects.
+   */
+  public function getClientSideMetadata(Component $component): array {
+    $info = $this->getClientSideInfo($component);
+    unset($info['build']);
+    return $info;
+  }
+
+  /**
    * @todo Remove in clean-up follow-up; minimize non-essential changes.
    */
   public function checkRequirements(): void {

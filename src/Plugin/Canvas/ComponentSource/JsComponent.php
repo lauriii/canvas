@@ -198,14 +198,29 @@ final class JsComponent extends JsonSchemaPropsComponentSourceBase implements Ur
    * {@inheritdoc}
    */
   public function getClientSideInfo(Component $component): array {
-    $info = parent::getClientSideInfo($component);
+    return parent::getClientSideInfo($component) + $this->getImplementationTypeInfo();
+  }
+
+  /**
+   * {@inheritdoc}
+   */
+  public function getClientSideMetadata(Component $component): array {
+    return parent::getClientSideMetadata($component) + $this->getImplementationTypeInfo();
+  }
+
+  /**
+   * Gets the implementation type of an external code component, if it is one.
+   *
+   * @return array{type?: 'external', hasFallbackImplementation?: bool}
+   */
+  private function getImplementationTypeInfo(): array {
     $js_component = $this->getJavaScriptComponent();
     return $js_component->isExternal()
-      ? $info + [
+      ? [
         'type' => 'external',
         'hasFallbackImplementation' => $js_component->hasFallbackImplementation(),
       ]
-      : $info;
+      : [];
   }
 
   /**

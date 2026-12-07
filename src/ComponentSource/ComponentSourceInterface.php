@@ -247,6 +247,23 @@ interface ComponentSourceInterface extends PluginInspectionInterface, Derivative
   public function getClientSideInfo(Component $component): array;
 
   /**
+   * Returns what the client side needs for existing instances, without preview.
+   *
+   * The client side needs the same information for an existing instance of a
+   * component it may not add, but not its preview: that is only for adding
+   * new instances. So this must never build or render the component.
+   *
+   * @param \Drupal\canvas\Entity\Component $component
+   *   A component config entity that uses this source.
+   *
+   * @return array{'source'?: string, propSources?: array<string, array>, type?: 'external', hasFallbackImplementation?: bool}
+   *   The same as ::getClientSideInfo(), without the 'build' key.
+   *
+   * @see \Drupal\canvas\Controller\ApiUiDisabledComponentsController
+   */
+  public function getClientSideMetadata(Component $component): array;
+
+  /**
    * Component instance form constructor.
    *
    * @param array $form

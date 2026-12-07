@@ -108,9 +108,21 @@ final class Fallback extends ComponentSourceBase implements ComponentSourceWithS
   }
 
   public function getClientSideInfo(Component $component): array {
+    $metadata = $this->getClientSideMetadata($component);
+    return [
+      'source' => $metadata['source'],
+      'build' => $this->renderComponent([], $component->getSlotDefinitions(), $component->uuid(), FALSE),
+    ] + $metadata;
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * @return array{source: string, metadata: array, field_data: array, transforms: array}
+   */
+  public function getClientSideMetadata(Component $component): array {
     return [
       'source' => (string) new TranslatableMarkup('Fallback component'),
-      'build' => $this->renderComponent([], $component->getSlotDefinitions(), $component->uuid(), FALSE),
       'metadata' => ['slots' => $this->getSlotDefinitions()],
       'field_data' => [],
       'transforms' => [],

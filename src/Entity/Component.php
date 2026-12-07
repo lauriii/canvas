@@ -381,15 +381,55 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
     }
 
     return ClientSideRepresentation::create(
-      values: $info + [
-        'id' => $this->id(),
-        'name' => (string) $this->label(),
-        'library' => $this->computeUiLibrary()->value,
-        'source' => (string) $this->getComponentSource()->getPluginDefinition()['label'],
-        'version' => $this->getActiveVersion(),
-      ],
+      values: $info + $this->getClientSideIdentity(),
       preview: $build,
     )->addCacheableDependency($this);
+  }
+
+  /**
+   * Normalizes this Component for existing instances only: without a preview.
+   *
+   * The client side needs the same information as ::normalizeForClientSide()
+   * provides for existing instances of a Component that may not be added, for
+   * example to show its name, slots and props form. It does not need a
+   * preview: that is only for adding new instances. So this never builds or
+   * renders the Component, and its brokenness is only what its source knows.
+   *
+   * This corresponds to `ComponentMetadata` in openapi.yml.
+   *
+   * @see \Drupal\canvas\Controller\ApiUiDisabledComponentsController
+   */
+  public function normalizeMetadataForClientSide(): ClientSideRepresentation {
+    $source = $this->getComponentSource();
+    $is_broken = $source->isBroken();
+    try {
+      // A broken Component conveys only its brokenness, as for the preview.
+      // @see ::normalizeForClientSide()
+      $info = $is_broken ? [] : $source->getClientSideMetadata($this);
+    }
+    catch (\Throwable) {
+      $is_broken = TRUE;
+      $info = [];
+    }
+    return ClientSideRepresentation::create(
+      values: $info + ['broken' => $is_broken] + $this->getClientSideIdentity(),
+      preview: NULL,
+    )->addCacheableDependency($this);
+  }
+
+  /**
+   * Gets the client-side values that identify this Component.
+   *
+   * @return array{id: string, name: string, library: string, source: string, version: string}
+   */
+  private function getClientSideIdentity(): array {
+    return [
+      'id' => $this->id(),
+      'name' => (string) $this->label(),
+      'library' => $this->computeUiLibrary()->value,
+      'source' => (string) $this->getComponentSource()->getPluginDefinition()['label'],
+      'version' => $this->getActiveVersion(),
+    ];
   }
 
   /**
