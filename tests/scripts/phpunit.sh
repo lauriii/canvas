@@ -181,7 +181,33 @@ RUN_TESTS_ARGS=(
 # This can be removed when we stop supporting 11.2, --phpunit-configuration
 # isn't an option until 11.3.
 if [[ "$DRUPAL_MINOR" != "11.2" ]]; then
-  RUN_TESTS_ARGS+=(--phpunit-configuration "$(pwd)")
+  PHPUNIT_CONFIGURATION="$(pwd)"
+  # Some tests need contrib projects that don't support Drupal 12 yet: the
+  # canvas_ai, canvas_headless and canvas_oauth submodules, which declare only
+  # Drupal 11 compatibility, and the TMGMT and Search API integrations. On
+  # Drupal 12, a copy of the PHPUnit configuration excludes their test groups.
+  # The copy is in this directory, so its relative paths work.
+  # @todo Remove each group once its contrib dependencies support Drupal 12.
+  if [[ "$DRUPAL_MAJOR" -ge 12 ]]; then
+    SOURCE_CONFIGURATION="phpunit.xml"
+    [[ -f "$SOURCE_CONFIGURATION" ]] || SOURCE_CONFIGURATION="phpunit.xml.dist"
+    PHPUNIT_CONFIGURATION="$(pwd)/phpunit.drupal12.xml"
+    {
+      sed '/<\/phpunit>/d' "$SOURCE_CONFIGURATION"
+      printf '%s\n' \
+        '    <groups>' \
+        '        <exclude>' \
+        '            <group>canvas_ai</group>' \
+        '            <group>canvas_headless</group>' \
+        '            <group>canvas_oauth</group>' \
+        '            <group>canvas_search_api</group>' \
+        '            <group>canvas_tmgmt</group>' \
+        '        </exclude>' \
+        '    </groups>' \
+        '</phpunit>'
+    } > "$PHPUNIT_CONFIGURATION"
+  fi
+  RUN_TESTS_ARGS+=(--phpunit-configuration "$PHPUNIT_CONFIGURATION")
 fi
 
 # If the database is PostgreSQL pre-create the pg_trgm extension in template1

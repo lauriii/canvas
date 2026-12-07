@@ -24,6 +24,7 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
  */
 #[Group('canvas')]
 #[Group('canvas_translation')]
+#[Group('canvas_tmgmt')]
 #[CoversClass(ComponentInputsConfigProcessor::class)]
 #[CoversMethod(TmgmtHooks::class, 'configSchemaInfoAlter')]
 #[RunTestsInSeparateProcesses]

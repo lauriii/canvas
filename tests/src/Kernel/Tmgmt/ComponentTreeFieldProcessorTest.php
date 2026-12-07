@@ -39,6 +39,7 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[CoversClass(ComponentTreeFieldProcessor::class)]
 #[Group('canvas')]
 #[Group('canvas_translation')]
+#[Group('canvas_tmgmt')]
 #[RunTestsInSeparateProcesses]
 final class ComponentTreeFieldProcessorTest extends ContentComponentTreeSymmetricalTranslationTestBase {
 

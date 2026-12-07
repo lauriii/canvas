@@ -38,6 +38,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 #[Group('canvas')]
+#[Group('canvas_search_api')]
 #[CoversClass(ComponentTreeInputs::class)]
 #[RunTestsInSeparateProcesses]
 final class ComponentTreeInputsTest extends CanvasKernelTestBase {

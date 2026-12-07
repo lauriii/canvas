@@ -48,6 +48,7 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 #[RunTestsInSeparateProcesses]
 #[Group('canvas')]
 #[Group('canvas_translation')]
+#[Group('canvas_tmgmt')]
 #[CoversClass(ComponentTreeFieldProcessor::class)]
 #[CoversMethod(TmgmtHooks::class, 'fieldInfoAlter')]
 #[CoversMethod(TmgmtHooks::class, 'tmgmtDataItemTextOutputAlter')]
