@@ -28,6 +28,11 @@ const loadSavedState = (): Partial<PrimaryPanelState> => {
  */
 export type WorkspaceMode = 'edit' | 'build';
 
+/**
+ * Side panels that only show in "build" mode.
+ */
+export const BUILD_PANELS = ['code', 'templates', 'brandKit'];
+
 export interface PrimaryPanelState {
   activePanel: string;
   // NULL until the user picks a mode; the default then depends on permissions.
@@ -81,6 +86,11 @@ export const primaryPanelSlice = createAppSlice({
   reducers: (create) => ({
     setActivePanel: create.reducer((state, action: PayloadAction<string>) => {
       state.activePanel = action.payload;
+      // Opening a "build" panel from anywhere (e.g. the color picker's brand
+      // kit link) switches to "build" mode, where that panel can show.
+      if (BUILD_PANELS.includes(action.payload)) {
+        state.mode = 'build';
+      }
       saveToLocalStorage(state);
     }),
     setMode: create.reducer((state, action: PayloadAction<WorkspaceMode>) => {

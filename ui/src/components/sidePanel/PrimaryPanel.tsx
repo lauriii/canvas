@@ -14,11 +14,12 @@ import Templates from '@/components/sidePanel/Templates';
 import BrandKitPanel from '@/features/brandKit/BrandKitPanel';
 import Layers from '@/features/layout/layers/Layers';
 import {
+  BUILD_PANELS,
   selectActivePanel,
   unsetActivePanel,
 } from '@/features/ui/primaryPanelSlice';
 import useHidePanelClasses from '@/hooks/useHidePanelClasses';
-import useWorkspaceMode, { BUILD_PANELS } from '@/hooks/useWorkspaceMode';
+import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
