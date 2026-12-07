@@ -111,7 +111,10 @@ final class ApiConfigControllers extends ApiControllerBase {
     $access_cacheability = new CacheableMetadata();
     $config_entities = array_filter($config_entities, function (CanvasHttpApiEligibleConfigEntityInterface $config_entity) use ($access_cacheability): bool {
       $access = $config_entity->access('view', return_as_object: TRUE);
-      $access_cacheability->addCacheableDependency($config_entity);
+      // Keep the access result's cacheability too: access hooks may vary it,
+      // for example by role, and then the list must vary the same way.
+      $access_cacheability->addCacheableDependency($config_entity)
+        ->addCacheableDependency($access);
       return $access->isAllowed();
     });
 
