@@ -107,4 +107,44 @@ final class ApiConfigControllersListTest extends CanvasKernelTestBase {
     );
   }
 
+  /**
+   * Tests that the component list lists only Components that may be added.
+   */
+  public function testComponentListFiltersOnUseAccess(): void {
+    $component_id = 'sdc.canvas_test_sdc.heading';
+    $component = Component::load($component_id);
+    self::assertInstanceOf(Component::class, $component);
+
+    // On a stock site, `use` and `view` access agree for every listed
+    // Component, so the list is as it was when it filtered on `view` access.
+    $stock_response = $this->request(Request::create('/canvas/api/v0/config/component'));
+    self::assertSame(200, $stock_response->getStatusCode());
+    $stock_ids = \array_keys(self::decodeResponse($stock_response));
+    self::assertContains($component_id, $stock_ids);
+    foreach (Component::loadMultiple($stock_ids) as $listed) {
+      self::assertTrue($listed->access('view'));
+      self::assertTrue($listed->access('use'));
+    }
+    $disabled_ids = \array_keys(\array_filter(Component::loadMultiple(), static fn (Component $c): bool => !$c->status()));
+    self::assertNotEmpty($disabled_ids);
+    self::assertSame([], \array_intersect($disabled_ids, $stock_ids));
+
+    // A module that forbids `use` hides the Component from the list, though
+    // it stays visible.
+    $this->container->get('keyvalue')->get('canvas_test_access')
+      ->set('component_access', [$component_id => ['use' => 'forbidden']]);
+    $this->container->get(EntityTypeManagerInterface::class)
+      ->getAccessControlHandler(Component::ENTITY_TYPE_ID)
+      ->resetCache();
+    self::assertTrue($component->access('view'));
+    $response = $this->request(Request::create('/canvas/api/v0/config/component'));
+    self::assertSame(200, $response->getStatusCode());
+    self::assertInstanceOf(CacheableResponseInterface::class, $response);
+    self::assertSame(
+      \array_values(\array_diff($stock_ids, [$component_id])),
+      \array_keys(self::decodeResponse($response)),
+    );
+    self::assertContains('user.roles', $response->getCacheableMetadata()->getCacheContexts());
+  }
+
 }

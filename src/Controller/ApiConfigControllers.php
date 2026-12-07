@@ -9,6 +9,7 @@ use Drupal\canvas\ClientSideRepresentation;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\ContentTemplateRepository;
 use Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface;
+use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\EntityHandlers\VisibleWhenDisabledCanvasConfigEntityAccessControlHandler;
@@ -108,9 +109,15 @@ final class ApiConfigControllers extends ApiControllerBase {
     $config_entities = $storage->loadMultiple($query->execute());
     // As config entities do not use sql-storage, we need explicit access check
     // per https://www.drupal.org/node/3201242.
+    // Components are listed for adding new instances, so they need `use`
+    // access, not just `view` access. Components that may only be seen are
+    // listed by a separate, internal route.
+    // @see \Drupal\canvas\EntityHandlers\ComponentAccessControlHandler
+    // @see \Drupal\canvas\Controller\ApiUiDisabledComponentsController
+    $operation = $canvas_config_entity_type_id === Component::ENTITY_TYPE_ID ? 'use' : 'view';
     $access_cacheability = new CacheableMetadata();
-    $config_entities = array_filter($config_entities, function (CanvasHttpApiEligibleConfigEntityInterface $config_entity) use ($access_cacheability): bool {
-      $access = $config_entity->access('view', return_as_object: TRUE);
+    $config_entities = array_filter($config_entities, function (CanvasHttpApiEligibleConfigEntityInterface $config_entity) use ($access_cacheability, $operation): bool {
+      $access = $config_entity->access($operation, return_as_object: TRUE);
       // Keep the access result's cacheability too: access hooks may vary it,
       // for example by role, and then the list must vary the same way.
       $access_cacheability->addCacheableDependency($config_entity)
