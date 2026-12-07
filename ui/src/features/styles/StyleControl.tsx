@@ -376,7 +376,9 @@ const StyleControl = ({
   );
   const offersCustom =
     customAllowed(definition, limit) && canUseCustom && !readOnly;
-  const control = chooseControl(options);
+  // The control fits every option the site offers, so narrowing a style
+  // here never turns it into a different control, such as a switch.
+  const control = chooseControl(visibleOptions(definition, value));
   const isSet = value !== undefined;
   const pick = (next: string) => onChange(next === UNSET ? undefined : next);
   const name = partLabel
@@ -408,7 +410,8 @@ const StyleControl = ({
       <Switch
         size="1"
         checked={isSet}
-        disabled={readOnly}
+        // A limit can leave the only option unavailable here.
+        disabled={readOnly || options.length === 0}
         aria-label={name}
         aria-describedby={describedBy}
         onCheckedChange={(checked) =>
