@@ -3759,6 +3759,39 @@ paths:
                     examples:
                       - Missing data
                       - Missing clientInstanceId
+  /canvas/api/v0/ui/components/disabled:
+    get:
+      summary: Gets the Components the current user may see but not add, whose instances may appear in component trees.
+      description: |
+        Lists, keyed by Component ID, the metadata of Components that are not in the component list, but whose existing instances the current user may edit:
+        - enabled Components that a module restricts adding for the current user;
+        - disabled Components that any component tree uses.
+        Marker Components are never listed. Entries have no preview, because these Components are never added.
+      responses:
+        '200':
+          description: Components that may be seen, but not added.
+          content:
+            application/json:
+              examples:
+                singleDisabledComponent:
+                  summary: A single disabled Component (without slots) in use.
+                  value:
+                    'sdc.canvas_test_sdc.my-cta':
+                      source: Module component
+                      metadata:
+                        slots: {}
+                      propSources: {}
+                      transforms: {}
+                      broken: false
+                      id: 'sdc.canvas_test_sdc.my-cta'
+                      name: Call to Action
+                      library: extension_components
+                      version: 89881c04a0fde367
+              schema:
+                type: object
+                minProperties: 0
+                additionalProperties:
+                  $ref: '#/components/schemas/ComponentMetadata'
   /canvas/api/v0/ui/content-entity-reference:
     get:
       summary: Lists fieldable content entity types and their bundles the current user can view.
@@ -4877,6 +4910,47 @@ components:
         broken:
           type: boolean
           description: Whether this Component is safe to instantiate (false) or broken (true).
+    # Keep in sync with `Component`: the same, without the preview.
+    # @see \Drupal\canvas\Entity\Component::normalizeMetadataForClientSide()
+    ComponentMetadata:
+      title: Component metadata
+      type: object
+      required:
+        - name
+        - id
+        - source
+        - library
+        - version
+        - broken
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          description: The component name
+        id:
+          type: string
+          description: The component id
+        version:
+          type: string
+          description: Active version ID
+        source:
+          type: string
+          description: Typically, the component source plugin that provides this Component. But plugins have the freedom to choose to subdivide.
+        library:
+          $ref: '#/components/schemas/Component/properties/library'
+        metadata:
+          $ref: '#/components/schemas/Component/properties/metadata'
+        propSources:
+          $ref: '#/components/schemas/Component/properties/propSources'
+        transforms:
+          $ref: '#/components/schemas/ClientSideTransforms'
+        type:
+          $ref: '#/components/schemas/Component/properties/type'
+        hasFallbackImplementation:
+          $ref: '#/components/schemas/Component/properties/hasFallbackImplementation'
+        broken:
+          type: boolean
+          description: Whether the Component's source knows this Component is broken. Its instances are never rendered to find out.
     CodeComponent:
       title: Code Component
       type: object
