@@ -6,6 +6,7 @@ import {
   findParentInfo,
   findParentRegion,
   findSiblings,
+  getDisplayNameForNode,
   isChildNode,
   replaceUUIDsAndUpdateModel,
 } from '@/features/layout/layoutUtils';
@@ -422,5 +423,44 @@ describe('replaceUUIDsAndUpdateModel', () => {
       const siblings = findSiblings(layout.layout, 'idontexist');
       expect(siblings).to.have.length(0);
     });
+  });
+});
+
+describe('getDisplayNameForNode', () => {
+  const components = {
+    'sdc.card': { id: 'sdc.card', name: 'Card' },
+    'sdc.old': {
+      id: 'sdc.old',
+      name: 'Old card',
+      disabled: true,
+      metadata: { slots: { body: { title: 'Body' } } },
+    },
+  };
+  const node = (type) => ({
+    nodeType: 'component',
+    uuid: `${type}-uuid`,
+    type: `${type}@abc123`,
+    slots: [
+      {
+        nodeType: 'slot',
+        id: `${type}-uuid/body`,
+        name: 'body',
+        components: [],
+      },
+    ],
+  });
+
+  it('names disabled components, and labels unknown ones', () => {
+    expect(getDisplayNameForNode(node('sdc.old'), null, components)).to.equal(
+      'Old card',
+    );
+    expect(
+      getDisplayNameForNode(node('sdc.removed'), null, components),
+    ).to.equal('Unavailable component');
+    // Slot titles come from disabled components too.
+    const parent = node('sdc.old');
+    expect(getDisplayNameForNode(parent.slots[0], parent, components)).to.equal(
+      'Body',
+    );
   });
 });

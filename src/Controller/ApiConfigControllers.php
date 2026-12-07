@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\AssetRenderer;
+use Drupal\canvas\Audit\ComponentAudit;
 use Drupal\canvas\ClientSideRepresentation;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\ContentTemplateRepository;
 use Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface;
+use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\EntityHandlers\VisibleWhenDisabledCanvasConfigEntityAccessControlHandler;
 use Drupal\canvas\Exception\ConstraintViolationException;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
 use Drupal\Core\Access\AccessManagerInterface;
 use Drupal\Core\Access\AccessResultInterface;
@@ -61,6 +64,7 @@ final class ApiConfigControllers extends ApiControllerBase {
     private readonly AccountProxyInterface $currentUser,
     private readonly ComponentSourceManager $componentSourceManager,
     private readonly ContentTemplateRepository $contentTemplateRepository,
+    private readonly ComponentAudit $componentAudit,
   ) {}
 
   /**
@@ -78,13 +82,134 @@ final class ApiConfigControllers extends ApiControllerBase {
     $canvas_config_entity_type = $this->entityTypeManager->getDefinition($canvas_config_entity_type_id);
     \assert($canvas_config_entity_type instanceof ConfigEntityTypeInterface);
 
-    // Load the queried config entities: a list of all of them.
-    $storage = $this->entityTypeManager->getStorage($canvas_config_entity_type_id);
-    $query = $storage->getQuery()->accessCheck(TRUE);
     // Load only enabled Canvas config entities if the config entity type:
     // - specifies the `status` property as a lookup key
     // - does not use the special "visible when disabled" access control handler
-    if (\in_array('status', $canvas_config_entity_type->getLookupKeys(), TRUE) && $canvas_config_entity_type->getHandlerClass('access') !== VisibleWhenDisabledCanvasConfigEntityAccessControlHandler::class) {
+    $only_enabled = \in_array('status', $canvas_config_entity_type->getLookupKeys(), TRUE) && $canvas_config_entity_type->getHandlerClass('access') !== VisibleWhenDisabledCanvasConfigEntityAccessControlHandler::class;
+
+    // Components are listed for adding new instances, so they need `use`
+    // access, not just `view` access. Components that may only be seen are
+    // listed by ::listDisabledComponents().
+    // @see \Drupal\canvas\EntityHandlers\ComponentAccessControlHandler
+    $operation = $canvas_config_entity_type_id === Component::ENTITY_TYPE_ID ? 'use' : 'view';
+
+    [$normalizations, $cacheability] = $this->normalizeList(
+      $canvas_config_entity_type,
+      $only_enabled,
+      static function (array $config_entities, CacheableMetadata $access_cacheability) use ($operation): array {
+        return array_filter($config_entities, static function (CanvasHttpApiEligibleConfigEntityInterface $config_entity) use ($access_cacheability, $operation): bool {
+          $access = $config_entity->access($operation, return_as_object: TRUE);
+          // Keep the access result's cacheability too: access hooks may vary
+          // it, for example by role, and then the list must vary the same way.
+          $access_cacheability->addCacheableDependency($access);
+          return $access->isAllowed();
+        });
+      },
+    );
+
+    return (new CacheableJsonResponse($normalizations))
+      ->addCacheableDependency($cacheability);
+  }
+
+  /**
+   * Lists the Components the current user may see, but may not add.
+   *
+   * The component list only lists Components the current user may add: with
+   * `use` access. Existing instances of other Components still need their
+   * client-side representation in the Canvas UI, for example to show their
+   * name, their slots and their props form. This lists those, with the same
+   * entries as the component list, keyed by Component ID:
+   * - enabled Components with `view` access but without `use` access: a module
+   *   restricts adding them for the current user. All of them are listed, even
+   *   unused ones, because another user may add an instance at any time;
+   * - disabled Components that any component tree uses, unless a module forbids
+   *   `view` access, which means the current user may not even see them.
+   *
+   * Marker Components are never listed: the Canvas UI knows them.
+   *
+   * @see ::list()
+   * @see \Drupal\canvas\EntityHandlers\ComponentAccessControlHandler
+   */
+  public function listDisabledComponents(): CacheableJsonResponse {
+    $component_entity_type = $this->entityTypeManager->getDefinition(Component::ENTITY_TYPE_ID);
+    \assert($component_entity_type instanceof ConfigEntityTypeInterface);
+
+    [$normalizations, $cacheability] = $this->normalizeList(
+      $component_entity_type,
+      FALSE,
+      function (array $components, CacheableMetadata $access_cacheability): array {
+        $selected_ids = [];
+        $disabled_ids = [];
+        foreach ($components as $id => $component) {
+          \assert($component instanceof Component);
+          if ($component->get('source') === Marker::SOURCE_PLUGIN_ID) {
+            continue;
+          }
+          $use_access = $component->access('use', return_as_object: TRUE);
+          $access_cacheability->addCacheableDependency($use_access);
+          if ($use_access->isAllowed()) {
+            continue;
+          }
+          $view_access = $component->access('view', return_as_object: TRUE);
+          $access_cacheability->addCacheableDependency($view_access);
+          if ($component->status() && $view_access->isAllowed()) {
+            $selected_ids[] = (string) $id;
+          }
+          elseif (!$component->status() && !$view_access->isForbidden()) {
+            $disabled_ids[] = (string) $id;
+          }
+        }
+
+        // Deliberately, no cacheable dependency on usage is added: that would
+        // make this response vary with every save of any content entity, config
+        // entity with a component tree, or auto-save. The consequence is a
+        // ceiling, until the next change to any Component:
+        // - a disabled Component whose last instance is removed stays listed,
+        //   which is harmless because the Canvas UI only uses this response for
+        //   existing instances;
+        // - a disabled Component that gains its first instance after it was
+        //   disabled is missing, so that instance shows as unavailable.
+        //   Disabling a Component saves it, which invalidates this response,
+        //   and an up-to-date Library never offers disabled Components. But
+        //   importing content or config, a client that adds instances of
+        //   disabled Components anyway, and a Canvas UI opened before the
+        //   Component was disabled (it does not reload the component list on
+        //   its own) add usages unnoticed. Refusing new instances on the server
+        //   would close that gap.
+        // @see \Drupal\canvas\Audit\ConfigAuditBase::getUsageCacheTags()
+        // @see docs/adr/0035-separate-seeing-a-component-from-adding-new-instances.md
+        $selected_ids = [...$selected_ids, ...$this->componentAudit->filterComponentIdsInUse($disabled_ids)];
+
+        // Keep the order of the query.
+        return \array_intersect_key($components, \array_flip($selected_ids));
+      },
+    );
+
+    // Respond with a JSON object even when nothing is listed.
+    return (new CacheableJsonResponse($normalizations === [] ? new \stdClass() : $normalizations))
+      ->addCacheableDependency($cacheability);
+  }
+
+  /**
+   * Normalizes a selection of Canvas config entities of a type, for a list.
+   *
+   * @param \Drupal\Core\Config\Entity\ConfigEntityTypeInterface $canvas_config_entity_type
+   *   A Canvas config entity type.
+   * @param bool $only_enabled
+   *   Whether to consider only enabled Canvas config entities.
+   * @param \Closure(array<string, \Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface>, \Drupal\Core\Cache\CacheableMetadata): array<string, \Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface> $select
+   *   Selects which of the loaded Canvas config entities to list, keyed by ID
+   *   and in the given order. It must add the cacheability of what it selects
+   *   them by, such as access results, to the given cacheable metadata.
+   *
+   * @return array{0: array<string, array<string, mixed>>, 1: \Drupal\Core\Cache\CacheableMetadata}
+   *   The normalizations, keyed by ID, and the cacheability of the list.
+   */
+  private function normalizeList(ConfigEntityTypeInterface $canvas_config_entity_type, bool $only_enabled, \Closure $select): array {
+    // Load the queried config entities: a list of all of them.
+    $storage = $this->entityTypeManager->getStorage($canvas_config_entity_type->id());
+    $query = $storage->getQuery()->accessCheck(TRUE);
+    if ($only_enabled) {
       $query->condition('status', TRUE);
     }
 
@@ -104,19 +229,15 @@ final class ApiConfigControllers extends ApiControllerBase {
       ->addCacheContexts($canvas_config_entity_type->getListCacheContexts())
       ->addCacheTags($canvas_config_entity_type->getListCacheTags());
     $canvas_config_entity_type->getClass()::refineListQuery($query, $query_cacheability);
-    /** @var array<\Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface> $config_entities */
+    /** @var array<string, \Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface> $config_entities */
     $config_entities = $storage->loadMultiple($query->execute());
     // As config entities do not use sql-storage, we need explicit access check
     // per https://www.drupal.org/node/3201242.
     $access_cacheability = new CacheableMetadata();
-    $config_entities = array_filter($config_entities, function (CanvasHttpApiEligibleConfigEntityInterface $config_entity) use ($access_cacheability): bool {
-      $access = $config_entity->access('view', return_as_object: TRUE);
-      // Keep the access result's cacheability too: access hooks may vary it,
-      // for example by role, and then the list must vary the same way.
-      $access_cacheability->addCacheableDependency($config_entity)
-        ->addCacheableDependency($access);
-      return $access->isAllowed();
-    });
+    foreach ($config_entities as $config_entity) {
+      $access_cacheability->addCacheableDependency($config_entity);
+    }
+    $config_entities = $select($config_entities, $access_cacheability);
 
     $normalizations = [];
     $normalizations_cacheability = new CacheableMetadata();
@@ -137,6 +258,7 @@ final class ApiConfigControllers extends ApiControllerBase {
     // response lists them, so the list cache tag is sufficient and the rest is
     // pointless noise.
     // @see \Drupal\Core\Entity\EntityTypeInterface::getListCacheTags()
+    $canvas_config_entity_type_id = $canvas_config_entity_type->id();
     $total_cacheability = (new CacheableMetadata())
       ->addCacheableDependency($query_cacheability)
       ->addCacheableDependency($access_cacheability)
@@ -151,8 +273,7 @@ final class ApiConfigControllers extends ApiControllerBase {
         && !str_starts_with($tag, 'config:canvas_personalization.' . $canvas_config_entity_type_id),
     ));
 
-    return (new CacheableJsonResponse($normalizations))
-      ->addCacheableDependency($total_cacheability);
+    return [$normalizations, $total_cacheability];
   }
 
   /**

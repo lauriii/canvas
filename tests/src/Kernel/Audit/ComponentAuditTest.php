@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\Audit;
 
 use Drupal\canvas\Audit\ComponentAudit;
+use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\ContentTemplate;
@@ -14,7 +15,11 @@ use Drupal\canvas\Entity\Pattern;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\Entity\EntityViewMode;
+use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\node\Entity\Node;
 use Drupal\node\Entity\NodeType;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -171,6 +176,89 @@ class ComponentAuditTest extends ComponentAuditTestBase {
     // 3. Old version.
     $config = $audit->getConfigEntityDependenciesUsingAuditTarget($component, $config_entity_type_id, [$old_version]);
     self::assertEquals([$entity->id()], \array_values(\array_map(static fn(ConfigEntityInterface $entity): string|int|null => $entity->id(), $config)));
+  }
+
+  /**
+   * Tests looking up which of several Components are used, at once.
+   *
+   * @legacy-covers ::filterComponentIdsInUse
+   */
+  public function testFilterComponentIdsInUse(): void {
+    $this->enableModules(['field']);
+    $this->installEntitySchema('node');
+    $this->installEntitySchema('path_alias');
+    $audit = $this->container->get(ComponentAudit::class);
+    $component_ids = [
+      // Used by a content entity's exposed slot field.
+      'sdc.canvas_test_sdc.props-slots',
+      // Used by an older revision of a Page.
+      'sdc.canvas_test_sdc.my-cta',
+      // Not used.
+      'sdc.canvas_test_sdc.my-section',
+      // Used by a Pattern.
+      'sdc.canvas_test_sdc.props-no-slots',
+      // Used by an auto-save of a Page.
+      'sdc.canvas_test_sdc.my-hero',
+    ];
+    self::assertSame([], $audit->filterComponentIdsInUse($component_ids));
+    self::assertSame([], $audit->filterComponentIdsInUse([]));
+
+    // A content entity type whose bundle has a second component tree field:
+    // an exposed slot field.
+    NodeType::create(['type' => 'article', 'name' => 'Article'])->save();
+    $storage = FieldStorageConfig::create([
+      'field_name' => 'canvas_slot_extra',
+      'entity_type' => 'node',
+      'type' => 'component_tree',
+    ]);
+    $storage->save();
+    FieldConfig::create(['field_storage' => $storage, 'bundle' => 'article'])->save();
+    $this->container->get(EntityFieldManagerInterface::class)->clearCachedFieldDefinitions();
+    Node::create([
+      'type' => 'article',
+      'title' => 'Uses a component in an exposed slot field',
+      'canvas_slot_extra' => [self::treeItem('sdc.canvas_test_sdc.props-slots', ['heading' => 'Hi'])],
+    ])->save();
+
+    $page = Page::create([
+      'title' => $this->randomMachineName(),
+      'components' => $this->tree,
+    ]);
+    $page->save();
+    $page->setNewRevision();
+    $page->set('components', [])->save();
+
+    self::createTestPattern([self::treeItem('sdc.canvas_test_sdc.props-no-slots', ['heading' => 'Hi'])]);
+
+    $draft = Page::create(['title' => $this->randomMachineName()]);
+    $draft->save();
+    $draft->set('components', [self::treeItem('sdc.canvas_test_sdc.my-hero', ['heading' => 'Hi', 'cta1href' => 'https://drupal.org/'])]);
+    $this->container->get(AutoSaveManager::class)->saveEntity($draft);
+
+    // The used IDs are returned, in the given order.
+    self::assertSame([
+      'sdc.canvas_test_sdc.props-slots',
+      'sdc.canvas_test_sdc.my-cta',
+      'sdc.canvas_test_sdc.props-no-slots',
+      'sdc.canvas_test_sdc.my-hero',
+    ], $audit->filterComponentIdsInUse($component_ids));
+    self::assertSame(['sdc.canvas_test_sdc.my-hero'], $audit->filterComponentIdsInUse(['sdc.canvas_test_sdc.my-section', 'sdc.canvas_test_sdc.my-hero']));
+    // Once config entities use all the given IDs, the search stops there.
+    self::assertSame(['sdc.canvas_test_sdc.props-no-slots'], $audit->filterComponentIdsInUse(['sdc.canvas_test_sdc.props-no-slots']));
+  }
+
+  /**
+   * Creates a component tree item at the root.
+   */
+  private static function treeItem(string $component_id, array $inputs): array {
+    $component = Component::load($component_id);
+    \assert($component instanceof ComponentInterface);
+    return [
+      'uuid' => \Drupal::service('uuid')->generate(),
+      'component_id' => $component_id,
+      'component_version' => $component->getActiveVersion(),
+      'inputs' => $inputs,
+    ];
   }
 
   public static function configProvider(): iterable {

@@ -759,7 +759,7 @@ export function findNodeParents(
  * Shared utility to get the display name for a component or slot node.
  * @param node - The node (component or slot)
  * @param parentComponentNode - The parent component node (for slots)
- * @param componentsData - The components data from useGetComponentsQuery
+ * @param componentsData - The components data from useComponentsForInstances
  * @returns The display name for the node
  */
 export function getDisplayNameForNode(
@@ -771,7 +771,7 @@ export function getDisplayNameForNode(
   if ('type' in node) {
     // ComponentNode
     const [nodeType] = node.type.split('@');
-    return componentsData?.[nodeType]?.name || 'Component';
+    return componentsData?.[nodeType]?.name || 'Unavailable component';
   } else {
     // SlotNode
     if (parentComponentNode && parentComponentNode.type && node.name) {

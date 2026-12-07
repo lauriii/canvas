@@ -45,6 +45,11 @@ interface BaseComponent {
   version: string;
   broken: boolean;
   metadata?: { [key: string]: any };
+  // Set by the client only, for components whose existing instances may be
+  // edited, but that the current user may not add: disabled components, and
+  // components a module restricts. Absent means the component may be added.
+  // @see mergeComponentLists
+  disabled?: boolean;
 }
 
 export type libraryTypes =

@@ -13,8 +13,11 @@ use Drupal\canvas\PropExpressions\StructuredData\StructuredDataPropExpression;
 use Drupal\canvas\PropShape\CandidateStorablePropShape;
 use Drupal\canvas\Render\ImportMapResponseAttachmentsProcessor;
 use Drupal\canvas\TypedData\BetterEntityDataDefinition;
+use Drupal\Core\Access\AccessResult;
+use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Extension\ExtensionPathResolver;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
 
@@ -173,6 +176,44 @@ function hook_canvas_content_operation(EntityInterface $entity): array {
       'weight' => 50,
     ],
   ];
+}
+
+/**
+ * Control access to Components: hook_ENTITY_TYPE_access() for `component`.
+ *
+ * Besides the administrative operations, Canvas checks these operations on
+ * Component config entities:
+ * - `view`: may see the Component. Canvas allows it for enabled Components,
+ *   to users with access to the Canvas UI. Unless `view` is forbidden,
+ *   existing instances of the Component keep working in the Canvas UI, also
+ *   when it is disabled or may not be added: they show their name, their
+ *   slots and their props form, and can be edited, moved, and deleted.
+ * - `use`: may add new instances of the Component. Only Components with `use`
+ *   access are in the component list, from which the Library and other
+ *   clients offer Components to add. Duplicating, copying, and pasting
+ *   existing instances is not prevented. `use` requires `view`, and is always
+ *   forbidden for disabled Components: no module can make a disabled
+ *   Component usable.
+ * - `view label`: may see the Component's label.
+ *
+ * To restrict who may add a Component, return FORBIDDEN for `use`: neutral is
+ * not enough, because Canvas allows `use` itself. To hide a Component
+ * entirely, return FORBIDDEN for `view`: its existing instances then show as
+ * unavailable in the Canvas UI, so reserve this for Components the current
+ * user must not even know about.
+ *
+ * @see hook_ENTITY_TYPE_access()
+ * @see \Drupal\canvas\EntityHandlers\ComponentAccessControlHandler
+ * @see docs/adr/0035-separate-seeing-a-component-from-adding-new-instances.md
+ */
+function hook_component_access(EntityInterface $entity, string $operation, AccountInterface $account): AccessResultInterface {
+  // Only editors may add new instances of the hero component. Others can still
+  // edit, move, and delete existing instances of it.
+  if ($operation === 'use' && $entity->id() === 'sdc.my_theme.hero') {
+    return AccessResult::forbiddenIf(!\in_array('editor', $account->getRoles(), TRUE), 'Only editors may add heroes.')
+      ->addCacheContexts(['user.roles']);
+  }
+  return AccessResult::neutral();
 }
 
 /**

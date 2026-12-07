@@ -3,8 +3,12 @@ import clsx from 'clsx';
 import { useDraggable } from '@dnd-kit/core';
 import { CollapsibleContent } from '@radix-ui/react-collapsible';
 import * as Collapsible from '@radix-ui/react-collapsible';
-import { TriangleDownIcon, TriangleRightIcon } from '@radix-ui/react-icons';
-import { Box, Flex } from '@radix-ui/themes';
+import {
+  LockClosedIcon,
+  TriangleDownIcon,
+  TriangleRightIcon,
+} from '@radix-ui/react-icons';
+import { Box, Flex, Tooltip } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import SidebarNode from '@/components/sidePanel/SidebarNode';
@@ -22,6 +26,7 @@ import {
   unsetHoveredComponent,
 } from '@/features/ui/uiSlice';
 import useComponentSelection from '@/hooks/useComponentSelection';
+import useComponentsForInstances from '@/hooks/useComponentsForInstances';
 import useGetComponentName from '@/hooks/useGetComponentName';
 import { isMarkerComponentType } from '@/services/pageVariants';
 
@@ -33,6 +38,9 @@ import type {
 } from '@/features/layout/layoutModelSlice';
 
 import styles from './ComponentLayer.module.css';
+
+const DISABLED_COMPONENT_DESCRIPTION =
+  'You can edit this component, but not add more.';
 
 interface ComponentLayerProps {
   component: ComponentNode;
@@ -59,6 +67,12 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
   const componentId = component.uuid;
   const isCollapsed = collapsedLayers.includes(componentId);
   const nodeName = useGetComponentName(component);
+  const { data: components } = useComponentsForInstances();
+  const isMarker = isMarkerComponentType(component.type);
+  // An instance of a disabled component may be edited, but no more instances
+  // may be added.
+  const isDisabledComponent =
+    !isMarker && !!components?.[component.type.split('@')[0]]?.disabled;
   const isSelected = useAppSelector((state) =>
     selectComponentIsSelected(state, componentId),
   );
@@ -147,9 +161,7 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
             className="canvas-drag-handle"
             title={nodeName}
             draggable={true}
-            variant={
-              isMarkerComponentType(component.type) ? 'marker' : 'component'
-            }
+            variant={isMarker ? 'marker' : 'component'}
             hovered={isHovered}
             selected={isSelected}
             disabled={disableDrop || isDragging}
@@ -161,6 +173,21 @@ const ComponentLayer: React.FC<ComponentLayerProps> = ({
               />
             }
             indent={indent}
+            trailingContent={
+              isDisabledComponent ? (
+                <Tooltip content={DISABLED_COMPONENT_DESCRIPTION}>
+                  <Flex
+                    as="span"
+                    align="center"
+                    role="img"
+                    aria-label={DISABLED_COMPONENT_DESCRIPTION}
+                    data-testid={`canvas-layer-disabled-${componentId}`}
+                  >
+                    <LockClosedIcon />
+                  </Flex>
+                </Tooltip>
+              ) : undefined
+            }
             leadingContent={
               <Flex>
                 <Box width="var(--space-4)" mr="1">

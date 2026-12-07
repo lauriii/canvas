@@ -215,6 +215,15 @@ export const componentAndLayoutApi = createApi({
         );
       },
     }),
+    // The components the current user may see, but not add, such as disabled
+    // ones still in use. Only existing instances need them, so they are kept
+    // out of the component list above, which every way of adding reads.
+    // @see useComponentsForInstances
+    // @see \Drupal\canvas\Controller\ApiConfigControllers::listDisabledComponents()
+    getDisabledComponents: builder.query<ComponentsList, void>({
+      query: () => `canvas/api/v0/ui/components/disabled`,
+      providesTags: () => [{ type: 'Components', id: 'LIST' }],
+    }),
     // Global assets for component preview <iframe>s, rendered with the
     // front-end theme.
     getPreviewAssets: builder.query<
@@ -875,6 +884,7 @@ export const componentAndLayoutApi = createApi({
 
 export const {
   useGetComponentsQuery,
+  useGetDisabledComponentsQuery,
   useGetComponentUsageDetailsQuery,
   useGetComponentUsageListQuery,
   useGetPageLayoutQuery,

@@ -3759,6 +3759,41 @@ paths:
                     examples:
                       - Missing data
                       - Missing clientInstanceId
+  /canvas/api/v0/ui/components/disabled:
+    get:
+      summary: Gets the Components the current user may see but not add, whose instances may appear in component trees.
+      description: |
+        Lists, keyed by Component ID and like the component list, the Components that are not in the component list, but whose existing instances the current user may edit:
+        - enabled Components that a module restricts adding for the current user;
+        - disabled Components that any component tree uses.
+        Marker Components are never listed.
+      responses:
+        '200':
+          description: Components that may be seen, but not added.
+          content:
+            application/json:
+              examples:
+                singleDisabledComponent:
+                  summary: A single disabled Component (without slots) in use.
+                  value:
+                    'sdc.canvas_test_sdc.my-cta':
+                      id: 'sdc.canvas_test_sdc.my-cta'
+                      name: Call to Action
+                      source: Module component
+                      library: extension_components
+                      version: 89881c04a0fde367
+                      metadata:
+                        slots: {}
+                      default_markup: "\u003C!-- canvas-start-9f8719d6-d32d-4012-b48b-c7eddee8aea0 --\u003E\u003Ca  data-component-id=\"canvas_test_sdc:my-cta\" href=\"https://www.drupal.org\"\u003E\n  \u003C!-- canvas-prop-start-9f8719d6-d32d-4012-b48b-c7eddee8aea0/text --\u003EPress\u003C!-- canvas-prop-end-9f8719d6-d32d-4012-b48b-c7eddee8aea0/text --\u003E\n\u003C/a\u003E\n\u003C!-- canvas-end-9f8719d6-d32d-4012-b48b-c7eddee8aea0 --\u003E"
+                      css: ""
+                      js_header: ""
+                      js_footer: ""
+                      broken: false
+              schema:
+                type: object
+                minProperties: 0
+                additionalProperties:
+                  $ref: '#/components/schemas/Component'
   /canvas/api/v0/ui/content-entity-reference:
     get:
       summary: Lists fieldable content entity types and their bundles the current user can view.
@@ -4877,6 +4912,10 @@ components:
         broken:
           type: boolean
           description: Whether this Component is safe to instantiate (false) or broken (true).
+        field_data:
+          type: array
+          maxItems: 0
+          description: Only present for fallback Components, which are disabled, so only listed as Components that may be seen, but not added. Always empty.
     CodeComponent:
       title: Code Component
       type: object
