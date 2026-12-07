@@ -1055,13 +1055,13 @@ publish packages:
     - git config --local user.email "no-reply@drupal.org"
     - git config --local user.name "drupal.org GitLab CI"
     - git remote set-url origin https://gitlab-ci-token:${GITLAB_CI_RELEASE_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git
-    # Fetch existing tags so `changeset tag` below only creates missing ones.
+    # Fetch existing tags so `changeset git-tag` below only creates missing ones.
     - git fetch --tags --quiet --depth=1 origin
     - npx changeset publish
     # `changeset publish` only tags what it published in this run; `changeset
-    # tag` backfills tags for versions published by an earlier, partially
+    # git-tag` backfills tags for versions published by an earlier, partially
     # failed run so a retry leaves the git bookkeeping complete.
-    - npx changeset tag
+    - npx changeset git-tag
     - git push origin --tags
 
 # User facing documentation.
