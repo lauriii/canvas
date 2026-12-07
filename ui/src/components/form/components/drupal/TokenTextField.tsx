@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useContext,
   useEffect,
   useId,
@@ -8,19 +7,16 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Button, Flex, Text } from '@radix-ui/themes';
+import { Text } from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
 import { useSafeRHFContext } from '@/components/form/contexts/FormContext';
+import { DEBOUNCE_TIMEOUT } from '@/components/form/react-hook-form/fields/componentFormData';
 import { _linkPropToEntityValue } from '@/features/layout/layoutModelSlice';
 import useInputUIData from '@/hooks/useInputUIData';
 import { usePatchProp } from '@/services/preview';
 import { normalizeError } from '@/utils/rtkQuery-error';
 
-import {
-  AdapterPreviewRow,
-  useAdapterPreview,
-} from './adapters/AdapterPreview';
 import { AdapterStepsEditor } from './adapters/AdapterStepsEditor';
 import {
   combinePartsText,
@@ -74,19 +70,18 @@ export interface TokenTextFieldProps {
  * shows its own input again. The first token is inserted there, from the
  * same menu.
  *
- * An edit is applied like in the transform panel: Apply is enabled once the
- * preview of the edited text succeeded, so an incomplete text is never
- * stored, and Reset goes back to the stored text. The text counts as edited
- * once it would be stored otherwise than the stored text would be: a stored
- * value that an earlier version wrote (a Compose text of one pill) is no
- * edit, and is only written anew by an Apply. A pill, of a field or of a
- * transform, opens the transform panel with the text as it is edited. The
- * pill of a stored text of one pill and no text opens it as the badge does,
- * with the transform that the text is written as, or the field row of its
- * field. A removal that leaves the whole text empty (the remove button of
- * the last pill of a text without other text) stores it at once, as the
- * unlink button of the badge does. A stored value that this input cannot
- * show is edited in the panel only (see LinkedFieldBox).
+ * An edit is stored like the edit of any other input: once the text has
+ * not changed for DEBOUNCE_TIMEOUT, or once the focus leaves the input. The
+ * component preview shows the result: there is no preview, Apply or Reset
+ * of its own. The text counts as edited once it would be stored otherwise
+ * than the stored text would be: a stored value that an earlier version
+ * wrote (a Compose text of one pill) is no edit, and is only written anew by
+ * an edit. A pill, of a field or of a transform, opens the transform panel
+ * with the text as it is edited. The pill of a stored text of one pill and
+ * no text opens it as the badge does, with the transform that the text is
+ * written as, or the field row of its field. A text left empty stores the
+ * default value, as the unlink button of the badge does. A stored value that
+ * this input cannot show is edited in the panel only (see LinkedFieldBox).
  *
  * The group is described by the text that its runs and pills compose, as it
  * is edited: "Paid for by [Sponsor]" (see combinePartsText).
@@ -118,7 +113,6 @@ const TokenTextField = ({
   // Remounts the editor when the draft is seeded anew: its literal editors
   // keep local state.
   const [seedKey, setSeedKey] = useState(0);
-  const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const insertRef = useRef<CombineInsertHandle>(null);
@@ -145,14 +139,22 @@ const TokenTextField = ({
   );
 
   // Another stored value (an Apply from the panel, an undo) is shown as it
-  // is: what was edited here and not applied is dropped. The editor is
+  // is: what was edited here and not stored is dropped. The editor is
   // rendered anew, and a text run that had the focus is gone: the focus stays
-  // in the prop (see PropLinkState::keepFocus).
+  // in the prop (see PropLinkState::keepFocus). The value that this input
+  // stored itself is not shown anew: the author may be typing on.
   const storedJson = JSON.stringify(storedSource ?? null);
   const seededFrom = useRef(storedJson);
+  const lastStored = useRef<unknown>(undefined);
   useEffect(() => {
     if (seededFrom.current !== storedJson) {
       seededFrom.current = storedJson;
+      if (
+        lastStored.current !== undefined &&
+        sameSource(textTokensSource(storedStep), lastStored.current)
+      ) {
+        return;
+      }
       if (containerRef.current?.contains(document.activeElement)) {
         keepFocus();
       }
@@ -179,7 +181,7 @@ const TokenTextField = ({
   }, [keepFocus]);
 
   // The text run that takes the focus: after the first token was inserted
-  // into the plain text, and after an Apply, whose button is gone. The focus
+  // into the plain text, and after another stored value. The focus
   // must not drop to the page, where Backspace deletes the selected
   // component.
   const focusTextRun = (textRun: number | 'last', caret: 'start' | 'end') => {
@@ -231,13 +233,6 @@ const TokenTextField = ({
     [storedStep],
   );
   const dirty = !sameSource(draftSource, storedDraftSource);
-  // A text without tokens is a plain text: there is nothing to evaluate.
-  const preview = useAdapterPreview(
-    dirty && plainText === null,
-    steps,
-    propName,
-  );
-  const canApply = plainText !== null || (preview.complete && preview.settled);
 
   // Stores the text without tokens as the plain text of the prop, with the
   // static source of the prop. An empty text stores the default value of
@@ -273,63 +268,43 @@ const TokenTextField = ({
       : null;
   };
   const apply = async () => {
-    setApplying(true);
-    try {
-      let error: string | null = null;
-      if (plainText !== null) {
-        error = await applyPlainText(plainText);
-      } else if (draftSource) {
-        requestFocus({ kind: 'text', textRun: 'last' });
-        const result = await dispatch(
-          _linkPropToEntityValue({
-            componentToUpdateId: selectedComponent,
-            propName,
-            newSource: draftSource,
-            inputUIData,
-          }),
-        );
-        error = result ? normalizeError(result).message : null;
-      }
-      if (error) {
-        cancelFocusRequest();
-        setApplyError(error);
-      }
-    } finally {
-      setApplying(false);
-    }
-  };
-  // An edit that leaves the whole text empty stores it at once, as the
-  // unlink button of the badge does: there is nothing left to edit. That is
-  // the remove button of the last pill of a text without other text, also
-  // of a text whose other text the author cleared first (see editDraft).
-  const storeEmptied = useRef(false);
-  const editDraft = useCallback(
-    (action: React.SetStateAction<AdapterStep[]>) =>
-      setDraft((previous) => {
-        const next = typeof action === 'function' ? action(previous) : action;
-        if (
-          textTokensPlainText(previous[0]) === null &&
-          textTokensPlainText(next[0]) === ''
-        ) {
-          storeEmptied.current = true;
-        }
-        return next;
-      }),
-    [],
-  );
-  useEffect(() => {
-    if (storeEmptied.current) {
-      storeEmptied.current = false;
-      void apply();
-    }
-  });
-  const reset = () => {
-    setDraft([storedStep]);
-    setSeedKey((previous) => previous + 1);
+    let error: string | null = null;
     setApplyError(null);
-    // Reset and Apply go: the last text run takes the focus.
-    setTimeout(() => focusTextRun('last', 'end'));
+    if (plainText !== null) {
+      error = await applyPlainText(plainText);
+    } else if (draftSource) {
+      lastStored.current = draftSource;
+      const result = await dispatch(
+        _linkPropToEntityValue({
+          componentToUpdateId: selectedComponent,
+          propName,
+          newSource: draftSource,
+          inputUIData,
+        }),
+      );
+      error = result ? normalizeError(result).message : null;
+    }
+    if (error) {
+      cancelFocusRequest();
+      setApplyError(error);
+    }
   };
+  // Like the other inputs of the form: an edit is stored once the text has
+  // not changed for a moment, or at once when the focus leaves the input.
+  const storeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const store = () => {
+    clearTimeout(storeTimer.current);
+    storeTimer.current = undefined;
+    void apply();
+  };
+  useEffect(() => {
+    if (dirty) {
+      storeTimer.current = setTimeout(store, DEBOUNCE_TIMEOUT);
+    }
+    return () => clearTimeout(storeTimer.current);
+    // The store of this render stores the text of this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, dirty]);
   // The panel of the prop, rendered with its "Add field" button (see
   // PropLinker), opens with the text as it is edited: a pill leads there.
   // A stored text of one pill and no text opens it as the badge does: with
@@ -357,10 +332,18 @@ const TokenTextField = ({
       aria-label={`Text of ${label}`}
       aria-describedby={composedText ? descriptionId : undefined}
       className={styles.field}
-      // Undo and redo would drop the text that is not applied yet.
+      // Undo and redo would drop the text that is not stored yet.
       // @see ui/src/utils/editorShortcuts.ts
       data-canvas-unapplied-draft={dirty || undefined}
       data-testid={`token-text-${propName}`}
+      onBlur={(event) => {
+        if (
+          storeTimer.current &&
+          !event.currentTarget.contains(event.relatedTarget)
+        ) {
+          store();
+        }
+      }}
     >
       {/* Hidden, so that it is not read twice in the page: a description
           reads hidden text that it refers to. */}
@@ -370,7 +353,7 @@ const TokenTextField = ({
       <AdapterStepsEditor
         key={seedKey}
         steps={draft}
-        setSteps={editDraft}
+        setSteps={setDraft}
         adapterSuggestions={adapterSuggestions}
         variant="text"
         textLabel={`${label}: text`}
@@ -378,12 +361,6 @@ const TokenTextField = ({
         textHandleRef={insertRef}
         fallbackFocus={() => containerRef.current}
       />
-      {dirty && plainText === null && preview.available && (
-        <AdapterPreviewRow
-          preview={preview}
-          testId={`token-text-preview-${propName}`}
-        />
-      )}
       {applyError && (
         <Text
           size="1"
@@ -394,32 +371,6 @@ const TokenTextField = ({
         >
           The text could not be applied: {applyError}
         </Text>
-      )}
-      {dirty && (
-        <Flex align="center" justify="between" gap="2" wrap="wrap" mt="2">
-          <Flex gap="2" ml="auto" align="center">
-            <span className={styles.unapplied}>Not applied</span>
-            <Button
-              size="1"
-              variant="outline"
-              disabled={applying}
-              onClick={reset}
-              data-testid={`token-text-reset-${propName}`}
-            >
-              Reset
-            </Button>
-            <Button
-              size="1"
-              // Like the panel: only a text whose preview succeeded is
-              // applied.
-              disabled={!canApply || applying}
-              onClick={apply}
-              data-testid={`token-text-apply-${propName}`}
-            >
-              Apply
-            </Button>
-          </Flex>
-        </Flex>
       )}
     </div>
   );

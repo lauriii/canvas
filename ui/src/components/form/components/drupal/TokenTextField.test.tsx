@@ -36,8 +36,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// The preview is requested once the text has not changed for 400 ms.
+// An edit is stored, and the preview of the panel requested, once the text
+// has not changed for 400 ms.
 const waitForPreviewRequest = () => act(() => vi.advanceTimersByTimeAsync(400));
+const waitForStore = waitForPreviewRequest;
 
 // The text prop "text" holds "Paid for by [Sponsor]".
 const renderText = (options: Parameters<typeof renderPropForm>[1] = {}) => {
@@ -88,14 +90,12 @@ describe('TokenTextField', () => {
     expect(
       screen.queryByTestId('linked-field-label-text'),
     ).not.toBeInTheDocument();
-    // Nothing is edited: there is nothing to apply.
-    expect(
-      within(field).queryByRole('button', { name: 'Apply' }),
-    ).not.toBeInTheDocument();
   });
 
   it('inserts a field of the field menu into the text as it is edited, where the caret was, and the caret goes after it', async () => {
-    const { user, field, textRun } = renderText();
+    // The editor keeps the form when the input stores the text (opening the
+    // menu takes the focus out of the input).
+    const { user, field, textRun } = renderText({ remount: false });
     await user.type(textRun(2), '.');
     await user.click(textRun(1));
     // The caret after "Paid ".
@@ -109,9 +109,6 @@ describe('TokenTextField', () => {
     expect(textRun(2)).toHaveValue('for by ');
     expect(textRun(3)).toHaveValue('.');
     expect(field).toHaveAccessibleDescription('Paid [Kicker]for by [Sponsor].');
-    // It is applied with Apply, as an edit of the text.
-    expect(mocks.updates).toEqual([]);
-    expect(within(field).getByText('Not applied')).toBeInTheDocument();
     await waitFor(() => expect(textRun(2)).toHaveFocus());
     expect(textRun(2).selectionStart).toBe(0);
     expect(
@@ -137,104 +134,62 @@ describe('TokenTextField', () => {
     expect(textRun(1).selectionStart).toBe('Paid for by '.length);
   });
 
-  it('applies an edit once its preview succeeded, and the last text run keeps the focus', async () => {
-    const { store, user, field, textRun } = renderText();
+  it('stores an edit once the text has not changed for a moment, and is not rendered anew while it is typed in', async () => {
+    // The editor keeps the form when a text is stored.
+    const { store, user, field, textRun } = renderText({ remount: false });
     await user.type(textRun(2), '.');
 
-    expect(within(field).getByText('Not applied')).toBeInTheDocument();
-    const apply = within(field).getByRole('button', { name: 'Apply' });
-    expect(apply).toBeDisabled();
-    await waitForPreviewRequest();
-    await waitFor(() => expect(apply).toBeEnabled());
+    expect(mocks.updates).toEqual([]);
+    expect(field).toHaveAttribute('data-canvas-unapplied-draft');
+    // The component preview shows the edit: the input has no preview, Apply
+    // or Reset of its own.
     expect(
-      within(field).getByTestId('token-text-preview-text'),
-    ).toHaveTextContent('Preview value');
-    // The preview runs anew at every pause in typing: it is not announced.
-    expect(within(field).queryByRole('status')).not.toBeInTheDocument();
-
-    await user.click(apply);
+      within(field).queryByRole('button', { name: /Apply|Reset/ }),
+    ).toBeNull();
+    expect(mocks.previewRequests).toEqual([]);
+    await waitForStore();
 
     const applied = composeText('Paid for by {1}.', {
       text_1: storyCandidates.sponsor.source,
     });
-    expect(mocks.updates).toEqual([{ propName: 'text', source: applied }]);
+    await waitFor(() =>
+      expect(mocks.updates).toEqual([{ propName: 'text', source: applied }]),
+    );
     expect(storedSource(store, 'text')).toEqual(applied);
-    const rendered = screen.getByRole('group', { name: 'Text of Text' });
-    const lastRun = within(rendered).getByRole('textbox', {
-      name: 'Text: text 2',
-    }) as HTMLInputElement;
-    expect(lastRun).toHaveValue('.');
-    await waitFor(() => expect(lastRun).toHaveFocus());
-    expect(lastRun.selectionStart).toBe(1);
+    await waitFor(() =>
+      expect(field).not.toHaveAttribute('data-canvas-unapplied-draft'),
+    );
+    expect(textRun(2)).toHaveValue('.');
+    expect(textRun(2)).toHaveFocus();
+    expect(textRun(2).selectionStart).toBe(1);
   });
 
-  it('keeps the last preview, busy, while the preview of the next edit is pending', async () => {
-    let answers = 0;
-    mocks.previewAnswer = () => ({ data: { value: `Preview ${++answers}` } });
-    const { user, field, textRun } = renderText();
-    await user.type(textRun(2), '.');
-    await waitForPreviewRequest();
-    const preview = within(field).getByTestId('token-text-preview-text');
-    await waitFor(() => expect(preview).toHaveTextContent('Preview 1'));
-    const value = within(preview).getByText('Preview 1').parentElement!;
-    expect(value).not.toHaveAttribute('aria-busy');
-
+  it('stores an edit at once when the focus leaves the input', async () => {
+    const { user, textRun } = renderText();
     await user.type(textRun(2), '.');
 
-    expect(preview).toHaveTextContent('Preview 1');
-    expect(preview).not.toHaveTextContent('Evaluating…');
-    expect(value).toHaveAttribute('aria-busy', 'true');
-    expect(value.className).toMatch(/previewStale/);
-    expect(within(field).getByRole('button', { name: 'Apply' })).toBeDisabled();
-    await waitForPreviewRequest();
-    await waitFor(() => expect(preview).toHaveTextContent('Preview 2'));
-    expect(value).not.toHaveAttribute('aria-busy');
-    expect(value.className).not.toMatch(/previewStale/);
+    await user.click(document.body);
+
+    await waitFor(() =>
+      expect(mocks.updates).toEqual([
+        {
+          propName: 'text',
+          source: composeText('Paid for by {1}.', {
+            text_1: storyCandidates.sponsor.source,
+          }),
+        },
+      ]),
+    );
   });
 
-  it('shows the value of an edit of its text at once, from the value of the fields in the last preview', async () => {
-    // The server puts "Acme" in place of the pill of Sponsor.
-    mocks.previewAnswer = ({ source }) => ({
-      data: {
-        value: JSON.stringify(source)
-          .match(/"pattern":\{[^}]*"value":"([^"]*)"/)![1]
-          .replace('{1}', 'Acme'),
-      },
-    });
-    const { user, field, textRun } = renderText();
-    await user.type(textRun(2), '.');
-    await waitForPreviewRequest();
-    const preview = within(field).getByTestId('token-text-preview-text');
-    await waitFor(() => expect(preview).toHaveTextContent('Paid for by Acme.'));
-
-    await user.type(textRun(1), 'proudly ');
-
-    // Before the server answers, and not dimmed: only Apply waits for it.
-    const value = within(preview).getByTestId(
-      'adapter-preview-value',
-    ).parentElement!;
-    expect(preview).toHaveTextContent('Paid for by proudly Acme.');
-    expect(value).toHaveAttribute('aria-busy', 'true');
-    expect(value.className).not.toMatch(/previewStale/);
-    const apply = within(field).getByRole('button', { name: 'Apply' });
-    expect(apply).toBeDisabled();
-    await waitForPreviewRequest();
-    await waitFor(() => expect(apply).toBeEnabled());
-    expect(preview).toHaveTextContent('Paid for by proudly Acme.');
-  });
-
-  it('shows why an edit could not be applied', async () => {
-    const { user, field, textRun } = renderText();
-    await user.type(textRun(2), '.');
-    await waitForPreviewRequest();
-    const apply = within(field).getByRole('button', { name: 'Apply' });
-    await waitFor(() => expect(apply).toBeEnabled());
+  it('shows why an edit could not be stored', async () => {
     mocks.linkError = {
       status: 400,
       data: { errors: ['The text is too long.'] },
     };
-
-    await user.click(apply);
+    const { user, field, textRun } = renderText();
+    await user.type(textRun(2), '.');
+    await waitForStore();
 
     expect(await within(field).findByRole('alert')).toHaveTextContent(
       'The text could not be applied: The text is too long.',
@@ -248,11 +203,10 @@ describe('TokenTextField', () => {
       within(field).getByRole('button', { name: 'Remove Sponsor' }),
     );
 
-    // Other text is left: the edit waits for Apply.
     expect(mocks.updates).toEqual([]);
-    // A plain text has nothing to preview.
-    await user.click(within(field).getByRole('button', { name: 'Apply' }));
+    await waitForStore();
 
+    await waitFor(() => expect(mocks.updates).toHaveLength(1));
     expect(mocks.updates).toEqual([
       {
         propName: 'text',
@@ -276,20 +230,6 @@ describe('TokenTextField', () => {
         screen.getByRole('button', { name: 'Add field to text' }),
       ).toHaveFocus(),
     );
-  });
-
-  it('goes back to the stored text on Reset', async () => {
-    const { user, field, textRun } = renderText();
-    await user.type(textRun(2), '.');
-
-    await user.click(within(field).getByRole('button', { name: 'Reset' }));
-
-    expect(textRun(2)).toHaveValue('');
-    expect(
-      within(field).queryByRole('button', { name: 'Apply' }),
-    ).not.toBeInTheDocument();
-    await waitFor(() => expect(textRun(2)).toHaveFocus());
-    expect(mocks.updates).toEqual([]);
   });
 
   it('opens the text as it is edited in the transform panel from the pill of a field', async () => {
@@ -398,7 +338,7 @@ describe('TokenTextField', () => {
       }
       await user.click(within(menu).getByRole('menuitem', { name: 'Kicker' }));
       expect(field).toHaveAccessibleDescription('Paid for by [Sponsor]');
-      expect(within(field).queryByText('Not applied')).not.toBeInTheDocument();
+      expect(field).not.toHaveAttribute('data-canvas-unapplied-draft');
     } finally {
       noticeSuggestions.props.text = suggestions;
     }
@@ -429,7 +369,7 @@ describe('TokenTextField', () => {
         'Date conversion: Updated',
       ],
     ])(
-      'shows %s as one pill in place of a badge, with nothing to apply',
+      'shows %s as one pill in place of a badge, with nothing to store',
       async (_, source, pill) => {
         const { field, textRun } = renderOnePill(source);
 
@@ -444,10 +384,8 @@ describe('TokenTextField', () => {
           screen.queryByTestId('linked-field-label-text'),
         ).not.toBeInTheDocument();
         // The stored value is not an edit, whichever form it has.
-        await waitForPreviewRequest();
-        expect(
-          within(field).queryByText('Not applied'),
-        ).not.toBeInTheDocument();
+        await waitForStore();
+        expect(mocks.updates).toEqual([]);
         expect(field).not.toHaveAttribute('data-canvas-unapplied-draft');
         expect(mocks.previewRequests).toEqual([]);
       },
@@ -516,7 +454,7 @@ describe('TokenTextField', () => {
       },
     );
 
-    it('stores the default value at once when its pill is removed, as the unlink button of the badge does, and gives the focus to "Add field"', async () => {
+    it('stores the default value when its pill is removed, as the unlink button of the badge does, and gives the focus to "Add field"', async () => {
       const { store, user, field } = renderOnePill(
         storyCandidates.sponsor.source,
       );
@@ -524,7 +462,9 @@ describe('TokenTextField', () => {
       await user.click(
         within(field).getByRole('button', { name: 'Remove Sponsor' }),
       );
+      await waitForStore();
 
+      await waitFor(() => expect(mocks.updates).toHaveLength(1));
       expect(mocks.updates).toEqual([
         {
           propName: 'text',
@@ -550,39 +490,34 @@ describe('TokenTextField', () => {
       );
     });
 
-    it('stores a text typed next to its pill as a Compose text, on Apply', async () => {
-      const { store, user, field, textRun } = renderOnePill(
+    it('stores a text typed next to its pill as a Compose text', async () => {
+      const { store, user, textRun } = renderOnePill(
         storyCandidates.sponsor.source,
       );
 
       await user.type(textRun(1), ' today');
-
-      expect(mocks.updates).toEqual([]);
-      expect(within(field).getByText('Not applied')).toBeInTheDocument();
-      await waitForPreviewRequest();
-      const apply = within(field).getByRole('button', { name: 'Apply' });
-      await waitFor(() => expect(apply).toBeEnabled());
-      await user.click(apply);
+      await waitForStore();
 
       const applied = composeText('{1} today', {
         text_1: storyCandidates.sponsor.source,
       });
-      expect(mocks.updates).toEqual([{ propName: 'text', source: applied }]);
+      await waitFor(() =>
+        expect(mocks.updates).toEqual([{ propName: 'text', source: applied }]),
+      );
       expect(storedSource(store, 'text')).toEqual(applied);
     });
 
-    it('stores a Compose text edited down to one field as that field, on Apply', async () => {
-      const { store, user, field, textRun } = renderText();
+    it('stores a Compose text edited down to one field as that field', async () => {
+      const { store, user, textRun } = renderText();
 
       await user.clear(textRun(1));
-      await waitForPreviewRequest();
-      const apply = within(field).getByRole('button', { name: 'Apply' });
-      await waitFor(() => expect(apply).toBeEnabled());
-      await user.click(apply);
+      await waitForStore();
 
-      expect(mocks.updates).toEqual([
-        { propName: 'text', source: storyCandidates.sponsor.source },
-      ]);
+      await waitFor(() =>
+        expect(mocks.updates).toEqual([
+          { propName: 'text', source: storyCandidates.sponsor.source },
+        ]),
+      );
       expect(storedSource(store, 'text')).toEqual(
         storyCandidates.sponsor.source,
       );
@@ -611,24 +546,27 @@ describe('TokenTextField', () => {
       await waitFor(() => expect(apply).toBeEnabled());
       await user.click(apply);
 
-      // Not a Compose text of the field alone: the input stores the same.
-      expect(mocks.updates).toEqual([
-        { propName: 'text', source: storyCandidates.sponsor.source },
-      ]);
+      // Not a Compose text of the field alone: the input stores the same,
+      // when the panel takes the focus.
+      expect(mocks.updates.at(-1)).toEqual({
+        propName: 'text',
+        source: storyCandidates.sponsor.source,
+      });
       expect(storedSource(store, 'text')).toEqual(
         storyCandidates.sponsor.source,
       );
     });
 
-    it('stores the default value at once when a Compose text emptied of its text loses its last pill', async () => {
+    it('stores the default value when a Compose text emptied of its text loses its last pill', async () => {
       const { store, user, field, textRun } = renderText();
       await user.clear(textRun(1));
-      expect(mocks.updates).toEqual([]);
 
       await user.click(
         within(field).getByRole('button', { name: 'Remove Sponsor' }),
       );
+      await waitForStore();
 
+      await waitFor(() => expect(mocks.updates).toHaveLength(1));
       expect(mocks.updates).toEqual([
         {
           propName: 'text',

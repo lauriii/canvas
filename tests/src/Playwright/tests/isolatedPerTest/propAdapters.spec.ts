@@ -600,12 +600,11 @@ test.describe('Prop adapters', () => {
     );
 
     // Removing the last token turns the value back into the plain text of
-    // the prop, once it is applied. "Add field" takes the focus.
+    // the prop, once it is stored. "Add field" takes the focus.
     await tokenText
       .getByRole('button', { name: 'Remove Title', exact: true })
       .click();
     await expect(textRun(1)).toBeFocused();
-    await page.getByTestId('token-text-apply-heading').click();
     await expect(tokenText).toHaveCount(0);
     await expect(page.getByLabel('Add field to heading')).toBeFocused();
     const headingInput = page.getByLabel('Heading', { exact: true });

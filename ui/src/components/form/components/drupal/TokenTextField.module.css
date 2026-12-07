@@ -1,17 +1,6 @@
-/* The input of a text prop that holds field tokens: the pill editor, its
-   preview and the buttons that apply it. */
+/* The input of a text prop that holds field tokens: the pill editor. */
 .field {
   min-width: 0;
-}
-
-/* Says that the text was edited and not applied yet. */
-.unapplied {
-  flex: none;
-  padding: 0 var(--space-1);
-  color: var(--amber-11);
-  border-radius: var(--radius-1);
-  background-color: var(--amber-3);
-  font-size: var(--font-size-1);
 }
 
 .error {

@@ -410,7 +410,8 @@ Build on the existing Adapter plugin system (adopt, not build):
     - An edit is applied with Apply, which waits for the preview, in both.
       Applying every change as it is made was rejected: a text typed letter
       by letter would store incomplete values, each one a step of undo, and
-      the form is rendered anew after every stored change.
+      the form is rendered anew after every stored change. Amended by
+      decision 49 for the input: it stores an edit as the other inputs do.
 
 23. **A text prop takes field tokens in its own input.** Compose text was a
     mode: an author picked a transform, then built "Paid for by [Sponsor]"
@@ -435,7 +436,8 @@ Build on the existing Adapter plugin system (adopt, not build):
       whose fields can all be empty for a required prop, open the panel
       instead. After that, edits are applied with Apply, as in the panel
       (decision 22): the form is rendered anew after every stored change,
-      which would lose the caret.
+      which would lose the caret. Amended by decision 49: edits are stored
+      as the author types.
     - Removing the last token stores the plain text again, not a Compose
       text of literal text: the prop is back to the value it had before
       tokens, and its own input.
@@ -1382,8 +1384,8 @@ Build on the existing Adapter plugin system (adopt, not build):
       transform that the text is written as, or with the field row only,
       whichever form is stored. A removal that leaves the whole text empty
       stores it at once, as the unlink button of the badge does; with
-      other text left it edits the text, which waits for Apply.
-      Text typed next to the pill is applied with Apply as a Compose text.
+      other text left it edits the text.
+      Text typed next to the pill is stored as a Compose text.
       "+ Add field" inserts at the cursor: another transform takes the
       place of the stored one from the field row of the panel.
     - Amends decision 23: a field and one transform are stored as they are
@@ -1416,6 +1418,23 @@ Build on the existing Adapter plugin system (adopt, not build):
       value, so picking the field that the transform reads there changes
       nothing. The panel, which the badge opens otherwise, edits the
       transform.
+
+49. **The input with field tokens stores an edit as the other inputs do.**
+    A product review asked why the input showed a preview, "Not applied",
+    Reset and Apply under a text that the author typed. No other input of
+    the form has them. The input now stores the text once it has not
+    changed for the debounce of the form (400 ms), or at once when the
+    focus leaves it. The component preview shows the result.
+    - The reasons of decision 22 do not hold for this input. The editor
+      keeps the input when the text is stored, with its focus and caret
+      (checked in the editor). A field pill is complete when it is
+      inserted, and a transform pill gets its settings in the panel, which
+      keeps its own Apply. A text that the server rejects shows why under
+      the input. Each pause in typing is one step of undo, as in the plain
+      input of the prop.
+    - Amends decisions 22 and 23 for the input. The panel keeps Apply and
+      its preview: it edits a chain, whose steps are incomplete while the
+      author builds them.
 
 Resolved design questions:
 

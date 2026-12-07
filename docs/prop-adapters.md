@@ -1268,8 +1268,7 @@ configuration panel:
   each pill (`optimisticCombineValue()`). A value that the literal text
   splits in more than one way is not guessed. Apply still waits for the
   server.
-  The preview of the input with field tokens of a text prop is not
-  announced: it runs anew at every pause in typing. The preview row shows
+  The preview row shows
   the value as the author reads it (`propValueText()`): a boolean by what
   it means for the prop, Shown or Hidden for a prop whose name says that it
   shows or hides something (`visible`, `showBadge`, `isHidden`), else On or
@@ -1481,7 +1480,7 @@ the form, which is mounted anew on every undo and redo. It holds:
 - **A focus request**: the element of a prop that takes the focus once it
   is rendered anew, once: its "Add field" button after a link, an Apply or an
   unlink, a text run of its input with field tokens after the first field
-  token or an Apply there. It is taken in an effect of the element that is
+  token. It is taken in an effect of the element that is
   rendered (anew) for that prop and component: "Add field" when it mounts
   or its linked state changes, the input with field tokens when it mounts or
   its stored value changes. It moves only a focus that is lost (on the page,
@@ -1668,8 +1667,7 @@ stored as the transforms that exist, and nothing else
   Compose text, as the panel shows it: text runs, field pills and
   transform pills. It has no insert buttons of its own (ADR 0025 decision
   46): the field menu of "Add field" inserts a token into the text as it is
-  edited, at the caret where it was last, else at the end, and the text is
-  applied with Apply. Once the text holds as many fields and transforms as
+  edited, at the caret where it was last, else at the end. Once the text holds as many fields and transforms as
   Compose text can, the items of the menu cannot be picked, and the menu
   says why, in a line that also describes it. A token has no settings under the input (ADR 0025 decision
   22): inserting a transform, or clicking a pill of a field or of a
@@ -1713,10 +1711,9 @@ stored as the transforms that exist, and nothing else
     default value of the prop, as the unlink button of the badge does, and
     "Add field" takes the focus. Any removal that leaves the whole text
     empty does so, also of a pill whose text the author cleared first.
-    With other text left, removing a pill edits the text, which waits for
-    Apply.
-  - Text typed next to the pill edits the text: Apply stores a Compose
-    text. Text is typed after the pill: the text runs of a text start with
+    With other text left, removing a pill edits the text.
+  - Text typed next to the pill edits the text, which is stored as a
+    Compose text. Text is typed after the pill: the text runs of a text start with
     a pill, not with a text run. A Compose text that is edited down to one
     pill is stored as that pill stands for.
   - A field whose value is no plain text (a number, an email address) is
@@ -1729,27 +1726,27 @@ stored as the transforms that exist, and nothing else
     `{1}` with the field, or with the transform as the step before it)
     shows as the same pill, and is not an edit: the input compares the
     text with what the stored text is written as, not with the stored
-    source. It is written anew only when the author applies an edit.
-- **Removing the last token turns the text back into plain text.** Applied,
-  a text without tokens is stored as the static value of the prop, and the
+    source. It is written anew only when the author edits it.
+- **Removing the last token turns the text back into plain text.** Stored,
+  a text without tokens is the static value of the prop, and the
   prop shows its plain input again, with "Add field" focused. An empty
-  text stores the default value of the prop, as unlinking does: a removal
-  that leaves the whole text empty stores it at once, without Apply. The form
+  text stores the default value of the prop, as unlinking does. The form
   keeps the value that the plain input had before the prop held tokens:
-  Apply clears it, so that the plain input shows the stored text.
-- **An edit is applied like in the transform panel**: Apply and Reset
-  show once the text differs from the stored value, with "Not applied".
-  Apply is enabled once the preview of the edited text succeeded, so a text
-  that is not complete is never stored. A text without tokens needs no
-  preview. After Apply the last text run takes the focus, and after Reset
-  too. A pill opens the transform panel with the text as it is edited, as
+  storing the text clears it, so that the plain input shows the stored
+  text.
+- **An edit is stored like in the other inputs** (ADR 0025 decision 49):
+  once the text has not changed for 400 ms (`DEBOUNCE_TIMEOUT`), or at
+  once when the focus leaves the input. The input has no preview, Apply or
+  Reset: the component preview shows the result, and a text that the
+  server rejects shows why under the input. The editor keeps the input
+  when the text is stored, so its focus and caret stay. A pill opens the transform panel with the text as it is edited, as
   two steps when it holds a transform token, or, for a text of one
   transform pill, as that transform alone. An edited text of one field
   pill opens as the Compose text of that field, which the panel stores as
   the field.
 - **Focus and keys.** Backspace and Delete in the input do not reach the
   editor's shortcuts, as nowhere in the Settings panel, and neither do
-  undo and redo while an edit is not applied (`data-canvas-unapplied-draft`). An undo or a redo with the focus in the input renders it anew:
+  undo and redo while an edit is not stored yet (`data-canvas-unapplied-draft`). An undo or a redo with the focus in the input renders it anew:
   its last text run takes the focus, or "Add field" of the prop when the
   stored value is no text with tokens any more, such as the plain text. The
   prop takes the focus back again when the form of the component is
