@@ -7,7 +7,9 @@ import Welcome from '@/features/welcome/Welcome';
 const mocks = vi.hoisted(() => ({
   canCreatePages: true,
   pages: [] as Array<Record<string, unknown>>,
-  patterns: {} as Record<string, { id: string; name: string }>,
+  patterns: {} as Record<string, unknown>,
+  pagesError: null as null | { status: number },
+  frontendComponentIds: null as Set<string> | null,
   createContent: vi.fn(),
   navigateToEditor: vi.fn(),
 }));
@@ -22,8 +24,11 @@ vi.mock('@/hooks/useEditorNavigation', () => ({
 
 vi.mock('@/services/content', () => ({
   useGetContentListQuery: () => ({
-    data: { items: mocks.pages, totalCount: mocks.pages.length },
+    data: mocks.pagesError
+      ? undefined
+      : { items: mocks.pages, totalCount: mocks.pages.length },
     isLoading: false,
+    error: mocks.pagesError ?? undefined,
   }),
   useCreateContentMutation: () => [mocks.createContent, {}],
 }));
@@ -34,7 +39,15 @@ vi.mock('@/services/patterns', () => ({
   }),
 }));
 
-vi.mock('@/utils/drupal-globals', () => ({
+vi.mock('@/hooks/useActiveFrontendComponentIds', () => ({
+  useActiveFrontendComponentIds: () => ({
+    componentIds: mocks.frontendComponentIds,
+    isLoading: false,
+  }),
+}));
+
+vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getCanvasSettings: () => ({
     contentEntityCreateOperations: mocks.canCreatePages
       ? { canvas_page: { canvas_page: 'Page' } }
@@ -54,6 +67,8 @@ describe('Welcome', () => {
     mocks.canCreatePages = true;
     mocks.pages = [];
     mocks.patterns = {};
+    mocks.pagesError = null;
+    mocks.frontendComponentIds = null;
     vi.clearAllMocks();
   });
 
@@ -77,13 +92,54 @@ describe('Welcome', () => {
 
   it('opens a recent page, labeled with its unsaved title', () => {
     mocks.pages = [
-      { id: 3, title: 'About', autoSaveLabel: 'About us', status: false },
+      {
+        id: 3,
+        title: 'About',
+        autoSaveLabel: 'About us',
+        status: false,
+        links: { 'edit-form': '/canvas/editor/canvas_page/3' },
+      },
+      // Not editable: no edit link.
+      { id: 4, title: 'Locked', autoSaveLabel: null, status: true, links: {} },
     ];
     renderWelcome();
 
     fireEvent.click(screen.getByRole('button', { name: /About us/ }));
     expect(mocks.navigateToEditor).toHaveBeenCalledWith('canvas_page', 3);
     expect(screen.getByText('Draft')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Locked' })).toBeNull();
+  });
+
+  it('reports a failed page list instead of a missing permission', () => {
+    mocks.canCreatePages = false;
+    mocks.pagesError = { status: 500 };
+    renderWelcome();
+
+    expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ask your site administrator/)).toBeNull();
+  });
+
+  it('offers only patterns the active headless frontend can render', () => {
+    const node = (type: string) => ({ type, slots: [] });
+    mocks.patterns = {
+      hero: {
+        id: 'hero',
+        name: 'Hero section',
+        layoutModel: { layout: [node('js.hero@abc')] },
+      },
+      other: {
+        id: 'other',
+        name: 'Other frontend',
+        layoutModel: { layout: [node('js.unknown@abc')] },
+      },
+    };
+    mocks.frontendComponentIds = new Set(['js.hero']);
+    renderWelcome();
+
+    expect(
+      screen.getByRole('button', { name: 'Hero section' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Other frontend' })).toBeNull();
   });
 
   it('hides creation without permission, and says whom to ask', () => {
@@ -98,9 +154,26 @@ describe('Welcome', () => {
     expect(screen.getByText(/Ask your site administrator/)).toBeInTheDocument();
   });
 
+  it('treats a forbidden page list as no pages', () => {
+    mocks.canCreatePages = false;
+    mocks.pagesError = { status: 403 };
+    renderWelcome();
+
+    expect(screen.getByText(/Ask your site administrator/)).toBeInTheDocument();
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+  });
+
   it('lists existing pages to a user who cannot create pages', () => {
     mocks.canCreatePages = false;
-    mocks.pages = [{ id: 1, title: 'Home', autoSaveLabel: null, status: true }];
+    mocks.pages = [
+      {
+        id: 1,
+        title: 'Home',
+        autoSaveLabel: null,
+        status: true,
+        links: { 'edit-form': '/canvas/editor/canvas_page/1' },
+      },
+    ];
     renderWelcome();
 
     expect(screen.getByRole('button', { name: 'Home' })).toBeInTheDocument();

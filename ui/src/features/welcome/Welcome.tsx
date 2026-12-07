@@ -16,6 +16,8 @@ import {
   Text,
 } from '@radix-ui/themes';
 
+import { usesOnlyComponents } from '@/components/list/PatternList';
+import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import {
   useCreateContentMutation,
@@ -44,12 +46,20 @@ const Welcome: React.FC = () => {
       ?.canvas_page;
 
   // The list is sorted by most recent revision first.
-  const { data: pageList, isLoading: isPagesLoading } = useGetContentListQuery({
-    entityType: 'canvas_page',
-  });
+  const {
+    data: pageList,
+    isLoading: isPagesLoading,
+    error: pagesError,
+  } = useGetContentListQuery({ entityType: 'canvas_page' });
+  // A 403 means the user may not edit pages: that is no pages, not a failure.
+  const isPagesError =
+    !!pagesError && !('status' in pagesError && pagesError.status === 403);
   const { data: patterns } = useGetPatternsQuery(undefined, {
     skip: !canCreatePages,
   });
+  // Null when no headless frontend restricts which components can render.
+  const { componentIds: frontendComponentIds, isLoading: isFrontendsLoading } =
+    useActiveFrontendComponentIds();
   const [createContent, { data: created, error: createError, isLoading }] =
     useCreateContentMutation();
 
@@ -65,14 +75,36 @@ const Welcome: React.FC = () => {
     }
   }, [createError, showBoundary]);
 
-  const recentPages = (pageList?.items ?? []).slice(0, RECENT_PAGES_LIMIT);
-  const patternList = Object.values(patterns ?? {}).slice(0, PATTERNS_LIMIT);
+  // The listing includes pages that an access hook forbids editing; only
+  // editable ones have an edit link.
+  const recentPages = (pageList?.items ?? [])
+    .filter((page) => page.links['edit-form'])
+    .slice(0, RECENT_PAGES_LIMIT);
+  // Same restriction as the Library: the active headless frontend can only
+  // render patterns built from its own components.
+  const patternList = isFrontendsLoading
+    ? []
+    : Object.values(patterns ?? {})
+        .filter(
+          (pattern) =>
+            !frontendComponentIds ||
+            usesOnlyComponents(
+              pattern.layoutModel.layout,
+              frontendComponentIds,
+            ),
+        )
+        .slice(0, PATTERNS_LIMIT);
   const hasNothingToDo =
-    !canCreatePages && !isPagesLoading && recentPages.length === 0;
+    !canCreatePages &&
+    !isPagesLoading &&
+    !isPagesError &&
+    recentPages.length === 0;
 
   return (
-    <Flex align="center" justify="center" width="100%" p="5">
-      <Flex direction="column" gap="5" maxWidth="480px" width="100%">
+    // The editor area does not scroll: scroll here, so short windows don't
+    // clip the actions. Auto margins center the content when it fits.
+    <Flex width="100%" height="100%" p="5" overflowY="auto">
+      <Flex direction="column" gap="5" maxWidth="480px" width="100%" m="auto">
         <Flex direction="column" gap="1">
           <Heading as="h2" size="5">
             Welcome to Canvas
@@ -152,6 +184,17 @@ const Welcome: React.FC = () => {
               </Flex>
             </section>
           </Flex>
+        )}
+
+        {isPagesError && (
+          <Callout.Root color="red">
+            <Callout.Icon>
+              <InfoCircledIcon />
+            </Callout.Icon>
+            <Callout.Text>
+              Your pages could not be loaded. Reload to try again.
+            </Callout.Text>
+          </Callout.Root>
         )}
 
         {hasNothingToDo && (

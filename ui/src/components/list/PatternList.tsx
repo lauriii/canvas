@@ -23,7 +23,7 @@ interface PatternListProps {
 }
 
 /** Whether every component in the tree is one of the given components. */
-const usesOnlyComponents = (
+export const usesOnlyComponents = (
   nodes: ComponentNode[],
   componentIds: Set<string>,
 ): boolean =>
