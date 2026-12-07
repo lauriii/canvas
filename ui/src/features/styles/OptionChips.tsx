@@ -21,7 +21,7 @@ export interface OptionChip {
  * With `onRename`, double-click or F2 renames an offered chip in place.
  *
  * Used by the brand kit, which decides what the site offers, and the code
- * editor, which narrows that for one component.
+ * editor, which narrows a style's options for one component on every site.
  */
 export default function OptionChips({
   chips,

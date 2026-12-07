@@ -15,7 +15,7 @@ Core keeps one definition per style ID, discovered from every installed module a
 ## Decision
 
 1. **One brand per site, and the brand kit is the brand.** `canvas.brand_kit.global` gains an optional `styles` mapping. Per style, it holds offered `options`, `label` and `labels` overrides, and `fallbacks` for options the site does not offer. The brand kit already has the owner, permission, drafts, publishing, and CLI file this needs.
-2. **Effective definitions.** `ComponentStyles` applies the brand kit (the draft in editor contexts) on top of core's definitions. The Style tab, rendering, headless output, `useStyleOptions()`, and CLI types all use the result.
+2. **Effective definitions.** `ComponentStyles` applies the brand kit (the draft in editor contexts) on top of core's definitions. The Style tab, rendering, headless output, `useStyleOptions()`, and CLI types all use the result. Component data > Styles in the code editor edits a component's accepted styles and limits against the definitions before the brand kit, like `ComponentStyles::forComponent()`, because those travel with the component to every site. The brand kit only adds hints there.
 3. **Fallbacks at render, never in storage.** A stored option the site does not offer renders as its fallback, one step at most, or is skipped and reported. Content moving between brands keeps its values.
 4. **A shared vocabulary.** Style IDs and role-named option IDs (`base`, `inverse`, `highlight`) are defined once, in a design system module or base theme. Option CSS references design tokens (ADR 0029), so brands supply values.
 

@@ -21,6 +21,7 @@ import {
 import OptionChips from '@/features/styles/OptionChips';
 import { groupByCategory, machineNameFor } from '@/features/styles/styleUtils';
 import { useStyleDefinitions } from '@/features/styles/useComponentStyles';
+import { useGetUnbrandedStylesQuery } from '@/services/styles';
 
 import type { OptionChip } from '@/features/styles/OptionChips';
 import type { CodeComponent } from '@/types/CodeComponent';
@@ -33,8 +34,9 @@ export const RESERVED_STYLE_PROP_NAMES = ['className', 'style', 'styleParts'];
 const RENAME_GUIDE =
   'https://project.pages.drupalcode.org/canvas/code-components/styles#rename-a-reserved-prop';
 const CLASS_NAME_SNIPPET = "className={cn('…', className)}";
+const HIDDEN_HERE =
+  'This site’s brand kit turns it off. Other sites may offer it.';
 
-/** Whether every option sets `class` or `style`, so `className` covers it. */
 /**
  * Code that sets a style's attribute. `useStyleOptions()` returns option IDs,
  * so options whose value differs from their ID are mapped to the value.
@@ -48,6 +50,7 @@ export const attributeSnippet = (definition: StyleDefinition) => {
   return `${definition.options[0]?.attribute}={${mapped}}`;
 };
 
+/** Whether every option sets `class` or `style`, so `className` covers it. */
 const onlySetsClassOrStyle = (definition: StyleDefinition) =>
   definition.options.every((option) =>
     ['class', 'style'].includes(option.attribute),
@@ -63,9 +66,17 @@ const storedPart = (part: Part) => ({
   limits: part.limits ?? {},
 });
 
+/** Brand kit color folder names match regardless of case, as on the server. */
+const sameFolder = (a: string, b: string) =>
+  a.toLowerCase() === b.toLowerCase();
+
 /**
  * Checks or unchecks one choice in a limit: a fixed option, a brand kit
- * color folder, or custom values. A limit that allows everything is no limit.
+ * color folder, or custom values. IDs this site doesn't know, such as another
+ * theme's options or another site's folders, are kept. A limit that allows
+ * every known choice and names nothing else is no limit.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::inFolders()
  *
  * @returns
  *   The limit, or undefined when it no longer narrows anything.
@@ -77,12 +88,21 @@ export function withChoice(
   checked: boolean,
 ): StyleLimit | undefined {
   const next: StyleLimit = { ...limit };
-  const toggle = (all: string[], current: string[] | undefined, id: string) => {
-    const list = (current ?? all).filter((item) => item !== id);
-    const updated = checked
-      ? all.filter((item) => list.includes(item) || item === id)
-      : list;
-    return updated.length === all.length ? undefined : updated;
+  const toggle = (
+    all: string[],
+    current: string[] | undefined,
+    id: string,
+    same = (a: string, b: string) => a === b,
+  ) => {
+    const has = (list: string[], item: string) =>
+      list.some((other) => same(other, item));
+    const unknown = (current ?? []).filter((item) => !has(all, item));
+    const known = all.filter((item) =>
+      same(item, id) ? checked : has(current ?? all, item),
+    );
+    return unknown.length === 0 && known.length === all.length
+      ? undefined
+      : [...known, ...unknown];
   };
   if ('option' in choice) {
     next.options = toggle(
@@ -97,6 +117,7 @@ export function withChoice(
       ),
       limit?.folders,
       choice.folder,
+      sameFolder,
     );
   } else {
     next.custom = checked ? undefined : false;
@@ -127,35 +148,40 @@ export function withAdvanced(
 /**
  * A style's choices on one element, as chips: fixed options, brand kit color
  * folders, and custom values. The last fixed option or folder stays on:
- * removing the style is how to offer none. Options the site withdrew show
- * struck through and can't be offered here.
+ * removing the style is how to offer none.
+ *
+ * @param definition
+ *   The style before the brand kit: a component's limit applies on every site.
+ * @param limit
+ *   The component's limit for the style, if any.
+ * @param offered
+ *   The style as this site offers it. When given, choices this site's brand
+ *   kit turns off are marked "hidden here", and stay toggleable.
  */
 export function limitChips(
   definition: StyleDefinition,
   limit: StyleLimit | undefined,
+  offered?: StyleDefinition,
 ): OptionChip[] {
   const fixed = definition.options.filter((o) => o.kind === 'option');
   const folders = [
     ...new Set(definition.options.map((o) => o.folder ?? '')),
   ].filter(Boolean);
+  const hiddenHere = { note: 'hidden here', title: HIDDEN_HERE };
   const chips: OptionChip[] = [
     ...fixed.map((option) => ({
       id: `option:${option.id}`,
       label: option.label,
       on: !limit?.options || limit.options.includes(option.id),
-    })),
-    ...Object.entries(definition.notOffered).map(([id, label]) => ({
-      id: `withdrawn:${id}`,
-      label,
-      on: false,
-      disabled: true,
-      title: 'Turned off in the brand kit',
+      ...(offered && option.id in offered.notOffered ? hiddenHere : {}),
     })),
     ...folders.map((folder) => ({
       id: `folder:${folder}`,
       label: folder,
       swatch: definition.options.find((o) => o.folder === folder)?.swatch,
-      on: !limit?.folders || limit.folders.includes(folder),
+      on:
+        !limit?.folders ||
+        limit.folders.some((name) => sameFolder(name, folder)),
     })),
   ];
   const lastOn = chips.filter((chip) => chip.on);
@@ -169,6 +195,7 @@ export function limitChips(
       label: 'Custom',
       on: limit?.custom !== false,
       title: 'Editors can enter their own value',
+      ...(offered && !offered.custom ? hiddenHere : {}),
     });
   }
   return chips;
@@ -187,6 +214,12 @@ const choiceOf = (chipId: string): Parameters<typeof withChoice>[2] =>
  * and its parts accept, and which of each style's options they offer.
  * Saving creates a new component version; existing instances keep their
  * version until upgraded.
+ *
+ * Choices come from every style and option the site's extensions define,
+ * before the brand kit, because limits travel with the component to other
+ * sites. The brand kit only adds hints.
+ *
+ * @see \Drupal\canvas\Style\ComponentStyles::forComponent()
  */
 export default function Styles() {
   const dispatch = useAppDispatch();
@@ -198,7 +231,14 @@ export default function Styles() {
   const styleLimits =
     useAppSelector(selectCodeComponentProperty('styleLimits')) ?? {};
   const parts = useAppSelector(selectCodeComponentProperty('styleParts')) ?? {};
-  const { active, definitions } = useStyleDefinitions();
+  // This site's brand kit: hints only.
+  const { definitions: offered, hiddenStyles } = useStyleDefinitions();
+  const { data: unbranded, isError } = useGetUnbrandedStylesQuery();
+  const active = Boolean(unbranded?.active);
+  const definitions = useMemo(
+    () => Object.fromEntries((unbranded?.styles ?? []).map((d) => [d.id, d])),
+    [unbranded],
+  );
   // The element whose styles are listed: the component, or one of its parts.
   const [element, setElement] = useState(ROOT);
   const [newPart, setNewPart] = useState<string | null>(null);
@@ -248,6 +288,10 @@ export default function Styles() {
     );
   };
 
+  // Until the definitions load, there is nothing to list or narrow.
+  if (!unbranded && !isError) {
+    return null;
+  }
   if (!active) {
     return (
       <Text as="p" size="1" color="gray" my="3">
@@ -269,10 +313,12 @@ export default function Styles() {
   const ignoresClassName = acceptsStyles && !/\bclassName\b/.test(sourceCodeJs);
 
   const chosen = listed.map((id) => definitions[id]).filter(Boolean);
-  // Parts receive `className` and `style` only.
+  // Parts receive `className` and `style` only. Styles this site's brand kit
+  // hides aren't offered, but stay when listed.
   const addable = all.filter(
     (definition) =>
       !listed.includes(definition.id) &&
+      !(definition.id in hiddenStyles) &&
       (!part || onlySetsClassOrStyle(definition)),
   );
   const addGroups = groupByCategory(addable.filter(onlySetsClassOrStyle));
@@ -479,6 +525,11 @@ export default function Styles() {
                 >
                   {definition.label}
                 </Text>
+                {definition.id in hiddenStyles && (
+                  <Text size="1" color="gray" title={HIDDEN_HERE}>
+                    Hidden on this site
+                  </Text>
+                )}
                 <Text
                   as="label"
                   size="1"
@@ -512,7 +563,11 @@ export default function Styles() {
               </div>
               <OptionChips
                 label={`${definition.label} options`}
-                chips={limitChips(definition, limits[definition.id])}
+                chips={limitChips(
+                  definition,
+                  limits[definition.id],
+                  offered[definition.id],
+                )}
                 onToggle={(chipId, on) =>
                   setLimit(
                     definition.id,
