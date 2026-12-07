@@ -203,13 +203,16 @@ abstract class ComponentSourceBase extends PluginBase implements ComponentSource
   /**
    * {@inheritdoc}
    *
-   * This default still builds the preview, and then drops it. Override it in
-   * sources where building is expensive or has side effects.
+   * This default never calls ::getClientSideInfo(), because that builds the
+   * preview. It only provides the slots of sources with slots. Sources whose
+   * existing instances need more on the client side, such as prop sources or
+   * transforms, must override this.
    */
   public function getClientSideMetadata(Component $component): array {
-    $info = $this->getClientSideInfo($component);
-    unset($info['build']);
-    return $info;
+    if ($this instanceof ComponentSourceWithSlotsInterface) {
+      return ['metadata' => ['slots' => $this->getSlotDefinitions()]];
+    }
+    return [];
   }
 
   /**

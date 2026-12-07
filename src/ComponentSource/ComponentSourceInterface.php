@@ -257,7 +257,8 @@ interface ComponentSourceInterface extends PluginInspectionInterface, Derivative
    *   A component config entity that uses this source.
    *
    * @return array{'source'?: string, propSources?: array<string, array>, type?: 'external', hasFallbackImplementation?: bool}
-   *   The same as ::getClientSideInfo(), without the 'build' key.
+   *   What ::getClientSideInfo() returns besides the 'build' key, as far as
+   *   existing instances need it.
    *
    * @see \Drupal\canvas\Controller\ApiUiDisabledComponentsController
    */
