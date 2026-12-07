@@ -189,9 +189,11 @@ function hook_canvas_content_operation(EntityInterface $entity): array {
  *   when it is disabled or may not be added: they show their name, their
  *   slots and their props form, and can be edited, moved, and deleted.
  * - `use`: may add new instances of the Component. Only Components with `use`
- *   access are offered for adding, for example in the Library. `use` requires
- *   `view`, and is always forbidden for disabled Components: no module can
- *   make a disabled Component usable.
+ *   access are in the component list, from which the Library and other
+ *   clients offer Components to add. Duplicating, copying, and pasting
+ *   existing instances is not prevented. `use` requires `view`, and is always
+ *   forbidden for disabled Components: no module can make a disabled
+ *   Component usable.
  * - `view label`: may see the Component's label.
  *
  * To restrict who may add a Component, return FORBIDDEN for `use`: neutral is

@@ -165,11 +165,12 @@ final class ApiConfigControllers extends ApiControllerBase {
         // entity with a component tree, or auto-save. The consequence is a
         // ceiling, until the next change to any Component:
         // - a disabled Component whose last instance is removed stays listed,
-        //   which is harmless because the Canvas UI never offers it for adding;
+        //   which is harmless because the Canvas UI only uses this response for
+        //   existing instances;
         // - a disabled Component that gains its first instance after it was
         //   disabled is missing, so that instance shows as unavailable.
         //   Disabling a Component saves it, which invalidates this response,
-        //   and an up-to-date Canvas UI never adds disabled Components. But
+        //   and an up-to-date Library never offers disabled Components. But
         //   importing content or config, a client that adds instances of
         //   disabled Components anyway, and a Canvas UI opened before the
         //   Component was disabled (it does not reload the component list on

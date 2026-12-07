@@ -128,8 +128,9 @@ The `Component` config entity contains:
   "obsolete"). Existing content can then continue to use disabled `Component`s (in other words: nothing breaks), while
   new content must use the most current Site Builder-curated list of `Component`s. In terms of entity access: a disabled
   `Component` is always denied the `use` operation ("may add new instances"), which the component list requires, while
-  the Canvas UI still gets the metadata of disabled `Component`s that are in use, so their existing instances keep
-  their name, slots and props form (see [ADR 0035](adr/0035-separate-seeing-a-component-from-adding-new-instances.md)).
+  the Canvas UI still loads disabled `Component`s that are in use from a separate, internal list, so their existing
+  instances keep their name, slots and props form (see
+  [ADR 0035](adr/0035-separate-seeing-a-component-from-adding-new-instances.md)).
   Modules can restrict adding a `Component` the same way, by denying `use` in `hook_component_access()` (see
   `canvas.api.php`).
 - which `field type` and `field widget` must be used to populate it with `unstructured data` — for algorithmic details,
