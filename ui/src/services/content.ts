@@ -24,8 +24,11 @@ export interface CreateContentResponse {
 }
 
 export interface CreateContentRequest {
+  // Duplicates this entity.
   entity_id?: string;
   entity_type: string;
+  // Starts the new entity with a copy of this pattern's components.
+  pattern?: string;
 }
 
 export interface SetLangcodeRequest {
@@ -168,10 +171,10 @@ export const contentApi = createApi({
       CreateContentResponse,
       CreateContentRequest
     >({
-      query: ({ entity_type, entity_id }) => ({
+      query: ({ entity_type, entity_id, pattern }) => ({
         url: `/canvas/api/v0/content/${entity_type}`,
         method: 'POST',
-        body: entity_id ? { entity_id } : {},
+        body: entity_id ? { entity_id } : pattern ? { pattern } : {},
       }),
       // Instead of invalidating the cache tag { type: 'Content', id: 'LIST' }, we manually refetch the first 50 items after creation.
       // The newly added page is ensured to be the first item of the pages due to the sort order used by the backend.
