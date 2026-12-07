@@ -38,6 +38,12 @@
       "groupName": "vitest major"
     },
     {
+      "matchManagers": ["npm"],
+      "matchUpdateTypes": ["major"],
+      "matchPackageNames": ["@changesets/**"],
+      "groupName": "changesets major"
+    },
+    {
       "description": "These majors require ESLint 10. Remove this rule when upgrading to ESLint 10.",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["major"],
