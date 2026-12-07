@@ -7,6 +7,7 @@ namespace Drupal\canvas\ComponentSource;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Style\ComponentStyles;
+use Drupal\canvas\Style\StyleDeclaration;
 use Drupal\canvas\Utility\TypedDataHelper;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Component\Utility\SortArray;
@@ -71,6 +72,12 @@ abstract class ComponentSourceBase extends PluginBase implements ComponentSource
       if ($settings['styles'] === NULL || $settings['styles'] === ComponentStyles::defaultSetting()) {
         unset($settings['styles']);
       }
+    }
+    // How the Style tab lists styles (`advanced`, part labels) is not part of
+    // a version's identity either: changing it updates the active version.
+    // @see \Drupal\canvas\ComponentSource\ComponentSourceManager::generateComponents()
+    if (\is_array($settings)) {
+      $settings = StyleDeclaration::withoutDisplaySettings($settings);
     }
     $normalized_data = [
       'settings' => $settings,

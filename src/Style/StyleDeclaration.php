@@ -138,6 +138,56 @@ final class StyleDeclaration {
   }
 
   /**
+   * Stored settings without what only changes how the Style tab lists styles.
+   *
+   * Drops `advanced` from every limit, limits left empty by that, and part
+   * labels. What remains decides which values render, so it is a version's
+   * identity.
+   *
+   * @see \Drupal\canvas\ComponentSource\ComponentSourceBase::generateVersionHash()
+   */
+  public static function withoutDisplaySettings(array $settings): array {
+    $strip = static function (mixed $limits): mixed {
+      if (!\is_array($limits)) {
+        return $limits;
+      }
+      foreach ($limits as $style_id => $limit) {
+        if (\is_array($limit)) {
+          unset($limit['advanced']);
+          if ($limit === []) {
+            unset($limits[$style_id]);
+            continue;
+          }
+          $limits[$style_id] = $limit;
+        }
+      }
+      return $limits;
+    };
+    if (\array_key_exists('style_limits', $settings)) {
+      $settings['style_limits'] = $strip($settings['style_limits']);
+      if ($settings['style_limits'] === []) {
+        unset($settings['style_limits']);
+      }
+    }
+    if (\is_array($settings['style_parts'] ?? NULL)) {
+      foreach ($settings['style_parts'] as $part => $definition) {
+        if (!\is_array($definition)) {
+          continue;
+        }
+        unset($definition['label']);
+        if (\array_key_exists('limits', $definition)) {
+          $definition['limits'] = $strip($definition['limits']);
+          if ($definition['limits'] === []) {
+            unset($definition['limits']);
+          }
+        }
+        $settings['style_parts'][$part] = $definition;
+      }
+    }
+    return $settings;
+  }
+
+  /**
    * Moves stored values that a new component version moved between elements.
    *
    * A value whose element no longer accepts its style moves to the one new

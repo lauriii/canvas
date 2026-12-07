@@ -133,6 +133,28 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertEquals(['options' => ['small'], 'advanced' => TRUE], ComponentStyles::limitFor(self::component('js.canvas_test_styles_hero'), 'spacing'));
     self::assertSame(['gap', 'spacing'], $hero->normalizeForClientSide()->values['styles']);
     self::assertEquals(['spacing' => ['options' => ['small'], 'advanced' => TRUE]], $hero->normalizeForClientSide()->values['styleLimits']);
+    // `advanced` and part labels only change how the Style tab lists styles:
+    // the active version is updated in place.
+    $version = self::component('js.canvas_test_styles_hero')->getActiveVersion();
+    $hero->updateFromClientSide([
+      'styles' => ['gap' => NULL, 'spacing' => ['options' => ['small']]],
+      'styleParts' => ['title' => ['label' => 'Heading', 'styles' => ['gap' => ['advanced' => TRUE], 'spacing' => ['options' => ['small']]]]],
+    ]);
+    $hero->save();
+    $component = self::component('js.canvas_test_styles_hero');
+    self::assertSame($version, $component->getActiveVersion());
+    self::assertSame(['spacing' => ['options' => ['small']]], ComponentStyles::limitsFor($component));
+    self::assertEquals(['label' => 'Heading', 'styles' => ['gap', 'spacing'], 'limits' => ['gap' => ['advanced' => TRUE], 'spacing' => ['options' => ['small']]]], $this->styles->partsFor($component)['title']);
+    // Reordering parts updates the active version in place too.
+    $title = ['label' => 'Heading', 'styles' => ['gap' => ['advanced' => TRUE], 'spacing' => ['options' => ['small']]]];
+    $hero->updateFromClientSide(['styleParts' => ['title' => $title, 'body' => ['label' => 'Body', 'styles' => ['gap']]]]);
+    $hero->save();
+    $version = self::component('js.canvas_test_styles_hero')->getActiveVersion();
+    $hero->updateFromClientSide(['styleParts' => ['body' => ['label' => 'Body', 'styles' => ['gap']], 'title' => $title]]);
+    $hero->save();
+    $component = self::component('js.canvas_test_styles_hero');
+    self::assertSame($version, $component->getActiveVersion());
+    self::assertSame(['body', 'title'], \array_keys($this->styles->partsFor($component)));
     // A list replaces them.
     $hero->updateFromClientSide(['styles' => ['spacing']]);
     self::assertSame([], $hero->getStyleLimits());
