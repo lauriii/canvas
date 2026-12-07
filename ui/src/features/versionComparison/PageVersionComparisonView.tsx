@@ -7,7 +7,7 @@ import {
   Button,
   Flex,
   IconButton,
-  Spinner,
+  Skeleton,
   Tabs,
   Text,
   Tooltip,
@@ -695,7 +695,7 @@ const VisualFrame = ({
         onWheel={handleWheel}
       >
         {loading ? (
-          <Spinner />
+          <Skeleton width="100%" height="100%" />
         ) : (
           <div
             className={styles.previewFrameSizer}

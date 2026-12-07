@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { Spinner } from '@radix-ui/themes';
+import { Skeleton } from '@radix-ui/themes';
 
 import { useGetConflictPageLayoutQuery } from '@/services/componentAndLayout';
 import { getViewportSizes } from '@/utils/viewports';
@@ -59,7 +59,7 @@ const VersionPreview = () => {
   if (isFetching || !data?.html) {
     return (
       <div className={styles.container}>
-        <Spinner />
+        <Skeleton width="100%" height="100%" />
       </div>
     );
   }

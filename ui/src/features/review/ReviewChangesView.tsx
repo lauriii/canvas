@@ -4,6 +4,7 @@ import {
   Button,
   Flex,
   IconButton,
+  Skeleton,
   Spinner,
   Text,
 } from '@radix-ui/themes';
@@ -42,9 +43,13 @@ export const ReviewChangesView = ({
 export const ReviewLoadingState = ({ onBack }: { onBack: () => void }) => (
   <div className={styles.page} data-testid="review-changes-page">
     <ReviewHeader label="Loading" onBack={onBack} />
-    <Flex align="center" justify="center" className={styles.emptyState}>
-      <Spinner />
-    </Flex>
+    {/* Two card-shaped placeholders, as the comparison lays out. */}
+    <div className={styles.content}>
+      <div className={styles.comparisonGrid}>
+        <Skeleton width="100%" height="100%" />
+        <Skeleton width="100%" height="100%" />
+      </div>
+    </div>
   </div>
 );
 
