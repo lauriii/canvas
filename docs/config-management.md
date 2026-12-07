@@ -126,7 +126,12 @@ The `Component` config entity contains:
 - the `status`: `true` conveys it is available for Canvas Content Creators, `false` conveys it once was available, but not
   anymore (either because it was explicitly disabled by the Site Builder, or because the underlying SDC was marked as
   "obsolete"). Existing content can then continue to use disabled `Component`s (in other words: nothing breaks), while
-  new content must use the most current Site Builder-curated list of `Component`s.
+  new content must use the most current Site Builder-curated list of `Component`s. In terms of entity access: a disabled
+  `Component` is always denied the `use` operation ("may add new instances"), which the component list requires, while
+  the Canvas UI still gets the metadata of disabled `Component`s that are in use, so their existing instances keep
+  their name, slots and props form (see [ADR 0035](adr/0035-separate-seeing-a-component-from-adding-new-instances.md)).
+  Modules can restrict adding a `Component` the same way, by denying `use` in `hook_component_access()` (see
+  `canvas.api.php`).
 - which `field type` and `field widget` must be used to populate it with `unstructured data` — for algorithmic details,
  see [`Canvas Data model`, section 3.1: "from Front-End Developer to a Canvas data model that empowers the Content Creator](./data-model.md#3.1)
 - the (versioned) `fallback_metadata`: when the `Component Source Plugin` can no longer find the `component` because a dependency is
