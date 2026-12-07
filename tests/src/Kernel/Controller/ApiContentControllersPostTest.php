@@ -11,6 +11,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentInterface;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
@@ -298,6 +299,60 @@ class ApiContentControllersPostTest extends CanvasKernelTestBase {
         ],
       ],
     ];
+  }
+
+  /**
+   * Tests creating a page that starts with a copy of a pattern's components.
+   */
+  public function testPostFromPattern(): void {
+    $parent_uuid = '09365c2d-1ee1-47fd-b5a3-7e4f34866186';
+    $child_uuid = 'af5fc5ab-1457-4258-880f-541a69c0110b';
+    Pattern::create([
+      'id' => 'hero_section',
+      'label' => 'Hero section',
+      'component_tree' => [
+        [
+          'uuid' => $parent_uuid,
+          'component_id' => 'sdc.canvas_test_sdc.props-slots',
+          'component_version' => '0e79e884426a53ae',
+          'inputs' => ['heading' => 'Welcome'],
+        ],
+        [
+          'uuid' => $child_uuid,
+          'component_id' => 'sdc.canvas_test_sdc.props-slots',
+          'component_version' => '0e79e884426a53ae',
+          'inputs' => ['heading' => 'Nested'],
+          'parent_uuid' => $parent_uuid,
+          'slot' => 'the_body',
+        ],
+      ],
+    ])->save();
+
+    $post = fn (string $pattern) => $this->request(Request::create(
+      self::URL,
+      'POST',
+      server: ['CONTENT_TYPE' => 'application/json'],
+      content: \json_encode(['clientInstanceId' => 'client-123', 'pattern' => $pattern], JSON_THROW_ON_ERROR),
+    ));
+
+    $response = $post('does_not_exist');
+    self::assertSame(Response::HTTP_NOT_FOUND, $response->getStatusCode());
+    self::assertSame(['error' => 'Cannot find pattern to start from.'], $this->decodeResponse($response));
+
+    $response = $post('hero_section');
+    self::assertSame(Response::HTTP_CREATED, $response->getStatusCode());
+    $data = $this->decodeResponse($response);
+    self::assertSame('Untitled page', $data['title']);
+    self::assertFalse($data['status']);
+    [$parent, $child] = $data['components'];
+    // The page gets the pattern's components, but its own instance UUIDs.
+    self::assertSame(['heading' => 'Welcome'], $parent['inputs']);
+    self::assertSame(['heading' => 'Nested'], $child['inputs']);
+    self::assertSame('the_body', $child['slot']);
+    self::assertNotContains($parent['uuid'], [$parent_uuid, $child_uuid]);
+    self::assertNotContains($child['uuid'], [$parent_uuid, $child_uuid, $parent['uuid']]);
+    self::assertSame($parent['uuid'], $child['parent_uuid']);
+    self::assertCount(2, Page::load(2)?->get('components') ?? []);
   }
 
   public function testPostWithExplicitUuid(): void {
