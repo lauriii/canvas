@@ -56,6 +56,7 @@ describe('PrimaryPanel', () => {
     const store = makeStore({
       primaryPanel: {
         activePanel: 'brandKit',
+        mode: null,
         isHidden: false,
         aiPanelOpen: false,
         manageLibraryTab: null,
@@ -81,6 +82,7 @@ describe('PrimaryPanel', () => {
     const store = makeStore({
       primaryPanel: {
         activePanel: 'brandKit',
+        mode: null,
         isHidden: false,
         aiPanelOpen: false,
         manageLibraryTab: null,
@@ -96,5 +98,29 @@ describe('PrimaryPanel', () => {
     expect(
       screen.queryByText('Brand kit panel content'),
     ).not.toBeInTheDocument();
+  });
+
+  it('closes a build panel in edit mode', () => {
+    hasPermissionMock.mockReturnValue(true);
+    const store = makeStore({
+      primaryPanel: {
+        activePanel: 'brandKit',
+        mode: 'edit',
+        isHidden: false,
+        aiPanelOpen: false,
+        manageLibraryTab: null,
+      },
+    });
+
+    render(
+      <AppWrapper store={store} location="/" path="/">
+        <PrimaryPanel />
+      </AppWrapper>,
+    );
+
+    expect(
+      screen.queryByText('Brand kit panel content'),
+    ).not.toBeInTheDocument();
+    expect(store.getState().primaryPanel.activePanel).toBe('');
   });
 });

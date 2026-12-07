@@ -23,6 +23,7 @@ import {
   unsetActivePanel,
 } from '@/features/ui/primaryPanelSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
+import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
@@ -70,6 +71,7 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
   const externalComponentsOnly = (headlessSettings?.frontends.length ?? 0) > 0;
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const isEditMode = useWorkspaceMode().mode === 'edit';
 
   const { pathname } = useLocation();
   const params = useParams();
@@ -127,7 +129,10 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       icon: <CodeIcon />,
       label: 'Code',
       enabled: true,
-      hidden: externalComponentsOnly || !hasPermission('codeComponents'),
+      hidden:
+        isEditMode ||
+        externalComponentsOnly ||
+        !hasPermission('codeComponents'),
     },
     {
       type: 'button',
@@ -154,7 +159,8 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       // The panel holds content templates and page templates; show it when
       // the user may manage either.
       hidden:
-        !hasPermission('contentTemplates') && !hasPermission('pageVariants'),
+        isEditMode ||
+        (!hasPermission('contentTemplates') && !hasPermission('pageVariants')),
     },
     {
       type: 'link',
@@ -165,7 +171,8 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       // Injected when the user may administer the Canvas Headless frontend
       // list. Unlike the preview settings, this flag is present before the
       // first frontend is configured.
-      hidden: !getCanvasSettings()?.canAdministerHeadlessFrontends,
+      hidden:
+        isEditMode || !getCanvasSettings()?.canAdministerHeadlessFrontends,
     },
     {
       type: 'separator',
@@ -203,7 +210,7 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       icon: <BrandKitIcon />,
       label: 'Brand kit',
       enabled: true,
-      hidden: !hasPermission('brandKit'),
+      hidden: isEditMode || !hasPermission('brandKit'),
     },
   ];
 
