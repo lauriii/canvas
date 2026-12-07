@@ -24,6 +24,7 @@ use Drupal\canvas\PropExpressions\StructuredData\StructuredDataPropExpressionInt
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\canvas\Resource\CanvasResourceLink;
 use Drupal\canvas\Resource\CanvasResourceLinkCollection;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\canvas\Style\StyleDeclaration;
 use Drupal\canvas\TypedData\BetterEntityDataDefinition;
 use Drupal\Component\Assertion\Inspector;
@@ -353,13 +354,17 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
   }
 
   /**
-   * Rejects reserved prop names on components whose root accepts styles.
+   * Validates the styles the root accepts.
    *
-   * Validates `type: canvas.js_component.*` config.
+   * Rejects `*` listed with style IDs, and reserved prop names on components
+   * whose root accepts styles. Validates `type: canvas.js_component.*` config.
    */
   public static function validateStyles(mixed $styles, ExecutionContextInterface $context): void {
     if (empty($styles)) {
       return;
+    }
+    if (\is_array($styles) && \count($styles) > 1 && \in_array(ComponentStyles::ALL, $styles, TRUE)) {
+      $context->buildViolation('`*` accepts every style a code component can receive as `className` and `style`: list it alone, or list style IDs.')->addViolation();
     }
     self::validateReservedProps($context);
   }

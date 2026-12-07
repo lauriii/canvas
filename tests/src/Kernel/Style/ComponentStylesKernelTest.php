@@ -135,6 +135,13 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertContains('gap', $accepted);
     self::assertNotContains('theme_mode', $accepted);
     self::assertSame('*', $hero->normalizeForClientSide()->values['styles']);
+    // `*` is listed alone, in a list or as a map key.
+    foreach ([['*', 'spacing'], ['*' => NULL, 'spacing' => NULL]] as $styles) {
+      $hero->updateFromClientSide(['styles' => $styles]);
+      $messages = \array_map(static fn ($v) => strip_tags((string) $v->getMessage()), iterator_to_array($hero->getTypedData()->validate()));
+      self::assertNotEmpty(\array_filter($messages, static fn (string $m) => str_contains($m, '`*` accepts every style')), (string) json_encode($styles));
+    }
+    $hero->set('styles', ['*']);
 
     // Reserved prop names.
     $hero->set('props', $hero->get('props') + ['className' => ['title' => 'Class', 'type' => 'string', 'examples' => ['x']]]);
