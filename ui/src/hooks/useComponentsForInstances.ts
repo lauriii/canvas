@@ -22,12 +22,9 @@ import { mergeComponentLists } from '@/services/componentsForInstances';
  * @see selectComponentsForInstances
  */
 const useComponentsForInstances = () => {
-  const { data: addable, error, isLoading } = useGetComponentsQuery();
-  const {
-    data: disabled,
-    isError: disabledFailed,
-    isLoading: disabledLoading,
-  } = useGetDisabledComponentsQuery();
+  const { data: addable, error } = useGetComponentsQuery();
+  const { data: disabled, isError: disabledFailed } =
+    useGetDisabledComponentsQuery();
   const disabledSettled = disabled !== undefined || disabledFailed;
 
   const data = useMemo(
@@ -38,7 +35,7 @@ const useComponentsForInstances = () => {
     [addable, disabled, disabledSettled],
   );
 
-  return { data, error, isLoading: isLoading || disabledLoading };
+  return { data, error };
 };
 
 export default useComponentsForInstances;

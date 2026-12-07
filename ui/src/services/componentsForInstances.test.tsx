@@ -198,8 +198,7 @@ describe('useComponentsForInstances', () => {
     });
 
     expect(result.current.data).toBeUndefined();
-    expect(result.current.isLoading).toBe(true);
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => expect(result.current.data).toBeDefined());
 
     expect(result.current.error).toBeUndefined();
     expect(result.current.data).toEqual(selectFromStore(store));
@@ -228,7 +227,7 @@ describe('useComponentsForInstances', () => {
       wrapper: wrapper(store),
     });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => expect(result.current.data).toBeDefined());
 
     expect(result.current.error).toBeUndefined();
     expect(result.current.data).toEqual({
@@ -244,7 +243,7 @@ describe('useComponentsForInstances', () => {
       wrapper: wrapper(store),
     });
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => expect(result.current.error).toBeDefined());
 
     expect(result.current.data).toBeUndefined();
     expect(result.current.error).toMatchObject({ status: 500 });
