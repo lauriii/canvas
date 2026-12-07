@@ -2,7 +2,7 @@
 
 Date: 2026-12-07
 
-Issue: <https://git.drupalcode.org/project/canvas/-/work_items/3638650>
+Issue: <https://www.drupal.org/project/canvas_access/issues/3638650>
 
 ## Status
 
