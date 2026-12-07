@@ -1272,32 +1272,6 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
    * {@inheritdoc}
    */
   public function getClientSideInfo(Component $component): array {
-    [$metadata, $default_props_for_default_markup] = $this->computeClientSideMetadata($component);
-    return [
-      'source' => $metadata['source'],
-      'build' => $this->renderComponent(
-        [self::EXPLICIT_INPUT_NAME => $default_props_for_default_markup],
-        $component->getSlotDefinitions(),
-        $component->uuid(),
-        TRUE
-      ),
-    ] + $metadata;
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function getClientSideMetadata(Component $component): array {
-    return $this->computeClientSideMetadata($component)[0];
-  }
-
-  /**
-   * Computes the client-side metadata, and the props to preview with.
-   *
-   * @return array{0: array{source: string, metadata: array, propSources: array<string, array>, transforms: array}, 1: array<string, \Drupal\canvas\PropExpressions\StructuredData\EvaluationResult>}
-   *   The client-side metadata, and the resolved props for the default markup.
-   */
-  private function computeClientSideMetadata(Component $component): array {
     $prop_field_definitions = $component->getSettings()['prop_field_definitions'];
     // The client needs the actual JSON Schema for client-side validation. Hence
     // it needs richer information than what "prop field definitions" can offer.
@@ -1429,15 +1403,18 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     }
 
     return [
-      [
-        'source' => (string) $this->getSourceLabel(),
-        // Additional data only needed for SDCs.
-        // @todo UI does not use any other metadata - should `slots` move to top level?
-        'metadata' => ['slots' => $this->getSlotDefinitions()],
-        'propSources' => $field_data,
-        'transforms' => $transforms,
-      ],
-      $default_props_for_default_markup,
+      'source' => (string) $this->getSourceLabel(),
+      'build' => $this->renderComponent(
+        [self::EXPLICIT_INPUT_NAME => $default_props_for_default_markup],
+        $component->getSlotDefinitions(),
+        $component->uuid(),
+        TRUE
+      ),
+      // Additional data only needed for SDCs.
+      // @todo UI does not use any other metadata - should `slots` move to top level?
+      'metadata' => ['slots' => $this->getSlotDefinitions()],
+      'propSources' => $field_data,
+      'transforms' => $transforms,
     ];
   }
 

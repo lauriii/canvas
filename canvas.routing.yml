@@ -873,13 +873,13 @@ canvas.api.staged-update.auto-save.post:
     _canvas_entity_create_access: 'staged_config_update'
   methods: [POST]
 
-# Internal: only for the Canvas UI, which needs the metadata of Components that
-# existing instances use, but that the current user may not add.
-# @see \Drupal\canvas\Controller\ApiUiDisabledComponentsController
+# Internal: only for the Canvas UI, which needs the Components that existing
+# instances use, but that the current user may not add.
+# @see \Drupal\canvas\Controller\ApiConfigControllers::listDisabledComponents()
 canvas.api.ui.component.disabled:
   path: '/canvas/api/v0/ui/components/disabled'
   defaults:
-    _controller: 'Drupal\canvas\Controller\ApiUiDisabledComponentsController'
+    _controller: 'Drupal\canvas\Controller\ApiConfigControllers::listDisabledComponents'
   requirements:
     _canvas_authentication_required: TRUE
     _canvas_ui_access: 'TRUE'

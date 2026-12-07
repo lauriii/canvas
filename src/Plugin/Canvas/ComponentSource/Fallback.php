@@ -108,28 +108,11 @@ final class Fallback extends ComponentSourceBase implements ComponentSourceWithS
   }
 
   public function getClientSideInfo(Component $component): array {
-    $metadata = $this->getClientSideMetadata($component);
-    return [
-      'source' => $metadata['source'],
-      'build' => $this->renderComponent([], $component->getSlotDefinitions(), $component->uuid(), FALSE),
-      'metadata' => $metadata['metadata'],
-      'field_data' => [],
-      'transforms' => $metadata['transforms'],
-    ];
-  }
-
-  /**
-   * {@inheritdoc}
-   *
-   * @return array{source: string, metadata: array, transforms: array}
-   */
-  public function getClientSideMetadata(Component $component): array {
-    // Unlike ::getClientSideInfo(), this omits `field_data`: nothing on the
-    // client side reads it, and `ComponentMetadata` in openapi.yml does not
-    // allow it.
     return [
       'source' => (string) new TranslatableMarkup('Fallback component'),
+      'build' => $this->renderComponent([], $component->getSlotDefinitions(), $component->uuid(), FALSE),
       'metadata' => ['slots' => $this->getSlotDefinitions()],
+      'field_data' => [],
       'transforms' => [],
     ];
   }
