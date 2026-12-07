@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { validateSiteUrl, writeSiteUrlEnv } from './site-url.js';
+import {
+  resolveSiteUrl,
+  validateSiteUrl,
+  writeSiteUrlEnv,
+} from './site-url.js';
 
 async function createProjectDir(): Promise<string> {
   return mkdtemp(join(tmpdir(), 'create-site-url-'));
@@ -23,6 +27,67 @@ describe('validateSiteUrl', () => {
       expect(validateSiteUrl(siteUrl)).toBeTypeOf('string');
     },
   );
+});
+
+describe('resolveSiteUrl', () => {
+  it('prefers the flag over every environment variable', () => {
+    expect(
+      resolveSiteUrl(' https://flag.example.com ', {
+        CANVAS_SITE_URL: 'https://canvas.example.com',
+        DRUPAL_URI: 'https://drupal.example.com',
+        DDEV_PRIMARY_URL: 'https://ddev.example.com',
+      }),
+    ).toEqual({ url: 'https://flag.example.com', source: '--site-url' });
+  });
+
+  it('prefers CANVAS_SITE_URL over inferred variables', () => {
+    expect(
+      resolveSiteUrl(undefined, {
+        CANVAS_SITE_URL: 'https://canvas.example.com',
+        DRUPAL_URI: 'https://drupal.example.com',
+      }),
+    ).toEqual({ url: 'https://canvas.example.com', source: 'CANVAS_SITE_URL' });
+  });
+
+  it('prefers DRUPAL_URI over DDEV_PRIMARY_URL', () => {
+    expect(
+      resolveSiteUrl(undefined, {
+        DRUPAL_URI: 'https://drupal.example.com',
+        DDEV_PRIMARY_URL: 'https://ddev.example.com',
+      }),
+    ).toEqual({ url: 'https://drupal.example.com', source: 'DRUPAL_URI' });
+  });
+
+  it('falls back to DDEV_PRIMARY_URL', () => {
+    expect(
+      resolveSiteUrl(undefined, {
+        DDEV_PRIMARY_URL: 'https://site.ddev.site',
+      }),
+    ).toEqual({ url: 'https://site.ddev.site', source: 'DDEV_PRIMARY_URL' });
+  });
+
+  it('skips blank and invalid inferred values', () => {
+    expect(
+      resolveSiteUrl('  ', {
+        CANVAS_SITE_URL: ' ',
+        DRUPAL_URI: 'default',
+        DDEV_PRIMARY_URL: 'https://site.ddev.site',
+      }),
+    ).toEqual({ url: 'https://site.ddev.site', source: 'DDEV_PRIMARY_URL' });
+  });
+
+  it('returns nothing when no value is available', () => {
+    expect(resolveSiteUrl(undefined, { DRUPAL_URI: '' })).toBeUndefined();
+  });
+
+  it('returns an invalid explicit value so the caller can reject it', () => {
+    expect(
+      resolveSiteUrl(undefined, {
+        CANVAS_SITE_URL: 'not a url',
+        DRUPAL_URI: 'https://drupal.example.com',
+      }),
+    ).toEqual({ url: 'not a url', source: 'CANVAS_SITE_URL' });
+  });
 });
 
 describe('writeSiteUrlEnv', () => {
