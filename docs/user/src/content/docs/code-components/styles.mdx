@@ -295,6 +295,10 @@ export default function Hero({ heading, className, style }) {
 - `'*'` only covers styles whose options set `class` or `style`. A style that
   sets another attribute, such as DaisyUI's `data-theme`, must be listed, and
   applied by the component: `data-theme={useStyleOptions().daisy_theme}`.
+  `useStyleOptions()` returns option IDs. When any option's value differs from
+  its ID, map every option's ID to its value:
+  `data-theme={{ light: 'light', dark_mode: 'dark' }[useStyleOptions().daisy_theme]}`.
+  The copy button in **Component data** > **Styles** writes this for you.
 
 ### Rename a reserved prop
 

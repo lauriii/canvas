@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { limitChips, withAdvanced, withChoice } from './Styles';
+import {
+  attributeSnippet,
+  limitChips,
+  withAdvanced,
+  withChoice,
+} from './Styles';
 
 import type { StyleDefinition } from '@/types/Styles';
 
@@ -87,5 +92,30 @@ describe('limitChips', () => {
     expect(state('option:l')).toEqual([true, true]);
     expect(state('withdrawn:s')).toEqual([false, true]);
     expect(state('custom')).toEqual([false, false]);
+  });
+});
+
+describe('attributeSnippet', () => {
+  const theme = (values: Record<string, string>) =>
+    ({
+      id: 'theme',
+      options: Object.entries(values).map(([id, value]) => ({
+        id,
+        value,
+        kind: 'option',
+        attribute: 'data-theme',
+      })),
+    }) as unknown as StyleDefinition;
+
+  it('reads the option ID when it is the value', () => {
+    expect(attributeSnippet(theme({ dark: 'dark', light: 'light' }))).toBe(
+      'data-theme={useStyleOptions().theme}',
+    );
+  });
+
+  it('maps option IDs to values when they differ', () => {
+    expect(attributeSnippet(theme({ dark_mode: 'dark', light: 'light' }))).toBe(
+      'data-theme={{"dark_mode":"dark","light":"light"}[useStyleOptions().theme]}',
+    );
   });
 });

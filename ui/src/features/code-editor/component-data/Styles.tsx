@@ -35,6 +35,19 @@ const RENAME_GUIDE =
 const CLASS_NAME_SNIPPET = "className={cn('…', className)}";
 
 /** Whether every option sets `class` or `style`, so `className` covers it. */
+/**
+ * Code that sets a style's attribute. `useStyleOptions()` returns option IDs,
+ * so options whose value differs from their ID are mapped to the value.
+ */
+export const attributeSnippet = (definition: StyleDefinition) => {
+  const read = `useStyleOptions().${definition.id}`;
+  const options = definition.options.filter(({ kind }) => kind === 'option');
+  const mapped = options.some(({ id, value }) => id !== value)
+    ? `${JSON.stringify(Object.fromEntries(options.map(({ id, value }) => [id, value])))}[${read}]`
+    : read;
+  return `${definition.options[0]?.attribute}={${mapped}}`;
+};
+
 const onlySetsClassOrStyle = (definition: StyleDefinition) =>
   definition.options.every((option) =>
     ['class', 'style'].includes(option.attribute),
@@ -518,9 +531,7 @@ export default function Styles() {
                 }
               />
               {!onlySetsClassOrStyle(definition) &&
-                copyable(
-                  `${definition.options[0]?.attribute}={useStyleOptions().${definition.id}}`,
-                )}
+                copyable(attributeSnippet(definition))}
             </li>
           ))}
         </ul>
