@@ -35,6 +35,9 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
   } = useActiveFrontendComponentIds();
   // Markers (e.g. the page variant "Page content" marker) are intrinsic
   // placeholders managed by Canvas: they are never offered in the library.
+  // Neither are disabled components: their existing instances may be edited,
+  // but no new ones may be added. Both are filtered out before the list is
+  // sorted into folders, so they cannot end up at the top level.
   // Memoized: a fresh object on every render would remount the whole list on
   // unrelated re-renders, dropping in-flight clicks on its menu items.
   const components = useMemo(
@@ -42,7 +45,8 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
       allComponents
         ? Object.fromEntries(
             Object.entries(allComponents).filter(
-              ([id]) => !isMarkerComponentType(id),
+              ([id, component]) =>
+                !isMarkerComponentType(id) && !component.disabled,
             ),
           )
         : allComponents,

@@ -1,6 +1,9 @@
 import { v4 as uuidv4 } from 'uuid';
 
-import { hasSlotDefinitions } from '@/types/Component';
+import {
+  hasSlotDefinitions,
+  isUnavailableComponentType,
+} from '@/types/Component';
 import { setCanvasDrupalSetting } from '@/utils/drupal-globals';
 import { isConsecutive } from '@/utils/function-utils';
 
@@ -609,6 +612,30 @@ export function componentSubtreeMatchesType(
       componentSubtreeMatchesType(child, predicate),
     ),
   );
+}
+
+/**
+ * Finds a component in the given trees that may not be added.
+ * @param nodes - The roots of the trees to check
+ * @param components - The components the editor knows
+ * @returns The type (`<id>@<version>`) of the first disabled or unknown
+ *   component, or null if every component may be added
+ */
+export function findUnavailableComponentType(
+  nodes: ComponentNode[],
+  components: ComponentsList | undefined,
+): string | null {
+  let unavailableType: string | null = null;
+  nodes.some((node) =>
+    componentSubtreeMatchesType(node, (type) => {
+      if (isUnavailableComponentType(components, type)) {
+        unavailableType = type;
+        return true;
+      }
+      return false;
+    }),
+  );
+  return unavailableType;
 }
 
 /**

@@ -2,9 +2,13 @@ import { useEffect, useMemo } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
 
 import ListItem from '@/components/list/ListItem';
+import { findUnavailableComponentType } from '@/features/layout/layoutUtils';
 import { LayoutItemType } from '@/features/ui/primaryPanelSlice';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
-import { useGetFoldersQuery } from '@/services/componentAndLayout';
+import {
+  useGetComponentsQuery,
+  useGetFoldersQuery,
+} from '@/services/componentAndLayout';
 import { useGetPatternsQuery } from '@/services/patterns';
 
 import LibraryItemList from './LibraryItemList';
@@ -54,16 +58,35 @@ const PatternList = ({
     error: frontendsError,
     isLoading: frontendsLoading,
   } = useActiveFrontendComponentIds();
+  const {
+    data: components,
+    error: componentsError,
+    isLoading: componentsLoading,
+  } = useGetComponentsQuery();
   const patterns = useMemo(() => {
-    if (!frontendComponentsOnly || !allPatterns || !frontendComponentIds) {
+    if (!allPatterns || !components) {
       return allPatterns;
     }
+    // Inserting a pattern adds new instances of all its components, so a
+    // pattern that contains a disabled or unknown component is not offered.
+    const addablePatterns = Object.fromEntries(
+      Object.entries(allPatterns).filter(
+        ([, pattern]) =>
+          findUnavailableComponentType(
+            pattern.layoutModel.layout,
+            components,
+          ) === null,
+      ),
+    );
+    if (!frontendComponentsOnly || !frontendComponentIds) {
+      return addablePatterns;
+    }
     return Object.fromEntries(
-      Object.entries(allPatterns).filter(([, pattern]) =>
+      Object.entries(addablePatterns).filter(([, pattern]) =>
         usesOnlyComponents(pattern.layoutModel.layout, frontendComponentIds),
       ),
     );
-  }, [allPatterns, frontendComponentIds, frontendComponentsOnly]);
+  }, [allPatterns, components, frontendComponentIds, frontendComponentsOnly]);
   const {
     data: folders,
     error: foldersError,
@@ -72,10 +95,10 @@ const PatternList = ({
   const { showBoundary } = useErrorBoundary();
 
   useEffect(() => {
-    if (error || foldersError || frontendsError) {
-      showBoundary(error || foldersError || frontendsError);
+    if (error || foldersError || frontendsError || componentsError) {
+      showBoundary(error || foldersError || frontendsError || componentsError);
     }
-  }, [error, showBoundary, foldersError, frontendsError]);
+  }, [error, showBoundary, foldersError, frontendsError, componentsError]);
 
   const renderItem = (item: Pattern) => {
     return <ListItem item={item} type={LayoutItemType.PATTERN} />;
@@ -85,7 +108,13 @@ const PatternList = ({
     <LibraryItemList<Pattern>
       items={patterns as PatternsList}
       folders={folders as FolderData}
-      isLoading={isLoading || isFetching || foldersLoading || frontendsLoading}
+      isLoading={
+        isLoading ||
+        isFetching ||
+        foldersLoading ||
+        frontendsLoading ||
+        componentsLoading
+      }
       searchTerm={searchTerm}
       layoutType={LayoutItemType.PATTERN}
       topLevelLabel="Patterns"

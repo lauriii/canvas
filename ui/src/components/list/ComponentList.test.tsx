@@ -150,6 +150,35 @@ describe('ComponentList', () => {
     expect(screen.getByText('Extension component')).toBeInTheDocument();
   });
 
+  it('does not offer disabled components', () => {
+    queryMocks.components.mockReturnValue({
+      data: {
+        ...components,
+        disabledSdc: {
+          id: 'sdc.disabled',
+          name: 'Disabled SDC component',
+          library: 'elements',
+          source: 'SDC',
+          version: '1',
+          broken: false,
+          propSources: {},
+          metadata: {},
+          transforms: {},
+          disabled: true,
+        },
+      } satisfies ComponentsList,
+      error: undefined,
+      isLoading: false,
+    });
+
+    render(<ComponentList searchTerm="" visibility="all" />);
+
+    expect(screen.getByText('SDC component')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Disabled SDC component'),
+    ).not.toBeInTheDocument();
+  });
+
   it('shows only external Code Components in configured headless mode', () => {
     queryMocks.headlessSettings.mockReturnValue({
       frontendUrl: 'https://frontend.example/app',

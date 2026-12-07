@@ -8,6 +8,7 @@ import type { ComponentNode } from '@/features/layout/layoutModelSlice';
 import type { PatternsList } from '@/types/Pattern';
 
 const queryMocks = vi.hoisted(() => ({
+  components: vi.fn(),
   patterns: vi.fn(),
   folders: vi.fn(),
   frontends: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('@/services/patterns', () => ({
 }));
 
 vi.mock('@/services/componentAndLayout', () => ({
+  useGetComponentsQuery: queryMocks.components,
   useGetFoldersQuery: queryMocks.folders,
 }));
 
@@ -94,8 +96,28 @@ const patterns: PatternsList = {
   ]),
 };
 
+const component = (id: string, disabled?: boolean) => ({
+  id,
+  name: id,
+  library: 'primary_components',
+  source: 'Code component',
+  version: 'abc123',
+  broken: false,
+  transforms: [],
+  ...(disabled ? { disabled } : {}),
+});
+
 describe('PatternList', () => {
   beforeEach(() => {
+    queryMocks.components.mockReturnValue({
+      data: Object.fromEntries(
+        ['js.collection', 'js.card', 'js.other_card', 'block.example'].map(
+          (id) => [id, component(id)],
+        ),
+      ),
+      error: undefined,
+      isLoading: false,
+    });
     queryMocks.patterns.mockReturnValue({
       data: patterns,
       error: undefined,
@@ -142,6 +164,38 @@ describe('PatternList', () => {
     expect(screen.getByText('Frontend cards')).toBeInTheDocument();
     expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
     expect(screen.queryByText('Other frontend cards')).not.toBeInTheDocument();
+  });
+
+  it('does not offer patterns that contain a disabled or unknown component', () => {
+    queryMocks.components.mockReturnValue({
+      data: {
+        'js.collection': component('js.collection'),
+        'js.card': component('js.card'),
+        'block.example': component('block.example', true),
+      },
+      error: undefined,
+      isLoading: false,
+    });
+
+    render(<PatternList searchTerm="" />);
+
+    expect(screen.getByText('Frontend cards')).toBeInTheDocument();
+    // Contains a disabled component, nested in a slot.
+    expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
+    // Contains a component the editor does not know.
+    expect(screen.queryByText('Other frontend cards')).not.toBeInTheDocument();
+  });
+
+  it('shows the patterns as loading until the components are loaded', () => {
+    queryMocks.components.mockReturnValue({
+      data: undefined,
+      error: undefined,
+      isLoading: true,
+    });
+
+    render(<PatternList searchTerm="" />);
+
+    expect(screen.getByText('Loading patterns')).toBeInTheDocument();
   });
 
   it('hides listed patterns while the listing is fetched again', () => {

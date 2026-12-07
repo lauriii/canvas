@@ -17,6 +17,7 @@ import { isEmptySlotMarkerNode } from './exposedSlots';
 import {
   findComponentByUuid,
   findNodePathByUuid,
+  findUnavailableComponentType,
   insertNodeAtPath,
   moveNodeToPath,
   recurseNodes,
@@ -907,6 +908,16 @@ export const _addNewComponentToLayout =
       );
       return;
     }
+    // Existing instances of disabled components may be edited, but no new ones
+    // may be added. Reducers cannot read the component list, so the thunks that
+    // add components refuse them.
+    if (
+      component.disabled ||
+      selectCachedComponents(getState())?.[component.id]?.disabled
+    ) {
+      console.error(`Cannot add component. "${component.id}" is disabled.`);
+      return;
+    }
     // Populate the model data with the default values
     const buildInitialData = (component: CanvasComponent): ComponentModel => {
       if (isPropSourceComponent(component)) {
@@ -1212,6 +1223,16 @@ export const addNewPatternToLayout =
     const { to, layoutModel } = payload;
 
     if (!to || !layoutModel) {
+      return;
+    }
+    const components = selectCachedComponents(getState());
+    const unavailableType = components
+      ? findUnavailableComponentType(layoutModel.layout, components)
+      : null;
+    if (unavailableType) {
+      console.error(
+        `Cannot add pattern. "${unavailableType}" is disabled or unknown.`,
+      );
       return;
     }
 

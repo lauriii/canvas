@@ -6,6 +6,7 @@ import {
   findParentInfo,
   findParentRegion,
   findSiblings,
+  findUnavailableComponentType,
   isChildNode,
   replaceUUIDsAndUpdateModel,
 } from '@/features/layout/layoutUtils';
@@ -422,5 +423,49 @@ describe('replaceUUIDsAndUpdateModel', () => {
       const siblings = findSiblings(layout.layout, 'idontexist');
       expect(siblings).to.have.length(0);
     });
+  });
+});
+
+describe('disabled and unknown components', () => {
+  const components = {
+    'sdc.card': { id: 'sdc.card', name: 'Card' },
+    'sdc.old': {
+      id: 'sdc.old',
+      name: 'Old card',
+      disabled: true,
+      metadata: { slots: { body: { title: 'Body' } } },
+    },
+  };
+  const node = (type, children = []) => ({
+    nodeType: 'component',
+    uuid: `${type}-uuid`,
+    type: `${type}@abc123`,
+    slots: [
+      {
+        nodeType: 'slot',
+        id: `${type}-uuid/body`,
+        name: 'body',
+        components: children,
+      },
+    ],
+  });
+
+  it('finds the first disabled or unknown component in trees', () => {
+    expect(
+      findUnavailableComponentType(
+        [node('sdc.card', [node('sdc.card')])],
+        components,
+      ),
+    ).to.be.null;
+    expect(
+      findUnavailableComponentType(
+        [node('sdc.card'), node('sdc.card', [node('sdc.old')])],
+        components,
+      ),
+    ).to.equal('sdc.old@abc123');
+    expect(
+      findUnavailableComponentType([node('sdc.removed')], components),
+    ).to.equal('sdc.removed@abc123');
+    expect(findUnavailableComponentType([], components)).to.be.null;
   });
 });
