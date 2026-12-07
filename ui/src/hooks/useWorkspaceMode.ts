@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import {
+  BUILD_PANELS,
   selectActivePanel,
   selectMode,
   setMode,
@@ -13,11 +14,6 @@ import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
 import type { WorkspaceMode } from '@/features/ui/primaryPanelSlice';
-
-/**
- * Side panels that only show in "build" mode.
- */
-export const BUILD_PANELS = ['code', 'templates', 'brandKit'];
 
 /**
  * Whether the current user may use any "build" mode tool.
