@@ -12,6 +12,8 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\StyleLibrary;
+use Drupal\canvas\Health\Doctor;
+use Drupal\canvas\Health\HealthCheck;
 use Drupal\canvas\Hook\StyleHooks;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
@@ -97,6 +99,26 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame(['background_color', 'size', 'spacing'], $this->styles->forComponent(self::component('sdc.canvas_test_styles.narrow-card')));
     self::assertSame(['size' => ['advanced' => TRUE], 'spacing' => ['advanced' => TRUE]], ComponentStyles::limitsFor(self::component('sdc.canvas_test_styles.narrow-card')));
     self::assertSame([], $this->styles->forComponent(self::component('sdc.canvas_test_styles.divider')));
+
+    // Style IDs no extension provides are kept and not offered, and data
+    // health lists them.
+    $hero = JavaScriptComponent::load('canvas_test_styles_hero');
+    self::assertInstanceOf(JavaScriptComponent::class, $hero);
+    $hero->updateFromClientSide([
+      'styles' => ['spacing', 'gone'],
+      'styleParts' => ['title' => ['label' => 'Title', 'styles' => ['gap', 'also_gone']]],
+    ]);
+    $hero->save();
+    self::assertSame(['spacing'], $this->styles->forComponent(self::component('js.canvas_test_styles_hero')));
+    $result = $this->container->get(Doctor::class)->runSystemCheck(HealthCheck::ComponentStyles);
+    self::assertContains([
+      'label' => 'Component js.canvas_test_styles_hero',
+      'description' => 'accepts styles no installed extension provides: gone, also_gone',
+    ], $result['problems']);
+    self::assertSame(['Component js.canvas_test_styles_hero'], \array_values(\array_filter(
+      \array_column($result['problems'], 'label'),
+      static fn (string $label): bool => str_starts_with($label, 'Component '),
+    )));
   }
 
   public function testCodeComponentsOptIn(): void {

@@ -402,6 +402,27 @@ final class Doctor {
       }
     }
 
+    // 6. Components declaring styles no installed extension provides. They
+    // are kept, since a declaration is portable across sites, but not offered.
+    foreach (Component::loadMultiple() as $component) {
+      $settings = $component->getSettings();
+      $declared = \is_array($settings['styles'] ?? NULL) ? $settings['styles'] : [];
+      foreach (\is_array($settings['style_parts'] ?? NULL) ? $settings['style_parts'] : [] as $part) {
+        $declared = [...$declared, ...(\is_array($part['styles'] ?? NULL) ? $part['styles'] : [])];
+      }
+      if ($declared === []) {
+        continue;
+      }
+      $total++;
+      $unknown = \array_diff(\array_unique($declared), [ComponentStyles::ALL], \array_keys($available));
+      if ($unknown !== []) {
+        $problems[] = [
+          'label' => \sprintf('Component %s', $component->id()),
+          'description' => \sprintf('accepts styles no installed extension provides: %s', implode(', ', $unknown)),
+        ];
+      }
+    }
+
     return self::systemCheckResult(HealthCheck::ComponentStyles, $total, $problems, []);
   }
 
