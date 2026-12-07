@@ -205,7 +205,8 @@ test.describe('AI legacy chat', () => {
     await expect(page.getByLabel('Slot name').first()).toHaveValue('Children');
 
     // Edit flow: the response carries `slots_metadata`, which the
-    // slotsMetadataHandler in AiWizard applies to the open component's slots.
+    // slotsMetadataHandler in AiWizardLegacy applies to the open component's
+    // slots.
     await ai.submitQuery('Edit component slots');
     await page.getByRole('tab', { name: 'Slots' }).click();
     await expect(page.getByLabel('Slot name').first()).toHaveValue('Sidebar');

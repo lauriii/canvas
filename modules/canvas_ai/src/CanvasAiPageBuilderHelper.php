@@ -92,8 +92,8 @@ class CanvasAiPageBuilderHelper {
    * @return array
    *   The modified response array.
    *
-   * @see ui/src/components/aiExtension/AiWizardDev.tsx
    * @see ui/src/components/aiExtension/AiWizard.tsx
+   * @see ui/src/components/aiExtension/AiWizardLegacy.tsx
    * @see \Drupal\canvas_ai_legacy\Plugin\AiFunctionCall\CreateFieldContent
    * @see \Drupal\canvas_ai_legacy\Plugin\AiFunctionCall\EditFieldContent
    * @see \Drupal\canvas_ai_legacy\Plugin\AiFunctionCall\AddMetadata

@@ -620,7 +620,7 @@ final class CanvasBuilder extends ControllerBase {
   /**
    * Reads the conversation ID a request carries.
    *
-   * The dev wizard sends the same value with every turn of one chat session
+   * The chat sends the same value with every turn of one chat session
    * and a new one when the chat is cleared. A request without one runs its
    * turn on its own: nothing is resumed and nothing is kept.
    *
@@ -638,7 +638,7 @@ final class CanvasBuilder extends ControllerBase {
   /**
    * Reads the request ID of the turn the client last accepted.
    *
-   * The dev wizard sends it with every hop of a turn: the last turn whose
+   * The chat sends it with every hop of a turn: the last turn whose
    * final hop landed, whose operations it applied, and which the user did not
    * stop. That turn's checkpoint is the one the new turn resumes. Only the
    * client knows whether a turn was accepted — a turn the user stopped may

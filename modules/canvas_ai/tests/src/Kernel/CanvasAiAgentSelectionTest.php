@@ -90,7 +90,7 @@ final class CanvasAiAgentSelectionTest extends CanvasKernelTestBase {
     $this->config('canvas_ai.settings')->set('tools', [])->save();
 
     $settings = $this->alterJsSettings();
-    $this->assertTrue($settings['canvas']['aiDevMode']);
+    $this->assertArrayHasKey('canvasAiMaxFileSize', $settings['canvas']);
     $this->assertArrayNotHasKey('tools', $settings['canvas']['ai'] ?? []);
   }
 

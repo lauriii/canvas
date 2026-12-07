@@ -5,13 +5,13 @@ import { isolatedPerTest as test } from '../../fixtures/test.js';
 /**
  * Coverage for the Canvas AI chat, which runs a turn as several requests.
  *
- * The agent pauses after each tool decision, and `AiWizardDev` re-POSTs the
+ * The agent pauses after each tool decision, and `AiWizard` re-POSTs the
  * same turn to `/admin/api/canvas/ai` until a response reports
  * `should_continue: false`.
  *
- * `canvas_ai` sets `drupalSettings.canvas.aiDevMode` while `canvas_ai_legacy`
- * is not installed, which renders `AiWizardDev` instead of `AiWizard`.
- * `aiLegacy.spec.ts` installs `canvas_ai_legacy` to cover `AiWizard`.
+ * `AiWizard` is rendered unless `canvas_ai_legacy` sets
+ * `drupalSettings.canvas.aiLegacyMode`, which renders `AiWizardLegacy`.
+ * `aiLegacy.spec.ts` installs `canvas_ai_legacy` to cover `AiWizardLegacy`.
  *
  * @see \Drupal\canvas_ai\Controller\CanvasBuilder
  * @see \Drupal\canvas_ai_test\EventSubscriber\CanvasAiRequestInterceptor

@@ -79,8 +79,8 @@ class CanvasAiChatHelper {
         // the user's input and the agent's final response. Progress messages,
         // stored under 'html', are excluded.
         //
-        // @see ui/src/components/aiExtension/AiWizardDev.tsx
         // @see ui/src/components/aiExtension/AiWizard.tsx
+        // @see ui/src/components/aiExtension/AiWizardLegacy.tsx
         if (!empty($message['text'])) {
           $messages[] = new ChatMessage($message['role'] === 'user' ? 'user' : 'assistant', $message['text']);
         }

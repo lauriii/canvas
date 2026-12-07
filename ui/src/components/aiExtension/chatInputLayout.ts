@@ -1,8 +1,8 @@
 /**
- * Geometry of the dev chat's input box, and of the selected component chip
+ * Geometry of the chat's input box, and of the selected component chip
  * that sits over its top edge.
  *
- * AiWizardDev sizes deep-chat's input box from these values, and
+ * AiWizard sizes deep-chat's input box from these values, and
  * SelectedComponentChip positions itself from them, so the input box and the
  * chip cannot drift apart. The "Page builder agent turns" Playwright test
  * checks that the chip sits inside the input box, above the typed text, in a
