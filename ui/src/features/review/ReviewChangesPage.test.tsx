@@ -1,7 +1,7 @@
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { unsetActivePanel } from '@/features/ui/primaryPanelSlice';
@@ -166,6 +166,16 @@ const renderReviewPage = ({
 } = {}) =>
   render(<ReviewPageTestApp initialPath={initialPath} state={state} />);
 
+// Clicks "Discard changes" and confirms it in the dialog.
+const discardAndConfirm = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+  await user.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: 'Discard changes',
+    }),
+  );
+};
+
 describe('ReviewChangesPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -302,7 +312,14 @@ describe('ReviewChangesPage', () => {
     const user = userEvent.setup();
     renderReviewPage();
 
+    // Nothing is discarded until the dialog is confirmed.
     await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('"Homepage"');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(mocks.discardChange).not.toHaveBeenCalled();
+
+    await discardAndConfirm(user);
 
     await waitFor(() => {
       expect(mocks.discardChange).toHaveBeenCalledWith({
@@ -325,7 +342,7 @@ describe('ReviewChangesPage', () => {
       state: { reviewPointers: ['canvas_page:1:en'], returnTo: '/editor' },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await discardAndConfirm(user);
 
     expect(
       await screen.findByText('Editor?reviewChanges=1'),

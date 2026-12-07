@@ -120,6 +120,10 @@ test.describe('Compare Page changes', () => {
         ),
     );
     await page.getByRole('button', { name: 'Discard changes' }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Discard changes' })
+      .click();
     await discardRequestPromise;
     await expect(page).toHaveURL(
       new RegExp(`/canvas/review/canvas_page/${pageToPublish.entity_id}$`),

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowLeftIcon, ArrowRightIcon } from '@radix-ui/react-icons';
 import {
   Badge,
@@ -8,6 +9,8 @@ import {
   Spinner,
   Text,
 } from '@radix-ui/themes';
+
+import Dialog from '@/components/Dialog';
 
 import type { ReactNode } from 'react';
 
@@ -20,7 +23,8 @@ export interface ReviewChangesViewProps {
   reviewIndex: number;
   reviewTotal: number;
   isDiscarding: boolean;
-  onDiscard: () => void;
+  // Runs once the user confirms the discard.
+  onDiscard: () => Promise<void>;
   // Undefined on the first and the last Page.
   onPrevious?: () => void;
   onNext?: () => void;
@@ -28,13 +32,12 @@ export interface ReviewChangesViewProps {
 }
 
 export const ReviewChangesView = ({
-  label,
   comparison,
   onBack,
   ...footerProps
 }: ReviewChangesViewProps) => (
   <div className={styles.page} data-testid="review-changes-page">
-    <ReviewHeader label={label} onBack={onBack} />
+    <ReviewHeader label={footerProps.label} onBack={onBack} />
     <div className={styles.content}>{comparison}</div>
     <ReviewFooter {...footerProps} />
   </div>
@@ -83,6 +86,7 @@ const ReviewHeader = ({
 );
 
 const ReviewFooter = ({
+  label,
   reviewIndex,
   reviewTotal,
   isDiscarding,
@@ -90,42 +94,63 @@ const ReviewFooter = ({
   onPrevious,
   onNext,
   onDone,
-}: Omit<ReviewChangesViewProps, 'label' | 'comparison' | 'onBack'>) => (
-  <div className={styles.footer}>
-    <Flex align="center" gap="5">
-      <Text size="2" color="gray">
-        Page {reviewIndex + 1} of {reviewTotal}
-      </Text>
-      <Button
-        variant="ghost"
-        color="red"
-        disabled={isDiscarding}
-        onClick={onDiscard}
-      >
-        Discard changes
-        <Spinner loading={isDiscarding} />
-      </Button>
-    </Flex>
-    <Flex align="center" gap="5">
-      <Button
-        variant="ghost"
-        color="gray"
-        disabled={!onPrevious || isDiscarding}
-        onClick={onPrevious}
-      >
-        <ArrowLeftIcon />
-        Previous
-      </Button>
-      {onNext ? (
-        <Button disabled={isDiscarding} onClick={onNext}>
-          Next
-          <ArrowRightIcon />
+}: Omit<ReviewChangesViewProps, 'comparison' | 'onBack'>) => {
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+
+  return (
+    <div className={styles.footer}>
+      <Flex align="center" gap="5">
+        <Text size="2" color="gray">
+          Page {reviewIndex + 1} of {reviewTotal}
+        </Text>
+        <Button
+          variant="ghost"
+          color="red"
+          disabled={isDiscarding}
+          onClick={() => setIsConfirmOpen(true)}
+        >
+          Discard changes
+          <Spinner loading={isDiscarding} />
         </Button>
-      ) : (
-        <Button disabled={isDiscarding} onClick={onDone}>
-          Done
+      </Flex>
+      <Flex align="center" gap="5">
+        <Button
+          variant="ghost"
+          color="gray"
+          disabled={!onPrevious || isDiscarding}
+          onClick={onPrevious}
+        >
+          <ArrowLeftIcon />
+          Previous
         </Button>
-      )}
-    </Flex>
-  </div>
-);
+        {onNext ? (
+          <Button disabled={isDiscarding} onClick={onNext}>
+            Next
+            <ArrowRightIcon />
+          </Button>
+        ) : (
+          <Button disabled={isDiscarding} onClick={onDone}>
+            Done
+          </Button>
+        )}
+      </Flex>
+      <Dialog
+        open={isConfirmOpen}
+        onOpenChange={setIsConfirmOpen}
+        title="Discard changes?"
+        width="360px"
+        description={`The unpublished changes to "${label}" will be deleted. This cannot be undone.`}
+        footer={{
+          cancelText: 'Cancel',
+          confirmText: 'Discard changes',
+          isDanger: true,
+          isConfirmLoading: isDiscarding,
+          onConfirm: async () => {
+            await onDiscard();
+            setIsConfirmOpen(false);
+          },
+        }}
+      />
+    </div>
+  );
+};
