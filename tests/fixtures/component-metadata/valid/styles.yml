@@ -3,3 +3,8 @@ machineName: styled
 styles:
   surface: ~
   spacing: { options: [s, m], advanced: true }
+styleParts:
+  title:
+    label: Title
+    styles:
+      text_size: { options: [l, xl], advanced: true }

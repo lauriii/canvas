@@ -53,6 +53,54 @@
           "const": "*"
         },
         {
+          "$ref": "#/definitions/styleDeclaration"
+        }
+      ]
+    },
+    "styleParts": {
+      "description": "Named parts that take styles of their own, keyed by part ID. The component receives each part's className and style in its styleParts prop.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "styles"],
+        "properties": {
+          "label": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "styles": {
+            "$ref": "#/definitions/styleDeclaration"
+          }
+        }
+      }
+    },
+    "dataDependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entityFields": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/definitions/nonEmptyString"
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "styleDeclaration": {
+      "description": "Accepted styles: a list of style IDs, or a map of style ID to a limit on its choices (or null).",
+      "oneOf": [
+        {
           "type": "array",
           "uniqueItems": true,
           "items": {
@@ -100,25 +148,6 @@
         }
       ]
     },
-    "dataDependencies": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "entityFields": {
-          "type": "object",
-          "minProperties": 1,
-          "additionalProperties": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "$ref": "#/definitions/nonEmptyString"
-            }
-          }
-        }
-      }
-    }
-  },
-  "definitions": {
     "nonEmptyString": {
       "type": "string",
       "minLength": 1

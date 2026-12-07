@@ -43,13 +43,13 @@ describe('component metadata', () => {
     );
 
     expect(validateParsedComponentMetadata(parsed)).toEqual([]);
-    expect(normalizeComponentMetadata(parsed.value).styles).toEqual([
-      'surface',
-      'spacing',
-    ]);
+    expect(normalizeComponentMetadata(parsed.value).styles).toEqual({
+      surface: null,
+      spacing: { options: ['s', 'm'], advanced: true },
+    });
   });
 
-  it('rejects styles that are neither a list nor *', async () => {
+  it('rejects styles that are neither a list, a map, nor *', async () => {
     const parsed = await parseComponentMetadata(
       path.join(fixtureRoot, 'invalid/invalid-styles.yml'),
     );

@@ -110,6 +110,10 @@
             },
             "description": "Option names for editors, keyed by option ID."
           },
+          "custom": {
+            "type": "boolean",
+            "description": "False turns off custom values for the style on this site."
+          },
           "fallbacks": {
             "type": "object",
             "propertyNames": {

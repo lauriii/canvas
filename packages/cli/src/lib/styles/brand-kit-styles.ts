@@ -16,6 +16,8 @@ export interface BrandKitStyleEntry {
   options?: string[];
   labels?: Record<string, string>;
   fallbacks?: Record<string, string>;
+  /** False turns off custom values for the style on this site. */
+  custom?: boolean;
 }
 
 export type BrandKitStyles = Record<string, BrandKitStyleEntry>;
