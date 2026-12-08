@@ -13,11 +13,15 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\ConfigInstallerInterface;
+use Drupal\Core\Config\FileStorage;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Entity\EntityListBuilderInterface;
 use Drupal\Core\Entity\EntityStorageException;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Drupal\Core\Recipe\Recipe;
+use Drupal\Core\Recipe\RecipeRunner;
 use Drupal\Core\Session\AccountInterface;
+use Drupal\FunctionalTests\Core\Recipe\RecipeTestTrait;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use PHPUnit\Framework\Attributes\Group;
@@ -32,6 +36,7 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 class ComponentTest extends CanvasKernelTestBase {
 
   use GenerateComponentConfigTrait;
+  use RecipeTestTrait;
 
   /**
    * {@inheritdoc}
@@ -328,6 +333,44 @@ class ComponentTest extends CanvasKernelTestBase {
     self::assertNotContains($component_id, $default_folder->get('items'));
     // No config drift: the active configuration now matches sync exactly.
     self::assertFalse($this->configImporter()->getStorageComparer()->hasChanges());
+  }
+
+  /**
+   * Tests that a recipe-provided Component stays in its recipe-provided Folder.
+   *
+   * @see \Drupal\canvas\Entity\Component::postSave()
+   */
+  public function testRecipeProvidedComponentDoesNotAutoCreateFolders(): void {
+    $component_id = 'sdc.canvas_test_sdc.druplicon';
+    $component = Component::load($component_id);
+    \assert($component instanceof Component);
+    $default_folder = Folder::loadByItemAndConfigEntityTypeId($component_id, Component::ENTITY_TYPE_ID);
+    \assert($default_folder instanceof Folder);
+
+    // Move the Component into a custom Folder, and create a recipe that
+    // provides both.
+    $default_folder->removeItem($component_id)->save();
+    $custom_folder = Folder::create([
+      'name' => 'Marketing',
+      'configEntityTypeId' => Component::ENTITY_TYPE_ID,
+      'items' => [$component_id],
+    ]);
+    $custom_folder->save();
+    $recipe_path = $this->createRecipe(['name' => 'Component in custom Folder'])->path;
+    $recipe_config = new FileStorage($recipe_path . '/config');
+    foreach ([$component, $custom_folder] as $entity) {
+      $recipe_config->write($entity->getConfigDependencyName(), $this->config($entity->getConfigDependencyName())->getRawData());
+    }
+
+    // The site the recipe is applied to has neither.
+    $component->delete();
+    $custom_folder->delete();
+
+    RecipeRunner::processRecipe(Recipe::createFromDirectory($recipe_path));
+
+    self::assertInstanceOf(Component::class, Component::load($component_id));
+    // This throws an exception if the Component is in multiple Folders.
+    self::assertSame($custom_folder->id(), Folder::loadByItemAndConfigEntityTypeId($component_id, Component::ENTITY_TYPE_ID)?->id());
   }
 
   /**

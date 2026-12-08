@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Kernel\EventSubscriber;
 
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\Folder;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
@@ -66,11 +67,19 @@ final class RecipeSubscriberTest extends KernelTestBase {
     // The recipe should apply without errors, because the components used by
     // the content should be available by the time the content is imported.
     $recipe = Recipe::createFromDirectory(self::FIXTURES_DIR . '/test_site');
+    // The recipe must provide neither this Component nor any Folders, to prove
+    // that both are generated.
+    $recipe_config = $recipe->config->getConfigStorage();
+    $this->assertFalse($recipe_config->exists('canvas.component.sdc.canvas_test_sdc.grid-container'));
+    $this->assertSame([], $recipe_config->listAll('canvas.folder.'));
     RecipeRunner::processRecipe($recipe);
 
     // Components should have been created.
     $this->assertInstanceOf(Component::class, Component::load('sdc.canvas_test_sdc.grid-container'));
     $this->assertInstanceOf(Component::class, Component::load('block.system_menu_block.admin'));
+    // Generated Components (those not provided by the recipe) should have been
+    // placed in their default Folder.
+    $this->assertInstanceOf(Folder::class, Folder::loadByItemAndConfigEntityTypeId('sdc.canvas_test_sdc.grid-container', Component::ENTITY_TYPE_ID));
 
     // Demo Canvas field should have been created.
     $this->assertArrayHasKey('node.article.field_canvas_demo', FieldConfig::loadMultiple());
