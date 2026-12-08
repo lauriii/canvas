@@ -30,6 +30,7 @@ use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\Core\Form\EnforcedResponseException;
 use Drupal\Core\Form\Exception\BrokenPostRequestException;
 use Drupal\Core\Form\FormAjaxException;
+use Drupal\Core\Recipe\RecipeRunner;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
@@ -665,8 +666,25 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
   public function postSave(EntityStorageInterface $storage, $update = TRUE): void {
     parent::postSave($storage, $update);
 
+    // Recipes inconsistently claim to be syncing: they do when installing
+    // modules, but not when installing configuration. Treat applying a recipe
+    // as syncing, so recipe-provided Components do not auto-create Folders.
+    $is_syncing = \Drupal::isConfigSyncing();
+    if (version_compare(\Drupal::VERSION, '11.4.8', '>=')) {
+      // @phpstan-ignore staticMethod.notFound (added in Drupal 11.4.8)
+      $is_syncing = $is_syncing || RecipeRunner::isApplying();
+    }
+    elseif (\in_array('installRecipeConfig', array_column(debug_backtrace(), 'function'), TRUE)) {
+      // @todo Remove this fallback once Canvas requires Drupal >= 11.4.8, which
+      //   added RecipeRunner::isApplying().
+      // Assert the bug is still present. This will start failing as soon as the
+      // upstream bug is fixed.
+      \assert(!\Drupal::isConfigSyncing());
+      $is_syncing = TRUE;
+    }
+
     // For new Components, auto-create Folders based on their category.
-    if (!$update) {
+    if (!$update && !$is_syncing) {
       $category = $this->getComponentSource()->determineDefaultFolder();
 
       $folder = Folder::loadByNameAndConfigEntityTypeId((string) $category, self::ENTITY_TYPE_ID);

@@ -34,15 +34,24 @@ import {
 import useComponentSelection from '@/hooks/useComponentSelection';
 
 import type React from 'react';
+import type { ReactElement } from 'react';
 import type { RegionNode } from '@/features/layout/layoutModelSlice';
 
 import styles from './PreviewOverlay.module.css';
 
 interface RegionOverlayProps {
   region: RegionNode;
+  // Replace the region's name and icon in its name tag, e.g. with the edited
+  // item's.
+  label?: string;
+  icon?: ReactElement;
 }
 
-const RegionOverlay: React.FC<RegionOverlayProps> = ({ region }) => {
+const RegionOverlay: React.FC<RegionOverlayProps> = ({
+  region,
+  label,
+  icon,
+}) => {
   const { geometryMap } = usePreviewGeometry();
   const editorViewPortScale = useAppSelector(selectEditorViewPortScale);
   const targetSlot = useAppSelector(selectTargetSlot);
@@ -200,7 +209,8 @@ const RegionOverlay: React.FC<RegionOverlayProps> = ({ region }) => {
 
       <div className={clsx(styles.canvasNameTag)}>
         <RegionNameTag
-          name={region.name}
+          name={label ?? region.name}
+          icon={icon}
           id={region.id}
           nodeType={isSlotRegion ? 'slot' : 'page'}
         />

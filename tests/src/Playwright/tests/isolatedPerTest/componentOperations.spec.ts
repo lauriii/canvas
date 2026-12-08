@@ -359,7 +359,7 @@ test.describe('Perform CRUD operations on components', () => {
       - button:
         - img
       - img
-      - text: Content
+      - text: Untitled page
       - tree:
         - treeitem "Collapse component tree Canvas test SDC with props and slots Open contextual menu":
           - button "Collapse component tree" [expanded]:
@@ -380,7 +380,7 @@ test.describe('Perform CRUD operations on components', () => {
         - button:
           - img
         - img
-        - text: Content
+        - text: Untitled page
         - tree:
           - treeitem "Collapse component tree Canvas test SDC with props and slots Open contextual menu":
             - button "Collapse component tree" [expanded]:
