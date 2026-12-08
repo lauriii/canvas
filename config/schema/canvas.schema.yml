@@ -78,6 +78,8 @@ canvas.component.*:
             - block
             # @see \Drupal\canvas\Plugin\Canvas\ComponentSource\Marker
             - marker
+            # @see \Drupal\canvas\Plugin\Canvas\ComponentSource\Layout
+            - layout
             # @see \Drupal\canvas_page_template_component\Plugin\Canvas\ComponentSource\ThemePageTemplate
             - theme_page_template
     source_local_id:
