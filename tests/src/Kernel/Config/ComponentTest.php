@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Config;
 
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentInterface;
+use Drupal\canvas\Entity\Folder;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\VersionedConfigEntityInterface;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
@@ -252,6 +253,79 @@ class ComponentTest extends CanvasKernelTestBase {
     self::assertSame(['title', 'noodles'], \array_keys($imported->getSettings()['prop_field_definitions']));
     // The version that was active before the import is unchanged.
     self::assertSame(['title'], \array_keys($imported->getSettings($original_version)['prop_field_definitions']));
+    // No config drift: the active configuration now matches sync exactly.
+    self::assertFalse($this->configImporter()->getStorageComparer()->hasChanges());
+  }
+
+  /**
+   * Tests that importing a new Component does not auto-create Folder config.
+   *
+   * Mirrors a real deployment: in the source environment, a Component was moved
+   * out of its default Folder into a custom one. The imported configuration is
+   * the source of truth for Folders, so creating the Component during the
+   * import must not also place it in its default Folder.
+   *
+   * @see \Drupal\canvas\Entity\Component::postSave()
+   */
+  public function testConfigImportOfNewComponentDoesNotAutoCreateFolders(): void {
+    // Create an enabled code component: this auto-generates a corresponding
+    // Component config entity, which gets placed in its default Folder.
+    // @see \Drupal\canvas\EntityHandlers\JavascriptComponentStorage::doPostSave()
+    $js_component_id = $this->randomMachineName();
+    JavaScriptComponent::create([
+      'machineName' => $js_component_id,
+      'name' => $this->getRandomGenerator()->sentences(3),
+      'status' => TRUE,
+      'props' => [],
+      'required' => [],
+      'slots' => [],
+      'js' => [
+        'original' => 'console.log("hey");',
+        'compiled' => 'console.log("hey");',
+      ],
+      'css' => [
+        'original' => '',
+        'compiled' => '',
+      ],
+      'dataDependencies' => [],
+    ])->save();
+    $component_id = JsComponent::componentIdFromJavascriptComponentId($js_component_id);
+    $component = Component::load($component_id);
+    \assert($component instanceof Component);
+    $default_folder_name = $component->getComponentSource()->determineDefaultFolder();
+    $default_folder = Folder::loadByNameAndConfigEntityTypeId($default_folder_name, Component::ENTITY_TYPE_ID);
+    \assert($default_folder instanceof Folder);
+    self::assertContains($component_id, $default_folder->get('items'));
+
+    // Move the Component into a custom Folder, then export that state: sync
+    // storage is now what would be deployed.
+    $default_folder->removeItem($component_id)->save();
+    $custom_folder = Folder::create([
+      'name' => 'Marketing',
+      'weight' => 0,
+      'status' => TRUE,
+      'configEntityTypeId' => Component::ENTITY_TYPE_ID,
+      'items' => [$component_id],
+    ]);
+    $custom_folder->save();
+    $this->copyConfig(
+      $this->container->get(StorageCacheInterface::class),
+      $this->container->get('config.storage.sync'),
+    );
+
+    // The target environment does not have the Component nor the custom Folder.
+    $component->delete();
+    $custom_folder->delete();
+
+    $importer = $this->configImporter();
+    $importer->import();
+    self::assertSame([], \array_map(strval(...), $importer->getErrors()));
+
+    self::assertInstanceOf(Component::class, Component::load($component_id));
+    self::assertSame($custom_folder->id(), Folder::loadByItemAndConfigEntityTypeId($component_id, Component::ENTITY_TYPE_ID)?->id());
+    $default_folder = Folder::loadByNameAndConfigEntityTypeId($default_folder_name, Component::ENTITY_TYPE_ID);
+    \assert($default_folder instanceof Folder);
+    self::assertNotContains($component_id, $default_folder->get('items'));
     // No config drift: the active configuration now matches sync exactly.
     self::assertFalse($this->configImporter()->getStorageComparer()->hasChanges());
   }
