@@ -62,6 +62,14 @@ const renderWelcome = () =>
     </Theme>,
   );
 
+const page = {
+  id: 1,
+  title: 'Home',
+  autoSaveLabel: null,
+  status: true,
+  links: { 'edit-form': '/canvas/editor/canvas_page/1' },
+};
+
 describe('Welcome', () => {
   beforeEach(() => {
     mocks.canCreatePages = true;
@@ -84,6 +92,7 @@ describe('Welcome', () => {
 
   it('creates a blank page or a page from a pattern', () => {
     mocks.patterns = { hero: { id: 'hero', name: 'Hero section' } };
+    mocks.pages = [page];
     renderWelcome();
 
     fireEvent.click(
@@ -203,5 +212,31 @@ describe('Welcome', () => {
     expect(
       screen.queryByText(/Ask your site administrator/),
     ).not.toBeInTheDocument();
+  });
+  it('invites a first page on a site without pages', () => {
+    renderWelcome();
+
+    expect(
+      screen.getByRole('heading', { name: 'No pages yet' }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create your first page' }),
+    );
+    expect(mocks.createContent).toHaveBeenLastCalledWith({
+      entity_type: 'canvas_page',
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Create a blank page' }),
+    ).toBeNull();
+  });
+
+  it('does not say there are no pages when there are some', () => {
+    mocks.pages = [page];
+    renderWelcome();
+
+    expect(screen.queryByText('No pages yet')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Create a blank page' }),
+    ).toBeInTheDocument();
   });
 });

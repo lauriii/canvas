@@ -35,9 +35,10 @@ const PATTERNS_LIMIT = 6;
 /**
  * The Edit home: the screen shown when no page is open in the editor.
  *
- * Offers the next steps the current user is allowed to take: create a page,
- * start a page from a pattern, or open a recently edited page. When the user
- * can do none of these, it says whom to ask.
+ * Offers the next steps the current user is allowed to take: create a page
+ * (the first one, on a site without pages), start a page from a pattern, or
+ * open a recently edited page. When the user can do none of these, it says
+ * whom to ask.
  */
 const Welcome: React.FC = () => {
   const { showBoundary } = useErrorBoundary();
@@ -102,6 +103,8 @@ const Welcome: React.FC = () => {
     !isPagesLoading &&
     !isPagesError &&
     recentPages.length === 0;
+  // The site has no pages at all, not only none the user may edit.
+  const hasNoPages = !!pageList && pageList.items.length === 0;
 
   return (
     // The editor area does not scroll: scroll here, so short windows don't
@@ -117,6 +120,17 @@ const Welcome: React.FC = () => {
           </Text>
         </Flex>
 
+        {canCreatePages && hasNoPages && (
+          <Flex direction="column" gap="1">
+            <Heading as="h3" size="2">
+              No pages yet
+            </Heading>
+            <Text color="gray" size="2">
+              Start with a blank page, or from a pattern.
+            </Text>
+          </Flex>
+        )}
+
         {canCreatePages && (
           <Button
             size="3"
@@ -126,7 +140,7 @@ const Welcome: React.FC = () => {
             <Spinner loading={isLoading}>
               <PlusIcon />
             </Spinner>
-            Create a blank page
+            {hasNoPages ? 'Create your first page' : 'Create a blank page'}
           </Button>
         )}
 
