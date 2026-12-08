@@ -18,8 +18,8 @@ import {
   selectEditorFrameContext,
   selectEditorFrameMode,
   selectIsMultiSelect,
-  selectSelectedComponentUuid,
 } from '@/features/ui/uiSlice';
+import useSettingsSelection from '@/hooks/useSettingsSelection';
 import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 
 import type React from 'react';
@@ -33,7 +33,7 @@ interface EditorLayoutProps {
 const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
   const editorFrameMode = useAppSelector(selectEditorFrameMode);
-  const selectedComponent = useAppSelector(selectSelectedComponentUuid);
+  const settingsSelection = useSettingsSelection();
   const isMultiSelect = useAppSelector(selectIsMultiSelect);
 
   const { entityType } = useParams();
@@ -52,7 +52,7 @@ const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
     isTemplateContext || entityType === PAGE_VARIANT_ENTITY_TYPE;
   const isPanelHidden =
     editorFrameMode === EditorFrameMode.INTERACTIVE ||
-    (isSettingsOnlyContext && !isMultiSelect && !selectedComponent);
+    (isSettingsOnlyContext && !isMultiSelect && !settingsSelection);
 
   const [rightWidthPx, setRightWidthPx] = useState(loadRightSidebarWidthPx);
   const rightWidthPxRef = useRef(rightWidthPx);

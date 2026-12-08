@@ -45,6 +45,7 @@ import {
 } from '@/features/ui/uiSlice';
 import useGetComponentName from '@/hooks/useGetComponentName';
 import useHidePanelClasses from '@/hooks/useHidePanelClasses';
+import useSettingsSelection from '@/hooks/useSettingsSelection';
 import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 
 import type React from 'react';
@@ -53,6 +54,7 @@ import styles from './ContextualPanel.module.css';
 
 const ContextualPanel: React.FC = () => {
   const selectedComponent = useAppSelector(selectSelectedComponentUuid);
+  const settingsSelection = useSettingsSelection();
   const isMultiSelect = useAppSelector(selectIsMultiSelect);
   const selection = useAppSelector(selectSelection);
   const dispatch = useAppDispatch();
@@ -148,9 +150,9 @@ const ContextualPanel: React.FC = () => {
   const [hidePanel, setHidePanel] = useState(false);
 
   useEffect(() => {
-    if (selectedComponent) {
+    if (settingsSelection) {
       // One component is selected
-      dispatch(setCurrentComponent(selectedComponent));
+      dispatch(setCurrentComponent(settingsSelection));
       setActivePanel('settings');
     } else if (isMultiSelect) {
       // Multiple components are selected
@@ -161,15 +163,15 @@ const ContextualPanel: React.FC = () => {
       dispatch(setCurrentComponent(''));
       setActivePanel('pageData');
     }
-  }, [dispatch, selectedComponent, isMultiSelect]);
+  }, [dispatch, settingsSelection, isMultiSelect]);
 
   useEffect(() => {
-    if (!hasPageDataTab && !isMultiSelect && !selectedComponent) {
+    if (!hasPageDataTab && !isMultiSelect && !settingsSelection) {
       setHidePanel(true);
     } else {
       setHidePanel(false);
     }
-  }, [selectedComponent, isMultiSelect, hasPageDataTab]);
+  }, [settingsSelection, isMultiSelect, hasPageDataTab]);
 
   // Leaving per-content mode removes the Content tab; if it was the active
   // one, fall back to the default tab so the panel body is not left empty.
@@ -221,7 +223,7 @@ const ContextualPanel: React.FC = () => {
                   Content
                 </Tabs.Trigger>
               )}
-              {(selectedComponent || isMultiSelect) && (
+              {(settingsSelection || isMultiSelect) && (
                 <Tabs.Trigger
                   value="settings"
                   data-testid="canvas-contextual-panel--settings"
