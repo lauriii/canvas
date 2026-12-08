@@ -179,32 +179,65 @@ test.describe('Page variants', () => {
   });
 
   // Templates are a Build tool, so the Templates panel and a page's Page data
-  // form are no longer open together; returning to the page fetches the form
-  // again instead.
-  // @todo Rewrite this test for the Edit/Build split: change templates in Build, return with "Back to <page>", then check the Page data form.
-  test.fixme('refresh the Page data form after page template mutations', async ({
+  // form are not open together. Returning to the page must show the form with
+  // the change made in Build.
+  test('refresh the Page data form after changing page templates in Build', async ({
     page,
     drupal,
     canvas,
   }) => {
     await drupal.login({ username: 'editor', password: 'editor' });
-    const canvasPage = await canvas.createCanvas({ title: 'Disable host' });
+    const canvasPage = await canvas.createCanvas({
+      title: 'Form refresh host',
+    });
+    await canvas.openCanvas(canvasPage);
+    await createMarketingVariant(page);
     await canvas.openCanvas(canvasPage);
 
+    // Use Marketing for the page.
     const pageDataForm = page.getByTestId('canvas-page-data-form');
-    await pageDataForm
+    const templateSection = pageDataForm
       .locator('button')
-      .filter({ hasText: 'Page template' })
-      .click();
+      .filter({ hasText: 'Page template' });
+    await templateSection.click();
     const variantSelect = pageDataForm.getByLabel('Page template');
     await expect(variantSelect).toBeVisible();
+    const selectionSaved = page.waitForResponse(
+      (response) =>
+        response.url().includes('/canvas/api/v0/layout/canvas_page/') &&
+        response.request().method() === 'POST' &&
+        (response.request().postData() ?? '').includes('marketing'),
+    );
+    await variantSelect.selectOption({ label: 'Marketing' });
+    await selectionSaved;
     await expect(
-      variantSelect.locator('option', { hasText: 'Marketing' }),
+      variantSelect.locator('option', { hasText: 'Campaign' }),
     ).toHaveCount(0);
 
-    // Creating a template refreshes the form without navigating. Creation
-    // collapses the Page template section, so open it again to inspect the
-    // refreshed options.
+    // Follow the locked row in Layers to the page template.
+    await page.reload();
+    await canvas.waitForEditorUi();
+    await canvas.openLayersPanel();
+    await page
+      .getByTestId('canvas-page-variant-layer')
+      .getByText('Marketing')
+      .click();
+    await page
+      .getByRole('button', { name: 'Edit Marketing page template' })
+      .click();
+    await expect(page).toHaveURL(/\/canvas\/editor\/page_variant\/marketing/);
+
+    // Add another page template in Build.
+    await openTemplatesPanel(page);
+    await page.getByTestId('canvas-page-variant-new-button').click();
+    await page.getByTestId('canvas-page-variant-label-input').fill('Campaign');
+    await page.getByRole('button', { name: 'Create template' }).click();
+    await expect(
+      page.getByTestId('canvas-page-variant-campaign'),
+    ).toBeVisible();
+
+    // Back on the page, the Page data form offers the new template, and keeps
+    // the page's selection.
     const formRefreshed = page.waitForResponse(
       async (response) =>
         response
@@ -214,112 +247,24 @@ test.describe('Page variants', () => {
           ) &&
         response.request().method() === 'GET' &&
         response.ok() &&
-        (await response.text()).includes('Marketing'),
+        (await response.text()).includes('Campaign'),
     );
-    await createMarketingVariant(page);
-    await formRefreshed;
-    const row = page.getByTestId('canvas-page-variant-marketing');
-    await pageDataForm
-      .locator('button')
-      .filter({ hasText: 'Page template' })
+    await page
+      .getByTestId('canvas-build-bar')
+      .getByRole('button', { name: 'Back to Form refresh host' })
       .click();
+    await expect(page).toHaveURL(
+      new RegExp(
+        `/canvas/editor/${canvasPage.entity_type}/${canvasPage.entity_id}$`,
+      ),
+    );
+    await formRefreshed;
+    await templateSection.click();
     await expect(variantSelect).toBeVisible();
     await expect(
-      variantSelect.locator('option', { hasText: 'Marketing' }),
-    ).toHaveCount(1);
-
-    const selectionSaved = page.waitForResponse(
-      (response) =>
-        response.url().includes('/canvas/api/v0/layout/canvas_page/') &&
-        response.request().method() === 'POST' &&
-        (response.request().postData() ?? '').includes('marketing'),
-    );
-    await variantSelect.selectOption('marketing');
-    await selectionSaved;
-
-    // Disable the variant from its row menu. The row and the already-open
-    // page form update without navigating away. Its pending selection is
-    // reset and saved so the page remains publishable.
-    const layoutRefreshed = page.waitForResponse(
-      (response) =>
-        response.url().includes('/canvas/api/v0/layout/canvas_page/') &&
-        response.request().method() === 'GET',
-    );
-    let menu = await openVariantMenu(page, 'marketing');
-    let patch = waitForVariantMutation(page, 'marketing', 'PATCH');
-    await menu.getByRole('menuitem', { name: 'Disable' }).click();
-    await patch;
-    const refreshedLayout = await layoutRefreshed;
-    expect(
-      (await refreshedLayout.json()).entity_form_fields,
-    ).not.toHaveProperty('page_variant');
-    await expect(row.getByText('Disabled')).toBeVisible();
-    await expect(
-      variantSelect.locator('option', { hasText: 'Marketing' }),
-    ).toHaveCount(0);
-    await expect(variantSelect).toHaveValue('_none');
-    await canvas.publishAllChanges();
-
-    // Re-enabling refreshes the same form and makes the option selectable.
-    menu = await openVariantMenu(page, 'marketing');
-    patch = waitForVariantMutation(page, 'marketing', 'PATCH');
-    await menu.getByRole('menuitem', { name: 'Enable' }).click();
-    await patch;
-    await expect(row.getByText('Disabled')).toHaveCount(0);
-    await expect(
-      variantSelect.locator('option', { hasText: 'Marketing' }),
-    ).toHaveCount(1);
-
-    // A disabled template remains selected when it was previously published
-    // for this page.
-    const publishedSelectionSaved = page.waitForResponse(
-      (response) =>
-        response.url().includes('/canvas/api/v0/layout/canvas_page/') &&
-        response.request().method() === 'POST' &&
-        (response.request().postData() ?? '').includes('marketing'),
-    );
-    await variantSelect.selectOption('marketing');
-    await publishedSelectionSaved;
-    const publishedFormRefreshed = page.waitForResponse(
-      (response) =>
-        response
-          .url()
-          .includes(
-            `/canvas/api/v0/form/content-entity/${canvasPage.entity_type}/${canvasPage.entity_id}/default`,
-          ) &&
-        response.request().method() === 'GET' &&
-        response.ok(),
-    );
-    await canvas.publishAllChanges();
-    await publishedFormRefreshed;
-    await page.getByLabel('Close').click();
-    await pageDataForm
-      .locator('button')
-      .filter({ hasText: 'Page template' })
-      .click();
-    await expect(variantSelect).toHaveValue('marketing');
-
-    menu = await openVariantMenu(page, 'marketing');
-    patch = waitForVariantMutation(page, 'marketing', 'PATCH');
-    await menu.getByRole('menuitem', { name: 'Disable' }).click();
-    await patch;
-    await expect(row.getByText('Disabled')).toBeVisible();
-    await expect(
-      variantSelect.locator('option', { hasText: 'Marketing' }),
+      variantSelect.locator('option', { hasText: 'Campaign' }),
     ).toHaveCount(1);
     await expect(variantSelect).toHaveValue('marketing');
-
-    // Deleting the selected template removes it and restores Site default.
-    menu = await openVariantMenu(page, 'marketing');
-    await menu.getByRole('menuitem', { name: 'Delete' }).click();
-    const deleted = waitForVariantMutation(page, 'marketing', 'DELETE');
-    await page.getByRole('button', { name: 'Delete template' }).click();
-    await deleted;
-    await expect(row).toHaveCount(0);
-    await expect(
-      variantSelect.locator('option', { hasText: 'Marketing' }),
-    ).toHaveCount(0);
-    await expect(variantSelect).toHaveValue('_none');
   });
 
   test('re-enabling a template revalidates a pending page selection', async ({
