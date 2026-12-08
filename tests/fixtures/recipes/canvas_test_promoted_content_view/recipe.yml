@@ -1,0 +1,7 @@
+name: 'Promoted content view'
+description: 'Enables the promoted_content view, which lists content at /node since Drupal 12. Core installs it disabled. Apply this only on Drupal 12 and later, where the view exists.'
+type: 'Canvas'
+config:
+  actions:
+    views.view.promoted_content:
+      setStatus: true

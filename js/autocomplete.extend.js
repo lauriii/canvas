@@ -4,10 +4,21 @@
  */
 
 (function ($, Drupal) {
-  Drupal.autocomplete.options.position = {collision: 'flip'};
+  // This script is a dependency of core/drupal.autocomplete, so it can load
+  // before core/misc/autocomplete.js defines Drupal.autocomplete. Set the
+  // option now if core's script already loaded, otherwise when attaching,
+  // which runs before core's autocomplete behavior initializes the textfields.
+  function setAutocompleteOptions() {
+    if (Drupal.autocomplete) {
+      Drupal.autocomplete.options.position = {collision: 'flip'};
+    }
+  }
+  setAutocompleteOptions();
 
   Drupal.behaviors.autocompleteCanvasExtend = {
     attach(context) {
+      setAutocompleteOptions();
+
       // Act on the same textfields that receive autocomplete functionality.
       // @see core/misc/autocomplete.js
       once('autocomplete-canvas', 'input.form-autocomplete', context).forEach(

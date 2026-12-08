@@ -73,6 +73,11 @@ reads an optional marker on the first line of a spec:
   [`flaky-specs.js`](../../ui/tests/support/flaky-specs.js), so this marker is the
   single source of truth — there is no separate flaky list in `.gitlab-ci.yml`.
 
+The manual `cypress E2E (12)` jobs run the same specs on the Drupal 12 version
+in `DRUPAL_CORE_NEXT_MAJOR`, with PHP 8.5. They are allowed to fail. Some dev
+dependencies don't support Drupal 12 yet, so these jobs ignore their core
+constraints. See also the [Drupal 12 Playwright jobs](playwright.md#drupal-12).
+
 ## Stale merge requests
 
 The `stale merge requests` job runs

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
+import { isDrupalCoreAtLeast } from '../../utils/coreVersion.js';
 
 import type { Locator, Page } from '@playwright/test';
 
@@ -138,9 +139,9 @@ async function createNewsItem(page: Page, title: string): Promise<number> {
   await page.goto('/node/add/news_item');
   await page.getByLabel('Title', { exact: true }).fill(title);
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(
-    page.getByRole('contentinfo', { name: 'Status message' }),
-  ).toContainText(`${title} has been created.`);
+  await expect(page.locator('[data-drupal-messages]')).toContainText(
+    `${title} has been created.`,
+  );
   const match = new URL(page.url()).pathname.match(/^\/node\/(\d+)$/);
   expect(match).not.toBeNull();
   return Number(match![1]);
@@ -153,6 +154,14 @@ test.describe('Content entity reference props', () => {
   // the authenticated role, so the permissions form does not allow to check it.
   test.beforeEach(async ({ drupal }) => {
     await drupal.loginAsAdmin();
+    // Since Drupal 11.5, the text_with_summary module provides the field type
+    // of the node.body storage below, and Drupal 12 moved it to contrib.
+    // @todo Apply the recipe unconditionally once Canvas requires Drupal 11.5.
+    if (isDrupalCoreAtLeast(11, 5)) {
+      await drupal.applyRecipe(
+        `modules/contrib/canvas/tests/fixtures/recipes/canvas_test_text_with_summary`,
+      );
+    }
     // The user_picture field and node.body storage the module depends on come
     // from a recipe, not the module's config/install, so it installs on any
     // profile. Apply it before enabling the module.
@@ -584,9 +593,9 @@ test.describe('Content entity reference props', () => {
     await test.step('A deleted node is removed from the published page', async () => {
       await page.goto(`/node/${nids.third}/delete`);
       await page.getByRole('button', { name: 'Delete', exact: true }).click();
-      await expect(
-        page.getByRole('contentinfo', { name: 'Status message' }),
-      ).toContainText(`${titles.third} has been deleted.`);
+      await expect(page.locator('[data-drupal-messages]')).toContainText(
+        `${titles.third} has been deleted.`,
+      );
 
       await page.goto(`/page/${canvasPage.entity_id}`);
       await expect(

@@ -672,7 +672,13 @@ Cypress.Commands.add(
     callback,
     iframeSelector = initializedReadyPreviewIframeSelector,
   ) => {
-    cy.getIframeBody(iframeSelector).should((previewIframe) => {
+    cy.getIframeBody(iframeSelector).should(($body) => {
+      // The subject can be the jQuery-wrapped body element.
+      const previewIframe = Cypress.dom.isJquery($body) ? $body[0] : $body;
+      expect(
+        typeof previewIframe?.querySelectorAll,
+        `testInIframe subject ${Object.prototype.toString.call($body)}`,
+      ).to.equal('function');
       const queryResult = previewIframe.querySelectorAll(selector);
       let callbackArg = queryResult;
       if (queryResult.length === 1) {

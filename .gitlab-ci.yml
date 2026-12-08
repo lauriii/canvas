@@ -678,6 +678,18 @@ cypress E2E:
     <<: *retry-infrastructure
     exit_codes: [100, 112]
 
+# Runs the E2E tests on Drupal 12 on demand. Some dev dependencies don't support
+# Drupal 12 yet, so this job ignores their core constraints.
+cypress E2E (12):
+  extends: cypress E2E
+  rules:
+    - *manual-rule
+  image:
+    name: ghcr.io/drupal-canvas/drupal-testing/canvas:nightly-php8.5
+  variables:
+    DRUPAL_CORE: $DRUPAL_CORE_NEXT_MAJOR
+    DRUPAL_LENIENT: "true"
+
 cypress unit:
   extends: .cypress-base
   script:
@@ -731,6 +743,8 @@ playwright:
     DRUPAL_TEST_BASE_URL: http://localhost
     DRUPAL_TEST_PLAYWRIGHT_SKIP_TEARDOWN: true
     KUBERNETES_CPU_REQUEST: "4"
+    PLAYWRIGHT_TAG: "@drupal-11"
+    PLAYWRIGHT_BLOB_REPORT_DIR: blob-report
   before_script:
     - !reference [ .drupal-with-dev-dependencies ]
     - !reference [ .canvas-ui ]
@@ -739,7 +753,7 @@ playwright:
     # already has this Playwright version's, then runs the tests.
     - npm run test:playwright -- --shard=$SHARD
   after_script:
-    - cp -R _drupal/web/modules/contrib/$CI_PARENT_PROJECT_NAME/blob-report $CI_PROJECT_DIR/blob-report
+    - cp -R _drupal/web/modules/contrib/$CI_PARENT_PROJECT_NAME/blob-report $CI_PROJECT_DIR/$PLAYWRIGHT_BLOB_REPORT_DIR
     # Prints the tests that failed in this attempt to the job log. The `flaky
     # tests report` job compares the attempts of a retried job, to find tests
     # that pass on a job retry. The log outlives the blob report artifact.
@@ -757,29 +771,51 @@ playwright:
     when: always
     expire_in: 1 day
     paths:
-      - blob-report/
+      - $PLAYWRIGHT_BLOB_REPORT_DIR/
     reports:
       codequality: gl-code-quality-report.json
 
+# Runs the tests on Drupal 12.
+playwright (12):
+  extends: playwright
+  image:
+    name: ghcr.io/drupal-canvas/drupal-testing/canvas:nightly-php8.5
+  variables:
+    DRUPAL_CORE: $DRUPAL_CORE_NEXT_MAJOR
+    # Some dev dependencies don't support D12 yet.kk
+    DRUPAL_LENIENT: "true"
+    PLAYWRIGHT_TAG: "@drupal-12"
+    PLAYWRIGHT_BLOB_REPORT_DIR: blob-report-12
+
+# Merges the results of the `playwright` (Drupal 11) and `playwright (12)` jobs
+# into one HTML report, where each test has a `@drupal-11` or `@drupal-12` tag.
 playwright-reports:
   stage: report
   image: *image-node
   rules: !reference [playwright, rules]
   needs:
     - playwright
+    - playwright (12)
   variables:
     GIT_STRATEGY: none
   cache: []
   script:
-    - mkdir -p test-results
+    - mkdir -p test-results blob-report-all
     # The merged HTML report, served from this job's artifacts. The `dotenv`
     # report passes the URL to `environment:url`, which shows it in the merge
     # request.
     - export PLAYWRIGHT_REPORT_URL="https://${CI_PROJECT_NAMESPACE}.${CI_PAGES_DOMAIN:-pages.drupalcode.org}/-/${CI_PROJECT_NAME}/-/jobs/${CI_JOB_ID}/artifacts/playwright-report/index.html"
     - echo "PLAYWRIGHT_REPORT_URL=${PLAYWRIGHT_REPORT_URL}" > test-results/playwright-report.env
-    - npx playwright merge-reports --reporter=html ./blob-report
+    # The blob report files of both Drupal core versions have the same names.
+    - |
+      for file in blob-report/*.zip; do cp "$file" "blob-report-all/drupal-11-$(basename "$file")"; done
+      for file in blob-report-12/*.zip; do cp "$file" "blob-report-all/drupal-12-$(basename "$file")"; done
+    - npx playwright merge-reports --reporter=html ./blob-report-all
+    # The JUnit reports of the two versions have the same test names, so the
+    # Drupal 12 test names start with `[Drupal 12]`.
     - npx playwright merge-reports --reporter=junit ./blob-report > test-results/playwright.xml
-    # Read by the `flaky tests report` job.
+    - npx playwright merge-reports --reporter=junit ./blob-report-12 | sed 's/<testcase name="/<testcase name="[Drupal 12] /' > test-results/playwright-12.xml
+    # Read by the `flaky tests report` job, which ignores the Drupal 12 results.
     - npx playwright merge-reports --reporter=json ./blob-report > test-results/playwright.json
     - |
       cat > test-results/links.json << EOF
@@ -804,6 +840,7 @@ playwright-reports:
     reports:
       junit:
         - test-results/playwright.xml
+        - test-results/playwright-12.xml
       annotations: test-results/links.json
       dotenv: test-results/playwright-report.env
   environment:
@@ -822,8 +859,13 @@ playwright-status:
   needs:
     - job: playwright
       artifacts: false
+    - job: playwright (12)
+      artifacts: false
   variables:
     GIT_STRATEGY: none
+    # The jobs to check: `playwright: [1/8]`, `playwright (12): [1/8]` and so
+    # on.
+    PLAYWRIGHT_JOB_NAME_PATTERN: '^playwright( \(12\))?(: \[.*\])?$'
   cache: []
   script:
     - |
@@ -833,14 +875,23 @@ playwright-status:
       UPSTREAM_FAILURES=$(node -e '
         (async () => {
           const url = `${process.env.CI_API_V4_URL}/projects/${process.env.CI_PROJECT_ID}/pipelines/${process.env.CI_PIPELINE_ID}/jobs?per_page=100`;
-          const resp = await fetch(url, { headers: { "JOB-TOKEN": process.env.CI_JOB_TOKEN } });
-          if (!resp.ok) {
-            process.stderr.write(`GitLab API error: ${resp.status} ${resp.statusText}\n`);
-            process.exit(1);
+          // A pipeline can have more than 100 jobs, so read every page.
+          const jobs = [];
+          for (let page = 1; ; page++) {
+            const resp = await fetch(`${url}&page=${page}`, { headers: { "JOB-TOKEN": process.env.CI_JOB_TOKEN } });
+            if (!resp.ok) {
+              process.stderr.write(`GitLab API error: ${resp.status} ${resp.statusText}\n`);
+              process.exit(1);
+            }
+            const batch = await resp.json();
+            jobs.push(...batch);
+            if (batch.length < 100) {
+              break;
+            }
           }
-          const jobs = await resp.json();
+          const pattern = new RegExp(process.env.PLAYWRIGHT_JOB_NAME_PATTERN);
           const n = jobs.filter(j =>
-            j.name.startsWith("playwright") && !j.name.startsWith("playwright-") &&
+            pattern.test(j.name) &&
             j.status === "failed"
           ).length;
           process.stdout.write(String(n));

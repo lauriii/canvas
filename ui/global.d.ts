@@ -28,6 +28,8 @@ declare global {
       CKEditor5Instances: Map;
     };
     CKEditor5: CKEditor5Types;
+    // The CKEditor 5 UMD build, which core provides since Drupal 12.
+    CKEDITOR?: Record<string, any>;
     jQuery: any;
     _canvasTransforms: Record<string, TransformConfig>;
   }

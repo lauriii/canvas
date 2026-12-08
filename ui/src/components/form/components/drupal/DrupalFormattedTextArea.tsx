@@ -131,7 +131,12 @@ function processConfig(
 /**
  * Select CKEditor 5 plugin classes to include.
  *
- * Found in the CKEditor 5 global JavaScript object as {package.Class}.
+ * Since Drupal 12, upstream plugins are found on the flat CKEDITOR global
+ * JavaScript object as {Class}. Drupal's own plugins, and all plugins before
+ * Drupal 12, are found in the CKEditor5 global JavaScript object as
+ * {package.Class}.
+ *
+ * @see https://www.drupal.org/node/3581531
  *
  * @param plugins - List of package and Class name of plugins
  * @return List of JavaScript Classes to add in the extraPlugins property of config.
@@ -139,9 +144,11 @@ function processConfig(
 function selectPlugins(plugins: string[]): any[] {
   return plugins.map((pluginDefinition) => {
     const [build, name] = pluginDefinition.split('.');
-    // Define a more specific type for window.CKEditor5
-    const ckEditor = (window as any).CKEditor5;
-    if (ckEditor?.[build] && ckEditor?.[build]?.[name]) {
+    if (window.CKEDITOR?.[name]) {
+      return window.CKEDITOR[name];
+    }
+    const ckEditor = window.CKEditor5;
+    if (ckEditor?.[build]?.[name]) {
       return ckEditor[build][name];
     }
 
@@ -169,13 +176,18 @@ const DrupalFormattedTextArea = forwardRef<
     language: { ...(pluginConfig.language || {}), ...language },
     initialData: (dataRef?.current || attributes.value?.toString()) ?? '',
   };
-  const { editorClassic } = window.CKEditor5;
-  const { ClassicEditor } = editorClassic;
+  // @todo Only use window.CKEDITOR once Canvas requires Drupal 12.
+  const ClassicEditor =
+    window.CKEDITOR?.ClassicEditor ??
+    window.CKEditor5.editorClassic.ClassicEditor;
 
   return (
     <>
       <CKEditor
         editor={ClassicEditor}
+        // Drupal 12's CKEditor 5 build does not include the watchdog, which
+        // restarts the editor after a crash.
+        disableWatchdog={!ClassicEditor.EditorWatchdog}
         config={editorConfig}
         onReady={(editor) => {
           editorRef.current = editor as EditorInstance;

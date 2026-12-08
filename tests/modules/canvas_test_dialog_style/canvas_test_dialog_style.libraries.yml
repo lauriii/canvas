@@ -3,4 +3,6 @@ test.dialog:
     js/canvas-test-dialog.js: {}
   dependencies:
     - canvas/ui
+    - core/drupal
     - core/jquery
+    - core/once

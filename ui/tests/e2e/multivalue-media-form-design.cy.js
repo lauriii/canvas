@@ -229,8 +229,11 @@ describe('Multivalue Media Form Design', () => {
       .find('.js-media-library-item')
       .should('have.length', 1);
 
+    // Drupal 11.5 and later say "1 media item remaining.", earlier versions say "One".
+    // @todo Only match "1" once Canvas requires a core version with https://www.drupal.org/project/drupal/issues/3122231.
     cy.get('@limited-media')
       .find('.description')
-      .should('contain.text', 'One media item remaining.');
+      .invoke('text')
+      .should('match', /(One|1) media item remaining\./);
   });
 });

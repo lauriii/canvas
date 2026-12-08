@@ -1,11 +1,21 @@
 import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
+import { isDrupalCoreAtLeast } from '../../utils/coreVersion.js';
 
 // @cspell:ignore canvasai
 /**
  * This test suite will verify Canvas AI related features.
  */
+
+// The ai module does not support Drupal 12 yet, so canvas_ai_test can't be
+// installed there.
+// @todo Remove once the ai and ai_agents modules support Drupal 12.
+// eslint-disable-next-line playwright/no-skipped-test
+test.skip(
+  isDrupalCoreAtLeast(12),
+  'The ai module does not support Drupal 12 yet.',
+);
 
 test.use({
   modules: ['canvas_ai_test'],

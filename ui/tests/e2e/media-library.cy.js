@@ -161,8 +161,10 @@ describe('Media Library', () => {
       .findByLabelText('Remove The bones are their money')
       .click();
     // Confirm the widget is now empty.
+    // Drupal 11.5 and later say "1 media item remaining.", earlier versions say "One".
+    // @todo Only match "1" once Canvas requires a core version with https://www.drupal.org/project/drupal/issues/3122231.
     cy.get('.js-media-library-widget .description')
-      .contains('One media item remaining.')
+      .contains(/(One|1) media item remaining\./)
       .should('exist');
 
     // The previously added image is still in the preview due to it being a

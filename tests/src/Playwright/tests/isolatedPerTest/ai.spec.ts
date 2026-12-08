@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
+import { isDrupalCoreAtLeast } from '../../utils/coreVersion.js';
 
 /**
  * Coverage for the Canvas AI chat, which runs a turn as several requests.
@@ -16,6 +17,15 @@ import { isolatedPerTest as test } from '../../fixtures/test.js';
  * @see \Drupal\canvas_ai\Controller\CanvasBuilder
  * @see \Drupal\canvas_ai_test\EventSubscriber\CanvasAiRequestInterceptor
  */
+
+// The ai module does not support Drupal 12 yet, so canvas_ai_test can't be
+// installed there.
+// @todo Remove once the ai and ai_agents modules support Drupal 12.
+// eslint-disable-next-line playwright/no-skipped-test
+test.skip(
+  isDrupalCoreAtLeast(12),
+  'The ai module does not support Drupal 12 yet.',
+);
 
 test.use({
   // canvas_test_sdc provides the components the page builder agent's

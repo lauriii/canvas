@@ -21,8 +21,9 @@ Drupal.ckeditor5.openDialog = function (...args) {
   if (document.querySelector('#canvas')) {
     // Add Canvas-specific dialog class so it is not using the very narrow default
     // width styling.
-    dialogSettings.dialogClass =
-      `${dialogSettings.dialogClass || ''} ck-canvas-dialog`.trim();
+    dialogSettings.classes = dialogSettings.classes || {};
+    dialogSettings.classes['ui-dialog'] =
+      `${dialogSettings.classes['ui-dialog'] || ''} ck-canvas-dialog`.trim();
 
     // Add URL arg that instructs the renderer to use the admin theme.
     url = `${url}${url.includes('?') ? '&' : '?'}use_admin_theme=1`;

@@ -49,10 +49,15 @@ npx playwright install chromium
 A full list of commands is available here:
 https://playwright.dev/docs/running-tests#running-tests
 
-On CI, the `playwright-reports` job merges the results of all shards into one
-HTML report. The job deploys it to the `Playwright report/<branch>`
-environment, so a merge request links to it under its deployments, also when
-tests fail. The `playwright-status` job fails when a `playwright` job failed.
+On CI, the `playwright-reports` job merges the results of all shards, on Drupal
+11 and on [Drupal 12](#drupal-12), into one HTML report. Each test has a
+`@drupal-11` or `@drupal-12` tag, set with `PLAYWRIGHT_TAG`, so searching the
+report for a tag shows the results on one version, for example
+`@drupal-12 s:failed`. The job deploys the report to the
+`Playwright report/<branch>` environment, so a merge request links to it under
+its deployments, also when tests fail.
+The `playwright-status` job fails when a `playwright` or `playwright (12)` job
+failed.
 
 ## Writing Tests
 
@@ -148,6 +153,19 @@ drush recipe modules/contrib/canvas/tests/fixtures/recipes/test_site
 
 See the [core recipes documentation](https://www.drupal.org/docs/extending-drupal/drupal-recipes)
 if you would like to make changes to the test site.
+
+## Drupal 12
+
+The `playwright (12)` jobs run the tests on the Drupal 12 version in
+`DRUPAL_CORE_NEXT_MAJOR`, with PHP 8.5, whenever the `playwright` jobs run. Like
+the `playwright` jobs, they are allowed to fail. The `playwright-reports` and
+`playwright-status` jobs report their results with those of the `playwright`
+jobs. The JUnit test names of the Drupal 12 results start with `[Drupal 12]`.
+The `flaky tests report` job ignores the Drupal 12 jobs. Their flaky tests are
+added to the Code Quality report like those of the `playwright` jobs. The AI and menu tests are skipped on Drupal 12, as the ai and
+jsonapi_resources modules do not support Drupal 12 yet. Tests that depend on
+the Drupal core version use `isDrupalCoreAtLeast()` from
+[utils/coreVersion.ts](../../tests/src/Playwright/utils/coreVersion.ts).
 
 ## Flaky tests
 

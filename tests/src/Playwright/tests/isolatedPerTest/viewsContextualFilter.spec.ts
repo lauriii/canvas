@@ -36,17 +36,17 @@ test.describe('Views contextual filter in Canvas preview', () => {
     await page.goto('/node/add/article');
     await page.getByLabel('Title').fill('Article One');
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(
-      page.getByRole('contentinfo', { name: 'Status message' }),
-    ).toContainText('Article Article One has been created.');
+    await expect(page.locator('[data-drupal-messages]')).toContainText(
+      'Article Article One has been created.',
+    );
     await drupal.logout();
     await drupal.login({ username: 'editor', password: 'editor' });
     await page.goto('/node/add/article');
     await page.getByLabel('Title').fill('Article Two');
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(
-      page.getByRole('contentinfo', { name: 'Status message' }),
-    ).toContainText('Article Article Two has been created.');
+    await expect(page.locator('[data-drupal-messages]')).toContainText(
+      'Article Article Two has been created.',
+    );
 
     // Go to Canvas and open templates.
     await canvas.openCanvasRoot();
