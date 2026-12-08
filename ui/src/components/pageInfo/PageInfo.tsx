@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   CodeIcon,
+  ComponentInstanceIcon,
   FileTextIcon,
   GlobeIcon,
   HomeIcon,
@@ -14,6 +15,7 @@ import { Button, ChevronDownIcon, Flex, Popover } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ErrorCard from '@/components/error/ErrorCard';
+import BuildNavigator from '@/components/navigation/BuildNavigator';
 import Navigation from '@/components/navigation/Navigation';
 import PageStatus from '@/components/pageStatus/PageStatus';
 import Panel from '@/components/Panel';
@@ -34,6 +36,7 @@ import { usePaginatedContentList } from '@/hooks/usePaginatedContentList';
 import { useSmartRedirect } from '@/hooks/useSmartRedirect';
 import { useTemplateCaption } from '@/hooks/useTemplateCaption';
 import { useTemplateRef } from '@/hooks/useTemplateRef';
+import useWorkspaceMode, { BUILD_HOME_PATH } from '@/hooks/useWorkspaceMode';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import {
   useCreateContentMutation,
@@ -78,6 +81,7 @@ const PageInfo = () => {
   const { navigateToEditor } = useEditorNavigation();
   const { redirectToNextBestPage } = useSmartRedirect();
   const { entityType, entityId, patternId } = useParams();
+  const { pathname: routerPathname } = useLocation();
   const codeComponentName = useAppSelector(selectCodeComponentProperty('name'));
   const isCodeEditor = codeComponentName !== '';
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
@@ -281,6 +285,10 @@ const PageInfo = () => {
   }, [updateContentError, showBoundary]);
 
   const isHeadlessFrontends = location.pathname.startsWith('/headless');
+  const isBuildHome = routerPathname === BUILD_HOME_PATH;
+  // Build's navigator lists the site's shared parts instead of pages. A task
+  // opened over a page, such as the brand kit, keeps the pages.
+  const isBuildRoute = useWorkspaceMode().routeMode === 'build';
 
   return (
     <Flex gap="2" align="center">
@@ -293,7 +301,14 @@ const PageInfo = () => {
             data-testid="canvas-navigation-button"
           >
             <Flex gap="2" align="center">
-              {isHeadlessFrontends ? (
+              {isBuildHome ? (
+                <>
+                  <ComponentInstanceIcon />
+                  <span className={styles.pageTitle} title="Site parts">
+                    Site parts
+                  </span>
+                </>
+              ) : isHeadlessFrontends ? (
                 <>
                   <GlobeIcon />
                   <span className={styles.pageTitle} title="Headless frontends">
@@ -356,7 +371,10 @@ const PageInfo = () => {
           align="center"
         >
           <Panel className="canvas-app" mt="4">
-            {!pageItemsError && (
+            {isBuildRoute && (
+              <BuildNavigator onSelect={() => setPopoverOpen(false)} />
+            )}
+            {!isBuildRoute && !pageItemsError && (
               <Navigation
                 loading={isPageItemsLoading}
                 items={pageItems || []}
@@ -373,7 +391,7 @@ const PageInfo = () => {
                 onLoadMore={handleLoadMore}
               />
             )}
-            {pageItemsError && (
+            {!isBuildRoute && pageItemsError && (
               <ErrorCard
                 title="An unexpected error has occurred while loading pages."
                 error={getQueryErrorMessage(pageItemsError)}
