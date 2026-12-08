@@ -228,6 +228,7 @@ describe('SideMenu', () => {
 
     afterEach(() => {
       window.drupalSettings.canvas.extensionsAvailable = false;
+      getCanvasSettings().pageExtensions = [];
       extensions = undefined;
     });
 
@@ -268,6 +269,65 @@ describe('SideMenu', () => {
       expect(
         screen.getByRole('button', { name: 'Extensions' }),
       ).toBeInTheDocument();
+    });
+
+    it('lists an extension in the modes it declares, whatever its type', () => {
+      window.drupalSettings.canvas.extensionsAvailable = true;
+      extensions = [{ ...extension('code-editor'), modes: ['edit', 'build'] }];
+      const { unmount } = renderSideMenu({ location: '/editor/canvas_page/1' });
+      expect(
+        screen.getByRole('button', { name: 'Extensions' }),
+      ).toBeInTheDocument();
+      unmount();
+
+      renderSideMenu({ location: '/build' });
+      expect(
+        screen.getByRole('button', { name: 'Extensions' }),
+      ).toBeInTheDocument();
+    });
+
+    it('links page extensions in the modes they appear in', () => {
+      const pageExtension = (id: string, modes?: ('edit' | 'build')[]) => ({
+        id,
+        name: `${id} page`,
+        url: `/canvas/app/${id}`,
+        extension_url: '',
+        icon: '',
+        modes,
+      });
+      getCanvasSettings().pageExtensions = [
+        pageExtension('reports'),
+        pageExtension('tokens', ['build']),
+        pageExtension('both', ['edit', 'build']),
+      ];
+      const { unmount } = renderSideMenu({ location: '/editor/canvas_page/1' });
+      expect(menuLabels()).toEqual(
+        expect.arrayContaining(['reports page', 'both page']),
+      );
+      expect(menuLabels()).not.toContain('tokens page');
+      unmount();
+
+      renderSideMenu({ location: '/build' });
+      expect(menuLabels()).toEqual(
+        expect.arrayContaining(['tokens page', 'both page']),
+      );
+      expect(menuLabels()).not.toContain('reports page');
+    });
+
+    it('opens a Build panel from a Build extension page on the Build home', () => {
+      getCanvasSettings().pageExtensions = [
+        {
+          id: 'tokens',
+          name: 'Tokens',
+          url: '/canvas/app/tokens',
+          extension_url: '',
+          icon: '',
+          modes: ['build'],
+        },
+      ];
+      renderSideMenu({ location: '/app/tokens' });
+      fireEvent.click(screen.getByRole('button', { name: 'Templates' }));
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
     });
   });
 

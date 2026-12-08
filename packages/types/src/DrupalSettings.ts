@@ -30,6 +30,8 @@ export interface PageExtension {
   // The extension's own entry point, loaded inside the hosting page's iframe.
   extension_url: string;
   icon: string;
+  // The Canvas UI modes whose side menu lists the extension. Absent, Edit.
+  modes?: ('edit' | 'build')[];
 }
 
 // A sub-agent the AI chat can route a request to.

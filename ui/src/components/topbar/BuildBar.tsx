@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
+import ExtensionIcon from '@assets/icons/extension-sm.svg?react';
 import HeadlessIcon from '@assets/icons/headless.svg?react';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
@@ -19,6 +20,7 @@ import { getBundleName, getViewModeLabel } from '@/hooks/useTemplateCaption';
 import useWorkspaceMode, {
   BUILD_HOME_PATH,
   closeTaskLocation,
+  getPageExtension,
 } from '@/hooks/useWorkspaceMode';
 import {
   useGetComponentUsageDetailsQuery,
@@ -237,6 +239,16 @@ export const useBuildPart = (): BuildPart | null => {
       scope:
         'Applies the next time someone adds it. Pages that already use it keep their copy.',
       isLoaded: !!patternName,
+    };
+  }
+  // Pages of extensions that appear in Build only.
+  const pageExtension = root === 'app' ? getPageExtension(pathname) : null;
+  if (pageExtension) {
+    return {
+      icon: <ExtensionIcon />,
+      name: pageExtension.name,
+      scope: 'An extension for building the site',
+      isLoaded: true,
     };
   }
   if (root === 'headless') {

@@ -36,6 +36,8 @@ canvas_test_extension: # ID of your extension. You can specify multiple extensio
   url: index.html # Path to local HTML file shipped in your module's codebase, or a remote URL.
   icon: icon.svg # Path to local SVG file shipped in your module's codebase.
   type: canvas # Optional. Defaults to canvas. Other options: page, code-editor.
+  modes: # Optional. The Canvas UI modes the extension appears in: edit, build or both.
+    - edit
   api_version: 1.0
   permissions: # Optional. The user must have all listed permissions.
     - access content
@@ -49,6 +51,31 @@ Extension types determine where the extension appears in Canvas:
   appears as a dedicated side menu link. Page extensions do not appear in the
   Extensions panel.
 - `code-editor`: Opens from the code editor.
+
+### Modes
+
+The Canvas UI has two modes. **Edit** is for making and updating pages and
+content. **Build** is for changing the parts that pages share: code components,
+templates, patterns and the brand kit. The side menu of each mode lists only the
+extensions that appear in it: in the Extensions panel, or as a dedicated link
+for page extensions.
+
+List the modes your extension appears in with `modes`. Without it, `code-editor`
+extensions appear in Build, and `canvas` and `page` extensions appear in Edit.
+An extension can appear in both modes:
+
+```yml
+modes:
+  - edit
+  - build
+```
+
+A page extension that appears in Build only opens as a Build screen, with the
+bar that leads back to the page the user came from. A page extension that
+appears in Edit, or in both modes, opens as an Edit screen.
+
+Modes only decide where Canvas lists the extension. They don't control who may
+use it: use `permissions` for that.
 
 Permissions are optional. When permissions are listed, users must have all of
 those permissions to access the extension. Page extensions without permissions

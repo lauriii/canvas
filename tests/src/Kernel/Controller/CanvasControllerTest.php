@@ -476,6 +476,8 @@ final class CanvasControllerTest extends CanvasKernelTestBase {
     self::assertArrayHasKey('canvas_test_page', $extensions_by_id);
     self::assertArrayHasKey('canvas_test_page_no_permissions', $extensions_by_id);
     self::assertSame('/canvas/app/canvas_test_page', $extensions_by_id['canvas_test_page']['url']);
+    // The side menu lists a page extension in its modes: Edit, by default.
+    self::assertSame(['edit'], $extensions_by_id['canvas_test_page']['modes']);
 
     // Deep links into the extension's own client-side routes must survive a
     // full page load.

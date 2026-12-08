@@ -7,6 +7,7 @@ import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
+import type { PageExtension } from '@drupal-canvas/types';
 import type { Extension } from '@/types/Extensions';
 
 /**
@@ -114,11 +115,63 @@ export const withTask = (
 };
 
 /**
- * Whether a route belongs to a Build tool, whatever its query string.
+ * Returns the modes an extension appears in.
+ *
+ * Extensions declare them with the `modes` key in their
+ * *.canvas_extension.yml. Without it, extensions of type "code-editor" help
+ * change shared parts, so they appear in Build. All others, including legacy
+ * and page extensions, appear in Edit.
+ *
+ * @see \Drupal\canvas\Extension\CanvasExtensionModeEnum::defaultsForType()
  */
-export const isBuildPath = (pathname: string): boolean =>
-  /^\/(build|template|code-editor|headless|pattern)(\/|$)/.test(pathname) ||
-  pathname.startsWith(`/editor/${PAGE_VARIANT_ENTITY_TYPE}/`);
+export const getExtensionModes = (
+  extension: Pick<Extension, 'type' | 'modes'>,
+): WorkspaceMode[] =>
+  extension.modes?.length
+    ? extension.modes
+    : [extension.type === 'code-editor' ? 'build' : 'edit'];
+
+/**
+ * Whether an extension appears in a mode.
+ *
+ * @see getExtensionModes()
+ */
+export const isExtensionInMode = (
+  extension: Pick<Extension, 'type' | 'modes'>,
+  mode: WorkspaceMode,
+): boolean => getExtensionModes(extension).includes(mode);
+
+/**
+ * Returns the page extension a route opens (/app/:extensionId), if any.
+ */
+export const getPageExtension = (pathname: string): PageExtension | null => {
+  const match = /^\/app\/([^/]+)/.exec(pathname);
+  if (!match) {
+    return null;
+  }
+  return (
+    (getCanvasSettings()?.pageExtensions ?? []).find(
+      (extension: PageExtension) => extension.id === match[1],
+    ) ?? null
+  );
+};
+
+/**
+ * Whether a route belongs to a Build tool, whatever its query string.
+ *
+ * A page extension's route (/app/:extensionId) is Build when the extension
+ * appears in Build only. One that appears in both modes opens in Edit.
+ */
+export const isBuildPath = (pathname: string): boolean => {
+  if (
+    /^\/(build|template|code-editor|headless|pattern)(\/|$)/.test(pathname) ||
+    pathname.startsWith(`/editor/${PAGE_VARIANT_ENTITY_TYPE}/`)
+  ) {
+    return true;
+  }
+  const pageExtension = getPageExtension(pathname);
+  return !!pageExtension && !isExtensionInMode(pageExtension, 'edit');
+};
 
 /**
  * Returns the Build route a task was opened from, or null.
@@ -158,14 +211,12 @@ export const isEditEntityPath = (pathname: string): boolean =>
  * Build:
  * - /build, /template, /code-editor, /headless, /pattern and page templates
  *   (/editor/page_variant/*);
+ * - pages of extensions that appear in Build only (/app/:extensionId);
  * - any route with ?task=brand-kit, which opens the brand kit over it.
  *
  * Everything else is Edit, including /review, /conflict, /preview,
- * /version-preview and extension pages (/app/:extensionId: only extensions of
- * type "page" are served there). /segments sits outside the editor shell: it
- * is Edit, and has no switch.
- *
- * @todo Let extensions declare a mode in PHP, so a Build extension page can be classified as Build.
+ * /version-preview and the pages of other extensions. /segments sits outside
+ * the editor shell: it is Edit, and has no switch.
  *
  * @param pathname
  *   The route path, without the base path.
@@ -177,18 +228,6 @@ export const getWorkspaceMode = (
   search: string,
 ): WorkspaceMode =>
   isBrandKitTask(search) || isBuildPath(pathname) ? 'build' : 'edit';
-
-/**
- * Returns the mode an extension belongs to.
- *
- * Extensions of type "code-editor" help change shared parts, so they show in
- * Build. All others, including legacy extensions, show in Edit.
- *
- * @see getWorkspaceMode()
- */
-export const getExtensionMode = (
-  extension: Pick<Extension, 'type'>,
-): WorkspaceMode => (extension.type === 'code-editor' ? 'build' : 'edit');
 
 /**
  * Returns the mode whose tools the side menu and side panels show.
@@ -211,7 +250,7 @@ export const getRouteMode = (
  * Legacy extensions declare no type: they are Edit. Until the list loads,
  * Edit has extensions whenever they are available, and isLoading is true.
  *
- * @see getExtensionMode()
+ * @see getExtensionModes()
  */
 export const useHasModeExtensions = (
   mode: WorkspaceMode,
@@ -229,7 +268,7 @@ export const useHasModeExtensions = (
     (extensions
       ? extensions.some(
           (extension) =>
-            extension.type !== 'page' && getExtensionMode(extension) === mode,
+            extension.type !== 'page' && isExtensionInMode(extension, mode),
         )
       : isEditMode && extensionsAvailable);
   return { hasModeExtensions, isLoading: !!isLoading };

@@ -1,7 +1,7 @@
 import { Flex, Grid } from '@radix-ui/themes';
 
 import ExtensionButton from '@/components/extensions/ExtensionButton';
-import useWorkspaceMode, { getExtensionMode } from '@/hooks/useWorkspaceMode';
+import useWorkspaceMode, { isExtensionInMode } from '@/hooks/useWorkspaceMode';
 import { useGetExtensionsQuery } from '@/services/extensions';
 import {
   getBaseUrl,
@@ -53,14 +53,15 @@ const ExtensionsList: React.FC<ExtensionsPopoverProps> = () => {
     );
   }
 
-  // Get the current mode's extensions, excluding page-type extensions (those
-  // render as standalone routes, not inside the extensions panel).
+  // Get the extensions that appear in the current mode, excluding page-type
+  // extensions (those render as standalone routes, not inside the extensions
+  // panel).
   const extensions = extensionsData
     ? extensionsData
         .filter(
           (extension: Extension) =>
             extension.type !== 'page' &&
-            getExtensionMode(extension) === routeMode,
+            isExtensionInMode(extension, routeMode),
         )
         .map((extension: Extension) => {
           const { icon } = extension;

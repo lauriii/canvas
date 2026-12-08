@@ -1,0 +1,7 @@
+name: Drupal Canvas Test Extension Invalid Mode
+type: module
+description: 'Test extension functionality'
+package: Testing
+core_version_requirement: ^11.3 || ^12
+dependencies:
+  - canvas:canvas

@@ -32,6 +32,7 @@ import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useWorkspaceMode, {
   BUILD_HOME_PATH,
   canBuild,
+  isExtensionInMode,
   useHasModeExtensions,
 } from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
@@ -70,7 +71,8 @@ interface SideMenuProps {}
  * Edit lists what changes the page being edited: Add, Layers, Pages, Content
  * and Edit extensions. Build lists every Build tool the user may use:
  * Overview (the Build home), Layers, Library, Templates, Code, Brand kit,
- * Headless frontends and Build extensions. The items follow the route, not a
+ * Headless frontends and Build extensions. Extensions appear in the modes
+ * they declare, or else the mode of their type (see getExtensionModes()). The items follow the route, not a
  * task opened over it, so opening the brand kit over a page keeps Edit's. The
  * brand kit opened from a Build route over a page keeps Build's.
  *
@@ -91,8 +93,10 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
   const isEditMode = routeMode === 'edit';
   // Each mode lists its own extensions.
   const { hasModeExtensions } = useHasModeExtensions(routeMode);
-  // Page extensions are Edit.
-  const modePageExtensions = isEditMode && pageExtensions.length > 0;
+  // Page extensions are listed in the modes they appear in.
+  const modePageExtensions = pageExtensions.filter((extension) =>
+    isExtensionInMode(extension, routeMode),
+  );
   const { previewPage: brandKitPreviewPage } = useBrandKitPreviewPage();
 
   const { pathname, search } = useLocation();
@@ -118,9 +122,11 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
         navigate(brandKitLocation(pathname, search, brandKitPreviewPage));
         return;
       }
+      // An extension page has no panels: open the panel on the home of the
+      // mode, as PrimaryPanel closes panels of the other mode.
       if (isOnExtensionPage) {
         dispatch(setActivePanel(panelId));
-        navigate('/');
+        navigate(isEditMode ? '/' : BUILD_HOME_PATH);
         return;
       }
       if (activePanel === panelId) {
@@ -133,6 +139,7 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       dispatch,
       activePanel,
       isOnExtensionPage,
+      isEditMode,
       navigate,
       pathname,
       search,
@@ -148,7 +155,10 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
     enabled: hasActiveEditorFrame,
   };
   const extensionItems: SideMenuItem[] = [
-    { type: 'separator', hidden: !hasModeExtensions && !modePageExtensions },
+    {
+      type: 'separator',
+      hidden: !hasModeExtensions && modePageExtensions.length === 0,
+    },
     {
       type: 'button',
       id: 'extensions',
@@ -157,7 +167,7 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       enabled: true,
       hidden: !hasModeExtensions,
     },
-    ...(modePageExtensions ? pageExtensions : []).map((ext): SideMenuLink => ({
+    ...modePageExtensions.map((ext): SideMenuLink => ({
       type: 'link',
       id: `page-ext-${ext.id}`,
       href: `/app/${ext.id}`,

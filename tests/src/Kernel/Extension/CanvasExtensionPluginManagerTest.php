@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Extension;
 
 use Drupal\canvas\Exception\ExtensionValidationException;
 use Drupal\canvas\Extension\CanvasExtension;
+use Drupal\canvas\Extension\CanvasExtensionModeEnum;
 use Drupal\canvas\Extension\CanvasExtensionPluginManager;
 use Drupal\canvas\Extension\CanvasExtensionTypeEnum;
 use Drupal\Component\Assertion\Inspector;
@@ -46,6 +47,8 @@ class CanvasExtensionPluginManagerTest extends CanvasKernelTestBase {
     self::assertSame('/' . $module_location . '/index.html', $canvas_extension->getUrl());
     self::assertSame('/' . $module_location . '/icon.svg', $canvas_extension->getIcon());
     self::assertSame(CanvasExtensionTypeEnum::Canvas, $canvas_extension->getType());
+    // No modes are declared: a "canvas" extension appears in Edit.
+    self::assertSame([CanvasExtensionModeEnum::Edit], $canvas_extension->getModes());
     self::assertSame('1.0', $canvas_extension->getApiVersion());
   }
 
@@ -70,6 +73,8 @@ class CanvasExtensionPluginManagerTest extends CanvasKernelTestBase {
     self::assertSame('/' . $module_location . '/ui/dist/index.html', $first_extension->getUrl());
     self::assertSame('/' . $module_location . '/icon-1.svg', $first_extension->getIcon());
     self::assertSame(CanvasExtensionTypeEnum::CodeEditor, $first_extension->getType());
+    // No modes are declared: a "code-editor" extension appears in Build.
+    self::assertSame([CanvasExtensionModeEnum::Build], $first_extension->getModes());
     self::assertSame('1.0', $first_extension->getApiVersion());
 
     self::assertSame('Canvas Test Multiple Extension (Second)', $second_extension->label());
@@ -78,6 +83,8 @@ class CanvasExtensionPluginManagerTest extends CanvasKernelTestBase {
     self::assertSame('https://example.org/canvas-extension.html', $second_extension->getUrl());
     self::assertSame('', $second_extension->getIcon());
     self::assertSame(CanvasExtensionTypeEnum::Canvas, $second_extension->getType());
+    // Declared modes override the default of the type.
+    self::assertSame([CanvasExtensionModeEnum::Edit, CanvasExtensionModeEnum::Build], $second_extension->getModes());
     self::assertSame('0.1', $second_extension->getApiVersion());
   }
 
@@ -95,6 +102,8 @@ class CanvasExtensionPluginManagerTest extends CanvasKernelTestBase {
     self::assertSame('Test Page Extension', $page_extension->label());
     self::assertSame('A full-page extension for testing the page extension type', $page_extension->getDescription());
     self::assertSame(CanvasExtensionTypeEnum::Page, $page_extension->getType());
+    // No modes are declared: a page extension appears in Edit.
+    self::assertSame([CanvasExtensionModeEnum::Edit], $page_extension->getModes());
     self::assertSame('/' . $module_location . '/index.html', $page_extension->getUrl());
     self::assertSame('/' . $module_location . '/icon.svg', $page_extension->getIcon());
     self::assertSame('1.0', $page_extension->getApiVersion());
@@ -124,6 +133,10 @@ class CanvasExtensionPluginManagerTest extends CanvasKernelTestBase {
     yield 'No version' => [
       'canvas_test_extension_invalid_version',
       'The extension canvas_test_extension_invalid_version in module canvas_test_extension_invalid_version must define its api_version.',
+    ];
+    yield 'Unknown mode' => [
+      'canvas_test_extension_invalid_mode',
+      'The extension canvas_test_extension_invalid_mode in module canvas_test_extension_invalid_mode has an unknown mode "design". Use "edit", "build" or both.',
     ];
 
   }

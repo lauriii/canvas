@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   templateUsage: undefined as
     { count: number; label: string } | undefined | 'error',
   templateUsageRequests: [] as string[],
+  settings: {} as Record<string, unknown>,
 }));
 
 vi.mock('@assets/icons/brand-kit.svg?react', () => ({
@@ -39,6 +40,14 @@ vi.mock('@assets/icons/headless.svg?react', () => ({
 }));
 vi.mock('@assets/icons/template.svg?react', () => ({
   default: () => <svg />,
+}));
+vi.mock('@assets/icons/extension-sm.svg?react', () => ({
+  default: () => <svg />,
+}));
+
+vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCanvasSettings: () => mocks.settings,
 }));
 
 vi.mock('@/utils/permissions', () => ({
@@ -184,6 +193,7 @@ describe('BuildBar', () => {
     mocks.hasPermission = true;
     mocks.templateUsage = undefined;
     mocks.templateUsageRequests = [];
+    mocks.settings = {};
   });
 
   it('is absent in Edit', () => {
@@ -279,6 +289,21 @@ describe('BuildBar', () => {
     renderBar('/editor/page_variant/default', pricing);
     renderBar('/code-editor/component/card', pricing);
     expect(mocks.templateUsageRequests).toEqual([]);
+  });
+
+  it('names the page of an extension that appears in Build only', () => {
+    mocks.settings = {
+      pageExtensions: [
+        { id: 'tokens', name: 'Design tokens', modes: ['build'] },
+      ],
+    };
+    renderBar('/app/tokens', pricing);
+    expect(bar()).toHaveTextContent(
+      'Design tokens·An extension for building the site',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Back to Pricing' }),
+    ).toBeInTheDocument();
   });
 
   it('describes a page template', () => {

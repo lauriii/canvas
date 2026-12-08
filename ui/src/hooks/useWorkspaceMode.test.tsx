@@ -5,6 +5,7 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 import { makeStore } from '@/app/store';
 import useWorkspaceMode, {
   closeTaskLocation,
+  getExtensionModes,
   getRouteMode,
   getTaskOrigin,
   getWorkspaceMode,
@@ -64,14 +65,42 @@ describe('getWorkspaceMode', () => {
     ['/preview/canvas_page/1/', '', 'edit'],
     ['/preview/template/node/article/1/full', '', 'edit'],
     ['/segments/', '', 'edit'],
-    // Only extensions of type "page" are served at /app.
+    // Page extensions open in Edit, unless they appear in Build only.
     ['/app/tool', '', 'edit'],
     ['/app/tool/sub', '', 'edit'],
+    ['/app/both', '', 'edit'],
+    ['/app/tokens', '', 'build'],
+    ['/app/tokens/sub', '', 'build'],
     // Look-alike paths.
     ['/builder', '', 'edit'],
     ['/editor/canvas_page/build', '', 'edit'],
   ])('%s%s is %s', (pathname, search, expected) => {
+    mocks.settings = {
+      pageExtensions: [
+        { id: 'tool' },
+        { id: 'both', modes: ['edit', 'build'] },
+        { id: 'tokens', modes: ['build'] },
+      ],
+    };
     expect(getWorkspaceMode(pathname, search)).toBe(expected);
+  });
+});
+
+describe('getExtensionModes', () => {
+  it.each([
+    [{ type: 'canvas' }, ['edit']],
+    [{ type: 'page' }, ['edit']],
+    [{ type: 'code-editor' }, ['build']],
+    // Legacy extensions declare no type.
+    [{}, ['edit']],
+    // Declared modes replace the default of the type.
+    [{ type: 'canvas', modes: ['build'] }, ['build']],
+    [{ type: 'code-editor', modes: ['edit', 'build'] }, ['edit', 'build']],
+    [{ type: 'code-editor', modes: [] }, ['build']],
+  ] as const)('%o appears in %o', (extension, expected) => {
+    expect(
+      getExtensionModes(extension as Parameters<typeof getExtensionModes>[0]),
+    ).toEqual(expected);
   });
 });
 

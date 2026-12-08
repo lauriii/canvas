@@ -24,7 +24,12 @@ use Drupal\Core\Url;
  *    icon: 'path-to-svg-file.svg' (optional, can be absolute or relative to the module, no leading "/")
  *    url: 'https://example.com/index.html' # Fully qualified URL of the extension
  *    # url: 'dist/index.html' # Relative to the module providing the extension, no leading "/"
- *    type: 'canvas' # Other option: 'code-editor'
+ *    type: 'canvas' # Other options: 'code-editor', 'page'
+ *    # The Canvas UI modes the extension appears in (optional): 'edit',
+ *    # 'build' or both. Defaults to ['build'] for 'code-editor' extensions and
+ *    # to ['edit'] for the others.
+ *    modes:
+ *      - edit
  *    api_version: '1.0' # Canvas Extension API version
  *    permissions:
  *      - administer components
@@ -84,6 +89,24 @@ final class CanvasExtensionPluginManager extends DefaultPluginManager implements
       }
     }
 
+    // The modes default from the type.
+    // @see \Drupal\canvas\Extension\CanvasExtensionModeEnum::defaultsForType()
+    if (!\array_key_exists('modes', $definition)) {
+      $type = CanvasExtensionTypeEnum::tryFrom((string) $definition['type']) ?? CanvasExtensionTypeEnum::Canvas;
+      $definition['modes'] = \array_map(
+        static fn (CanvasExtensionModeEnum $mode): string => $mode->value,
+        CanvasExtensionModeEnum::defaultsForType($type),
+      );
+    }
+    if (!\is_array($definition['modes']) || !\array_is_list($definition['modes']) || $definition['modes'] === []) {
+      throw new ExtensionValidationException(\sprintf('The extension %s in module %s must list at least one mode in modes: "edit", "build" or both.', $definition['id'], $definition['provider']));
+    }
+    foreach ($definition['modes'] as $mode) {
+      if (!\is_string($mode) || CanvasExtensionModeEnum::tryFrom($mode) === NULL) {
+        throw new ExtensionValidationException(\sprintf('The extension %s in module %s has an unknown mode %s. Use "edit", "build" or both.', $definition['id'], $definition['provider'], \is_scalar($mode) ? '"' . $mode . '"' : \gettype($mode)));
+      }
+    }
+    $definition['modes'] = \array_values(\array_unique($definition['modes']));
   }
 
   /**

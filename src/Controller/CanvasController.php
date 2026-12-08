@@ -17,6 +17,7 @@ use Drupal\canvas\Entity\Folder;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Entity\Pattern;
+use Drupal\canvas\Extension\CanvasExtensionModeEnum;
 use Drupal\canvas\Extension\CanvasExtensionPluginManager;
 use Drupal\canvas\Extension\CanvasExtensionTypeEnum;
 use Drupal\canvas\GlobalImports;
@@ -170,6 +171,8 @@ HTML;
           'url' => Url::fromRoute('canvas.boot.app', ['extension_id' => $ext->id()])->toString(),
           'extension_url' => $ext->getUrl(),
           'icon' => $ext->getIcon(),
+          // The Canvas UI modes whose side menu lists the extension.
+          'modes' => \array_map(static fn (CanvasExtensionModeEnum $mode): string => $mode->value, $ext->getModes()),
         ];
       }
     }

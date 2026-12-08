@@ -6289,6 +6289,19 @@ components:
             - canvas
             - code-editor
             - page
+        modes:
+          type: array
+          description: The Canvas UI modes the extension appears in. Declared with the `modes` key, or else `build` for `code-editor` extensions and `edit` for the others.
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - edit
+              - build
+          examples:
+            - [edit]
+            - [edit, build]
         api_version:
           type: string
           description: Canvas Extension API version
