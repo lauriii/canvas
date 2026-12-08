@@ -146,11 +146,13 @@ const ListItem: React.FC<{
         );
         return regionIndex === -1 ? null : [regionIndex, -1];
       }
-      return null;
+      // The selected item is no longer in the layout: insert as if nothing
+      // is selected.
     }
     // Per-content layouts have no single content region: target the first
     // editable (non-inherited) slot region instead. Elsewhere this is the
-    // content region at index 0.
+    // content region at index 0. The path is the region's last component, so
+    // the +1 below appends the item.
     const regionIndex = layout.findIndex(
       (region) =>
         !isInheritedSlotRegion(
@@ -161,7 +163,7 @@ const ListItem: React.FC<{
         ),
     );
     if (regionIndex !== -1) {
-      return [regionIndex, 0];
+      return [regionIndex, layout[regionIndex].components.length - 1];
     }
     return layout.length ? 'inherited' : null;
   };
