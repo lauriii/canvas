@@ -108,4 +108,79 @@ test.describe('Pattern editing', () => {
       ),
     ).toHaveValue(editedHeading);
   });
+
+  test('quick layout changes are saved in order on a slow connection', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    const heroId = 'sdc.canvas_test_sdc.my-hero';
+    const heroes = page.locator(
+      `#canvasPreviewOverlay [data-canvas-component-id="${heroId}"]`,
+    );
+    const isPatternPost = (url: string, method: string) =>
+      url.includes('/layout-pattern/') && method === 'POST';
+
+    await drupal.login({ username: 'editor', password: 'editor' });
+    await canvas.openCanvas(await canvas.createCanvas());
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: heroId });
+    await canvas.openLayersPanel();
+    await page
+      .getByTestId('canvas-primary-panel')
+      .getByText('Hero')
+      .click({ button: 'right' });
+    await page
+      .getByRole('menu', { name: 'Context menu for Hero' })
+      .getByText('Create pattern')
+      .click();
+    await page.locator('#patternName').fill('Slow pattern');
+    await page.getByRole('button', { name: 'Add to library' }).click();
+    await expect(page.getByText('Add new pattern')).toBeHidden();
+    await canvas.openLibraryPanel();
+    await page.getByTestId('canvas-library-patterns-tab-select').click();
+    await page
+      .getByTestId('canvas-library-patterns-tab-content')
+      .getByText('Slow pattern')
+      .click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Edit pattern' }).click();
+    await expect(page).toHaveURL(/\/canvas\/pattern\//);
+    await expect(heroes).toHaveCount(1);
+
+    // Hold the first save, so a save sent while it is in flight would reach
+    // the server first and then be overwritten by it.
+    let saves = 0;
+    let inFlight = 0;
+    await page.route('**/canvas/api/v0/layout-pattern/**', async (route) => {
+      const request = route.request();
+      if (!isPatternPost(request.url(), request.method())) {
+        return route.continue();
+      }
+      inFlight++;
+      if (saves++ === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+      return route.continue();
+    });
+    page.on('requestfinished', (request) => {
+      if (isPatternPost(request.url(), request.method())) {
+        inFlight--;
+      }
+    });
+
+    // Insert two components in quick succession, without waiting for the
+    // preview of the first.
+    await canvas.openLibraryPanel();
+    await page.getByTestId('canvas-library-components-tab-select').click();
+    const insertOptions = { hasInputs: false, waitForVisible: false };
+    await canvas.addComponent({ id: heroId }, insertOptions);
+    await canvas.addComponent({ id: heroId }, insertOptions);
+    await expect.poll(() => saves).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => inFlight).toBe(0);
+
+    // The newest layout is the saved one.
+    await page.unroute('**/canvas/api/v0/layout-pattern/**');
+    await page.reload();
+    await expect(heroes).toHaveCount(3);
+  });
 });

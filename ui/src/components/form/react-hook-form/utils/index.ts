@@ -1,5 +1,5 @@
 import { setFieldError, setFieldValue } from '@/features/form/formStateSlice';
-import { getCanvasSettings } from '@/utils/drupal-globals';
+import { clearCanvasLayoutRequestIfIdle } from '@/services/baseQuery';
 import { isAjaxing } from '@/utils/isAjaxing';
 
 import type * as React from 'react';
@@ -202,13 +202,7 @@ export const createEnhancedOnChange = ({
         // of this function would not be removed. To address this, we check the
         // size of the requests-in-progress stack and if it's empty, we remove
         // the attribute.
-        const stackLength =
-          getCanvasSettings()?.canvasLayoutRequestInProgress?.length ?? 0;
-        if (stackLength === 0) {
-          document.body.removeAttribute(
-            'data-canvas-layout-request-in-progress',
-          );
-        }
+        clearCanvasLayoutRequestIfIdle();
         return; // Block auto-save
       }
     }

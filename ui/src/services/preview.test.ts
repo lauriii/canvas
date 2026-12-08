@@ -1,4 +1,7 @@
+import { createElement } from 'react';
+import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderHook } from '@testing-library/react';
 
 import { makeStore } from '@/app/store';
 import { initialState as configuration } from '@/features/configuration/configurationSlice';
@@ -11,7 +14,14 @@ import {
   selectPreviewHtmlEditsAtRequest,
 } from '@/features/pagePreview/previewSlice';
 import { EditorFrameContext } from '@/features/ui/uiSlice';
-import { previewApi } from '@/services/preview';
+import { componentAndLayoutApi } from '@/services/componentAndLayout';
+import {
+  createLayoutSaveQueue,
+  previewApi,
+  useQueuedPostPreviewMutation,
+} from '@/services/preview';
+
+import type { ComponentProps } from 'react';
 
 const C = '11111111-1111-4111-8111-111111111111';
 const layout = [
@@ -139,5 +149,128 @@ describe('updateComponent', () => {
     expect(isStale()).toBe(false);
     await settleA();
     expect(isStale()).toBe(true);
+  });
+});
+
+describe('createLayoutSaveQueue', () => {
+  it('sends one save at a time, and then only the newest waiting one', async () => {
+    const queue = createLayoutSaveQueue();
+    const sent: string[] = [];
+    const settle: Array<() => void> = [];
+    const save = (body: string) =>
+      queue.send(() => {
+        sent.push(body);
+        return new Promise<string>((resolve) => {
+          settle.push(() => resolve(body));
+        });
+      });
+    let isIdle = false;
+    const first = save('a');
+    const second = save('ab');
+    const third = save('abc');
+    queue.waitUntilIdle().then(() => {
+      isIdle = true;
+    });
+    let isSecondSettled = false;
+    second.then(
+      () => (isSecondSettled = true),
+      () => (isSecondSettled = true),
+    );
+    await flush();
+    expect(sent).toEqual(['a']);
+    settle[0]();
+    await expect(first).resolves.toBe('a');
+    await flush();
+    expect(sent).toEqual(['a', 'abc']);
+    expect(isIdle).toBe(false);
+    settle[1]();
+    await expect(third).resolves.toBe('abc');
+    await flush();
+    expect(isIdle).toBe(true);
+    expect(isSecondSettled).toBe(false);
+  });
+
+  it('sends the next save after a failed one', async () => {
+    const queue = createLayoutSaveQueue();
+    let fail: (error: Error) => void = () => {};
+    const failed = queue.send(
+      () =>
+        new Promise<string>((_resolve, reject) => {
+          fail = reject;
+        }),
+    );
+    const next = queue.send(() => Promise.resolve('next'));
+    fail(new Error('Conflict'));
+    await expect(failed).rejects.toThrow('Conflict');
+    await expect(next).resolves.toBe('next');
+  });
+});
+
+describe('useQueuedPostPreviewMutation', () => {
+  it('keeps its trigger across renders', () => {
+    const store = makeStore({});
+    const { result, rerender } = renderHook(
+      () => useQueuedPostPreviewMutation(),
+      {
+        wrapper: ({ children }) =>
+          createElement(
+            Provider,
+            { store } as ComponentProps<typeof Provider>,
+            children,
+          ),
+      },
+    );
+    const [trigger] = result.current;
+    rerender();
+    expect(result.current[0]).toBe(trigger);
+  });
+});
+
+describe('template and pattern layout saves', () => {
+  let urls: string[] = [];
+  beforeEach(() => {
+    urls = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const { url } = input as Request;
+      if (url.includes('session/token')) {
+        return new Response('token');
+      }
+      urls.push(url);
+      return new Response(JSON.stringify({ html: '', autoSaves: {} }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('are sent to the entity named in the save, not the current location', async () => {
+    const store = makeStore({
+      configuration: { ...configuration, baseUrl: 'http://localhost/' },
+    });
+    const save = { layout, model: {}, entity_form_fields: {} };
+    // The editor has moved on to another pattern and template.
+    window.history.pushState({}, '', '/canvas/pattern/other');
+    await store.dispatch(
+      componentAndLayoutApi.endpoints.postPatternLayout.initiate({
+        patternId: 'hero',
+        ...save,
+      }),
+    );
+    window.history.pushState({}, '', '/canvas/template/node/page/full/2');
+    await store.dispatch(
+      componentAndLayoutApi.endpoints.postTemplateLayout.initiate({
+        entityType: 'node',
+        bundle: 'article',
+        viewMode: 'teaser',
+        previewEntityId: '1',
+        ...save,
+      }),
+    );
+    expect(urls).toEqual([
+      'http://localhost/canvas/api/v0/layout-pattern/hero',
+      'http://localhost/canvas/api/v0/layout-content-template/node.article.teaser/1',
+    ]);
   });
 });

@@ -31,14 +31,12 @@ import {
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import { useStableCallback } from '@/hooks/useStableCallback';
 import useSyncTitle from '@/hooks/useSyncTitle';
-import {
-  useGetPageLayoutQuery,
-  usePostPatternLayoutMutation,
-  usePostTemplateLayoutMutation,
-} from '@/services/componentAndLayout';
+import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
 import {
   selectUpdateComponentLoadingState,
+  useQueuedPostPatternLayoutMutation,
   useQueuedPostPreviewMutation,
+  useQueuedPostTemplateLayoutMutation,
 } from '@/services/preview';
 import { isAjaxing } from '@/utils/isAjaxing';
 
@@ -56,7 +54,8 @@ const Preview: React.FC = () => {
   const needsPreviewAfterUndoRedo = useAppSelector(
     selectNeedsPreviewAfterUndoRedo,
   );
-  const { entityId, entityType } = useParams();
+  const { entityId, entityType, bundle, viewMode, previewEntityId, patternId } =
+    useParams();
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
   const headlessSettings = useCanvasHeadlessSettings();
   const frameSrcDoc = useAppSelector(selectPreviewHtml);
@@ -86,12 +85,12 @@ const Preview: React.FC = () => {
   );
 
   const [postTemplatePreview, { isLoading: isTemplateFetching }] =
-    usePostTemplateLayoutMutation({
+    useQueuedPostTemplateLayoutMutation({
       fixedCacheKey: 'editorFrameTemplatePreview',
     });
 
   const [postPatternPreview, { isLoading: isPatternFetching }] =
-    usePostPatternLayoutMutation({
+    useQueuedPostPatternLayoutMutation({
       fixedCacheKey: 'editorFramePatternPreview',
     });
 
@@ -127,20 +126,31 @@ const Preview: React.FC = () => {
             entityId,
             entityType,
           });
-        } else if (context === 'template') {
+        } else if (
+          context === 'template' &&
+          entityType &&
+          bundle &&
+          viewMode &&
+          previewEntityId
+        ) {
           await postTemplatePreview({
+            entityType,
+            bundle,
+            viewMode,
+            previewEntityId,
             layout,
             model,
             entity_form_fields,
             // Persist the exposed-slot working set alongside the layout.
             exposed_slots: exposedSlotsToServer(exposedSlots),
-          }).unwrap();
-        } else if (context === 'pattern') {
+          });
+        } else if (context === 'pattern' && patternId) {
           await postPatternPreview({
+            patternId,
             layout,
             model,
             entity_form_fields,
-          }).unwrap();
+          });
         }
       } catch (err) {
         showBoundary(err);
@@ -153,6 +163,10 @@ const Preview: React.FC = () => {
       exposedSlots,
       entityId,
       entityType,
+      bundle,
+      viewMode,
+      previewEntityId,
+      patternId,
       postPreview,
       postTemplatePreview,
       postPatternPreview,
