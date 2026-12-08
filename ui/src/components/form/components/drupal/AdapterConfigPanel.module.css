@@ -182,13 +182,16 @@
   background-color: var(--blue-3);
   font-size: var(--font-size-1);
   gap: 2px;
+
+  &:hover {
+    background-color: var(--blue-4);
+  }
 }
 
-/* The label of a transform pill: it leads to the box with its transform. */
+/* The label of a pill: it opens the transform panel. */
 .combinePillLink {
   padding: 0;
   cursor: pointer;
-  text-decoration: underline dotted;
   color: inherit;
   border: none;
   background: transparent;
