@@ -1,0 +1,15 @@
+.trigger {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  border-radius: var(--radius-2);
+}
+
+.trigger:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: -2px;
+}
+
+.lock {
+  color: var(--gray-10);
+}

@@ -72,7 +72,7 @@ export const describeComponentUsage = (
 /**
  * Returns a page template's name, e.g. "Default page template".
  */
-const pageTemplateName = (label: string): string =>
+export const pageTemplateName = (label: string): string =>
   /template$/i.test(label) ? label : `${label} page template`;
 
 /**

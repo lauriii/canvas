@@ -1,19 +1,22 @@
+import { useParams } from 'react-router';
 import { Box, Separator } from '@radix-ui/themes';
 
 import { useAppSelector } from '@/app/hooks';
-import PermissionCheck from '@/components/PermissionCheck';
-import SidebarNode from '@/components/sidePanel/SidebarNode';
+import LockedTemplateLayer from '@/features/layout/layers/LockedTemplateLayer';
 import PageVariantLayer from '@/features/layout/layers/PageVariantLayer';
 import RegionLayer from '@/features/layout/layers/RegionLayer';
 import {
   selectContentRegion,
   selectIsPerContentMode,
   selectLayout,
+  selectPerContentTemplateInfo,
 } from '@/features/layout/layoutModelSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useExpandParentsOnSelection from '@/hooks/useExpandParentsOnSelection';
-import useMatchingContentTemplate from '@/hooks/useMatchingContentTemplate';
 import useSyncCollapsedLayersLocalStorage from '@/hooks/useSyncCollapsedLayersLocalStorage';
+import { getBundleName } from '@/hooks/useTemplateCaption';
+import { useGetContentTemplatesQuery } from '@/services/componentAndLayout';
+import { hasPermission } from '@/utils/permissions';
 
 import type React from 'react';
 
@@ -25,28 +28,47 @@ const Layers: React.FC<LayersProps> = () => {
   useSyncCollapsedLayersLocalStorage();
   useExpandParentsOnSelection();
 
-  // Per-content editing: surface the content template this entity follows at the
-  // top of the layers, as a shortcut to editing it (permission-gated: only a
-  // user who may edit templates gets the jump). @see useMatchingContentTemplate.
+  // Per-content editing: the content template this entity follows owns
+  // everything outside its exposed slots. A locked row at the top says so, and
+  // users who may edit templates get a drill-down that previews this entity.
   const isPerContentMode = useAppSelector(selectIsPerContentMode);
+  const templateInfo = useAppSelector(selectPerContentTemplateInfo);
+  const { entityId } = useParams();
   const { urlForTemplateEditor } = useEditorNavigation();
-  const contentTemplate = useMatchingContentTemplate();
+  const { data: templatesData } = useGetContentTemplatesQuery(undefined, {
+    skip: !isPerContentMode || !templateInfo,
+  });
+  const bundleName = templateInfo
+    ? getBundleName(templatesData, templateInfo.entityType, templateInfo.bundle)
+    : '';
 
   return (
     <Box>
-      {isPerContentMode && contentTemplate && (
-        <PermissionCheck hasPermission="contentTemplates">
-          <SidebarNode
-            variant="template"
-            title={`${contentTemplate.viewModeLabel} template`}
-            to={urlForTemplateEditor(contentTemplate)}
+      {isPerContentMode && templateInfo && (
+        <>
+          <LockedTemplateLayer
+            title={`${bundleName} template`}
+            description={`This comes from the ${bundleName} template, which every ${bundleName} shares.`}
+            edit={
+              hasPermission('contentTemplates')
+                ? {
+                    label: `Edit ${bundleName} template`,
+                    to: urlForTemplateEditor({
+                      ...templateInfo,
+                      // Preview the template with this entity, so there is no
+                      // preview content to pick.
+                      suggestedPreviewEntityId: entityId,
+                    }),
+                  }
+                : undefined
+            }
             data-testid="layers-content-template"
           />
           <Separator orientation="horizontal" size="4" my="2" />
-        </PermissionCheck>
+        </>
       )}
       {/* The variant renders the chrome around the content: it is the
-          outermost layer, read-only here, and edited separately. In per-content
+          outermost layer, locked here, and edited separately. In per-content
           mode the content is one region per exposed slot, all of which show,
           even when empty. */}
       <PageVariantLayer>

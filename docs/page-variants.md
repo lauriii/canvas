@@ -28,8 +28,11 @@ Variants are managed and edited entirely in the editor:
   through the same review flow as all Canvas changes. Empty regions render only
   here: live pages and the page editor skip them, like core block layout.
 - While editing a page, the resolved variant renders the chrome read-only. The
-  Layers tree nests the page's content under the variant's layer, and both that
-  layer and the topbar chip jump to editing the variant.
+  Layers tree nests the page's content under the variant's locked layer. Its
+  popover says where the chrome comes from. Users with "administer page
+  template" get an "Edit <label> page template" link to the variant editor;
+  others are told to ask a site builder. The topbar chip also jumps to editing
+  the variant.
 
 ## Selecting
 

@@ -427,8 +427,8 @@ test.describe('Page variants', () => {
     await variantSelect.selectOption({ label: 'Marketing' });
     await autoSave;
 
-    // After a reload, the layout reports the resolved variant and the Layers
-    // panel offers to jump to editing it.
+    // After a reload, the layout reports the resolved variant. Its locked row
+    // in the Layers panel offers to jump to editing it.
     await page.reload();
     await canvas.waitForEditorUi();
     await canvas.openLayersPanel();
@@ -436,6 +436,14 @@ test.describe('Page variants', () => {
     const variantRow = variantLayer.getByText('Marketing');
     await expect(variantRow).toBeVisible();
     await variantRow.click();
+    await expect(
+      page.getByText(
+        'This comes from the Marketing page template, which every page that uses it shares.',
+      ),
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Edit Marketing page template' })
+      .click();
     await expect(page).toHaveURL(/\/canvas\/editor\/page_variant\/marketing/);
   });
 
@@ -814,8 +822,16 @@ test.describe('Page variants', () => {
     // Non-navigating: the row is not wrapped in an anchor.
     await expect(variantLayer.locator('a')).toHaveCount(0);
     // Clicking must not navigate into the variant editor (which would 403 and
-    // replace the editor with the error boundary).
+    // replace the editor with the error boundary). It explains the lock.
     await variantLayer.getByText('Page template').click();
+    await expect(
+      page.getByText(
+        'This comes from the page template, which every page that uses it shares. Ask a site builder to change it.',
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /^Edit .* page template$/ }),
+    ).toHaveCount(0);
     await expect(page).not.toHaveURL(/\/canvas\/editor\/page_variant\//);
     // The page settings form offers the same jump; it is gated the same way.
     await expect(page.getByTestId('canvas-page-template-edit')).toHaveCount(0);
