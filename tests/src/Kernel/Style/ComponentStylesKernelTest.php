@@ -186,6 +186,13 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     $hero->updateFromClientSide(json_decode('{"styles": {"100": null, "spacing": {"options": ["small"]}}}', TRUE));
     self::assertSame(['100', 'spacing'], $hero->get('styles'));
     self::assertSame(['spacing' => ['options' => ['small']]], $hero->getStyleLimits());
+    // So do style IDs 0 to n-1, which PHP keeps as a list: reads send a map.
+    $hero->updateFromClientSide(['styles' => [NULL, ['options' => ['small']]]]);
+    self::assertSame(['0', '1'], $hero->get('styles'));
+    $read = json_encode($hero->normalizeForClientSide()->values['styles'], JSON_THROW_ON_ERROR);
+    self::assertSame('{"0":null,"1":{"options":["small"]}}', $read);
+    $hero->updateFromClientSide(['styles' => json_decode($read, TRUE)]);
+    self::assertSame(['1' => ['options' => ['small']]], $hero->getStyleLimits());
     $hero->updateFromClientSide(['styles' => ['gap' => NULL, 'spacing' => ['options' => ['small']]]]);
     // Reordering parts updates the active version in place too.
     $title = ['label' => 'Heading', 'styles' => ['gap' => ['advanced' => TRUE], 'spacing' => ['options' => ['small']]]];

@@ -51,7 +51,8 @@ final class StyleDeclaration {
    * map, each entry is a style ID and its limit (or NULL). JSON and YAML turn
    * all-digit style IDs into integer keys and values: in a map, an integer key
    * with a limit or NULL is a style ID, so a list with gaps stays a list. A
-   * map whose keys are exactly 0 to n-1 is read as a list.
+   * map whose keys are exactly 0 to n-1 decodes as a list, and is read as a
+   * map when an item can't be a list item.
    *
    * @return array{0: list<string>, 1: array<string, StyleLimits>}
    */
@@ -59,7 +60,7 @@ final class StyleDeclaration {
     if (!\is_array($authored)) {
       return [[], []];
     }
-    $is_list = \array_is_list($authored);
+    $is_list = self::isList($authored);
     $styles = [];
     $limits = [];
     foreach ($authored as $key => $value) {
@@ -81,6 +82,27 @@ final class StyleDeclaration {
     }
     ksort($limits);
     return [\array_values(\array_unique($styles)), $limits];
+  }
+
+  /**
+   * Whether an authored array is a list of style IDs, not a map.
+   *
+   * A map whose style IDs are exactly 0 to n-1 decodes as a list. Its values
+   * are NULL or limits, whose own values are lists or booleans, so they can't
+   * be list items: a style ID, or a one-entry map of style ID to NULL or a
+   * limit.
+   */
+  private static function isList(array $authored): bool {
+    if (!\array_is_list($authored)) {
+      return FALSE;
+    }
+    foreach ($authored as $item) {
+      $entry = \is_array($item) && \count($item) === 1 ? \reset($item) : FALSE;
+      if (!\is_string($item) && !\is_int($item) && $entry !== NULL && !(\is_array($entry) && ($entry === [] || !\array_is_list($entry)))) {
+        return FALSE;
+      }
+    }
+    return TRUE;
   }
 
   /**
@@ -125,9 +147,11 @@ final class StyleDeclaration {
       if (!\is_array($styles)) {
         return $styles;
       }
-      if (\array_is_list($styles)) {
-        // YAML reads all-digit style IDs as integers, which ::split() accepts.
-        return \array_map(static fn (mixed $id): mixed => \is_int($id) ? (string) $id : $id, $styles);
+      // YAML reads all-digit IDs as integers, which ::split() and config
+      // accept as strings.
+      $strings = static fn (mixed $ids): mixed => \is_array($ids) ? \array_map(static fn (mixed $id): mixed => \is_int($id) ? (string) $id : $id, $ids) : $ids;
+      if (self::isList($styles)) {
+        return $strings($styles);
       }
       foreach ($styles as $style_id => $limit) {
         if (!preg_match(ComponentStyles::STYLE_ID_PATTERN, (string) $style_id)) {
@@ -137,8 +161,14 @@ final class StyleDeclaration {
         if ($limit === []) {
           $styles[$style_id] = NULL;
         }
+        foreach (\is_array($limit) ? ['options', 'folders', 'colors'] : [] as $key) {
+          if (\array_key_exists($key, $limit)) {
+            $styles[$style_id][$key] = $strings($limit[$key]);
+          }
+        }
       }
-      return $styles;
+      // A map with keys 0 to n-1 would encode as a list.
+      return (object) $styles;
     };
     if (\array_key_exists('styles', $canvas)) {
       $canvas['styles'] = $element($canvas['styles'], 'styles');
@@ -160,7 +190,7 @@ final class StyleDeclaration {
       $property = (string) $error['property'];
       // A root list or map that fails is not meant to be `*`: "Does not have
       // a value equal to *" would suggest writing it.
-      if ($property === 'styles' && \is_array($canvas['styles']) && ($error['constraint']['name'] ?? NULL) === 'const') {
+      if ($property === 'styles' && !\is_string($canvas['styles']) && ($error['constraint']['name'] ?? NULL) === 'const') {
         continue;
       }
       // The `*` hint says what to write instead.

@@ -266,6 +266,18 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
   }
 
   /**
+   * An authored style map as a JSON object, even with keys 0 to n-1.
+   *
+   * A map whose all-digit style IDs are exactly 0 to n-1 is a PHP list. Lists
+   * from ::toAuthored() hold only style IDs; a map holds at least one limit.
+   */
+  private static function authoredJson(mixed $styles): mixed {
+    return \is_array($styles) && \array_is_list($styles) && \array_filter($styles, static fn (mixed $item): bool => !\is_string($item)) !== []
+      ? (object) $styles
+      : $styles;
+  }
+
+  /**
    * {@inheritdoc}
    *
    * This corresponds to `CodeComponent` in openapi.yml.
@@ -294,8 +306,8 @@ final class JavaScriptComponent extends ConfigEntityBase implements CanvasAssetI
       'props' => $this->toSdcDefinition()['props']['properties'] ?? $this->props,
       'required' => $this->required,
       'slots' => $this->slots,
-      'styles' => $authored['styles'] ?? [],
-      ...(isset($authored['style_parts']) ? ['styleParts' => $authored['style_parts']] : []),
+      'styles' => self::authoredJson($authored['styles'] ?? []),
+      ...(isset($authored['style_parts']) ? ['styleParts' => \array_map(static fn (array $part): array => \array_replace($part, ['styles' => self::authoredJson($part['styles'])]), $authored['style_parts'])] : []),
     ];
     if (!$this->isExternal()) {
       \assert(\is_array($this->js));

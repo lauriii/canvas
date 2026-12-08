@@ -69,6 +69,12 @@ final class StyleDeclarationTest extends UnitTestCase {
     self::assertSame(['styles' => ['100', 'palette']], StyleDeclaration::fromAuthored(['styles' => [100, 'palette']]));
     // A list with gaps stays a list.
     self::assertSame(['styles' => ['palette', 'fill']], StyleDeclaration::fromAuthored(['styles' => [0 => 'palette', 2 => 'fill']]));
+    // A map whose style IDs are exactly 0 to n-1 decodes as a list. Its NULL
+    // and limit values can't be list items, so it stays a map.
+    self::assertSame(['styles' => ['0', '1'], 'style_limits' => ['1' => ['options' => ['a']]]], StyleDeclaration::fromAuthored(['styles' => [NULL, ['options' => ['a']]]]));
+    self::assertSame(['styles' => ['0'], 'style_limits' => ['0' => ['advanced' => TRUE]]], StyleDeclaration::fromAuthored(['styles' => [['advanced' => TRUE]]]));
+    // A one-entry map of style ID to limit is still a list item.
+    self::assertSame(['styles' => ['palette', 'fill'], 'style_limits' => ['fill' => ['folders' => ['Brand']]]], StyleDeclaration::fromAuthored(['styles' => ['palette', ['fill' => ['folders' => ['Brand']]]]]));
   }
 
   /**
@@ -94,6 +100,8 @@ final class StyleDeclarationTest extends UnitTestCase {
       'map' => [['styles' => ['fill' => ['folders' => ['Brand'], 'advanced' => TRUE], 'palette' => NULL]], []],
       '`~` and `{}` are omitted' => [['styles' => NULL, 'style_parts' => []], []],
       'all-digit style IDs' => [['styles' => [100 => NULL]], []],
+      'style IDs 0 to n-1 in a map' => [['styles' => [NULL, ['options' => ['a']]]], []],
+      'unquoted all-digit option IDs' => [['styles' => ['columns' => ['options' => [2, 3]]]], []],
       'all-digit style IDs in a list' => [['style_parts' => ['heading' => ['label' => 'Heading', 'styles' => [100, 'palette']]]], []],
       '`{}` is no limit' => [['styles' => ['spacing' => []], 'style_parts' => ['heading' => ['label' => 'Heading', 'styles' => ['spacing' => []]]]], []],
       'part' => [['styles' => ['spacing'], 'style_parts' => ['heading' => ['label' => 'Heading', 'styles' => ['spacing' => ['options' => ['s']]]]]], []],
