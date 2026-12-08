@@ -266,6 +266,38 @@ final class PatternLayoutTest extends ApiLayoutControllerTestBase {
   }
 
   /**
+   * Hiding a pattern in Edit mode keeps its open layout's auto-saves valid.
+   *
+   * The pattern editor that is open keeps sending the `autoSaves` it got from
+   * its last layout GET. The setting is changed on its own, so it must not
+   * change the auto-save starting point, or that editor would get a 409.
+   *
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::getClientAutoSaveData()
+   */
+  public function testHideInEditModeKeepsOpenLayoutValid(): void {
+    self::createPattern();
+    $url = self::getPatternLayoutUrl();
+    $getContent = $this->parentRequest(Request::create($url))->getContent();
+    self::assertIsString($getContent);
+    $postArray = \json_decode($this->filterLayoutForPost($getContent), TRUE);
+    $postArray['layout'][0]['components'] = [];
+    $postArray['model'] = new \stdClass();
+    $post = fn (): Response => $this->request(Request::create($url, method: 'POST', content: \json_encode($postArray, JSON_THROW_ON_ERROR)));
+    self::assertSame(Response::HTTP_OK, $post()->getStatusCode());
+
+    $patchUrl = Url::fromRoute('canvas.api.config.patch', [
+      'canvas_config_entity_type_id' => Pattern::ENTITY_TYPE_ID,
+      'canvas_config_entity' => self::PATTERN_ID,
+    ])->toString();
+    foreach ([TRUE, FALSE] as $hidden) {
+      $response = $this->request(Request::create($patchUrl, method: 'PATCH', content: \json_encode(['hiddenInEditMode' => $hidden], JSON_THROW_ON_ERROR)));
+      self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+      // The same client posts again with the `autoSaves` of its earlier GET.
+      self::assertSame(Response::HTTP_OK, $post()->getStatusCode());
+    }
+  }
+
+  /**
    * A pattern's ID is immutable: the config PATCH endpoint rejects changing it.
    */
   public function testConfigPatchCannotChangeId(): void {

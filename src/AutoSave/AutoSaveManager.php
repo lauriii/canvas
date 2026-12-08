@@ -427,9 +427,21 @@ class AutoSaveManager implements EventSubscriberInterface {
 
     // If available we must use the revision ID and the changed time because
     // not all entity types will increment the revision ID on every change.
-    $autoSaveStartRevision = $savedEntity instanceof RevisionableInterface
-      ? $savedEntity->getRevisionId()
-      : \hash('xxh64', \json_encode($savedEntity->toArray(), JSON_THROW_ON_ERROR));
+    if ($savedEntity instanceof RevisionableInterface) {
+      $autoSaveStartRevision = $savedEntity->getRevisionId();
+    }
+    else {
+      $starting_point_properties = $savedEntity->toArray();
+      // Whether an item is hidden in the UI's Edit mode is changed on its own,
+      // through the config API, and never invalidates a pending draft. So it
+      // must not change the starting point either: otherwise the next layout
+      // request of a client that has that item's layout open gets a 409.
+      // @see ::onCanvasConfigEntitySave()
+      if ($savedEntity instanceof EditModeVisibilityInterface) {
+        unset($starting_point_properties[EditModeVisibilityInterface::PROPERTY]);
+      }
+      $autoSaveStartRevision = \hash('xxh64', \json_encode($starting_point_properties, JSON_THROW_ON_ERROR));
+    }
     if ($savedEntity instanceof EntityChangedInterface) {
       $autoSaveStartRevision .= '-' . $savedEntity->getChangedTime();
     }
