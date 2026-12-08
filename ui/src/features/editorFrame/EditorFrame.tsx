@@ -143,6 +143,16 @@ const EditorFrame: React.FC = () => {
       if ((event.target as HTMLElement)?.tagName === 'DEEP-CHAT') {
         return;
       }
+      // Space picks up and drops a focused sortable item, such as a media
+      // item in a multiple-value field. Its keyboard sensor ignores prevented
+      // events.
+      if (
+        (event.target as HTMLElement)?.closest?.(
+          '[aria-roledescription="sortable"]',
+        )
+      ) {
+        return;
+      }
       event.preventDefault();
       if (!event.repeat && !spaceKeyPressedRef.current) {
         setSpaceKeyPressed(true);
