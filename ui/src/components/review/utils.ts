@@ -7,6 +7,7 @@ import { kebabCase } from 'lodash';
 
 import { FallbackColor } from '@/types/Review';
 
+import type { Params } from 'react-router';
 import type {
   ErrorResponse,
   PendingChanges,
@@ -163,4 +164,30 @@ export const getCurrentErrors = (
           error.meta.data_hash,
     ),
   };
+};
+
+/**
+ * Gets the entity that the editor at the given route edits.
+ *
+ * @param params - The params of the current route.
+ * @returns The entity type and ID as pending changes name them, or undefined
+ *   if the route edits no entity.
+ */
+export const getEditedEntity = (
+  params: Readonly<Params>,
+): { entityType: string; entityId: string } | undefined => {
+  const { entityType, entityId, bundle, viewMode, patternId } = params;
+  if (patternId) {
+    return { entityType: 'pattern', entityId: patternId };
+  }
+  if (entityType && bundle && viewMode) {
+    return {
+      entityType: 'content_template',
+      entityId: `${entityType}.${bundle}.${viewMode}`,
+    };
+  }
+  if (entityType && entityId) {
+    return { entityType, entityId };
+  }
+  return undefined;
 };

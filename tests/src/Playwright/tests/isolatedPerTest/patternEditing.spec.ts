@@ -2,6 +2,8 @@ import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
 
+import type { Response } from '@playwright/test';
+
 test.use({ modules: ['canvas_test_sdc'], enableTestExtensions: true });
 
 /**
@@ -243,5 +245,71 @@ test.describe('Pattern editing', () => {
       page.getByRole('dialog', { name: 'Create pattern' }),
     ).toBeHidden();
     await page.unroute('**/canvas/api/v0/layout/canvas_page/**');
+  });
+
+  test('discarding the open pattern reloads its published version', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    const heroId = 'sdc.canvas_test_sdc.my-hero';
+    const patternName = 'Discarded hero';
+    const layers = page.getByTestId('canvas-primary-panel');
+    const heroLayers = layers.getByText('Hero', { exact: true });
+    const isPatternSave = (response: Response) =>
+      response.url().includes('/layout-pattern/') &&
+      response.request().method() === 'POST';
+
+    await drupal.login({ username: 'editor', password: 'editor' });
+    await canvas.openCanvas(await canvas.createCanvas());
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: heroId });
+    await canvas.openLayersPanel();
+    await layers.getByText('Hero').click({ button: 'right' });
+    await page
+      .getByRole('menu', { name: 'Context menu for Hero' })
+      .getByText('Create pattern')
+      .click();
+    await page.locator('#patternName').fill(patternName);
+    await page.getByRole('button', { name: 'Create pattern' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Create pattern' }),
+    ).toBeHidden();
+
+    await canvas.openLibraryPanel();
+    await page.getByTestId('canvas-library-patterns-tab-select').click();
+    await page
+      .getByTestId('canvas-library-patterns-tab-content')
+      .getByText(patternName)
+      .click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Edit pattern' }).click();
+    await expect(page).toHaveURL(/\/canvas\/pattern\//);
+    await canvas.openLayersPanel();
+    await expect(heroLayers).toHaveCount(1);
+
+    // Draft a second Hero.
+    const duplicateSaved = page.waitForResponse(isPatternSave);
+    await heroLayers.click({ button: 'right' });
+    await page
+      .getByRole('menu', { name: 'Context menu for Hero' })
+      .getByRole('menuitem', { name: /Duplicate/ })
+      .click();
+    await duplicateSaved;
+    await expect(heroLayers).toHaveCount(2);
+
+    await page.getByTestId('canvas-publish-review').click();
+    await page
+      .getByTestId('canvas-publish-reviews-content')
+      .getByTestId('pending-change-row')
+      .filter({ hasText: patternName })
+      .getByRole('button', { name: 'More options' })
+      .click();
+    await page.getByRole('menuitem', { name: 'Discard changes' }).click();
+    await page.keyboard.press('Escape');
+
+    // Layers match the published version, and undoing cannot bring the draft
+    // back.
+    await expect(heroLayers).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
   });
 });
