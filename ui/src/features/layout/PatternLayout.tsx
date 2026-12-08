@@ -3,23 +3,20 @@ import { useErrorBoundary } from 'react-error-boundary';
 import { useParams } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppSelector } from '@/app/hooks';
 import { useGetPatternLayoutQuery } from '@/services/componentAndLayout';
 
-import {
-  selectIsInitialized,
-  setInitialized,
-  setInitialLayoutModel,
-} from './layoutModelSlice';
+import { selectIsInitialized } from './layoutModelSlice';
+import { useEditorLayoutLoader } from './useEditorLayoutLoader';
 
 const PatternLayout = () => {
-  const dispatch = useAppDispatch();
   const { patternId } = useParams();
 
   const isInitialized = useAppSelector(selectIsInitialized);
   const {
     data: fetchedLayout,
     error,
+    fulfilledTimeStamp,
     isError,
     isFetching,
     refetch,
@@ -31,15 +28,12 @@ const PatternLayout = () => {
   );
 
   const { showBoundary, resetBoundary } = useErrorBoundary();
+  const { isRequested, initializeLayoutModel } = useEditorLayoutLoader(
+    patternId,
+    refetch,
+  );
 
   const { layout, model, translations } = fetchedLayout || {};
-
-  useEffect(() => {
-    dispatch(setInitialized(false));
-    if (patternId) {
-      refetch();
-    }
-  }, [patternId, refetch, dispatch]);
 
   useEffect(() => {
     if (isError && error && !isFetching) {
@@ -52,26 +46,32 @@ const PatternLayout = () => {
     // allow the page to render.
     resetBoundary();
 
-    if (layout && model && !isInitialized && !isFetching) {
-      dispatch(
-        setInitialLayoutModel({
-          layout,
-          model,
-          translations: translations || {},
-          // We don't need to update the preview here - it is done in the layout
-          // api's onQueryStarted method - @see componentAndLayout.ts
-          updatePreview: false,
-        }),
-      );
+    if (
+      layout &&
+      model &&
+      !isInitialized &&
+      !isFetching &&
+      isRequested(fulfilledTimeStamp)
+    ) {
+      initializeLayoutModel({
+        layout,
+        model,
+        translations: translations || {},
+        // We don't need to update the preview here - it is done in the layout
+        // api's onQueryStarted method - @see componentAndLayout.ts
+        updatePreview: false,
+      });
     }
   }, [
     layout,
     model,
     translations,
     isInitialized,
+    fulfilledTimeStamp,
+    isRequested,
+    initializeLayoutModel,
     error,
     showBoundary,
-    dispatch,
     resetBoundary,
     isError,
     isFetching,

@@ -3,25 +3,20 @@ import { useErrorBoundary } from 'react-error-boundary';
 import { useParams } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { clearSelection } from '@/features/ui/uiSlice';
-import { useUndoRedo } from '@/hooks/useUndoRedo';
+import { useAppSelector } from '@/app/hooks';
 import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
 
-import {
-  selectIsInitialized,
-  setInitialized,
-  setInitialLayoutModel,
-} from './layoutModelSlice';
+import { selectIsInitialized } from './layoutModelSlice';
+import { useEditorLayoutLoader } from './useEditorLayoutLoader';
 
 const LayoutLoader = () => {
-  const dispatch = useAppDispatch();
   const isInitialized = useAppSelector(selectIsInitialized);
   const { entityId, entityType } = useParams();
 
   const {
     data: fetchedLayout,
     error,
+    fulfilledTimeStamp,
     isError,
     isFetching,
     refetch,
@@ -33,15 +28,10 @@ const LayoutLoader = () => {
   );
 
   const { showBoundary, resetBoundary } = useErrorBoundary();
-  const { dispatchClearUndoRedoHistory } = useUndoRedo();
-
-  useEffect(() => {
-    dispatch(setInitialized(false));
-    dispatch(clearSelection());
-    if (entityId && entityType) {
-      refetch();
-    }
-  }, [refetch, entityType, entityId, dispatch]);
+  const { isRequested, initializeLayoutModel } = useEditorLayoutLoader(
+    entityId && entityType ? `${entityType}/${entityId}` : undefined,
+    refetch,
+  );
 
   useEffect(() => {
     if (isError && error && !isFetching) {
@@ -54,39 +44,42 @@ const LayoutLoader = () => {
     // allow the page to render.
     resetBoundary();
 
-    if (fetchedLayout && !isInitialized && !isFetching) {
-      dispatchClearUndoRedoHistory();
-      dispatch(
-        setInitialLayoutModel({
-          layout: fetchedLayout.layout,
-          model: fetchedLayout.model,
-          translations: fetchedLayout.translations || {},
-          // Per-content editing: exposed slot definitions, per-slot override
-          // state, and each slot's template default content (as data for the
-          // override fork) from the Layout API GET (undefined for page
-          // editing).
-          exposedSlots: fetchedLayout.exposedSlots,
-          slotOverrides: fetchedLayout.slotOverrides,
-          slotDefaults: fetchedLayout.slotDefaults,
-          contentTemplate: fetchedLayout.contentTemplate,
-          editFormUrl: fetchedLayout.editFormUrl,
-          emptySlotMarkerType: fetchedLayout.emptySlotMarkerType,
-          // We don't need to update the preview here - it is done in the layout
-          // api's onQueryStarted method - @see componentAndLayout.ts
-          updatePreview: false,
-        }),
-      );
+    if (
+      fetchedLayout &&
+      !isFetching &&
+      isRequested(fulfilledTimeStamp) &&
+      !isInitialized
+    ) {
+      initializeLayoutModel({
+        layout: fetchedLayout.layout,
+        model: fetchedLayout.model,
+        translations: fetchedLayout.translations || {},
+        // Per-content editing: exposed slot definitions, per-slot override
+        // state, and each slot's template default content (as data for the
+        // override fork) from the Layout API GET (undefined for page
+        // editing).
+        exposedSlots: fetchedLayout.exposedSlots,
+        slotOverrides: fetchedLayout.slotOverrides,
+        slotDefaults: fetchedLayout.slotDefaults,
+        contentTemplate: fetchedLayout.contentTemplate,
+        editFormUrl: fetchedLayout.editFormUrl,
+        emptySlotMarkerType: fetchedLayout.emptySlotMarkerType,
+        // We don't need to update the preview here - it is done in the layout
+        // api's onQueryStarted method - @see componentAndLayout.ts
+        updatePreview: false,
+      });
     }
   }, [
     fetchedLayout,
+    fulfilledTimeStamp,
     isInitialized,
     error,
     showBoundary,
-    dispatch,
     resetBoundary,
     isError,
     isFetching,
-    dispatchClearUndoRedoHistory,
+    isRequested,
+    initializeLayoutModel,
   ]);
 
   return null;

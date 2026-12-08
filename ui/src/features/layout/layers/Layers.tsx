@@ -1,4 +1,4 @@
-import { Box, Separator } from '@radix-ui/themes';
+import { Box, Separator, Skeleton } from '@radix-ui/themes';
 
 import { useAppSelector } from '@/app/hooks';
 import PermissionCheck from '@/components/PermissionCheck';
@@ -7,6 +7,7 @@ import PageVariantLayer from '@/features/layout/layers/PageVariantLayer';
 import RegionLayer from '@/features/layout/layers/RegionLayer';
 import {
   selectContentRegion,
+  selectIsInitialized,
   selectIsPerContentMode,
   selectLayout,
 } from '@/features/layout/layoutModelSlice';
@@ -31,6 +32,18 @@ const Layers: React.FC<LayersProps> = () => {
   const isPerContentMode = useAppSelector(selectIsPerContentMode);
   const { urlForTemplateEditor } = useEditorNavigation();
   const contentTemplate = useMatchingContentTemplate();
+
+  // The tree is empty until the edited entity's layout loads.
+  const isInitialized = useAppSelector(selectIsInitialized);
+  if (!isInitialized) {
+    return (
+      <Box data-testid="canvas-layers-loading">
+        {[0, 1, 2].map((row) => (
+          <Skeleton key={row} height="1.2rem" width="100%" my="3" />
+        ))}
+      </Box>
+    );
+  }
 
   return (
     <Box>
