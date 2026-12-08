@@ -248,14 +248,17 @@ class PatternValidationTest extends BetterConfigEntityValidationTestBase {
     // Labels are transliterated, and a label without letters or digits falls
     // back to a generic ID.
     foreach ([
-      ['Überschrift', 'uberschrift'],
-      ['見出し', 'jianchushi'],
-      ['!!!', 'pattern'],
-    ] as [$label, $expected_id]) {
-      $pattern = Pattern::create(['label' => $label] + $values);
+      ['Überschrift', FALSE, 'uberschrift'],
+      ['見出し', FALSE, 'jianchushi'],
+      ['!!!', FALSE, 'pattern'],
+      ['!!!', TRUE, 'component'],
+    ] as [$label, $synced, $expected_id]) {
+      $pattern = Pattern::create(['label' => $label, 'synced' => $synced] + $values);
       $this->assertSame($expected_id, $pattern->id());
       $this->assertSame($label, $pattern->label());
-      $this->assertCount(0, $pattern->getTypedData()->validate());
+      if (!$synced) {
+        $this->assertCount(0, $pattern->getTypedData()->validate());
+      }
     }
 
     $this->assertSame([

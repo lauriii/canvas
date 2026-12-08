@@ -36,6 +36,8 @@ import {
   findComponentByUuid,
   findSlotById,
 } from '@/features/layout/layoutUtils';
+import NoCodeComponentPanel from '@/features/no-code-component/NoCodeComponentPanel';
+import useIsNoCodeComponentContext from '@/features/no-code-component/useIsNoCodeComponentContext';
 import {
   EditorFrameContext,
   selectEditorFrameContext,
@@ -59,14 +61,24 @@ const ContextualPanel: React.FC = () => {
   const selection = useAppSelector(selectSelection);
   const dispatch = useAppDispatch();
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
-  const { entityId, entityType, bundle, viewMode } = useParams();
+  const { entityId, entityType, bundle, viewMode, patternId } = useParams();
   const isTemplateContext = editorFrameContext === EditorFrameContext.TEMPLATE;
+  const isNoCodeComponentContext = useIsNoCodeComponentContext();
   // Page variants are config entities without entity form fields, so like
   // templates they have no "Page data" tab: the panel only shows component
-  // settings.
+  // settings. The same goes for patterns, except that a synced pattern's main
+  // tab edits its props and slots once its definition loads.
   const hasPageDataTab =
-    !isTemplateContext && entityType !== PAGE_VARIANT_ENTITY_TYPE;
-  const mainTabText = isTemplateContext ? 'Template data' : 'Page data';
+    !isTemplateContext &&
+    entityType !== PAGE_VARIANT_ENTITY_TYPE &&
+    (editorFrameContext !== EditorFrameContext.PATTERN ||
+      isNoCodeComponentContext);
+  // A synced pattern's main tab edits its props and slots.
+  const mainTabText = isTemplateContext
+    ? 'Template data'
+    : isNoCodeComponentContext
+      ? 'Component'
+      : 'Page data';
 
   // For a templated entity the panel gets a Content tab, which links to
   // Drupal's edit form for the content fields. Page data only shows the
@@ -149,6 +161,9 @@ const ContextualPanel: React.FC = () => {
   const offRightClasses = useHidePanelClasses('right');
   const [hidePanel, setHidePanel] = useState(false);
 
+  // The edited entity is a dependency because a selection can keep its uuid
+  // across editors: Create component gives the component root and the new
+  // instance the same uuid, so moving between them must still pick the tab.
   useEffect(() => {
     if (settingsSelection) {
       // One component is selected
@@ -163,7 +178,17 @@ const ContextualPanel: React.FC = () => {
       dispatch(setCurrentComponent(''));
       setActivePanel('pageData');
     }
-  }, [dispatch, settingsSelection, isMultiSelect]);
+  }, [
+    dispatch,
+    settingsSelection,
+    isMultiSelect,
+    editorFrameContext,
+    entityType,
+    entityId,
+    bundle,
+    viewMode,
+    patternId,
+  ]);
 
   useEffect(() => {
     if (!hasPageDataTab && !isMultiSelect && !settingsSelection) {
@@ -262,13 +287,11 @@ const ContextualPanel: React.FC = () => {
                             size="1"
                             disabled={!selection.consecutive}
                             onClick={() =>
-                              alert(
-                                'Save as Pattern functionality will be implemented later',
-                              )
+                              alert('Create pattern is not available yet.')
                             }
                             className="canvas-button"
                           >
-                            Save as Pattern
+                            Create pattern
                           </Button>
                         </Flex>
                         {!selection.consecutive && (
@@ -350,6 +373,7 @@ const ContextualPanel: React.FC = () => {
                     {editorFrameContext === 'entity' && (
                       <PageDataForm key={`${entityType}:${entityId}`} />
                     )}
+                    {isNoCodeComponentContext && <NoCodeComponentPanel />}
                   </Tabs.Content>
                 )}
               </Box>

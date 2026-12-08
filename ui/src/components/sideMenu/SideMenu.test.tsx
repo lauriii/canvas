@@ -84,6 +84,12 @@ describe('SideMenu', () => {
     expect(screen.getByRole('button', { name: 'Layers' })).toBeEnabled();
   });
 
+  it('enables Layers in the component editor', () => {
+    renderSideMenu('/component/card', '/component/:patternId');
+
+    expect(screen.getByRole('button', { name: 'Layers' })).toBeEnabled();
+  });
+
   it('shows the Code option without a configured headless frontend', () => {
     renderSideMenu();
 

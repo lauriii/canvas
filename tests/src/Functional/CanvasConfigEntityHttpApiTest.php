@@ -527,6 +527,12 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       ],
       'name' => 'Test pattern, please ignore',
       'id' => 'testpatternpleaseignore',
+      // An unsynced pattern is not a no-code component: it has no props or
+      // slots. Empty JSON objects decode to empty arrays.
+      'synced' => FALSE,
+      'props' => [],
+      'required' => [],
+      'slots' => [],
       'default_markup' => '<!-- canvas-start-a3ade070-dc70-4989-b078-85cfd8fc741e --><div  data-component-id="canvas_test_sdc:props-no-slots" style="font-family: Helvetica, Arial, sans-serif; width: 100%; height: 100vh; background-color: #f5f5f5; display: flex; justify-content: center; align-items: center; flex-direction: column; text-align: center; padding: 20px; box-sizing: border-box;">
   <h1 style="font-size: 3em; margin: 0.5em 0; color: #333;"><!-- canvas-prop-start-a3ade070-dc70-4989-b078-85cfd8fc741e/heading -->Hello, world!<!-- canvas-prop-end-a3ade070-dc70-4989-b078-85cfd8fc741e/heading --></h1>
 </div>

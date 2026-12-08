@@ -15,6 +15,7 @@ administer folders:
 # @see \Drupal\canvas\Entity\Pattern::ADMIN_PERMISSION
 administer patterns:
   title: 'Administer patterns'
+  description: 'Also create, edit, and delete no-code components.'
 
 # Page variants are what the UI calls "page templates", and they replace page
 # regions, so both entity types share this permission: a role that could

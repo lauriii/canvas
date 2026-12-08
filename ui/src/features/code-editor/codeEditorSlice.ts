@@ -105,6 +105,11 @@ export const codeEditorSlice = createSlice({
           globalAssetLibrary: AssetLibrary;
           brandKit: BrandKit;
           status?: Partial<CodeEditorStatusOptions>;
+          // The IDs of the props that are saved, when not all loaded props
+          // are. Defaults to the IDs of all loaded props.
+          savedPropIds?: string[];
+          // The same for slots.
+          savedSlotIds?: string[];
         }>,
       ) => ({
         // Note that we're starting from the initial state, has `needsAutoSave`
@@ -137,16 +142,30 @@ export const codeEditorSlice = createSlice({
           ...initialState.status,
           ...action.payload.status,
         },
-        initialPropIds: action.payload.codeComponent.props.map(
-          (prop) => prop.id,
-        ),
-        initialSlotIds: action.payload.codeComponent.slots.map(
-          (slot) => slot.id,
-        ),
+        initialPropIds:
+          action.payload.savedPropIds ??
+          action.payload.codeComponent.props.map((prop) => prop.id),
+        initialSlotIds:
+          action.payload.savedSlotIds ??
+          action.payload.codeComponent.slots.map((slot) => slot.id),
       }),
     ),
 
     resetCodeEditor: create.reducer(() => initialState),
+
+    // Sets the IDs of the saved props, such as after the props are published.
+    setSavedPropIds: create.reducer(
+      (state, action: PayloadAction<string[]>) => {
+        state.initialPropIds = action.payload;
+      },
+    ),
+
+    // Sets the IDs of the saved slots, such as after the slots are published.
+    setSavedSlotIds: create.reducer(
+      (state, action: PayloadAction<string[]>) => {
+        state.initialSlotIds = action.payload;
+      },
+    ),
 
     setStatus: create.reducer(
       (state, action: PayloadAction<Partial<CodeEditorStatusOptions>>) => ({
@@ -307,11 +326,16 @@ export const codeEditorSlice = createSlice({
       state.status.needsAutoSave = true;
     },
 
-    addSlot: (state) => {
+    // Adds an empty slot, or one with the given values.
+    addSlot: (
+      state,
+      action: PayloadAction<Partial<CodeComponentSlot> | undefined>,
+    ) => {
       state.codeComponent.slots.push({
         id: uuidv4(),
         name: '',
         example: '',
+        ...action.payload,
       });
     },
 
@@ -576,6 +600,8 @@ export const selectInitialSlotIds = (state: RootState) =>
 export const {
   initializeCodeEditor,
   resetCodeEditor,
+  setSavedPropIds,
+  setSavedSlotIds,
   setStatus,
   setCodeComponentProperty,
   setGlobalAssetLibraryProperty,

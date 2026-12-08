@@ -8,6 +8,7 @@ use Drupal\canvas\Attribute\ComponentSource;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\AutoSaveEntity;
 use Drupal\canvas\CodeComponentDataProvider;
+use Drupal\canvas\ComponentSource\CodeComponentExampleUrlTrait;
 use Drupal\canvas\ComponentSource\UrlRewriteInterface;
 use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\Entity\BrandKit;
@@ -34,12 +35,10 @@ use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ExtensionPathResolver;
 use Drupal\Core\File\FileUrlGeneratorInterface;
-use Drupal\Core\GeneratedUrl;
 use Drupal\Core\Plugin\Component as ComponentPlugin;
 use Drupal\Core\Render\BubbleableMetadata;
 use Drupal\Core\Render\Component\Exception\ComponentNotFoundException;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
-use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -56,6 +55,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
   discoveryCacheTags: ['config:js_component_list'],
 )]
 final class JsComponent extends JsonSchemaPropsComponentSourceBase implements UrlRewriteInterface {
+
+  use CodeComponentExampleUrlTrait;
 
   public const SOURCE_PLUGIN_ID = 'js';
 
@@ -834,46 +835,6 @@ final class JsComponent extends JsonSchemaPropsComponentSourceBase implements Ur
    */
   public static function componentIdFromJavascriptComponentId(string $javaScriptComponentId): string {
     return JsComponentDiscovery::getComponentConfigEntityId($javaScriptComponentId);
-  }
-
-  /**
-   * {@inheritdoc}
-   */
-  public function rewriteExampleUrl(string $url): GeneratedUrl {
-    self::validateExampleUrl($url);
-
-    // Allow any fully qualified URL.
-    $parsed_url = parse_url($url);
-    \assert(\is_array($parsed_url));
-    if (array_intersect_key($parsed_url, array_flip(['scheme', 'host']))) {
-      return (new GeneratedUrl())->setGeneratedUrl($url);
-    }
-
-    // Allow the example URL to be one of the hardcoded relative URLs, and
-    // rewrite them to operational root-relative URLs.
-    $file_path = $this->extensionPathResolver->getPath('module', 'canvas') . $url;
-    return Url::fromUri('base:/' . $file_path)->toString(TRUE);
-  }
-
-  /**
-   * Validates an example URL value against this component source's contract.
-   *
-   * @param string $url
-   *   The example URL to validate.
-   *
-   * @throws \InvalidArgumentException
-   *   When the URL cannot be used as an example value at runtime.
-   */
-  public static function validateExampleUrl(string $url): void {
-    $parsed_url = parse_url($url);
-    if (\is_array($parsed_url) && \array_intersect_key($parsed_url, array_flip(['scheme', 'host']))) {
-      return;
-    }
-    // Only allow precise matches for both DX and security reasons.
-    if (\in_array($url, self::EXAMPLE_URL_ALLOW_LIST, TRUE)) {
-      return;
-    }
-    throw new \InvalidArgumentException('Default images for Javascript Components must be a fully-qualified URL with both scheme and host.');
   }
 
   private function getScopedDependencies(JavaScriptComponent $component, AutoSaveEntity $autoSave, bool $isPreview, array $seen = []): array {

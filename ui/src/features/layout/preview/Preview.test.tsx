@@ -37,15 +37,15 @@ vi.mock('@/hooks/useSyncTitle', () => ({ default: () => {} }));
 vi.mock('@/utils/isAjaxing', () => ({ isAjaxing: () => false }));
 vi.mock('@/services/componentAndLayout', () => ({
   useGetPageLayoutQuery: () => ({ isFetching: false }),
-  usePostTemplateLayoutMutation: () => [vi.fn(), { isLoading: false }],
-  usePostPatternLayoutMutation: () => [
-    mocks.postPatternPreview,
-    { isLoading: false },
-  ],
 }));
 vi.mock('@/services/preview', () => ({
   selectUpdateComponentLoadingState: vi.fn(),
   useQueuedPostPreviewMutation: () => [vi.fn(), { isLoading: false }],
+  useQueuedPostTemplateLayoutMutation: () => [vi.fn(), { isLoading: false }],
+  useQueuedPostPatternLayoutMutation: () => [
+    mocks.postPatternPreview,
+    { isLoading: false },
+  ],
 }));
 vi.mock('@/features/layout/preview/Viewport', () => ({ default: () => null }));
 vi.mock('@/features/layout/preview/PreviewDomContext', () => ({
@@ -76,14 +76,12 @@ describe('editor preview', () => {
       [selectEditorFrameContext, 'pattern'],
       [selectIsInitialized, true],
     ]);
-    mocks.postPatternPreview.mockReturnValue({
-      unwrap: () => Promise.resolve({}),
-    });
+    mocks.postPatternPreview.mockResolvedValue({});
     const { rerender } = render(preview());
     expect(mocks.dispatch).toHaveBeenCalledWith(clearPreviewAfterUndoRedo());
     expect(mocks.postPatternPreview).toHaveBeenCalledTimes(1);
     expect(mocks.postPatternPreview).toHaveBeenCalledWith(
-      expect.objectContaining({ layout }),
+      expect.objectContaining({ patternId: 'card', layout }),
     );
 
     // Clearing the flag changes nothing else, so nothing is saved again.

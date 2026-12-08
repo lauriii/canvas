@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Flex, Tabs } from '@radix-ui/themes';
+import { Flex, Tabs, Tooltip } from '@radix-ui/themes';
 
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import ComponentList from '@/components/list/ComponentList';
@@ -35,13 +35,17 @@ const Library = () => {
             value="components"
             data-testid="canvas-library-components-tab-select"
           >
-            Components
+            <Tooltip content="Publishing a change to a component updates every page that uses it.">
+              <span>Components</span>
+            </Tooltip>
           </Tabs.Trigger>
           <Tabs.Trigger
             value="patterns"
             data-testid="canvas-library-patterns-tab-select"
           >
-            Patterns
+            <Tooltip content="Starting points. Inserting a pattern adds a copy you can change on the page.">
+              <span>Patterns</span>
+            </Tooltip>
           </Tabs.Trigger>
         </Tabs.List>
         <Flex py="2" className={styles.tabWrapper}>

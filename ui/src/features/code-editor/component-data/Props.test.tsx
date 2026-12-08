@@ -32,7 +32,9 @@ import {
 
 import Props, { REQUIRED_EXAMPLE_ERROR_MESSAGE } from './Props';
 
+import type { ComponentProps } from 'react';
 import type { AppStore } from '@/app/store';
+import type { CodeComponentProp } from '@/types/CodeComponent';
 
 let store: AppStore;
 
@@ -308,6 +310,27 @@ describe('props in code editor', () => {
       ).toBeInTheDocument();
     });
 
+    it('omits excluded type options', async () => {
+      // The pattern editor reuses this UI without content entity references.
+      cleanup();
+      render(
+        <AppWrapper
+          store={store}
+          location="/code-editor/code/test_component"
+          path="/code-editor/code/:codeComponentId"
+        >
+          <Props excludedPropTypes={['contentEntityReference']} />
+        </AppWrapper>,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      await userEvent.click(screen.getByRole('combobox', { name: 'Type' }));
+
+      expect(screen.getByRole('option', { name: 'Text' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('option', { name: 'Content entity reference' }),
+      ).not.toBeInTheDocument();
+    });
+
     it('shows an error for a prop name that is already taken', async () => {
       await addProp('Text', 'Headline text');
       await addProp('Boolean', 'Headline  Text');
@@ -322,6 +345,51 @@ describe('props in code editor', () => {
 
       await userEvent.type(second, ' 2');
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    // The pattern editor reserves the names of the component's slots and
+    // checks props against the published props.
+    it.each([
+      [
+        'a reserved prop name',
+        {
+          reservedNames: {
+            names: ['cards'],
+            message: 'A slot with this name already exists.',
+          },
+        },
+        'Text',
+        'Cards',
+        'A slot with this name already exists.',
+      ],
+      [
+        'a further name check',
+        {
+          checkPropName: (prop: CodeComponentProp) =>
+            prop.name === 'Subtitle' && prop.derivedType !== 'text'
+              ? 'This name was published as Text. Use another name.'
+              : undefined,
+        },
+        'Integer',
+        'Subtitle',
+        'This name was published as Text. Use another name.',
+      ],
+    ])('shows the error of %s', async (_, propsProps, type, name, message) => {
+      cleanup();
+      render(
+        <AppWrapper
+          store={store}
+          location="/code-editor/code/test_component"
+          path="/code-editor/code/:codeComponentId"
+        >
+          <Props {...(propsProps as ComponentProps<typeof Props>)} />
+        </AppWrapper>,
+      );
+      await addProp(type, name);
+      expect(
+        screen.getByRole('textbox', { name: 'Prop name' }),
+      ).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByRole('alert')).toHaveTextContent(message);
     });
 
     it('clears content entity reference target data when changing type', async () => {

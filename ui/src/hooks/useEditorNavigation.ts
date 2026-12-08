@@ -26,6 +26,8 @@ export type TemplateViewModeNavigation = Pick<
  * Provides a unified API for navigating between different editor views:
  * - Entity editor (e.g., nodes, blocks)
  * - Template editor (for view modes)
+ * - Pattern editor (for patterns)
+ * - No-code component editor (for patterns converted to components)
  * - Code editor (for custom components)
  *
  * Exposes navigation utilities globally via `canvasSettings.navUtils`.
@@ -106,6 +108,21 @@ export function useEditorNavigation() {
   }, []);
 
   /**
+   * Constructs a URL path for the no-code component editor.
+   * @param patternId - The ID of the synced pattern that is the component.
+   * @returns The URL path string, or empty string if patternId is missing.
+   */
+  const urlForNoCodeComponentEditor = useCallback((patternId?: string) => {
+    if (!patternId) {
+      console.warn(
+        '[useEditorNavigation] urlForNoCodeComponentEditor called with undefined patternId',
+      );
+      return '';
+    }
+    return `/component/${patternId}`;
+  }, []);
+
+  /**
    * Constructs a URL path for the code editor.
    * @param machineName - The machine name of the component to edit.
    * @returns The URL path string, or empty string if machineName is missing.
@@ -182,6 +199,24 @@ export function useEditorNavigation() {
   );
 
   /**
+   * Navigates to the no-code component editor for a given component.
+   * @param patternId - The ID of the synced pattern that is the component.
+   * @param options - Optional React Router navigation options.
+   */
+  const navigateToNoCodeComponentEditor = useCallback(
+    (patternId?: string, options?: NavigateOptions) => {
+      if (!patternId) {
+        console.warn(
+          '[useEditorNavigation] navigateToNoCodeComponentEditor called with undefined patternId',
+        );
+        return;
+      }
+      navigate(urlForNoCodeComponentEditor(patternId), options);
+    },
+    [navigate, urlForNoCodeComponentEditor],
+  );
+
+  /**
    * Navigates to the code editor for a given component.
    * @param machineName - The machine name of the component to edit.
    * @param options - Optional React Router navigation options.
@@ -208,10 +243,12 @@ export function useEditorNavigation() {
     urlForEditor,
     urlForTemplateEditor,
     urlForPatternEditor,
+    urlForNoCodeComponentEditor,
     urlForCodeEditor,
     navigateToEditor,
     navigateToTemplateEditor,
     navigateToPatternEditor,
+    navigateToNoCodeComponentEditor,
     navigateToCodeEditor,
   };
 

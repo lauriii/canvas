@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Unit\EntityHandlers;
 
 use Drupal\canvas\Access\CanvasUiAccessCheck;
+use Drupal\canvas\Audit\ComponentAudit;
+use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\Folder;
@@ -24,6 +26,7 @@ use Drupal\Core\Config\Entity\ConfigEntityDependency;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
 use Drupal\Core\Config\Entity\ConfigEntityType;
 use Drupal\Core\DependencyInjection\ContainerBuilder;
+use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
@@ -88,7 +91,7 @@ final class ContentCreatorVisibleCanvasConfigEntityAccessControlHandlerTest exte
       ->method('access')
       ->willReturn($hasAccessToCanvas ? (new AccessResultAllowed())->addCacheContexts(['user.permissions']) : (new AccessResultNeutral())->addCacheContexts(['user.permissions']));
 
-    $sut = new ContentCreatorVisibleCanvasConfigEntityAccessControlHandler($entityType, $configManager, $this->prophesize(EntityTypeManagerInterface::class)->reveal(), $canvasUiAccessCheck);
+    $sut = new ContentCreatorVisibleCanvasConfigEntityAccessControlHandler($entityType, $configManager, $this->prophesize(EntityTypeManagerInterface::class)->reveal(), $canvasUiAccessCheck, $this->createComponentAudit($configManager));
     $sut->setModuleHandler($moduleHandler);
     $result = $sut->access($entity, 'view', $account, TRUE);
     $this->assertTrue($result::class == $expectedAccessResult);
@@ -165,13 +168,17 @@ final class ContentCreatorVisibleCanvasConfigEntityAccessControlHandlerTest exte
       'config_prefix' => 'brand_kit',
     ]));
     $canvasUiAccessCheck = $this->prophesize(CanvasUiAccessCheck::class);
-    $sut = new ContentCreatorVisibleCanvasConfigEntityAccessControlHandler($entityType, $configManager, $entityTypeManager->reveal(), $canvasUiAccessCheck->reveal());
+    $sut = new ContentCreatorVisibleCanvasConfigEntityAccessControlHandler($entityType, $configManager, $entityTypeManager->reveal(), $canvasUiAccessCheck->reveal(), $this->createComponentAudit($configManager));
     $sut->setModuleHandler($moduleHandler);
     $result = $sut->access($entity, 'delete', $account, TRUE);
     $this->assertTrue($result::class == $expectedAccessResult);
     if ($result instanceof AccessResultReasonInterface) {
       $this->assertSame($expectedErrorReason, $result->getReason());
     }
+  }
+
+  private function createComponentAudit(ConfigManagerInterface $config_manager): ComponentAudit {
+    return new ComponentAudit($config_manager, $this->createMock(EntityTypeManagerInterface::class), $this->createMock(EntityFieldManagerInterface::class), $this->createMock(AutoSaveManager::class));
   }
 
   public static function dependentsProvider(): array {

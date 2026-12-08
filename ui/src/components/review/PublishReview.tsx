@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { CheckIcon, Cross2Icon } from '@radix-ui/react-icons';
 import {
@@ -48,6 +48,9 @@ interface PublishReviewProps {
   isDiscarding: boolean;
   isUpdating: boolean; // indicates if the preview is being updated
   isFetching?: boolean;
+  // How many changes the trigger button counts. Defaults to the number of
+  // listed changes.
+  changeCount?: number;
   conflictCount?: number;
   pageStatusMap?: Record<
     string,
@@ -71,6 +74,7 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   isDiscarding = false,
   isUpdating = false,
   isFetching = false,
+  changeCount = changes.length,
   conflictCount = 0,
   pageStatusMap,
 }) => {
@@ -146,6 +150,16 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   // Used to display the `Published` state, which resets on new selections
   const [hasPublished, setHasPublished] = useState<boolean>(false);
 
+  // The errors of a failed publish are listed above the changes, which may be
+  // scrolled down to the published ones.
+  const errorsRef = useRef<HTMLDivElement>(null);
+  const errorCount = errors?.errors?.length ?? 0;
+  useEffect(() => {
+    if (!isPublishing && errorCount) {
+      errorsRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [isPublishing, errorCount]);
+
   useEffect(() => {
     if (isPublishing || errors?.errors?.length || !selectedChanges?.length) {
       return;
@@ -194,10 +208,10 @@ const PublishReview: React.FC<PublishReviewProps> = ({
 
   // The trigger button text changes based on the pending changes
   const triggerButtonText = useMemo(() => {
-    if (!changes?.length) return 'No changes';
-    if (changes.length === 1) return 'Review 1 change';
-    return `Review ${changes.length} changes`;
-  }, [changes]);
+    if (!changeCount) return 'No changes';
+    if (changeCount === 1) return 'Review 1 change';
+    return `Review ${changeCount} changes`;
+  }, [changeCount]);
 
   // The button caption changes based on the state of the review
   const buttonText = useMemo(() => {
@@ -212,7 +226,10 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   const groups: UnpublishedChangeGroups = useMemo(() => {
     if (!changes?.length) return {};
     return changes.reduce((acc, change) => {
-      const key = getReviewGroupKey(change.entity_type ?? 'unknown');
+      const key = getReviewGroupKey(
+        change.entity_type ?? 'unknown',
+        change.isComponent,
+      );
       if (!acc[key]) {
         acc[key] = [];
       }
@@ -275,11 +292,11 @@ const PublishReview: React.FC<PublishReviewProps> = ({
       <Popover.Trigger>
         <Button
           variant="solid"
-          disabled={!changes?.length || isBusy}
+          disabled={!changeCount || isBusy}
           data-testid="canvas-publish-review"
           className={clsx(styles.triggerButton, {
             [styles.disableClick]: isBusy,
-            [styles.noChanges]: !changes?.length,
+            [styles.noChanges]: !changeCount,
           })}
         >
           {triggerButtonText}
@@ -330,7 +347,13 @@ const PublishReview: React.FC<PublishReviewProps> = ({
               style={{ maxHeight: '380px', width: '100%' }}
               type="scroll"
             >
-              <ReviewErrors errorState={errors} />
+              <Box ref={errorsRef}>
+                <ReviewErrors
+                  errorState={errors}
+                  changes={changes}
+                  onNavigate={() => onOpenChangeHandler(false)}
+                />
+              </Box>
               <Box px="4" pt="4">
                 <Text size="1">
                   {changes.length

@@ -17,6 +17,9 @@ import { SlotNameTag } from '@/features/layout/preview/NameTag';
 import { usePreviewGeometry } from '@/features/layout/preview/PreviewGeometryContext';
 import ComponentOverlay from '@/features/layout/previewOverlay/ComponentOverlay';
 import EmptySlotDropZone from '@/features/layout/previewOverlay/EmptySlotDropZone';
+import useComponentSlotEntry from '@/features/no-code-component/useComponentSlotEntry';
+import useIsNoCodeComponentContext from '@/features/no-code-component/useIsNoCodeComponentContext';
+import useSlotLocations from '@/features/no-code-component/useSlotLocations';
 import {
   EditorFrameContext,
   selectEditorFrameContext,
@@ -108,15 +111,20 @@ const SlotOverlay: React.FC<SlotOverlayProps> = ({
     ? nonRoutedSelectedComponent
     : routedSelectedComponent;
   const exposedSlots = useAppSelector(selectExposedSlots);
+  // Synced pattern editor: a slot of the no-code component is marked like an
+  // exposed slot, which shares its shape, and shows the component slot label.
+  const isNoCodeComponentContext = useIsNoCodeComponentContext();
+  const componentSlot = useComponentSlotEntry(slot, parentComponent);
   const exposed = isTemplateContext
     ? findExposedSlotEntry(exposedSlots, parentComponent.uuid, slot.name)
-    : null;
+    : componentSlot;
   // The preview shows the preview entity's content in a slot it overrides,
   // not the template default.
   const previewSlotOverrides = useAppSelector(selectPreviewSlotOverrides);
-  const previewOverride = exposed
-    ? previewSlotOverrides?.[exposed.fieldName]
-    : undefined;
+  const previewOverride =
+    exposed && isTemplateContext
+      ? previewSlotOverrides?.[exposed.fieldName]
+      : undefined;
   const isOverriddenByPreview = !!previewOverride?.overridden;
   // The previewed item's label names what overrides the slot. The Topbar
   // fetches the same list, so this reads from the shared query cache.
@@ -178,6 +186,11 @@ const SlotOverlay: React.FC<SlotOverlayProps> = ({
     dispatch(unsetHoveredComponent());
   };
   const chipLabel = exposed ? exposed.definition.label : slotName;
+  // Synced pattern editor: the name tag numbers the parent as the Component
+  // panel does, so hovering "Content (Section 3)" there names it the same.
+  const parentLocationName = useSlotLocations(
+    !isNoCodeComponentContext || !(targetSlot === slotId || isHovered),
+  )?.get(slotId)?.componentName;
 
   // Template editor: the chip shows while the parent, one of its slots or a
   // component in one of them is active, whether or not the slot is exposed
@@ -344,7 +357,7 @@ const SlotOverlay: React.FC<SlotOverlayProps> = ({
               className={clsx(styles.canvasNameTag, styles.canvasNameTagSlot)}
             >
               <SlotNameTag
-                name={`${slotName} (${parentComponentName})`}
+                name={`${chipLabel} (${parentLocationName ?? parentComponentName})`}
                 id={slotId}
                 nodeType={slot.nodeType}
               />
@@ -353,7 +366,7 @@ const SlotOverlay: React.FC<SlotOverlayProps> = ({
       {!slot.components.length && !disableDrop && !isGrid && (
         <EmptySlotDropZone
           slot={slot}
-          slotName={slotName}
+          slotName={isTemplateContext ? slotName : chipLabel}
           parentComponent={parentComponent}
           isFilledByPreview={isFilledByPreview}
         />

@@ -51,6 +51,7 @@ import {
   VALUE_MODE_UNLIMITED,
 } from '@/types/CodeComponent';
 
+import type { ReactNode } from 'react';
 import type {
   CodeComponentProp,
   CodeComponentPropDocumentExample,
@@ -96,7 +97,50 @@ const OBJECT_DERIVED_TYPES = [
   'contentEntityReference',
 ];
 
-export default function Props() {
+/**
+ * Gets the field of a prop: its example value, or else its name.
+ *
+ * @param propId - The prop ID.
+ * @param example - Whether to get the example value field, when it has one.
+ */
+export const getPropField = (propId: string, example = false) =>
+  (example &&
+    (document.getElementById(`prop-example-${propId}`) ??
+      document.getElementById(`prop-enum-default-${propId}`))) ||
+  document.getElementById(`prop-name-${propId}`);
+
+const DEFAULT_LOCKED_PROPS_NOTICE = (
+  <>
+    Changing the name and type of an existing prop is not allowed when a
+    component is added to <b>Components</b> in the Library. Remove prop and
+    create a new one instead.
+  </>
+);
+
+export default function Props({
+  excludedPropTypes = [],
+  reservedNames,
+  namedPropIds,
+  checkPropName,
+  lockedPropsNotice = DEFAULT_LOCKED_PROPS_NOTICE,
+  hideLockedNoticeWhenRemoved = false,
+  propNotes,
+}: {
+  // Prop types not to offer, for editors whose components do not support them.
+  excludedPropTypes?: string[];
+  // Machine names that props cannot use, and the message to show for them.
+  reservedNames?: { names: readonly string[]; message: string };
+  // IDs of props whose name cannot be cleared.
+  namedPropIds?: ReadonlySet<string>;
+  // A further check of a named prop, which returns an error message.
+  checkPropName?: (prop: CodeComponentProp) => string | undefined;
+  // Explains why existing props cannot change their name and type.
+  lockedPropsNotice?: ReactNode;
+  // Whether to hide that notice once every locked prop is removed.
+  hideLockedNoticeWhenRemoved?: boolean;
+  // A note to show under the name of a prop, keyed by prop ID.
+  propNotes?: ReadonlyMap<string, string>;
+} = {}) {
   const dispatch = useAppDispatch();
   const props = useAppSelector(selectCodeComponentProperty('props'));
   const required = useAppSelector(selectCodeComponentProperty('required'));
@@ -109,7 +153,10 @@ export default function Props() {
     return new Set(initialPropIds);
   }, [componentStatus, initialPropIds]);
 
-  const nameErrors = useMemo(() => getPropNameErrors(props), [props]);
+  const nameErrors = useMemo(
+    () => getPropNameErrors(props, reservedNames, namedPropIds, checkPropName),
+    [props, reservedNames, namedPropIds, checkPropName],
+  );
 
   /**
    * Helper function to create a new array with the specified count,
@@ -188,6 +235,7 @@ export default function Props() {
               }
               disabled={disabledPropIds.has(prop.id)}
               error={nameErrors.get(prop.id)}
+              note={propNotes?.get(prop.id)}
             />
           </Box>
           <Box flexShrink="0" minWidth="120px">
@@ -261,11 +309,18 @@ export default function Props() {
               >
                 <Select.Trigger id={`prop-type-${prop.id}`} />
                 <Select.Content>
-                  {derivedPropTypes.map((type) => (
-                    <Select.Item key={type.type} value={type.type}>
-                      {type.displayName}
-                    </Select.Item>
-                  ))}
+                  {derivedPropTypes
+                    .filter(
+                      (type) =>
+                        !excludedPropTypes.includes(type.type) ||
+                        // Keep the current type selectable.
+                        type.type === prop.derivedType,
+                    )
+                    .map((type) => (
+                      <Select.Item key={type.type} value={type.type}>
+                        {type.displayName}
+                      </Select.Item>
+                    ))}
                 </Select.Content>
               </Select.Root>
             </FormElement>
@@ -835,17 +890,15 @@ export default function Props() {
     <>
       {/* Show a callout to inform the user the prop name and type is locked if there
        are any prop ids disabled from editing. */}
-      {disabledPropIds.size > 0 && (
+      {(hideLockedNoticeWhenRemoved
+        ? props.some((prop) => disabledPropIds.has(prop.id))
+        : disabledPropIds.size > 0) && (
         <Box flexGrow="1" pt="4" maxWidth="500px" mx="auto">
           <Callout.Root size="1" variant="surface">
             <Callout.Icon>
               <InfoCircledIcon />
             </Callout.Icon>
-            <Callout.Text>
-              Changing the name and type of an existing prop is not allowed when
-              a component is added to <b>Components</b> in the Library. Remove
-              prop and create a new one instead.
-            </Callout.Text>
+            <Callout.Text>{lockedPropsNotice}</Callout.Text>
           </Callout.Root>
         </Box>
       )}

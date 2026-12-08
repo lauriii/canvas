@@ -13,6 +13,7 @@ use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\InvalidComponentInputsPropSourceException;
 use Drupal\canvas\MissingHostEntityException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
+use Drupal\canvas\Plugin\Validation\Constraint\ValidNoCodeComponentConstraint;
 use Drupal\canvas\PropExpressions\Component\ComponentPropExpression;
 use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\PropExpressions\StructuredData\FieldTypePropExpression;
@@ -22,6 +23,7 @@ use Drupal\canvas\PropExpressions\StructuredData\StructuredDataPropExpression;
 use Drupal\canvas\PropShape\PropShape;
 use Drupal\canvas\PropShape\PropShapeRepositoryInterface;
 use Drupal\canvas\PropShape\StorablePropShape;
+use Drupal\canvas\PropSource\ComponentPropSource;
 use Drupal\canvas\PropSource\DefaultRelativeUrlPropSource;
 use Drupal\canvas\PropSource\EntityFieldPropSource;
 use Drupal\canvas\PropSource\LinkablePropSourceInterface;
@@ -499,8 +501,10 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     foreach ($values as $prop => $input) {
       $values[$prop] = $this->uncollapse($input, $prop)->toArray();
       try {
-        $resolved_values[$prop] = PropSource::parse($values[$prop])
-          ->evaluate($fieldable_host_entity, is_required: FALSE);
+        $prop_source = PropSource::parse($values[$prop]);
+        $resolved_values[$prop] = $prop_source instanceof ComponentPropSource && !ComponentPropSource::isEvaluatingInstance()
+          ? $this->evaluateComponentPropExample($prop_source, $item, $prop)
+          : $prop_source->evaluate($fieldable_host_entity, is_required: FALSE);
       }
       catch (CacheableAccessDeniedHttpException $e) {
         $this->logger->warning('Access denied when evaluating prop source for prop %prop of component instance %uuid with input `%input`. Original error: %error', [
@@ -519,6 +523,43 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
       'source' => $values,
       'resolved' => $resolved_values,
     ];
+  }
+
+  /**
+   * Evaluates a linked prop while its synced pattern renders by itself.
+   *
+   * As in the pattern editor: the pattern previews with the examples of its
+   * props. An input whose link is not valid, such as after the linked prop's
+   * type changed, previews with its default value instead, as if unlinked,
+   * because the prop's example would not be a valid value for it. Publishing
+   * the pattern reports the link.
+   *
+   * @see \Drupal\canvas\PropSource\ComponentPropSource::evaluateExample()
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\ValidNoCodeComponentConstraintValidator
+   */
+  private function evaluateComponentPropExample(ComponentPropSource $prop_source, ComponentTreeItem $item, string $input_name): EvaluationResult {
+    $root = $item->getRoot();
+    $pattern = $root instanceof EntityAdapter ? $root->getEntity() : NULL;
+    if (!$pattern instanceof Pattern || !$pattern->isSynced()) {
+      return new EvaluationResult(NULL);
+    }
+    try {
+      $prop_shape = Pattern::getNormalizedPropShapes($pattern->getProps())[$prop_source->prop] ?? NULL;
+    }
+    catch (InvalidComponentException) {
+      $prop_shape = NULL;
+    }
+    $definitions = $this->getExplicitInputDefinitions();
+    $input_shape = $definitions['shapes'][$input_name] ?? NULL;
+    if ($prop_shape === NULL || $input_shape === NULL || !Pattern::canLinkInputToProp(
+      $input_shape,
+      \in_array($input_name, $definitions['required'], TRUE),
+      $prop_shape,
+      \in_array($prop_source->prop, $pattern->getRequired(), TRUE),
+    )) {
+      return $this->getDefaultStaticPropSource($input_name, FALSE)->evaluate(NULL, is_required: FALSE);
+    }
+    return $prop_source->evaluateExample($pattern->getProps(), $pattern);
   }
 
   /**
@@ -931,8 +972,18 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     // ComponentNotFoundException when the component plugin is missing/broken.
     // @see ::getExplicitInputDefinitions()
     $required_props = \array_keys(\array_filter($prop_field_definitions, static fn (array $definition) => $definition['required'] ?? FALSE));
+    // Inputs linked to a no-code component's props have no value of their own:
+    // the instance's value is validated against the no-code component's prop,
+    // whose shape the pattern's validation requires to match.
+    // @see \Drupal\canvas\Plugin\Validation\Constraint\ValidNoCodeComponentConstraintValidator
+    $component_prop_linked_props = [];
     foreach ($inputValues as $component_prop_name => $raw_prop_source) {
       $source = $this->uncollapse($raw_prop_source, $component_prop_name);
+      if ($source instanceof ComponentPropSource) {
+        $component_prop_linked_props[] = $component_prop_name;
+        unset($inputValues[$component_prop_name]);
+        continue;
+      }
       $raw_prop_source = $source->toArray();
       // Store the expanded prop source with all the values populated from the
       // composite field type.
@@ -1054,6 +1105,9 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
         if (\str_contains($prop_name, '/')) {
           [, $prop_name] = \explode('/', $prop_name);
         }
+        if (\in_array($prop_name, $component_prop_linked_props, TRUE)) {
+          continue;
+        }
         // Name the input and the component instead of the machine name in
         // the validator's "The property … is required" message.
         if (\in_array($prop_name, $required_props, TRUE) && ($resolvedInputValues[$prop_name] ?? NULL) === NULL) {
@@ -1128,12 +1182,25 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     // Get suggested non-static prop sources for component instances on
     // content templates.
     $suggestions = NULL;
+    $component_prop_shapes = [];
     if ($entity instanceof ContentTemplate) {
       $suggestions = PropSourceSuggester::structureSuggestionsForHierarchicalResponse($this->propSourceSuggester->suggest(
         $this->getSourceSpecificComponentId(),
         $this->getMetadata(),
         $entity->getTargetEntityDataDefinition(),
       ));
+    }
+    // Inside a no-code component, suggest the component's own props.
+    elseif ($entity instanceof Pattern && $entity->isSynced()) {
+      try {
+        $component_prop_shapes = Pattern::getNormalizedPropShapes($entity->getProps());
+      }
+      catch (InvalidComponentException) {
+        // Props that are not valid yet, as while they are being defined, cannot
+        // be linked to.
+        $component_prop_shapes = [];
+      }
+      $suggestions = $this->suggestComponentProps($entity, $component_prop_shapes);
     }
 
     foreach ($prop_field_definitions as $sdc_prop_name => $static_prop_source_field_definition) {
@@ -1215,7 +1282,7 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
       $form[$sdc_prop_name] = $source->formTemporaryRemoveThisExclamationExclamationExclamation($widget, $sdc_prop_name, $is_required, $entity_object_for_field_widget, $form, $form_state);
       $form[$sdc_prop_name]['#disabled'] = $disabled;
 
-      if ($entity instanceof ContentTemplate) {
+      if ($suggestions !== NULL) {
         $could_use_dynamic_prop_source = !empty($suggestions[$sdc_prop_name]);
 
         // If the prop is already linked, replace the widget entirely. The
@@ -1229,10 +1296,16 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
             '#sdc_prop_name' => $sdc_prop_name,
             '#sdc_prop_label' => $label,
             '#prop_source' => $linkable_prop_source,
-            '#entity_data_definition' => $entity->getTargetEntityDataDefinition(),
-            '#field_link_suggestions' => $suggestions[$sdc_prop_name],
+            '#entity_data_definition' => $entity instanceof ContentTemplate ? $entity->getTargetEntityDataDefinition() : NULL,
+            '#prop_source_label' => $linkable_prop_source instanceof ComponentPropSource && $entity instanceof Pattern
+              ? ($entity->getProps()[$linkable_prop_source->prop]['title'] ?? $linkable_prop_source->prop)
+              : NULL,
+            '#field_link_suggestions' => $suggestions[$sdc_prop_name] ?? [],
             '#description' => $component_schema['properties'][$sdc_prop_name]['description'] ?? NULL,
             '#is_required' => $is_required,
+            '#warning' => $linkable_prop_source instanceof ComponentPropSource && $entity instanceof Pattern
+              ? $this->getComponentPropLinkWarning($entity, $component_prop_shapes, $sdc_prop_name, $linkable_prop_source->prop, $label, (string) $component->label())
+              : NULL,
           ];
         }
         // If the prop can be linked, but isn't yet, add attributes that will
@@ -1268,10 +1341,175 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
       }
     }
     $form['#attached']['canvas-transforms'] = $transforms;
-    if ($entity instanceof ContentTemplate) {
+    if ($suggestions !== NULL) {
       $form['#after_build'][] = [static::class, 'moveSuggestionsToLabel'];
     }
     return $form;
+  }
+
+  /**
+   * Suggests the props of a no-code component to link this instance's props to.
+   *
+   * A component prop is suggested for every prop of this component with the
+   * same shape, if it is required or this component's prop is optional. An
+   * optional component prop with the same shape as a required prop of this
+   * component is suggested too, with the reason it cannot be linked yet, so the
+   * linker can explain it. So is a draft list prop with other options than a
+   * list prop of this component of the same type. A published list prop keeps
+   * its options, so it is not suggested then.
+   *
+   * Every input that a new prop can be made for also gets a last suggestion
+   * without a source, but with `newProp`: the definition of a prop in the code
+   * component format that the input can be linked to. The linker offers to
+   * create and link it, so inputs can be linked before a prop exists.
+   *
+   * @param \Drupal\canvas\Entity\Pattern $pattern
+   *   The synced pattern.
+   * @param array<string, array<string, mixed>> $component_shapes
+   *   The standardized shapes of the pattern's props.
+   *
+   * @return array<string, list<array{id: string, label: string, source?: array{sourceType: string, prop: string}, disabledReason?: string, newProp?: array{prop: array<string, mixed>, required: bool}}>>
+   *   The suggestions, keyed by prop name of this component.
+   *
+   * @see \Drupal\canvas\PropSource\ComponentPropSource
+   * @see \Drupal\canvas\Entity\Pattern::getNormalizedPropShapes()
+   * @see ui/src/components/form/components/drupal/PropLinker.tsx
+   */
+  private function suggestComponentProps(Pattern $pattern, array $component_shapes): array {
+    $suggestions = [];
+    $definitions = $this->getExplicitInputDefinitions();
+    $published_props = \array_keys(Component::load(NoCodeDiscovery::getComponentConfigEntityId((string) $pattern->id()))?->getSettings()['prop_field_definitions'] ?? []);
+    foreach ($definitions['shapes'] as $prop_name => $shape) {
+      $is_required = \in_array($prop_name, $definitions['required'], TRUE);
+      foreach ($component_shapes as $name => $component_shape) {
+        $prop_required = \in_array((string) $name, $pattern->getRequired(), TRUE);
+        $disabled_reason = match (TRUE) {
+          Pattern::canLinkInputToProp($shape, $is_required, $component_shape, $prop_required) => NULL,
+          Pattern::canLinkInputToProp($shape, FALSE, $component_shape, FALSE) => new TranslatableMarkup('Make this prop required to link it.'),
+          Pattern::hasOtherOptions($shape, $component_shape) && !\in_array((string) $name, $published_props, TRUE) => new TranslatableMarkup('Use the options @options to link it.', [
+            '@options' => \implode(', ', \array_map('strval', $shape['enum'] ?? $shape['items']['enum'] ?? [])),
+          ]),
+          default => FALSE,
+        };
+        if ($disabled_reason === FALSE) {
+          continue;
+        }
+        $suggestion = [
+          'id' => (string) $name,
+          'label' => (string) ($pattern->getProps()[$name]['title'] ?? $name),
+          'source' => (new ComponentPropSource((string) $name))->toArray(),
+        ];
+        if ($disabled_reason !== NULL) {
+          $suggestion['disabledReason'] = (string) $disabled_reason;
+        }
+        $suggestions[$prop_name][] = $suggestion;
+      }
+      $new_prop = $this->getNewPropForInput($prop_name, $shape, $is_required);
+      if ($new_prop !== NULL) {
+        $suggestions[$prop_name][] = [
+          // Prop names cannot contain a hyphen, so this cannot clash.
+          'id' => 'new-prop',
+          'label' => (string) new TranslatableMarkup('New prop from this setting'),
+          'newProp' => $new_prop,
+        ];
+      }
+    }
+    return $suggestions;
+  }
+
+  /**
+   * Defines a no-code component prop that an input can be linked to.
+   *
+   * The prop has the input's shape, label, option labels, and example, in the
+   * code component prop format. A required input needs a required prop.
+   *
+   * @param string $input_name
+   *   The name of this component's input.
+   * @param array<string, mixed> $shape
+   *   The standardized shape of the input.
+   * @param bool $is_required
+   *   Whether the input is required.
+   *
+   * @return array{prop: array<string, mixed>, required: bool}|null
+   *   The prop, and whether it is required, or NULL if no prop with the input's
+   *   shape can be defined.
+   *
+   * @see \Drupal\canvas\Entity\Pattern::getNormalizedPropShapes()
+   */
+  private function getNewPropForInput(string $input_name, array $shape, bool $is_required): ?array {
+    $schema = $this->getMetadata()->schema['properties'][$input_name] ?? [];
+    $prop = $shape + ['title' => (string) ($schema['title'] ?? $input_name)];
+    // SDC option labels are translatable markup.
+    if (isset($shape['enum'], $schema['meta:enum'])) {
+      $prop['meta:enum'] = \array_map('strval', $schema['meta:enum']);
+    }
+    if (isset($shape['items']['enum'], $schema['items']['meta:enum'])) {
+      $prop['items']['meta:enum'] = \array_map('strval', $schema['items']['meta:enum']);
+    }
+    if (isset($schema['examples'][0])) {
+      $prop['examples'] = [$schema['examples'][0]];
+    }
+    try {
+      $prop_shape = Pattern::getNormalizedPropShapes([$input_name => $prop])[$input_name] ?? NULL;
+    }
+    catch (InvalidComponentException) {
+      return NULL;
+    }
+    if ($prop_shape === NULL || !Pattern::canLinkInputToProp($shape, $is_required, $prop_shape, $is_required)) {
+      return NULL;
+    }
+    return ['prop' => $prop, 'required' => $is_required];
+  }
+
+  /**
+   * Explains why an input in a no-code component cannot use its linked prop.
+   *
+   * A link that was valid can stop being valid when the prop changes, such as
+   * when it is made optional. The pattern cannot be published until the link
+   * is fixed, so the linked field box says so right away.
+   *
+   * @param \Drupal\canvas\Entity\Pattern $pattern
+   *   The synced pattern.
+   * @param array<string, array<string, mixed>> $component_shapes
+   *   The standardized shapes of the pattern's props.
+   * @param string $input_name
+   *   The name of this component's input.
+   * @param string $prop
+   *   The name of the pattern's prop that the input is linked to.
+   * @param string $input_label
+   *   The label of the input.
+   * @param string $component_label
+   *   The label of this component.
+   *
+   * @return \Drupal\Core\StringTranslation\TranslatableMarkup|null
+   *   The warning, or NULL if the link is valid.
+   *
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\ValidNoCodeComponentConstraintValidator
+   */
+  private function getComponentPropLinkWarning(Pattern $pattern, array $component_shapes, string $input_name, string $prop, string $input_label, string $component_label): ?TranslatableMarkup {
+    $constraint = new ValidNoCodeComponentConstraint();
+    $definitions = $this->getExplicitInputDefinitions();
+    if (!\array_key_exists($prop, $pattern->getProps())) {
+      $message = $constraint->unknownPropMessage;
+    }
+    elseif (!\array_key_exists($prop, $component_shapes) || !\array_key_exists($input_name, $definitions['shapes'])) {
+      // Props that are not valid yet are reported by the props UI.
+      return NULL;
+    }
+    else {
+      $message = $constraint->getLinkMessage(
+        $definitions['shapes'][$input_name],
+        \in_array($input_name, $definitions['required'], TRUE),
+        $component_shapes[$prop],
+        \in_array($prop, $pattern->getRequired(), TRUE),
+      );
+    }
+    // phpcs:ignore Drupal.Semantics.FunctionT.NotLiteralString
+    return $message === NULL ? NULL : new TranslatableMarkup($message, [
+      '@input' => $input_label,
+      '@component' => $component_label,
+      '@prop' => (string) ($pattern->getProps()[$prop]['title'] ?? $prop),
+    ]);
   }
 
   public static function moveSuggestionsToLabel(array $element, FormStateInterface $form_state): array {

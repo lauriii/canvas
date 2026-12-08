@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
-import { NavLink, useParams } from 'react-router';
+import { NavLink, useLocation, useParams } from 'react-router';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   ChevronLeftIcon,
   CodeIcon,
+  Component1Icon,
   FileTextIcon,
   GlobeIcon,
   HomeIcon,
@@ -28,11 +29,11 @@ import {
 import {
   EditorFrameContext,
   selectEditorFrameContext,
-  selectPreviouslyEdited,
 } from '@/features/ui/uiSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import { useEntityTitle } from '@/hooks/useEntityTitle';
 import { usePaginatedContentList } from '@/hooks/usePaginatedContentList';
+import { useReturnLocation } from '@/hooks/useReturnableLocation';
 import { useSmartRedirect } from '@/hooks/useSmartRedirect';
 import { useTemplateCaption } from '@/hooks/useTemplateCaption';
 import { useTemplateRef } from '@/hooks/useTemplateRef';
@@ -67,6 +68,7 @@ const iconMap: PageType = {
   ContentType: <StackIcon />,
   ComponentName: <CodeIcon />,
   GlobalPatternName: <SectionIcon />,
+  NoCodeComponent: <Component1Icon />,
   Homepage: <HomeIcon />,
   Template: <TemplateIcon />,
   PageVariant: <TemplateIcon />,
@@ -81,6 +83,7 @@ const PageInfo = () => {
   const { navigateToEditor } = useEditorNavigation();
   const { redirectToNextBestPage } = useSmartRedirect();
   const { entityType, entityId, patternId } = useParams();
+  const { pathname } = useLocation();
   const codeComponentName = useAppSelector(selectCodeComponentProperty('name'));
   const isCodeEditor = codeComponentName !== '';
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
@@ -90,8 +93,14 @@ const PageInfo = () => {
   const { data: patterns } = useGetPatternsQuery(undefined, {
     skip: !isPatternContext,
   });
-  const patternName = (patternId && patterns?.[patternId]?.name) || 'Pattern';
-  const previouslyEdited = useAppSelector(selectPreviouslyEdited);
+  const pattern = patternId ? patterns?.[patternId] : undefined;
+  // Show no name, rather than a generic one, until the list loads.
+  // A pattern missing from the list is shown as the kind its editor path names.
+  const isComponent = pattern?.synced ?? pathname.startsWith('/component/');
+  const patternName = patterns
+    ? pattern?.name || (isComponent ? 'Component' : 'Pattern')
+    : '';
+  const previouslyEdited = useReturnLocation();
   const dispatch = useAppDispatch();
   const title = useEntityTitle();
 
@@ -286,7 +295,7 @@ const PageInfo = () => {
 
   return (
     <Flex gap="2" align="center" minWidth="0">
-      {isCodeEditor && previouslyEdited.path ? (
+      {(isCodeEditor || isPatternContext) && previouslyEdited ? (
         <NavLink
           to={{
             pathname: previouslyEdited.path,
@@ -336,7 +345,10 @@ const PageInfo = () => {
                 </>
               ) : isPatternContext ? (
                 <>
-                  {iconMap['GlobalPatternName']}
+                  {patterns &&
+                    (isComponent
+                      ? iconMap['NoCodeComponent']
+                      : iconMap['GlobalPatternName'])}
                   <span className={styles.pageTitle} title={patternName}>
                     {patternName}
                   </span>

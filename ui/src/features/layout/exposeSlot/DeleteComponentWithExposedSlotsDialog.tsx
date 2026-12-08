@@ -2,7 +2,10 @@ import { Flex, Text } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
-import { deleteComponentAndExposedSlots } from '@/features/layout/layoutModelSlice';
+import {
+  deleteComponentAndExposedSlots,
+  deleteNode,
+} from '@/features/layout/layoutModelSlice';
 import {
   selectDialogOpen,
   setDialogWithDataClosed,
@@ -22,11 +25,15 @@ const DeleteComponentWithExposedSlotsDialog = () => {
     if (!open) {
       return;
     }
+    // In the pattern editor, deleting a component also removes the component
+    // slots it hosts.
     dispatch(
-      deleteComponentAndExposedSlots({
-        uuid: data.componentUuid,
-        fieldNames: data.fieldNames,
-      }),
+      data.isComponentSlots
+        ? deleteNode(data.componentUuid)
+        : deleteComponentAndExposedSlots({
+            uuid: data.componentUuid,
+            fieldNames: data.fieldNames,
+          }),
     );
     dispatch(clearSelection());
     dispatch(unsetHoveredComponent());
@@ -44,7 +51,11 @@ const DeleteComponentWithExposedSlotsDialog = () => {
           close();
         }
       }}
-      title="Delete component with editable slots"
+      title={
+        data.isComponentSlots
+          ? `Delete “${data.componentName}”?`
+          : 'Delete component with editable slots'
+      }
       footer={{
         cancelText: 'Cancel',
         confirmText: 'Delete',
@@ -52,18 +63,25 @@ const DeleteComponentWithExposedSlotsDialog = () => {
         isDanger: true,
       }}
     >
-      <Flex direction="column" gap="3">
+      {data.isComponentSlots ? (
         <Text size="2">
-          &ldquo;{data.componentName}&rdquo; hosts editable{' '}
-          {isPlural ? 'slots' : 'slot'} {slotNames}. Deleting this component
-          disables editing on {isPlural ? 'those slots' : 'that slot'}.
+          It holds the component {isPlural ? 'slots' : 'slot'} {slotNames}.
+          Pages lose the content in {isPlural ? 'those slots' : 'that slot'}.
         </Text>
-        <Text size="2">
-          Content already entered by editors is preserved in{' '}
-          {isPlural ? 'their fields' : 'its field'} and reappears if you enable
-          editing on {isPlural ? 'these slots' : 'this slot'} again.
-        </Text>
-      </Flex>
+      ) : (
+        <Flex direction="column" gap="3">
+          <Text size="2">
+            &ldquo;{data.componentName}&rdquo; hosts editable{' '}
+            {isPlural ? 'slots' : 'slot'} {slotNames}. Deleting this component
+            disables editing on {isPlural ? 'those slots' : 'that slot'}.
+          </Text>
+          <Text size="2">
+            Content already entered by editors is preserved in{' '}
+            {isPlural ? 'their fields' : 'its field'} and reappears if you
+            enable editing on {isPlural ? 'these slots' : 'this slot'} again.
+          </Text>
+        </Flex>
+      )}
     </Dialog>
   );
 };

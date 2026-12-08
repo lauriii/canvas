@@ -227,6 +227,18 @@ final class JsonSchemaPropsComponentInstanceUpdater implements ComponentInstance
       $needs_input_update = TRUE;
     }
 
+    // A no-code component's instances also get the example of an optional
+    // prop that is new in the active version.
+    // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\NoCode::getNewPropsWithExample()
+    if ($target_source instanceof NoCode) {
+      foreach ($target_source->getNewPropsWithExample($from_props) as $prop_name) {
+        if (!\array_key_exists($prop_name, $inputs)) {
+          $inputs[$prop_name] = $target_source->getFreshInstanceInput((string) $component->id(), $prop_name);
+          $needs_input_update = TRUE;
+        }
+      }
+    }
+
     if ($needs_input_update) {
       $component_instance->setInput($inputs);
     }

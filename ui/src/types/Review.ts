@@ -19,6 +19,8 @@ export enum FallbackColor {
 
 export type UnpublishedChange = PendingChange & {
   pointer: string; // Unique identifier for the change
+  // Set on the client for a synced pattern, which is a no-code component.
+  isComponent?: boolean;
 };
 
 export type UnpublishedChangeGroups = Record<string, UnpublishedChange[]>;

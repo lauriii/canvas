@@ -23,6 +23,8 @@ export interface PreviouslyEdited {
   path: string;
 }
 
+const NO_PREVIOUSLY_EDITED: PreviouslyEdited = { name: '', path: '' };
+
 export interface Selection {
   consecutive: boolean;
   items: string[];
@@ -83,7 +85,8 @@ export interface uiSliceState {
   undoStack: Array<UndoRedoStackItem>;
   redoStack: Array<UndoRedoStackItem>;
   currentRoute: RouteSnapshot;
-  PreviouslyEdited: PreviouslyEdited;
+  // Editors a Back link can return to, the most recent last.
+  editedLocations: PreviouslyEdited[];
 }
 
 type UpdateViewportPayload = {
@@ -134,7 +137,7 @@ export const initialState: uiSliceState = {
     items: [],
   },
   collapsedLayers: [],
-  PreviouslyEdited: { name: '', path: '' },
+  editedLocations: [],
 };
 
 export interface ScaleValue {
@@ -372,13 +375,13 @@ export const uiSlice = createAppSlice({
         }
       },
     ),
-    setPreviouslyEdited: create.reducer(
-      (state, action: PayloadAction<PreviouslyEdited>) => {
-        state.PreviouslyEdited = action.payload;
+    setEditedLocations: create.reducer(
+      (state, action: PayloadAction<PreviouslyEdited[]>) => {
+        state.editedLocations = action.payload;
       },
     ),
     unsetPreviouslyEdited: create.reducer((state) => {
-      state.PreviouslyEdited = { name: '', path: '' };
+      state.editedLocations = [];
     }),
     setCollapsedLayers: (state, action: PayloadAction<string[]>) => {
       state.collapsedLayers = action.payload;
@@ -483,7 +486,10 @@ export const uiSlice = createAppSlice({
       return ui.collapsedLayers;
     },
     selectPreviouslyEdited: (ui): PreviouslyEdited => {
-      return ui.PreviouslyEdited;
+      return ui.editedLocations.at(-1) ?? NO_PREVIOUSLY_EDITED;
+    },
+    selectEditedLocations: (ui): PreviouslyEdited[] => {
+      return ui.editedLocations;
     },
     selectCurrentRoute: (ui): RouteSnapshot => {
       return ui.currentRoute;
@@ -523,7 +529,7 @@ export const {
   clearUndoRedoHistory,
   clearSelection,
   setSelection,
-  setPreviouslyEdited,
+  setEditedLocations,
   unsetPreviouslyEdited,
   setCollapsedLayers,
   toggleCollapsedLayer,
@@ -554,6 +560,7 @@ export const {
   selectIsMultiSelect,
   selectCollapsedLayers,
   selectPreviouslyEdited,
+  selectEditedLocations,
   selectCurrentRoute,
 } = uiSlice.selectors;
 

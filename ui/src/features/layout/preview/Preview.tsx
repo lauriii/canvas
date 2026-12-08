@@ -11,12 +11,14 @@ import {
   selectIsInitialized,
   selectLayout,
   selectModel,
+  selectNoCodeComponent,
   selectUpdatePreview,
 } from '@/features/layout/layoutModelSlice';
 import HeadlessPreview from '@/features/layout/preview/HeadlessPreview';
 import { PreviewDomProvider } from '@/features/layout/preview/PreviewDomContext';
 import { PreviewGeometryProvider } from '@/features/layout/preview/PreviewGeometryContext';
 import Viewport from '@/features/layout/preview/Viewport';
+import { noCodeComponentToServer } from '@/features/no-code-component/noCodeComponent';
 import { selectPageData } from '@/features/pageData/pageDataSlice';
 import {
   selectPreviewBackgroundUpdate,
@@ -48,6 +50,7 @@ const Preview: React.FC = () => {
   const updatePreview = useAppSelector(selectUpdatePreview);
   const model = useAppSelector(selectModel);
   const exposedSlots = useAppSelector(selectExposedSlots);
+  const noCodeComponent = useAppSelector(selectNoCodeComponent);
   const selectedComponent = useAppSelector(selectSelectedComponentUuid);
   const backgroundUpdate = useAppSelector(selectPreviewBackgroundUpdate);
   const entity_form_fields = useAppSelector(selectPageData);
@@ -151,6 +154,10 @@ const Preview: React.FC = () => {
             layout,
             model,
             entity_form_fields,
+            // Persist a synced pattern's props and slots alongside the layout.
+            ...(noCodeComponent && {
+              component: noCodeComponentToServer(noCodeComponent),
+            }),
           });
         }
       } catch (err) {
@@ -162,6 +169,7 @@ const Preview: React.FC = () => {
       model,
       entity_form_fields,
       exposedSlots,
+      noCodeComponent,
       entityId,
       entityType,
       bundle,
@@ -209,13 +217,15 @@ const Preview: React.FC = () => {
   // to generate a new preview and create a new autoSave. exposedSlots is a
   // dependency too: exposing, relabeling or detaching a slot changes neither
   // layout nor model, and updatePreview may already be true from an earlier
-  // edit, so without it that change would never be saved.
+  // edit, so without it that change would never be saved. The same applies to
+  // a synced pattern's props and slots (noCodeComponent).
   useEffect(() => {
     const inputs = [
       layout,
       model,
       entity_form_fields,
       exposedSlots,
+      noCodeComponent,
       updatePreview,
       editorFrameContext,
     ];
@@ -248,6 +258,7 @@ const Preview: React.FC = () => {
     model,
     entity_form_fields,
     exposedSlots,
+    noCodeComponent,
     updatePreview,
     needsPreviewAfterUndoRedo,
     editorFrameContext,

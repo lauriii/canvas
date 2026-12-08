@@ -1,8 +1,14 @@
 import { Provider } from 'react-redux';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Theme } from '@radix-ui/themes';
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { DropdownMenu, Theme } from '@radix-ui/themes';
+import {
+  act,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { makeStore } from '@/app/store';
@@ -32,14 +38,24 @@ import {
   selectExposedSlots,
   selectIsPerContentMode,
   selectLayout,
+  selectNoCodeComponent,
   selectSlotOverrides,
   setInitialLayoutModel,
   setPreviewSlotOverrides,
   updateExposedSlotLabel,
 } from '@/features/layout/layoutModelSlice';
-import { setDialogWithDataOpen } from '@/features/ui/dialogSlice';
+import { SlotContextMenuContent } from '@/features/layout/preview/SlotContextMenu';
+import ComponentSlots from '@/features/no-code-component/ComponentSlots';
+import NoCodeComponentPanel from '@/features/no-code-component/NoCodeComponentPanel';
+import useNoCodeComponentSync from '@/features/no-code-component/useNoCodeComponentSync';
 import {
+  selectDialogOpen,
+  setDialogWithDataOpen,
+} from '@/features/ui/dialogSlice';
+import {
+  EditorFrameContext,
   selectSelectedComponentUuid,
+  setEditorFrameContext,
   setSelection,
   UndoRedoActionCreators,
 } from '@/features/ui/uiSlice';
@@ -48,6 +64,9 @@ import {
   validateSlotFieldName,
 } from '@/features/validation/validation';
 import useOverrideSlot from '@/hooks/useOverrideSlot';
+import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
+import { componentAndLayoutApi } from '@/services/componentAndLayout';
+import { patternApi } from '@/services/patterns';
 
 // The expose/detach *dialog* UI coverage (the single "Slot field" Select that
 // defaults to reusing an existing field, the "Add new slot…" create path, and
@@ -462,6 +481,229 @@ describe('DeleteComponentWithExposedSlotsDialog', () => {
     );
     expect(selectLayout(store.getState())[0].components).toHaveLength(0);
     expect(selectExposedSlots(store.getState())).not.toHaveProperty('hero');
+  });
+});
+
+describe('component slot removal in the pattern editor', () => {
+  let store;
+
+  // The pattern editor of a no-code component whose "the_body" slot of
+  // comp-1 is its "cards" slot. Only the slots in `publishedSlots` are
+  // published.
+  const setUpPatternEditor = async (publishedSlots) => {
+    store = makeStore({});
+    store.dispatch(setEditorFrameContext(EditorFrameContext.PATTERN));
+    store.dispatch(
+      setInitialLayoutModel({
+        ...buildLayoutModel(),
+        updatePreview: false,
+        noCodeComponent: {
+          props: {},
+          required: [],
+          slots: {
+            cards: {
+              label: 'Cards',
+              slotName: 'the_body',
+              componentUuid: 'comp-1',
+            },
+          },
+        },
+      }),
+    );
+    await store.dispatch(
+      patternApi.util.upsertQueryData('getPatterns', undefined, {
+        card: {
+          id: 'card',
+          name: 'Card',
+          synced: true,
+          props: {},
+          required: [],
+          slots: publishedSlots,
+        },
+      }),
+    );
+  };
+
+  const PatternEditor = ({ children }) => (
+    <Provider store={store}>
+      <MemoryRouter initialEntries={['/component/card']}>
+        <Theme>
+          <Routes>
+            <Route path="/component/:patternId" element={children} />
+          </Routes>
+        </Theme>
+      </MemoryRouter>
+    </Provider>
+  );
+
+  const publishedCards = {
+    cards: { label: 'Cards', component_uuid: 'comp-1', slot_name: 'the_body' },
+  };
+
+  // Deleting the host of a published slot loses content on pages, so it is
+  // confirmed. A draft slot is removed right away.
+  it.each([
+    ['confirms deleting', publishedCards, true],
+    ['deletes right away', {}, false],
+  ])(
+    '%s a component that hosts a component slot',
+    async (_, publishedSlots, confirms) => {
+      await setUpPatternEditor(publishedSlots);
+      const { result } = renderHook(() => useProtectedDeleteNode(), {
+        wrapper: PatternEditor,
+      });
+
+      let deferred;
+      act(() => {
+        deferred = result.current('comp-1');
+      });
+      expect(deferred).toBe(confirms);
+      if (confirms) {
+        expect(selectLayout(store.getState())[0].components).toHaveLength(1);
+        const { open, data } = selectDialogOpen(
+          store.getState(),
+        ).deleteComponentWithExposedSlots;
+        expect(open).toBe(true);
+        expect(data).toMatchObject({
+          componentUuid: 'comp-1',
+          fieldNames: ['cards'],
+          labels: ['Cards'],
+          isComponentSlots: true,
+        });
+
+        render(<DeleteComponentWithExposedSlotsDialog />, {
+          wrapper: PatternEditor,
+        });
+        expect(
+          await screen.findByText(
+            'It holds the component slot “Cards”. Pages lose the content in that slot.',
+          ),
+        ).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      }
+      expect(selectLayout(store.getState())[0].components).toHaveLength(0);
+      expect(selectNoCodeComponent(store.getState()).slots).toEqual({});
+    },
+  );
+
+  // The Component panel's slots, edited with the code editor's slots UI.
+  const SlotsPanel = () => {
+    const { isLoaded, slotNameErrors } = useNoCodeComponentSync();
+    return isLoaded ? <ComponentSlots nameErrors={slotNameErrors} /> : null;
+  };
+
+  const upsertComponents = (slotTitle) =>
+    store.dispatch(
+      componentAndLayoutApi.util.upsertQueryData('getComponents', undefined, {
+        'sdc.canvas_test_all_props': {
+          name: 'All props',
+          metadata: { slots: { the_body: { title: slotTitle } } },
+        },
+      }),
+    );
+
+  it('locks a published slot, and removes it right away', async () => {
+    await setUpPatternEditor(publishedCards);
+    render(<SlotsPanel />, { wrapper: PatternEditor });
+
+    expect(
+      await screen.findByRole('textbox', { name: 'Slot name' }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText(/Published slots keep their name/),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove slot' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(selectNoCodeComponent(store.getState()).slots).toEqual({}),
+    );
+
+    // Undo restores the slot, which is locked again.
+    act(() => {
+      store.dispatch(UndoRedoActionCreators.undo('layoutModel'));
+    });
+    expect(selectNoCodeComponent(store.getState()).slots).toHaveProperty(
+      'cards',
+    );
+    expect(
+      await screen.findByRole('textbox', { name: 'Slot name' }),
+    ).toBeDisabled();
+  });
+
+  it('adds a slot that uses a free slot, named after it', async () => {
+    await setUpPatternEditor({});
+    await upsertComponents('Cards');
+    render(<SlotsPanel />, { wrapper: PatternEditor });
+
+    // The only slot in the tree is used.
+    expect(await screen.findByRole('button', { name: 'Add' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Uses' })).toHaveTextContent(
+      'Cards (All props)',
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove slot' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    const nameField = screen.getByRole('textbox', { name: 'Slot name' });
+    expect(nameField).toHaveValue('Cards');
+    expect(screen.getByRole('combobox', { name: 'Uses' })).toHaveTextContent(
+      'Cards (All props)',
+    );
+    await waitFor(() =>
+      expect(selectNoCodeComponent(store.getState()).slots).toEqual({
+        cards: {
+          label: 'Cards',
+          componentUuid: 'comp-1',
+          slotName: 'the_body',
+        },
+      }),
+    );
+
+    // A name with less than 3 letters or numbers is not saved.
+    await userEvent.clear(nameField);
+    await userEvent.type(nameField, 'Ca');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Use at least 3 letters or numbers.',
+    );
+  });
+
+  it('names a slot by its component slot in its menu, which focuses its name', async () => {
+    await setUpPatternEditor({});
+    await upsertComponents('Body');
+    const [component] = selectLayout(store.getState())[0].components;
+    render(
+      <>
+        <NoCodeComponentPanel />
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>
+            <button>Slot menu</button>
+          </DropdownMenu.Trigger>
+          <SlotContextMenuContent
+            slot={component.slots[0]}
+            parentComponent={component}
+            menuType="dropdown"
+          />
+        </DropdownMenu.Root>
+      </>,
+      { wrapper: PatternEditor },
+    );
+    const nameField = await screen.findByRole('textbox', { name: 'Slot name' });
+
+    act(() => screen.getByRole('button', { name: 'Slot menu' }).focus());
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByRole('menu')).toHaveAttribute(
+      'aria-label',
+      'Context menu for slot Cards',
+    );
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'Edit component slot' }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument(),
+    );
+    // The menu does not move focus back to its trigger once it closes.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(nameField).toHaveFocus();
   });
 });
 

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Flex, TextField } from '@radix-ui/themes';
+import { Flex, Text, TextField } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog, { DialogFieldLabel } from '@/components/Dialog';
+import { NO_CODE_COMPONENT_PREFIX } from '@/features/pattern/noCodeComponentId';
+import { PATTERN_NAME_MAX_LENGTH } from '@/features/pattern/savePatternDialogText';
+import useComponentNameWarning from '@/features/pattern/useComponentNameWarning';
 import {
   selectDialogOpen,
   setDialogWithDataClosed,
@@ -13,11 +16,18 @@ const RenamePatternDialog = () => {
   const dispatch = useAppDispatch();
   const { renamePatternConfirm } = useAppSelector(selectDialogOpen);
   const { open, data } = renamePatternConfirm;
-  const { name, id } = data;
+  const { name, id, synced } = data;
   const [patternName, setPatternName] = useState('');
   const [updatePattern, { isLoading, isSuccess, isError, error, reset }] =
     useUpdatePatternMutation();
   const isEmptyOrUnchanged = !patternName.trim() || patternName === name;
+  // A synced pattern is a no-code component.
+  const noun = synced ? 'component' : 'pattern';
+  const nameWarning = useComponentNameWarning(
+    patternName,
+    Boolean(open && synced),
+    `${NO_CODE_COMPONENT_PREFIX}${id}`,
+  );
 
   // Prefill the input with the current name whenever the dialog opens for a
   // pattern.
@@ -31,7 +41,7 @@ const RenamePatternDialog = () => {
     if (!id || isEmptyOrUnchanged) {
       return;
     }
-    await updatePattern({ id, name: patternName });
+    await updatePattern({ id, name: patternName, synced });
   };
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -54,11 +64,11 @@ const RenamePatternDialog = () => {
     <Dialog
       open={open}
       onOpenChange={handleOpenChange}
-      title="Rename pattern"
+      title={`Rename ${noun}`}
       error={
         isError
           ? {
-              title: 'Failed to rename pattern',
+              title: `Failed to rename ${noun}`,
               message: 'Try again, or contact your site administrator.',
             }
           : undefined
@@ -79,7 +89,7 @@ const RenamePatternDialog = () => {
       >
         <Flex direction="column" gap="2">
           <DialogFieldLabel htmlFor="patternRenameInput">
-            Pattern name
+            {synced ? 'Component name' : 'Pattern name'}
           </DialogFieldLabel>
           <TextField.Root
             autoComplete="off"
@@ -88,7 +98,16 @@ const RenamePatternDialog = () => {
             onChange={(e) => setPatternName(e.target.value)}
             placeholder="Enter a new name"
             size="1"
+            maxLength={PATTERN_NAME_MAX_LENGTH}
+            aria-describedby={
+              nameWarning ? 'patternRenameInputWarning' : undefined
+            }
           />
+          {nameWarning && (
+            <Text id="patternRenameInputWarning" color="amber" size="1">
+              {nameWarning}
+            </Text>
+          )}
         </Flex>
       </form>
     </Dialog>

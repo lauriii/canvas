@@ -142,7 +142,8 @@
   }
 
   /* Template editor: an exposed slot stays highlighted, using the same
-     outline as a hovered slot. */
+     outline as a hovered slot. The synced pattern editor marks a slot of the
+     no-code component the same way. */
   &.exposed {
     outline: 1px solid var(--purple-9);
     outline-offset: -1px;

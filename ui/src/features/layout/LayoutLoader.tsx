@@ -3,13 +3,15 @@ import { useErrorBoundary } from 'react-error-boundary';
 import { useParams } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query';
 
-import { useAppSelector } from '@/app/hooks';
+import { useAppSelector, useAppStore } from '@/app/hooks';
 import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
 
-import { selectIsInitialized } from './layoutModelSlice';
+import { selectIsInitialized, selectLayout } from './layoutModelSlice';
+import { hasUpdatedComponentVersions } from './layoutUtils';
 import { useEditorLayoutLoader } from './useEditorLayoutLoader';
 
 const LayoutLoader = () => {
+  const store = useAppStore();
   const isInitialized = useAppSelector(selectIsInitialized);
   const { entityId, entityType } = useParams();
 
@@ -44,11 +46,18 @@ const LayoutLoader = () => {
     // allow the page to render.
     resetBoundary();
 
+    // A layout fetched again, as after publishing, replaces the edited one if
+    // the server updated its instances to new component versions. Otherwise,
+    // instances keep the props of their previous version until a reload.
     if (
       fetchedLayout &&
       !isFetching &&
       isRequested(fulfilledTimeStamp) &&
-      !isInitialized
+      (!isInitialized ||
+        hasUpdatedComponentVersions(
+          selectLayout(store.getState()),
+          fetchedLayout.layout,
+        ))
     ) {
       initializeLayoutModel({
         layout: fetchedLayout.layout,
@@ -80,6 +89,7 @@ const LayoutLoader = () => {
     isFetching,
     isRequested,
     initializeLayoutModel,
+    store,
   ]);
 
   return null;

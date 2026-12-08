@@ -1,9 +1,14 @@
 import { useEffect, useMemo } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
+import { useParams } from 'react-router';
 import { Box, Text } from '@radix-ui/themes';
 
 import List from '@/components/list/List';
 import ListItem from '@/components/list/ListItem';
+import {
+  getNoCodePatternId,
+  getPatternsContainingComponent,
+} from '@/features/pattern/noCodeComponentId';
 import { LayoutItemType } from '@/features/ui/primaryPanelSlice';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import {
@@ -11,6 +16,7 @@ import {
   useGetFoldersQuery,
 } from '@/services/componentAndLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
+import { useGetPatternsQuery } from '@/services/patterns';
 
 import LibraryItemList from './LibraryItemList';
 
@@ -35,6 +41,19 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
     error: frontendsError,
     isLoading: frontendsLoading,
   } = useActiveFrontendComponentIds();
+  // The pattern editor must not offer its pattern's own no-code component, or
+  // a component that contains it: a component cannot contain itself.
+  const { patternId } = useParams();
+  const { data: patterns } = useGetPatternsQuery(undefined, {
+    skip: !patternId,
+  });
+  const excludedPatternIds = useMemo(
+    () =>
+      patternId
+        ? getPatternsContainingComponent(patternId, patterns ?? {})
+        : null,
+    [patternId, patterns],
+  );
   // Markers (e.g. the page variant "Page content" marker) are intrinsic
   // placeholders managed by Canvas: they are never offered in the library.
   // Memoized: a fresh object on every render would remount the whole list on
@@ -44,11 +63,13 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
       allComponents
         ? Object.fromEntries(
             Object.entries(allComponents).filter(
-              ([id]) => !isMarkerComponentType(id),
+              ([id]) =>
+                !isMarkerComponentType(id) &&
+                !excludedPatternIds?.has(getNoCodePatternId(id) ?? ''),
             ),
           )
         : allComponents,
-    [allComponents],
+    [allComponents, excludedPatternIds],
   );
   const {
     data: folders,

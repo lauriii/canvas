@@ -904,9 +904,9 @@ describe('applyEnhancedProps', () => {
 describe('validateNewValue', () => {
   const inputAndUiData = {
     selectedComponent: 'comp1',
-    selectedComponentType: 'sdc.test.promo',
+    selectedComponentType: 'no_code.promo',
     components: {
-      'sdc.test.promo': {
+      'no_code.promo': {
         propSources: {
           count: { jsonSchema: { type: 'integer' } },
           link: { jsonSchema: { type: 'string', format: 'uri' } },

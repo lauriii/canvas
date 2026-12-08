@@ -12,7 +12,7 @@
  * menu (left-click).
  */
 
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useRef } from 'react';
 import { ContextMenu, DropdownMenu } from '@radix-ui/themes';
 
 type UnifiedProps<
@@ -34,23 +34,49 @@ const useMenuType = () => {
   return menuType;
 };
 
+const KeepFocusOnCloseContext = createContext<() => void>(() => {});
+
+/**
+ * Returns a function that keeps the menu from moving focus back to its trigger
+ * once it closes.
+ *
+ * Call it from an item that moves focus elsewhere, such as to a field.
+ */
+export const useKeepFocusOnClose = () => useContext(KeepFocusOnCloseContext);
+
 const UnifiedMenuContent = (
   props: UnifiedProps<'Content'> & { menuType: UnifiedMenuType },
 ) => {
-  const { menuType, ...contentProps } = props;
+  const { menuType, onCloseAutoFocus, ...contentProps } = props;
+  const keepFocusRef = useRef(false);
+  const handleCloseAutoFocus = (event: Event) => {
+    onCloseAutoFocus?.(event);
+    if (keepFocusRef.current) {
+      keepFocusRef.current = false;
+      event.preventDefault();
+    }
+  };
   return (
     <UnifiedMenuTypeContext.Provider value={menuType}>
-      {menuType === 'context' ? (
-        <ContextMenu.Content
-          onClick={(e) => e.stopPropagation()}
-          {...contentProps}
-        />
-      ) : (
-        <DropdownMenu.Content
-          onClick={(e) => e.stopPropagation()}
-          {...contentProps}
-        />
-      )}
+      <KeepFocusOnCloseContext.Provider
+        value={() => {
+          keepFocusRef.current = true;
+        }}
+      >
+        {menuType === 'context' ? (
+          <ContextMenu.Content
+            onClick={(e) => e.stopPropagation()}
+            onCloseAutoFocus={handleCloseAutoFocus}
+            {...contentProps}
+          />
+        ) : (
+          <DropdownMenu.Content
+            onClick={(e) => e.stopPropagation()}
+            onCloseAutoFocus={handleCloseAutoFocus}
+            {...contentProps}
+          />
+        )}
+      </KeepFocusOnCloseContext.Provider>
     </UnifiedMenuTypeContext.Provider>
   );
 };

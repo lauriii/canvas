@@ -75,7 +75,20 @@ export function getGroupLabel(entityType: string): string {
   }
 }
 
-export function getReviewGroupKey(entityType: string): string {
+/**
+ * Returns the key of the group a change is listed in.
+ *
+ * @param entityType - The type of the changed entity.
+ * @param isComponent - Whether the change is to a no-code component, which is
+ *   listed with the code components.
+ */
+export function getReviewGroupKey(
+  entityType: string,
+  isComponent = false,
+): string {
+  if (isComponent) {
+    return 'js_component';
+  }
   switch (entityType) {
     case 'brand_kit':
       return 'asset_library';

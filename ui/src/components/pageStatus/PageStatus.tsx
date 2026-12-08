@@ -98,7 +98,7 @@ const PageStatus = () => {
     }
   }, [changes, dispatch, isGetPendingChangesSuccess]);
 
-  // A pattern is config, which is always published.
+  // A pattern or no-code component is config, which is always published.
   if (patternId) {
     return changes ? (
       <PageStatusBadge

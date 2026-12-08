@@ -20,6 +20,7 @@ import {
   pushCanvasLayoutRequest,
 } from '@/services/baseQuery';
 import {
+  componentAndLayoutApi,
   usePostPatternLayoutMutation,
   usePostTemplateLayoutMutation,
 } from '@/services/componentAndLayout';
@@ -27,7 +28,7 @@ import { pendingChangesApi } from '@/services/pendingChangesApi';
 import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
 import { getEntityTitle } from '@/utils/entityTitle';
 
-import type { RootState } from '@/app/store';
+import type { AppStore, RootState } from '@/app/store';
 import type {
   ComponentModel,
   EvaluatedComponentModel,
@@ -429,6 +430,61 @@ export async function waitForPreviewRequests(): Promise<void> {
   await Promise.all(
     Object.values(layoutSaveQueues).map((queue) => queue.waitUntilIdle()),
   );
+}
+
+/**
+ * Waits until the editor frame has auto-saved a layout change.
+ *
+ * The editor frame saves layout changes from an effect, which never runs if
+ * the editor is left in the same render. Call this between a layout change
+ * and navigating away from the editor.
+ *
+ * @param store
+ *   The Redux store.
+ * @param since
+ *   The time of the layout change, from Date.now().
+ * @param timeout
+ *   The most milliseconds to wait.
+ */
+export function waitForLayoutSave(
+  store: Pick<AppStore, 'getState' | 'subscribe'>,
+  since: number,
+  timeout = 10000,
+): Promise<void> {
+  // Each editor context saves with its own request, as Preview.tsx sends it.
+  const isSaved = () => {
+    const state = store.getState();
+    return [
+      previewApi.endpoints.postPreview.select({
+        fixedCacheKey: 'editorFramePreview',
+        requestId: undefined,
+      })(state),
+      componentAndLayoutApi.endpoints.postTemplateLayout.select({
+        fixedCacheKey: 'editorFrameTemplatePreview',
+        requestId: undefined,
+      })(state),
+      componentAndLayoutApi.endpoints.postPatternLayout.select({
+        fixedCacheKey: 'editorFramePatternPreview',
+        requestId: undefined,
+      })(state),
+    ].some(
+      (request) =>
+        (request.startedTimeStamp ?? 0) >= since && !request.isLoading,
+    );
+  };
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve();
+    };
+    const timer = setTimeout(done, timeout);
+    const unsubscribe = store.subscribe(() => {
+      if (isSaved()) {
+        done();
+      }
+    });
+  });
 }
 
 /**

@@ -25,18 +25,25 @@ export interface RemoveExposedSlotDialogData {
   label: string;
 }
 
-/** Payload for the delete-protection dialog (component hosts exposed slots). */
+/**
+ * Payload for the delete-protection dialog (component hosts exposed slots).
+ *
+ * In the pattern editor, the component hosts published component slots, and
+ * `fieldNames` holds their names.
+ */
 export interface DeleteComponentWithExposedSlotsDialogData {
   componentUuid: string;
   componentName: string;
   fieldNames: string[];
   labels: string[];
+  isComponentSlots?: boolean;
 }
 
 /** Payload of each dialog that opens with data, keyed by dialog. */
 interface DialogDataMap {
   deletePatternConfirm: Pattern;
   renamePatternConfirm: Pattern;
+  convertPatternToComponentConfirm: Pattern;
   deleteColorConfirm: BrandKitColor;
   exposeSlot: ExposeSlotDialogData;
   removeExposedSlotConfirm: RemoveExposedSlotDialogData;
@@ -58,6 +65,8 @@ type DataDialogsState = {
 
 export interface DialogSliceState extends DataDialogsState {
   saveAsPattern: boolean;
+  // Saves the selected component as a no-code component (a synced pattern).
+  saveAsComponent: boolean;
   extension: boolean;
 }
 
@@ -65,12 +74,14 @@ const closedDialog = { open: false, data: {} } as const;
 
 const initialState: DialogSliceState = {
   saveAsPattern: false,
+  saveAsComponent: false,
   extension: false,
   deletePatternConfirm: closedDialog,
   exposeSlot: closedDialog,
   removeExposedSlotConfirm: closedDialog,
   deleteComponentWithExposedSlots: closedDialog,
   renamePatternConfirm: closedDialog,
+  convertPatternToComponentConfirm: closedDialog,
   deleteColorConfirm: closedDialog,
 };
 

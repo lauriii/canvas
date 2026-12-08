@@ -46,6 +46,18 @@ export const PROP_NAME_CHARACTERS_MESSAGE =
 export const MISSING_LIST_OPTIONS_MESSAGE = 'Add at least one option.';
 
 /**
+ * Whether a prop is a list without an option that has a value and a label.
+ *
+ * @see FormPropTypeEnum
+ */
+export function hasMissingListOptions(prop: CodeComponentProp): boolean {
+  return (
+    ['listText', 'listInteger'].includes(prop.derivedType ?? '') &&
+    !prop.enum?.some(({ value, label }) => value !== '' && label !== '')
+  );
+}
+
+/**
  * Returns why a prop or slot name does not give a valid machine name, if it
  * does not.
  *

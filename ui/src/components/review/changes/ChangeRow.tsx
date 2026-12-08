@@ -132,6 +132,7 @@ const ChangeRow = ({
                 <ChangeIcon
                   entityType={change.entity_type}
                   entityId={change.entity_id}
+                  isComponent={change.isComponent}
                 />
               )}
             </Flex>

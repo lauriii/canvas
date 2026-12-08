@@ -377,7 +377,22 @@ final class ComponentAuditControllerTest extends CanvasKernelTestBase {
         ],
       ],
     ])->save();
-    // Create a new version of the component; the pattern keeps the old one.
+    // A no-code component is a synced pattern, and it is listed in its own
+    // table.
+    Pattern::create([
+      'id' => 'test_component',
+      'label' => 'Test Component',
+      'synced' => TRUE,
+      'component_tree' => [
+        [
+          'uuid' => $this->container->get('uuid')->generate(),
+          'component_id' => $component_id,
+          'component_version' => $old_version,
+          'inputs' => ['text' => 'Hey there', 'href' => ['uri' => 'https://drupal.org/', 'options' => []]],
+        ],
+      ],
+    ])->save();
+    // Create a new version of the component; the patterns keep the old one.
     $this->container->get(ModuleInstallerInterface::class)->install(['canvas_test_storable_prop_shape_alter']);
     $new_version = Component::load($component_id)?->getActiveVersion();
     \assert(\is_string($new_version));
@@ -385,7 +400,11 @@ final class ComponentAuditControllerTest extends CanvasKernelTestBase {
 
     $this->request(Request::create(Url::fromRoute('entity.component.audit', ['component' => $component_id])->toString()));
     self::assertStringContainsString('Test Pattern', $this->versionSectionTableCell($old_version, 'table-pattern'));
-    self::assertStringContainsString('No patterns usage detected.', $this->versionSectionTableCell($new_version, 'table-pattern'));
+    self::assertStringNotContainsString('Test Component', $this->versionSectionTable($old_version, 'table-pattern'));
+    self::assertStringContainsString('Test Component', $this->versionSectionTableCell($old_version, 'table-no-code-component'));
+    self::assertStringNotContainsString('Test Pattern', $this->versionSectionTable($old_version, 'table-no-code-component'));
+    self::assertStringContainsString('No patterns use this component.', $this->versionSectionTableCell($new_version, 'table-pattern'));
+    self::assertStringContainsString('No components use this component.', $this->versionSectionTableCell($new_version, 'table-no-code-component'));
   }
 
   /**
@@ -395,6 +414,15 @@ final class ComponentAuditControllerTest extends CanvasKernelTestBase {
     $xpath_element = $this->xpath("//h2[@id=\"$version\"]/following-sibling::table[@name=\"$table_name\"][1]//tr[1]//td[1]");
     \assert(\is_array($xpath_element) && \array_key_exists(0, $xpath_element));
     return trim((string) $xpath_element[0]->asXML());
+  }
+
+  /**
+   * Gets a table in the given version's section of the page.
+   */
+  private function versionSectionTable(string $version, string $table_name): string {
+    $xpath_element = $this->xpath("//h2[@id=\"$version\"]/following-sibling::table[@name=\"$table_name\"][1]");
+    \assert(\is_array($xpath_element) && \array_key_exists(0, $xpath_element));
+    return (string) $xpath_element[0]->asXML();
   }
 
   private function assertTableCellContains(string $table_name, int $row_index, int $column_index, string $needle): void {

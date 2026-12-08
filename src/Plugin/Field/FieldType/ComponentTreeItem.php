@@ -146,6 +146,7 @@ class ComponentTreeItem extends FieldItemBase {
   public const array PROP_SOURCE_TYPES_FORBIDDEN_IN_CONTENT = [
     PropSource::EntityField->value,
     PropSource::HostEntityUrl->value,
+    PropSource::ComponentProp->value,
     // @todo Allow adapters that consume a single shape and output that same single shape in https://www.drupal.org/project/canvas/issues/3536115
     PropSource::Adapter->value,
     // @todo Remove before Canvas 2.0, see https://www.drupal.org/node/3566701

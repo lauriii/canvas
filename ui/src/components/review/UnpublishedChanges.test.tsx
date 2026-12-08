@@ -28,7 +28,10 @@ const mocks = vi.hoisted(() => {
     pendingChange,
     pendingChanges: {
       'canvas_page:1:en': pendingChange,
-    },
+    } as Record<string, typeof pendingChange>,
+    patterns: {} as Record<string, { synced: boolean }> | undefined,
+    isPatternsError: false,
+    refetchPatterns: vi.fn(),
     params: {} as Record<string, string | undefined>,
     dispatch: vi.fn(),
     publishReviewProps: undefined as any,
@@ -156,6 +159,14 @@ vi.mock('@/services/pendingChangesApi', () => ({
   ],
 }));
 
+vi.mock('@/services/patterns', () => ({
+  useGetPatternsQuery: () => ({
+    data: mocks.patterns,
+    isError: mocks.isPatternsError,
+    refetch: mocks.refetchPatterns,
+  }),
+}));
+
 vi.mock('@/services/preview', () => ({
   useQueuedPostPreviewMutation: () => [vi.fn(), { isLoading: false }],
   useUpdateComponentMutation: () => [vi.fn(), { isLoading: false }],
@@ -170,6 +181,9 @@ describe('UnpublishedChanges', () => {
     mocks.locationSearch = '';
     mocks.locationHash = '';
     mocks.conflictUxEnabled = true;
+    mocks.pendingChanges = { 'canvas_page:1:en': mocks.pendingChange };
+    mocks.patterns = {};
+    mocks.isPatternsError = false;
     mocks.publishUnwrap.mockRejectedValue({ status: 409 });
     mocks.publishAllChanges.mockReturnValue({
       unwrap: mocks.publishUnwrap,
@@ -247,6 +261,81 @@ describe('UnpublishedChanges', () => {
     });
   });
 
+  const addPatternChange = (id: string) => {
+    mocks.pendingChanges[`pattern:${id}:en`] = {
+      ...mocks.pendingChange,
+      entity_type: 'pattern',
+      entity_id: id,
+    };
+  };
+  const listedPointers = () =>
+    mocks.publishReviewProps.changes.map(
+      (change: UnpublishedChange) => change.pointer,
+    );
+
+  it('marks a change to a synced pattern as a component change', () => {
+    mocks.patterns = {
+      card: { synced: true },
+      hero: { synced: false },
+    };
+    addPatternChange('card');
+    addPatternChange('hero');
+    render(<UnpublishedChanges />);
+
+    const isComponent = Object.fromEntries(
+      mocks.publishReviewProps.changes.map((change: UnpublishedChange) => [
+        change.pointer,
+        change.isComponent,
+      ]),
+    );
+    expect(isComponent).toEqual({
+      'canvas_page:1:en': false,
+      'pattern:card:en': true,
+      'pattern:hero:en': false,
+    });
+  });
+
+  // A change to a component would otherwise be listed under Patterns.
+  it('lists no pattern change until the patterns load', () => {
+    mocks.patterns = undefined;
+    addPatternChange('card');
+    const { rerender } = render(<UnpublishedChanges />);
+
+    expect(listedPointers()).toEqual(['canvas_page:1:en']);
+    expect(mocks.publishReviewProps.isFetching).toBe(true);
+    // The button still counts it, so the count does not change on load.
+    expect(mocks.publishReviewProps.changeCount).toBe(2);
+
+    mocks.patterns = { card: { synced: true } };
+    rerender(<UnpublishedChanges />);
+    expect(mocks.publishReviewProps.changes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          pointer: 'pattern:card:en',
+          isComponent: true,
+        }),
+      ]),
+    );
+    expect(mocks.publishReviewProps.isFetching).toBe(false);
+    expect(mocks.publishReviewProps.changeCount).toBeUndefined();
+  });
+
+  it('lists no pattern change when the patterns fail to load', () => {
+    mocks.patterns = undefined;
+    mocks.isPatternsError = true;
+    addPatternChange('card');
+    render(<UnpublishedChanges />);
+
+    expect(listedPointers()).toEqual(['canvas_page:1:en']);
+    expect(mocks.publishReviewProps.isFetching).toBe(false);
+
+    // Opening Review loads the patterns again.
+    act(() => {
+      mocks.publishReviewProps.onOpenChangeCallback(true);
+    });
+    expect(mocks.refetchPatterns).toHaveBeenCalled();
+  });
+
   it('does not expose side-by-side review handlers when conflict UX is disabled', () => {
     mocks.conflictUxEnabled = false;
 
@@ -282,7 +371,7 @@ describe('UnpublishedChanges', () => {
       change: { entity_type: 'canvas_page', entity_id: 1 },
     },
     {
-      route: 'pattern',
+      route: 'component',
       params: { patternId: 'card' },
       change: { entity_type: 'pattern', entity_id: 'card' },
     },

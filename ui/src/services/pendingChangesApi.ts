@@ -248,6 +248,14 @@ export const pendingChangesApi = createApi({
                 { type: 'Patterns', id: 'LIST' },
               ]),
             );
+            // Publishing a synced pattern can create a new version of its
+            // no-code component, which new instances must use.
+            dispatch(
+              componentAndLayoutApi.util.invalidateTags([
+                { type: 'Components', id: 'LIST' },
+                { type: 'Folders', id: 'LIST' },
+              ]),
+            );
           }
           dispatch(setPreviousPendingChanges());
           dispatch(setErrors());

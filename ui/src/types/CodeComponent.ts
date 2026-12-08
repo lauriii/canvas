@@ -182,6 +182,11 @@ export interface CodeComponentSlot {
   id: string;
   name: string;
   example?: string;
+  // Pattern editor only: the ID (`componentUuid/slotName`) of the empty slot
+  // in the pattern's tree that this slot uses. The code component serializers
+  // ignore it.
+  // @see serializeNoCodeSlots()
+  target?: string;
 }
 
 export interface CodeComponentSlotSerialized {

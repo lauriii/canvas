@@ -86,9 +86,11 @@ export const extractEntityParams = (url: string) => {
   const matchTemplateEditor = url.match(
     /\/canvas\/template\/([^/]+)\/([^/]+)\/([^/]+)\/([^/]+)\/?/,
   );
-  // /pattern/:patternId/
+  // /pattern/:patternId/ or /component/:patternId/
   // /canvas/api/v0/layout-pattern/{entity_id}
-  const matchPatternEditor = url.match(/\/canvas\/pattern\/([^/]+)\/?/);
+  const matchPatternEditor = url.match(
+    /\/canvas\/(?:pattern|component)\/([^/]+)\/?/,
+  );
   if (matchPageEditor) {
     return { entityType: matchPageEditor[2], entityId: matchPageEditor[3] };
   } else if (matchTemplateEditor) {

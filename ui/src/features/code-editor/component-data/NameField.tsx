@@ -9,7 +9,7 @@ import {
 import styles from '@/features/code-editor/component-data/FormElement.module.css';
 
 /**
- * The name field of a prop or slot, with its error below it.
+ * The name field of a prop or slot, with its error or note below it.
  */
 export default function NameField({
   id,
@@ -19,6 +19,7 @@ export default function NameField({
   onChange,
   disabled,
   error,
+  note,
 }: {
   id: string;
   // The ID of the error message, which describes the field.
@@ -28,6 +29,8 @@ export default function NameField({
   onChange: (value: string) => void;
   disabled?: boolean;
   error?: string;
+  // Shown when there is no error.
+  note?: string;
 }) {
   return (
     <FormElement>
@@ -47,6 +50,11 @@ export default function NameField({
       {error && (
         <Text id={errorId} color="red" size="1" role="alert">
           {error}
+        </Text>
+      )}
+      {!error && note && (
+        <Text color="gray" size="1">
+          {note}
         </Text>
       )}
     </FormElement>

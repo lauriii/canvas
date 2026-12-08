@@ -36,6 +36,7 @@ import { useUndoRedo } from '@/hooks/useUndoRedo';
 import { brandKitApi } from '@/services/brandKit';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { contentApi, useGetContentListQuery } from '@/services/content';
+import { useGetPatternsQuery } from '@/services/patterns';
 import {
   useDiscardPendingChangeMutation,
   useGetAllPendingChangesQuery,
@@ -105,16 +106,46 @@ const UnpublishedChanges = () => {
     }
   }, [error, showBoundary]);
 
+  // A synced pattern is reviewed as a component.
+  const hasPatternChanges = Object.values(changes || {}).some(
+    (change) => change.entity_type === 'pattern',
+  );
+  const {
+    data: patterns,
+    isError: isPatternsError,
+    refetch: refetchPatterns,
+  } = useGetPatternsQuery(undefined, { skip: !hasPatternChanges });
+  // Until the patterns load, a pattern change cannot be told apart from a
+  // component change. It is left out rather than listed under Patterns, and
+  // publishing waits, so that it does not publish only part of the changes.
+  // If the patterns fail to load, pattern changes stay hidden, the other
+  // changes can still be published, and opening the review tries again.
+  const isPatternsUnknown = hasPatternChanges && !patterns;
+  const isPatternsPending = isPatternsUnknown && !isPatternsError;
+
   const unpublishedChanges: UnpublishedChange[] = useMemo(
     () =>
       Object.entries(changes || {})
+        .filter(
+          ([, change]) =>
+            !isPatternsUnknown || change.entity_type !== 'pattern',
+        )
         .map(([pointer, change]) => ({
           ...change,
           pointer,
+          isComponent:
+            change.entity_type === 'pattern' &&
+            !!patterns?.[change.entity_id]?.synced,
         }))
         .sort((a, b) => b.updated - a.updated),
-    [changes],
+    [changes, patterns, isPatternsUnknown],
   );
+
+  // The button counts the pattern changes left out while the patterns load,
+  // so the count does not change once they load.
+  const changeCount = isPatternsPending
+    ? Object.keys(changes || {}).length
+    : undefined;
 
   const currentErrors = useMemo(
     () => getCurrentErrors(errorResponse, changes),
@@ -131,11 +162,14 @@ const UnpublishedChanges = () => {
       if (open) {
         setPollingInterval(0);
         refetch();
+        if (isPatternsError) {
+          refetchPatterns();
+        }
       } else {
         setPollingInterval(REFETCH_INTERVAL_MS);
       }
     },
-    [refetch],
+    [refetch, isPatternsError, refetchPatterns],
   );
 
   useEffect(() => {
@@ -227,7 +261,7 @@ const UnpublishedChanges = () => {
         );
       }
       // When the discarded change is for the open page, template, or
-      // pattern, re-apply the refetched layout and model so the canvas,
+      // component, re-apply the refetched layout and model so the canvas,
       // sidebar, and form fields show the published state instead of stale
       // discarded values.
       const editedEntity = getEditedEntity(params);
@@ -280,8 +314,9 @@ const UnpublishedChanges = () => {
     <PublishReview
       open={reviewOpen}
       isUpdating={isUpdating}
-      isFetching={isFetching}
+      isFetching={isFetching || isPatternsPending}
       changes={unpublishedChanges}
+      changeCount={changeCount}
       conflictCount={conflictCount}
       errors={currentErrors}
       onOpenChangeCallback={onOpenChangeHandler}

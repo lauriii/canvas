@@ -44,6 +44,16 @@ const PatternItem: React.FC<{
     );
   };
 
+  const handleConvertClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+    dispatch(
+      setDialogWithDataOpen({
+        operation: 'convertPatternToComponentConfirm',
+        data: pattern,
+      }),
+    );
+  };
+
   const handleDeleteClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
     dispatch(
@@ -68,6 +78,9 @@ const PatternItem: React.FC<{
           Edit pattern
         </UnifiedMenu.Item>
         <UnifiedMenu.Item onClick={handleRenameClick}>Rename</UnifiedMenu.Item>
+        <UnifiedMenu.Item onClick={handleConvertClick}>
+          Convert to component
+        </UnifiedMenu.Item>
         <UnifiedMenu.Item color="red" onClick={handleDeleteClick}>
           Delete pattern
         </UnifiedMenu.Item>

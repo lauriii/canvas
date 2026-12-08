@@ -10,12 +10,16 @@ import { renderWithProviders } from '@/utils/test-utils';
 
 import { setLayoutModel } from './layoutModelSlice';
 
+import type { ComponentModels } from '@/features/layout/layoutModelSlice';
 import type { LayoutApiResponse } from '@/services/componentAndLayout';
 
 const queryMocks = vi.hoisted(() => ({
   patternLayout: vi.fn(),
   refetch: vi.fn(),
   params: { patternId: 'hero' } as Record<string, string>,
+  // The editor path a synced pattern is edited at.
+  prefix: 'component',
+  state: undefined as unknown,
   navigate: vi.fn(),
 }));
 
@@ -31,12 +35,14 @@ vi.mock('react-router', async (importOriginal) => ({
   useLocation: () => ({
     pathname: Object.entries(queryMocks.params)
       .map(([key, value]) =>
-        key === 'patternId' ? `/pattern/${value}` : `/component/${value}`,
+        key === 'patternId'
+          ? `/${queryMocks.prefix}/${value}`
+          : `/component/${value}`,
       )
       .join(''),
     search: '',
     hash: '',
-    state: undefined,
+    state: queryMocks.state,
   }),
 }));
 
@@ -44,10 +50,15 @@ vi.mock('react-error-boundary', () => ({
   useErrorBoundary: () => ({ showBoundary: vi.fn(), resetBoundary: vi.fn() }),
 }));
 
-const emptyLayout = { layout: [], model: {} } as unknown as LayoutApiResponse;
+const response = (synced: boolean) =>
+  ({
+    layout: [],
+    model: {},
+    component: { synced, props: [], required: [], slots: [] },
+  }) as unknown as LayoutApiResponse;
 
 const heroLayout = {
-  ...emptyLayout,
+  ...response(true),
   layout: [
     {
       nodeType: 'region',
@@ -77,6 +88,8 @@ describe('PatternLayout', () => {
     queryMocks.patternLayout.mockReset();
     queryMocks.navigate.mockReset();
     queryMocks.params = { patternId: 'hero' };
+    queryMocks.prefix = 'component';
+    queryMocks.state = undefined;
     vi.useFakeTimers({ toFake: ['Date'] });
   });
 
@@ -85,7 +98,7 @@ describe('PatternLayout', () => {
   });
 
   it('starts over when another pattern is opened', () => {
-    queryMocks.patternLayout.mockReturnValue(queryResult(emptyLayout));
+    queryMocks.patternLayout.mockReturnValue(queryResult(response(true)));
     const { store, rerender } = renderWithProviders(<PatternLayout />);
     store.dispatch(
       setLayoutModel({ layout: [], model: {}, updatePreview: false }),
@@ -93,8 +106,8 @@ describe('PatternLayout', () => {
     store.dispatch(setSelection({ items: ['inner-heading'] }));
     expect(selectUndoItem(store.getState())).toBeDefined();
 
-    // Opening another pattern without a component in the route keeps nothing
-    // of the previous pattern selected, even a node with the same UUID.
+    // Creating a component from a node of the open one keeps the node's UUID
+    // and opens the new component without a component in the route.
     queryMocks.params = { patternId: 'heading' };
     rerender(<PatternLayout />);
     expect(store.getState().layoutModel.present.isInitialized).toBe(true);
@@ -120,6 +133,7 @@ describe('PatternLayout', () => {
     expect(present.isInitialized).toBe(false);
     // Edits to a tree shown now would not be saved.
     expect(present.layout).toEqual([]);
+    expect(present.noCodeComponent).toBeUndefined();
     expect(selectPreviewHtml(store.getState())).not.toContain('Hero');
   });
 
@@ -137,17 +151,88 @@ describe('PatternLayout', () => {
     const { store } = renderWithProviders(<PatternLayout />);
     expect(store.getState().ui.selection.items).toEqual([]);
     expect(queryMocks.navigate).toHaveBeenCalledExactlyOnceWith(
-      { pathname: '/pattern/heading', search: '', hash: '' },
+      { pathname: '/component/heading', search: '', hash: '' },
       { replace: true },
     );
   });
 
   it('ignores a cached response that predates opening the pattern', () => {
     queryMocks.patternLayout.mockReturnValue({
-      ...queryResult(emptyLayout),
+      ...queryResult(response(true)),
       fulfilledTimeStamp: Date.now() - 1,
     });
     const { store } = renderWithProviders(<PatternLayout />);
     expect(store.getState().layoutModel.present.isInitialized).toBe(false);
+  });
+
+  it('switches the open pattern to a component once it is converted', () => {
+    queryMocks.prefix = 'pattern';
+    queryMocks.patternLayout.mockReturnValue(queryResult(response(false)));
+    const { store, rerender } = renderWithProviders(<PatternLayout />);
+    expect(store.getState().layoutModel.present.isInitialized).toBe(true);
+    expect(
+      store.getState().layoutModel.present.noCodeComponent,
+    ).toBeUndefined();
+
+    // Undo history skips changes to a layout with an empty model, so the
+    // second change is the one that is recorded.
+    const models: ComponentModels[] = [
+      { a: { resolved: {} } },
+      { a: { resolved: {} }, b: { resolved: {} } },
+    ];
+    for (const model of models) {
+      store.dispatch(
+        setLayoutModel({ layout: [], model, updatePreview: false }),
+      );
+    }
+    expect(store.getState().layoutModel.past).not.toHaveLength(0);
+
+    // Converting the pattern invalidates its layout, which is fetched again.
+    queryMocks.patternLayout.mockReturnValue(queryResult(response(true)));
+    rerender(<PatternLayout />);
+    expect(store.getState().layoutModel.present.noCodeComponent).toEqual({
+      props: {},
+      required: [],
+      slots: {},
+    });
+    // The pattern's undo history would restore a state without the component.
+    expect(store.getState().layoutModel.past).toHaveLength(0);
+    expect(queryMocks.navigate).toHaveBeenCalledExactlyOnceWith(
+      { pathname: '/component/hero', search: '', hash: '' },
+      { replace: true, state: undefined },
+    );
+  });
+
+  it('moves a pattern link to a component to the component editor path', () => {
+    queryMocks.prefix = 'pattern';
+    queryMocks.state = { focusSlotId: 'body' };
+    queryMocks.params = { patternId: 'heading', componentId: 'hero' };
+    queryMocks.patternLayout.mockReturnValue(queryResult(heroLayout));
+    const { store } = renderWithProviders(<PatternLayout />);
+    expect(store.getState().ui.selection.items).toEqual(['hero']);
+    expect(queryMocks.navigate).toHaveBeenCalledExactlyOnceWith(
+      { pathname: '/component/heading/component/hero', search: '', hash: '' },
+      { replace: true, state: { focusSlotId: 'body' } },
+    );
+  });
+
+  it('moves a component link to a pattern to the pattern editor path', () => {
+    queryMocks.patternLayout.mockReturnValue(queryResult(response(false)));
+    renderWithProviders(<PatternLayout />);
+    expect(queryMocks.navigate).toHaveBeenCalledExactlyOnceWith(
+      { pathname: '/pattern/hero', search: '', hash: '' },
+      { replace: true, state: undefined },
+    );
+  });
+
+  it('keeps the path until the response for the open pattern loads', () => {
+    queryMocks.prefix = 'pattern';
+    queryMocks.patternLayout.mockReturnValue({
+      ...queryResult(response(true)),
+      // The response cached by an earlier visit predates a conversion.
+      fulfilledTimeStamp: Date.now() - 1,
+    });
+    renderWithProviders(<PatternLayout />);
+    expect(queryMocks.navigate).not.toHaveBeenCalled();
   });
 });

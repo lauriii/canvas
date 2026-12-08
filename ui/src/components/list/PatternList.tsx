@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
+import { useParams } from 'react-router';
 
 import ListItem from '@/components/list/ListItem';
+import { getPatternsContainingComponent } from '@/features/pattern/noCodeComponentId';
 import { LayoutItemType } from '@/features/ui/primaryPanelSlice';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
@@ -54,16 +56,33 @@ const PatternList = ({
     error: frontendsError,
     isLoading: frontendsLoading,
   } = useActiveFrontendComponentIds();
+  // The pattern editor must not offer a pattern that contains the edited
+  // pattern's component: a component cannot contain itself. A pattern that is
+  // not a component can still be inserted into itself.
+  const { patternId } = useParams();
   const patterns = useMemo(() => {
-    if (!frontendComponentsOnly || !allPatterns || !frontendComponentIds) {
+    if (!allPatterns) {
       return allPatterns;
     }
+    const excludedPatternIds = patternId
+      ? getPatternsContainingComponent(patternId, allPatterns)
+      : null;
     return Object.fromEntries(
-      Object.entries(allPatterns).filter(([, pattern]) =>
-        usesOnlyComponents(pattern.layoutModel.layout, frontendComponentIds),
+      Object.entries(allPatterns).filter(
+        ([, pattern]) =>
+          // Synced patterns are no-code components: they are listed with the
+          // components instead.
+          !pattern.synced &&
+          (pattern.id === patternId || !excludedPatternIds?.has(pattern.id)) &&
+          (!frontendComponentsOnly ||
+            !frontendComponentIds ||
+            usesOnlyComponents(
+              pattern.layoutModel.layout,
+              frontendComponentIds,
+            )),
       ),
     );
-  }, [allPatterns, frontendComponentIds, frontendComponentsOnly]);
+  }, [allPatterns, frontendComponentIds, frontendComponentsOnly, patternId]);
   const {
     data: folders,
     error: foldersError,

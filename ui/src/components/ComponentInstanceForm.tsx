@@ -2,17 +2,19 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
-import { Text } from '@radix-ui/themes';
+import { Box, Button, Text } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import EmptyStateCallout from '@/components/EmptyStateCallout';
 import { getPropsValues } from '@/components/form/react-hook-form/fields/componentFormData';
 import twigToJSXComponentMap from '@/components/form/twig-to-jsx-component-map';
 import FormSkeleton from '@/components/FormSkeleton';
+import PermissionCheck from '@/components/PermissionCheck';
 import { FORM_TYPES } from '@/features/form/constants';
 import {
   clearFieldValues,
@@ -24,14 +26,17 @@ import {
   isEvaluatedComponentModel,
   selectLayout,
   selectModel,
+  selectNoCodeComponent,
   syncPropSourcesToResolvedValues,
 } from '@/features/layout/layoutModelSlice';
 import { findComponentByUuid } from '@/features/layout/layoutUtils';
+import { getNoCodePatternId } from '@/features/pattern/noCodeComponentId';
 import {
   selectLatestUndoRedoActionId,
   selectSelectedComponentUuid,
 } from '@/features/ui/uiSlice';
 import { useDrupalBehaviors } from '@/hooks/useDrupalBehaviors';
+import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useInputUIData from '@/hooks/useInputUIData';
 import hyperscriptify from '@/local_packages/hyperscriptify';
 import propsify from '@/local_packages/hyperscriptify/propsify/standard/index.js';
@@ -284,6 +289,42 @@ const ComponentInstanceFormRenderer: React.FC<
   );
 };
 
+/**
+ * Opens the editor of a no-code component.
+ */
+const EditNoCodeComponentButton: React.FC<{ patternId: string }> = ({
+  patternId,
+}) => {
+  const { navigateToNoCodeComponentEditor } = useEditorNavigation();
+  return (
+    <PermissionCheck hasPermission="patterns">
+      <Button
+        size="1"
+        variant="soft"
+        className="canvas-button"
+        onClick={() => navigateToNoCodeComponentEditor(patternId)}
+      >
+        Edit component
+      </Button>
+    </PermissionCheck>
+  );
+};
+
+/**
+ * Tells the user that a no-code component has no props to fill in yet.
+ */
+const NoCodeComponentWithoutProps: React.FC<{ patternId: string }> = ({
+  patternId,
+}) => (
+  <EmptyStateCallout
+    data-testid="canvas-no-code-component-no-props"
+    title="This component has no settings."
+    variant="surface"
+    mt="3"
+    description={<EditNoCodeComponentButton patternId={patternId} />}
+  />
+);
+
 const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
   const dispatch = useAppDispatch();
   const model = useAppSelector(selectModel);
@@ -292,6 +333,18 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
   const { showBoundary } = useErrorBoundary();
   const selectedComponent = useAppSelector(selectSelectedComponentUuid);
   const latestUndoRedoActionId = useAppSelector(selectLatestUndoRedoActionId);
+  // The props that inputs can be linked to when editing a no-code component.
+  // The form is built with them, so it is fetched again when they change.
+  const noCodeComponent = useAppSelector(selectNoCodeComponent);
+  const noCodeProps = noCodeComponent?.props;
+  const noCodeRequired = noCodeComponent?.required;
+  const noCodePropsParam = useMemo(
+    () =>
+      noCodeProps && noCodeRequired
+        ? JSON.stringify({ props: noCodeProps, required: noCodeRequired })
+        : null,
+    [noCodeProps, noCodeRequired],
+  );
 
   const [formQueryString, setFormQueryString] = useState('');
   const [emptyProp, setEmptyProp] = useState(false);
@@ -303,6 +356,7 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
   const previousSelectedComponentRef = useRef<string | null>(null);
   const previousSelectedComponentTypeRef = useRef<string | null>(null);
   const previousLatestUndoRedoActionIdRef = useRef<string | null>(null);
+  const previousNoCodePropsParamRef = useRef<string | null>(null);
 
   const buildPreparedModel = (
     model: ComponentModel,
@@ -378,7 +432,6 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
       isPropSourceComponent(component) &&
       Object.keys(selectedComponentFieldData).length === 0
     ) {
-      setFormQueryString('');
       setEmptyProp(true);
     } else {
       setEmptyProp(false);
@@ -414,12 +467,14 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
     // - Component version changed (a reloaded layout upgraded the instance)
     // - Undo/redo occurred (latestUndoRedoActionId changed)
     // - Source changed
+    // - The no-code component's props changed
     const shouldUpdate =
       !prevModel ||
       prevSelectedComponent !== selectedComponent ||
       prevSelectedComponentType !== node.type ||
       prevLatestUndoRedoActionId !== latestUndoRedoActionId ||
-      sourceChanged;
+      sourceChanged ||
+      previousNoCodePropsParamRef.current !== noCodePropsParam;
 
     if (shouldUpdate) {
       // Build the query string only when needed
@@ -430,6 +485,9 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
         form_canvas_selected: selectedComponent,
         latestUndoRedoActionId,
       });
+      if (noCodePropsParam) {
+        query.set('form_canvas_no_code', noCodePropsParam);
+      }
       const queryString = `?${query.toString()}`;
       setFormQueryString(queryString);
       setRenderComponentId(selectedComponent);
@@ -441,6 +499,7 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
     previousSelectedComponentRef.current = selectedComponent;
     previousSelectedComponentTypeRef.current = node.type;
     previousLatestUndoRedoActionIdRef.current = latestUndoRedoActionId;
+    previousNoCodePropsParamRef.current = noCodePropsParam;
 
     setComponentSource(components?.[selectedComponentType]?.source || '');
   }, [
@@ -451,10 +510,24 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
     latestUndoRedoActionId,
     layout,
     model,
+    noCodePropsParam,
   ]);
   const selectedNode = selectedComponent
     ? findComponentByUuid(layout, selectedComponent)
     : undefined;
+  const noCodePatternId = getNoCodePatternId(selectedNode?.type);
+  const selectedComponentDefinition = selectedNode
+    ? components?.[selectedNode.type.split('@')[0]]
+    : undefined;
+  // A no-code component without props has no inputs, so there is no backend
+  // form to fetch.
+  if (
+    noCodePatternId &&
+    isPropSourceComponent(selectedComponentDefinition) &&
+    Object.keys(selectedComponentDefinition.propSources).length === 0
+  ) {
+    return <NoCodeComponentWithoutProps patternId={noCodePatternId} />;
+  }
   if (selectedNode && isGridType(selectedNode.type)) {
     return <GridSettingsPanel uuid={selectedNode.uuid} />;
   }
@@ -474,6 +547,11 @@ const ComponentInstanceForm: React.FC<ComponentInstanceFormProps> = () => {
     formQueryString &&
     renderComponentId === selectedComponent && (
       <>
+        {noCodePatternId && (
+          <Box mt="3" mb="3">
+            <EditNoCodeComponentButton patternId={noCodePatternId} />
+          </Box>
+        )}
         <ComponentInstanceFormRenderer queryString={formQueryString} />
         {componentSource === 'Module component' && emptyProp ? (
           <Text size="4">This component has no props.</Text>

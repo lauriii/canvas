@@ -21,6 +21,7 @@ import {
   previewApi,
   useQueuedPostPreviewMutation,
   waitForComponentUpdates,
+  waitForLayoutSave,
 } from '@/services/preview';
 
 import type { ComponentProps } from 'react';
@@ -151,6 +152,32 @@ describe('updateComponent', () => {
     expect(isStale()).toBe(false);
     await settleA();
     expect(isStale()).toBe(true);
+  });
+
+  it('waits until the editor frame has saved a layout change', async () => {
+    const { store } = setup();
+    let isSaved = false;
+    waitForLayoutSave(store, Date.now()).then(() => {
+      isSaved = true;
+    });
+    const request = store.dispatch(
+      previewApi.endpoints.postPreview.initiate(
+        {
+          entityType: 'node',
+          entityId: '1',
+          layout,
+          model: {},
+          entity_form_fields: {},
+        },
+        { fixedCacheKey: 'editorFramePreview' },
+      ),
+    );
+    await flush();
+    expect(isSaved).toBe(false);
+    respond[respond.length - 1]({ html: '<p>saved</p>', autoSaves: {} });
+    await request;
+    await flush();
+    expect(isSaved).toBe(true);
   });
 
   it('waits until the form has saved a change to the model', async () => {

@@ -1,6 +1,6 @@
 // @todo: Port tests from code-editor-component-data-slots.cy.jsx to this file since we want to move away from
 //    Cypress unit tests toward vitest. https://www.drupal.org/i/3523490.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   cleanup,
   render,
@@ -13,23 +13,28 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import {
+  addSlot,
   initialState,
   selectCodeComponentProperty,
 } from '@/features/code-editor/codeEditorSlice';
 
 import Slots from './Slots';
 
+import type { ComponentProps } from 'react';
 import type { AppStore } from '@/app/store';
 
 let store: AppStore;
 
-const Wrapper = ({ store }: { store: AppStore }) => (
+const Wrapper = ({
+  store,
+  ...slotsProps
+}: { store: AppStore } & ComponentProps<typeof Slots>) => (
   <AppWrapper
     store={store}
     location="/code-editor/code/test_component"
     path="/code-editor/code/:codeComponentId"
   >
-    <Slots />
+    <Slots {...slotsProps} />
   </AppWrapper>
 );
 
@@ -238,6 +243,89 @@ describe('Slots', () => {
       expect(
         screen.queryByRole('textbox', { name: 'Slot name' }),
       ).not.toBeInTheDocument();
+    });
+  });
+  describe('options for other editors', () => {
+    const existingSlotId = 'existing-slot-id';
+
+    beforeEach(() => {
+      cleanup();
+    });
+
+    const createStore = () =>
+      makeStore({
+        codeEditor: {
+          ...initialState,
+          codeComponent: {
+            ...initialState.codeComponent,
+            status: true,
+            slots: [{ id: existingSlotId, name: 'Existing', example: '' }],
+          },
+          initialSlotIds: [existingSlotId],
+        },
+      });
+
+    it('keeps the code editor output by default', () => {
+      render(<Wrapper store={createStore()} />);
+      expect(
+        screen.getByText(
+          'Slots allow you to place other components inside of your component.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /Changing the name of an existing slot is not allowed/,
+        ),
+      ).toBeInTheDocument();
+      const nameField = screen.getByRole('textbox', { name: 'Slot name' });
+      expect(nameField).toBeDisabled();
+      expect(nameField).not.toHaveAttribute('aria-invalid', 'true');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('textbox', { name: /Example/ }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
+    });
+
+    it('renders the given slot field, notice, errors, and Add state', () => {
+      render(
+        <Wrapper
+          store={createStore()}
+          renderSlotField={(slot) => <p>Field of {slot.name}</p>}
+          lockedSlotsNotice="Published slots keep their name."
+          helpText={null}
+          nameErrors={new Map([[existingSlotId, 'Use another name.']])}
+          addDisabledReason="No slot is free."
+        />,
+      );
+      expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+      expect(screen.getByText('Field of Existing')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('textbox', { name: /Example/ }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByText('Published slots keep their name.'),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/Slots allow you to place other components/),
+      ).not.toBeInTheDocument();
+      const nameField = screen.getByRole('textbox', { name: 'Slot name' });
+      expect(nameField).toHaveAttribute('aria-invalid', 'true');
+      expect(nameField).toHaveAccessibleDescription('Use another name.');
+      expect(screen.getByRole('alert')).toHaveTextContent('Use another name.');
+    });
+
+    it('adds a slot with the given function', async () => {
+      const store = createStore();
+      const onAdd = vi.fn(() => {
+        store.dispatch(addSlot({ id: 'new', name: 'New slot' }));
+      });
+      render(<Wrapper store={store} onAdd={onAdd} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      expect(onAdd).toHaveBeenCalledOnce();
+      expect(selectCodeComponentProperty('slots')(store.getState())[1]).toEqual(
+        { id: 'new', name: 'New slot', example: '' },
+      );
     });
   });
 });
