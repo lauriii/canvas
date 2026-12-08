@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { makeStore } from '@/app/store';
+import { selectErrors } from '@/components/review/PublishReview.slice';
+import { getCurrentErrors } from '@/components/review/utils';
 import { initialState as configurationInitialState } from '@/features/configuration/configurationSlice';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { patternApi } from '@/services/patterns';
@@ -276,5 +278,60 @@ describe('publishAllPendingChanges', () => {
       listingFetches: 0,
       name: 'Cards A',
     });
+  });
+});
+
+describe('getCurrentErrors', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('hides publish errors once their entity is changed again', async () => {
+    const autoSaveKey = 'canvas_page:2';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.endsWith('session/token')) {
+          return new Response('token');
+        }
+        return new Response(
+          JSON.stringify({
+            errors: [
+              {
+                detail: 'The title is required.',
+                source: { pointer: 'title' },
+                meta: { api_auto_save_key: autoSaveKey, label: 'Page 2' },
+              },
+              {
+                detail: 'Something else failed.',
+                source: { pointer: '' },
+              },
+            ],
+          }),
+          { status: 422, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
+    const store = makeStore({
+      configuration: { ...configurationInitialState, baseUrl: 'http://test/' },
+    });
+    await store.dispatch(
+      pendingChangesApi.endpoints.publishAllPendingChanges.initiate({
+        [autoSaveKey]: pendingChange,
+      }),
+    );
+    const errors = selectErrors(store.getState());
+
+    // Unchanged since publishing: all errors stay.
+    expect(
+      getCurrentErrors(errors, { [autoSaveKey]: pendingChange })?.errors,
+    ).toHaveLength(2);
+    // Changed again: only the errors about other changes stay.
+    expect(
+      getCurrentErrors(errors, {
+        [autoSaveKey]: { ...pendingChange, data_hash: 'hash-3' },
+      })?.errors.map((error) => error.detail),
+    ).toEqual(['Something else failed.']);
   });
 });
