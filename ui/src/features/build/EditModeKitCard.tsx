@@ -38,6 +38,11 @@ interface KitItem {
   source?: string;
 }
 
+interface LabeledKitItem extends KitItem {
+  // The name, plus the source when another item shares the name.
+  label: string;
+}
+
 interface KitGroup {
   kind: EditModeKitKind;
   // Lowercase: "component".
@@ -45,11 +50,42 @@ interface KitGroup {
   // Lowercase: "components".
   noun: string;
   heading: string;
-  items: KitItem[];
+  items: LabeledKitItem[];
   isLoading: boolean;
 }
 
-const byName = (a: KitItem, b: KitItem) => a.name.localeCompare(b.name);
+// How many hidden items the card names before it says "and N more".
+const HIDDEN_NAMES_LIMIT = 5;
+
+/**
+ * Sorts items by name, and labels them so that each one can be told apart.
+ *
+ * An item that shares its name with another one of its group is labeled with
+ * its source too, e.g. "Footer (Blocks)".
+ */
+const labelItems = (items: KitItem[]): LabeledKitItem[] => {
+  const counts = new Map<string, number>();
+  items.forEach((item) =>
+    counts.set(item.name, (counts.get(item.name) ?? 0) + 1),
+  );
+  return [...items]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((item) => ({
+      ...item,
+      label:
+        (counts.get(item.name) ?? 0) > 1 && item.source
+          ? `${item.name} (${item.source})`
+          : item.name,
+    }));
+};
+
+/**
+ * Lists the first few labels, e.g. "Hero, Promo and 3 more".
+ */
+const listLabels = (labels: string[]): string =>
+  labels.length > HIDDEN_NAMES_LIMIT
+    ? `${labels.slice(0, HIDDEN_NAMES_LIMIT).join(', ')} and ${labels.length - HIDDEN_NAMES_LIMIT} more`
+    : labels.join(', ');
 
 /**
  * Says how many items of a group editors are offered, e.g. "18 of 20".
@@ -71,14 +107,12 @@ const summarize = ({ singular, noun, items }: KitGroup): string => {
  */
 const KitRow: React.FC<{
   kind: EditModeKitKind;
-  item: KitItem;
-  // Another item has the same name: say where this one comes from.
-  showSource: boolean;
-}> = ({ kind, item, showSource }) => {
+  item: LabeledKitItem;
+}> = ({ kind, item }) => {
   const setHiddenInEditMode = useSetHiddenInEditMode();
   const offered = isOfferedInEditMode(item);
-  const label =
-    showSource && item.source ? `${item.name} (${item.source})` : item.name;
+  const { label } = item;
+  const action = offered ? HIDE_IN_EDIT_MODE : SHOW_IN_EDIT_MODE;
   return (
     <Flex
       asChild
@@ -107,10 +141,11 @@ const KitRow: React.FC<{
         <Button
           size="1"
           variant="ghost"
-          aria-label={`${offered ? 'Hide' : 'Show'} ${label} in Edit mode`}
+          // Starts with the visible text, so voice control can match it.
+          aria-label={`${action}: ${label}`}
           onClick={() => void setHiddenInEditMode(kind, item.id, offered)}
         >
-          {offered ? HIDE_IN_EDIT_MODE : SHOW_IN_EDIT_MODE}
+          {action}
         </Button>
       </li>
     </Flex>
@@ -152,13 +187,15 @@ const EditModeKitCard: React.FC = () => {
         singular: 'component',
         noun: 'components',
         heading: 'Components',
-        items: Object.values(
-          filterLibraryComponents(
-            components ?? {},
-            visibility,
-            frontendComponentIds,
+        items: labelItems(
+          Object.values(
+            filterLibraryComponents(
+              components ?? {},
+              visibility,
+              frontendComponentIds,
+            ),
           ),
-        ).sort(byName),
+        ),
         isLoading: isComponentsLoading,
       });
     }
@@ -168,8 +205,8 @@ const EditModeKitCard: React.FC = () => {
         singular: 'pattern',
         noun: 'patterns',
         heading: 'Patterns',
-        items: Object.values(patterns ?? {})
-          .filter(
+        items: labelItems(
+          Object.values(patterns ?? {}).filter(
             (pattern) =>
               !externalComponentsOnly ||
               !frontendComponentIds ||
@@ -177,8 +214,8 @@ const EditModeKitCard: React.FC = () => {
                 pattern.layoutModel.layout,
                 frontendComponentIds,
               ),
-          )
-          .sort(byName),
+          ),
+        ),
         isLoading: isPatternsLoading,
       });
     }
@@ -228,7 +265,7 @@ const EditModeKitCard: React.FC = () => {
           {!isLoading && hidden.length > 0 && (
             <Text size="2" color="gray">
               {HIDDEN_IN_EDIT_MODE}:{' '}
-              {hidden.map((item) => item.name).join(', ')}
+              {listLabels(hidden.map((item) => item.label))}
             </Text>
           )}
           <Button
@@ -260,9 +297,6 @@ const EditModeKitCard: React.FC = () => {
                     const items = group.items.filter((item) =>
                       item.name.toLowerCase().includes(term),
                     );
-                    const names = group.items.map((item) => item.name);
-                    const isSharedName = (name: string) =>
-                      names.indexOf(name) !== names.lastIndexOf(name);
                     return (
                       <Flex key={group.kind} direction="column" gap="1" asChild>
                         <section aria-label={group.heading}>
@@ -282,7 +316,6 @@ const EditModeKitCard: React.FC = () => {
                                   key={item.id}
                                   kind={group.kind}
                                   item={item}
-                                  showSource={isSharedName(item.name)}
                                 />
                               ))}
                             </ul>

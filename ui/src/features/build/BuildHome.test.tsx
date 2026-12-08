@@ -309,12 +309,12 @@ describe('BuildHome', () => {
       expect(screen.getAllByTestId('canvas-edit-mode-kit-item')).toHaveLength(
         4,
       );
-      click('Hide Heading in Edit mode');
+      click('Hide in Edit mode: Heading');
       expect(mocks.setComponentHidden).toHaveBeenCalledWith({
         id: 'sdc.theme.heading',
         hidden: true,
       });
-      click('Show Promo in Edit mode');
+      click('Show in Edit mode: Promo');
       expect(mocks.setPatternHidden).toHaveBeenCalledWith({
         id: 'promo',
         hidden: false,
@@ -349,15 +349,49 @@ describe('BuildHome', () => {
       renderHome();
 
       click('Choose what editors can add');
-      click('Hide Footer (Blocks) in Edit mode');
+      click('Hide in Edit mode: Footer (Blocks)');
       expect(mocks.setComponentHidden).toHaveBeenCalledWith({
         id: 'block.footer',
         hidden: true,
       });
       expect(
         screen.getByRole('button', {
-          name: 'Hide Footer (Theme component) in Edit mode',
+          name: 'Hide in Edit mode: Footer (Theme component)',
         }),
+      ).toBeInTheDocument();
+    });
+
+    it('tells apart hidden components that share a name', () => {
+      mocks.components = {
+        'sdc.theme.footer': {
+          ...component('sdc.theme.footer', 'Footer', true),
+          source: 'Theme component',
+        },
+        'block.footer': {
+          ...component('block.footer', 'Footer'),
+          source: 'Blocks',
+        },
+      };
+      mocks.patterns = {};
+      renderHome();
+
+      expect(
+        screen.getByText('Hidden in Edit mode: Footer (Theme component)'),
+      ).toBeInTheDocument();
+    });
+
+    it('names the first few hidden items', () => {
+      mocks.components = Object.fromEntries(
+        ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name) => [
+          `sdc.theme.${name}`,
+          component(`sdc.theme.${name}`, name, true),
+        ]),
+      );
+      mocks.patterns = {};
+      renderHome();
+
+      expect(
+        screen.getByText('Hidden in Edit mode: A, B, C, D, E and 2 more'),
       ).toBeInTheDocument();
     });
 
