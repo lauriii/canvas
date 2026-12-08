@@ -131,11 +131,27 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
       }
     }
 
+    /**
+     * Shows a Build tool in the side menu, switching to Build if needed.
+     *
+     * Build tools (Code, Templates, Headless frontends) are only in the side
+     * menu on Build routes. From an Edit route, the mode switch's Build
+     * segment goes to the Build home.
+     */
+    async revealBuildTool(label: string) {
+      const sideMenu = this.page.getByTestId('canvas-side-menu');
+      await expect(sideMenu).toBeVisible();
+      const item = sideMenu.getByLabel(label);
+      if (!(await item.isVisible())) {
+        await this.page.getByRole('radio', { name: 'Build' }).click();
+        await expect(this.page).toHaveURL(/\/canvas\/build$/);
+      }
+      await expect(item).toBeVisible();
+      return item;
+    }
+
     async openCodePanel() {
-      await this.page
-        .getByTestId('canvas-side-menu')
-        .getByLabel('Code')
-        .click();
+      await (await this.revealBuildTool('Code')).click();
 
       try {
         await expect(
@@ -173,10 +189,7 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
     }
 
     async openTemplatesPanel() {
-      await this.page
-        .getByTestId('canvas-side-menu')
-        .getByLabel('Templates')
-        .click();
+      await (await this.revealBuildTool('Templates')).click();
       try {
         await expect(
           this.page.getByRole('heading', { name: 'Templates' }),
@@ -192,11 +205,31 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
       }
     }
 
+    /**
+     * Opens the brand kit over the current route.
+     *
+     * On Build routes the side menu has a Brand kit item. On Edit routes the
+     * brand kit opens with ?task=brand-kit, as the color picker's "Edit brand
+     * kit" link does; that keeps the page and its selected component.
+     */
     async openBrandKitPanel() {
-      await this.page
-        .getByTestId('canvas-side-menu')
-        .getByLabel('Brand Kit')
-        .click();
+      const sideMenu = this.page.getByTestId('canvas-side-menu');
+      await expect(sideMenu).toBeVisible();
+      const item = sideMenu.getByLabel('Brand Kit');
+      if (await item.isVisible()) {
+        await item.click();
+      } else {
+        // An in-app navigation, so the editor state is kept.
+        await this.page.evaluate(() => {
+          const url = new URL(window.location.href);
+          url.searchParams.set('task', 'brand-kit');
+          window.history.pushState(window.history.state, '', url);
+          window.dispatchEvent(
+            new PopStateEvent('popstate', { state: window.history.state }),
+          );
+        });
+      }
+      await expect(this.page).toHaveURL(/[?&]task=brand-kit/);
       try {
         await expect(
           this.page.getByRole('heading', { name: 'Brand Kit' }),
@@ -207,6 +240,22 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
             (error instanceof Error ? error.message : String(error)),
         );
       }
+    }
+
+    /**
+     * Closes the brand kit with the Build bar's "Done".
+     *
+     * The page under the brand kit is read-only until then.
+     */
+    async closeBrandKit() {
+      await this.page
+        .getByTestId('canvas-build-bar')
+        .getByRole('button', { name: 'Done' })
+        .click();
+      await expect(this.page).not.toHaveURL(/[?&]task=brand-kit/);
+      await expect(
+        this.page.getByRole('heading', { name: 'Brand Kit' }),
+      ).toBeHidden();
     }
 
     async openContentPanel() {

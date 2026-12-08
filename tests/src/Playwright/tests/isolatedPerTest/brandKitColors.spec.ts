@@ -810,10 +810,13 @@ test.describe('brand kit colors', () => {
 
     // Delete gate: usage detection and blocking.
     // Put "Brand Red" on the current page via `brandAll` and publish, so
-    // ColorAudit finds it in the latest content revision.
+    // ColorAudit finds it in the latest content revision. The page is
+    // read-only while the brand kit is open over it.
+    await canvas.closeBrandKit();
     await openColorPropPopover(page, 'brandAll');
     await selectKitColor(page, 'Brand Red');
     await canvas.publishAllChanges();
+    await canvas.openBrandKitPanel();
 
     // Blocked by current revision.
     await page.locator(SEL.row('Brand Red')).hover();
@@ -868,9 +871,11 @@ test.describe('brand kit colors', () => {
       .click();
 
     // Remove Brand Red from the page and republish.
+    await canvas.closeBrandKit();
     await openColorPropPopover(page, 'brandAll');
     await selectKitColor(page, 'Brand Green');
     await canvas.publishAllChanges();
+    await canvas.openBrandKitPanel();
 
     // Still blocked — config entity (pattern) still references it.
     await page.locator(SEL.row('Brand Red')).hover();

@@ -758,11 +758,9 @@ test.describe('Language Select', () => {
 
     // Create a page variant through the Templates panel, disable it and open
     // it. A disabled variant is reported as new by the layout API, but the
-    // langcode endpoint only exists for canvas_page.
-    await page
-      .getByTestId('canvas-side-menu')
-      .getByRole('button', { name: 'Templates' })
-      .click();
+    // langcode endpoint only exists for canvas_page. Templates are a Build
+    // tool.
+    await canvas.openTemplatesPanel();
     await page.getByTestId('canvas-page-variant-new-button').click();
     await page.getByTestId('canvas-page-variant-label-input').fill('Marketing');
     await page.getByRole('button', { name: 'Create template' }).click();

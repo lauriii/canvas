@@ -18,11 +18,19 @@ import type { Page } from '@playwright/test';
 
 test.use({ modules: ['canvas_test_sdc'], enableTestExtensions: true });
 
+/**
+ * Opens the Templates panel, switching to Build first when on a page.
+ *
+ * Templates are a Build tool: the side menu only has them on Build routes.
+ */
 async function openTemplatesPanel(page: Page) {
-  await page
-    .getByTestId('canvas-side-menu')
-    .getByRole('button', { name: 'Templates' })
-    .click();
+  const sideMenu = page.getByTestId('canvas-side-menu');
+  await expect(sideMenu).toBeVisible();
+  const templates = sideMenu.getByRole('button', { name: 'Templates' });
+  if (!(await templates.isVisible())) {
+    await page.getByRole('radio', { name: 'Build' }).click();
+  }
+  await templates.click();
 }
 
 async function createVariant(page: Page, label: string, id: string) {
