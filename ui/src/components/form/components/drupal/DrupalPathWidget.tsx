@@ -152,7 +152,9 @@ const DrupalPathWidget = ({
       shouldGenerate = true;
     }
 
-    if (shouldGenerate) {
+    // On load, an auto-generated path already matches the title. Sending it
+    // again would record a page data change and an undo step nobody made.
+    if (shouldGenerate && generatedPath !== pathValue) {
       setLastGeneratedPath(generatedPath);
       const syntheticEvent = {
         target: {
