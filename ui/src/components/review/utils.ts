@@ -70,6 +70,40 @@ export function getGroupLabel(entityType: string): string {
   }
 }
 
+/**
+ * The sections of the review list.
+ *
+ * "content" is "This page and content": pages, other content entities and
+ * site settings such as the homepage. "shared" is "Shared parts": what pages
+ * share, so a change there reaches every page that uses it. Both sections are
+ * selectable and publish together: the server checks what a selection
+ * depends on.
+ */
+export type ReviewSection = 'content' | 'shared';
+
+export const REVIEW_SECTION_LABELS: Record<ReviewSection, string> = {
+  content: 'This page and content',
+  shared: 'Shared parts',
+};
+
+const SHARED_PART_ENTITY_TYPES = new Set([
+  'asset_library',
+  'brand_kit',
+  'component',
+  'content_template',
+  'js_component',
+  'page_region',
+  'page_variant',
+  'pattern',
+]);
+
+/**
+ * Returns the review section of a change's entity type.
+ */
+export function getReviewSection(entityType: string): ReviewSection {
+  return SHARED_PART_ENTITY_TYPES.has(entityType) ? 'shared' : 'content';
+}
+
 export function getReviewGroupKey(entityType: string): string {
   switch (entityType) {
     case 'brand_kit':

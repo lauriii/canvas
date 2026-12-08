@@ -15,13 +15,14 @@ import {
 
 import PermissionCheck from '@/components/PermissionCheck';
 import ReviewErrors from '@/components/review/ReviewErrors';
-import { getReviewGroupKey } from '@/components/review/utils';
+import { getReviewGroupKey, getReviewSection } from '@/components/review/utils';
 import { Divider } from '@/features/code-editor/component-data/FormElement';
 import { isConflictUxEnabled } from '@/features/conflict/conflictUtils';
 
-import ChangeList from './changes/ChangeList';
+import ChangeSection from './changes/ChangeSection';
 import ConflictBanner from './ConflictBanner';
 
+import type { ReviewSection } from '@/components/review/utils';
 import type { ErrorResponse } from '@/services/pendingChangesApi';
 import type {
   UnpublishedChange,
@@ -53,8 +54,17 @@ interface PublishReviewProps {
     string,
     { status: boolean; isNew?: boolean; hasUnsavedStatusChange?: boolean }
   >;
+  // List "Shared parts" before "This page and content", as Build does.
+  sharedFirst?: boolean;
 }
 
+/**
+ * The review list of unpublished changes, and its Publish button.
+ *
+ * Changes are listed in two sections, "This page and content" and "Shared
+ * parts". Both are selectable and publish together, so the server's
+ * dependency checks see the whole selection.
+ */
 const PublishReview: React.FC<PublishReviewProps> = ({
   title = DEFAULT_TITLE,
   changes,
@@ -73,6 +83,7 @@ const PublishReview: React.FC<PublishReviewProps> = ({
   isFetching = false,
   conflictCount = 0,
   pageStatusMap,
+  sharedFirst = false,
 }) => {
   const conflictUxEnabled = isConflictUxEnabled();
   // State to manage the open/close state of the popover
@@ -209,17 +220,28 @@ const PublishReview: React.FC<PublishReviewProps> = ({
     return `Publish ${selectedAvailableChanges.length} selected`;
   }, [isPublishing, isBusy, hasPublished, changes, selectedAvailableChanges]);
 
-  const groups: UnpublishedChangeGroups = useMemo(() => {
-    if (!changes?.length) return {};
-    return changes.reduce((acc, change) => {
-      const key = getReviewGroupKey(change.entity_type ?? 'unknown');
-      if (!acc[key]) {
-        acc[key] = [];
-      }
-      acc[key].push(change);
-      return acc;
-    }, {} as UnpublishedChangeGroups);
-  }, [changes]);
+  const sections = useMemo(() => {
+    const bySection: Record<
+      ReviewSection,
+      { changes: UnpublishedChange[]; groups: UnpublishedChangeGroups }
+    > = {
+      content: { changes: [], groups: {} },
+      shared: { changes: [], groups: {} },
+    };
+    (changes ?? []).forEach((change) => {
+      const entityType = change.entity_type ?? 'unknown';
+      const section = bySection[getReviewSection(entityType)];
+      const key = getReviewGroupKey(entityType);
+      section.changes.push(change);
+      section.groups[key] = [...(section.groups[key] ?? []), change];
+    });
+    const order: ReviewSection[] = sharedFirst
+      ? ['shared', 'content']
+      : ['content', 'shared'];
+    return order
+      .filter((section) => bySection[section].changes.length > 0)
+      .map((section) => ({ section, ...bySection[section] }));
+  }, [changes, sharedFirst]);
 
   // Remove selections if all are selected, otherwise select all
   const handleSelectAll = () => {
@@ -348,21 +370,22 @@ const PublishReview: React.FC<PublishReviewProps> = ({
                 </Box>
               )}
               <Box px="4" pt="4">
-                {changes?.length > 0 && (
-                  <>
-                    <ChangeList
-                      groups={groups}
-                      isBusy={isBusy}
-                      selectedChanges={selectedAvailableChanges}
-                      setSelectedChanges={setSelectedChanges}
-                      onDiscardClick={handleDiscardClick}
-                      onViewClick={onViewClick}
-                      isViewChangeAvailable={isViewChangeAvailable}
-                      onResolveConflict={handleResolveConflict}
-                      pageStatusMap={pageStatusMap}
-                    />
-                  </>
-                )}
+                {sections.map(({ section, changes, groups }) => (
+                  <ChangeSection
+                    key={section}
+                    section={section}
+                    changes={changes}
+                    groups={groups}
+                    isBusy={isBusy}
+                    selectedChanges={selectedAvailableChanges}
+                    setSelectedChanges={setSelectedChanges}
+                    onDiscardClick={handleDiscardClick}
+                    onViewClick={onViewClick}
+                    isViewChangeAvailable={isViewChangeAvailable}
+                    onResolveConflict={handleResolveConflict}
+                    pageStatusMap={pageStatusMap}
+                  />
+                ))}
               </Box>
             </ScrollArea>
           </Box>
