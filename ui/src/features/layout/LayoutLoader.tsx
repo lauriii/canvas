@@ -48,12 +48,13 @@ const LayoutLoader = () => {
 
   useEffect(() => {
     if (isError && error && !isFetching) {
-      // Returning from Build to a page that was deleted meanwhile: go to the
-      // Edit home instead of showing an error.
+      // Returning from Build to a page that was deleted meanwhile, or that
+      // the current user may no longer edit: go to the Edit home instead of
+      // showing an error.
       if (
         isReturnNavigation(navigationState) &&
         'status' in error &&
-        error.status === 404
+        (error.status === 404 || error.status === 403)
       ) {
         dispatch(forgetReturnTo());
         navigate(EDIT_HOME_PATH, { replace: true });

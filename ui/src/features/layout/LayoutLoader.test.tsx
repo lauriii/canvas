@@ -1,6 +1,6 @@
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 import { makeStore } from '@/app/store';
@@ -8,11 +8,13 @@ import ErrorBoundary from '@/components/error/ErrorBoundary';
 import LayoutLoader from '@/features/layout/LayoutLoader';
 import { selectReturnTo, setReturnTo } from '@/features/ui/uiSlice';
 
+const mocks = vi.hoisted(() => ({ status: 404 }));
+
 vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useGetPageLayoutQuery: () => ({
     data: undefined,
-    error: { status: 404, data: {} },
+    error: { status: mocks.status, data: {} },
     isError: true,
     isFetching: false,
     refetch: () => undefined,
@@ -58,7 +60,15 @@ const renderLoader = (state: unknown) => {
 };
 
 describe('LayoutLoader', () => {
-  it('sends a return to a deleted page to the Edit home', () => {
+  beforeEach(() => {
+    mocks.status = 404;
+  });
+
+  it.each([
+    [404, 'deleted'],
+    [403, 'no longer accessible'],
+  ])('sends a return to a page that is %s (%s) to the Edit home', (status) => {
+    mocks.status = status;
     const store = renderLoader({ canvasReturn: true });
 
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/editor$/);

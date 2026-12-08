@@ -1,6 +1,7 @@
 import { createSelector } from '@reduxjs/toolkit';
 
 import { createAppSlice } from '@/app/createAppSlice';
+import { getCurrentUserId } from '@/utils/drupal-globals';
 
 import type { Action, PayloadAction } from '@reduxjs/toolkit';
 
@@ -55,9 +56,16 @@ const LAST_BUILD_PART_STORAGE_KEY = 'Canvas.lastBuildPart';
 // Mirrors a value to sessionStorage, so it survives a reload of the tab.
 // Storage can be unavailable (private browsing, blocked site data): the UI
 // then works without it.
+// The key includes the user ID: sessionStorage outlives a logout, and the next
+// user in the same tab must not be offered the previous user's pages.
+const sessionKey = (key: string): string => {
+  const uid = getCurrentUserId();
+  return uid ? `${key}.${uid}` : key;
+};
+
 const loadFromSession = <T>(key: string): T | null => {
   try {
-    const stored = window.sessionStorage.getItem(key);
+    const stored = window.sessionStorage.getItem(sessionKey(key));
     return stored ? (JSON.parse(stored) as T) : null;
   } catch {
     return null;
@@ -67,9 +75,9 @@ const loadFromSession = <T>(key: string): T | null => {
 const saveToSession = (key: string, value: unknown) => {
   try {
     if (value === null) {
-      window.sessionStorage.removeItem(key);
+      window.sessionStorage.removeItem(sessionKey(key));
     } else {
-      window.sessionStorage.setItem(key, JSON.stringify(value));
+      window.sessionStorage.setItem(sessionKey(key), JSON.stringify(value));
     }
   } catch {
     // Storage is unavailable: keep the value in memory only.

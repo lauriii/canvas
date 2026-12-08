@@ -19,6 +19,13 @@ import { pageDataFormApi } from '@/services/pageDataForm';
 import type { PropsWithChildren } from 'react';
 import type { AppStore } from '@/app/store';
 
+const mocks = vi.hoisted(() => ({ uid: undefined as string | undefined }));
+
+vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCurrentUserId: () => mocks.uid,
+}));
+
 const Location = () => {
   const { pathname, search, state } = useLocation();
   return (
@@ -104,6 +111,25 @@ describe('returnTo state', () => {
   afterEach(() => {
     window.sessionStorage.clear();
     vi.restoreAllMocks();
+    mocks.uid = undefined;
+  });
+
+  it('is kept per user, so the next user in the tab starts afresh', async () => {
+    const returnTo = { path: '/editor/canvas_page/7', label: 'Pricing' };
+    mocks.uid = '1';
+    makeStore().dispatch(setReturnTo(returnTo));
+    expect(window.sessionStorage.getItem('Canvas.returnTo.1')).not.toBeNull();
+
+    // A reload after logging in as another user.
+    vi.resetModules();
+    mocks.uid = '2';
+    const otherUser = await import('@/features/ui/uiSlice');
+    expect(otherUser.initialState.returnTo).toBeNull();
+
+    vi.resetModules();
+    mocks.uid = '1';
+    const sameUser = await import('@/features/ui/uiSlice');
+    expect(sameUser.initialState.returnTo).toEqual(returnTo);
   });
 
   it('is mirrored to sessionStorage', () => {

@@ -13,6 +13,9 @@ export const getDrupal = () => Drupal;
 export const getDrupalSettings = (): DrupalSettings => drupalSettings;
 export const getCanvasSettings = () => drupalSettings?.canvas;
 export const getBaseUrl = () => drupalSettings?.path?.baseUrl;
+// Added by Drupal core's user module.
+export const getCurrentUserId = (): string | undefined =>
+  drupalSettings?.user?.uid?.toString();
 export const getLanguages = (): Language[] =>
   drupalSettings?.canvas?.languages ?? [];
 
