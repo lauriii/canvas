@@ -14,8 +14,8 @@ import {
   BRAND_KIT_TASK,
   BUILD_HOME_PATH,
   closeTaskLocation,
+  getBuildOrigin,
   isBrandKitTask,
-  isBuildPath,
   withTask,
 } from '@/hooks/useWorkspaceMode';
 import { useGetContentListQuery } from '@/services/content';
@@ -37,8 +37,9 @@ export const showsNoPage = (pathname: string): boolean =>
  * The brand kit opens over the current route, so its changes can be previewed
  * on a real page. From routes that show no page (the Build and Edit homes,
  * headless frontends and extension pages), it opens over the preview page.
- * Leaving a Build route, it records that route: Build's tools stay while the
- * brand kit is open, and closing it leads back there.
+ * Leaving a Build route (or an extension page opened from one), it records
+ * that Build route: Build's tools stay while the brand kit is open, and
+ * closing it leads back there.
  *
  * @param pathname
  *   The current route path.
@@ -54,14 +55,14 @@ export const brandKitLocation = (
   search: string,
   previewPage: LabeledLocation | null,
 ): string => {
+  const from = getBuildOrigin(pathname, search) ?? undefined;
   if (showsNoPage(pathname) && previewPage) {
     const [path, query = ''] = previewPage.path.split('?');
-    const from = isBuildPath(pathname) ? pathname : undefined;
     return `${path}${withTask(query, BRAND_KIT_TASK, from)}`;
   }
   // Extension pages have no panels to open the brand kit in.
   if (pathname.startsWith('/app/')) {
-    return `${EDIT_HOME_PATH}${withTask('', BRAND_KIT_TASK)}`;
+    return `${EDIT_HOME_PATH}${withTask('', BRAND_KIT_TASK, from)}`;
   }
   return `${pathname}${withTask(search, BRAND_KIT_TASK)}`;
 };

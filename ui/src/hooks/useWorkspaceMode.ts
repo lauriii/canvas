@@ -36,13 +36,17 @@ export const TASK_PARAM = 'task';
 export const BRAND_KIT_TASK = 'brand-kit';
 
 /**
- * The search parameter that holds the Build route a task was opened from.
+ * The search parameter that holds the Build route something was opened from.
  *
  * The brand kit opened from a Build route that shows no page (the Build home,
  * headless frontends) opens over a page. This parameter keeps Build's tools
  * while it is open, and leads back to that route when it closes.
  *
+ * A page extension that appears in both modes is opened from Build's side
+ * menu with this parameter, so its page stays in Build.
+ *
  * @see getTaskOrigin()
+ * @see getExtensionOrigin()
  */
 export const TASK_FROM_PARAM = 'from';
 
@@ -160,7 +164,8 @@ export const getPageExtension = (pathname: string): PageExtension | null => {
  * Whether a route belongs to a Build tool, whatever its query string.
  *
  * A page extension's route (/app/:extensionId) is Build when the extension
- * appears in Build only. One that appears in both modes opens in Edit.
+ * appears in Build only. One that appears in both modes is Build only when
+ * opened from Build: see isBuildLocation().
  */
 export const isBuildPath = (pathname: string): boolean => {
   if (
@@ -172,6 +177,38 @@ export const isBuildPath = (pathname: string): boolean => {
   const pageExtension = getPageExtension(pathname);
   return !!pageExtension && !isExtensionInMode(pageExtension, 'edit');
 };
+
+/**
+ * Returns the Build route a page extension in both modes was opened from.
+ *
+ * Null for other routes, or when it was not opened from a Build route. Only a
+ * Build route counts, so the parameter can't lead anywhere else.
+ *
+ * @see TASK_FROM_PARAM
+ */
+export const getExtensionOrigin = (
+  pathname: string,
+  search: string,
+): string | null => {
+  const pageExtension = getPageExtension(pathname);
+  if (!pageExtension || !isExtensionInMode(pageExtension, 'build')) {
+    return null;
+  }
+  const from = new URLSearchParams(search).get(TASK_FROM_PARAM);
+  return from && isBuildPath(from) ? from : null;
+};
+
+/**
+ * Whether a location belongs to a Build tool, ignoring a task opened over it.
+ *
+ * That is a Build route, or the page of an extension in both modes opened
+ * from one.
+ *
+ * @see isBuildPath()
+ * @see getExtensionOrigin()
+ */
+export const isBuildLocation = (pathname: string, search: string): boolean =>
+  isBuildPath(pathname) || !!getExtensionOrigin(pathname, search);
 
 /**
  * Returns the Build route a task was opened from, or null.
@@ -187,6 +224,23 @@ export const getTaskOrigin = (search: string): string | null => {
   const from = new URLSearchParams(search).get(TASK_FROM_PARAM);
   return from && isBuildPath(from) ? from : null;
 };
+
+/**
+ * Returns the Build route to come back to when leaving a location, or null.
+ *
+ * That is the route itself when it is a Build route, or else the Build route
+ * that a task or a page extension in both modes was opened from. Null outside
+ * Build.
+ *
+ * @see TASK_FROM_PARAM
+ */
+export const getBuildOrigin = (
+  pathname: string,
+  search: string,
+): string | null =>
+  isBuildPath(pathname)
+    ? pathname
+    : (getTaskOrigin(search) ?? getExtensionOrigin(pathname, search));
 
 /**
  * Returns the location that closes the task open over a route.
@@ -211,7 +265,8 @@ export const isEditEntityPath = (pathname: string): boolean =>
  * Build:
  * - /build, /template, /code-editor, /headless, /pattern and page templates
  *   (/editor/page_variant/*);
- * - pages of extensions that appear in Build only (/app/:extensionId);
+ * - pages of extensions that appear in Build only (/app/:extensionId), and of
+ *   extensions in both modes when opened from Build (?from=<Build route>);
  * - any route with ?task=brand-kit, which opens the brand kit over it.
  *
  * Everything else is Edit, including /review, /conflict, /preview,
@@ -227,7 +282,9 @@ export const getWorkspaceMode = (
   pathname: string,
   search: string,
 ): WorkspaceMode =>
-  isBrandKitTask(search) || isBuildPath(pathname) ? 'build' : 'edit';
+  isBrandKitTask(search) || isBuildLocation(pathname, search)
+    ? 'build'
+    : 'edit';
 
 /**
  * Returns the mode whose tools the side menu and side panels show.
@@ -242,7 +299,7 @@ export const getRouteMode = (
   pathname: string,
   search: string,
 ): WorkspaceMode =>
-  getTaskOrigin(search) ? 'build' : getWorkspaceMode(pathname, '');
+  getTaskOrigin(search) || isBuildLocation(pathname, search) ? 'build' : 'edit';
 
 /**
  * Returns whether a mode has extensions for the Extensions panel.

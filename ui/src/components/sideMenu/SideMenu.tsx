@@ -32,7 +32,9 @@ import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useWorkspaceMode, {
   BUILD_HOME_PATH,
   canBuild,
+  getBuildOrigin,
   isExtensionInMode,
+  TASK_FROM_PARAM,
   useHasModeExtensions,
 } from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
@@ -72,7 +74,9 @@ interface SideMenuProps {}
  * and Edit extensions. Build lists every Build tool the user may use:
  * Overview (the Build home), Layers, Library, Templates, Code, Brand kit,
  * Headless frontends and Build extensions. Extensions appear in the modes
- * they declare, or else the mode of their type (see getExtensionModes()). The items follow the route, not a
+ * they declare, or else the mode of their type (see getExtensionModes()).
+ * Build links an extension in both modes with the Build route it is opened
+ * from, so its page stays in Build. The items follow the route, not a
  * task opened over it, so opening the brand kit over a page keeps Edit's. The
  * brand kit opened from a Build route over a page keeps Build's.
  *
@@ -170,7 +174,16 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
     ...modePageExtensions.map((ext): SideMenuLink => ({
       type: 'link',
       id: `page-ext-${ext.id}`,
-      href: `/app/${ext.id}`,
+      // In Build, an extension in both modes is opened with the Build route
+      // it was opened from, so its page stays in Build.
+      // @see getExtensionOrigin()
+      href:
+        isEditMode || !isExtensionInMode(ext, 'edit')
+          ? `/app/${ext.id}`
+          : `/app/${ext.id}?${new URLSearchParams({
+              [TASK_FROM_PARAM]:
+                getBuildOrigin(pathname, search) ?? BUILD_HOME_PATH,
+            })}`,
       icon: ext.icon ? (
         <span
           className={styles.maskIcon}
@@ -288,8 +301,9 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
             return <hr key={index} className={styles.separator} />;
           }
           if (item.type === 'link') {
+            const [itemPath] = item.href.split('?');
             const isActive =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
+              pathname === itemPath || pathname.startsWith(`${itemPath}/`);
             return (
               <Tooltip key={item.id} content={item.label} side="right">
                 <Button

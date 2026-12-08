@@ -241,7 +241,9 @@ export const useBuildPart = (): BuildPart | null => {
       isLoaded: !!patternName,
     };
   }
-  // Pages of extensions that appear in Build only.
+  // Pages of extensions that appear in Build only, or in both modes when
+  // opened from Build.
+  // @see getExtensionOrigin()
   const pageExtension = root === 'app' ? getPageExtension(pathname) : null;
   if (pageExtension) {
     return {

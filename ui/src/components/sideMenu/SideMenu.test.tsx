@@ -314,6 +314,45 @@ describe('SideMenu', () => {
       expect(menuLabels()).not.toContain('reports page');
     });
 
+    it('keeps Build for an extension in both modes opened from Build', () => {
+      getCanvasSettings().pageExtensions = [
+        {
+          id: 'both',
+          name: 'Both page',
+          url: '/canvas/app/both',
+          extension_url: '',
+          icon: '',
+          modes: ['edit', 'build'],
+        },
+      ];
+      const { unmount } = renderSideMenu({
+        location: '/template/node/article/full',
+      });
+      fireEvent.click(screen.getByRole('link', { name: 'Both page' }));
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        `/app/both?from=${encodeURIComponent('/template/node/article/full')}`,
+      );
+      // Build's items stay, and the link is current.
+      expect(screen.getByRole('link', { name: 'Overview' })).toBeVisible();
+      expect(screen.getByRole('link', { name: 'Both page' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      // From the extension page, the link keeps where Build was left.
+      expect(screen.getByRole('link', { name: 'Both page' })).toHaveAttribute(
+        'href',
+        `/app/both?from=${encodeURIComponent('/template/node/article/full')}`,
+      );
+      unmount();
+
+      // Edit links it as is.
+      renderSideMenu({ location: '/editor/canvas_page/1' });
+      expect(screen.getByRole('link', { name: 'Both page' })).toHaveAttribute(
+        'href',
+        '/app/both',
+      );
+    });
+
     it('opens a Build panel from a Build extension page on the Build home', () => {
       getCanvasSettings().pageExtensions = [
         {

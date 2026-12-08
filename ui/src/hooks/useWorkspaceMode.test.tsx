@@ -5,7 +5,9 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 import { makeStore } from '@/app/store';
 import useWorkspaceMode, {
   closeTaskLocation,
+  getBuildOrigin,
   getExtensionModes,
+  getExtensionOrigin,
   getRouteMode,
   getTaskOrigin,
   getWorkspaceMode,
@@ -17,7 +19,7 @@ import useWorkspaceMode, {
 import type { PropsWithChildren } from 'react';
 
 // URL-encoded slashes, as in ?from=%2Fbuild.
-// @cspell:ignore Feditor Fbuild Fexample
+// @cspell:ignore Feditor Fbuild Fexample Ftemplate Fnode Farticle Ffull Fcanvas
 
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
@@ -65,10 +67,16 @@ describe('getWorkspaceMode', () => {
     ['/preview/canvas_page/1/', '', 'edit'],
     ['/preview/template/node/article/1/full', '', 'edit'],
     ['/segments/', '', 'edit'],
-    // Page extensions open in Edit, unless they appear in Build only.
+    // Page extensions open in Edit, unless they appear in Build only, or in
+    // both modes and are opened from a Build route.
     ['/app/tool', '', 'edit'],
     ['/app/tool/sub', '', 'edit'],
+    ['/app/tool', '?from=%2Fbuild', 'edit'],
     ['/app/both', '', 'edit'],
+    ['/app/both', '?from=%2Fbuild', 'build'],
+    ['/app/both', '?from=%2Ftemplate%2Fnode%2Farticle%2Ffull', 'build'],
+    ['/app/both', '?from=%2Feditor%2Fcanvas_page%2F1', 'edit'],
+    ['/app/both', '?from=%2F%2Fexample.com', 'edit'],
     ['/app/tokens', '', 'build'],
     ['/app/tokens/sub', '', 'build'],
     // Look-alike paths.
@@ -128,6 +136,42 @@ describe('withTask', () => {
       '?task=brand-kit&from=%2Fbuild',
     );
     expect(withTask('?a=1&task=brand-kit&from=%2Fbuild', null)).toBe('?a=1');
+  });
+});
+
+describe('getExtensionOrigin and getBuildOrigin', () => {
+  beforeEach(() => {
+    mocks.settings = {
+      pageExtensions: [
+        { id: 'tool' },
+        { id: 'both', modes: ['edit', 'build'] },
+        { id: 'tokens', modes: ['build'] },
+      ],
+    };
+  });
+
+  it('keeps Build for an extension in both modes opened from Build', () => {
+    const search = '?from=%2Fbuild';
+    expect(getExtensionOrigin('/app/both', search)).toBe('/build');
+    expect(getRouteMode('/app/both', search)).toBe('build');
+    expect(getBuildOrigin('/app/both', search)).toBe('/build');
+    // Only extensions that appear in Build count.
+    expect(getExtensionOrigin('/app/tool', search)).toBeNull();
+    expect(getRouteMode('/app/tool', search)).toBe('edit');
+  });
+
+  it('returns the Build route to come back to', () => {
+    expect(getBuildOrigin('/template/node/article/full', '')).toBe(
+      '/template/node/article/full',
+    );
+    expect(getBuildOrigin('/app/tokens', '')).toBe('/app/tokens');
+    expect(
+      getBuildOrigin('/editor/canvas_page/1', '?task=brand-kit&from=%2Fbuild'),
+    ).toBe('/build');
+    expect(getBuildOrigin('/editor/canvas_page/1', '?task=brand-kit')).toBe(
+      null,
+    );
+    expect(getBuildOrigin('/app/both', '')).toBeNull();
   });
 });
 

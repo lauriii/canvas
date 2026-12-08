@@ -72,7 +72,8 @@ modes:
 
 A page extension that appears in Build only opens as a Build screen, with the
 bar that leads back to the page the user came from. A page extension that
-appears in Edit, or in both modes, opens as an Edit screen.
+appears in Edit only opens as an Edit screen. A page extension that appears in
+both modes opens in the mode whose side menu the user opened it from.
 
 Modes only decide where Canvas lists the extension. They don't control who may
 use it: use `permissions` for that.
