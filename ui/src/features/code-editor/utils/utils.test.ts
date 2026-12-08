@@ -2,8 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   detectValidPropOrSlotChange,
+  DUPLICATE_PROP_NAME_MESSAGE,
+  getPropNameErrors,
   getTranslatableStringsPayload,
+  MISSING_PROP_NAME_MESSAGE,
+  PROP_NAME_CHARACTERS_MESSAGE,
+  PROP_NAME_START_MESSAGE,
+  PROP_NAME_WITHOUT_LETTERS_MESSAGE,
 } from './utils';
+
+import type { CodeComponentProp } from '@/types/CodeComponent';
 
 describe('detectValidSlotsOrPropChange', () => {
   it('invalid change when arrays are identical', () => {
@@ -173,5 +181,53 @@ export default () => [useTranslation().t('Card'), useLabel(), Badge];`,
       ),
     ).toEqual({});
     expect(getTranslatableStringsPayload('const x = ;')).toEqual({});
+  });
+});
+
+describe('getPropNameErrors', () => {
+  const prop = (id: string, name: string): CodeComponentProp => ({
+    id,
+    name,
+    type: 'string',
+    derivedType: 'text',
+  });
+
+  it('reports names that do not give a valid machine name', () => {
+    const props = [
+      prop('digits', '123'),
+      prop('digitFirst', '2col'),
+      prop('symbols', '!!!'),
+      prop('nonLatin', '名前'),
+      prop('valid', 'Column 2'),
+      prop('accented', 'Über title'),
+      prop('unnamed', ''),
+      prop('spaces', '  '),
+    ];
+    const errors = getPropNameErrors(props, undefined, new Set(['spaces']));
+    expect(Object.fromEntries(errors)).toEqual({
+      digits: PROP_NAME_START_MESSAGE,
+      digitFirst: PROP_NAME_START_MESSAGE,
+      symbols: PROP_NAME_WITHOUT_LETTERS_MESSAGE,
+      nonLatin: PROP_NAME_CHARACTERS_MESSAGE,
+      spaces: MISSING_PROP_NAME_MESSAGE,
+    });
+  });
+
+  it('reports a name that an earlier item uses', () => {
+    const props = [prop('first', 'Title'), prop('second', 'title')];
+    expect(Object.fromEntries(getPropNameErrors(props))).toEqual({
+      second: DUPLICATE_PROP_NAME_MESSAGE,
+    });
+    expect(
+      Object.fromEntries(
+        getPropNameErrors(
+          props,
+          undefined,
+          undefined,
+          undefined,
+          'A slot with this name already exists.',
+        ),
+      ),
+    ).toEqual({ second: 'A slot with this name already exists.' });
   });
 });

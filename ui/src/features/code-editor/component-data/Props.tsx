@@ -43,7 +43,9 @@ import FormPropTypeLink, {
 } from '@/features/code-editor/component-data/forms/FormPropTypeLink';
 import FormPropTypeTextField from '@/features/code-editor/component-data/forms/FormPropTypeTextField';
 import FormPropTypeVideo from '@/features/code-editor/component-data/forms/FormPropTypeVideo';
+import NameField from '@/features/code-editor/component-data/NameField';
 import SortableList from '@/features/code-editor/component-data/SortableList';
+import { getPropNameErrors } from '@/features/code-editor/utils/utils';
 import {
   VALUE_MODE_LIMITED,
   VALUE_MODE_UNLIMITED,
@@ -113,6 +115,8 @@ export default function Props() {
     return new Set(initialPropIds);
   }, [componentStatus, initialPropIds]);
 
+  const nameErrors = useMemo(() => getPropNameErrors(props), [props]);
+
   /**
    * Helper function to create a new array with the specified count,
    * preserving existing values and filling new slots with default value.
@@ -180,25 +184,17 @@ export default function Props() {
       <Flex direction="column" flexGrow="1">
         <Flex mb="4" gap="4" align="end" width="100%" wrap="wrap">
           <Box flexShrink="0" flexGrow="1">
-            <FormElement>
-              <Label htmlFor={`prop-name-${prop.id}`}>Prop name</Label>
-              <TextField.Root
-                autoComplete="off"
-                id={`prop-name-${prop.id}`}
-                placeholder="Enter a name"
-                value={prop.name}
-                size="1"
-                onChange={(e) =>
-                  dispatch(
-                    updateProp({
-                      id: prop.id,
-                      updates: { name: e.target.value },
-                    }),
-                  )
-                }
-                disabled={disabledPropIds.has(prop.id)}
-              />
-            </FormElement>
+            <NameField
+              id={`prop-name-${prop.id}`}
+              errorId={`prop-name-error-${prop.id}`}
+              label="Prop name"
+              value={prop.name}
+              onChange={(name) =>
+                dispatch(updateProp({ id: prop.id, updates: { name } }))
+              }
+              disabled={disabledPropIds.has(prop.id)}
+              error={nameErrors.get(prop.id)}
+            />
           </Box>
           <Box flexShrink="0" minWidth="120px">
             <FormElement>

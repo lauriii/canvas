@@ -3,7 +3,7 @@ import {
   InfoCircledIcon,
   QuestionMarkCircledIcon,
 } from '@radix-ui/react-icons';
-import { Box, Callout, Flex, TextField } from '@radix-ui/themes';
+import { Box, Callout, Flex } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import {
@@ -14,12 +14,13 @@ import {
   selectInitialSlotIds,
   updateSlot,
 } from '@/features/code-editor/codeEditorSlice';
-import {
-  FormElement,
-  Label,
-} from '@/features/code-editor/component-data/FormElement';
 import FormPropTypeSlot from '@/features/code-editor/component-data/forms/FormPropTypeSlot';
+import NameField from '@/features/code-editor/component-data/NameField';
 import SortableList from '@/features/code-editor/component-data/SortableList';
+import {
+  DUPLICATE_SLOT_NAME_MESSAGE,
+  getPropNameErrors,
+} from '@/features/code-editor/utils/utils';
 
 import type { CodeComponentSlot } from '@/types/CodeComponent';
 
@@ -34,6 +35,18 @@ export default function Slots() {
     if (!componentStatus) return new Set<string>();
     return new Set(initialSlotIds);
   }, [componentStatus, initialSlotIds]);
+
+  const nameErrors = useMemo(
+    () =>
+      getPropNameErrors(
+        slots,
+        undefined,
+        undefined,
+        undefined,
+        DUPLICATE_SLOT_NAME_MESSAGE,
+      ),
+    [slots],
+  );
 
   const handleAddSlot = () => {
     dispatch(addSlot());
@@ -50,25 +63,17 @@ export default function Slots() {
   const renderSlotContent = (slot: CodeComponentSlot) => (
     <Flex direction="column" flexGrow="1">
       <Box mb="4" width="100%" flexShrink="0" flexGrow="1">
-        <FormElement>
-          <Label htmlFor={`slot-name-${slot.id}`}>Slot name</Label>
-          <TextField.Root
-            autoComplete="off"
-            id={`slot-name-${slot.id}`}
-            placeholder="Enter a name"
-            value={slot.name}
-            size="1"
-            onChange={(e) =>
-              dispatch(
-                updateSlot({
-                  id: slot.id,
-                  updates: { name: e.target.value },
-                }),
-              )
-            }
-            disabled={disabledSlotIds.has(slot.id)}
-          />
-        </FormElement>
+        <NameField
+          id={`slot-name-${slot.id}`}
+          errorId={`slot-name-error-${slot.id}`}
+          label="Slot name"
+          value={slot.name}
+          onChange={(name) =>
+            dispatch(updateSlot({ id: slot.id, updates: { name } }))
+          }
+          disabled={disabledSlotIds.has(slot.id)}
+          error={nameErrors.get(slot.id)}
+        />
       </Box>
       <FormPropTypeSlot id={slot.id} example={slot.example} />
     </Flex>
