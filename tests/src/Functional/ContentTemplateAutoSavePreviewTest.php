@@ -9,7 +9,6 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Page;
 use Drupal\Component\Serialization\Json;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\dynamic_page_cache\EventSubscriber\DynamicPageCacheSubscriber;
 use Drupal\node\Entity\Node;
 use Drupal\Tests\canvas\TestSite\CanvasTestSetup;
@@ -80,7 +79,6 @@ final class ContentTemplateAutoSavePreviewTest extends FunctionalTestBase {
       'administer content templates',
       Page::EDIT_PERMISSION,
     ]);
-    $this->assertInstanceOf(AccountInterface::class, $admin_user);
     $this->drupalLogin($admin_user);
 
     // Create a content template for the teaser view mode.
@@ -306,7 +304,6 @@ final class ContentTemplateAutoSavePreviewTest extends FunctionalTestBase {
       'administer content templates',
       Page::EDIT_PERMISSION,
     ]);
-    $this->assertInstanceOf(AccountInterface::class, $admin_user);
     $this->drupalLogin($admin_user);
 
     // Create a content template for the full view mode.

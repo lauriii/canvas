@@ -14,7 +14,6 @@ use Drupal\Core\Entity\EntityFormInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Messenger\MessengerInterface;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StringTranslation\TranslationInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
@@ -98,7 +97,6 @@ final class FieldUiHooksTest extends CanvasKernelTestBase {
     }
 
     $user = $this->createUser($permissions);
-    self::assertInstanceOf(AccountInterface::class, $user);
     $this->setCurrentUser($user);
 
     $form = [];

@@ -37,8 +37,6 @@ class ComponentMetadataValidationHttpApiTest extends HttpApiTestBase {
     parent::setUp();
     $admin = $this->createUser([JavaScriptComponent::ADMIN_PERMISSION]);
     $limited = $this->createUser(['access content']);
-    \assert($admin instanceof UserInterface);
-    \assert($limited instanceof UserInterface);
     $this->codeComponentAdmin = $admin;
     $this->limitedUser = $limited;
   }

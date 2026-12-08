@@ -333,29 +333,12 @@ final class ComponentInputsEvolutionTest extends CanvasKernelTestBase {
     \assert($block_settings_schema instanceof Mapping);
     $generic_block_settings = $block_settings_schema->getRequiredKeys();
 
-    // This test must pass on every supported core version. Component version hashes are influenced by their
-    // config schema, and for blocks that means depending on the block.settings.*. As block_settings changed between
-    // core versions, there is no single block where we can have the same hash across all of them. So we need to
-    // hardcode these per version.
+    // Component version hashes are influenced by their config schema, and for
+    // blocks that means depending on the `block.settings.*` config schema.
     // @see \Drupal\canvas\ComponentSource\ComponentSourceBase::generateVersionHash()
-    $active_version = match(TRUE) {
-      // The 11.4.x version.
-      version_compare(\Drupal::VERSION, "11.4", '>=') => "abe721cccd8b0087",
-      // The 11.3.x version (the minimum supported).
-      default => "be1c58840b392d8f",
-    };
-    $existing_versions = match(TRUE) {
-      // The 11.4.x versions.
-      version_compare(\Drupal::VERSION, "11.4", '>=') => [$active_version, 'f90417fe5e93dc5e'],
-      // The 11.3.x versions (the minimum supported).
-      default => [$active_version, '0b5af0d270d99618'],
-    };
-    $expected_version = match(TRUE) {
-      // The 11.4.x version.
-      version_compare(\Drupal::VERSION, "11.4", '>=') => "c1eca12f927fb89a",
-      // The 11.3.x version (the minimum supported).
-      default => "365fde88eb533f4b",
-    };
+    $active_version = "abe721cccd8b0087";
+    $existing_versions = [$active_version, 'f90417fe5e93dc5e'];
+    $expected_version = "c1eca12f927fb89a";
 
     // Before the update.
     $before = Component::load('block.canvas_test_block_input_schema_change_poc');
@@ -400,32 +383,10 @@ final class ComponentInputsEvolutionTest extends CanvasKernelTestBase {
    * Tests invalid Block Plugin update: config schema is updated, logic is not.
    */
   public function testBrokenBlockPluginUpdate(): void {
-    // This test must pass on every supported core version. Component version hashes are influenced by their
-    // config schema, and for blocks that means depending on the block.settings.*. As block_settings changed between
-    // core versions, there is no single block where we can have the same hash across all of them. So we need to
-    // hardcode these per version.
-    $active_version = match(TRUE) {
-      // The 11.4.x version.
-      version_compare(\Drupal::VERSION, "11.4", '>=') => "f90417fe5e93dc5e",
-      // The 11.3.x version (the minimum supported), for the original
-      // implementation + schema of the block being tested, because:
-      // - no new version should be generated thanks to the Block
-      //   ComponentSource plugin's ::checkRequirements() observing that the
-      //   value returned by ::defaultConfiguration() is not valid according to
-      //   the updated config schema
-      // - but the config schema has still been altered, and hence the existing
-      //   Component config entity (that was previously valid and working fine)
-      //   now cannot pass validation anymore: that's what the validation errors
-      //   are about
-      // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\BlockComponentDiscovery::checkRequirements()
-      default => "0b5af0d270d99618",
-    };
-    $expected_version = match(TRUE) {
-      // The 11.4.x version.
-      version_compare(\Drupal::VERSION, "11.4", '>=') => "a2bfa2c48c8571fb",
-      // The 11.3.x version (the minimum supported).
-      default => "579ae0247081fde6",
-    };
+    // Component version hashes are influenced by their config schema, and for
+    // blocks that means depending on the `block.settings.*` config schema.
+    $active_version = "f90417fe5e93dc5e";
+    $expected_version = "a2bfa2c48c8571fb";
 
     // @see \Drupal\canvas_test_block_simulate_input_schema_change\Hook\SimulatedInputSchemaChangeHooks::blockAlter()
     \Drupal::state()->set('canvas_test_block.allow_hook_block_alter', FALSE);
@@ -619,12 +580,7 @@ final class ComponentInputsEvolutionTest extends CanvasKernelTestBase {
       ))
     );
     $raw_component_tree = $pattern->get('component_tree');
-    $active_version = match(TRUE) {
-      // The 11.4.x version.
-      version_compare(\Drupal::VERSION, "11.4", '>=') => "abe721cccd8b0087",
-      // The 11.3.x version (the minimum supported).
-      default => "be1c58840b392d8f",
-    };
+    $active_version = "abe721cccd8b0087";
     foreach ($raw_component_tree as $key => $component_instance) {
       if (\in_array($component_instance['uuid'], $pattern_component_instances_to_update, TRUE)) {
         $raw_component_tree[$key]['inputs'] = self::blockUpdatePathSampleForCoreIssue3521221($component_instance['inputs']);

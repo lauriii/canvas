@@ -11,7 +11,6 @@ use Drupal\canvas_ai_agents_test\EventSubscriber\LayoutFixtureSubscriber;
 use Drupal\Component\Plugin\PluginManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AccountProxyInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
@@ -75,7 +74,6 @@ final class LayoutFixtureSubscriberTest extends CanvasKernelTestBase {
     $this->installEntitySchema('user');
     $this->installEntitySchema('ai_agents_test');
     $user = $this->createUser([CanvasAiPermissions::USE_CANVAS_AI]);
-    $this->assertInstanceOf(AccountInterface::class, $user);
     $this->container->get(AccountProxyInterface::class)->setAccount($user);
     $this->functionCallManager = $this->container->get('plugin.manager.ai.function_calls');
     $this->tempStore = $this->container->get(CanvasAiTempStore::class);

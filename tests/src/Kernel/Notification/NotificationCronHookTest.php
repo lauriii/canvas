@@ -80,6 +80,7 @@ class NotificationCronHookTest extends CanvasKernelTestBase {
       ->condition('type', 'error')
       ->execute()
       ?->fetchObject();
+    self::assertInstanceOf(\stdClass::class, $row);
     self::assertSame('sync', $row->key);
     self::assertSame('Operation timed out', $row->title);
     self::assertSame('Syncing data...', $row->message);

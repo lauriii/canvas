@@ -127,7 +127,6 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     self::assertInstanceOf(UserInterface::class, $account1);
 
     $account2 = $this->createUser($permissions);
-    self::assertInstanceOf(AccountInterface::class, $account2);
     $this->setCurrentUser($account1);
 
     // Update the page title.
@@ -363,7 +362,6 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     ];
 
     $account = $this->createUser($permissions);
-    self::assertInstanceOf(AccountInterface::class, $account);
     $this->setCurrentUser($account);
 
     $page = Page::create([
@@ -700,7 +698,6 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     $staged_set_homepage->save();
 
     $user = $this->createUser($permissions);
-    \assert($user instanceof AccountInterface);
     $this->setCurrentUser($user);
 
     $request = Request::create(Url::fromRoute('canvas.api.auto-save.get')->toString());
@@ -1581,7 +1578,6 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     self::assertArrayHasKey(\sprintf('%s:global', AssetLibrary::ENTITY_TYPE_ID), $auto_save_data);
 
     $account = $this->createUser([]);
-    \assert($account instanceof AccountInterface);
     $this->setCurrentUser($account);
     $url = Url::fromRoute('canvas.api.auto-save.delete', [
       'entity_type' => 'node',
@@ -1606,7 +1602,6 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     // grants it on the global asset library. Both are required by
     // getPublishableAutoSaves(), which mirrors the filter ::get() applies.
     $account = $this->createUser([AutoSaveManager::PUBLISH_PERMISSION, 'access content', AssetLibrary::ADMIN_PERMISSION]);
-    \assert($account instanceof AccountInterface);
     $this->setCurrentUser($account);
     $request = Request::create($url->toString(), 'DELETE', server: ['CONTENT_TYPE' => 'application/json']);
     $session_configuration = $this->container->get(SessionConfigurationInterface::class)->getOptions($request);

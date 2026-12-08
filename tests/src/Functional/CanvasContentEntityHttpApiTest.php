@@ -20,7 +20,6 @@ use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Url;
 use Drupal\user\Entity\Role;
-use Drupal\user\UserInterface;
 use GuzzleHttp\RequestOptions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
@@ -289,7 +288,6 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
 
     // Authenticated, authorized: 200.
     $user = $this->createUser([Page::EDIT_PERMISSION], 'administer_canvas_page_user');
-    \assert($user instanceof UserInterface);
     $this->drupalLogin($user);
     // We have a cache tag for page 2 as it's the homepage, set in system.site
     // config.
@@ -481,7 +479,6 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
 
   public function testListPagination(): void {
     $user = $this->createUser([Page::EDIT_PERMISSION], 'list_canvas_page_user');
-    \assert($user instanceof UserInterface);
     $this->drupalLogin($user);
 
     $list_cache_contexts = ['url.query_args:page', 'url.query_args:search', 'user.permissions'];
@@ -556,7 +553,6 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
     \Drupal::keyValue('canvas_test_access')->set('cache_tags', $extraCacheTags);
 
     $user = $this->createUser($permissions);
-    \assert($user instanceof UserInterface);
     $this->drupalLogin($user);
     // We have a cache tag for page 2 as it's the homepage, set in system.site
     // config.
@@ -660,7 +656,6 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
 
     // Authenticated, authorized: 200.
     $user = $this->createUser([Page::EDIT_PERMISSION, Page::DELETE_PERMISSION], 'administer_canvas_page_user');
-    \assert($user instanceof UserInterface);
     $this->drupalLogin($user);
     $body = $this->assertExpectedResponse('GET', $url, [], 200, ['url.query_args:page', 'url.query_args:search', 'user.permissions'], [AutoSaveManager::CACHE_TAG, 'config:system.site', 'http_response', 'canvas_page:2', 'canvas_page_list'], 'UNCACHEABLE (request policy)', 'MISS');
     \assert(\is_array($body));
@@ -1114,7 +1109,6 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
     $url = Url::fromUri('base:/canvas/api/v0/content/canvas_page');
 
     $user = $this->createUser([Page::EDIT_PERMISSION], 'edit_canvas_page_user');
-    \assert($user instanceof UserInterface);
     $this->drupalLogin($user);
 
     $list_cache_contexts = ['url.query_args:page', 'url.query_args:search', 'user.permissions'];
@@ -1209,7 +1203,6 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
           'PATCH' => Page::EDIT_PERMISSION,
         },
       ]);
-      \assert($authorized_user instanceof UserInterface);
       $this->drupalLogin($authorized_user);
       $response = $this->makeApiRequest($method, $url, $request_options);
       $this->assertSame(403, $response->getStatusCode());
@@ -1221,7 +1214,6 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
 
     // Authenticated but unauthorized: 403 due to missing permission.
     $user = $this->createUser([]);
-    \assert($user instanceof UserInterface);
     $this->drupalLogin($user);
     $request_options['headers']['X-CSRF-Token'] = $this->drupalGet('session/token');
     $response = $this->makeApiRequest($method, $url, $request_options);
@@ -1243,7 +1235,6 @@ final class CanvasContentEntityHttpApiTest extends HttpApiTestBase {
     // Canvas UI access is not enough to list Canvas pages.
     if ($method === 'GET') {
       $user = $this->createUser(['administer content templates']);
-      \assert($user instanceof UserInterface);
       $this->drupalLogin($user);
       $response = $this->makeApiRequest($method, $url, $request_options);
       $this->assertSame(403, $response->getStatusCode());

@@ -29,7 +29,6 @@ use Drupal\Core\File\FileExists;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\GeneratedUrl;
 use Drupal\Core\Plugin\Component as SdcPlugin;
-use Drupal\Core\Render\AttachmentsInterface;
 use Drupal\Core\StreamWrapper\PublicStream;
 use Drupal\Core\Theme\ComponentPluginManager;
 use Drupal\datetime\Plugin\Field\FieldType\DateTimeItem;
@@ -43,7 +42,6 @@ use Drupal\node\Entity\NodeType;
 use Drupal\Tests\canvas\Kernel\BrokenComponentManager;
 use Drupal\Tests\canvas\Kernel\BrokenPluginManagerInterface;
 use Drupal\Tests\canvas\Traits\SingleDirectoryComponentTreeTestTrait;
-use Drupal\text\TextProcessed;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Depends;
@@ -295,19 +293,12 @@ final class SingleDirectoryComponentTest extends JsonSchemaPropsComponentSourceB
       'sdc.canvas_test_sdc.two_column',
       'sdc.canvas_test_sdc.video',
       'sdc.sdc_theme_test.bar',
+      'sdc.sdc_theme_test.cva',
+      'sdc.sdc_theme_test.input',
       'sdc.sdc_theme_test.lib-overrides',
       'sdc.sdc_theme_test.my-card',
       'sdc.sdc_theme_test_base.my-card-no-schema',
     ];
-    if (version_compare(\Drupal::VERSION, '11.4', '>=')) {
-      // Drupal 11.4 adds the `cva` and `input` example components to the
-      // `sdc_theme_test` theme.
-      $offset = (int) array_search('sdc.sdc_theme_test.bar', $expected, TRUE) + 1;
-      array_splice($expected, $offset, 0, [
-        'sdc.sdc_theme_test.cva',
-        'sdc.sdc_theme_test.input',
-      ]);
-    }
     self::assertSame($expected, $auto_created_components);
 
     // The `cva` and `input` example components ship with the `sdc_theme_test`
@@ -453,16 +444,10 @@ final class SingleDirectoryComponentTest extends JsonSchemaPropsComponentSourceB
     $inputs = [JsonSchemaPropsComponentSourceBase::EXPLICIT_INPUT_NAME => ['body' => $body]];
 
     $build = $source->renderComponent($inputs, $source->getSlotDefinitions(), 'test-uuid');
-    // Core >= 11.4.4 exposes a processed-text property's assets, so the filter's
-    // library reaches the component; older core cannot, so it is absent.
+    // Core exposes a processed-text property's assets, so the filter's library
+    // reaches the component.
     // @see \Drupal\text\TextProcessed::getAttachments()
-    // @todo Unconditionally execute the if branch and delete the else branch once Canvas depends on Drupal 11.4.4
-    if (is_a(TextProcessed::class, AttachmentsInterface::class, TRUE)) {
-      self::assertContains('filter/caption', $build['#attached']['library']);
-    }
-    else {
-      self::assertNotContains('filter/caption', $build['#attached']['library'] ?? []);
-    }
+    self::assertContains('filter/caption', $build['#attached']['library']);
   }
 
   /**

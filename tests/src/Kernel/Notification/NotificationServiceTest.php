@@ -37,8 +37,7 @@ class NotificationServiceTest extends CanvasKernelTestBase {
       ->condition('id', $result['id'])
       ->execute()
       ?->fetchObject();
-
-    self::assertNotFalse($row);
+    self::assertInstanceOf(\stdClass::class, $row);
     self::assertSame('info', $row->type);
     self::assertSame('Test title', $row->title);
     self::assertSame('Test message', $row->message);
@@ -120,6 +119,7 @@ class NotificationServiceTest extends CanvasKernelTestBase {
       ->condition('key', 'sync')
       ->execute()
       ?->fetchObject();
+    self::assertInstanceOf(\stdClass::class, $row);
     self::assertSame('error', $row->type);
   }
 
@@ -144,6 +144,7 @@ class NotificationServiceTest extends CanvasKernelTestBase {
       ->condition('key', 'sync')
       ->execute()
       ?->fetchObject();
+    self::assertInstanceOf(\stdClass::class, $row);
     self::assertSame('warning', $row->type);
   }
 
@@ -168,6 +169,7 @@ class NotificationServiceTest extends CanvasKernelTestBase {
       ->condition('key', 'sync')
       ->execute()
       ?->fetchObject();
+    self::assertInstanceOf(\stdClass::class, $row);
     self::assertSame('processing', $row->type);
   }
 

@@ -17,7 +17,6 @@ use Drupal\node\Entity\NodeType;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Traits\CanvasFieldCreationTrait;
 use PHPUnit\Framework\Attributes\Group;
-use PHPUnit\Framework\Attributes\RequiresMethod;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
 /**
@@ -130,13 +129,8 @@ final class SymmetricalTranslationsModulesInstalledTest extends CanvasKernelTest
    * Core installs a recipe's modules as "syncing", but without a config import
    * whose validation checks the settings.
    *
-   * Skipped before Drupal 11.4.8: Canvas cannot tell a recipe from a config
-   * import without RecipeRunner::isApplying().
-   *
    * @see \Drupal\Core\Recipe\RecipeRunner::installModules()
-   * @todo Remove the RequiresMethod attribute in https://git.drupalcode.org/project/canvas/-/work_items/3592438, which makes Canvas require Drupal 11.4.8
    */
-  #[RequiresMethod(RecipeRunner::class, 'isApplying')]
   public function testRecipeInstallingContentTranslationSetsTranslationSync(): void {
     $this->enableModules(['field', 'node', 'text']);
     $this->installEntitySchema('node');

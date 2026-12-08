@@ -364,7 +364,6 @@ final class StagedConfigUpdateTest extends CanvasKernelTestBase {
     $this->installEntitySchema('path_alias');
     $this->installEntitySchema('user');
     $account = $this->createUser($permissions);
-    self::assertNotFalse($account);
 
     $sut = $this->container->get(EntityTypeManagerInterface::class)
       ->getAccessControlHandler(StagedConfigUpdate::ENTITY_TYPE_ID);

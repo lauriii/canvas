@@ -73,8 +73,6 @@ final class SetAIGeneratedTemplateDataTest extends CanvasKernelTestBase {
     $this->functionCallManager = $this->container->get('plugin.manager.ai.function_calls');
     $privileged_user = $this->createUser([CanvasAiPermissions::USE_CANVAS_AI]);
     $unprivileged_user = $this->createUser();
-    self::assertInstanceOf(AccountInterface::class, $privileged_user);
-    self::assertInstanceOf(AccountInterface::class, $unprivileged_user);
     $this->privilegedUser = $privileged_user;
     $this->unprivilegedUser = $unprivileged_user;
     $this->container->get(ConfigFactoryInterface::class)

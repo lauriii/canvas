@@ -88,11 +88,6 @@ final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
   public const float MATCHING_ALL_FIELD_TYPE_PROPERTIES = 82 / 106;
 
   /**
-   * Drupal 11.3 doesn't have `resolvable_uri` on the `link` field type.
-   */
-  public const float MATCHING_ALL_FIELD_TYPE_PROPERTIES_11_3 = 82 / 104;
-
-  /**
    * Supported field types (keys), with explicitly unsupported props (values).
    *
    * Most of the unsupported field props are due to core bugs: these are marked
@@ -387,9 +382,7 @@ final class FieldInstanceSupportTest extends EcosystemSupportTestBase {
       \sprintf('Not yet supported: a JSON schema (prop shape) for the following field properties: %s', implode(', ', $missing_field_props))
     );
     self::assertSame(
-      version_compare(\Drupal::VERSION, '11.4', '>=')
-        ? self::MATCHING_ALL_FIELD_TYPE_PROPERTIES
-        : self::MATCHING_ALL_FIELD_TYPE_PROPERTIES_11_3,
+      self::MATCHING_ALL_FIELD_TYPE_PROPERTIES,
       (float) count($expected_field_props) / (count($expected_supported_field_props) + count($expected_unsupported_field_props)),
     );
     // @phpcs:ignore Drupal.Semantics.FunctionTriggerError.TriggerErrorTextLayoutRelaxed

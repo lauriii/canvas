@@ -53,7 +53,6 @@ use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\GeneratedUrl;
 use Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException;
 use Drupal\Core\Language\LanguageManagerInterface;
-use Drupal\Core\Render\AttachmentsInterface;
 use Drupal\Core\Render\Component\Exception\InvalidComponentException;
 use Drupal\Core\StreamWrapper\StreamWrapperInterface;
 use Drupal\Core\StreamWrapper\StreamWrapperManagerInterface;
@@ -77,7 +76,6 @@ use Drupal\Tests\canvas\Kernel\BrokenPluginManagerInterface;
 use Drupal\Tests\canvas\Kernel\Traits\ViteAssetManifestTrait;
 use Drupal\Tests\canvas\Traits\ComponentTreeItemInstantiatorTrait;
 use Drupal\Tests\canvas\Traits\CreateTestJsComponentTrait;
-use Drupal\text\TextProcessed;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Depends;
 use PHPUnit\Framework\Attributes\Group;
@@ -991,16 +989,10 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
     $inputs = [JsComponent::EXPLICIT_INPUT_NAME => ['name' => $name]];
 
     $island = $source->renderComponent($inputs, $source->getSlotDefinitions(), 'test-uuid');
-    // Core >= 11.4.4 exposes a processed-text property's assets, so the filter's
-    // library reaches the component; older core cannot, so it is absent.
+    // Core exposes a processed-text property's assets, so the filter's library
+    // reaches the component.
     // @see \Drupal\text\TextProcessed::getAttachments()
-    // @todo Unconditionally execute the if branch and delete the else branch once Canvas depends on Drupal 11.4.4
-    if (is_a(TextProcessed::class, AttachmentsInterface::class, TRUE)) {
-      self::assertContains('filter/caption', $island['#attached']['library']);
-    }
-    else {
-      self::assertNotContains('filter/caption', $island['#attached']['library'] ?? []);
-    }
+    self::assertContains('filter/caption', $island['#attached']['library']);
   }
 
   /**
@@ -2870,7 +2862,6 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
 
     // Deletion is prevented by the access handler.
     $js_component = $source->getJavaScriptComponent();
-    // @phpstan-ignore-next-line argument.type
     $access = $js_component->access('delete', $this->createUser([JavaScriptComponent::ADMIN_PERMISSION]), return_as_object: TRUE);
     self::assertEquals(
       (new AccessResultForbidden('This code component is in use in a default revision and cannot be deleted.'))->addCacheContexts(['user.permissions']),
@@ -4875,7 +4866,6 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
     // case (which evaluates against `host_news.uid`). Setting it
     // unconditionally is harmless to other cases.
     $owner_user = $this->createUser([], 'Owner Of Host Node');
-    self::assertNotFalse($owner_user);
 
     $host_news = Node::create([
       'type' => 'news_item',
@@ -4893,7 +4883,6 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
     }
 
     $referenced_user = $this->createUser([], 'Some Fan');
-    self::assertNotFalse($referenced_user);
 
     // Same fixture pattern as
     // JavascriptComponentStorageTest::testComponentEntityCreation().

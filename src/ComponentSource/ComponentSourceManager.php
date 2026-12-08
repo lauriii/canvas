@@ -97,6 +97,9 @@ final class ComponentSourceManager extends DefaultPluginManager {
     // syncing when installing modules, but not when installing configuration.
     // Even though it is listed under `import`, and that should hence match the
     // behavior of the /admin/config/development/configuration/single/import UI.
+    // @todo Use RecipeRunner::isApplying() instead of inspecting the call stack in https://git.drupalcode.org/project/canvas/-/work_items/3591985 — not a drop-in replacement: it is also TRUE during a recipe's content import, when RecipeSubscriber::ensureComponentsExist() must generate Components.
+    // @see \Drupal\canvas\EventSubscriber\RecipeSubscriber::ensureComponentsExist()
+    // @see \Drupal\Core\Recipe\RecipeRunner::isApplying()
     if (\in_array('installRecipeConfig', array_column(debug_backtrace(), 'function'), TRUE)) {
       // Assert the bug is still present. This will start failing as soon as the
       // upstream bug is fixed.

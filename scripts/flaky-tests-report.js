@@ -541,7 +541,7 @@ export function extractJobFailureMessage(log) {
 /**
  * Shortens a job name to the job it was created from, without its parallel
  * shard. For example `cypress E2E 2/4` becomes `cypress E2E`, and
- * `phpunit (11.3 sqlite): [PHPUnit-Kernel, 4]` becomes `phpunit (11.3 sqlite)`.
+ * `phpunit (11.4 sqlite): [PHPUnit-Kernel, 4]` becomes `phpunit (11.4 sqlite)`.
  */
 export function jobFamily(name) {
   return name

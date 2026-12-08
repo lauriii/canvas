@@ -39,7 +39,6 @@ class ApiArtifactControllerTest extends CanvasKernelTestBase {
     $this->installEntitySchema('path_alias');
     $this->createUser();
     $user = $this->createUser([JavaScriptComponent::ADMIN_PERMISSION]);
-    self::assertNotFalse($user);
     $this->setCurrentUser($user);
   }
 

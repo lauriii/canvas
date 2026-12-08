@@ -113,7 +113,6 @@ class AssertionControllerTest extends KernelTestBase {
       'access content',
       PageVariant::ADMIN_PERMISSION,
     ]);
-    \assert($editor instanceof UserInterface);
     $this->editor = $editor;
   }
 
@@ -130,7 +129,6 @@ class AssertionControllerTest extends KernelTestBase {
    */
   public function testMintIsDeniedWithoutPermission(): void {
     $no_permission_user = $this->createUser(['access content']);
-    \assert($no_permission_user instanceof UserInterface);
     $this->setCurrentUser($no_permission_user);
     $this->expectException(AccessDeniedHttpException::class);
     $this->request(self::mintRequest(['path' => '/some-path']));
@@ -313,7 +311,6 @@ class AssertionControllerTest extends KernelTestBase {
     // An unpublished node owned by someone else: the editor holds neither
     // "view any unpublished content" nor ownership, so view access fails.
     $other_user = $this->createUser();
-    \assert($other_user instanceof UserInterface);
     $node = Node::create([
       'type' => 'article',
       'title' => 'Unpublished article',

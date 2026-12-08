@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas_ai_legacy\Functional;
 
 use Drupal\canvas_ai_legacy\Hook\CanvasAiLegacyHooks;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Url;
 use Drupal\Tests\BrowserTestBase;
 use PHPUnit\Framework\Attributes\Group;
@@ -43,7 +42,6 @@ final class LegacyAgentDeprecationWarningTest extends BrowserTestBase {
   protected function setUp(): void {
     parent::setUp();
     $user = $this->drupalCreateUser(['modeler api edit ai_agents_agent']);
-    \assert($user instanceof AccountInterface);
     $this->drupalLogin($user);
   }
 

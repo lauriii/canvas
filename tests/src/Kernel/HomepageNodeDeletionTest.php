@@ -6,7 +6,6 @@ namespace Drupal\Tests\canvas\Kernel;
 
 use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Access\AccessResultForbidden;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use Drupal\Tests\node\Traits\NodeCreationTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
@@ -53,14 +52,12 @@ class HomepageNodeDeletionTest extends CanvasKernelTestBase {
       ->save();
 
     $user = $this->createUser(['administer nodes', 'access content'], 'administer_node_user');
-    \assert($user instanceof AccountInterface);
     $access = $node->access('delete', $user, TRUE);
     $this->assertInstanceOf(AccessResultForbidden::class, $access);
     $this->assertSame('This entity cannot be deleted because its path is set as the homepage.', $access->getReason());
     $this->assertSame(['config:system.site', 'node:1'], $access->getCacheTags());
     // Provide bypass node access permission to the user.
     $user2 = $this->createUser(['bypass node access'], 'bypass_node_access_user');
-    \assert($user2 instanceof AccountInterface);
     $access = $node->access('delete', $user2, TRUE);
     $this->assertInstanceOf(AccessResult::class, $access);
     $this->assertTrue($access->isAllowed(), 'Bypass node access permission allows deletion of the node.');

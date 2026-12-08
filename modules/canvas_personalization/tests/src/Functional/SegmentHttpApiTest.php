@@ -59,7 +59,6 @@ class SegmentHttpApiTest extends HttpApiTestBase {
       Page::EDIT_PERMISSION,
       Segment::ADMIN_PERMISSION,
     ]);
-    \assert($user instanceof UserInterface);
     $this->httpApiUser = $user;
 
     $this->expectedDefaultSegment = [
@@ -74,7 +73,6 @@ class SegmentHttpApiTest extends HttpApiTestBase {
     // Create a user with an arbitrary permission that is not related to
     // accessing any Canvas resources.
     $user2 = $this->createUser(['view own unpublished content']);
-    \assert($user2 instanceof UserInterface);
     $this->limitedPermissionsUser = $user2;
   }
 

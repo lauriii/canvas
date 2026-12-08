@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Drupal\Tests\canvas\Functional;
 
 use Drupal\canvas\Entity\Page;
-use Drupal\Core\Session\AccountInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -35,7 +34,6 @@ final class EditorThemeIsolationTest extends FunctionalTestBase {
     $page = Page::create(['title' => 'Test page', 'type' => 'page']);
     $page->save();
     $account = $this->drupalCreateUser([Page::EDIT_PERMISSION]);
-    $this->assertInstanceOf(AccountInterface::class, $account);
     $this->drupalLogin($account);
     $this->drupalGet('/canvas/editor/canvas_page/' . $page->id());
     $this->assertSession()->statusCodeEquals(200);
@@ -65,7 +63,6 @@ final class EditorThemeIsolationTest extends FunctionalTestBase {
       $this->drupalCreateUser([Page::EDIT_PERMISSION]),
     ];
     foreach ($accounts as $account) {
-      $this->assertInstanceOf(AccountInterface::class, $account);
       $this->drupalLogin($account);
       $preview_assets = \json_decode($this->drupalGet('/canvas/api/v0/ui/preview-assets'), TRUE, flags: JSON_THROW_ON_ERROR);
       $this->assertSession()->statusCodeEquals(200);

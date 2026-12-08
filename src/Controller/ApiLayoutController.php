@@ -33,6 +33,7 @@ use Drupal\Core\Entity\EntityPublishedInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ModuleHandlerInterface;
+use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\Core\Form\FormBuilderInterface;
 use Drupal\Core\Language\LanguageInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
@@ -80,13 +81,14 @@ final class ApiLayoutController {
     private readonly LanguageManagerInterface $languageManager,
     private readonly AccountProxyInterface $currentUser,
     private readonly PageVariantResolver $pageVariantResolver,
+    private readonly ThemeHandlerInterface $themeHandler,
     // The synchronizer belongs to content_translation, an optional dependency,
     // so it is NULL when that module is not installed.
     // @see \Drupal\canvas\CanvasServiceProvider
     private readonly ?FieldTranslationSynchronizerInterface $translationSynchronizer = NULL,
   ) {
     $theme = $this->themeManager->getActiveTheme()->getName();
-    $theme_regions = system_region_list($theme);
+    $theme_regions = $this->themeHandler->getTheme($theme)->listAllRegions();
 
     // Component trees are wrapped in `nodeType: region` nodes in the
     // client-side representation. Build their IDs and labels from the active

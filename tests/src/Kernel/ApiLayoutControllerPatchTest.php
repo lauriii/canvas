@@ -360,15 +360,10 @@ final class ApiLayoutControllerPatchTest extends ApiLayoutControllerTestBase {
         'media_image_field[media_library_selection]',
         'path[0][alias]',
         'path[0][source]',
-        'path[0][langcode]',
         'title[0][value]',
         'langcode[0][value]',
         'revision',
       ];
-      if (version_compare(\Drupal::VERSION, '11.4', '>=')) {
-        // Drupal 11.4 dropped the langcode element from the path (alias) widget.
-        $expected_entity_form_fields = \array_values(\array_diff($expected_entity_form_fields, ['path[0][langcode]']));
-      }
       $this->assertSame($expected_entity_form_fields, \array_keys($data['entity_form_fields']));
     }
 

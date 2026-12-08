@@ -2427,7 +2427,6 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
     self::assertContains('user.permissions', $response->getCacheableMetadata()->getCacheContexts());
     self::assertContains('canvas_page:' . $page->id(), $response->getCacheableMetadata()->getCacheTags());
     $editor = $this->createUser(['access content', Page::EDIT_PERMISSION]);
-    self::assertInstanceOf(UserInterface::class, $editor);
     $this->setCurrentAccount($this->createTokenAccount(with_preview_scope: TRUE, user: $editor));
     $preview = self::responseData($this->renderContentPath('/hello'))['route'];
     self::assertSame(['en', 'fr', 'de'], array_column($preview['translations'], 'langcode'));
@@ -2449,7 +2448,6 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
     $page = $this->createPage();
     $page->addTranslation('fr', ['title' => 'French', 'status' => $french_published])->save();
     $editor = $this->createUser(['access content', Page::EDIT_PERMISSION]);
-    self::assertInstanceOf(UserInterface::class, $editor);
     $this->container->get('kernel')->rebuildContainer();
     $account = $preview ? $this->createTokenAccount(with_preview_scope: TRUE, user: $editor) : new AnonymousUserSession();
     $this->setCurrentAccount($account);

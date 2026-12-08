@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas_ai\Functional\Form;
 
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Url;
 use Drupal\Tests\BrowserTestBase;
 use PHPUnit\Framework\Attributes\Group;
@@ -49,7 +48,6 @@ final class CanvasAiAgentSelectionFormTest extends BrowserTestBase {
     // places no blocks.
     $this->drupalPlaceBlock('local_tasks_block');
     $admin_user = $this->drupalCreateUser(['use Drupal Canvas AI']);
-    \assert($admin_user instanceof AccountInterface);
     $this->drupalLogin($admin_user);
   }
 

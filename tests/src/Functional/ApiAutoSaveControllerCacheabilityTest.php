@@ -7,7 +7,6 @@ namespace Drupal\Tests\canvas\Functional;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Controller\ApiAutoSaveController;
 use Drupal\Core\Cache\Cache;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Url;
 use Drupal\dynamic_page_cache\EventSubscriber\DynamicPageCacheSubscriber;
 use Drupal\node\Entity\Node;
@@ -67,7 +66,6 @@ final class ApiAutoSaveControllerCacheabilityTest extends FunctionalTestBase {
     $account1 = $this->createUser([
       'edit any article content',
     ]);
-    self::assertInstanceOf(AccountInterface::class, $account1);
     $this->drupalLogin($account1);
     /** @var \Drupal\canvas\AutoSave\AutoSaveManager $autoSave */
     $autoSave = \Drupal::service(AutoSaveManager::class);

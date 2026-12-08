@@ -40,21 +40,6 @@ abstract class HttpApiTestBase extends FunctionalTestBase {
     $body = (string) $response->getBody();
     $this->assertSame($expected_status, $response->getStatusCode(), $body);
 
-    // Since Drupal 11.4 (#3584640) every 4xx/5xx response reports the HTTP
-    // status code as the uncacheable reason: "UNCACHEABLE (<status>)". Before
-    // 11.4 the header depended on how the response was generated:
-    // - 401/403 responses are generated during access checking, before the
-    //   Dynamic Page Cache subscriber runs, so they carried no
-    //   X-Drupal-Dynamic-Cache header at all.
-    // - other 4xx/5xx responses reached that subscriber and reported
-    //   "UNCACHEABLE (no cacheability)".
-    // @see https://www.drupal.org/node/3584640
-    if ($expected_status >= 400 && $expected_dynamic_page_cache === "UNCACHEABLE ($expected_status)" && version_compare(\Drupal::VERSION, '11.4', '<')) {
-      $expected_dynamic_page_cache = \in_array($expected_status, [401, 403], TRUE)
-        ? NULL
-        : 'UNCACHEABLE (no cacheability)';
-    }
-
     // Cacheability headers.
     $this->assertSame($expected_page_cache !== NULL, $response->hasHeader('X-Drupal-Cache'));
     if ($expected_page_cache !== NULL) {

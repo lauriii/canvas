@@ -38,7 +38,7 @@
       composer global require mglaman/composer-drupal-lenient
       composer config --json extra.drupal-lenient.allow-all true
     fi
-  # Only 11.4: avoid Twig 3.30; 11.3 requires ~3.26.0.
+  # Only 11.4: avoid Twig 3.30.
   - |
     if [ "${DRUPAL_CORE#11.4.}" != "$DRUPAL_CORE" ]; then composer require twig/twig:3.29.0 --no-update; fi
   # Drupal 12 moved these modules and themes to contrib. Canvas's tests use the

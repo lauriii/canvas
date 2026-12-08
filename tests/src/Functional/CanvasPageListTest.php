@@ -9,7 +9,6 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\Page;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Url;
 use Drupal\user\Entity\Role;
 use PHPUnit\Framework\Attributes\Group;
@@ -65,7 +64,6 @@ class CanvasPageListTest extends FunctionalTestBase {
       // For other collections to ensure local tasks show.
       'access content overview',
     ]);
-    $this->assertInstanceOf(AccountInterface::class, $account);
     $this->drupalLogin($account);
     $this->drupalGet(Url::fromRoute('entity.canvas_page.collection'));
 
@@ -91,7 +89,6 @@ class CanvasPageListTest extends FunctionalTestBase {
       'access content',
       Page::EDIT_PERMISSION,
     ]);
-    $this->assertInstanceOf(AccountInterface::class, $account);
     $this->drupalLogin($account);
 
     $this->container->get(ComponentSourceManager::class)
@@ -159,14 +156,12 @@ class CanvasPageListTest extends FunctionalTestBase {
     // Log back in with the ability to delete pages, and ensure we have access
     // to delete the old revision.
     $account = $this->createUser([Page::DELETE_PERMISSION]);
-    $this->assertInstanceOf(AccountInterface::class, $account);
     $this->drupalLogin($account);
     $this->drupalGet($old_version->toUrl('revision-delete-form'));
     $assert_session->statusCodeEquals(200);
 
     // Editors can view and revert revisions, but not delete them.
     $editor = $this->createUser([Page::EDIT_PERMISSION]);
-    $this->assertInstanceOf(AccountInterface::class, $editor);
     $this->drupalLogin($editor);
     $this->drupalGet($old_version->toUrl('revision-delete-form'));
     $assert_session->statusCodeEquals(403);

@@ -8,6 +8,7 @@ use Drupal\canvas\Entity\PageRegion;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\PageVariantMigration;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
+use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Hook\Attribute\Hook;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
@@ -58,7 +59,7 @@ class PageRegionHooks {
       // PageRegion config entity.
       // @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::MAIN_CONTENT_REGION
       $page_regions_generated_from_block_layout = PageRegion::createFromBlockLayout($theme);
-      foreach (\array_keys(\system_region_list($theme)) as $region_name) {
+      foreach (\array_keys(\Drupal::service(ThemeHandlerInterface::class)->getTheme($theme)->listAllRegions()) as $region_name) {
         $key = "{$theme}.{$region_name}";
         if ($key === $theme . '.' . CanvasPageVariant::MAIN_CONTENT_REGION) {
           continue;

@@ -154,7 +154,6 @@ class ApiNotificationControllerTest extends CanvasKernelTestBase {
 
     // Switch to user 2.
     $user2 = $this->createUser(['access content', Page::CREATE_PERMISSION]);
-    \assert($user2 !== FALSE);
     $this->setCurrentUser($user2);
 
     // User 2 sees hasRead: false.
@@ -275,7 +274,6 @@ class ApiNotificationControllerTest extends CanvasKernelTestBase {
 
     // Switch to user 2.
     $user2 = $this->createUser(['access content', Page::CREATE_PERMISSION]);
-    \assert($user2 !== FALSE);
     $this->setCurrentUser($user2);
 
     // User 2 should still see them as unread.

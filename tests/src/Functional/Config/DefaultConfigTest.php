@@ -57,7 +57,7 @@ class DefaultConfigTest extends FunctionalTestBase {
    * @see \Drupal\Tests\demo_umami\Functional\DemoUmamiProfileTest::assertDefaultConfig()
    */
   public function testConfig(): void {
-    // @todo Remove this when 11.3 is the minimum supported version of core.
+    // @todo Remove this skip in https://git.drupalcode.org/project/canvas/-/work_items/3592505, which fixes the 3 differences between the default config and the installed config.
     if (version_compare(\Drupal::VERSION, '11.3', '>=')) {
       $this->markTestSkipped("Skipped on Drupal 11.3 or later because Canvas's default config does not yet include the `styles` option in its text editor configuration.");
     }
