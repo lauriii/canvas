@@ -1,6 +1,6 @@
 {
   "name": "@drupal-canvas/create",
-  "version": "1.9.2",
+  "version": "1.10.0",
   "description": "CLI to scaffold a codebase for working with Drupal Canvas Code Components",
   "license": "MIT",
   "repository": {

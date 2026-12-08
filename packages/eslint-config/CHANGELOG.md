@@ -1,5 +1,11 @@
 # @drupal-canvas/eslint-config
 
+## 0.10.3
+
+### Patch Changes
+
+- 5bdb935: Update `eslint-plugin-yml` to `^3.0.0`.
+
 ## 0.10.2
 
 ### Patch Changes

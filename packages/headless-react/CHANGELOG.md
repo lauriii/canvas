@@ -1,5 +1,12 @@
 # @drupal-canvas/headless-react
 
+## 0.7.2
+
+### Patch Changes
+
+- Updated dependencies [664c970]
+  - @drupal-canvas/headless@0.14.0
+
 ## 0.7.1
 
 ### Patch Changes

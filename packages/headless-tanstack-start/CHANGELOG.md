@@ -1,5 +1,17 @@
 # @drupal-canvas/headless-tanstack-start
 
+## 0.11.0
+
+### Minor Changes
+
+- 664c970: Render saved pattern previews for Library thumbnails.
+
+### Patch Changes
+
+- Updated dependencies [664c970]
+  - @drupal-canvas/headless@0.14.0
+  - @drupal-canvas/headless-react@0.7.2
+
 ## 0.10.1
 
 ### Patch Changes
