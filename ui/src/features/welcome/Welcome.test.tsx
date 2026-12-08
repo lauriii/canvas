@@ -72,6 +72,16 @@ describe('Welcome', () => {
     vi.clearAllMocks();
   });
 
+  it('is headed as the home of Edit, without the name of Build', () => {
+    renderWelcome();
+
+    expect(screen.getByRole('heading', { name: 'Pages' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Create and update the pages on your site.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/build/i)).toBeNull();
+  });
+
   it('creates a blank page or a page from a pattern', () => {
     mocks.patterns = { hero: { id: 'hero', name: 'Hero section' } };
     renderWelcome();

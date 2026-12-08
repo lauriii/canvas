@@ -32,7 +32,7 @@ const RECENT_PAGES_LIMIT = 5;
 const PATTERNS_LIMIT = 6;
 
 /**
- * The screen shown when no page is open in the editor.
+ * The Edit home: the screen shown when no page is open in the editor.
  *
  * Offers the next steps the current user is allowed to take: create a page,
  * start a page from a pattern, or open a recently edited page. When the user
@@ -107,11 +107,10 @@ const Welcome: React.FC = () => {
       <Flex direction="column" gap="5" maxWidth="480px" width="100%" m="auto">
         <Flex direction="column" gap="1">
           <Heading as="h2" size="5">
-            Welcome to Canvas
+            Pages
           </Heading>
           <Text color="gray" size="2">
-            Build pages by arranging components and patterns, then preview and
-            publish your changes.
+            Create and update the pages on your site.
           </Text>
         </Flex>
 
