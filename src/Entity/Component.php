@@ -30,7 +30,6 @@ use Drupal\Core\Extension\ThemeHandlerInterface;
 use Drupal\Core\Form\EnforcedResponseException;
 use Drupal\Core\Form\Exception\BrokenPostRequestException;
 use Drupal\Core\Form\FormAjaxException;
-use Drupal\Core\Recipe\RecipeRunner;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
@@ -666,18 +665,15 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
   public function postSave(EntityStorageInterface $storage, $update = TRUE): void {
     parent::postSave($storage, $update);
 
-    // Recipes inconsistently claim to be syncing: they do when installing
-    // modules, but not when installing configuration. Treat applying a recipe
-    // as syncing, so recipe-provided Components do not auto-create Folders.
     $is_syncing = \Drupal::isConfigSyncing();
-    if (version_compare(\Drupal::VERSION, '11.4.8', '>=')) {
-      $is_syncing = $is_syncing || RecipeRunner::isApplying();
-    }
-    elseif (\in_array('installRecipeConfig', array_column(debug_backtrace(), 'function'), TRUE)) {
-      // @todo Remove this fallback in https://git.drupalcode.org/project/canvas/-/work_items/3591985: Canvas requires Drupal >= 11.4.8, which added RecipeRunner::isApplying().
-      // Assert the bug is still present. This will start failing as soon as the
-      // upstream bug is fixed.
-      \assert(!\Drupal::isConfigSyncing());
+    // Recipes inconsistently claim to be syncing: they do when installing
+    // modules, but not when installing configuration. Treat the latter as
+    // syncing too, so recipe-provided Components do not auto-create Folders.
+    // RecipeRunner::isApplying() is too broad for this: it is also TRUE while a
+    // recipe's content is imported, when Components that the recipe does not
+    // provide are generated. Those must be placed in their default Folder.
+    // @see \Drupal\canvas\EventSubscriber\RecipeSubscriber::ensureComponentsExist()
+    if (\in_array('installRecipeConfig', array_column(debug_backtrace(), 'function'), TRUE)) {
       $is_syncing = TRUE;
     }
 
