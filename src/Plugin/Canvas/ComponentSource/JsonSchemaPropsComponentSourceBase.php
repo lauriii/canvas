@@ -560,8 +560,9 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     // 1) this already provides everything we need,
     // 2) and we always render the live version of a component.
     // @see \Drupal\canvas\Entity\Component::ACTIVE_VERSION
-    $active_required_explicit_inputs = \array_map(fn(array $prop_source) => new EvaluationResult($prop_source['value']), $active_required_explicit_inputs);
-    $hydrated[self::EXPLICIT_INPUT_NAME] += $active_required_explicit_inputs;
+    foreach (\array_diff_key($active_required_explicit_inputs, $hydrated[self::EXPLICIT_INPUT_NAME]) as $prop => $prop_source) {
+      $hydrated[self::EXPLICIT_INPUT_NAME][$prop] = $this->evaluateActiveDefaultInput((string) $prop, $prop_source);
+    }
 
     if (!empty($slot_definitions)) {
       // Use the first example defined in SDC metadata, if it exists. Otherwise,
@@ -573,6 +574,32 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
     }
 
     return $hydrated;
+  }
+
+  /**
+   * Evaluates the default input of a required prop of the live implementation.
+   *
+   * The instance has no value for the prop, as when the prop is new in the
+   * active version. It resolves to what a freshly placed component instance
+   * has: an example that cannot be stored in the field type powering the prop,
+   * such as an image URL, is evaluated as a DefaultRelativeUrlPropSource.
+   *
+   * @param string $prop_name
+   *   The prop name.
+   * @param array $prop_source
+   *   The prop's default input in the active version.
+   *
+   * @phpstan-param PropSourceArray $prop_source
+   *
+   * @see ::getFreshInstanceInput()
+   */
+  private function evaluateActiveDefaultInput(string $prop_name, array $prop_source): EvaluationResult {
+    $is_empty = \in_array($prop_source['value'] ?? NULL, [NULL, []], TRUE);
+    if ($is_empty && \array_key_exists(0, $this->getMetadata()->schema['properties'][$prop_name]['examples'] ?? [])) {
+      $component_id = $this->getPluginDefinition()['discovery']::getComponentConfigEntityId($this->getSourceSpecificComponentId());
+      return $this->getDefaultRelativeUrlPropSource($component_id, $prop_name)->evaluate(NULL, is_required: TRUE);
+    }
+    return PropSource::parse($prop_source)->evaluate(NULL, is_required: TRUE);
   }
 
   /**
@@ -800,8 +827,11 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
    *   The stored input.
    *
    * @see ::clientModelToInput()
+   * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentInstanceUpdater::update()
+   *
+   * @internal
    */
-  private function getFreshInstanceInput(string $component_id, string $prop_name): mixed {
+  public function getFreshInstanceInput(string $component_id, string $prop_name): mixed {
     if ($this->hasDefaultRelativeUrlExample($prop_name)) {
       return $this->getDefaultRelativeUrlPropSource($component_id, $prop_name)->toArray();
     }
