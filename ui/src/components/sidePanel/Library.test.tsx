@@ -1,8 +1,11 @@
+import { Provider } from 'react-redux';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import { makeStore } from '@/app/store';
 import Library from '@/components/sidePanel/Library';
+import { setLibraryTab } from '@/features/ui/primaryPanelSlice';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 
 vi.mock('@/components/list/ComponentList', () => ({
@@ -33,11 +36,13 @@ vi.mock('@/hooks/useDebounce', () => ({
   default: (value: string) => value,
 }));
 
-const renderLibrary = () =>
+const renderLibrary = (store = makeStore()) =>
   render(
-    <Theme>
-      <Library />
-    </Theme>,
+    <Provider store={store}>
+      <Theme>
+        <Library />
+      </Theme>
+    </Provider>,
   );
 
 describe('Library', () => {
@@ -45,6 +50,14 @@ describe('Library', () => {
     delete getCanvasSettings().canAccessHeadlessPreview;
     delete getCanvasSettings().canAdministerHeadlessFrontends;
     delete getCanvasSettings().headless;
+  });
+
+  it('opens the tab chosen elsewhere, such as on the Build home', () => {
+    const store = makeStore();
+    store.dispatch(setLibraryTab('patterns'));
+    renderLibrary(store);
+
+    expect(screen.getByTestId('pattern-list')).toBeVisible();
   });
 
   it('shows only standard components without headless preview access', () => {

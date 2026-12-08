@@ -1,0 +1,295 @@
+import { useNavigate } from 'react-router';
+import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
+import HeadlessIcon from '@assets/icons/headless.svg?react';
+import TemplateIcon from '@assets/icons/template.svg?react';
+import {
+  ArrowRightIcon,
+  CodeIcon,
+  InfoCircledIcon,
+  SectionIcon,
+} from '@radix-ui/react-icons';
+import {
+  Button,
+  Callout,
+  Card,
+  Flex,
+  Grid,
+  Heading,
+  Text,
+} from '@radix-ui/themes';
+
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { brandKitLocation } from '@/features/brandKit/useBrandKitTask';
+import { setActivePanel, setLibraryTab } from '@/features/ui/primaryPanelSlice';
+import { selectLastBuildPart, selectReturnTo } from '@/features/ui/uiSlice';
+import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
+import useEditorNavigation from '@/hooks/useEditorNavigation';
+import { getBundleName } from '@/hooks/useTemplateCaption';
+import { BUILD_HOME_PATH, canBuild } from '@/hooks/useWorkspaceMode';
+import {
+  useGetCodeComponentsQuery,
+  useGetContentTemplatesQuery,
+} from '@/services/componentAndLayout';
+import {
+  PAGE_VARIANT_ENTITY_TYPE,
+  useGetPageVariantsQuery,
+} from '@/services/pageVariants';
+import { getCanvasSettings } from '@/utils/drupal-globals';
+import { hasPermission } from '@/utils/permissions';
+
+import type React from 'react';
+import type { ReactNode } from 'react';
+
+interface PartLink {
+  key: string;
+  icon: ReactNode;
+  label: string;
+  to: string;
+}
+
+interface BuildCard {
+  key: string;
+  icon: ReactNode;
+  title: string;
+  description: string;
+  action: string;
+  onClick: () => void;
+}
+
+/**
+ * Shown on the Build home to users who may not build.
+ */
+const NotABuilder = () => {
+  const navigate = useNavigate();
+  return (
+    <Flex width="100%" height="100%" p="5" overflowY="auto">
+      <Flex direction="column" gap="3" maxWidth="480px" width="100%" m="auto">
+        <Callout.Root color="gray">
+          <Callout.Icon>
+            <InfoCircledIcon />
+          </Callout.Icon>
+          <Callout.Text>
+            Build is for people who set up templates and components.
+          </Callout.Text>
+        </Callout.Root>
+        <Button onClick={() => navigate('/editor')}>Go to pages</Button>
+      </Flex>
+    </Flex>
+  );
+};
+
+/**
+ * The Build home: where the Build segment of the mode switch leads.
+ *
+ * It leads with the shortest ways back to work: "Continue" (the part last
+ * opened in Build) and "From <page>" (the shared parts the page to return to
+ * uses). Below are cards that open each Build tool the user may use.
+ */
+const BuildHome: React.FC = () => {
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const { urlForEditor, urlForTemplateEditor, urlForCodeEditor } =
+    useEditorNavigation();
+  const returnTo = useAppSelector(selectReturnTo);
+  const lastBuildPart = useAppSelector(selectLastBuildPart);
+  const headlessSettings = useCanvasHeadlessSettings();
+  // With a headless frontend, code components are not edited in Canvas.
+  const canEditCode =
+    hasPermission('codeComponents') &&
+    (headlessSettings?.frontends.length ?? 0) === 0;
+  const canEditTemplates = hasPermission('contentTemplates');
+  const canEditPageTemplates = hasPermission('pageVariants');
+
+  const parts = returnTo?.parts;
+  const { data: codeComponents } = useGetCodeComponentsQuery(undefined, {
+    skip: !canEditCode || !parts?.codeComponents.length,
+  });
+  const { data: pageVariants } = useGetPageVariantsQuery(undefined, {
+    skip: !canEditPageTemplates || !parts?.pageVariant,
+  });
+  const { data: templatesData } = useGetContentTemplatesQuery(undefined, {
+    skip: !canEditTemplates || !parts?.contentTemplate,
+  });
+
+  if (!canBuild()) {
+    return <NotABuilder />;
+  }
+
+  // The shared parts of the page to return to.
+  const partLinks: PartLink[] = [];
+  if (returnTo && parts?.contentTemplate && canEditTemplates) {
+    const { entityType, bundle, viewMode } = parts.contentTemplate;
+    partLinks.push({
+      key: 'template',
+      icon: <TemplateIcon />,
+      label: `${getBundleName(templatesData, entityType, bundle)} template`,
+      // Preview the template with the page itself.
+      to: urlForTemplateEditor({
+        entityType,
+        bundle,
+        viewMode,
+        suggestedPreviewEntityId: returnTo.path.split('/')[3],
+      }),
+    });
+  }
+  if (parts?.pageVariant && canEditPageTemplates) {
+    partLinks.push({
+      key: 'page-template',
+      icon: <TemplateIcon />,
+      label: pageVariants?.[parts.pageVariant]?.label || 'Page template',
+      to: urlForEditor(PAGE_VARIANT_ENTITY_TYPE, parts.pageVariant),
+    });
+  }
+  if (canEditCode) {
+    (parts?.codeComponents ?? []).forEach((machineName) => {
+      partLinks.push({
+        key: `code-${machineName}`,
+        icon: <CodeIcon />,
+        label: codeComponents?.[machineName]?.name || machineName,
+        to: urlForCodeEditor(machineName),
+      });
+    });
+  }
+
+  const cards: BuildCard[] = [];
+  if (canEditCode) {
+    cards.push({
+      key: 'components',
+      icon: <CodeIcon />,
+      title: 'Components',
+      description: 'Write the code components that pages are built from.',
+      action: 'Open components',
+      onClick: () => dispatch(setActivePanel('code')),
+    });
+  }
+  if (canEditTemplates || canEditPageTemplates) {
+    cards.push({
+      key: 'templates',
+      icon: <TemplateIcon />,
+      title: 'Templates',
+      description:
+        'Lay out content types, and the header, footer and sidebars around pages.',
+      action: 'Open templates',
+      onClick: () => dispatch(setActivePanel('templates')),
+    });
+  }
+  if (hasPermission('patterns')) {
+    cards.push({
+      key: 'patterns',
+      icon: <SectionIcon />,
+      title: 'Patterns',
+      description: 'Groups of components that people add to pages.',
+      action: 'Open patterns',
+      onClick: () => {
+        dispatch(setLibraryTab('patterns'));
+        dispatch(setActivePanel('library'));
+      },
+    });
+  }
+  if (hasPermission('brandKit')) {
+    cards.push({
+      key: 'brand-kit',
+      icon: <BrandKitIcon />,
+      title: 'Brand kit',
+      description: 'Colors and fonts used across the site.',
+      action: 'Open brand kit',
+      onClick: () => navigate(brandKitLocation(BUILD_HOME_PATH, '', returnTo)),
+    });
+  }
+  if (getCanvasSettings()?.canAdministerHeadlessFrontends) {
+    cards.push({
+      key: 'headless',
+      icon: <HeadlessIcon />,
+      title: 'Headless',
+      description: 'Connect frontends that render the site outside Drupal.',
+      action: 'Open headless frontends',
+      onClick: () => navigate('/headless'),
+    });
+  }
+
+  return (
+    // The editor area does not scroll: scroll here, so short windows don't
+    // clip the cards.
+    <Flex width="100%" height="100%" p="5" overflowY="auto">
+      <Flex
+        direction="column"
+        gap="5"
+        maxWidth="720px"
+        width="100%"
+        mx="auto"
+        my="auto"
+        data-testid="canvas-build-home"
+      >
+        <Flex direction="column" gap="1">
+          <Heading as="h2" size="5">
+            Build your site
+          </Heading>
+          <Text color="gray" size="2">
+            Change the parts every page uses. A change here reaches every page
+            that uses that part.
+          </Text>
+        </Flex>
+
+        {lastBuildPart && (
+          <Button
+            size="3"
+            onClick={() => navigate(lastBuildPart.path)}
+            style={{ alignSelf: 'flex-start' }}
+          >
+            Continue: {lastBuildPart.label}
+            <ArrowRightIcon />
+          </Button>
+        )}
+
+        {returnTo && partLinks.length > 0 && (
+          <Flex direction="column" gap="2" asChild>
+            <section aria-labelledby="canvas-build-from-page">
+              <Heading as="h3" size="2" id="canvas-build-from-page">
+                From {returnTo.label}
+              </Heading>
+              <Flex gap="2" wrap="wrap">
+                {partLinks.map((link) => (
+                  <Button
+                    key={link.key}
+                    variant="soft"
+                    onClick={() => navigate(link.to)}
+                  >
+                    {link.icon}
+                    {link.label}
+                  </Button>
+                ))}
+              </Flex>
+            </section>
+          </Flex>
+        )}
+
+        <Grid columns={{ initial: '1', sm: '2' }} gap="3">
+          {cards.map((card) => (
+            <Card key={card.key} size="2">
+              <Flex direction="column" gap="2" height="100%">
+                <Flex align="center" gap="2">
+                  {card.icon}
+                  <Heading as="h3" size="3">
+                    {card.title}
+                  </Heading>
+                </Flex>
+                <Text size="2" color="gray">
+                  {card.description}
+                </Text>
+                <Button
+                  variant="soft"
+                  onClick={card.onClick}
+                  style={{ alignSelf: 'flex-start', marginTop: 'auto' }}
+                >
+                  {card.action}
+                </Button>
+              </Flex>
+            </Card>
+          ))}
+        </Grid>
+      </Flex>
+    </Flex>
+  );
+};
+
+export default BuildHome;

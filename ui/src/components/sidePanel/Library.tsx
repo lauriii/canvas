@@ -1,10 +1,15 @@
 import { useState } from 'react';
 import { Flex, Tabs } from '@radix-ui/themes';
 
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import ComponentList from '@/components/list/ComponentList';
 import PatternList from '@/components/list/PatternList';
 import LibraryToolbar from '@/components/sidePanel/LibraryToolbar';
+import {
+  selectLibraryTab,
+  setLibraryTab,
+} from '@/features/ui/primaryPanelSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useDebounce from '@/hooks/useDebounce';
 import { getCanvasSettings } from '@/utils/drupal-globals';
@@ -14,6 +19,9 @@ import type { ComponentVisibility } from '@/components/list/ComponentList';
 import styles from './Library.module.css';
 
 const Library = () => {
+  const dispatch = useAppDispatch();
+  // Other places, such as the Build home, can open a tab.
+  const tab = useAppSelector(selectLibraryTab) ?? 'components';
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const headlessSettings = useCanvasHeadlessSettings();
@@ -29,7 +37,10 @@ const Library = () => {
 
   return (
     <>
-      <Tabs.Root defaultValue="components">
+      <Tabs.Root
+        value={tab}
+        onValueChange={(value) => dispatch(setLibraryTab(value))}
+      >
         <Tabs.List justify="start" mt="-2" size="1">
           <Tabs.Trigger
             value="components"

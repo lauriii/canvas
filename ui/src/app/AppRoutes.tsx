@@ -13,6 +13,7 @@ import PermissionCheck from '@/components/PermissionCheck';
 import SideMenu from '@/components/sideMenu/SideMenu';
 import PrimaryPanel from '@/components/sidePanel/PrimaryPanel';
 import DeleteColorDialog from '@/features/brandKit/components/DeleteColorDialog';
+import BuildHome from '@/features/build/BuildHome';
 import CodeEditorContainer from '@/features/code-editor/CodeEditorContainer';
 import CodeComponentDialogs from '@/features/code-editor/dialogs/CodeComponentDialogs';
 import ConflictResolutionPage from '@/features/conflict/ConflictResolutionPage';
@@ -28,6 +29,7 @@ import ReviewChangesPage from '@/features/review/ReviewChangesPage';
 import { EditorFrameContext } from '@/features/ui/uiSlice';
 import VersionPreview from '@/features/versionComparison/VersionPreview';
 import Welcome from '@/features/welcome/Welcome';
+import { BUILD_HOME_PATH, useHomePath } from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 
 import type React from 'react';
@@ -93,6 +95,23 @@ const Dialogs = () => (
   </div>
 );
 
+/**
+ * The base path: builders who cannot create content start at the Build home.
+ */
+const IndexRoute: React.FC<AppRoutesInterface> = ({ basePath }) => {
+  const homePath = useHomePath();
+  if (basePath !== '/canvas') {
+    return <Navigate to="/editor" replace />;
+  }
+  return homePath === BUILD_HOME_PATH ? (
+    <Navigate to={BUILD_HOME_PATH} replace />
+  ) : (
+    <UiShell>
+      <Welcome />
+    </UiShell>
+  );
+};
+
 const LegacyCodeEditorRedirect: React.FC = () => {
   const { codeComponentId } = useParams<{ codeComponentId: string }>();
   return <Navigate to={`/code-editor/component/${codeComponentId}`} replace />;
@@ -108,14 +127,16 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
         children: [
           {
             index: true, // base path
-            element:
-              basePath === '/canvas' ? (
-                <UiShell>
-                  <Welcome />
-                </UiShell>
-              ) : (
-                <Navigate to="/editor" replace />
-              ),
+            element: <IndexRoute basePath={basePath} />,
+          },
+          {
+            // The Build home.
+            path: BUILD_HOME_PATH,
+            element: (
+              <UiShell>
+                <BuildHome />
+              </UiShell>
+            ),
           },
           {
             path: '/editor/',
