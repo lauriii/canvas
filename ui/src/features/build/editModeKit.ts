@@ -136,12 +136,13 @@ export const getItemFolder = (
   itemId: string,
   folders: FolderData | undefined,
 ): (FolderData['folders'][string] & { id: string }) | null => {
-  const folderId = folders?.componentIndexedFolders[itemId];
-  const folder = folderId ? folders?.folders[folderId] : undefined;
-  // Folder item ids are only unique per folder type.
-  return folderId && folder && folder.type === kind
-    ? { ...folder, id: folderId }
-    : null;
+  // Folder item ids are only unique per folder type, so the listing's
+  // componentIndexedFolders, which spans all types, can't be used here.
+  // @see \Drupal\canvas\Entity\Folder::loadByItemAndConfigEntityTypeId()
+  const found = Object.entries(folders?.folders ?? {}).find(
+    ([, folder]) => folder.type === kind && !!folder.items?.includes(itemId),
+  );
+  return found ? { ...found[1], id: found[0] } : null;
 };
 
 /**

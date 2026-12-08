@@ -95,6 +95,25 @@ describe('Edit-mode kit resolution', () => {
     ).toEqual(['a']);
   });
 
+  it('finds the folder of the item kind when ids collide across kinds', () => {
+    // The listing's componentIndexedFolders keeps the last folder for an id.
+    const shared: FolderData = {
+      folders: {
+        patterns: {
+          name: 'Patterns',
+          type: 'pattern',
+          items: ['card'],
+          hiddenInEditMode: true,
+        },
+        code: { name: 'Code', type: 'js_component', items: ['card'] },
+      },
+      componentIndexedFolders: { card: 'code' },
+    };
+    expect(
+      offeredInEditMode('pattern', { card: item('card') }, shared),
+    ).toEqual({});
+  });
+
   it('leaves out only items that are never offered', () => {
     expect(
       Object.keys(
