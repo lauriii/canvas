@@ -189,6 +189,7 @@ export default defineConfig({
             { label: 'Introduction', slug: 'guides' },
             { label: 'Translations', slug: 'guides/translations' },
             { label: 'Exposed slots', slug: 'guides/exposed-slots' },
+            { label: 'Edit and Build', slug: 'guides/edit-and-build' },
           ],
         },
         {
