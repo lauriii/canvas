@@ -20,8 +20,11 @@ import type { ReturnTo } from '@/features/ui/uiSlice';
 import type { useGetExtensionsQuery } from '@/services/extensions';
 import type { Extension } from '@/types/Extensions';
 
+let permissions: Set<string> | null = null;
 vi.mock('@/utils/permissions', () => ({
-  hasPermission: () => true,
+  // All permissions, unless a test lists them.
+  hasPermission: (permission: string) =>
+    permissions ? permissions.has(permission) : true,
 }));
 
 vi.mock('@assets/icons/brand-kit.svg?react', () => ({
@@ -99,6 +102,7 @@ describe('SideMenu', () => {
 
   afterEach(() => {
     delete getCanvasSettings().headless;
+    permissions = null;
   });
 
   it('lists Edit items on an Edit route', () => {
@@ -125,6 +129,13 @@ describe('SideMenu', () => {
       '/build',
     );
     delete getCanvasSettings().canAdministerHeadlessFrontends;
+  });
+
+  it('lists only Layers and Library to users who may only edit patterns', () => {
+    permissions = new Set(['patterns']);
+    renderSideMenu({ location: '/pattern/hero' });
+
+    expect(menuLabels()).toEqual(['Layers', 'Library']);
   });
 
   it('marks Overview as current on the Build home', () => {

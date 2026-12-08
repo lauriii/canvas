@@ -31,6 +31,7 @@ import {
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useWorkspaceMode, {
   BUILD_HOME_PATH,
+  canBuild,
   getExtensionMode,
 } from '@/hooks/useWorkspaceMode';
 import { useGetExtensionsQuery } from '@/services/extensions';
@@ -232,6 +233,9 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       href: BUILD_HOME_PATH,
       icon: <DashboardIcon />,
       label: 'Overview',
+      // Users who may only edit patterns get Build on a pattern, but not the
+      // Build home.
+      hidden: !canBuild(),
     },
     layersItem,
     {
