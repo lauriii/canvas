@@ -1,0 +1,225 @@
+import { act } from 'react';
+import { useLocation } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import AppWrapper from '@tests/vitest/components/AppWrapper';
+
+import { makeStore } from '@/app/store';
+import BuildBar, { describeComponentUsage } from '@/components/topbar/BuildBar';
+import { selectLastBuildPart, setReturnTo } from '@/features/ui/uiSlice';
+import { pageDataFormApi } from '@/services/pageDataForm';
+
+import type { ReturnTo } from '@/features/ui/uiSlice';
+
+const mocks = vi.hoisted(() => ({
+  component: { name: '', status: false } as Record<string, unknown>,
+  usageRequests: [] as string[],
+}));
+
+vi.mock('@assets/icons/brand-kit.svg?react', () => ({
+  default: () => <svg />,
+}));
+vi.mock('@assets/icons/headless.svg?react', () => ({
+  default: () => <svg />,
+}));
+vi.mock('@assets/icons/template.svg?react', () => ({
+  default: () => <svg />,
+}));
+
+vi.mock('@/utils/permissions', () => ({
+  hasPermission: () => true,
+}));
+
+vi.mock('@/features/code-editor/codeEditorSlice', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  selectCodeComponentProperty: (property: string) => () =>
+    mocks.component[property],
+}));
+
+vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetComponentUsageDetailsQuery: (
+    id: string,
+    { skip }: { skip: boolean },
+  ) => {
+    if (skip) {
+      return { data: undefined, isFetching: false };
+    }
+    mocks.usageRequests.push(id);
+    return {
+      data: {
+        content: [
+          // Two revisions of the same page count once.
+          { id: '1', type: 'canvas_page', title: 'Pricing', revision_id: '1' },
+          { id: '1', type: 'canvas_page', title: 'Pricing', revision_id: '2' },
+          { id: '1', type: 'node', title: 'News', revision_id: '9' },
+        ],
+      },
+      isFetching: false,
+    };
+  },
+  useGetContentTemplatesQuery: (_: unknown, { skip }: { skip: boolean }) => ({
+    data: skip
+      ? undefined
+      : {
+          node: {
+            bundles: {
+              article: {
+                label: 'Article',
+                viewModes: { full: { viewModeLabel: 'Full content' } },
+              },
+            },
+          },
+        },
+  }),
+}));
+
+vi.mock('@/services/pageVariants', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetPageVariantQuery: (_: string, { skip }: { skip: boolean }) => ({
+    data: skip ? undefined : { label: 'Default' },
+  }),
+}));
+
+vi.mock('@/services/patterns', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetPatternsQuery: (_: unknown, { skip }: { skip: boolean }) => ({
+    data: skip ? undefined : { hero: { name: 'Hero' } },
+  }),
+}));
+
+const Location = () => {
+  const { pathname, search } = useLocation();
+  return <div data-testid="location">{`${pathname}${search}`}</div>;
+};
+
+const renderBar = (location: string, returnTo: ReturnTo | null = null) => {
+  const store = makeStore();
+  if (returnTo) {
+    store.dispatch(setReturnTo(returnTo));
+  }
+  const dispatch = vi.spyOn(store, 'dispatch');
+  render(
+    <AppWrapper store={store} location={location} path="*">
+      <BuildBar />
+      <Location />
+    </AppWrapper>,
+  );
+  return { store, dispatch };
+};
+
+const pricing = { path: '/editor/canvas_page/7', label: 'Pricing' };
+
+const bar = () => screen.getByTestId('canvas-build-bar');
+
+describe('describeComponentUsage', () => {
+  it('counts pages, not revisions', () => {
+    expect(describeComponentUsage(null)).toBe('Not used on any saved page yet');
+    expect(
+      describeComponentUsage({
+        content: [{ id: '1', type: 'canvas_page', title: 'A' }],
+      }),
+    ).toBe('Used on 1 saved page');
+  });
+});
+
+describe('BuildBar', () => {
+  beforeEach(() => {
+    mocks.component = { name: 'Card', status: true };
+    mocks.usageRequests = [];
+  });
+
+  it('is absent in Edit', () => {
+    renderBar('/editor/canvas_page/7');
+    expect(screen.queryByTestId('canvas-build-bar')).toBeNull();
+  });
+
+  it('names a code component and where it is used', () => {
+    renderBar('/code-editor/component/card', pricing);
+
+    expect(bar()).toHaveTextContent('Card component');
+    expect(bar()).toHaveTextContent('Used on 2 saved pages');
+    expect(mocks.usageRequests).toContain('js.card');
+  });
+
+  it('does not ask for the usage of a component that is not exposed', () => {
+    mocks.component = { name: 'Card', status: false };
+    renderBar('/code-editor/component/card', pricing);
+
+    expect(bar()).toHaveTextContent('Not used on any saved page yet');
+    expect(mocks.usageRequests).toEqual([]);
+  });
+
+  it('goes back to the page, with a fresh page data form', () => {
+    const { dispatch } = renderBar('/code-editor/component/card', pricing);
+
+    act(() => screen.getByRole('button', { name: 'Back to Pricing' }).click());
+
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/canvas_page\/7$/,
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      pageDataFormApi.util.invalidateTags([
+        { type: 'PageDataForm', id: 'FORM' },
+      ]),
+    );
+  });
+
+  it('offers Done in the code editor with nothing selected', () => {
+    renderBar('/code-editor');
+
+    expect(bar()).toHaveTextContent('Code components');
+    act(() => screen.getByRole('button', { name: 'Done' }).click());
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/editor$/);
+  });
+
+  it('describes a content template', () => {
+    renderBar('/template/node/article/full/1', pricing);
+    expect(bar()).toHaveTextContent(
+      'Article template·Applies to every Article shown as Full content',
+    );
+  });
+
+  it('describes a page template', () => {
+    renderBar('/editor/page_variant/default', pricing);
+    expect(bar()).toHaveTextContent(
+      'Default page template·Header, footer and sidebars for every page that uses it',
+    );
+  });
+
+  it('describes a pattern', () => {
+    renderBar('/pattern/hero');
+    expect(bar()).toHaveTextContent(
+      'Hero pattern·Applies the next time someone adds it. Pages that already use it keep their copy.',
+    );
+    // A pattern-only user has no switch, so the bar is the way back.
+    expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument();
+  });
+
+  it('closes the brand kit over a page with Done', () => {
+    renderBar('/editor/canvas_page/7?task=brand-kit', pricing);
+
+    expect(bar()).toHaveTextContent(
+      'Brand kit·Colors and fonts used across the site',
+    );
+    act(() => screen.getByRole('button', { name: 'Done' }).click());
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/canvas_page\/7$/,
+    );
+  });
+
+  it('remembers the part for "Continue" on the Build home', () => {
+    const { store } = renderBar('/pattern/hero');
+    expect(selectLastBuildPart(store.getState())).toEqual({
+      path: '/pattern/hero',
+      label: 'Hero pattern',
+    });
+  });
+
+  it('offers the way back on the Build home', () => {
+    renderBar('/build', pricing);
+    expect(
+      screen.getByRole('button', { name: 'Back to Pricing' }),
+    ).toBeInTheDocument();
+  });
+});

@@ -2,7 +2,15 @@
   --topbar-height: 48px;
   --topbar-space-above: 0px;
   --topbar-space-below: 16px;
+  /* The Build bar, shown under the top bar on every Build screen. */
+  --scopebar-height: 32px;
+  /* The space the Build bar takes: 0 while it is hidden. */
+  --scopebar-offset: 0px;
   --sidebar-left-width: 296px;
   --panel-border-radius: var(--radius-6);
   --side-menu-width: 40px;
+}
+
+.canvas-app[data-build-bar] {
+  --scopebar-offset: var(--scopebar-height);
 }

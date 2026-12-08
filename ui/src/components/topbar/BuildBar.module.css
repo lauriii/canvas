@@ -1,0 +1,44 @@
+/* Sits right under the fixed top bar; the editor area moves down by
+   --scopebar-offset while it shows. */
+.buildBar {
+  position: fixed;
+  top: var(--topbar-height);
+  right: 0;
+  left: 0;
+  height: var(--scopebar-height);
+  color: var(--accent-12);
+  border-bottom: 1px solid var(--accent-6);
+  background: var(--accent-3);
+}
+
+.icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--accent-11);
+
+  & svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+.name {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.scope {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.backButton {
+  max-width: 320px;
+}
+
+.backLabel {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

@@ -1,0 +1,316 @@
+import { useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
+import HeadlessIcon from '@assets/icons/headless.svg?react';
+import TemplateIcon from '@assets/icons/template.svg?react';
+import {
+  ArrowLeftIcon,
+  CodeIcon,
+  ComponentInstanceIcon,
+  SectionIcon,
+} from '@radix-ui/react-icons';
+import { Button, Flex, Text } from '@radix-ui/themes';
+
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { selectCodeComponentProperty } from '@/features/code-editor/codeEditorSlice';
+import { setLastBuildPart } from '@/features/ui/uiSlice';
+import useReturnTo from '@/hooks/useReturnTo';
+import { getBundleName, getViewModeLabel } from '@/hooks/useTemplateCaption';
+import useWorkspaceMode, {
+  BUILD_HOME_PATH,
+  withTask,
+} from '@/hooks/useWorkspaceMode';
+import {
+  useGetComponentUsageDetailsQuery,
+  useGetContentTemplatesQuery,
+} from '@/services/componentAndLayout';
+import { useGetExtensionsQuery } from '@/services/extensions';
+import { pageDataFormApi } from '@/services/pageDataForm';
+import {
+  PAGE_VARIANT_ENTITY_TYPE,
+  useGetPageVariantQuery,
+} from '@/services/pageVariants';
+import { useGetPatternsQuery } from '@/services/patterns';
+
+import type { ReactNode } from 'react';
+import type { ComponentUsageDetailsResponse } from '@/services/componentAndLayout';
+
+import styles from './BuildBar.module.css';
+
+/**
+ * The shared part a Build screen changes.
+ */
+export interface BuildPart {
+  icon: ReactNode;
+  // The part, e.g. "Card component".
+  name: string;
+  // One sentence of what a change to it reaches.
+  scope: string;
+  // Whether the part's name has loaded, so it can be remembered.
+  isLoaded: boolean;
+}
+
+/**
+ * Returns the scope sentence for a code component's usage.
+ *
+ * Usage is counted from saved content (published or latest revisions).
+ * Auto-saved changes are not included.
+ */
+export const describeComponentUsage = (
+  usage: ComponentUsageDetailsResponse | null | undefined,
+): string => {
+  const pages = new Set(
+    (usage?.content ?? []).map((item) => `${item.type}:${item.id}`),
+  );
+  if (pages.size === 0) {
+    return 'Not used on any saved page yet';
+  }
+  return pages.size === 1
+    ? 'Used on 1 saved page'
+    : `Used on ${pages.size} saved pages`;
+};
+
+/**
+ * Returns a page template's name, e.g. "Default page template".
+ */
+const pageTemplateName = (label: string): string =>
+  /template$/i.test(label) ? label : `${label} page template`;
+
+/**
+ * Describes the shared part that the current Build screen changes.
+ */
+export const useBuildPart = (): BuildPart | null => {
+  const { pathname } = useLocation();
+  const { mode, isBrandKitTask } = useWorkspaceMode();
+  const segments = pathname.split('/');
+  const [, root, first, second, third] = segments;
+  const isBuild = mode === 'build';
+
+  // Code components.
+  const codeComponentId =
+    isBuild && root === 'code-editor' && first === 'component' ? second : '';
+  const componentName = useAppSelector(selectCodeComponentProperty('name'));
+  const componentStatus = useAppSelector(selectCodeComponentProperty('status'));
+  // Only an exposed code component has a component entity, and so usage. The
+  // count is fetched once per component and cached.
+  const { data: usage, isFetching: isUsageFetching } =
+    useGetComponentUsageDetailsQuery(`js.${codeComponentId}`, {
+      skip: !codeComponentId || !componentStatus || isBrandKitTask,
+    });
+
+  // Content templates.
+  const isTemplate = isBuild && root === 'template';
+  const { data: templatesData } = useGetContentTemplatesQuery(undefined, {
+    skip: !isTemplate || isBrandKitTask,
+  });
+
+  // Page templates.
+  const pageVariantId =
+    isBuild && root === 'editor' && first === PAGE_VARIANT_ENTITY_TYPE
+      ? second
+      : '';
+  const { data: pageVariant } = useGetPageVariantQuery(pageVariantId, {
+    skip: !pageVariantId || isBrandKitTask,
+  });
+
+  // Patterns.
+  const patternId = isBuild && root === 'pattern' ? first : '';
+  const { data: patterns } = useGetPatternsQuery(undefined, {
+    skip: !patternId || isBrandKitTask,
+  });
+
+  // Build extensions.
+  const extensionId = isBuild && root === 'app' ? first : '';
+  const { data: extensions } = useGetExtensionsQuery(undefined, {
+    skip: !extensionId || isBrandKitTask,
+  });
+
+  if (!isBuild) {
+    return null;
+  }
+  if (isBrandKitTask) {
+    return {
+      icon: <BrandKitIcon />,
+      name: 'Brand kit',
+      scope: 'Colors and fonts used across the site',
+      isLoaded: true,
+    };
+  }
+  if (pathname === BUILD_HOME_PATH) {
+    return {
+      icon: <ComponentInstanceIcon />,
+      name: 'Site parts',
+      scope: 'Changes here reach every page that uses the part',
+      isLoaded: false,
+    };
+  }
+  if (root === 'code-editor') {
+    if (!codeComponentId) {
+      return {
+        icon: <CodeIcon />,
+        name: 'Code components',
+        scope: 'Pick a component to change it on every page that uses it',
+        isLoaded: false,
+      };
+    }
+    return {
+      icon: <CodeIcon />,
+      name: `${componentName || codeComponentId} component`,
+      scope:
+        componentStatus && isUsageFetching
+          ? 'Checking where it is used…'
+          : describeComponentUsage(componentStatus ? usage : null),
+      isLoaded: !!componentName,
+    };
+  }
+  if (isTemplate) {
+    const bundleLabel = getBundleName(templatesData, first, second);
+    return {
+      icon: <TemplateIcon />,
+      name: `${bundleLabel} template`,
+      scope: `Applies to every ${bundleLabel} shown as ${getViewModeLabel(
+        templatesData,
+        first,
+        second,
+        third,
+      )}`,
+      isLoaded: !!templatesData,
+    };
+  }
+  if (pageVariantId) {
+    return {
+      icon: <TemplateIcon />,
+      name: pageVariant?.label
+        ? pageTemplateName(pageVariant.label)
+        : 'Page template',
+      scope: 'Header, footer and sidebars for every page that uses it',
+      isLoaded: !!pageVariant,
+    };
+  }
+  if (patternId) {
+    const patternName = patterns?.[patternId]?.name;
+    return {
+      icon: <SectionIcon />,
+      name: `${patternName || 'Untitled'} pattern`,
+      scope:
+        'Applies the next time someone adds it. Pages that already use it keep their copy.',
+      isLoaded: !!patternName,
+    };
+  }
+  if (root === 'headless') {
+    return {
+      icon: <HeadlessIcon />,
+      name: 'Headless frontends',
+      scope: 'The frontends that render your site outside Drupal',
+      isLoaded: true,
+    };
+  }
+  const extension = extensions?.find(({ id }) => id === extensionId);
+  return {
+    icon: <ComponentInstanceIcon />,
+    name: extension?.name || 'Extension',
+    scope: 'Changes here can reach every page',
+    isLoaded: !!extension,
+  };
+};
+
+/**
+ * A strip under the top bar on every Build screen.
+ *
+ * It names the shared part being changed, says what a change reaches, and
+ * offers the way back: "Back to <page>", or "Done" when no page is known (and
+ * for the brand kit, which is open over the page).
+ *
+ * @see useWorkspaceMode()
+ */
+const BuildBar = () => {
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const { isBrandKitTask } = useWorkspaceMode();
+  const { returnTo, returnToPage } = useReturnTo();
+  const part = useBuildPart();
+  const location = `${pathname}${search}`;
+
+  // Remember the part, for "Continue" on the Build home.
+  useEffect(() => {
+    if (part?.isLoaded) {
+      dispatch(setLastBuildPart({ path: location, label: part.name }));
+    }
+  }, [dispatch, location, part?.isLoaded, part?.name]);
+
+  if (!part) {
+    return null;
+  }
+
+  let action: ReactNode = null;
+  if (isBrandKitTask) {
+    action = (
+      <Button
+        size="1"
+        variant="solid"
+        onClick={() => {
+          dispatch(
+            pageDataFormApi.util.invalidateTags([
+              { type: 'PageDataForm', id: 'FORM' },
+            ]),
+          );
+          navigate(`${pathname}${withTask(search, null)}`);
+        }}
+      >
+        Done
+      </Button>
+    );
+  } else if (returnTo) {
+    action = (
+      <Button
+        size="1"
+        variant="soft"
+        onClick={returnToPage}
+        className={styles.backButton}
+        title={returnTo.label}
+      >
+        <ArrowLeftIcon />
+        <span className={styles.backLabel}>Back to {returnTo.label}</span>
+      </Button>
+    );
+  } else if (pathname !== BUILD_HOME_PATH) {
+    action = (
+      <Button size="1" variant="soft" onClick={returnToPage}>
+        Done
+      </Button>
+    );
+  }
+
+  return (
+    <Flex
+      className={styles.buildBar}
+      data-accent-color="violet"
+      data-testid="canvas-build-bar"
+      role="region"
+      aria-label="Build"
+      align="center"
+      justify="between"
+      gap="3"
+      px="3"
+    >
+      <Flex align="center" gap="2" minWidth="0">
+        <span className={styles.icon} aria-hidden="true">
+          {part.icon}
+        </span>
+        <Text size="1" weight="medium" className={styles.name}>
+          {part.name}
+        </Text>
+        <Text size="1" color="gray" aria-hidden="true">
+          ·
+        </Text>
+        <Text size="1" color="gray" className={styles.scope}>
+          {part.scope}
+        </Text>
+      </Flex>
+      {action}
+    </Flex>
+  );
+};
+
+export default BuildBar;

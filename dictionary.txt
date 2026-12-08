@@ -193,6 +193,7 @@ rightbar
 rightclick
 roundtripped
 rtkq
+scopebar
 scriptification
 scriptified
 scriptify

@@ -1,7 +1,7 @@
 .container {
   position: fixed;
   z-index: 50;
-  top: var(--space-9);
+  top: calc(var(--topbar-height) + var(--scopebar-offset) + var(--space-4));
   right: var(--space-4);
   display: flex;
   flex-direction: column;
