@@ -11,7 +11,7 @@ import {
 import { recurseNodes } from '@/features/layout/layoutUtils';
 import { setReturnTo } from '@/features/ui/uiSlice';
 import { useEntityTitle } from '@/hooks/useEntityTitle';
-import { isEditEntityPath } from '@/hooks/useWorkspaceMode';
+import { getTaskOrigin, isEditEntityPath } from '@/hooks/useWorkspaceMode';
 import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
 
 import type { RegionNode } from '@/features/layout/layoutModelSlice';
@@ -40,10 +40,16 @@ export const getCodeComponentNames = (layout: RegionNode[]): string[] => {
  * templates, patterns or page templates. Along with the path and title, it
  * records the shared parts the page uses, for the Build home.
  *
+ * A page that only previews a task opened from Build (e.g. the brand kit
+ * opened from the Build home, ?task=brand-kit&from=/build) is not recorded:
+ * the user did not choose to edit it, so it must not become the way back.
+ *
+ * @see getTaskOrigin()
+ *
  * Call it once, from the editor layout.
  */
 const useReturnableLocation = () => {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const dispatch = useAppDispatch();
   const entityTitle = useEntityTitle();
   const layout = useAppSelector(selectLayout);
@@ -51,7 +57,8 @@ const useReturnableLocation = () => {
   const isInitialized = useAppSelector(selectIsInitialized);
   const contentTemplate = useAppSelector(selectPerContentTemplateInfo);
   const [, , entityType, entityId] = pathname.split('/');
-  const isEditPage = isEditEntityPath(pathname);
+  const isEditPage =
+    isEditEntityPath(pathname) && getTaskOrigin(search) === null;
   // The editor already loads this; it is read from the cache.
   const { data: pageLayout } = useGetPageLayoutQuery(
     isEditPage ? { entityType, entityId } : skipToken,

@@ -17,6 +17,9 @@ import type {
   RegionNode,
 } from '@/features/layout/layoutModelSlice';
 
+// URL-encoded slashes, as in ?from=%2Fbuild.
+// @cspell:ignore Fbuild
+
 vi.mock('@/hooks/useEntityTitle', () => ({
   useEntityTitle: () => 'Pricing',
 }));
@@ -122,6 +125,14 @@ describe('useReturnableLocation', () => {
     });
   });
 
+  it('records a page the brand kit is opened over from Edit', () => {
+    const store = renderAt('/editor/canvas_page/3?task=brand-kit');
+    expect(selectReturnTo(store.getState())).toEqual({
+      path: '/editor/canvas_page/3',
+      label: 'Pricing',
+    });
+  });
+
   it('records the path before the layout loads', () => {
     const store = renderAt('/editor/canvas_page/3');
     expect(selectReturnTo(store.getState())).toEqual({
@@ -135,6 +146,8 @@ describe('useReturnableLocation', () => {
     '/pattern/hero',
     '/editor/page_variant/default',
     '/editor',
+    // A page that only previews the brand kit opened from the Build home.
+    '/editor/canvas_page/10?task=brand-kit&from=%2Fbuild',
   ])('does not record %s', (location) => {
     const store = renderAt(location);
     expect(selectReturnTo(store.getState())).toBeNull();
