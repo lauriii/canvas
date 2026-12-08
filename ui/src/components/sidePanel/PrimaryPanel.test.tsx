@@ -35,6 +35,10 @@ vi.mock('@/components/extensions/ExtensionsList', () => ({
   default: () => <div>Extensions list</div>,
 }));
 
+vi.mock('@/components/sidePanel/Library', () => ({
+  default: () => <div>Library content</div>,
+}));
+
 vi.mock('@/components/aiExtension/AiWizard', () => ({
   default: () => <div>AI wizard</div>,
 }));
@@ -158,6 +162,24 @@ describe('PrimaryPanel', () => {
     const store = renderPanel('templates', '/editor/canvas_page/1');
 
     expect(store.getState().primaryPanel.activePanel).toBe('');
+  });
+
+  it('closes an Edit panel on a Build route', () => {
+    const store = renderPanel('pages', '/template/node/article/full/1');
+
+    expect(store.getState().primaryPanel.activePanel).toBe('');
+  });
+
+  it('titles the Library "Add" in Edit', () => {
+    renderPanel('library', '/editor/canvas_page/1');
+    expect(screen.getByRole('heading', { name: 'Add' })).toBeInTheDocument();
+  });
+
+  it('titles the Library "Library" in Build', () => {
+    renderPanel('library', '/build');
+    expect(
+      screen.getByRole('heading', { name: 'Library' }),
+    ).toBeInTheDocument();
   });
 
   it('keeps a Build panel on a Build route, without changing the route', () => {

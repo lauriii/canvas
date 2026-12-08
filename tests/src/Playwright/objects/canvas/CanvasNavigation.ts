@@ -84,14 +84,17 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
     /**********************
      * Main UI navigation *
      **********************/
+    /**
+     * Opens the Library: "Add" in Edit (insert only), "Library" in Build.
+     */
     async openLibraryPanel() {
       const libraryHeading = this.page.getByRole('heading', {
-        name: 'Library',
+        name: /^(Add|Library)$/,
       });
       if (!(await libraryHeading.isVisible())) {
         await this.page
           .getByTestId('canvas-side-menu')
-          .getByLabel('Library')
+          .getByLabel(/^(Add|Library)$/)
           .click();
 
         await expect(
@@ -168,11 +171,25 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
       }
     }
 
+    /**
+     * Shows an Edit tool in the side menu, switching to Edit if needed.
+     *
+     * Pages and Content are only in the side menu on Edit routes. From a
+     * Build route, the mode switch's Edit segment returns to the page.
+     */
+    async revealEditTool(label: string) {
+      const sideMenu = this.page.getByTestId('canvas-side-menu');
+      await expect(sideMenu).toBeVisible();
+      const item = sideMenu.getByLabel(label, { exact: true });
+      if (!(await item.isVisible())) {
+        await this.page.getByRole('radio', { name: 'Edit' }).click();
+      }
+      await expect(item).toBeVisible();
+      return item;
+    }
+
     async openPagesPanel() {
-      await this.page
-        .getByTestId('canvas-side-menu')
-        .getByLabel('Pages')
-        .click();
+      await (await this.revealEditTool('Pages')).click();
       try {
         await expect(
           this.page.getByRole('heading', { name: 'Pages' }),
@@ -259,10 +276,7 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
     }
 
     async openContentPanel() {
-      await this.page
-        .getByTestId('canvas-side-menu')
-        .getByLabel('Content')
-        .click();
+      await (await this.revealEditTool('Content')).click();
       try {
         await expect(
           this.page.getByRole('heading', { name: 'Content' }),

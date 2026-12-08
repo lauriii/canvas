@@ -26,23 +26,30 @@ import { hasPermission } from '@/utils/permissions';
 import AiWizard from '../aiExtension/AiWizard';
 import AiWizardLegacy from '../aiExtension/AiWizardLegacy';
 
+import type { WorkspaceMode } from '@/hooks/useWorkspaceMode';
+
 import styles from '@/components/sidePanel/PrimaryPanel.module.css';
 
 /**
- * Side panels that only show on Build routes.
+ * Side panels that only show on routes of one mode.
  *
  * The brand kit panel is not listed: it follows ?task=brand-kit, which can
  * open it over any route.
  *
+ * @see SideMenu
  * @see useBrandKitTask()
  */
-const BUILD_PANELS = ['code', 'templates'];
+const MODE_PANELS: Record<WorkspaceMode, string[]> = {
+  edit: ['pages', 'content'],
+  build: ['code', 'templates'],
+};
 
 export const PrimaryPanel = () => {
   const activePanel = useAppSelector(selectActivePanel);
   const dispatch = useAppDispatch();
   const offLeftClasses = useHidePanelClasses('left');
-  const { mode } = useWorkspaceMode();
+  // The route's mode: a task opened over a page keeps Edit's panels.
+  const { routeMode } = useWorkspaceMode();
   useBrandKitTask();
 
   useEffect(() => {
@@ -56,15 +63,17 @@ export const PrimaryPanel = () => {
     if (activePanel === 'brandKit' && !hasPermission('brandKit')) {
       dispatch(unsetActivePanel());
     }
-    // A Build panel can be remembered from a Build route, e.g. the Templates
-    // panel restored from local storage.
-    if (mode === 'edit' && BUILD_PANELS.includes(activePanel)) {
+    // A panel can be remembered from a route of the other mode, e.g. the
+    // Templates panel restored from local storage.
+    const otherMode = routeMode === 'edit' ? 'build' : 'edit';
+    if (MODE_PANELS[otherMode].includes(activePanel)) {
       dispatch(unsetActivePanel());
     }
-  }, [activePanel, dispatch, mode]);
+  }, [activePanel, dispatch, routeMode]);
 
   const panelMap: Record<string, string> = {
-    library: 'Library',
+    // Edit's Library only adds to the page; Build's manages the catalog.
+    library: routeMode === 'edit' ? 'Add' : 'Library',
     layers: 'Layers',
     brandKit: 'Brand kit',
     code: 'Code',

@@ -1,6 +1,7 @@
 import { Flex, Grid } from '@radix-ui/themes';
 
 import ExtensionButton from '@/components/extensions/ExtensionButton';
+import useWorkspaceMode, { getExtensionMode } from '@/hooks/useWorkspaceMode';
 import { useGetExtensionsQuery } from '@/services/extensions';
 import {
   getBaseUrl,
@@ -19,11 +20,18 @@ const canvasSettings = getCanvasSettings();
 
 const ExtensionsList: React.FC<ExtensionsPopoverProps> = () => {
   const { data: extensionsData, isLoading, error } = useGetExtensionsQuery();
+  // Edit and Build each list their own extensions.
+  const { routeMode } = useWorkspaceMode();
 
   // Get legacy extensions from drupalSettings.
   // @todo #3551404: Delete when removing legacy Extensions API
   const legacyExtensions: Extension[] = [];
-  if (drupalSettings && drupalSettings.canvasExtension) {
+  // Legacy extensions declare no type: they are Edit.
+  if (
+    routeMode === 'edit' &&
+    drupalSettings &&
+    drupalSettings.canvasExtension
+  ) {
     legacyExtensions.push(
       ...Object.values(
         drupalSettings.canvasExtension as Record<string, LegacyExtension>,
@@ -45,11 +53,15 @@ const ExtensionsList: React.FC<ExtensionsPopoverProps> = () => {
     );
   }
 
-  // Get extensions, excluding page-type extensions (those render as standalone
-  // routes, not inside the extensions panel).
+  // Get the current mode's extensions, excluding page-type extensions (those
+  // render as standalone routes, not inside the extensions panel).
   const extensions = extensionsData
     ? extensionsData
-        .filter((extension: Extension) => extension.type !== 'page')
+        .filter(
+          (extension: Extension) =>
+            extension.type !== 'page' &&
+            getExtensionMode(extension) === routeMode,
+        )
         .map((extension: Extension) => {
           const { icon } = extension;
           return {

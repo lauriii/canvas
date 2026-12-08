@@ -112,7 +112,7 @@ export function CanvasComponentsMixin<
 
       try {
         await expect(
-          this.page.getByRole('heading', { name: 'Library' }),
+          this.page.getByRole('heading', { name: /^(Add|Library)$/ }),
         ).toBeVisible();
       } catch (error) {
         throw new Error(

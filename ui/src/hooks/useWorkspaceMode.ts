@@ -6,6 +6,8 @@ import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
+import type { Extension } from '@/types/Extensions';
+
 /**
  * Which part of the Canvas UI is open.
  *
@@ -114,6 +116,18 @@ export const getWorkspaceMode = (
   search: string,
 ): WorkspaceMode =>
   isBrandKitTask(search) || isBuildPath(pathname) ? 'build' : 'edit';
+
+/**
+ * Returns the mode an extension belongs to.
+ *
+ * Extensions of type "code-editor" help change shared parts, so they show in
+ * Build. All others, including legacy extensions, show in Edit.
+ *
+ * @see getWorkspaceMode()
+ */
+export const getExtensionMode = (
+  extension: Pick<Extension, 'type'>,
+): WorkspaceMode => (extension.type === 'code-editor' ? 'build' : 'edit');
 
 /**
  * Returns where the current user starts.

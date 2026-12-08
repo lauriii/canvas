@@ -8,10 +8,11 @@ test.describe('Perform CRUD operations on components', () => {
   test('Layer and Components Panel', async ({ page, drupal, canvas }) => {
     await drupal.login({ username: 'editor', password: 'editor' });
     await canvas.openCanvas(await canvas.createCanvas());
-    // A page is Edit: the side menu has no Build tools, such as Code.
+    // A page is Edit: the side menu has no Build tools, such as Code, and
+    // the Library is "Add".
     await expect(page.locator('[data-testid="canvas-side-menu"]'))
       .toMatchAriaSnapshot(`
-        - button "Library":
+        - button "Add":
           - img
         - button "Layers":
           - img

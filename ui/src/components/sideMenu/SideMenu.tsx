@@ -8,6 +8,8 @@ import HeadlessIcon from '@assets/icons/headless.svg?react';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   CodeIcon,
+  Component1Icon,
+  DashboardIcon,
   FileTextIcon,
   LayersIcon,
   PlusIcon,
@@ -27,7 +29,11 @@ import {
   unsetActivePanel,
 } from '@/features/ui/primaryPanelSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
-import useWorkspaceMode from '@/hooks/useWorkspaceMode';
+import useWorkspaceMode, {
+  BUILD_HOME_PATH,
+  getExtensionMode,
+} from '@/hooks/useWorkspaceMode';
+import { useGetExtensionsQuery } from '@/services/extensions';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
@@ -60,6 +66,17 @@ const { drupalSettings } = window;
 
 interface SideMenuProps {}
 
+/**
+ * The side menu, split by workspace mode.
+ *
+ * Edit lists what changes the page being edited: Add, Layers, Pages, Content
+ * and Edit extensions. Build lists every Build tool the user may use:
+ * Overview (the Build home), Layers, Library, Templates, Code, Brand kit,
+ * Headless frontends and Build extensions. The items follow the route, not a
+ * task opened over it, so opening the brand kit over a page keeps Edit's.
+ *
+ * @see useWorkspaceMode()
+ */
 export const SideMenu: React.FC<SideMenuProps> = () => {
   const activePanel = useAppSelector(selectActivePanel);
   let hasLegacyExtensions = false;
@@ -67,8 +84,7 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
     hasLegacyExtensions =
       Object.values(drupalSettings.canvasExtension).length > 0;
   }
-  const hasExtensions =
-    drupalSettings.canvas.extensionsAvailable || hasLegacyExtensions;
+  const extensionsAvailable = !!drupalSettings.canvas.extensionsAvailable;
   const pageExtensions: PageExtension[] =
     getCanvasSettings()?.pageExtensions ?? [];
   const headlessSettings = useCanvasHeadlessSettings();
@@ -77,7 +93,25 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
   const navigate = useNavigate();
   // Build tools show on Build routes. The brand kit opened over a page does
   // not change the items, so they don't swap while it is open.
-  const isEditMode = useWorkspaceMode().routeMode === 'edit';
+  const { routeMode } = useWorkspaceMode();
+  const isEditMode = routeMode === 'edit';
+  // Each mode lists its own extensions. Until the list loads, Edit shows the
+  // Extensions item whenever extensions are available, as it always has.
+  // @see getExtensionMode()
+  const { data: extensions } = useGetExtensionsQuery(undefined, {
+    skip: !extensionsAvailable,
+  });
+  const hasModeExtensions =
+    (isEditMode && hasLegacyExtensions) ||
+    (extensions
+      ? extensions.some(
+          (extension) =>
+            extension.type !== 'page' &&
+            getExtensionMode(extension) === routeMode,
+        )
+      : isEditMode && extensionsAvailable);
+  // Page extensions are Edit.
+  const modePageExtensions = isEditMode && pageExtensions.length > 0;
   const { previewPage: brandKitPreviewPage } = useBrandKitPreviewPage();
 
   const { pathname, search } = useLocation();
@@ -125,89 +159,24 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
     ],
   );
 
-  const menuItems: SideMenuItem[] = [
-    {
-      type: 'button',
-      id: 'library',
-      icon: <PlusIcon />,
-      label: 'Library',
-      enabled: true,
-      hidden: false,
-    },
-    {
-      type: 'button',
-      id: 'layers',
-      icon: <LayersIcon />,
-      label: 'Layers',
-      enabled: hasActiveEditorFrame,
-      hidden: false,
-    },
-    { type: 'separator', hidden: false },
-
-    {
-      type: 'button',
-      id: 'code',
-      icon: <CodeIcon />,
-      label: 'Code',
-      enabled: true,
-      hidden:
-        isEditMode ||
-        externalComponentsOnly ||
-        !hasPermission('codeComponents'),
-    },
-    {
-      type: 'button',
-      id: 'pages',
-      icon: <FileTextIcon />,
-      label: 'Pages',
-      enabled: true,
-      hidden: false,
-    },
-    {
-      type: 'button',
-      id: 'content',
-      icon: <CmsIcon />,
-      label: 'Content',
-      enabled: true,
-      hidden: false,
-    },
-    {
-      type: 'button',
-      id: 'templates',
-      icon: <TemplateIcon />,
-      label: 'Templates',
-      enabled: true,
-      // The panel holds content templates and page templates; show it when
-      // the user may manage either.
-      hidden:
-        isEditMode ||
-        (!hasPermission('contentTemplates') && !hasPermission('pageVariants')),
-    },
-    {
-      type: 'link',
-      id: 'headless',
-      href: '/headless/',
-      icon: <HeadlessIcon />,
-      label: 'Headless frontends',
-      // Injected when the user may administer the Canvas Headless frontend
-      // list. Unlike the preview settings, this flag is present before the
-      // first frontend is configured.
-      hidden:
-        isEditMode || !getCanvasSettings()?.canAdministerHeadlessFrontends,
-    },
-    {
-      type: 'separator',
-      hidden: !hasExtensions && pageExtensions.length === 0,
-    },
+  const layersItem: SideMenuButton = {
+    type: 'button',
+    id: 'layers',
+    icon: <LayersIcon />,
+    label: 'Layers',
+    enabled: hasActiveEditorFrame,
+  };
+  const extensionItems: SideMenuItem[] = [
+    { type: 'separator', hidden: !hasModeExtensions && !modePageExtensions },
     {
       type: 'button',
       id: 'extensions',
       icon: <ExtensionIcon />,
       label: 'Extensions',
       enabled: true,
-      hidden: !hasExtensions,
+      hidden: !hasModeExtensions,
     },
-    ...pageExtensions.map((ext): SideMenuLink => ({
+    ...(modePageExtensions ? pageExtensions : []).map((ext): SideMenuLink => ({
       type: 'link',
       id: `page-ext-${ext.id}`,
       href: `/app/${ext.id}`,
@@ -223,17 +192,98 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
         <ExtensionIcon />
       ),
       label: ext.name,
-      hidden: false,
     })),
+  ];
+
+  // Edit: making and updating pages and content.
+  const editItems: SideMenuItem[] = [
+    {
+      type: 'button',
+      id: 'library',
+      icon: <PlusIcon />,
+      label: 'Add',
+      enabled: true,
+    },
+    layersItem,
+    { type: 'separator' },
+    {
+      type: 'button',
+      id: 'pages',
+      icon: <FileTextIcon />,
+      label: 'Pages',
+      enabled: true,
+    },
+    {
+      type: 'button',
+      id: 'content',
+      icon: <CmsIcon />,
+      label: 'Content',
+      enabled: true,
+    },
+    ...extensionItems,
+  ];
+
+  // Build: the parts every page uses. Every Build tool the user may use is
+  // listed, whatever part is open, so builders move between parts directly.
+  const buildItems: SideMenuItem[] = [
+    {
+      type: 'link',
+      id: 'overview',
+      href: BUILD_HOME_PATH,
+      icon: <DashboardIcon />,
+      label: 'Overview',
+    },
+    layersItem,
+    {
+      type: 'button',
+      id: 'library',
+      icon: <Component1Icon />,
+      label: 'Library',
+      enabled: true,
+    },
+    { type: 'separator' },
+    {
+      type: 'button',
+      id: 'templates',
+      icon: <TemplateIcon />,
+      label: 'Templates',
+      enabled: true,
+      // The panel holds content templates and page templates; show it when
+      // the user may manage either.
+      hidden:
+        !hasPermission('contentTemplates') && !hasPermission('pageVariants'),
+    },
+    {
+      type: 'button',
+      id: 'code',
+      icon: <CodeIcon />,
+      label: 'Code',
+      enabled: true,
+      hidden: externalComponentsOnly || !hasPermission('codeComponents'),
+    },
     {
       type: 'button',
       id: 'brandKit',
       icon: <BrandKitIcon />,
       label: 'Brand kit',
       enabled: true,
-      hidden: isEditMode || !hasPermission('brandKit'),
+      hidden: !hasPermission('brandKit'),
     },
+    {
+      type: 'link',
+      id: 'headless',
+      href: '/headless/',
+      icon: <HeadlessIcon />,
+      label: 'Headless frontends',
+      // Injected when the user may administer the Canvas Headless frontend
+      // list. Unlike the preview settings, this flag is present before the
+      // first frontend is configured.
+      hidden: !getCanvasSettings()?.canAdministerHeadlessFrontends,
+    },
+    ...extensionItems,
   ];
+
+  const menuItems = isEditMode ? editItems : buildItems;
 
   return (
     <Flex gap="2" className={styles.sideMenu} data-testid="canvas-side-menu">

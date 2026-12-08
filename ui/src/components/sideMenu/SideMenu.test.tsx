@@ -17,6 +17,8 @@ import { getCanvasSettings } from '@/utils/drupal-globals';
 
 import type { ComponentType } from 'react';
 import type { ReturnTo } from '@/features/ui/uiSlice';
+import type { useGetExtensionsQuery } from '@/services/extensions';
+import type { Extension } from '@/types/Extensions';
 
 vi.mock('@/utils/permissions', () => ({
   hasPermission: () => true,
@@ -36,6 +38,18 @@ vi.mock('@assets/icons/cms.svg?react', () => ({
 
 vi.mock('@assets/icons/template.svg?react', () => ({
   default: () => <svg />,
+}));
+
+vi.mock('@assets/icons/headless.svg?react', () => ({
+  default: () => <svg />,
+}));
+
+let extensions: Extension[] | undefined;
+vi.mock(import('@/services/extensions'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useGetExtensionsQuery: (() => ({
+    data: extensions,
+  })) as unknown as typeof useGetExtensionsQuery,
 }));
 
 let SideMenu: ComponentType;
@@ -62,6 +76,12 @@ const renderSideMenu = ({
   );
 };
 
+// The side menu's items, in order.
+const menuLabels = () =>
+  [
+    ...screen.getByTestId('canvas-side-menu').querySelectorAll('[aria-label]'),
+  ].map((item) => item.getAttribute('aria-label'));
+
 describe('SideMenu', () => {
   beforeAll(async () => {
     originalDrupalSettings = window.drupalSettings;
@@ -81,10 +101,39 @@ describe('SideMenu', () => {
     delete getCanvasSettings().headless;
   });
 
-  it('shows the Content option', () => {
-    renderSideMenu();
+  it('lists Edit items on an Edit route', () => {
+    renderSideMenu({ location: '/editor/canvas_page/1' });
 
-    expect(screen.getByRole('button', { name: 'Content' })).toBeInTheDocument();
+    expect(menuLabels()).toEqual(['Add', 'Layers', 'Pages', 'Content']);
+  });
+
+  it('lists Build items on a Build route', () => {
+    getCanvasSettings().canAdministerHeadlessFrontends = true;
+    renderSideMenu({ location: '/template/node/article/full/1' });
+
+    expect(menuLabels()).toEqual([
+      'Overview',
+      'Layers',
+      'Library',
+      'Templates',
+      'Code',
+      'Brand kit',
+      'Headless frontends',
+    ]);
+    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute(
+      'href',
+      '/build',
+    );
+    delete getCanvasSettings().canAdministerHeadlessFrontends;
+  });
+
+  it('marks Overview as current on the Build home', () => {
+    renderSideMenu({ location: '/build' });
+
+    expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 
   it('shows the Code option without a configured headless frontend', () => {
@@ -97,7 +146,15 @@ describe('SideMenu', () => {
     renderSideMenu({ location: '/editor/canvas_page/1' });
 
     expect(screen.getByRole('button', { name: 'Pages' })).toBeInTheDocument();
-    for (const name of ['Code', 'Templates', 'Brand kit']) {
+    for (const name of ['Code', 'Templates', 'Brand kit', 'Library']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it('hides Edit tools on a Build route', () => {
+    renderSideMenu({ location: '/code-editor/component/card' });
+
+    for (const name of ['Add', 'Pages', 'Content']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
   });
@@ -137,6 +194,61 @@ describe('SideMenu', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(
       '/editor/canvas_page/7?task=brand-kit',
     );
+  });
+
+  describe('extensions', () => {
+    const extension = (type: Extension['type']): Extension => ({
+      id: `${type}-extension`,
+      name: `${type} extension`,
+      description: '',
+      url: '',
+      type,
+      api_version: '1.0',
+    });
+
+    afterEach(() => {
+      window.drupalSettings.canvas.extensionsAvailable = false;
+      extensions = undefined;
+    });
+
+    it('shows Extensions in Edit while the list loads', () => {
+      window.drupalSettings.canvas.extensionsAvailable = true;
+      renderSideMenu({ location: '/editor/canvas_page/1' });
+
+      expect(
+        screen.getByRole('button', { name: 'Extensions' }),
+      ).toBeInTheDocument();
+    });
+
+    it('shows Extensions only in the mode that has some', () => {
+      window.drupalSettings.canvas.extensionsAvailable = true;
+      extensions = [extension('code-editor')];
+      const { unmount } = renderSideMenu({ location: '/editor/canvas_page/1' });
+      expect(
+        screen.queryByRole('button', { name: 'Extensions' }),
+      ).not.toBeInTheDocument();
+      unmount();
+
+      renderSideMenu({ location: '/code-editor/component/card' });
+      expect(
+        screen.getByRole('button', { name: 'Extensions' }),
+      ).toBeInTheDocument();
+    });
+
+    it('lists "canvas" extensions in Edit, not in Build', () => {
+      window.drupalSettings.canvas.extensionsAvailable = true;
+      extensions = [extension('canvas')];
+      const { unmount } = renderSideMenu({ location: '/build' });
+      expect(
+        screen.queryByRole('button', { name: 'Extensions' }),
+      ).not.toBeInTheDocument();
+      unmount();
+
+      renderSideMenu({ location: '/editor/canvas_page/1' });
+      expect(
+        screen.getByRole('button', { name: 'Extensions' }),
+      ).toBeInTheDocument();
+    });
   });
 
   it('hides the Code option when a headless frontend is configured', () => {
