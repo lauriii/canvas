@@ -285,7 +285,7 @@ const PageInfo = () => {
   const isHeadlessFrontends = location.pathname.startsWith('/headless');
 
   return (
-    <Flex gap="2" align="center">
+    <Flex gap="2" align="center" minWidth="0">
       {isCodeEditor && previouslyEdited.path ? (
         <NavLink
           to={{
@@ -317,8 +317,9 @@ const PageInfo = () => {
             variant="soft"
             size="1"
             data-testid="canvas-navigation-button"
+            className={styles.trigger}
           >
-            <Flex gap="2" align="center">
+            <Flex gap="2" align="center" minWidth="0">
               {isHeadlessFrontends ? (
                 <>
                   <GlobeIcon />
@@ -418,7 +419,7 @@ const PageInfo = () => {
         </Popover.Content>
       </Popover.Root>
 
-      {entityId && <PageStatus />}
+      {(entityId || patternId) && <PageStatus />}
     </Flex>
   );
 };

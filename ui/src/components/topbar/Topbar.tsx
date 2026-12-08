@@ -175,7 +175,7 @@ const Topbar = () => {
                 <FrontendSelect settings={headlessSettings} />
               )}
             </Flex>
-            <Flex align="center" justify="center" gap="2">
+            <Flex align="center" justify="center" gap="2" minWidth="0">
               <PageInfo />
               {isTemplateEditorContext && (
                 <ContentPreviewSelector
