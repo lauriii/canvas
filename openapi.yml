@@ -4242,7 +4242,7 @@ paths:
         - $ref: '#/components/parameters/bundle'
       responses:
         '200':
-          description: The number of content entities of the bundle that the current user may view. A content template applies to all of them, in its view mode.
+          description: The number of content entities of the bundle, including those the current user may not view, and excluding the anonymous user. A content template applies to all of them, in its view mode.
           content:
             application/json:
               schema:
@@ -6149,7 +6149,7 @@ components:
                 description: The action input.
     ContentTemplateUsage:
       title: Content template usage
-      description: The number of content entities that a content template applies to, which the current user may view.
+      description: The number of content entities that a content template applies to, including those the current user may not view.
       type: object
       additionalProperties: false
       required:

@@ -160,9 +160,11 @@ final class ApiUiContentTemplateControllers extends ApiControllerBase {
    * Counts the content entities that a content template applies to.
    *
    * A content template applies to every entity of its bundle, so the count
-   * is the same for each view mode. Only entities the current user may view
-   * are counted. The response also words what is counted, in the singular
-   * for one entity and in the plural otherwise.
+   * is the same for each view mode. Every entity is counted, also those the
+   * current user may not view, because the template renders for them all.
+   * The anonymous user is not counted: it is never rendered. The response
+   * also words what is counted, in the singular for one entity and in the
+   * plural otherwise.
    *
    * @param string $entity_type_id
    *   A content entity type ID that supports content templates.
@@ -181,9 +183,16 @@ final class ApiUiContentTemplateControllers extends ApiControllerBase {
 
     $entity_type = $this->entityTypeManager->getDefinition($entity_type_id);
     \assert($entity_type instanceof EntityTypeInterface);
+    // The route requires content template admin access, and the reach of a
+    // template does not depend on what the current user may view.
     $query = $this->entityTypeManager->getStorage($entity_type_id)->getQuery()
-      ->accessCheck(TRUE)
+      ->accessCheck(FALSE)
       ->count();
+    if ($entity_type_id === 'user') {
+      $id_key = $entity_type->getKey('id');
+      \assert(\is_string($id_key));
+      $query->condition($id_key, 0, '>');
+    }
     if ($entity_type->hasKey('bundle')) {
       $bundle_key = $entity_type->getKey('bundle');
       \assert(\is_string($bundle_key));
@@ -205,9 +214,6 @@ final class ApiUiContentTemplateControllers extends ApiControllerBase {
       (new CacheableMetadata())
         ->addCacheTags($entity_type->getBundleListCacheTags($bundle))
         ->addCacheContexts($entity_type->getListCacheContexts())
-        // Query access checks can depend on the user, e.g. for their own
-        // unpublished content.
-        ->addCacheContexts(['user'])
     );
     return $response;
   }

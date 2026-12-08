@@ -13,6 +13,7 @@ use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\canvas\Traits\OpenApiSpecTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
+use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\CoversMethod;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -60,6 +61,13 @@ final class ApiUiContentTemplateUsageTest extends CanvasKernelTestBase {
         'status' => 1,
       ])->save();
     }
+    // An article the current user may not view: the template renders for it
+    // too, so it is counted.
+    Node::create([
+      'type' => 'article',
+      'title' => 'Unpublished article',
+      'status' => 0,
+    ])->save();
   }
 
   public function testCount(): void {
@@ -69,13 +77,13 @@ final class ApiUiContentTemplateUsageTest extends CanvasKernelTestBase {
     $response = $this->request(Request::create(\sprintf(self::URL, 'node', 'article')));
     self::assertSame(200, $response->getStatusCode());
     $data = self::decodeResponse($response);
-    self::assertSame(['count' => 2, 'label' => 'Article content items'], $data);
+    self::assertSame(['count' => 3, 'label' => 'Article content items'], $data);
     $this->assertDataCompliesWithApiSpecification($data, 'ContentTemplateUsage');
-    // A new article must update the count, and the count depends on what the
+    // A new article must update the count, which does not depend on what the
     // user may view.
     \assert($response instanceof CacheableJsonResponse);
     self::assertContains('node_list:article', $response->getCacheableMetadata()->getCacheTags());
-    self::assertContains('user', $response->getCacheableMetadata()->getCacheContexts());
+    self::assertNotContains('user', $response->getCacheableMetadata()->getCacheContexts());
 
     // One entity: the singular.
     $response = $this->request(Request::create(\sprintf(self::URL, 'node', 'page')));
@@ -84,6 +92,17 @@ final class ApiUiContentTemplateUsageTest extends CanvasKernelTestBase {
     // No entity yet: the plural.
     $response = $this->request(Request::create(\sprintf(self::URL, 'node', 'event')));
     self::assertSame(['count' => 0, 'label' => 'Event content items'], self::decodeResponse($response));
+  }
+
+  public function testCountUsers(): void {
+    // The anonymous user is never rendered, so it is not counted.
+    User::create(['uid' => 0, 'name' => ''])->save();
+    $this->createUser();
+    $this->setUpCurrentUser([], [ContentTemplate::ADMIN_PERMISSION]);
+
+    $response = $this->request(Request::create(\sprintf(self::URL, 'user', 'user')));
+    self::assertSame(200, $response->getStatusCode());
+    self::assertSame(['count' => 2, 'label' => 'users'], self::decodeResponse($response));
   }
 
   public function testUnknownBundle(): void {
