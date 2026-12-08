@@ -63,7 +63,11 @@ test.describe('Folder Management', () => {
     await canvas.createCanvas();
     await canvas.openLibraryPanel();
     await page.getByTestId('canvas-library-patterns-tab-select').click();
-    await expect(page.getByText('No items to show in Patterns')).toBeVisible();
+    await expect(
+      page.getByText(
+        'No patterns yet. Right-click a component on a page and choose Create pattern.',
+      ),
+    ).toBeVisible();
     await canvas.addFolder('Stuff');
     await canvas.addFolder('Things');
 

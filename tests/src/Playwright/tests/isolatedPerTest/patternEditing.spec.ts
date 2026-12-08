@@ -43,8 +43,10 @@ test.describe('Pattern editing', () => {
     const patternNameDialogInput = page.locator('#patternName');
     await expect(patternNameDialogInput).toBeVisible();
     await patternNameDialogInput.fill(patternName);
-    await page.getByRole('button', { name: 'Add to library' }).click();
-    await expect(page.getByText('Add new pattern')).toBeHidden();
+    await page.getByRole('button', { name: 'Create pattern' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Create pattern' }),
+    ).toBeHidden();
 
     // Open the Patterns tab in the library.
     await canvas.openLibraryPanel();

@@ -847,8 +847,10 @@ test.describe('brand kit colors', () => {
     const patternNameInput = page.locator('#patternName');
     await expect(patternNameInput).toBeVisible();
     await patternNameInput.fill('Brand Red Pattern');
-    await page.getByRole('button', { name: 'Add to library' }).click();
-    await expect(page.getByText('Add new pattern')).toBeHidden();
+    await page.getByRole('button', { name: 'Create pattern' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Create pattern' }),
+    ).toBeHidden();
     await canvas.openBrandKitPanel();
 
     // Blocked by current revision + config entity.
