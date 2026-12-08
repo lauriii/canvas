@@ -1,14 +1,19 @@
 import { useEffect } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
+import { useLocation } from 'react-router';
 import { ResetIcon } from '@radix-ui/react-icons';
 import { Button } from '@radix-ui/themes';
 
 import { useUndoRedo } from '@/hooks/useUndoRedo';
+import { isBrandKitTask } from '@/hooks/useWorkspaceMode';
 
 import styles from '@/components/topbar/Topbar.module.css';
 
 const UndoRedo = () => {
   const { isUndoable, isRedoable, dispatchUndo, dispatchRedo } = useUndoRedo();
+  // While the brand kit is open over the page, the page is read-only: undo
+  // and redo would change it.
+  const isReadOnly = isBrandKitTask(useLocation().search);
 
   // The useHotKeys hook listens to the parent document.
   // 'mod' listens for cmd on Mac and ctrl on Windows.
@@ -22,6 +27,7 @@ const UndoRedo = () => {
       // have redux handle the undo so it's correctly added to redux's history.
       enableOnFormTags: true,
       preventDefault: true,
+      enabled: !isReadOnly,
     },
   );
 
@@ -34,6 +40,7 @@ const UndoRedo = () => {
     {
       enableOnFormTags: true,
       preventDefault: true,
+      enabled: !isReadOnly,
     },
   );
 
@@ -41,6 +48,9 @@ const UndoRedo = () => {
   // while inside the iFrame.
   useEffect(() => {
     function dispatchUndoRedo(event: MessageEvent) {
+      if (isReadOnly) {
+        return;
+      }
       if (event.data === 'dispatchUndo') {
         dispatchUndo();
       }
@@ -62,7 +72,7 @@ const UndoRedo = () => {
         size="1"
         className={styles.topBarButton}
         onClick={() => dispatchUndo()}
-        disabled={!isUndoable}
+        disabled={!isUndoable || isReadOnly}
         aria-label="Undo"
       >
         <ResetIcon height="16" width="auto" />
@@ -73,7 +83,7 @@ const UndoRedo = () => {
         size="1"
         className={styles.topBarButton}
         onClick={() => dispatchRedo()}
-        disabled={!isRedoable}
+        disabled={!isRedoable || isReadOnly}
         aria-label="Redo"
       >
         <ResetIcon

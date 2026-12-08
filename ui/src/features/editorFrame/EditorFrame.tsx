@@ -7,7 +7,7 @@ import {
 } from 'react';
 import clsx from 'clsx';
 import { useHotkeys } from 'react-hotkeys-hook';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { useDebouncedCallback } from 'use-debounce';
 import { useGesture } from '@use-gesture/react';
 
@@ -36,6 +36,7 @@ import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
 import useResizeObserver from '@/hooks/useResizeObserver';
 import useSyncParamsToState from '@/hooks/useSyncParamsToState';
 import { useUndoRedo } from '@/hooks/useUndoRedo';
+import { isBrandKitTask } from '@/hooks/useWorkspaceMode';
 import { isMarkerComponentType } from '@/services/pageVariants';
 import { getHalfwayScrollPosition } from '@/utils/function-utils';
 
@@ -173,25 +174,40 @@ const EditorFrame: React.FC = () => {
     keydown: false,
     keyup: true,
   });
-  useHotkeys(['Backspace', 'Delete'], () => {
-    if (selectedComponent && !selectedComponentIsMarker) {
-      // Route through the exposed-slot delete protection: in the template
-      // editor the confirmation dialog owns the deletion (and exposed slot cleanup)
-      // when the component hosts exposed slots.
-      const deferredToDialog = protectedDeleteNode(selectedComponent);
-      if (!deferredToDialog) {
-        unsetSelectedComponent();
+  // While the brand kit is open over the page, the page is read-only: its
+  // editing shortcuts are off, even with a component still selected.
+  const isReadOnly = isBrandKitTask(useLocation().search);
+  useHotkeys(
+    ['Backspace', 'Delete'],
+    () => {
+      if (selectedComponent && !selectedComponentIsMarker) {
+        // Route through the exposed-slot delete protection: in the template
+        // editor the confirmation dialog owns the deletion (and exposed slot cleanup)
+        // when the component hosts exposed slots.
+        const deferredToDialog = protectedDeleteNode(selectedComponent);
+        if (!deferredToDialog) {
+          unsetSelectedComponent();
+        }
       }
-    }
-  });
-  useHotkeys('mod+c', () => {
-    if (!selectedComponentIsMarker) {
-      copySelectedComponent();
-    }
-  });
-  useHotkeys('mod+v', () => {
-    pasteAfterSelectedComponent();
-  });
+    },
+    { enabled: !isReadOnly },
+  );
+  useHotkeys(
+    'mod+c',
+    () => {
+      if (!selectedComponentIsMarker) {
+        copySelectedComponent();
+      }
+    },
+    { enabled: !isReadOnly },
+  );
+  useHotkeys(
+    'mod+v',
+    () => {
+      pasteAfterSelectedComponent();
+    },
+    { enabled: !isReadOnly },
+  );
 
   // Update the width/height of the editorFrame to accommodate the scaled viewport.
   // CSS transforms don't affect layout, so we manually sync the parent's dimensions.
