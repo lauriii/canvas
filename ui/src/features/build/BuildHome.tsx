@@ -19,7 +19,10 @@ import {
 } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { brandKitLocation } from '@/features/brandKit/useBrandKitTask';
+import {
+  brandKitLocation,
+  useBrandKitPreviewPage,
+} from '@/features/brandKit/useBrandKitTask';
 import { setActivePanel, setLibraryTab } from '@/features/ui/primaryPanelSlice';
 import { selectLastBuildPart, selectReturnTo } from '@/features/ui/uiSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
@@ -92,6 +95,7 @@ const BuildHome: React.FC = () => {
     useEditorNavigation();
   const returnTo = useAppSelector(selectReturnTo);
   const lastBuildPart = useAppSelector(selectLastBuildPart);
+  const brandKitPreviewPage = useBrandKitPreviewPage();
   const headlessSettings = useCanvasHeadlessSettings();
   // With a headless frontend, code components are not edited in Canvas.
   const canEditCode =
@@ -193,7 +197,8 @@ const BuildHome: React.FC = () => {
       title: 'Brand kit',
       description: 'Colors and fonts used across the site.',
       action: 'Open brand kit',
-      onClick: () => navigate(brandKitLocation(BUILD_HOME_PATH, '', returnTo)),
+      onClick: () =>
+        navigate(brandKitLocation(BUILD_HOME_PATH, '', brandKitPreviewPage)),
     });
   }
   if (getCanvasSettings()?.canAdministerHeadlessFrontends) {

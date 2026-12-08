@@ -15,7 +15,10 @@ import {
 import { Button, Flex, Tooltip } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { brandKitLocation } from '@/features/brandKit/useBrandKitTask';
+import {
+  brandKitLocation,
+  useBrandKitPreviewPage,
+} from '@/features/brandKit/useBrandKitTask';
 import { unsetActiveExtension } from '@/features/extensions/extensionsSlice';
 import { setDialogClosed } from '@/features/ui/dialogSlice';
 import {
@@ -23,7 +26,6 @@ import {
   setActivePanel,
   unsetActivePanel,
 } from '@/features/ui/primaryPanelSlice';
-import { selectReturnTo } from '@/features/ui/uiSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
@@ -76,7 +78,7 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
   // Build tools show on Build routes. The brand kit opened over a page does
   // not change the items, so they don't swap while it is open.
   const isEditMode = useWorkspaceMode().routeMode === 'edit';
-  const returnTo = useAppSelector(selectReturnTo);
+  const brandKitPreviewPage = useBrandKitPreviewPage();
 
   const { pathname, search } = useLocation();
   const params = useParams();
@@ -98,7 +100,7 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       // The brand kit opens with ?task=brand-kit, over the current route.
       // @see useBrandKitTask()
       if (panelId === 'brandKit' && activePanel !== 'brandKit') {
-        navigate(brandKitLocation(pathname, search, returnTo));
+        navigate(brandKitLocation(pathname, search, brandKitPreviewPage));
         return;
       }
       if (isOnExtensionPage) {
@@ -119,7 +121,7 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
       navigate,
       pathname,
       search,
-      returnTo,
+      brandKitPreviewPage,
     ],
   );
 

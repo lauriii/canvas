@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -8,6 +8,7 @@ import {
   unsetActivePanel,
 } from '@/features/ui/primaryPanelSlice';
 import { selectReturnTo } from '@/features/ui/uiSlice';
+import useEditorNavigation from '@/hooks/useEditorNavigation';
 import { EDIT_HOME_PATH } from '@/hooks/useReturnTo';
 import {
   BRAND_KIT_TASK,
@@ -15,31 +16,79 @@ import {
   isBrandKitTask,
   withTask,
 } from '@/hooks/useWorkspaceMode';
+import { useGetContentListQuery } from '@/services/content';
 import { hasPermission } from '@/utils/permissions';
 
 import type { LabeledLocation } from '@/features/ui/uiSlice';
 
 /**
+ * Whether a route shows no page to preview the brand kit on.
+ */
+export const showsNoPage = (pathname: string): boolean =>
+  pathname === BUILD_HOME_PATH ||
+  /^\/editor\/?$/.test(pathname) ||
+  /^\/(app|headless)(\/|$)/.test(pathname);
+
+/**
  * Returns the location that opens the brand kit.
  *
  * The brand kit opens over the current route, so its changes can be previewed
- * on a real page. From the Build home and from extension pages, which show no
- * page, it opens over the page to return to (or the Edit home).
+ * on a real page. From routes that show no page (the Build and Edit homes,
+ * headless frontends and extension pages), it opens over the preview page.
+ *
+ * @param pathname
+ *   The current route path.
+ * @param search
+ *   The current query string.
+ * @param previewPage
+ *   The page to preview the brand kit on when the route shows none.
+ *
+ * @see useBrandKitPreviewPage()
  */
 export const brandKitLocation = (
   pathname: string,
   search: string,
-  returnTo: LabeledLocation | null,
+  previewPage: LabeledLocation | null,
 ): string => {
-  const isExtensionPage = pathname.startsWith('/app/');
-  if ((pathname === BUILD_HOME_PATH || isExtensionPage) && returnTo) {
-    const [path, query = ''] = returnTo.path.split('?');
+  if (showsNoPage(pathname) && previewPage) {
+    const [path, query = ''] = previewPage.path.split('?');
     return `${path}${withTask(query, BRAND_KIT_TASK)}`;
   }
-  if (isExtensionPage) {
+  // Extension pages have no panels to open the brand kit in.
+  if (pathname.startsWith('/app/')) {
     return `${EDIT_HOME_PATH}${withTask('', BRAND_KIT_TASK)}`;
   }
   return `${pathname}${withTask(search, BRAND_KIT_TASK)}`;
+};
+
+/**
+ * Returns the page to preview the brand kit on from a route that shows none.
+ *
+ * That is the page to return to or, when there is none (e.g. for a builder who
+ * started at the Build home), the most recently changed page the user may
+ * edit. Null when there is no such page: the brand kit then opens in place.
+ */
+export const useBrandKitPreviewPage = (): LabeledLocation | null => {
+  const { pathname } = useLocation();
+  const returnTo = useAppSelector(selectReturnTo);
+  const { urlForEditor } = useEditorNavigation();
+  // The list is sorted by most recent revision first, and is shared with the
+  // Edit home.
+  const { data: pageList } = useGetContentListQuery(
+    { entityType: 'canvas_page' },
+    {
+      skip: !!returnTo || !hasPermission('brandKit') || !showsNoPage(pathname),
+    },
+  );
+  const page = pageList?.items.find((item) => item.links['edit-form']);
+  const pagePath = page ? urlForEditor('canvas_page', page.id) : '';
+  const pageLabel = page ? page.autoSaveLabel || page.title : '';
+  return useMemo(() => {
+    if (returnTo) {
+      return returnTo;
+    }
+    return pagePath ? { path: pagePath, label: pageLabel } : null;
+  }, [returnTo, pagePath, pageLabel]);
 };
 
 /**
@@ -59,7 +108,7 @@ const useBrandKitTask = () => {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const activePanel = useAppSelector(selectActivePanel);
-  const returnTo = useAppSelector(selectReturnTo);
+  const previewPage = useBrandKitPreviewPage();
   const isTask = isBrandKitTask(search);
   // On mount (e.g. after moving to another route), an open brand kit panel
   // without the parameter counts as the parameter being removed: it closes.
@@ -98,9 +147,9 @@ const useBrandKitTask = () => {
     }
     // The panel was opened without the parameter: add it.
     if (!isTask && activePanel === 'brandKit' && hasPermission('brandKit')) {
-      navigate(brandKitLocation(pathname, search, returnTo));
+      navigate(brandKitLocation(pathname, search, previewPage));
     }
-  }, [dispatch, navigate, pathname, search, isTask, activePanel, returnTo]);
+  }, [dispatch, navigate, pathname, search, isTask, activePanel, previewPage]);
 };
 
 export default useBrandKitTask;

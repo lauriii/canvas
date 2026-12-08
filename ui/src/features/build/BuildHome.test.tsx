@@ -13,6 +13,7 @@ import type { ReturnTo } from '@/features/ui/uiSlice';
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
   settings: {} as Record<string, unknown>,
+  pages: [] as Record<string, unknown>[],
 }));
 
 vi.mock('@assets/icons/brand-kit.svg?react', () => ({
@@ -54,6 +55,13 @@ vi.mock('@/services/pageVariants', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useGetPageVariantsQuery: (_: unknown, { skip }: { skip: boolean }) => ({
     data: skip ? undefined : { default: { label: 'Default page template' } },
+  }),
+}));
+
+vi.mock('@/services/content', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetContentListQuery: (_: unknown, { skip }: { skip: boolean }) => ({
+    data: skip ? undefined : { items: mocks.pages },
   }),
 }));
 
@@ -103,6 +111,7 @@ describe('BuildHome', () => {
       'brandKit',
     ];
     mocks.settings = { canAdministerHeadlessFrontends: true };
+    mocks.pages = [];
   });
 
   it('explains itself to users who may not build', () => {
@@ -180,6 +189,29 @@ describe('BuildHome', () => {
     click('Open brand kit');
     expect(screen.getByTestId('location')).toHaveTextContent(
       '/editor/node/7?task=brand-kit',
+    );
+  });
+
+  it('opens the brand kit over the most recent page when no page is known', () => {
+    mocks.pages = [
+      // Pages the user may not edit are skipped.
+      { id: 3, title: 'Locked', links: {} },
+      { id: 2, title: 'Pricing', links: { 'edit-form': '/page/2/edit' } },
+    ];
+    renderHome();
+
+    click('Open brand kit');
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/canvas_page\/2\?task=brand-kit$/,
+    );
+  });
+
+  it('opens the brand kit in place when there is no page at all', () => {
+    renderHome();
+
+    click('Open brand kit');
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/build\?task=brand-kit$/,
     );
   });
 
