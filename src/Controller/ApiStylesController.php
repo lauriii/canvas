@@ -28,8 +28,9 @@ final class ApiStylesController {
   ) {}
 
   public function __invoke(Request $request): CacheableJsonResponse {
-    // The editor asks for the draft brand kit; the CLI and builds do not. The
-    // brand kit's own UI asks for definitions before the brand kit applies.
+    // The editor asks for the draft brand kit; builds do not. The brand kit's
+    // own UI, the code editor and the CLI ask for definitions before the brand
+    // kit applies.
     $preview = $request->query->get('preview') === '1';
     $unbranded = $request->query->get('unbranded') === '1';
     $build = fn (): array => [

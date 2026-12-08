@@ -1434,12 +1434,16 @@ export class ApiService {
   }
 
   /**
-   * Get the style definitions Canvas offers, or null when the site predates
-   * component styles.
+   * Get every style definition the site's extensions provide, before the
+   * brand kit narrows them, or null when the site predates component styles.
+   * Code components are portable, so the CLI checks them against what any
+   * site could offer, as the code editor does.
    */
   async getStyles(): Promise<StylesResponse | null> {
     try {
-      const response = await this.client.get('/canvas/api/v0/styles');
+      const response = await this.client.get(
+        '/canvas/api/v0/styles?unbranded=1',
+      );
       return response.data;
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 404) {

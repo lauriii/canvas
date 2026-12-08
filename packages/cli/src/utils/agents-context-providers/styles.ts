@@ -18,7 +18,7 @@ export const STYLES_CONTRACT = [
 export const stylesContextProvider: AgentsContextProvider = {
   name: 'styles',
   description:
-    'Writes the styles the site offers and the code component styles contract.',
+    'Writes the styles the site provides and the code component styles contract.',
   default: true,
   execute: async ({ apiService, writeContextFile, writeMessage }) => {
     const response = await apiService.getStyles();

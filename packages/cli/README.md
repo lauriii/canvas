@@ -404,9 +404,10 @@ stay managed in the Canvas editor instead of the authored codebase.
 When component styles are active on the site, the CLI syncs styles from the core
 Style API:
 
-- `canvas pull` writes `.canvas/styles.json` (a snapshot of the styles the site
-  offers), `.canvas/styles.d.ts` (types for `useStyleOptions()`, generated from
-  each `component.yml`), and `.canvas/styles.css` (an `@source inline()` list of
+- `canvas pull` writes `.canvas/styles.json` (a snapshot of every style the
+  site's extensions provide, before the brand kit narrows them),
+  `.canvas/styles.d.ts` (types for `useStyleOptions()`, generated from each
+  `component.yml`), and `.canvas/styles.css` (an `@source inline()` list of
   every option class for Tailwind builds). Commit `.canvas/` and add it to
   `tsconfig.json` `include`.
 - With the brand kit option, `canvas pull` and `canvas push` also sync

@@ -742,7 +742,7 @@ paths:
         - name: unbranded
           in: query
           required: false
-          description: When 1, lists definitions before the brand kit applies, for the brand kit's own UI.
+          description: When 1, lists definitions before the brand kit applies, for the brand kit's own UI, the code editor and the CLI.
           schema:
             type: string
             enum: ['0', '1']

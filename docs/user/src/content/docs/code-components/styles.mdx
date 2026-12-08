@@ -381,7 +381,9 @@ export const cn = extendCn({
 
 - `styles/*.utilities.yml` for site libraries, with a `yaml-language-server`
   schema comment for editor validation;
-- `.canvas/styles.json`, a snapshot of every available style;
+- `.canvas/styles.json`, a snapshot of every style the site's extensions
+  provide, including options the brand kit turns off, since code components
+  can be used on other sites;
 - `.canvas/styles.d.ts`, which types `useStyleOptions()` per component (add
   `.canvas` to `include` in `tsconfig.json`);
 - `.canvas/styles.css`, an `@source inline(…)` list of every option class.
