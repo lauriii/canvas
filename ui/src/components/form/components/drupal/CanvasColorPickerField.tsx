@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import {
   CaretRightIcon,
@@ -7,7 +8,7 @@ import {
 } from '@radix-ui/react-icons';
 import * as Popover from '@radix-ui/react-popover';
 
-import { useAppDispatch } from '@/app/hooks';
+import { useAppSelector } from '@/app/hooks';
 import ColorPicker from '@/components/ColorPicker';
 import { useFieldContext } from '@/components/form/contexts/FieldContext';
 import {
@@ -15,7 +16,8 @@ import {
   sortFolderList,
 } from '@/components/list/FolderList';
 import { useBrandKitColors } from '@/features/brandKit/hooks/useBrandKitColors';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
+import { brandKitLocation } from '@/features/brandKit/useBrandKitTask';
+import { selectReturnTo } from '@/features/ui/uiSlice';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import { ALL_FOLDERS_ID } from '@/utils/colorConstants';
 import { getCanvasPermissions } from '@/utils/drupal-globals';
@@ -201,7 +203,9 @@ const CanvasColorPickerField = ({
   attributes = {},
 }: CanvasColorPickerFieldProps) => {
   const fieldContext = useFieldContext();
-  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const returnTo = useAppSelector(selectReturnTo);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [value, setValue] = useState(initialValue);
   const [searchTerm, setSearchTerm] = useState('');
@@ -582,10 +586,15 @@ const CanvasColorPickerField = ({
                       type="button"
                       className={styles.editButton}
                       onClick={() => {
-                        dispatch(setActivePanel('brandKit'));
+                        // Opens the brand kit over this page, which stays
+                        // visible but read-only until "Done". The page is
+                        // already recorded as the page to return to.
+                        // @see useReturnableLocation()
+                        setPopoverOpen(false);
+                        navigate(brandKitLocation(pathname, search, returnTo));
                       }}
                     >
-                      Edit
+                      Edit brand kit
                     </button>
                   )}
                 </div>

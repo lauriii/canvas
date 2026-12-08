@@ -1,11 +1,24 @@
-import { SegmentedControl, Tooltip } from '@radix-ui/themes';
+import { ComponentInstanceIcon, Pencil1Icon } from '@radix-ui/react-icons';
+import { Flex, SegmentedControl, Tooltip } from '@radix-ui/themes';
 
 import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 
-import type { WorkspaceMode } from '@/features/ui/primaryPanelSlice';
+import type { WorkspaceMode } from '@/hooks/useWorkspaceMode';
+
+import styles from './ModeSwitch.module.css';
+
+export const EDIT_TOOLTIP =
+  "Edit pages and content. Changes stay on the page you're editing.";
+export const BUILD_TOOLTIP =
+  'Build the parts every page uses: components, templates, patterns and the brand kit.';
 
 /**
- * Switches between "edit" and "build" mode, for users who may build.
+ * Switches between Edit and Build, for users who may build.
+ *
+ * The URL decides the mode, so switching navigates: Edit goes back to the
+ * page, and Build goes to the Build home.
+ *
+ * @see useWorkspaceMode()
  */
 const ModeSwitch = () => {
   const { mode, canSwitch, switchMode } = useWorkspaceMode();
@@ -13,21 +26,37 @@ const ModeSwitch = () => {
     return null;
   }
   return (
-    // The tooltip wraps the control: on an item, the tooltip trigger's
-    // data-state would replace the item's, and hide which mode is active.
-    <Tooltip content="Build mode adds templates, code components and the brand kit">
-      <span>
-        <SegmentedControl.Root
-          size="1"
-          value={mode}
-          onValueChange={(value) => switchMode(value as WorkspaceMode)}
-          aria-label="Mode"
-        >
-          <SegmentedControl.Item value="edit">Edit</SegmentedControl.Item>
-          <SegmentedControl.Item value="build">Build</SegmentedControl.Item>
-        </SegmentedControl.Root>
-      </span>
-    </Tooltip>
+    // Build uses the violet accent, so the active mode is visible at a glance.
+    <span
+      className={styles.modeSwitch}
+      data-accent-color={mode === 'build' ? 'violet' : 'blue'}
+    >
+      <SegmentedControl.Root
+        size="1"
+        value={mode}
+        onValueChange={(value) => switchMode(value as WorkspaceMode)}
+        aria-label="Mode"
+      >
+        {/* The tooltips wrap the labels: on an item, the tooltip trigger's
+            data-state would replace the item's, and hide the active mode. */}
+        <SegmentedControl.Item value="edit">
+          <Tooltip content={EDIT_TOOLTIP}>
+            <Flex as="span" align="center" gap="1">
+              <Pencil1Icon />
+              Edit
+            </Flex>
+          </Tooltip>
+        </SegmentedControl.Item>
+        <SegmentedControl.Item value="build">
+          <Tooltip content={BUILD_TOOLTIP}>
+            <Flex as="span" align="center" gap="1">
+              <ComponentInstanceIcon />
+              Build
+            </Flex>
+          </Tooltip>
+        </SegmentedControl.Item>
+      </SegmentedControl.Root>
+    </span>
   );
 };
 

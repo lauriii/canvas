@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
-import { NavLink, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
-  ChevronLeftIcon,
   CodeIcon,
   FileTextIcon,
   GlobeIcon,
@@ -28,7 +27,6 @@ import {
 import {
   EditorFrameContext,
   selectEditorFrameContext,
-  selectPreviouslyEdited,
 } from '@/features/ui/uiSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import { useEntityTitle } from '@/hooks/useEntityTitle';
@@ -44,7 +42,6 @@ import {
   useSetStagedConfigMutation,
   useUpdateContentMutation,
 } from '@/services/content';
-import { pageDataFormApi } from '@/services/pageDataForm';
 import {
   PAGE_VARIANT_ENTITY_TYPE,
   useGetPageVariantQuery,
@@ -91,7 +88,6 @@ const PageInfo = () => {
     skip: !isPatternContext,
   });
   const patternName = (patternId && patterns?.[patternId]?.name) || 'Pattern';
-  const previouslyEdited = useAppSelector(selectPreviouslyEdited);
   const dispatch = useAppDispatch();
   const title = useEntityTitle();
   // On the Canvas root (e.g. `/canvas`) no entity is loaded.
@@ -288,30 +284,6 @@ const PageInfo = () => {
 
   return (
     <Flex gap="2" align="center">
-      {isCodeEditor && previouslyEdited.path ? (
-        <NavLink
-          to={{
-            pathname: previouslyEdited.path,
-          }}
-          aria-label={`Back`}
-          title={`${previouslyEdited.name}`}
-          onClick={() => {
-            // Fetch a new version of the page data form as it has been
-            // unmounted and the cached versions won't reflect any AJAX updates
-            // to the form.
-            dispatch(
-              pageDataFormApi.util.invalidateTags([
-                { type: 'PageDataForm', id: 'FORM' },
-              ]),
-            );
-          }}
-        >
-          <Button color="sky" variant="soft" size="1">
-            <ChevronLeftIcon />
-            Back
-          </Button>
-        </NavLink>
-      ) : null}
       <Popover.Root open={popoverOpen} onOpenChange={setPopoverOpen}>
         <Popover.Trigger>
           <Button

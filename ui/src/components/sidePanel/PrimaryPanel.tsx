@@ -12,9 +12,9 @@ import Library from '@/components/sidePanel/Library';
 import Pages from '@/components/sidePanel/Pages';
 import Templates from '@/components/sidePanel/Templates';
 import BrandKitPanel from '@/features/brandKit/BrandKitPanel';
+import useBrandKitTask from '@/features/brandKit/useBrandKitTask';
 import Layers from '@/features/layout/layers/Layers';
 import {
-  BUILD_PANELS,
   selectActivePanel,
   unsetActivePanel,
 } from '@/features/ui/primaryPanelSlice';
@@ -28,11 +28,22 @@ import AiWizardLegacy from '../aiExtension/AiWizardLegacy';
 
 import styles from '@/components/sidePanel/PrimaryPanel.module.css';
 
+/**
+ * Side panels that only show on Build routes.
+ *
+ * The brand kit panel is not listed: it follows ?task=brand-kit, which can
+ * open it over any route.
+ *
+ * @see useBrandKitTask()
+ */
+const BUILD_PANELS = ['code', 'templates'];
+
 export const PrimaryPanel = () => {
   const activePanel = useAppSelector(selectActivePanel);
   const dispatch = useAppDispatch();
   const offLeftClasses = useHidePanelClasses('left');
   const { mode } = useWorkspaceMode();
+  useBrandKitTask();
 
   useEffect(() => {
     if (
@@ -45,7 +56,8 @@ export const PrimaryPanel = () => {
     if (activePanel === 'brandKit' && !hasPermission('brandKit')) {
       dispatch(unsetActivePanel());
     }
-    // A "build" panel can be remembered from before switching to "edit" mode.
+    // A Build panel can be remembered from a Build route, e.g. the Templates
+    // panel restored from local storage.
     if (mode === 'edit' && BUILD_PANELS.includes(activePanel)) {
       dispatch(unsetActivePanel());
     }

@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
@@ -8,7 +7,7 @@ import {
   selectDialogStates,
   selectSelectedCodeComponent,
 } from '@/features/ui/codeComponentDialogSlice';
-import { selectPreviouslyEdited } from '@/features/ui/uiSlice';
+import useReturnTo from '@/hooks/useReturnTo';
 import { useUpdateCodeComponentMutation } from '@/services/componentAndLayout';
 
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
@@ -16,13 +15,12 @@ import type { CodeComponentSerialized } from '@/types/CodeComponent';
 // This handles the dialog for adding a JS component to components. This changes
 // the component from being "internal" to "exposed".
 const AddToComponentsDialog = () => {
-  const navigate = useNavigate();
   const selectedComponent = useAppSelector(selectSelectedCodeComponent);
   const [updateCodeComponent, { isLoading, isSuccess, isError, error, reset }] =
     useUpdateCodeComponentMutation();
   const dispatch = useAppDispatch();
   const { isAddToComponentsDialogOpen } = useAppSelector(selectDialogStates);
-  const previouslyEdited = useAppSelector(selectPreviouslyEdited);
+  const { returnToPage } = useReturnTo();
 
   const handleSave = async () => {
     if (!selectedComponent) return;
@@ -54,13 +52,11 @@ const AddToComponentsDialog = () => {
   useEffect(() => {
     if (isSuccess) {
       dispatch(closeAllDialogs());
-      if (!previouslyEdited.path) {
-        navigate('/editor');
-      } else {
-        navigate(previouslyEdited.path);
-      }
+      reset();
+      // The component is now available to add: go back to the page.
+      returnToPage();
     }
-  }, [isSuccess, dispatch, navigate, previouslyEdited.path]);
+  }, [isSuccess, dispatch, returnToPage, reset]);
 
   useEffect(() => {
     if (isError) {

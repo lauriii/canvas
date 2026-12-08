@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ContextualPanel from '@/components/panel/ContextualPanel';
@@ -20,6 +20,8 @@ import {
   selectIsMultiSelect,
   selectSelectedComponentUuid,
 } from '@/features/ui/uiSlice';
+import useReturnableLocation from '@/hooks/useReturnableLocation';
+import { isBrandKitTask } from '@/hooks/useWorkspaceMode';
 import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 
 import type React from 'react';
@@ -38,6 +40,10 @@ const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
 
   const { entityType } = useParams();
   const dispatch = useAppDispatch();
+  useReturnableLocation();
+  // While the brand kit is open over the page, the page stays visible (to
+  // preview the brand kit) but is read-only until "Done".
+  const isReadOnly = isBrandKitTask(useLocation().search);
   // While a page template is edited, open the Templates panel so the left
   // sidebar shows which template is on the canvas.
   useEffect(() => {
@@ -151,13 +157,23 @@ const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
     };
   }, [handlePointerMove, handlePointerUp]);
 
+  // `inert` also keeps keyboard focus out of the read-only page. React 18
+  // does not know the attribute, so set it directly.
+  useEffect(() => {
+    layoutRef.current?.toggleAttribute('inert', isReadOnly);
+  }, [isReadOnly]);
+
   const effectiveRightWidth = isPanelHidden ? 0 : rightWidthPx;
   const showHandle = !isPanelHidden;
 
   const resizeCursor = getResizeCursor(rightWidthPx);
 
   return (
-    <div ref={layoutRef} className={styles.layout}>
+    <div
+      ref={layoutRef}
+      className={clsx(styles.layout, { [styles.readOnly]: isReadOnly })}
+      data-testid="canvas-editor-layout"
+    >
       <div className={styles.center}>
         <Editor context={context} />
       </div>

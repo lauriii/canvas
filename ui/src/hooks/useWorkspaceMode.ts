@@ -1,22 +1,49 @@
 import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import {
-  BUILD_PANELS,
-  selectActivePanel,
-  selectMode,
-  setMode,
-  unsetActivePanel,
-} from '@/features/ui/primaryPanelSlice';
+import useReturnTo, { EDIT_HOME_PATH } from '@/hooks/useReturnTo';
+import { useGetExtensionsQuery } from '@/services/extensions';
 import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
-import type { WorkspaceMode } from '@/features/ui/primaryPanelSlice';
+import type { Extension } from '@/types/Extensions';
 
 /**
- * Whether the current user may use any "build" mode tool.
+ * Which part of the Canvas UI is open.
+ *
+ * "edit" is for making and updating pages and content: every change stays on
+ * the page being edited. "build" is for changing the parts that pages share:
+ * code components, content templates, page templates, patterns and the brand
+ * kit. A change there reaches every page that uses that part.
+ *
+ * The mode is a UX layer derived from the URL; nothing stores it. Permissions
+ * stay enforced on the server.
+ *
+ * @see getWorkspaceMode()
+ */
+export type WorkspaceMode = 'edit' | 'build';
+
+/**
+ * The search parameter that opens a task over the current route.
+ */
+export const TASK_PARAM = 'task';
+
+/**
+ * The task that opens the brand kit over the current page.
+ */
+export const BRAND_KIT_TASK = 'brand-kit';
+
+/**
+ * The Build home.
+ */
+export const BUILD_HOME_PATH = '/build';
+
+/**
+ * Whether the current user may use any Build tool.
+ *
+ * The "patterns" permission is not included: users who may only edit patterns
+ * get the Build bar on a pattern, but not the Edit/Build switch.
  */
 export const canBuild = (): boolean =>
   ['codeComponents', 'contentTemplates', 'pageVariants', 'brandKit'].some(
@@ -24,56 +51,142 @@ export const canBuild = (): boolean =>
   ) || !!getCanvasSettings()?.canAdministerHeadlessFrontends;
 
 /**
- * Whether a route belongs to a "build" mode tool.
+ * Whether the current user may create any content entity in Canvas.
+ */
+export const canCreateContent = (): boolean =>
+  Object.keys(getCanvasSettings()?.contentEntityCreateOperations ?? {}).length >
+  0;
+
+/**
+ * Whether a query string opens the brand kit task.
+ */
+export const isBrandKitTask = (search: string): boolean =>
+  new URLSearchParams(search).get(TASK_PARAM) === BRAND_KIT_TASK;
+
+/**
+ * Returns the query string with the task parameter added or removed.
+ */
+export const withTask = (search: string, task: string | null): string => {
+  const params = new URLSearchParams(search);
+  if (task) {
+    params.set(TASK_PARAM, task);
+  } else {
+    params.delete(TASK_PARAM);
+  }
+  const query = params.toString();
+  return query ? `?${query}` : '';
+};
+
+/**
+ * Whether a route belongs to a Build tool, whatever its query string.
  */
 export const isBuildPath = (pathname: string): boolean =>
-  /^\/(template|code-editor|headless)(\/|$)/.test(pathname) ||
+  /^\/(build|template|code-editor|headless|pattern)(\/|$)/.test(pathname) ||
   pathname.startsWith(`/editor/${PAGE_VARIANT_ENTITY_TYPE}/`);
+
+/**
+ * Whether a route edits one content entity (a page, an article…) in Edit.
+ *
+ * Page templates use the same route shape, but are Build.
+ */
+export const isEditEntityPath = (pathname: string): boolean =>
+  /^\/editor\/[^/]+\/[^/]+/.test(pathname) && !isBuildPath(pathname);
+
+/**
+ * Derives the workspace mode from a location.
+ *
+ * Build:
+ * - /build, /template, /code-editor, /headless, /pattern and page templates
+ *   (/editor/page_variant/*);
+ * - any route with ?task=brand-kit, which opens the brand kit over it;
+ * - /app/:extensionId when that extension's type is "code-editor".
+ *
+ * Everything else is Edit, including /review, /conflict, /preview and
+ * /version-preview. /segments sits outside the editor shell: it is Edit, and
+ * has no switch.
+ *
+ * @param pathname
+ *   The route path, without the base path.
+ * @param search
+ *   The query string.
+ * @param appExtensionType
+ *   On /app/:extensionId, the type of that extension, if known.
+ */
+export const getWorkspaceMode = (
+  pathname: string,
+  search: string,
+  appExtensionType?: Extension['type'],
+): WorkspaceMode => {
+  if (isBrandKitTask(search) || isBuildPath(pathname)) {
+    return 'build';
+  }
+  if (/^\/app\//.test(pathname)) {
+    return appExtensionType === 'code-editor' ? 'build' : 'edit';
+  }
+  return 'edit';
+};
+
+/**
+ * Returns where the current user starts.
+ *
+ * Builders who cannot create content start at the Build home. Everyone else
+ * starts at the Edit home.
+ */
+export const useHomePath = (): string =>
+  canBuild() && !canCreateContent() ? BUILD_HOME_PATH : EDIT_HOME_PATH;
 
 /**
  * Returns the active workspace mode, and a function to switch it.
  *
- * Users without any "build" permission are always in "edit" mode. For other
- * users, a "build" route (such as the template editor) implies "build" mode.
- * Otherwise the mode is the user's last choice. Before the first choice, it is
- * "edit" for users who can create content, and "build" for everyone else.
+ * Switching navigates: "edit" goes back to the page to return to (or the Edit
+ * home), and "build" goes to the Build home. Opening a panel never changes the
+ * mode.
+ *
+ * @see getWorkspaceMode()
  */
 const useWorkspaceMode = () => {
-  const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const storedMode = useAppSelector(selectMode);
-  const activePanel = useAppSelector(selectActivePanel);
-  const isBuilder = canBuild();
-  const onBuildPath = isBuildPath(pathname);
+  const { pathname, search } = useLocation();
+  const { returnToPage } = useReturnTo();
+  const extensionId = /^\/app\/([^/]+)/.exec(pathname)?.[1];
+  const isAppPath = !!extensionId;
+  // Only the type of a page extension decides the mode; skip the request
+  // everywhere else.
+  const { data: extensions } = useGetExtensionsQuery(undefined, {
+    skip: !isAppPath,
+  });
+  const appExtensionType = extensions?.find(
+    (extension) => extension.id === extensionId,
+  )?.type;
 
-  let mode: WorkspaceMode = 'edit';
-  if (isBuilder) {
-    const canCreateContent =
-      Object.keys(getCanvasSettings()?.contentEntityCreateOperations ?? {})
-        .length > 0;
-    mode = onBuildPath
-      ? 'build'
-      : (storedMode ?? (canCreateContent ? 'edit' : 'build'));
-  }
+  const mode = getWorkspaceMode(pathname, search, appExtensionType);
+  // The mode of the route itself, ignoring a task opened over it. The side
+  // menu follows this, so opening the brand kit over a page does not swap
+  // its items.
+  const routeMode = getWorkspaceMode(pathname, '', appExtensionType);
+  const canSwitch = canBuild() && !pathname.startsWith('/segments');
 
   const switchMode = useCallback(
     (newMode: WorkspaceMode) => {
-      dispatch(setMode(newMode));
-      if (newMode === 'edit') {
-        if (BUILD_PANELS.includes(activePanel)) {
-          dispatch(unsetActivePanel());
-        }
-        // "Build" routes would keep the user in "build" mode.
-        if (onBuildPath) {
-          navigate('/editor');
-        }
+      if (newMode === mode) {
+        return;
       }
+      if (newMode === 'edit') {
+        returnToPage();
+        return;
+      }
+      navigate(BUILD_HOME_PATH);
     },
-    [dispatch, navigate, activePanel, onBuildPath],
+    [mode, navigate, returnToPage],
   );
 
-  return { mode, canSwitch: isBuilder, switchMode };
+  return {
+    mode,
+    routeMode,
+    isBrandKitTask: isBrandKitTask(search),
+    canSwitch,
+    switchMode,
+  };
 };
 
 export default useWorkspaceMode;

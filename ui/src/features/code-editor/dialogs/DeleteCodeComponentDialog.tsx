@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
@@ -8,7 +8,7 @@ import {
   selectDialogStates,
   selectSelectedCodeComponent,
 } from '@/features/ui/codeComponentDialogSlice';
-import { selectPreviouslyEdited } from '@/features/ui/uiSlice';
+import useReturnTo from '@/hooks/useReturnTo';
 import {
   useDeleteCodeComponentMutation,
   useGetComponentUsageDetailsQuery,
@@ -24,14 +24,13 @@ const DeleteCodeComponentDialog = () => {
   ) as CodeComponentSerialized;
   const [deleteCodeComponent, { isLoading, isSuccess, isError, error, reset }] =
     useDeleteCodeComponentMutation();
-  const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { isDeleteDialogOpen } = useAppSelector(selectDialogStates);
   const componentListName = `js.${selectedComponent?.machineName}`;
   const [statefulUsageDetails, setStatefulUsageDetails] =
     useState<ComponentUsageDetailsResponse | null>(null);
   const { codeComponentId } = useParams();
-  const previouslyEdited = useAppSelector(selectPreviouslyEdited);
+  const { returnToPage } = useReturnTo();
 
   // Get the full component usage list to see if the currently selected component
   // is being used. If it is not, this means it has never been made external, and
@@ -91,16 +90,16 @@ const DeleteCodeComponentDialog = () => {
         codeComponentId &&
         codeComponentId === selectedComponent?.machineName
       ) {
-        navigate(previouslyEdited.path || '/editor');
+        // The open component is gone: go back to the page.
+        returnToPage();
       }
     }
   }, [
     isSuccess,
     dispatch,
-    navigate,
+    returnToPage,
     codeComponentId,
     selectedComponent?.machineName,
-    previouslyEdited.path,
     reset,
   ]);
 

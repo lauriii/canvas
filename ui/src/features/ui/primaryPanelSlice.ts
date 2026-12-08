@@ -17,26 +17,8 @@ const loadSavedState = (): Partial<PrimaryPanelState> => {
   return {};
 };
 
-/**
- * Which tools the Canvas UI shows.
- *
- * "edit" is for working on content. "build" adds the tools that shape the site
- * for everyone: code components, templates, the brand kit and headless
- * frontends.
- *
- * @see \Drupal\canvas\Controller\CanvasController (the permission flags)
- */
-export type WorkspaceMode = 'edit' | 'build';
-
-/**
- * Side panels that only show in "build" mode.
- */
-export const BUILD_PANELS = ['code', 'templates', 'brandKit'];
-
 export interface PrimaryPanelState {
   activePanel: string;
-  // NULL until the user picks a mode; the default then depends on permissions.
-  mode: WorkspaceMode | null;
   isHidden: boolean;
   aiPanelOpen: boolean;
   manageLibraryTab: string | null;
@@ -55,7 +37,6 @@ const savedState = loadSavedState();
 
 const initialState: PrimaryPanelState = {
   activePanel: savedState.activePanel || '',
-  mode: savedState.mode ?? null,
   isHidden: false,
   aiPanelOpen: false,
   manageLibraryTab: null,
@@ -70,7 +51,6 @@ const saveToLocalStorage = (state: PrimaryPanelState) => {
         state.activePanel === 'templates' || state.activePanel === 'pages'
           ? state.activePanel
           : '',
-      mode: state.mode,
     };
     localStorage.setItem(PANEL_STATE_KEY, JSON.stringify(dataToSave));
   } catch (e) {
@@ -86,15 +66,6 @@ export const primaryPanelSlice = createAppSlice({
   reducers: (create) => ({
     setActivePanel: create.reducer((state, action: PayloadAction<string>) => {
       state.activePanel = action.payload;
-      // Opening a "build" panel from anywhere (e.g. the color picker's brand
-      // kit link) switches to "build" mode, where that panel can show.
-      if (BUILD_PANELS.includes(action.payload)) {
-        state.mode = 'build';
-      }
-      saveToLocalStorage(state);
-    }),
-    setMode: create.reducer((state, action: PayloadAction<WorkspaceMode>) => {
-      state.mode = action.payload;
       saveToLocalStorage(state);
     }),
     unsetActivePanel: create.reducer((state) => {
@@ -121,16 +92,12 @@ export const primaryPanelSlice = createAppSlice({
     selectLibraryTab: (primaryPanel): string | null => {
       return primaryPanel.manageLibraryTab;
     },
-    selectMode: (primaryPanel): WorkspaceMode | null => {
-      return primaryPanel.mode;
-    },
   },
 });
 
 // Action creators are generated for each case reducer function.
 export const {
   setActivePanel,
-  setMode,
   unsetActivePanel,
   setAiPanelOpen,
   setAiPanelClosed,
@@ -138,9 +105,5 @@ export const {
 } = primaryPanelSlice.actions;
 
 // Selectors returned by `slice.selectors` take the root state as their first argument.
-export const {
-  selectActivePanel,
-  selectAiPanelOpen,
-  selectLibraryTab,
-  selectMode,
-} = primaryPanelSlice.selectors;
+export const { selectActivePanel, selectAiPanelOpen, selectLibraryTab } =
+  primaryPanelSlice.selectors;

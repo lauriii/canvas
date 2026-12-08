@@ -45,7 +45,6 @@ describe('AiPanel', () => {
       const store = makeStore({
         primaryPanel: {
           activePanel: '',
-          mode: null,
           isHidden: false,
           aiPanelOpen: true,
           manageLibraryTab: null,

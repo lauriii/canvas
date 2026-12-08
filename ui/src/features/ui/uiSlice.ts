@@ -18,10 +18,63 @@ export interface EditorViewPort {
   scale: number;
 }
 
-export interface PreviouslyEdited {
-  name: string;
+/**
+ * A location to come back to, with a label to show for it.
+ */
+export interface LabeledLocation {
+  // A route path, optionally with a query string.
   path: string;
+  label: string;
 }
+
+/**
+ * The shared parts a page uses, as recorded while it was open in Edit.
+ */
+export interface PageParts {
+  // The content template that renders the page, if it is a templated entity.
+  contentTemplate?: { entityType: string; bundle: string; viewMode: string };
+  // The page template (page variant) ID.
+  pageVariant?: string;
+  // Machine names of the code components on the page.
+  codeComponents: string[];
+}
+
+/**
+ * The page to return to from Build: the last Edit page opened.
+ *
+ * Kept one level deep: opening another page replaces it, and moving between
+ * shared parts in Build keeps it.
+ */
+export interface ReturnTo extends LabeledLocation {
+  parts?: PageParts;
+}
+
+const RETURN_TO_STORAGE_KEY = 'Canvas.returnTo';
+const LAST_BUILD_PART_STORAGE_KEY = 'Canvas.lastBuildPart';
+
+// Mirrors a value to sessionStorage, so it survives a reload of the tab.
+// Storage can be unavailable (private browsing, blocked site data): the UI
+// then works without it.
+const loadFromSession = <T>(key: string): T | null => {
+  try {
+    const stored = window.sessionStorage.getItem(key);
+    return stored ? (JSON.parse(stored) as T) : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveToSession = (key: string, value: unknown) => {
+  try {
+    if (value === null) {
+      window.sessionStorage.removeItem(key);
+    } else {
+      window.sessionStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {
+    // Storage is unavailable: keep the value in memory only.
+  }
+};
 
 export interface Selection {
   consecutive: boolean;
@@ -83,7 +136,9 @@ export interface uiSliceState {
   undoStack: Array<UndoRedoStackItem>;
   redoStack: Array<UndoRedoStackItem>;
   currentRoute: RouteSnapshot;
-  PreviouslyEdited: PreviouslyEdited;
+  returnTo: ReturnTo | null;
+  // The shared part last opened in Build, for the Build home's "Continue".
+  lastBuildPart: LabeledLocation | null;
 }
 
 type UpdateViewportPayload = {
@@ -134,7 +189,8 @@ export const initialState: uiSliceState = {
     items: [],
   },
   collapsedLayers: [],
-  PreviouslyEdited: { name: '', path: '' },
+  returnTo: loadFromSession<ReturnTo>(RETURN_TO_STORAGE_KEY),
+  lastBuildPart: loadFromSession<LabeledLocation>(LAST_BUILD_PART_STORAGE_KEY),
 };
 
 export interface ScaleValue {
@@ -372,14 +428,32 @@ export const uiSlice = createAppSlice({
         }
       },
     ),
-    setPreviouslyEdited: create.reducer(
-      (state, action: PayloadAction<PreviouslyEdited>) => {
-        state.PreviouslyEdited = action.payload;
+    setReturnTo: create.reducer((state, action: PayloadAction<ReturnTo>) => {
+      state.returnTo = action.payload;
+      saveToSession(RETURN_TO_STORAGE_KEY, action.payload);
+    }),
+    // Forgets the page to return to. With a path, only when it is that page,
+    // e.g. because the page was deleted.
+    forgetReturnTo: create.reducer(
+      (state, action: PayloadAction<string | undefined>) => {
+        const path = action.payload;
+        const current = state.returnTo?.path.split('?')[0];
+        if (
+          path === undefined ||
+          current === path ||
+          current?.startsWith(`${path}/`)
+        ) {
+          state.returnTo = null;
+          saveToSession(RETURN_TO_STORAGE_KEY, null);
+        }
       },
     ),
-    unsetPreviouslyEdited: create.reducer((state) => {
-      state.PreviouslyEdited = { name: '', path: '' };
-    }),
+    setLastBuildPart: create.reducer(
+      (state, action: PayloadAction<LabeledLocation>) => {
+        state.lastBuildPart = action.payload;
+        saveToSession(LAST_BUILD_PART_STORAGE_KEY, action.payload);
+      },
+    ),
     setCollapsedLayers: (state, action: PayloadAction<string[]>) => {
       state.collapsedLayers = action.payload;
     },
@@ -482,8 +556,11 @@ export const uiSlice = createAppSlice({
     selectCollapsedLayers: (ui): string[] => {
       return ui.collapsedLayers;
     },
-    selectPreviouslyEdited: (ui): PreviouslyEdited => {
-      return ui.PreviouslyEdited;
+    selectReturnTo: (ui): ReturnTo | null => {
+      return ui.returnTo;
+    },
+    selectLastBuildPart: (ui): LabeledLocation | null => {
+      return ui.lastBuildPart;
     },
     selectCurrentRoute: (ui): RouteSnapshot => {
       return ui.currentRoute;
@@ -523,8 +600,9 @@ export const {
   clearUndoRedoHistory,
   clearSelection,
   setSelection,
-  setPreviouslyEdited,
-  unsetPreviouslyEdited,
+  setReturnTo,
+  forgetReturnTo,
+  setLastBuildPart,
   setCollapsedLayers,
   toggleCollapsedLayer,
   removeCollapsedLayers,
@@ -553,7 +631,8 @@ export const {
   selectSelection,
   selectIsMultiSelect,
   selectCollapsedLayers,
-  selectPreviouslyEdited,
+  selectReturnTo,
+  selectLastBuildPart,
   selectCurrentRoute,
 } = uiSlice.selectors;
 

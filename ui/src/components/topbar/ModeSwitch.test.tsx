@@ -5,6 +5,10 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import ModeSwitch from '@/components/topbar/ModeSwitch';
+import { setReturnTo } from '@/features/ui/uiSlice';
+import { pageDataFormApi } from '@/services/pageDataForm';
+
+import type { ReturnTo } from '@/features/ui/uiSlice';
 
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
@@ -20,56 +24,117 @@ vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
   getCanvasSettings: () => mocks.settings,
 }));
 
-const Location = () => (
-  <div data-testid="location">{useLocation().pathname}</div>
-);
+const Location = () => {
+  const { pathname, search } = useLocation();
+  return <div data-testid="location">{`${pathname}${search}`}</div>;
+};
 
-const renderSwitch = (location = '/') => {
+const renderSwitch = (location = '/', returnTo: ReturnTo | null = null) => {
   const store = makeStore();
+  if (returnTo) {
+    store.dispatch(setReturnTo(returnTo));
+  }
+  const dispatch = vi.spyOn(store, 'dispatch');
   render(
     <AppWrapper store={store} location={location} path="*">
       <ModeSwitch />
       <Location />
     </AppWrapper>,
   );
-  return store;
+  return { store, dispatch };
 };
 
 describe('ModeSwitch', () => {
   beforeEach(() => {
-    mocks.permissions = [];
+    mocks.permissions = ['contentTemplates'];
     mocks.settings = {
       contentEntityCreateOperations: { canvas_page: { canvas_page: 'Page' } },
     };
   });
 
   it('is absent for users without build permissions', () => {
+    mocks.permissions = [];
     renderSwitch();
     expect(screen.queryByRole('radio', { name: 'Edit' })).toBeNull();
   });
 
-  it('defaults to edit mode for users who can create content', () => {
-    mocks.permissions = ['brandKit'];
-    renderSwitch();
-    expect(screen.getByRole('radio', { name: 'Edit' })).toBeChecked();
+  it('is absent for users who may only edit patterns', () => {
+    mocks.permissions = ['patterns'];
+    renderSwitch('/pattern/hero');
+    expect(screen.queryByRole('radio', { name: 'Build' })).toBeNull();
   });
 
-  it('defaults to build mode for users who cannot create content', () => {
-    mocks.permissions = ['codeComponents'];
-    mocks.settings = {};
-    renderSwitch();
+  it('is absent on the personalization screens', () => {
+    renderSwitch('/segments');
+    expect(screen.queryByRole('radio', { name: 'Edit' })).toBeNull();
+  });
+
+  it.each([
+    ['/editor', 'Edit'],
+    ['/editor/canvas_page/1', 'Edit'],
+    ['/review', 'Edit'],
+    ['/build', 'Build'],
+    ['/template/node/article/full/1', 'Build'],
+    ['/code-editor/component/card', 'Build'],
+    ['/pattern/hero', 'Build'],
+    ['/editor/page_variant/default', 'Build'],
+    ['/editor/canvas_page/1?task=brand-kit', 'Build'],
+  ])('shows %s as %s', (location, mode) => {
+    renderSwitch(location);
+    expect(screen.getByRole('radio', { name: mode })).toBeChecked();
+  });
+
+  it('shows the Build segment in violet', () => {
+    renderSwitch('/build');
+    expect(
+      screen
+        .getByRole('radio', { name: 'Build' })
+        .closest('[data-accent-color]'),
+    ).toHaveAttribute('data-accent-color', 'violet');
+  });
+
+  it('goes to the Build home from a page', () => {
+    renderSwitch('/editor/canvas_page/1');
+    fireEvent.click(screen.getByRole('radio', { name: 'Build' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
     expect(screen.getByRole('radio', { name: 'Build' })).toBeChecked();
   });
 
-  it('leaves a build route when switching to edit mode', () => {
-    mocks.permissions = ['contentTemplates'];
-    const store = renderSwitch('/template/node/article/full');
-    expect(screen.getByRole('radio', { name: 'Build' })).toBeChecked();
-
+  it('goes back to the page from Build, with a fresh page data form', () => {
+    const { dispatch } = renderSwitch('/code-editor/component/card', {
+      path: '/editor/canvas_page/7',
+      label: 'Pricing',
+    });
     fireEvent.click(screen.getByRole('radio', { name: 'Edit' }));
 
-    expect(store.getState().primaryPanel.mode).toBe('edit');
-    expect(screen.getByTestId('location')).toHaveTextContent('/editor');
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/canvas_page\/7$/,
+    );
     expect(screen.getByRole('radio', { name: 'Edit' })).toBeChecked();
+    expect(dispatch).toHaveBeenCalledWith(
+      pageDataFormApi.util.invalidateTags([
+        { type: 'PageDataForm', id: 'FORM' },
+      ]),
+    );
+  });
+
+  it('goes to the Edit home from Build when no page is known', () => {
+    renderSwitch('/template/node/article/full');
+    fireEvent.click(screen.getByRole('radio', { name: 'Edit' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/editor$/);
+  });
+
+  it('closes the brand kit when switching to Edit over a page', () => {
+    renderSwitch('/editor/canvas_page/7?task=brand-kit', {
+      path: '/editor/canvas_page/7',
+      label: 'Pricing',
+    });
+    fireEvent.click(screen.getByRole('radio', { name: 'Edit' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/canvas_page\/7$/,
+    );
   });
 });

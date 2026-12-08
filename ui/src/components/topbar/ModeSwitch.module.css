@@ -1,0 +1,9 @@
+/* Tint the active segment with the accent color: blue for Edit, violet for
+   Build. Select the class twice for precedence over the Radix variant. */
+.modeSwitch.modeSwitch :global(.rt-SegmentedControlRoot) {
+  --segmented-control-indicator-background-color: var(--accent-4);
+}
+
+.modeSwitch :global(.rt-SegmentedControlItem[data-state='on']) {
+  color: var(--accent-11);
+}

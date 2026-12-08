@@ -35,7 +35,6 @@ const createMockStore = (
     preloadedState: {
       primaryPanel: {
         activePanel,
-        mode: null,
         isHidden: false,
         aiPanelOpen: false,
         manageLibraryTab: null,

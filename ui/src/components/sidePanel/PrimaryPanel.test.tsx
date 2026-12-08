@@ -1,5 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act } from 'react';
+import { useLocation } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
@@ -51,101 +53,117 @@ vi.mock('@/utils/drupal-globals', () => ({
   setCanvasDrupalSetting: () => undefined,
 }));
 
-describe('PrimaryPanel', () => {
-  it('renders the Brand kit panel when active', () => {
-    hasPermissionMock.mockReturnValue(true);
-    const store = makeStore({
-      primaryPanel: {
-        activePanel: 'brandKit',
-        mode: null,
-        isHidden: false,
-        aiPanelOpen: false,
-        manageLibraryTab: null,
-      },
-    });
+const Location = () => {
+  const { pathname, search } = useLocation();
+  return <div data-testid="location">{`${pathname}${search}`}</div>;
+};
 
-    render(
-      <AppWrapper store={store} location="/" path="/">
-        <PrimaryPanel />
-      </AppWrapper>,
-    );
+const renderPanel = (activePanel: string, location: string) => {
+  const store = makeStore({
+    primaryPanel: {
+      activePanel,
+      isHidden: false,
+      aiPanelOpen: false,
+      manageLibraryTab: null,
+    },
+  });
+  render(
+    <AppWrapper store={store} location={location} path="*">
+      <PrimaryPanel />
+      <Location />
+    </AppWrapper>,
+  );
+  return store;
+};
+
+describe('PrimaryPanel', () => {
+  beforeEach(() => {
+    hasPermissionMock.mockReset();
+    hasPermissionMock.mockReturnValue(true);
+  });
+
+  it('opens the Brand kit panel for ?task=brand-kit', () => {
+    const store = renderPanel('', '/editor/canvas_page/1?task=brand-kit');
 
     expect(
       screen.getByRole('heading', { name: 'Brand kit' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Brand kit panel content')).toBeInTheDocument();
+    expect(store.getState().primaryPanel.activePanel).toBe('brandKit');
   });
 
   it('does not render the Brand kit panel without permission', () => {
     hasPermissionMock.mockImplementation((permission: string) => {
       return permission !== 'brandKit';
     });
-    const store = makeStore({
-      primaryPanel: {
-        activePanel: 'brandKit',
-        mode: null,
-        isHidden: false,
-        aiPanelOpen: false,
-        manageLibraryTab: null,
-      },
-    });
-
-    render(
-      <AppWrapper store={store} location="/" path="/">
-        <PrimaryPanel />
-      </AppWrapper>,
-    );
+    renderPanel('', '/editor/canvas_page/1?task=brand-kit');
 
     expect(
       screen.queryByText('Brand kit panel content'),
     ).not.toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/canvas_page\/1$/,
+    );
   });
 
-  it('closes a build panel in edit mode', () => {
-    hasPermissionMock.mockReturnValue(true);
-    const store = makeStore({
-      primaryPanel: {
-        activePanel: 'brandKit',
-        mode: 'edit',
-        isHidden: false,
-        aiPanelOpen: false,
-        manageLibraryTab: null,
-      },
+  it('adds ?task=brand-kit when the Brand kit panel is opened', () => {
+    // As code that opens the panel directly does.
+    const store = renderPanel('', '/template/node/article/full/1');
+    act(() => {
+      store.dispatch(setActivePanel('brandKit'));
     });
 
-    render(
-      <AppWrapper store={store} location="/" path="/">
-        <PrimaryPanel />
-      </AppWrapper>,
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/template/node/article/full/1?task=brand-kit',
+    );
+    expect(screen.getByText('Brand kit panel content')).toBeInTheDocument();
+  });
+
+  it('removes ?task=brand-kit when the Brand kit panel is closed', () => {
+    const store = renderPanel('', '/editor/canvas_page/1?task=brand-kit');
+    fireEvent.click(
+      screen
+        .getByRole('heading', { name: 'Brand kit' })
+        .parentElement!.querySelector('button')!,
     );
 
-    expect(
-      screen.queryByText('Brand kit panel content'),
-    ).not.toBeInTheDocument();
+    expect(store.getState().primaryPanel.activePanel).toBe('');
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/canvas_page\/1$/,
+    );
+  });
+
+  it('removes ?task=brand-kit when another panel opens', () => {
+    const store = renderPanel('', '/editor/canvas_page/1?task=brand-kit');
+    act(() => {
+      store.dispatch(setActivePanel('layers'));
+    });
+
+    expect(store.getState().primaryPanel.activePanel).toBe('layers');
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/canvas_page\/1$/,
+    );
+  });
+
+  it('closes a Brand kit panel left open without ?task=brand-kit', () => {
+    // E.g. after the Build segment moved from a page to the Build home.
+    const store = renderPanel('brandKit', '/build');
+
+    expect(store.getState().primaryPanel.activePanel).toBe('');
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
+  });
+
+  it('closes a Build panel on an Edit route', () => {
+    // The Templates panel is restored from local storage.
+    const store = renderPanel('templates', '/editor/canvas_page/1');
+
     expect(store.getState().primaryPanel.activePanel).toBe('');
   });
 
-  it('switches to build mode when a build panel is opened in edit mode', () => {
-    hasPermissionMock.mockReturnValue(true);
-    const store = makeStore({
-      primaryPanel: {
-        activePanel: '',
-        mode: 'edit',
-        isHidden: false,
-        aiPanelOpen: false,
-        manageLibraryTab: null,
-      },
-    });
-    // As the color picker's brand kit link does.
-    store.dispatch(setActivePanel('brandKit'));
+  it('keeps a Build panel on a Build route, without changing the route', () => {
+    const store = renderPanel('templates', '/build');
 
-    render(
-      <AppWrapper store={store} location="/" path="/">
-        <PrimaryPanel />
-      </AppWrapper>,
-    );
-
-    expect(store.getState().primaryPanel.mode).toBe('build');
-    expect(screen.getByText('Brand kit panel content')).toBeInTheDocument();
+    expect(store.getState().primaryPanel.activePanel).toBe('templates');
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
   });
 });

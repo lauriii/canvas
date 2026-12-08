@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
-import { useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { clearSelection } from '@/features/ui/uiSlice';
+import { clearSelection, forgetReturnTo } from '@/features/ui/uiSlice';
+import { EDIT_HOME_PATH, isReturnNavigation } from '@/hooks/useReturnTo';
 import { useUndoRedo } from '@/hooks/useUndoRedo';
 import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
 
@@ -18,6 +19,8 @@ const LayoutLoader = () => {
   const dispatch = useAppDispatch();
   const isInitialized = useAppSelector(selectIsInitialized);
   const { entityId, entityType } = useParams();
+  const navigate = useNavigate();
+  const { state: navigationState } = useLocation();
 
   const {
     data: fetchedLayout,
@@ -45,6 +48,17 @@ const LayoutLoader = () => {
 
   useEffect(() => {
     if (isError && error && !isFetching) {
+      // Returning from Build to a page that was deleted meanwhile: go to the
+      // Edit home instead of showing an error.
+      if (
+        isReturnNavigation(navigationState) &&
+        'status' in error &&
+        error.status === 404
+      ) {
+        dispatch(forgetReturnTo());
+        navigate(EDIT_HOME_PATH, { replace: true });
+        return;
+      }
       showBoundary(error);
       return;
     }
@@ -87,6 +101,8 @@ const LayoutLoader = () => {
     isError,
     isFetching,
     dispatchClearUndoRedoHistory,
+    navigationState,
+    navigate,
   ]);
 
   return null;
