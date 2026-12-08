@@ -28,6 +28,103 @@ export function getPropMachineName(name: string) {
   return camelCase(name);
 }
 
+export const DUPLICATE_PROP_NAME_MESSAGE =
+  'A prop with this name already exists.';
+
+export const DUPLICATE_SLOT_NAME_MESSAGE =
+  'A slot with this name already exists.';
+
+export const MISSING_PROP_NAME_MESSAGE = 'Enter a name.';
+
+export const PROP_NAME_WITHOUT_LETTERS_MESSAGE = 'Use at least one letter.';
+
+export const PROP_NAME_START_MESSAGE = 'Start the name with a letter.';
+
+export const PROP_NAME_CHARACTERS_MESSAGE =
+  'Use only the letters a to z and numbers.';
+
+/**
+ * Returns why a prop or slot name does not give a valid machine name, if it
+ * does not.
+ *
+ * Machine names are used as JavaScript identifiers and as object keys, where
+ * a name such as "123" would be reordered and turned into a number.
+ *
+ * @param name - The name.
+ * @param machineName - The machine name of the name.
+ * @see getPropMachineName()
+ */
+export function getMachineNameError(
+  name: string,
+  machineName: string,
+): string | undefined {
+  if (!machineName) {
+    return name.trim() ? PROP_NAME_WITHOUT_LETTERS_MESSAGE : undefined;
+  }
+  if (!/^[a-zA-Z0-9]+$/.test(machineName)) {
+    return PROP_NAME_CHARACTERS_MESSAGE;
+  }
+  if (!/^[a-zA-Z]/.test(machineName)) {
+    return PROP_NAME_START_MESSAGE;
+  }
+  return undefined;
+}
+
+/**
+ * Finds the props whose machine name is already taken, missing, or invalid.
+ *
+ * Props are serialized keyed by machine name, so a prop that shares its machine
+ * name with an earlier prop would replace that prop. Slots are serialized the
+ * same way, so this also checks slots.
+ *
+ * @param props - The props, or slots, in their order.
+ * @param reservedNames - Machine names that props cannot use, such as the slot
+ *   names of the component, and the message to show for them.
+ * @param namedPropIds - IDs of props whose name cannot be cleared.
+ * @param checkPropName - A further check of a named prop, such as against the
+ *   published props of the component, which returns an error message.
+ * @param duplicateMessage - The message for a name that an earlier item in the
+ *   list uses, such as one that names slots instead of props.
+ * @returns The error message for each prop ID whose name is taken, missing,
+ *   or invalid.
+ */
+export function getPropNameErrors<T extends { id: string; name: string }>(
+  props: T[],
+  reservedNames?: { names: readonly string[]; message: string },
+  namedPropIds?: ReadonlySet<string>,
+  checkPropName?: (prop: T) => string | undefined,
+  duplicateMessage = DUPLICATE_PROP_NAME_MESSAGE,
+): Map<string, string> {
+  const errors = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const prop of props) {
+    const machineName = getPropMachineName(prop.name);
+    const machineNameError = getMachineNameError(prop.name, machineName);
+    if (machineNameError) {
+      errors.set(prop.id, machineNameError);
+      continue;
+    }
+    if (!machineName) {
+      if (namedPropIds?.has(prop.id)) {
+        errors.set(prop.id, MISSING_PROP_NAME_MESSAGE);
+      }
+      continue;
+    }
+    if (reservedNames?.names.includes(machineName)) {
+      errors.set(prop.id, reservedNames.message);
+    } else if (taken.has(machineName)) {
+      errors.set(prop.id, duplicateMessage);
+    } else {
+      const error = checkPropName?.(prop);
+      if (error) {
+        errors.set(prop.id, error);
+      }
+    }
+    taken.add(machineName);
+  }
+  return errors;
+}
+
 /**
  * Builds the `dataDependencies` for a serialized payload: the AST-derived
  * dependencies (drupalSettings, urls) plus the prop-derived `entityFields`.
