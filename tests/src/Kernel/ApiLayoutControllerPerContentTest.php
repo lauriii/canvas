@@ -526,6 +526,34 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     $get2 = self::decodeResponse($this->request(Request::create($url)));
     self::assertTrue($get2['slotOverrides'][self::SLOT_FIELD]['overridden']);
     self::assertFalse($get2['slotOverrides'][self::SLOT_FIELD]['empty']);
+
+    // An instance moved to another slot field keeps its styles, and is not
+    // reported: it is not a new instance.
+    $this->createComponentTreeField('node', self::BUNDLE, 'canvas_slot_footer');
+    $template = self::loadTemplate();
+    $template->set('exposed_slots', $template->getExposedSlots() + [
+      'canvas_slot_footer' => [
+        'component_uuid' => self::HOST_UUID,
+        'slot_name' => 'the_footer',
+        'label' => 'Footer',
+      ],
+    ])->save();
+    $styled_uuid = '44444444-4444-4444-8444-444444444444';
+    $styles = ['spacing' => 'large'];
+    $node = self::createTemplatedNode([['styles' => $styles] + $this->overrideRow($styled_uuid, 'Styled content')]);
+    $url = $this->getLayoutUrl($node)->toString();
+    $post = $this->postBodyFrom(self::decodeResponse($this->request(Request::create($url))));
+    $regions = \array_flip(\array_column($post['layout'], 'id'));
+    $moved = $post['layout'][$regions[self::SLOT_FIELD]]['components'];
+    self::assertSame([$styled_uuid], \array_column($moved, 'uuid'));
+    $post['layout'][$regions[self::SLOT_FIELD]]['components'] = [];
+    $post['layout'][$regions['canvas_slot_footer']]['components'] = $moved;
+    $response = $this->request(Request::create($url, method: 'POST', content: \json_encode($post, JSON_THROW_ON_ERROR)));
+    self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    self::assertArrayNotHasKey('stylesRestored', self::decodeResponse($response));
+    $field = $this->getAutoSaveDraft($node)->get('canvas_slot_footer');
+    self::assertInstanceOf(ComponentTreeItemList::class, $field);
+    self::assertSame($styles, $field->getComponentTreeItemByUuid($styled_uuid)?->getStyles());
   }
 
   /**

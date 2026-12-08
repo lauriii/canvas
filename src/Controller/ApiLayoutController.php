@@ -1329,12 +1329,20 @@ final class ApiLayoutController {
     if ($saved_template !== NULL) {
       $seen_uuids += self::collectTemplateOwnedUuids($saved_template);
     }
+    // The styles before the update, across all slot fields: UUIDs are unique
+    // across them, and an instance moved to another slot field keeps its
+    // styles.
+    $previous_styles = [];
     foreach ($template->getExposedSlots() as $field_name => $definition) {
-      if (\array_key_exists($field_name, $slot_layouts) || !$entity->hasField($field_name)) {
+      if (!$entity->hasField($field_name)) {
         continue;
       }
       $slot_field = $entity->get($field_name);
       \assert($slot_field instanceof ComponentTreeItemList);
+      $previous_styles += ComponentStyles::selectionsByUuid($slot_field);
+      if (\array_key_exists($field_name, $slot_layouts)) {
+        continue;
+      }
       foreach ($slot_field->componentTreeItemsIterator() as $item) {
         \assert($item instanceof ComponentTreeItem);
         $seen_uuids[$item->getUuid()] = TRUE;
@@ -1369,7 +1377,6 @@ final class ApiLayoutController {
         }
         $seen_uuids[$uuid] = TRUE;
       }
-      $previous_styles = ComponentStyles::selectionsByUuid($slot_field);
       $entity->set($field_name, \array_values($rows));
       $written = $entity->get($field_name);
       \assert($written instanceof ComponentTreeItemList);
