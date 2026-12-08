@@ -78,7 +78,7 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
   // Build tools show on Build routes. The brand kit opened over a page does
   // not change the items, so they don't swap while it is open.
   const isEditMode = useWorkspaceMode().routeMode === 'edit';
-  const brandKitPreviewPage = useBrandKitPreviewPage();
+  const { previewPage: brandKitPreviewPage } = useBrandKitPreviewPage();
 
   const { pathname, search } = useLocation();
   const params = useParams();

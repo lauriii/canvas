@@ -67,14 +67,18 @@ export const brandKitLocation = (
  * That is the page to return to or, when there is none (e.g. for a builder who
  * started at the Build home), the most recently changed page the user may
  * edit. Null when there is no such page: the brand kit then opens in place.
+ * While the page list loads, isLoading is true and the page is not known yet.
  */
-export const useBrandKitPreviewPage = (): LabeledLocation | null => {
+export const useBrandKitPreviewPage = (): {
+  previewPage: LabeledLocation | null;
+  isLoading: boolean;
+} => {
   const { pathname } = useLocation();
   const returnTo = useAppSelector(selectReturnTo);
   const { urlForEditor } = useEditorNavigation();
   // The list is sorted by most recent revision first, and is shared with the
   // Edit home.
-  const { data: pageList } = useGetContentListQuery(
+  const { data: pageList, isLoading } = useGetContentListQuery(
     { entityType: 'canvas_page' },
     {
       skip: !!returnTo || !hasPermission('brandKit') || !showsNoPage(pathname),
@@ -83,12 +87,13 @@ export const useBrandKitPreviewPage = (): LabeledLocation | null => {
   const page = pageList?.items.find((item) => item.links['edit-form']);
   const pagePath = page ? urlForEditor('canvas_page', page.id) : '';
   const pageLabel = page ? page.autoSaveLabel || page.title : '';
-  return useMemo(() => {
+  const previewPage = useMemo(() => {
     if (returnTo) {
       return returnTo;
     }
     return pagePath ? { path: pagePath, label: pageLabel } : null;
   }, [returnTo, pagePath, pageLabel]);
+  return { previewPage, isLoading };
 };
 
 /**
@@ -108,7 +113,7 @@ const useBrandKitTask = () => {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const activePanel = useAppSelector(selectActivePanel);
-  const previewPage = useBrandKitPreviewPage();
+  const { previewPage } = useBrandKitPreviewPage();
   const isTask = isBrandKitTask(search);
   // On mount (e.g. after moving to another route), an open brand kit panel
   // without the parameter counts as the parameter being removed: it closes.

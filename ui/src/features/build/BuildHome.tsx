@@ -57,6 +57,7 @@ interface BuildCard {
   description: string;
   action: string;
   onClick: () => void;
+  disabled?: boolean;
 }
 
 /**
@@ -95,7 +96,8 @@ const BuildHome: React.FC = () => {
     useEditorNavigation();
   const returnTo = useAppSelector(selectReturnTo);
   const lastBuildPart = useAppSelector(selectLastBuildPart);
-  const brandKitPreviewPage = useBrandKitPreviewPage();
+  const { previewPage: brandKitPreviewPage, isLoading: isPreviewPageLoading } =
+    useBrandKitPreviewPage();
   const headlessSettings = useCanvasHeadlessSettings();
   // With a headless frontend, code components are not edited in Canvas.
   const canEditCode =
@@ -199,6 +201,8 @@ const BuildHome: React.FC = () => {
       action: 'Open brand kit',
       onClick: () =>
         navigate(brandKitLocation(BUILD_HOME_PATH, '', brandKitPreviewPage)),
+      // Wait for the page to preview the brand kit on.
+      disabled: isPreviewPageLoading,
     });
   }
   if (getCanvasSettings()?.canAdministerHeadlessFrontends) {
@@ -284,6 +288,7 @@ const BuildHome: React.FC = () => {
                 <Button
                   variant="soft"
                   onClick={card.onClick}
+                  disabled={card.disabled}
                   style={{ alignSelf: 'flex-start', marginTop: 'auto' }}
                 >
                   {card.action}

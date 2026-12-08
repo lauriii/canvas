@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
   settings: {} as Record<string, unknown>,
   pages: [] as Record<string, unknown>[],
+  pagesLoading: false,
 }));
 
 vi.mock('@assets/icons/brand-kit.svg?react', () => ({
@@ -61,7 +62,8 @@ vi.mock('@/services/pageVariants', async (importOriginal) => ({
 vi.mock('@/services/content', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useGetContentListQuery: (_: unknown, { skip }: { skip: boolean }) => ({
-    data: skip ? undefined : { items: mocks.pages },
+    data: skip || mocks.pagesLoading ? undefined : { items: mocks.pages },
+    isLoading: !skip && mocks.pagesLoading,
   }),
 }));
 
@@ -112,6 +114,7 @@ describe('BuildHome', () => {
     ];
     mocks.settings = { canAdministerHeadlessFrontends: true };
     mocks.pages = [];
+    mocks.pagesLoading = false;
   });
 
   it('explains itself to users who may not build', () => {
@@ -204,6 +207,15 @@ describe('BuildHome', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(
       /^\/editor\/canvas_page\/2\?task=brand-kit$/,
     );
+  });
+
+  it('waits for the page list before opening the brand kit', () => {
+    mocks.pagesLoading = true;
+    renderHome();
+
+    expect(
+      screen.getByRole('button', { name: 'Open brand kit' }),
+    ).toBeDisabled();
   });
 
   it('opens the brand kit in place when there is no page at all', () => {
