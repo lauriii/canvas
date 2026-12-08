@@ -11,12 +11,10 @@ import useWorkspaceMode, {
 } from '@/hooks/useWorkspaceMode';
 
 import type { PropsWithChildren } from 'react';
-import type { Extension } from '@/types/Extensions';
 
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
   settings: {} as Record<string, unknown>,
-  extensions: [] as Partial<Extension>[],
 }));
 
 vi.mock('@/utils/permissions', () => ({
@@ -26,13 +24,6 @@ vi.mock('@/utils/permissions', () => ({
 vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getCanvasSettings: () => mocks.settings,
-}));
-
-vi.mock('@/services/extensions', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  useGetExtensionsQuery: (_: unknown, { skip }: { skip: boolean }) => ({
-    data: skip ? undefined : mocks.extensions,
-  }),
 }));
 
 const wrapper =
@@ -67,18 +58,14 @@ describe('getWorkspaceMode', () => {
     ['/preview/canvas_page/1/', '', 'edit'],
     ['/preview/template/node/article/1/full', '', 'edit'],
     ['/segments/', '', 'edit'],
+    // Only extensions of type "page" are served at /app.
+    ['/app/tool', '', 'edit'],
+    ['/app/tool/sub', '', 'edit'],
     // Look-alike paths.
     ['/builder', '', 'edit'],
     ['/editor/canvas_page/build', '', 'edit'],
   ])('%s%s is %s', (pathname, search, expected) => {
     expect(getWorkspaceMode(pathname, search)).toBe(expected);
-  });
-
-  it('classifies extension pages by the extension type', () => {
-    expect(getWorkspaceMode('/app/tool', '', 'code-editor')).toBe('build');
-    expect(getWorkspaceMode('/app/tool', '', 'page')).toBe('edit');
-    expect(getWorkspaceMode('/app/tool', '', 'canvas')).toBe('edit');
-    expect(getWorkspaceMode('/app/tool', '')).toBe('edit');
   });
 });
 
@@ -106,7 +93,6 @@ describe('useWorkspaceMode', () => {
   beforeEach(() => {
     mocks.permissions = ['codeComponents'];
     mocks.settings = {};
-    mocks.extensions = [];
   });
 
   it('reports the mode of the route, ignoring a task over it', () => {
@@ -118,20 +104,16 @@ describe('useWorkspaceMode', () => {
     expect(result.current.isBrandKitTask).toBe(true);
   });
 
-  it('is Build on an extension page of type "code-editor"', () => {
-    mocks.extensions = [{ id: 'tool', type: 'code-editor' }];
-    const { result } = renderHook(() => useWorkspaceMode(), {
-      wrapper: wrapper('/app/tool/sub'),
-    });
-    expect(result.current.mode).toBe('build');
-  });
-
-  it('is Edit on other extension pages', () => {
-    mocks.extensions = [{ id: 'tool', type: 'page' }];
-    const { result } = renderHook(() => useWorkspaceMode(), {
-      wrapper: wrapper('/app/tool'),
-    });
-    expect(result.current.mode).toBe('edit');
+  it('shows the Build bar on Build routes, but not on the Build home for non-builders', () => {
+    const render = (location: string) =>
+      renderHook(() => useWorkspaceMode(), { wrapper: wrapper(location) })
+        .result.current.hasBuildBar;
+    expect(render('/build')).toBe(true);
+    expect(render('/editor/canvas_page/1')).toBe(false);
+    expect(render('/editor/canvas_page/1?task=brand-kit')).toBe(true);
+    mocks.permissions = ['patterns'];
+    expect(render('/build')).toBe(false);
+    expect(render('/pattern/hero')).toBe(true);
   });
 
   it('lets builders switch, except on the personalization screens', () => {

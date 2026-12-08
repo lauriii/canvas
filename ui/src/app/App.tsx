@@ -126,7 +126,7 @@ const App: React.FC = () => {
   const sensors = useSensors(pointerSensor);
   // Build screens show the Build bar under the top bar; the attribute makes
   // room for it. @see styles/tokens/layout.css
-  const hasBuildBar = useWorkspaceMode().mode === 'build';
+  const { hasBuildBar } = useWorkspaceMode();
   return (
     <div className="canvas-app" data-build-bar={hasBuildBar || undefined}>
       <div className={styles.canvasCalloutContainer}>

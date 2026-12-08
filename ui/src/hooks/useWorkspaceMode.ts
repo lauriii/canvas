@@ -2,12 +2,9 @@ import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import useReturnTo, { EDIT_HOME_PATH } from '@/hooks/useReturnTo';
-import { useGetExtensionsQuery } from '@/services/extensions';
 import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
-
-import type { Extension } from '@/types/Extensions';
 
 /**
  * Which part of the Canvas UI is open.
@@ -98,33 +95,25 @@ export const isEditEntityPath = (pathname: string): boolean =>
  * Build:
  * - /build, /template, /code-editor, /headless, /pattern and page templates
  *   (/editor/page_variant/*);
- * - any route with ?task=brand-kit, which opens the brand kit over it;
- * - /app/:extensionId when that extension's type is "code-editor".
+ * - any route with ?task=brand-kit, which opens the brand kit over it.
  *
- * Everything else is Edit, including /review, /conflict, /preview and
- * /version-preview. /segments sits outside the editor shell: it is Edit, and
- * has no switch.
+ * Everything else is Edit, including /review, /conflict, /preview,
+ * /version-preview and extension pages (/app/:extensionId: only extensions of
+ * type "page" are served there). /segments sits outside the editor shell: it
+ * is Edit, and has no switch.
+ *
+ * @todo Let extensions declare a mode in PHP, so a Build extension page can be classified as Build.
  *
  * @param pathname
  *   The route path, without the base path.
  * @param search
  *   The query string.
- * @param appExtensionType
- *   On /app/:extensionId, the type of that extension, if known.
  */
 export const getWorkspaceMode = (
   pathname: string,
   search: string,
-  appExtensionType?: Extension['type'],
-): WorkspaceMode => {
-  if (isBrandKitTask(search) || isBuildPath(pathname)) {
-    return 'build';
-  }
-  if (/^\/app\//.test(pathname)) {
-    return appExtensionType === 'code-editor' ? 'build' : 'edit';
-  }
-  return 'edit';
-};
+): WorkspaceMode =>
+  isBrandKitTask(search) || isBuildPath(pathname) ? 'build' : 'edit';
 
 /**
  * Returns where the current user starts.
@@ -148,23 +137,17 @@ const useWorkspaceMode = () => {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const { returnToPage } = useReturnTo();
-  const extensionId = /^\/app\/([^/]+)/.exec(pathname)?.[1];
-  const isAppPath = !!extensionId;
-  // Only the type of a page extension decides the mode; skip the request
-  // everywhere else.
-  const { data: extensions } = useGetExtensionsQuery(undefined, {
-    skip: !isAppPath,
-  });
-  const appExtensionType = extensions?.find(
-    (extension) => extension.id === extensionId,
-  )?.type;
 
-  const mode = getWorkspaceMode(pathname, search, appExtensionType);
+  const mode = getWorkspaceMode(pathname, search);
   // The mode of the route itself, ignoring a task opened over it. The side
   // menu follows this, so opening the brand kit over a page does not swap
   // its items.
-  const routeMode = getWorkspaceMode(pathname, '', appExtensionType);
+  const routeMode = getWorkspaceMode(pathname, '');
   const canSwitch = canBuild() && !pathname.startsWith('/segments');
+  // Build screens show the Build bar. Users who may not build only get the
+  // Build home's fallback card there, without the bar.
+  const hasBuildBar =
+    mode === 'build' && (pathname !== BUILD_HOME_PATH || canBuild());
 
   const switchMode = useCallback(
     (newMode: WorkspaceMode) => {
@@ -185,6 +168,7 @@ const useWorkspaceMode = () => {
     routeMode,
     isBrandKitTask: isBrandKitTask(search),
     canSwitch,
+    hasBuildBar,
     switchMode,
   };
 };

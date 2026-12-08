@@ -24,7 +24,6 @@ import {
   useGetComponentUsageDetailsQuery,
   useGetContentTemplatesQuery,
 } from '@/services/componentAndLayout';
-import { useGetExtensionsQuery } from '@/services/extensions';
 import { pageDataFormApi } from '@/services/pageDataForm';
 import {
   PAGE_VARIANT_ENTITY_TYPE,
@@ -81,10 +80,9 @@ const pageTemplateName = (label: string): string =>
  */
 export const useBuildPart = (): BuildPart | null => {
   const { pathname } = useLocation();
-  const { mode, isBrandKitTask } = useWorkspaceMode();
+  const { hasBuildBar: isBuild, isBrandKitTask } = useWorkspaceMode();
   const segments = pathname.split('/');
   const [, root, first, second, third] = segments;
-  const isBuild = mode === 'build';
 
   // Code components.
   const codeComponentId =
@@ -117,12 +115,6 @@ export const useBuildPart = (): BuildPart | null => {
   const patternId = isBuild && root === 'pattern' ? first : '';
   const { data: patterns } = useGetPatternsQuery(undefined, {
     skip: !patternId || isBrandKitTask,
-  });
-
-  // Build extensions.
-  const extensionId = isBuild && root === 'app' ? first : '';
-  const { data: extensions } = useGetExtensionsQuery(undefined, {
-    skip: !extensionId || isBrandKitTask,
   });
 
   if (!isBuild) {
@@ -205,13 +197,7 @@ export const useBuildPart = (): BuildPart | null => {
       isLoaded: true,
     };
   }
-  const extension = extensions?.find(({ id }) => id === extensionId);
-  return {
-    icon: <ComponentInstanceIcon />,
-    name: extension?.name || 'Extension',
-    scope: 'Changes here can reach every page',
-    isLoaded: !!extension,
-  };
+  return null;
 };
 
 /**

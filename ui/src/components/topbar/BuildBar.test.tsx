@@ -14,6 +14,7 @@ import type { ReturnTo } from '@/features/ui/uiSlice';
 const mocks = vi.hoisted(() => ({
   component: { name: '', status: false } as Record<string, unknown>,
   usageRequests: [] as string[],
+  hasPermission: true,
 }));
 
 vi.mock('@assets/icons/brand-kit.svg?react', () => ({
@@ -27,7 +28,7 @@ vi.mock('@assets/icons/template.svg?react', () => ({
 }));
 
 vi.mock('@/utils/permissions', () => ({
-  hasPermission: () => true,
+  hasPermission: () => mocks.hasPermission,
 }));
 
 vi.mock('@/features/code-editor/codeEditorSlice', async (importOriginal) => ({
@@ -127,6 +128,7 @@ describe('BuildBar', () => {
   beforeEach(() => {
     mocks.component = { name: 'Card', status: true };
     mocks.usageRequests = [];
+    mocks.hasPermission = true;
   });
 
   it('is absent in Edit', () => {
@@ -214,6 +216,12 @@ describe('BuildBar', () => {
       path: '/pattern/hero',
       label: 'Hero pattern',
     });
+  });
+
+  it('is absent on the Build home for users who may not build', () => {
+    mocks.hasPermission = false;
+    renderBar('/build', pricing);
+    expect(screen.queryByTestId('canvas-build-bar')).toBeNull();
   });
 
   it('offers the way back on the Build home', () => {
