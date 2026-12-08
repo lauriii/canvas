@@ -23,6 +23,7 @@ import {
   brandKitLocation,
   useBrandKitPreviewPage,
 } from '@/features/brandKit/useBrandKitTask';
+import EditModeKitCard from '@/features/build/EditModeKitCard';
 import { setActivePanel, setLibraryTab } from '@/features/ui/primaryPanelSlice';
 import { selectLastBuildPart, selectReturnTo } from '@/features/ui/uiSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
@@ -87,7 +88,8 @@ const NotABuilder = () => {
  *
  * It leads with the shortest ways back to work: "Continue" (the part last
  * opened in Build) and "From <page>" (the shared parts the page to return to
- * uses). Below are cards that open each Build tool the user may use.
+ * uses). Below are cards that open each Build tool the user may use, and
+ * "What editors can add": the components and patterns Edit mode offers.
  */
 const BuildHome: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -297,6 +299,8 @@ const BuildHome: React.FC = () => {
             </Card>
           ))}
         </Grid>
+
+        <EditModeKitCard />
       </Flex>
     </Flex>
   );
