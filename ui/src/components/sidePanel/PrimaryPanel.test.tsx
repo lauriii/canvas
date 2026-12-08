@@ -27,6 +27,10 @@ vi.mock('@/hooks/useCanvasHeadlessSettings', () => ({
 vi.mock('@/utils/permissions', () => ({
   hasPermission: (...args: Parameters<typeof hasPermissionMock>) =>
     hasPermissionMock(...args),
+  hasPermissions: (permissions: string[]) =>
+    permissions.every((permission) => hasPermissionMock(permission)),
+  hasAnyPermission: (permissions: string[]) =>
+    permissions.some((permission) => hasPermissionMock(permission)),
 }));
 
 vi.mock('@/features/brandKit/BrandKitPanel', () => ({
@@ -212,6 +216,7 @@ describe('PrimaryPanel', () => {
 
     expect(store.getState().primaryPanel.activePanel).toBe('code');
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
+    expect(screen.getByTestId('canvas-code-panel-content')).toBeInTheDocument();
   });
 
   describe('extensions', () => {
@@ -259,5 +264,6 @@ describe('PrimaryPanel', () => {
 
     expect(store.getState().primaryPanel.activePanel).toBe('templates');
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
+    expect(screen.getByTestId('big-add-template-button')).toBeInTheDocument();
   });
 });
