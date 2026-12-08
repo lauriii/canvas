@@ -314,12 +314,19 @@ final class ApiLayoutController {
       // Auto-update component instances before serving them, which will make
       // the preview accurate with what the editor would see when editing the
       // component tree.
+      $stored_trees = self::getStoredComponentTrees($items);
       $wasModified = $this->componentSourceManager->updateComponentInstances($items);
 
       // If the tree was modified (e.g., orphaned children removed due to
       // component evolution), create an auto-save so later PATCH requests
       // load the updated tree instead of the published version.
-      if ($wasModified) {
+      // An update that only moves instances to the active version, or adds the
+      // defaults of new props, is not saved: older versions render with those
+      // defaults too, so the entity would show as changed without a visible
+      // change. The response still has the updated tree, which the editor
+      // saves with the next edit.
+      // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::hydrateComponent()
+      if ($wasModified && !self::onlyAddsInputs($stored_trees, self::getStoredComponentTrees($items))) {
         $entity = $items->getParent()?->getValue();
         \assert($entity instanceof ComponentTreeEntityInterface || $entity instanceof FieldableEntityInterface);
         // Capture reconciled staged overrides BEFORE setComponentTree() calls
@@ -371,6 +378,88 @@ final class ApiLayoutController {
       'name' => $name ?? $this->regions[$id],
       'components' => $components,
     ];
+  }
+
+  /**
+   * Gets the stored values of every component tree an instance update changes.
+   *
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList $items
+   *   A component tree.
+   *
+   * @return array<string, array<string, array<string, mixed>>>
+   *   Component instance values without their version, keyed by tree (one per
+   *   translation) and by component instance UUID.
+   *
+   * @see \Drupal\canvas\ComponentSource\ComponentSourceManager::updateComponentInstances()
+   */
+  private static function getStoredComponentTrees(ComponentTreeItemList $items): array {
+    $entity = $items->getParent()?->getValue();
+    $field_name = $items->getName();
+    $trees = [$items];
+    if ($entity instanceof ContentEntityInterface && \is_string($field_name)) {
+      $trees = [];
+      foreach (\array_keys($entity->getTranslationLanguages()) as $langcode) {
+        $trees[$langcode] = $entity->getTranslation($langcode)->get($field_name);
+      }
+    }
+    $stored = [];
+    foreach ($trees as $key => $tree) {
+      $stored[$key] = [];
+      foreach ($tree as $item) {
+        \assert($item instanceof ComponentTreeItem);
+        $values = $item->getValue();
+        unset($values['component_version']);
+        $stored[$key][$item->getUuid()] = ['inputs' => $item->getInputs() ?? []] + $values;
+      }
+    }
+    // Config translations store only their translated inputs.
+    if ($entity instanceof ComponentTreeConfigEntityBase) {
+      foreach (\array_keys($entity->getTranslationLanguages(include_default: FALSE)) as $langcode) {
+        $override = $entity->getTranslation((string) $langcode)->getData('component_tree');
+        $stored["override:$langcode"] = \is_array($override) ? $override : [];
+      }
+    }
+    return $stored;
+  }
+
+  /**
+   * Checks whether updated component trees only gained inputs.
+   *
+   * @param array<string, array<string, array<string, mixed>>> $before
+   *   The trees before the update.
+   * @param array<string, array<string, array<string, mixed>>> $after
+   *   The trees after the update.
+   *
+   * @return bool
+   *   TRUE if every instance kept its place, label, and stored inputs.
+   *
+   * @see ::getStoredComponentTrees()
+   */
+  private static function onlyAddsInputs(array $before, array $after): bool {
+    if (\array_keys($before) !== \array_keys($after)) {
+      return FALSE;
+    }
+    foreach ($before as $key => $instances) {
+      if (\array_diff_key($instances, $after[$key]) !== [] || \array_diff_key($after[$key], $instances) !== []) {
+        return FALSE;
+      }
+      foreach ($instances as $uuid => $values) {
+        $after_values = $after[$key][$uuid];
+        $inputs = $values['inputs'] ?? [];
+        $after_inputs = $after_values['inputs'] ?? [];
+        unset($values['inputs'], $after_values['inputs']);
+        if ($values !== $after_values || !\is_array($inputs) || !\is_array($after_inputs)) {
+          return FALSE;
+        }
+        $kept_inputs = \array_intersect_key($after_inputs, $inputs);
+        \ksort($kept_inputs);
+        \ksort($inputs);
+        if ($kept_inputs !== $inputs) {
+          return FALSE;
+        }
+      }
+    }
+    return TRUE;
   }
 
   private function getFilteredEntityData(FieldableEntityInterface $entity): array {
