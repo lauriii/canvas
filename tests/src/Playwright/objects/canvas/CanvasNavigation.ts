@@ -121,7 +121,8 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
      * folders. Edit's Library ("Add") only inserts.
      *
      * From an Edit route, the mode switch's Build segment goes to the Build
-     * home first.
+     * home first. An open Edit Library ("Add") stays open there, retitled
+     * "Library", and clicking its side menu item would close it.
      */
     async openBuildLibraryPanel() {
       const libraryHeading = this.page.getByRole('heading', {
@@ -129,7 +130,10 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
         exact: true,
       });
       if (!(await libraryHeading.isVisible())) {
-        await (await this.revealBuildTool('Library')).click();
+        const item = await this.revealBuildTool('Library');
+        if (!(await libraryHeading.isVisible())) {
+          await item.click();
+        }
         await expect(
           this.page.getByTestId('canvas-components-library-loading'),
         ).toBeHidden();
