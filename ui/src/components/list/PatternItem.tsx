@@ -8,7 +8,7 @@ import { setDialogWithDataOpen } from '@/features/ui/dialogSlice';
 import { selectActivePanel } from '@/features/ui/primaryPanelSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useOpenSharedPart, {
-  CHANGE_FOR_ALL_PAGES,
+  CHANGE_FOR_NEW_USES,
 } from '@/hooks/useOpenSharedPart';
 
 import type React from 'react';
@@ -63,14 +63,15 @@ const PatternItem: React.FC<{
   };
 
   // Edit's Library only inserts. Users who may not edit patterns get no
-  // other item.
+  // other item. A pattern is copied into the page when added, so a change
+  // to it reaches new uses only.
   const insertOnlyMenuItems = (
     <>
       {menuTitleItems}
       {insertMenuItem}
       <PermissionCheck hasPermission="patterns">
         <UnifiedMenu.Separator />
-        <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
+        <UnifiedMenu.Label>{CHANGE_FOR_NEW_USES}</UnifiedMenu.Label>
         <UnifiedMenu.Item onClick={handleEditClick}>
           Edit pattern
         </UnifiedMenu.Item>

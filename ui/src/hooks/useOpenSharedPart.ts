@@ -15,11 +15,21 @@ import { isEditEntityPath } from '@/hooks/useWorkspaceMode';
 export const CHANGE_FOR_ALL_PAGES = 'Change for all pages';
 
 /**
+ * The heading of the menu group that opens a pattern from Edit.
+ *
+ * Adding a pattern copies it into the page, so a change to the pattern only
+ * reaches the places it is added next. Pages that already use it keep their
+ * copy.
+ */
+export const CHANGE_FOR_NEW_USES = 'Change for new uses';
+
+/**
  * Returns a function that opens a shared part from Edit.
  *
- * Every "Change for all pages" link uses it: it records the open page as the
- * page to return to, then navigates to the part. The Build bar's "← Back to
- * <page>" returns there. From a Build route, the page to return to is kept.
+ * Every "Change for all pages" and "Change for new uses" link uses it: it
+ * records the open page as the page to return to, then navigates to the part.
+ * The Build bar's "← Back to <page>" returns there. From a Build route, the
+ * page to return to is kept.
  *
  * useReturnableLocation() records the page as it opens. This makes sure the
  * link leads back to the page it was clicked on even before that has happened.

@@ -52,7 +52,9 @@ const ChangeSection = ({
         </Text>
         {section === 'shared' && (
           <Text as="p" size="1" color="gray" mb="2">
-            These reach every page that uses them.
+            Changes to components, templates and the brand kit reach every page
+            that uses them. Pattern changes apply the next time a pattern is
+            added.
           </Text>
         )}
         <ChangeList {...listProps} />

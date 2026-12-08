@@ -107,7 +107,7 @@ describe('Library row menus', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('offers Insert and "Edit pattern" under "Change for all pages"', async () => {
+    it('offers Insert and "Edit pattern" under "Change for new uses"', async () => {
       permissions.add('patterns');
       renderRow(
         <PatternItem
@@ -119,7 +119,11 @@ describe('Library row menus', () => {
         />,
       );
 
-      expect(await screen.findByText('Change for all pages')).toBeVisible();
+      // Adding a pattern copies it, so a change only reaches new uses.
+      expect(await screen.findByText('Change for new uses')).toBeVisible();
+      expect(
+        screen.queryByText('Change for all pages'),
+      ).not.toBeInTheDocument();
       expect(menuItemNames()).toEqual(['Insert', 'Edit pattern']);
 
       fireEvent.click(screen.getByRole('menuitem', { name: 'Edit pattern' }));
