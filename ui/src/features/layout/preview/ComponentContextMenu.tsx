@@ -20,7 +20,11 @@ import useComponentSelection from '@/hooks/useComponentSelection';
 import useCopyPasteComponents from '@/hooks/useCopyPasteComponents';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useGetComponentName from '@/hooks/useGetComponentName';
+import useOpenSharedPart, {
+  CHANGE_FOR_ALL_PAGES,
+} from '@/hooks/useOpenSharedPart';
 import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
+import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import { isMarkerComponentType } from '@/services/pageVariants';
 
@@ -53,6 +57,14 @@ interface ComponentContextMenuProps {
   component: ComponentNode;
 }
 
+/**
+ * The menu of a component in the preview and in Layers.
+ *
+ * In Edit it lists content actions, then, for users who may change them, the
+ * shared parts the component uses under "Change for all pages", e.g. "Edit
+ * Card code". In Build (templates, patterns and page templates) it is the full
+ * menu, with "Edit code" first and each slot's actions.
+ */
 export const ComponentContextMenuContent: React.FC<
   Pick<ComponentContextMenuProps, 'component'> & {
     menuType?: UnifiedMenuType;
@@ -69,9 +81,13 @@ export const ComponentContextMenuContent: React.FC<
   const componentUuid = component.uuid;
   const { copySelectedComponent, pasteAfterSelectedComponent } =
     useCopyPasteComponents();
-  const { navigateToCodeEditor } = useEditorNavigation();
+  const { urlForCodeEditor } = useEditorNavigation();
+  const openSharedPart = useOpenSharedPart();
   const isTemplateContext =
     useAppSelector(selectEditorFrameContext) === EditorFrameContext.TEMPLATE;
+  // Edit: content actions, then the shared parts this component uses, set
+  // apart under "Change for all pages". Build: the full menu.
+  const isEditMode = useWorkspaceMode().routeMode === 'edit';
 
   // Check if this is a code component
   const [componentType] = (component.type || '').split('@');
@@ -183,11 +199,12 @@ export const ComponentContextMenuContent: React.FC<
       if (component.type && component.type.startsWith('js.')) {
         const machineNameAndVersion = component.type.substring(3);
         const [machineName] = machineNameAndVersion.split('@');
-        navigateToCodeEditor(machineName);
+        openSharedPart(urlForCodeEditor(machineName));
       }
     },
-    [component.type, navigateToCodeEditor],
+    [component.type, openSharedPart, urlForCodeEditor],
   );
+  const canEditCode = isCodeComponent && !isExternal;
 
   const closeContextMenu = () => {
     // @todo https://www.drupal.org/i/3506657: There has to be a better way to close the context menu than firing an esc key press.
@@ -214,7 +231,7 @@ export const ComponentContextMenuContent: React.FC<
       side="right"
     >
       <UnifiedMenu.Label>{componentName}</UnifiedMenu.Label>
-      {isCodeComponent && !isExternal && (
+      {!isEditMode && canEditCode && (
         <PermissionCheck hasPermission="codeComponents">
           <UnifiedMenu.Item onClick={handleEditCodeClick}>
             Edit code
@@ -287,6 +304,15 @@ export const ComponentContextMenuContent: React.FC<
             Delete
           </UnifiedMenu.Item>
         </>
+      )}
+      {isEditMode && canEditCode && (
+        <PermissionCheck hasPermission="codeComponents">
+          <UnifiedMenu.Separator />
+          <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
+          <UnifiedMenu.Item onClick={handleEditCodeClick}>
+            Edit {components?.[componentType]?.name || componentName} code
+          </UnifiedMenu.Item>
+        </PermissionCheck>
       )}
     </UnifiedMenu.Content>
   );

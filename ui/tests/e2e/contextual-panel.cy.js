@@ -38,7 +38,8 @@ describe('Contextual panel', () => {
       .and('be.visible');
     // Assert that each menu item is inside the DropdownMenu.Content component
     cy.findByLabelText('Context menu for Hero').within(() => {
-      cy.findByText('Edit code').should('not.exist');
+      cy.findByText(/^Edit .* code$/).should('not.exist');
+      cy.findByText('Change for all pages').should('not.exist');
       cy.findByText('Duplicate').should('be.visible');
       cy.findByText('Move').should('be.visible');
       cy.findByText('Delete').click();
@@ -312,7 +313,7 @@ describe('Contextual panel', () => {
     cy.getIframeBody().findByText('A heading element').should('exist');
   });
 
-  it('should show "Edit code" option for code components in context menu', () => {
+  it('should show "Edit <component> code" for code components in context menu', () => {
     cy.loadURLandWaitForCanvasLoaded();
     // Wait for the preview iframe to load
     cy.get('iframe[data-canvas-preview]').should('exist');
@@ -338,11 +339,12 @@ describe('Contextual panel', () => {
       .should('exist')
       .and('be.visible');
 
-    // Verify it contains the "Edit code" option for code components and
-    // click it to open the code editor.
+    // On a page, the code is under "Change for all pages": it is shared by
+    // every page that uses the component. Click it to open the code editor.
     cy.findByLabelText('Context menu for Test Code Component').within(() => {
-      cy.findByText('Edit code').should('be.visible');
-      cy.findByText('Edit code').click();
+      cy.findByText('Change for all pages').should('be.visible');
+      cy.findByText('Edit Test Code Component code').should('be.visible');
+      cy.findByText('Edit Test Code Component code').click();
     });
 
     // Verify we are redirected to the code editor page for this component
