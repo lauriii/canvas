@@ -87,14 +87,26 @@ export const useBuildPart = (): BuildPart | null => {
   // Code components.
   const codeComponentId =
     isBuild && root === 'code-editor' && first === 'component' ? second : '';
-  const componentName = useAppSelector(selectCodeComponentProperty('name'));
-  const componentStatus = useAppSelector(selectCodeComponentProperty('status'));
+  // The code editor keeps the previous component until the next one loads:
+  // use its data only once it is the component in the URL.
+  const loadedMachineName = useAppSelector(
+    selectCodeComponentProperty('machineName'),
+  );
+  const isComponentLoaded =
+    !!codeComponentId && loadedMachineName === codeComponentId;
+  const loadedName = useAppSelector(selectCodeComponentProperty('name'));
+  const loadedStatus = useAppSelector(selectCodeComponentProperty('status'));
+  const componentName = isComponentLoaded ? loadedName : '';
+  const componentStatus = isComponentLoaded && loadedStatus;
   // Only an exposed code component has a component entity, and so usage. The
   // count is fetched once per component and cached.
-  const { data: usage, isFetching: isUsageFetching } =
-    useGetComponentUsageDetailsQuery(`js.${codeComponentId}`, {
-      skip: !codeComponentId || !componentStatus || isBrandKitTask,
-    });
+  const {
+    data: usage,
+    isFetching: isUsageFetching,
+    isError: isUsageError,
+  } = useGetComponentUsageDetailsQuery(`js.${codeComponentId}`, {
+    skip: !componentStatus || isBrandKitTask,
+  });
 
   // Content templates.
   const isTemplate = isBuild && root === 'template';
@@ -145,13 +157,19 @@ export const useBuildPart = (): BuildPart | null => {
         isLoaded: false,
       };
     }
+    let scope = describeComponentUsage(null);
+    if (!isComponentLoaded || (componentStatus && isUsageFetching)) {
+      scope = 'Checking where it is used…';
+    } else if (componentStatus) {
+      // A failed lookup must not read as "not used".
+      scope = isUsageError
+        ? 'Could not check where it is used'
+        : describeComponentUsage(usage);
+    }
     return {
       icon: <CodeIcon />,
       name: `${componentName || codeComponentId} component`,
-      scope:
-        componentStatus && isUsageFetching
-          ? 'Checking where it is used…'
-          : describeComponentUsage(componentStatus ? usage : null),
+      scope,
       isLoaded: !!componentName,
     };
   }

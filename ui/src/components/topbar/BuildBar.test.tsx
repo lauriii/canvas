@@ -12,8 +12,12 @@ import { pageDataFormApi } from '@/services/pageDataForm';
 import type { ReturnTo } from '@/features/ui/uiSlice';
 
 const mocks = vi.hoisted(() => ({
-  component: { name: '', status: false } as Record<string, unknown>,
+  component: { machineName: '', name: '', status: false } as Record<
+    string,
+    unknown
+  >,
   usageRequests: [] as string[],
+  usageError: false,
   hasPermission: true,
 }));
 
@@ -47,6 +51,9 @@ vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
       return { data: undefined, isFetching: false };
     }
     mocks.usageRequests.push(id);
+    if (mocks.usageError) {
+      return { data: undefined, isFetching: false, isError: true };
+    }
     return {
       data: {
         content: [
@@ -57,6 +64,7 @@ vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
         ],
       },
       isFetching: false,
+      isError: false,
     };
   },
   useGetContentTemplatesQuery: (_: unknown, { skip }: { skip: boolean }) => ({
@@ -126,8 +134,9 @@ describe('describeComponentUsage', () => {
 
 describe('BuildBar', () => {
   beforeEach(() => {
-    mocks.component = { name: 'Card', status: true };
+    mocks.component = { machineName: 'card', name: 'Card', status: true };
     mocks.usageRequests = [];
+    mocks.usageError = false;
     mocks.hasPermission = true;
   });
 
@@ -145,11 +154,32 @@ describe('BuildBar', () => {
   });
 
   it('does not ask for the usage of a component that is not exposed', () => {
-    mocks.component = { name: 'Card', status: false };
+    mocks.component = { machineName: 'card', name: 'Card', status: false };
     renderBar('/code-editor/component/card', pricing);
 
     expect(bar()).toHaveTextContent('Not used on any saved page yet');
     expect(mocks.usageRequests).toEqual([]);
+  });
+
+  it('does not show the previous component while the next one loads', () => {
+    // The code editor still holds Card while Hero loads.
+    const { store } = renderBar('/code-editor/component/hero', pricing);
+
+    expect(bar()).toHaveTextContent('hero component');
+    expect(bar()).toHaveTextContent('Checking where it is used…');
+    expect(bar()).not.toHaveTextContent('Card');
+    expect(mocks.usageRequests).toEqual([]);
+    expect(selectLastBuildPart(store.getState())?.label).not.toBe(
+      'Card component',
+    );
+  });
+
+  it('does not report a failed usage lookup as unused', () => {
+    mocks.usageError = true;
+    renderBar('/code-editor/component/card', pricing);
+
+    expect(bar()).toHaveTextContent('Could not check where it is used');
+    expect(bar()).not.toHaveTextContent('Not used');
   });
 
   it('goes back to the page, with a fresh page data form', () => {
