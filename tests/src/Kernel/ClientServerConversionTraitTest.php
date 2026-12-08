@@ -233,7 +233,7 @@ class ClientServerConversionTraitTest extends KernelTestBase {
         // The failed transformation above results in an empty value for the
         // entire SDC prop. Which then fails SDC validation.
         // @see \Drupal\Core\Theme\Component\ComponentValidator::validateProps()
-        'model.' . self::TEST_IMAGE_UUID . '.image' => 'The property image is required.',
+        'model.' . self::TEST_IMAGE_UUID . '.image' => '"Image" in Test SDC Image is required.',
       ],
     );
 

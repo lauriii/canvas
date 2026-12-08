@@ -408,7 +408,7 @@ final class DefaultContentExportImportTest extends BrowserTestBase {
     self::assertNotEquals($original_js_component_active_version, $js_component_active_version_2);
     self::assertNotEquals($js_component_active_version_1, $js_component_active_version_2);
     $this->expectException(InvalidEntityException::class);
-    $this->expectExceptionMessageMatches('/components\.2\.inputs\.' . preg_quote($js_component_uuid, '/') . '\.breed=The property breed is required\.$/');
+    $this->expectExceptionMessageMatches('/components\.2\.inputs\.' . preg_quote($js_component_uuid, '/') . '\.breed="Name" in Hey there is required\.$/');
     $this->deleteAndImportContent(new Finder($content_export_dir), $imported_entities);
   }
 
