@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import clsx from 'clsx';
 import { useErrorBoundary } from 'react-error-boundary';
 import { useParams } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query';
@@ -16,6 +17,7 @@ import {
 } from '@/features/pageData/pageDataSlice';
 import { useDrupalBehaviors } from '@/hooks/useDrupalBehaviors';
 import { useEditorNavigation } from '@/hooks/useEditorNavigation';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import hyperscriptify from '@/local_packages/hyperscriptify';
 import propsify from '@/local_packages/hyperscriptify/propsify/standard/index.js';
 import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
@@ -57,6 +59,9 @@ const PageDataFormRenderer = () => {
 
   const formRef = useRef<HTMLDivElement>(null);
   const { navigateToEditor } = useEditorNavigation();
+  // The server adds an "Edit template" shortcut for users who may edit page
+  // templates. Previewing Edit as an editor hides it.
+  const { isPreviewingAsEditor } = usePreviewAsEditor();
   const { data: defaultVariant } = useGetDefaultPageVariantQuery();
   const defaultVariantId = defaultVariant?.default_page_variant ?? null;
   // The edit-template link is server-rendered Drupal markup, not a react
@@ -219,7 +224,14 @@ const PageDataFormRenderer = () => {
   /* Wrap the JSX form in a ref, so we can send it as a stable DOM element
       argument to Drupal.attachBehaviors() anytime jsxFormContent changes.
       See the useEffect just above this. */
-  return <div ref={formRef}>{jsxFormContent}</div>;
+  return (
+    <div
+      ref={formRef}
+      className={clsx(isPreviewingAsEditor && styles.previewAsEditor)}
+    >
+      {jsxFormContent}
+    </div>
+  );
 };
 
 export default PageDataFormRenderer;

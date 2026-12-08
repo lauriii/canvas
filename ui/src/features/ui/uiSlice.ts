@@ -52,6 +52,7 @@ export interface ReturnTo extends LabeledLocation {
 
 const RETURN_TO_STORAGE_KEY = 'Canvas.returnTo';
 const LAST_BUILD_PART_STORAGE_KEY = 'Canvas.lastBuildPart';
+const PREVIEW_AS_EDITOR_STORAGE_KEY = 'Canvas.previewAsEditor';
 
 // Mirrors a value to sessionStorage, so it survives a reload of the tab.
 // Storage can be unavailable (private browsing, blocked site data): the UI
@@ -153,6 +154,10 @@ export interface uiSliceState {
   returnTo: ReturnTo | null;
   // The shared part last opened in Build, for the Build home's "Continue".
   lastBuildPart: LabeledLocation | null;
+  // Whether a builder previews Edit as a user who may not change shared parts
+  // sees it. Kept for the browser tab's session.
+  // @see usePreviewAsEditor()
+  previewAsEditor: boolean;
 }
 
 type UpdateViewportPayload = {
@@ -205,6 +210,7 @@ export const initialState: uiSliceState = {
   collapsedLayers: [],
   returnTo: loadFromSession<ReturnTo>(RETURN_TO_STORAGE_KEY),
   lastBuildPart: loadFromSession<LabeledLocation>(LAST_BUILD_PART_STORAGE_KEY),
+  previewAsEditor: !!loadFromSession<boolean>(PREVIEW_AS_EDITOR_STORAGE_KEY),
 };
 
 export interface ScaleValue {
@@ -470,6 +476,12 @@ export const uiSlice = createAppSlice({
         saveToSession(LAST_BUILD_PART_STORAGE_KEY, action.payload);
       },
     ),
+    setPreviewAsEditor: create.reducer(
+      (state, action: PayloadAction<boolean>) => {
+        state.previewAsEditor = action.payload;
+        saveToSession(PREVIEW_AS_EDITOR_STORAGE_KEY, action.payload || null);
+      },
+    ),
     setCollapsedLayers: (state, action: PayloadAction<string[]>) => {
       state.collapsedLayers = action.payload;
     },
@@ -578,6 +590,9 @@ export const uiSlice = createAppSlice({
     selectLastBuildPart: (ui): LabeledLocation | null => {
       return ui.lastBuildPart;
     },
+    selectPreviewAsEditor: (ui): boolean => {
+      return ui.previewAsEditor;
+    },
     selectCurrentRoute: (ui): RouteSnapshot => {
       return ui.currentRoute;
     },
@@ -620,6 +635,7 @@ export const {
   forgetReturnTo,
   forgetPath,
   setLastBuildPart,
+  setPreviewAsEditor,
   setCollapsedLayers,
   toggleCollapsedLayer,
   removeCollapsedLayers,
@@ -650,6 +666,7 @@ export const {
   selectCollapsedLayers,
   selectReturnTo,
   selectLastBuildPart,
+  selectPreviewAsEditor,
   selectCurrentRoute,
 } = uiSlice.selectors;
 

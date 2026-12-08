@@ -7,6 +7,7 @@ import { pageTemplateName } from '@/components/topbar/BuildBar';
 import LockedTemplateLayer from '@/features/layout/layers/LockedTemplateLayer';
 import { selectPageData } from '@/features/pageData/pageDataSlice';
 import { useEditorNavigation } from '@/hooks/useEditorNavigation';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import { useTemplateRef } from '@/hooks/useTemplateRef';
 import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
 import {
@@ -15,7 +16,6 @@ import {
   useGetDefaultPageVariantQuery,
   useGetPageVariantsQuery,
 } from '@/services/pageVariants';
-import { hasPermission } from '@/utils/permissions';
 
 import type React from 'react';
 
@@ -40,6 +40,8 @@ const PageVariantLayer = ({ children }: { children: React.ReactNode }) => {
   const { urlForEditor } = useEditorNavigation();
   const pageData = useAppSelector(selectPageData);
   // Same flag the Templates panel gates its "Page templates" section on.
+  // Previewing Edit as an editor shows the row as users without it see it.
+  const { hasPermission } = usePreviewAsEditor();
   const canEditVariants = hasPermission('pageVariants');
 
   const isEntityEditorRoute =

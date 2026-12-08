@@ -16,3 +16,9 @@
 .pageDataForm :global(a.canvas-page-template-edit:hover) {
   background-color: var(--gray-a4);
 }
+
+/* Editors don't get the shortcut: hide it while builders preview Edit as an
+   editor. */
+.previewAsEditor .pageDataForm :global(a.canvas-page-template-edit) {
+  display: none;
+}

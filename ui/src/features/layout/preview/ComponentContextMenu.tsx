@@ -23,6 +23,7 @@ import useGetComponentName from '@/hooks/useGetComponentName';
 import useOpenSharedPart, {
   CHANGE_FOR_ALL_PAGES,
 } from '@/hooks/useOpenSharedPart';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import useProtectedDeleteNode from '@/hooks/useProtectedDeleteNode';
 import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
@@ -86,8 +87,10 @@ export const ComponentContextMenuContent: React.FC<
   const isTemplateContext =
     useAppSelector(selectEditorFrameContext) === EditorFrameContext.TEMPLATE;
   // Edit: content actions, then the shared parts this component uses, set
-  // apart under "Change for all pages". Build: the full menu.
+  // apart under "Change for all pages". Build: the full menu. Previewing Edit
+  // as an editor hides what changes shared parts, such as "Create pattern".
   const isEditMode = useWorkspaceMode().routeMode === 'edit';
+  const { hasPermission: hasEditPermission } = usePreviewAsEditor();
 
   // Check if this is a code component
   const [componentType] = (component.type || '').split('@');
@@ -253,13 +256,13 @@ export const ComponentContextMenuContent: React.FC<
       <UnifiedMenu.Item onClick={handlePasteClick} shortcut="⌘ V">
         Paste
       </UnifiedMenu.Item>
-      {!isMarker && (
-        <PermissionCheck hasPermission="patterns">
+      {!isMarker && hasEditPermission('patterns') && (
+        <>
           <UnifiedMenu.Separator />
           <UnifiedMenu.Item onClick={handleCreatePatternClick}>
             Create pattern
           </UnifiedMenu.Item>
-        </PermissionCheck>
+        </>
       )}
       <UnifiedMenu.Separator />
 
@@ -305,14 +308,14 @@ export const ComponentContextMenuContent: React.FC<
           </UnifiedMenu.Item>
         </>
       )}
-      {isEditMode && canEditCode && (
-        <PermissionCheck hasPermission="codeComponents">
+      {isEditMode && canEditCode && hasEditPermission('codeComponents') && (
+        <>
           <UnifiedMenu.Separator />
           <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
           <UnifiedMenu.Item onClick={handleEditCodeClick}>
             Edit {components?.[componentType]?.name || componentName} code
           </UnifiedMenu.Item>
-        </PermissionCheck>
+        </>
       )}
     </UnifiedMenu.Content>
   );

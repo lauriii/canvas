@@ -13,6 +13,7 @@ import {
   LayoutItemType,
   setActivePanel,
 } from '@/features/ui/primaryPanelSlice';
+import { setPreviewAsEditor } from '@/features/ui/uiSlice';
 
 import type { ReactElement } from 'react';
 import type { AppStore } from '@/app/store';
@@ -190,6 +191,47 @@ describe('Library row menus', () => {
       expect(
         screen.queryByText('No actions available'),
       ).not.toBeInTheDocument();
+    });
+
+    it('offers builders previewing Edit as an editor only Insert', async () => {
+      permissions.add('codeComponents');
+      permissions.add('patterns');
+      const store = makeStore();
+      store.dispatch(setPreviewAsEditor(true));
+      renderRow(
+        <CodeComponentItem
+          component={card}
+          exposed={true}
+          insertMenuItem={insertItem}
+          insertOnly
+        />,
+        { store },
+      );
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual(['Insert']);
+      expect(
+        screen.queryByText('Change for all pages'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers builders previewing Edit as an editor only Insert for patterns', async () => {
+      permissions.add('patterns');
+      permissions.add('codeComponents');
+      const store = makeStore();
+      store.dispatch(setPreviewAsEditor(true));
+      renderRow(
+        <PatternItem
+          pattern={hero}
+          onMenuOpenChange={() => {}}
+          disabled={false}
+          insertMenuItem={insertItem}
+          insertOnly
+        />,
+        { store },
+      );
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual(['Insert']);
+      expect(screen.queryByText('Change for new uses')).not.toBeInTheDocument();
     });
   });
 

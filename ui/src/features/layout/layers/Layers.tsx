@@ -13,10 +13,10 @@ import {
 } from '@/features/layout/layoutModelSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useExpandParentsOnSelection from '@/hooks/useExpandParentsOnSelection';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import useSyncCollapsedLayersLocalStorage from '@/hooks/useSyncCollapsedLayersLocalStorage';
 import { getBundleName } from '@/hooks/useTemplateCaption';
 import { useGetContentTemplatesQuery } from '@/services/componentAndLayout';
-import { hasPermission } from '@/utils/permissions';
 
 import type React from 'react';
 
@@ -35,6 +35,8 @@ const Layers: React.FC<LayersProps> = () => {
   const templateInfo = useAppSelector(selectPerContentTemplateInfo);
   const { entityId } = useParams();
   const { urlForTemplateEditor } = useEditorNavigation();
+  // Previewing Edit as an editor shows the row as editors see it.
+  const { hasPermission } = usePreviewAsEditor();
   const { data: templatesData } = useGetContentTemplatesQuery(undefined, {
     skip: !isPerContentMode || !templateInfo,
   });

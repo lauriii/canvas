@@ -1,3 +1,19 @@
+/* The switch and the "Preview as editor" button sit side by side. */
+.modeSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Shown instead of the switch while previewing Edit as an editor. */
+.previewAsEditor {
+  padding-inline-start: var(--space-2);
+  white-space: nowrap;
+  color: var(--accent-11);
+  border-radius: var(--radius-2);
+  background-color: var(--accent-3);
+}
+
 /* Tint the active segment with the accent color: blue for Edit, violet for
    Build. Select the class twice for precedence over the Radix variant. */
 .modeSwitch.modeSwitch :global(.rt-SegmentedControlRoot) {

@@ -8,7 +8,7 @@ import ModeSwitch, {
   BUILD_TOOLTIP,
   EDIT_TOOLTIP,
 } from '@/components/topbar/ModeSwitch';
-import { setReturnTo } from '@/features/ui/uiSlice';
+import { setPreviewAsEditor, setReturnTo } from '@/features/ui/uiSlice';
 import { pageDataFormApi } from '@/services/pageDataForm';
 
 import type { ReturnTo } from '@/features/ui/uiSlice';
@@ -149,5 +149,51 @@ describe('ModeSwitch', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(
       /^\/editor\/canvas_page\/7$/,
     );
+  });
+
+  describe('Preview as editor', () => {
+    it('is offered to builders in Edit, not in Build', () => {
+      renderSwitch('/editor/canvas_page/1');
+      expect(
+        screen.getByRole('button', { name: 'Preview as editor' }),
+      ).toBeInTheDocument();
+    });
+
+    it('is not offered in Build', () => {
+      renderSwitch('/build');
+      expect(
+        screen.queryByRole('button', { name: 'Preview as editor' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('replaces the switch until it is stopped', () => {
+      const { store } = renderSwitch('/editor/canvas_page/1');
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Preview as editor' }),
+      );
+
+      // Editors have no switch.
+      expect(screen.queryByRole('radio', { name: 'Edit' })).toBeNull();
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Previewing as editor',
+      );
+      expect(store.getState().ui.previewAsEditor).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Stop previewing' }));
+      expect(screen.getByRole('radio', { name: 'Edit' })).toBeChecked();
+      expect(store.getState().ui.previewAsEditor).toBe(false);
+    });
+
+    it('keeps the switch in Build while the preview is on', () => {
+      const store = makeStore();
+      store.dispatch(setPreviewAsEditor(true));
+      render(
+        <AppWrapper store={store} location="/build" path="*">
+          <ModeSwitch />
+        </AppWrapper>,
+      );
+      expect(screen.getByRole('radio', { name: 'Build' })).toBeChecked();
+      expect(screen.queryByRole('status')).toBeNull();
+    });
   });
 });

@@ -6,6 +6,7 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import { ComponentContextMenuContent } from '@/features/layout/preview/ComponentContextMenu';
+import { setPreviewAsEditor } from '@/features/ui/uiSlice';
 
 import type { ComponentNode } from '@/features/layout/layoutModelSlice';
 import type { useGetComponentsQuery } from '@/services/componentAndLayout';
@@ -46,8 +47,13 @@ const Location = () => {
   return <div data-testid="location">{pathname}</div>;
 };
 
-const renderMenu = (location: string, type = 'js.card@abc') => {
+const renderMenu = (
+  location: string,
+  type = 'js.card@abc',
+  { previewAsEditor = false } = {},
+) => {
   const store = makeStore();
+  store.dispatch(setPreviewAsEditor(previewAsEditor));
   render(
     <AppWrapper store={store} location={location} path="*">
       <DropdownMenu.Root open>
@@ -101,6 +107,35 @@ describe('ComponentContextMenuContent', () => {
     renderMenu('/editor/canvas_page/7', 'sdc.example.hero@abc');
 
     expect(screen.queryByText('Change for all pages')).not.toBeInTheDocument();
+  });
+
+  it('has no "Change for all pages" group or "Create pattern" while previewing Edit as an editor', () => {
+    permissions.add('codeComponents');
+    permissions.add('patterns');
+    renderMenu('/editor/canvas_page/7', 'js.card@abc', {
+      previewAsEditor: true,
+    });
+
+    expect(screen.queryByText('Change for all pages')).not.toBeInTheDocument();
+    expect(menuItemNames()).not.toContain('Edit Card code');
+    expect(menuItemNames()).not.toContain('Create pattern');
+    expect(menuItemNames()).toContain('Duplicate⌘ D');
+  });
+
+  it('offers "Create pattern" to users who may edit patterns', () => {
+    permissions.add('patterns');
+    renderMenu('/editor/canvas_page/7');
+
+    expect(menuItemNames()).toContain('Create pattern');
+  });
+
+  it('keeps the full menu in Build while the preview is on', () => {
+    permissions.add('codeComponents');
+    renderMenu('/template/node/article/full/7', 'js.card@abc', {
+      previewAsEditor: true,
+    });
+
+    expect(menuItemNames()[0]).toBe('Edit code');
   });
 
   it('leads with "Edit code" in Build', () => {

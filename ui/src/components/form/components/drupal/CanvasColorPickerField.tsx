@@ -18,9 +18,9 @@ import {
 import { useBrandKitColors } from '@/features/brandKit/hooks/useBrandKitColors';
 import { brandKitLocation } from '@/features/brandKit/useBrandKitTask';
 import { selectReturnTo } from '@/features/ui/uiSlice';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import { ALL_FOLDERS_ID } from '@/utils/colorConstants';
-import { getCanvasPermissions } from '@/utils/drupal-globals';
 
 import type { BrandKitColor, BrandKitColorValue } from '@/types/CodeComponent';
 import type { FolderInList, FoldersInList } from '@/types/Component';
@@ -209,7 +209,8 @@ const CanvasColorPickerField = ({
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [value, setValue] = useState(initialValue);
   const [searchTerm, setSearchTerm] = useState('');
-  const permissions = getCanvasPermissions();
+  // Previewing Edit as an editor hides the link to the brand kit.
+  const { hasPermission } = usePreviewAsEditor();
   // Get Brand Kit data
   const { colors, isLoading: colorsLoading } = useBrandKitColors();
   const { data: foldersData, isLoading: foldersLoading } = useGetFoldersQuery();
@@ -581,7 +582,7 @@ const CanvasColorPickerField = ({
                 {/* Brand kit sub-header */}
                 <div className={styles.brandKitSubheader}>
                   <span className={styles.brandKitLabel}>Brand kit</span>
-                  {permissions?.brandKit && (
+                  {hasPermission('brandKit') && (
                     <button
                       type="button"
                       className={styles.editButton}

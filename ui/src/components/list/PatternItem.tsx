@@ -10,6 +10,7 @@ import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useOpenSharedPart, {
   CHANGE_FOR_NEW_USES,
 } from '@/hooks/useOpenSharedPart';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 
 import type React from 'react';
 import type { Pattern } from '@/types/Pattern';
@@ -42,6 +43,7 @@ const PatternItem: React.FC<{
   const activePanel = useAppSelector(selectActivePanel);
   const { urlForPatternEditor } = useEditorNavigation();
   const openSharedPart = useOpenSharedPart();
+  const { hasPermission: hasEditPermission } = usePreviewAsEditor();
 
   const handleEditClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
@@ -68,20 +70,22 @@ const PatternItem: React.FC<{
     );
   };
 
-  // Edit's Library only inserts. Users who may not edit patterns get no
-  // other item. A pattern is copied into the page when added, so a change
-  // to it reaches new uses only.
+  // Edit's Library only inserts. Users who may not edit patterns, and
+  // builders previewing Edit as an editor, get no other item. A pattern is
+  // copied into the page when added, so a change to it reaches new uses only.
   const insertOnlyMenuItems = (
     <>
       {menuTitleItems}
       {insertMenuItem}
-      <PermissionCheck hasPermission="patterns">
-        <UnifiedMenu.Separator />
-        <UnifiedMenu.Label>{CHANGE_FOR_NEW_USES}</UnifiedMenu.Label>
-        <UnifiedMenu.Item onClick={handleEditClick}>
-          Edit pattern
-        </UnifiedMenu.Item>
-      </PermissionCheck>
+      {hasEditPermission('patterns') && (
+        <>
+          <UnifiedMenu.Separator />
+          <UnifiedMenu.Label>{CHANGE_FOR_NEW_USES}</UnifiedMenu.Label>
+          <UnifiedMenu.Item onClick={handleEditClick}>
+            Edit pattern
+          </UnifiedMenu.Item>
+        </>
+      )}
     </>
   );
 

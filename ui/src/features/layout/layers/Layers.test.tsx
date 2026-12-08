@@ -6,6 +6,7 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 import { makeStore } from '@/app/store';
 import Layers from '@/features/layout/layers/Layers';
 import { setInitialLayoutModel } from '@/features/layout/layoutModelSlice';
+import { setPreviewAsEditor } from '@/features/ui/uiSlice';
 
 import type { LayoutModelSliceState } from '@/features/layout/layoutModelSlice';
 
@@ -54,8 +55,9 @@ const Location = () => {
   return <div data-testid="location">{pathname}</div>;
 };
 
-const renderLayers = ({ perContent = false } = {}) => {
+const renderLayers = ({ perContent = false, previewAsEditor = false } = {}) => {
   const store = makeStore();
+  store.dispatch(setPreviewAsEditor(previewAsEditor));
   if (perContent) {
     store.dispatch(
       setInitialLayoutModel({
@@ -173,6 +175,35 @@ describe('Layers', () => {
       ).toBeInTheDocument();
       expect(
         screen.queryByText('Change for all pages'),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('previewing Edit as an editor', () => {
+    it('shows builders the rows as editors see them', () => {
+      permissions.add('contentTemplates');
+      permissions.add('pageVariants');
+      // The switch, and so the preview, is for users who may build.
+      renderLayers({ perContent: true, previewAsEditor: true });
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Article template (locked)' }),
+      );
+      expect(
+        screen.getByText(
+          'This comes from the Article template, which every Article shares. Ask a site builder to change it.',
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Edit Article template' }),
+      ).not.toBeInTheDocument();
+
+      // The page template row has the label editors get.
+      expect(
+        screen.getByRole('button', { name: 'Page template (locked)' }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Marketing (locked)' }),
       ).not.toBeInTheDocument();
     });
   });

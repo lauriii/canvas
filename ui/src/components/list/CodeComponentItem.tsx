@@ -18,6 +18,7 @@ import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useOpenSharedPart, {
   CHANGE_FOR_ALL_PAGES,
 } from '@/hooks/useOpenSharedPart';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { JSComponent } from '@/types/Component';
@@ -84,6 +85,7 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
     routeHasLayout && componentExistsInLayout(layout, componentId);
   const { urlForCodeEditor } = useEditorNavigation();
   const openSharedPart = useOpenSharedPart();
+  const { hasPermission: hasEditPermission } = usePreviewAsEditor();
   const activePanel = useAppSelector(selectActivePanel);
   const isExternal = component.type === 'external';
 
@@ -118,18 +120,19 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
   };
 
   // Edit's Library only inserts. The code is shared by every page that uses
-  // the component, so the link to it is set apart and says so.
+  // the component, so the link to it is set apart and says so. It is hidden
+  // while previewing Edit as an editor.
   const insertOnlyMenuItems = (
     <>
       {insertMenuItem}
-      {!isExternal && (
-        <PermissionCheck hasPermission="codeComponents">
+      {!isExternal && hasEditPermission('codeComponents') && (
+        <>
           <UnifiedMenu.Separator />
           <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
           <UnifiedMenu.Item onClick={handleEditClick}>
             Edit {component.name} code
           </UnifiedMenu.Item>
-        </PermissionCheck>
+        </>
       )}
     </>
   );
