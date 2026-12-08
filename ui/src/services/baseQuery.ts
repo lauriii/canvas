@@ -56,6 +56,20 @@ export const popCanvasLayoutRequest = () => {
 };
 
 /**
+ * Removes the in-progress attribute if no layout request is in progress.
+ *
+ * A form change sets the attribute before its debounced request. Call this
+ * when the change sends no request, so the attribute does not stay.
+ */
+export const clearCanvasLayoutRequestIfIdle = () => {
+  const stackLength =
+    getCanvasSettings()?.canvasLayoutRequestInProgress?.length ?? 0;
+  if (stackLength === 0) {
+    document.body.removeAttribute('data-canvas-layout-request-in-progress');
+  }
+};
+
+/**
  * Extracts entityType and entityId from a URL
  * @param url - The URL string to parse.
  * @returns An object with entityType and entityId, or undefined values if not found.
