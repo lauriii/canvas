@@ -196,8 +196,14 @@ test.describe('Canvas UI Permissions', () => {
         .filter({ hasText: 'Unpublished changes' }),
     ).toBeVisible();
     await page.getByTestId('canvas-publish-review-select-all').click();
-    // but the user should not be able to publish changes.
+    // but the user should not be able to publish changes. They are told the
+    // changes are saved instead.
     await expect(page.getByText('Publish 1 selected')).not.toBeAttached();
+    await expect(
+      page.getByText(
+        'Your changes are saved. Someone who can publish will see them here.',
+      ),
+    ).toBeVisible();
 
     // User without "administer components" should not be able to access the code editor.
     await page.goto('/canvas/code-editor/code/foobar');

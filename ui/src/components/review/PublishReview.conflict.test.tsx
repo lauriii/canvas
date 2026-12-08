@@ -10,13 +10,14 @@ import type React from 'react';
 import type { UnpublishedChange } from '@/types/Review';
 
 let conflictUxEnabled = true;
+let canPublish = true;
 
 vi.mock('@/features/conflict/conflictUtils', () => ({
   isConflictUxEnabled: () => conflictUxEnabled,
 }));
 
 vi.mock('@/components/PermissionCheck', () => ({
-  default: ({ children }: any) => <>{children}</>,
+  default: ({ children, denied }: any) => <>{canPublish ? children : denied}</>,
 }));
 
 const baseChange: UnpublishedChange = {
@@ -69,6 +70,24 @@ const renderReview = (
 describe('PublishReview conflict UI', () => {
   beforeEach(() => {
     conflictUxEnabled = true;
+    canPublish = true;
+  });
+
+  it('reassures users who cannot publish that their changes are saved', async () => {
+    canPublish = false;
+    const user = userEvent.setup();
+    renderReview([baseChange]);
+
+    await user.click(screen.getByTestId('canvas-publish-review'));
+
+    expect(
+      screen.getByText(
+        'Your changes are saved. Someone who can publish will see them here.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Publish/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('skips conflicted rows when selecting all', async () => {

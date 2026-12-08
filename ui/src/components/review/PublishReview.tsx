@@ -367,7 +367,21 @@ const PublishReview: React.FC<PublishReviewProps> = ({
             </ScrollArea>
           </Box>
           <Divider />
-          <PermissionCheck hasPermission="publishChanges">
+          <PermissionCheck
+            hasPermission="publishChanges"
+            // Without the permission there is nothing to click: say what
+            // happens to the changes instead.
+            denied={
+              changes.length > 0 && (
+                <Box p="4">
+                  <Text size="1" color="gray" as="p">
+                    Your changes are saved. Someone who can publish will see
+                    them here.
+                  </Text>
+                </Box>
+              )
+            }
+          >
             <Flex p="4" direction="column" align="stretch" gap="2" width="100%">
               <Button
                 className={
