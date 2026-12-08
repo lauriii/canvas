@@ -112,13 +112,44 @@ const Templates = () => {
   );
 };
 
-const AddTemplateButton = () => {
+/**
+ * The content template that the add-template dialog starts with.
+ *
+ * Any part may be left out. Unsupported entity types are ignored.
+ */
+export interface TemplateSelection {
+  entityType?: string;
+  bundle?: string;
+  viewMode?: string;
+}
+
+// Entity types without a separate bundle entity type have a single implicit
+// bundle equal to the entity type ID — no bundle selection needed.
+const hasBundleSelectionFor = (entityType: string | null): boolean =>
+  !!entityType && supportedEntityTypes[entityType]?.bundleLabel != null;
+
+/**
+ * A button that opens the dialog to add a content template.
+ *
+ * @param props.initial
+ *   (optional) The template the dialog starts with, e.g. the one a "Template
+ *   not found" notice is about.
+ * @param props.testId
+ *   (optional) The button's test ID.
+ */
+export const AddTemplateButton = ({
+  initial,
+  testId = 'big-add-template-button',
+}: {
+  initial?: TemplateSelection;
+  testId?: string;
+}) => {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
     <>
       <Button
-        data-testid="big-add-template-button"
+        data-testid={testId}
         variant="soft"
         size="1"
         onClick={() => setIsOpen(true)}
@@ -126,7 +157,13 @@ const AddTemplateButton = () => {
         <PlusIcon />
         New content template
       </Button>
-      {isOpen && <AddTemplateDialog isOpen={isOpen} setIsOpen={setIsOpen} />}
+      {isOpen && (
+        <AddTemplateDialog
+          isOpen={isOpen}
+          setIsOpen={setIsOpen}
+          initial={initial}
+        />
+      )}
     </>
   );
 };
@@ -134,25 +171,53 @@ const AddTemplateButton = () => {
 interface TemplateDialogProps {
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
+  initial?: TemplateSelection;
 }
 
-const AddTemplateDialog = ({ isOpen, setIsOpen }: TemplateDialogProps) => {
+const AddTemplateDialog = ({
+  isOpen,
+  setIsOpen,
+  initial,
+}: TemplateDialogProps) => {
   const { navigateToTemplateEditor } = useEditorNavigation();
   const defaultEntityType =
     entityTypeIds.length === 1 ? entityTypeIds[0] : null;
-  const [selectedContentType, setSelectedContentType] = useState<string | null>(
-    null,
-  );
+  const initialEntityType =
+    initial?.entityType && initial.entityType in supportedEntityTypes
+      ? initial.entityType
+      : defaultEntityType;
+  // The initial bundle and view mode only apply to the initial entity type.
+  const isInitialEntityType = initialEntityType === initial?.entityType;
+  const initialContentType = hasBundleSelectionFor(initialEntityType)
+    ? (isInitialEntityType && initial?.bundle) || null
+    : initialEntityType;
   const [selectedEntityType, setSelectedEntityType] = useState<string | null>(
-    defaultEntityType,
+    initialEntityType,
+  );
+  const [selectedContentType, setSelectedContentType] = useState<string | null>(
+    initialContentType,
+  );
+  const [selectedViewMode, setSelectedViewMode] = useState<string | null>(
+    (isInitialEntityType && initialContentType && initial?.viewMode) || null,
   );
   const selectedEntityTypeMeta = selectedEntityType
     ? supportedEntityTypes[selectedEntityType]
     : null;
-  // Entity types without a separate bundle entity type have a single implicit
-  // bundle equal to the entity type ID — no bundle selection needed.
-  const hasBundleSelection = selectedEntityTypeMeta?.bundleLabel != null;
-  const [selectedViewMode, setSelectedViewMode] = useState<string | null>();
+  const hasBundleSelection = hasBundleSelectionFor(selectedEntityType);
+
+  // A new entity type needs a new bundle (or its implicit one), and a new
+  // bundle needs a new view mode.
+  const selectEntityType = (entityType: string) => {
+    setSelectedEntityType(entityType);
+    setSelectedContentType(
+      hasBundleSelectionFor(entityType) ? null : entityType,
+    );
+    setSelectedViewMode(null);
+  };
+  const selectContentType = (contentType: string) => {
+    setSelectedContentType(contentType);
+    setSelectedViewMode('');
+  };
 
   const [createTemplate, { reset, isSuccess, isError, error }] =
     useCreateContentTemplateMutation();
@@ -182,28 +247,9 @@ const AddTemplateDialog = ({ isOpen, setIsOpen }: TemplateDialogProps) => {
     if (isSuccess) {
       setIsOpen(false);
       redirectToSelectedAfterCreation();
-      setSelectedContentType('');
-      setSelectedViewMode(null);
-      setSelectedEntityType(defaultEntityType);
       reset();
     }
-  }, [
-    isSuccess,
-    reset,
-    setIsOpen,
-    redirectToSelectedAfterCreation,
-    defaultEntityType,
-  ]);
-
-  useEffect(() => {
-    setSelectedViewMode('');
-  }, [selectedContentType]);
-
-  useEffect(() => {
-    // For entity types with no separate bundle, auto-select the implicit bundle.
-    setSelectedContentType(hasBundleSelection ? null : selectedEntityType);
-    setSelectedViewMode(null);
-  }, [selectedEntityType, hasBundleSelection]);
+  }, [isSuccess, reset, setIsOpen, redirectToSelectedAfterCreation]);
 
   const handleCreateTemplate = () => {
     createTemplate({
@@ -283,7 +329,7 @@ const AddTemplateDialog = ({ isOpen, setIsOpen }: TemplateDialogProps) => {
               name="entity-type"
               required
               value={selectedEntityType || undefined}
-              onValueChange={(value) => setSelectedEntityType(value)}
+              onValueChange={selectEntityType}
               size="1"
             >
               <Select.Trigger
@@ -317,7 +363,7 @@ const AddTemplateDialog = ({ isOpen, setIsOpen }: TemplateDialogProps) => {
               required
               disabled={!selectedEntityType}
               value={selectedContentType || ''}
-              onValueChange={(value) => setSelectedContentType(value as string)}
+              onValueChange={selectContentType}
               size="1"
             >
               <Select.Trigger

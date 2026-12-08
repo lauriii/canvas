@@ -4,6 +4,7 @@ import { ExclamationTriangleIcon, PlusIcon } from '@radix-ui/react-icons';
 import { Button, Flex, Text } from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
+import { AddTemplateButton } from '@/components/sidePanel/Templates';
 import {
   EditorFrameContext,
   setEditorFrameContext,
@@ -12,6 +13,7 @@ import {
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import { useGetContentTemplatesQuery } from '@/services/componentAndLayout';
 import { getBaseUrl } from '@/utils/drupal-globals';
+import { hasPermission } from '@/utils/permissions';
 
 import styles from './TemplateRoot.module.css';
 
@@ -100,10 +102,14 @@ const TemplateRoot = () => {
         <Text size="1" weight="bold">
           Template for {bundleLabel} not found.
         </Text>
-        <Text size="1">
-          To add a template, use the <strong>Add new template</strong> button in
-          Templates menu.
-        </Text>
+        {hasPermission('contentTemplates') && (
+          <Flex mt="2">
+            <AddTemplateButton
+              initial={{ entityType, bundle, viewMode }}
+              testId="canvas-template-not-found-add-button"
+            />
+          </Flex>
+        )}
       </>
     );
   };
