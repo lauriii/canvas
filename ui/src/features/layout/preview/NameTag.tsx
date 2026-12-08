@@ -32,10 +32,12 @@ interface NameTagProps {
   name: string;
   id: string;
   nodeType: string;
+  // Replaces the node type's icon.
+  icon?: React.ReactNode;
 }
 
 const NameTag: React.FC<NameTagProps> = (props) => {
-  const { name, nodeType, id } = props;
+  const { name, nodeType, id, icon } = props;
 
   return (
     <div
@@ -47,7 +49,7 @@ const NameTag: React.FC<NameTagProps> = (props) => {
         [styles.marker]: nodeType === 'marker',
       })}
     >
-      {VARIANTS[nodeType as keyof typeof VARIANTS]}
+      {icon ?? VARIANTS[nodeType as keyof typeof VARIANTS]}
       <span id={`${id}-name`}>{name}</span>
     </div>
   );
@@ -91,7 +93,9 @@ export const RegionNameTag: React.FC<NameTagProps> = (props) => {
     return null;
   }
 
-  return <NameTag name={name} id={id} nodeType={props.nodeType} />;
+  return (
+    <NameTag name={name} id={id} nodeType={props.nodeType} icon={props.icon} />
+  );
 };
 
 export const ComponentNameTag: React.FC<NameTagProps> = (props) => {

@@ -1,16 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
 import { NavLink, useParams } from 'react-router';
-import TemplateIcon from '@assets/icons/template.svg?react';
-import {
-  ChevronLeftIcon,
-  CodeIcon,
-  FileTextIcon,
-  GlobeIcon,
-  HomeIcon,
-  SectionIcon,
-  StackIcon,
-} from '@radix-ui/react-icons';
+import { ChevronLeftIcon, CodeIcon, GlobeIcon } from '@radix-ui/react-icons';
 import { Button, ChevronDownIcon, Flex, Popover } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -21,21 +12,14 @@ import Panel from '@/components/Panel';
 import { selectCodeComponentProperty } from '@/features/code-editor/codeEditorSlice';
 import {
   extractHomepagePathFromStagedConfig,
-  selectHomepagePath,
   selectHomepageStagedConfigExists,
   setHomepagePath,
 } from '@/features/configuration/configurationSlice';
-import {
-  EditorFrameContext,
-  selectEditorFrameContext,
-  selectPreviouslyEdited,
-} from '@/features/ui/uiSlice';
+import { selectPreviouslyEdited } from '@/features/ui/uiSlice';
+import { useEditedItemLabel } from '@/hooks/useEditedItemLabel';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
-import { useEntityTitle } from '@/hooks/useEntityTitle';
 import { usePaginatedContentList } from '@/hooks/usePaginatedContentList';
 import { useSmartRedirect } from '@/hooks/useSmartRedirect';
-import { useTemplateCaption } from '@/hooks/useTemplateCaption';
-import { useTemplateRef } from '@/hooks/useTemplateRef';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import {
   useCreateContentMutation,
@@ -45,32 +29,12 @@ import {
   useUpdateContentMutation,
 } from '@/services/content';
 import { pageDataFormApi } from '@/services/pageDataForm';
-import {
-  PAGE_VARIANT_ENTITY_TYPE,
-  useGetPageVariantQuery,
-} from '@/services/pageVariants';
-import { useGetPatternsQuery } from '@/services/patterns';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { getQueryErrorMessage } from '@/utils/error-handling';
 
-import type { ReactElement } from 'react';
 import type { ContentStub } from '@/types/Content';
 
 import styles from './PageInfo.module.css';
-
-interface PageType {
-  [key: string]: ReactElement;
-}
-
-const iconMap: PageType = {
-  Page: <FileTextIcon />,
-  ContentType: <StackIcon />,
-  ComponentName: <CodeIcon />,
-  GlobalPatternName: <SectionIcon />,
-  Homepage: <HomeIcon />,
-  Template: <TemplateIcon />,
-  PageVariant: <TemplateIcon />,
-};
 
 const canvasSettings = getCanvasSettings();
 
@@ -80,31 +44,12 @@ const PageInfo = () => {
   const { showBoundary } = useErrorBoundary();
   const { navigateToEditor } = useEditorNavigation();
   const { redirectToNextBestPage } = useSmartRedirect();
-  const { entityType, entityId, patternId } = useParams();
+  const { entityType, entityId } = useParams();
   const codeComponentName = useAppSelector(selectCodeComponentProperty('name'));
   const isCodeEditor = codeComponentName !== '';
-  const editorFrameContext = useAppSelector(selectEditorFrameContext);
-  const isPatternContext = editorFrameContext === EditorFrameContext.PATTERN;
-  // Show the name of the pattern being edited. Sourced from the patterns list
-  // (not the layout) so it stays current after a rename.
-  const { data: patterns } = useGetPatternsQuery(undefined, {
-    skip: !isPatternContext,
-  });
-  const patternName = (patternId && patterns?.[patternId]?.name) || 'Pattern';
   const previouslyEdited = useAppSelector(selectPreviouslyEdited);
   const dispatch = useAppDispatch();
-  const title = useEntityTitle();
-  // On the Canvas root (e.g. `/canvas`) no entity is loaded.
-  const pageLabel = entityId ? title || 'Untitled page' : 'No page selected';
-
-  const { isTemplateContext, isTemplatePreviewRoute } = useTemplateRef();
-  const isTemplateRoute = isTemplateContext || isTemplatePreviewRoute;
-  const templateCaption = useTemplateCaption();
-
-  const isPageVariantRoute = entityType === PAGE_VARIANT_ENTITY_TYPE;
-  const { data: pageVariant } = useGetPageVariantQuery(entityId ?? '', {
-    skip: !isPageVariantRoute || !entityId,
-  });
+  const editedItem = useEditedItemLabel();
 
   const [searchTerm, setSearchTerm] = useState<string>('');
   // @todo: https://www.drupal.org/i/3513566 this needs to be generalized to check all content entity types.
@@ -115,7 +60,6 @@ const PageInfo = () => {
     items: pageItems,
     isLoading: isPageItemsLoading,
     error: pageItemsError,
-    isSuccess: isGetPageItemsSuccess,
     hasMore,
     handleLoadMore,
   } = usePaginatedContentList('canvas_page', searchTerm);
@@ -128,7 +72,6 @@ const PageInfo = () => {
       isSuccess: isCreateContentSuccess,
     },
   ] = useCreateContentMutation();
-  const homepagePath = useAppSelector(selectHomepagePath);
   const homepageStagedConfigExists = useAppSelector(
     selectHomepageStagedConfigExists,
   );
@@ -138,21 +81,7 @@ const PageInfo = () => {
       // unnecessary API calls that return 404s.
       skip: !homepageStagedConfigExists,
     });
-  const [isCurrentPageHomepage, setIsCurrentPageHomepage] =
-    useState<boolean>(false);
   const [popoverOpen, setPopoverOpen] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (isGetPageItemsSuccess) {
-      // Check if the current page is the homepage.
-      const homepage = pageItems?.find(
-        (page) => page.internalPath === homepagePath,
-      );
-      setIsCurrentPageHomepage(
-        entityType === 'canvas_page' && entityId === String(homepage?.id),
-      );
-    }
-  }, [entityId, entityType, homepagePath, isGetPageItemsSuccess, pageItems]);
 
   useEffect(() => {
     if (isGetStagedUpdateSuccess) {
@@ -335,40 +264,11 @@ const PageInfo = () => {
                     {codeComponentName}
                   </span>
                 </>
-              ) : isPatternContext ? (
-                <>
-                  {iconMap['GlobalPatternName']}
-                  <span className={styles.pageTitle} title={patternName}>
-                    {patternName}
-                  </span>
-                </>
-              ) : isTemplateRoute ? (
-                <>
-                  {iconMap['Template']}
-                  <span
-                    className={styles.pageTitle}
-                    title={templateCaption || 'Template'}
-                  >
-                    {templateCaption || 'Template'}
-                  </span>
-                </>
-              ) : isPageVariantRoute ? (
-                <>
-                  {iconMap['PageVariant']}
-                  <span
-                    className={styles.pageTitle}
-                    title={pageVariant?.label || entityId}
-                  >
-                    {pageVariant?.label || entityId}
-                  </span>
-                </>
               ) : (
                 <>
-                  {isCurrentPageHomepage
-                    ? iconMap['Homepage']
-                    : iconMap['Page']}
-                  <span className={styles.pageTitle} title={pageLabel}>
-                    {pageLabel}
+                  <editedItem.Icon />
+                  <span className={styles.pageTitle} title={editedItem.label}>
+                    {editedItem.label}
                   </span>
                 </>
               )}

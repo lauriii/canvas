@@ -10,6 +10,7 @@ import {
   selectIsPerContentMode,
   selectLayout,
 } from '@/features/layout/layoutModelSlice';
+import { useEditedItemLabel } from '@/hooks/useEditedItemLabel';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import useExpandParentsOnSelection from '@/hooks/useExpandParentsOnSelection';
 import useMatchingContentTemplate from '@/hooks/useMatchingContentTemplate';
@@ -31,6 +32,10 @@ const Layers: React.FC<LayersProps> = () => {
   const isPerContentMode = useAppSelector(selectIsPerContentMode);
   const { urlForTemplateEditor } = useEditorNavigation();
   const contentTemplate = useMatchingContentTemplate();
+  // The single content region holds the edited item's whole tree, so it is
+  // named after that item rather than the theme region, like in the preview.
+  // @see \Drupal\canvas\Controller\ApiLayoutController::buildRegion()
+  const editedItem = useEditedItemLabel();
 
   return (
     <Box>
@@ -55,7 +60,11 @@ const Layers: React.FC<LayersProps> = () => {
             <RegionLayer key={region.id} region={region} />
           ))
         ) : (
-          <RegionLayer region={contentRegion} />
+          <RegionLayer
+            region={contentRegion}
+            label={editedItem.label}
+            icon={<editedItem.Icon />}
+          />
         )}
       </PageVariantLayer>
     </Box>
