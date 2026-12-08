@@ -5,7 +5,10 @@ import { render, screen } from '@testing-library/react';
 import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
-import BuildBar, { describeComponentUsage } from '@/components/topbar/BuildBar';
+import BuildBar, {
+  continueLocation,
+  describeComponentUsage,
+} from '@/components/topbar/BuildBar';
 import { selectLastBuildPart, setReturnTo } from '@/features/ui/uiSlice';
 import { pageDataFormApi } from '@/services/pageDataForm';
 
@@ -246,6 +249,24 @@ describe('BuildBar', () => {
       path: '/pattern/hero',
       label: 'Hero pattern',
     });
+  });
+
+  it('remembers a part without the selected component', () => {
+    expect(
+      continueLocation('/template/node/article/full/1/component/abc', ''),
+    ).toBe('/template/node/article/full/1');
+    expect(continueLocation('/pattern/hero/component/abc', '')).toBe(
+      '/pattern/hero',
+    );
+    expect(
+      continueLocation(
+        '/editor/canvas_page/7/component/abc',
+        '?task=brand-kit',
+      ),
+    ).toBe('/editor/canvas_page/7?task=brand-kit');
+    expect(continueLocation('/code-editor/component/card', '')).toBe(
+      '/code-editor/component/card',
+    );
   });
 
   it('is absent on the Build home for users who may not build', () => {

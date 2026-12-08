@@ -9,6 +9,7 @@ import {
   selectPageDataOwner,
   setInitialPageData,
 } from '@/features/pageData/pageDataSlice';
+import { forgetPath } from '@/features/ui/uiSlice';
 import { baseQuery } from '@/services/baseQuery';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { pageDataFormApi } from '@/services/pageDataForm';
@@ -284,9 +285,11 @@ export const pageVariantsApi = createApi({
         url: `/canvas/api/v0/config/page_variant/${id}`,
         method: 'DELETE',
       }),
-      async onQueryStarted(_id, { dispatch, queryFulfilled }) {
+      async onQueryStarted(id, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
+          // "Continue" on the Build home must not lead to it.
+          dispatch(forgetPath(`/editor/${PAGE_VARIANT_ENTITY_TYPE}/${id}`));
           refreshPageDataForms(dispatch);
           dispatch(
             componentAndLayoutApi.util.invalidateTags([{ type: 'Layout' }]),

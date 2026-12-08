@@ -1,7 +1,7 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 
 import { HOMEPAGE_CONFIG_ID } from '@/components/pageInfo/PageInfo';
-import { forgetReturnTo } from '@/features/ui/uiSlice';
+import { forgetPath } from '@/features/ui/uiSlice';
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
 
@@ -163,8 +163,9 @@ export const contentApi = createApi({
         }
         try {
           await queryFulfilled;
-          // Returning from Build must not lead to the deleted page.
-          dispatch(forgetReturnTo(`/editor/${entityType}/${entityId}`));
+          // Returning from Build, or continuing with the brand kit over the
+          // page, must not lead to the deleted page.
+          dispatch(forgetPath(`/editor/${entityType}/${entityId}`));
         } catch {
           patchResults.forEach((result) => result.undo());
         }

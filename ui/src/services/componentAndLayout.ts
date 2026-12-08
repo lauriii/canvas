@@ -16,6 +16,7 @@ import {
   setSnapshotHTML,
   setSnapshotTitle,
 } from '@/features/pagePreview/previewSlice';
+import { forgetPath } from '@/features/ui/uiSlice';
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 import { brandKitApi } from '@/services/brandKit';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
@@ -587,6 +588,8 @@ export const componentAndLayoutApi = createApi({
         );
         try {
           await queryFulfilled;
+          // "Continue" on the Build home must not lead to it.
+          dispatch(forgetPath(`/code-editor/component/${id}`));
         } catch (error) {
           deleteCacheEntry.undo();
         }
@@ -828,6 +831,16 @@ export const componentAndLayoutApi = createApi({
         url: `canvas/api/v0/config/content_template/${id}`,
         method: 'DELETE',
       }),
+      async onQueryStarted(id, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          // "Continue" on the Build home must not lead to it. The ID is
+          // "<entity type>.<bundle>.<view mode>".
+          dispatch(forgetPath(`/template/${id.split('.').join('/')}`));
+        } catch {
+          // The mutation error is surfaced by its caller.
+        }
+      },
       invalidatesTags: [
         { type: 'ContentTemplates', id: 'LIST' },
         { type: 'ViewModes', id: 'LIST' },

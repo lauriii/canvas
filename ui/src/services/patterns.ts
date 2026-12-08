@@ -1,6 +1,7 @@
 // Need to use the React-specific entry point to import createApi
 import { createApi } from '@reduxjs/toolkit/query/react';
 
+import { forgetPath } from '@/features/ui/uiSlice';
 import { baseQuery } from '@/services/baseQuery';
 import { brandKitApi } from '@/services/brandKit';
 
@@ -49,8 +50,16 @@ export const patternApi = createApi({
         method: 'DELETE',
       }),
       invalidatesTags: () => [{ type: 'Patterns', id: 'LIST' }],
-      onQueryStarted: (_arg, { dispatch, queryFulfilled }) =>
-        invalidateColorUsageDetails(dispatch, queryFulfilled),
+      async onQueryStarted(id, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(brandKitApi.util.invalidateTags(['ColorUsageDetails']));
+          // "Continue" on the Build home must not lead to it.
+          dispatch(forgetPath(`/pattern/${id}`));
+        } catch {
+          // The mutation error is surfaced by its caller.
+        }
+      },
     }),
     updatePattern: builder.mutation<unknown, { id: string; name: string }>({
       query: ({ id, name }) => ({

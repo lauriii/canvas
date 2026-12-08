@@ -6,8 +6,10 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import {
+  forgetPath,
   forgetReturnTo,
   selectReturnTo,
+  setLastBuildPart,
   setReturnTo,
   uiSlice,
 } from '@/features/ui/uiSlice';
@@ -131,10 +133,33 @@ describe('returnTo state', () => {
       setReturnTo({ path: '/editor/canvas_page/7', label: 'Pricing' }),
     );
     expect(
-      uiSlice.reducer(state, forgetReturnTo('/editor/canvas_page/8')).returnTo,
+      uiSlice.reducer(state, forgetPath('/editor/canvas_page/8')).returnTo,
     ).not.toBeNull();
     expect(
-      uiSlice.reducer(state, forgetReturnTo('/editor/canvas_page/7')).returnTo,
+      uiSlice.reducer(state, forgetPath('/editor/canvas_page/7')).returnTo,
     ).toBeNull();
   });
+
+  it.each([
+    ['/code-editor/component/card', '/code-editor/component/card'],
+    ['/pattern/hero', '/pattern/hero'],
+    ['/template/node/article/full/1', '/template/node/article/full'],
+    ['/editor/page_variant/default', '/editor/page_variant/default'],
+    // The brand kit, open over a page that was deleted.
+    ['/editor/canvas_page/7?task=brand-kit', '/editor/canvas_page/7'],
+  ])(
+    'forgets the part to continue with at %s when %s is deleted',
+    (path, deleted) => {
+      const state = uiSlice.reducer(
+        undefined,
+        setLastBuildPart({ path, label: 'Part' }),
+      );
+      expect(
+        uiSlice.reducer(state, forgetPath('/pattern/other')).lastBuildPart,
+      ).not.toBeNull();
+      expect(
+        uiSlice.reducer(state, forgetPath(deleted)).lastBuildPart,
+      ).toBeNull();
+    },
+  );
 });

@@ -76,6 +76,12 @@ const saveToSession = (key: string, value: unknown) => {
   }
 };
 
+// Whether a remembered location leads to a path, or to a route below it.
+const leadsTo = (location: LabeledLocation | null, path: string): boolean => {
+  const current = location?.path.split('?')[0];
+  return current === path || !!current?.startsWith(`${path}/`);
+};
+
 export interface Selection {
   consecutive: boolean;
   items: string[];
@@ -432,22 +438,24 @@ export const uiSlice = createAppSlice({
       state.returnTo = action.payload;
       saveToSession(RETURN_TO_STORAGE_KEY, action.payload);
     }),
-    // Forgets the page to return to. With a path, only when it is that page,
-    // e.g. because the page was deleted.
-    forgetReturnTo: create.reducer(
-      (state, action: PayloadAction<string | undefined>) => {
-        const path = action.payload;
-        const current = state.returnTo?.path.split('?')[0];
-        if (
-          path === undefined ||
-          current === path ||
-          current?.startsWith(`${path}/`)
-        ) {
-          state.returnTo = null;
-          saveToSession(RETURN_TO_STORAGE_KEY, null);
-        }
-      },
-    ),
+    forgetReturnTo: create.reducer((state) => {
+      state.returnTo = null;
+      saveToSession(RETURN_TO_STORAGE_KEY, null);
+    }),
+    // Forgets the page to return to and the part to continue with when they
+    // lead to a path, e.g. because that page or part was deleted. The brand
+    // kit is remembered as the page it was open over, so deleting that page
+    // forgets it too.
+    forgetPath: create.reducer((state, action: PayloadAction<string>) => {
+      if (leadsTo(state.returnTo, action.payload)) {
+        state.returnTo = null;
+        saveToSession(RETURN_TO_STORAGE_KEY, null);
+      }
+      if (leadsTo(state.lastBuildPart, action.payload)) {
+        state.lastBuildPart = null;
+        saveToSession(LAST_BUILD_PART_STORAGE_KEY, null);
+      }
+    }),
     setLastBuildPart: create.reducer(
       (state, action: PayloadAction<LabeledLocation>) => {
         state.lastBuildPart = action.payload;
@@ -602,6 +610,7 @@ export const {
   setSelection,
   setReturnTo,
   forgetReturnTo,
+  forgetPath,
   setLastBuildPart,
   setCollapsedLayers,
   toggleCollapsedLayer,

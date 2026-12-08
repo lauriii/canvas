@@ -219,6 +219,20 @@ export const useBuildPart = (): BuildPart | null => {
 };
 
 /**
+ * Returns the location to remember for "Continue" on the Build home.
+ *
+ * A selected component is left out: it may since have been removed, and the
+ * part is what "Continue" leads to. The code editor's own route has the same
+ * shape (/code-editor/component/:id), so it is kept as is.
+ */
+export const continueLocation = (pathname: string, search: string): string =>
+  `${
+    pathname.startsWith('/code-editor/')
+      ? pathname
+      : pathname.replace(/\/component\/[^/]+\/?$/, '')
+  }${search}`;
+
+/**
  * A strip under the top bar on every Build screen.
  *
  * It names the shared part being changed, says what a change reaches, and
@@ -234,7 +248,7 @@ const BuildBar = () => {
   const { isBrandKitTask } = useWorkspaceMode();
   const { returnTo, returnToPage } = useReturnTo();
   const part = useBuildPart();
-  const location = `${pathname}${search}`;
+  const location = continueLocation(pathname, search);
 
   // Remember the part, for "Continue" on the Build home.
   useEffect(() => {
