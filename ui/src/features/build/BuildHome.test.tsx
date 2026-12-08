@@ -158,10 +158,52 @@ describe('BuildHome', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/editor$/);
   });
 
-  it('leads with the part last opened', () => {
+  const renderWithLastPart = (path: string, label: string) => {
     const store = makeStore();
+    store.dispatch(setLastBuildPart({ path, label }));
+    render(
+      <AppWrapper store={store} location="/build" path="*">
+        <BuildHome />
+        <Location />
+      </AppWrapper>,
+    );
+    return store;
+  };
+
+  it('leads with the part last opened', () => {
+    mocks.patterns = { hero: { id: 'hero', name: 'Hero' } };
+    renderWithLastPart('/pattern/hero', 'Hero pattern');
+
+    click('Continue: Hero pattern');
+    expect(screen.getByTestId('location')).toHaveTextContent('/pattern/hero');
+  });
+
+  it.each([
+    ['/pattern/gone', 'Gone pattern'],
+    ['/code-editor/component/gone', 'Gone component'],
+    ['/editor/page_variant/gone', 'Gone page template'],
+    ['/template/node/article/teaser/7', 'Article template'],
+  ])(
+    'forgets %s when it no longer exists, instead of leading to an error',
+    (path, label) => {
+      const store = renderWithLastPart(path, label);
+
+      expect(
+        screen.queryByRole('button', { name: `Continue: ${label}` }),
+      ).toBeNull();
+      expect(store.getState().ui.lastBuildPart).toBeNull();
+    },
+  );
+
+  it('continues with the brand kit as its card opens it', () => {
+    const store = makeStore();
+    store.dispatch(setReturnTo(news));
+    // The page the brand kit was last open over may since have been deleted.
     store.dispatch(
-      setLastBuildPart({ path: '/pattern/hero', label: 'Hero pattern' }),
+      setLastBuildPart({
+        path: '/editor/canvas_page/99?task=brand-kit',
+        label: 'Brand kit',
+      }),
     );
     render(
       <AppWrapper store={store} location="/build" path="*">
@@ -170,8 +212,10 @@ describe('BuildHome', () => {
       </AppWrapper>,
     );
 
-    click('Continue: Hero pattern');
-    expect(screen.getByTestId('location')).toHaveTextContent('/pattern/hero');
+    click('Continue: Brand kit');
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/node\/7\?task=brand-kit&from=%2Fbuild$/,
+    );
   });
 
   it('lists the shared parts of the page to return to', () => {

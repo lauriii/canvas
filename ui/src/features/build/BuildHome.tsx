@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
 import HeadlessIcon from '@assets/icons/headless.svg?react';
@@ -25,11 +26,20 @@ import {
 } from '@/features/brandKit/useBrandKitTask';
 import EditModeKitCard from '@/features/build/EditModeKitCard';
 import { setActivePanel, setLibraryTab } from '@/features/ui/primaryPanelSlice';
-import { selectLastBuildPart, selectReturnTo } from '@/features/ui/uiSlice';
+import {
+  forgetPath,
+  selectLastBuildPart,
+  selectReturnTo,
+} from '@/features/ui/uiSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import { getBundleName } from '@/hooks/useTemplateCaption';
-import { BUILD_HOME_PATH, canBuild } from '@/hooks/useWorkspaceMode';
+import {
+  BUILD_HOME_PATH,
+  canBuild,
+  getPageExtension,
+  isBrandKitTask,
+} from '@/hooks/useWorkspaceMode';
 import {
   useGetCodeComponentsQuery,
   useGetContentTemplatesQuery,
@@ -38,6 +48,7 @@ import {
   PAGE_VARIANT_ENTITY_TYPE,
   useGetPageVariantsQuery,
 } from '@/services/pageVariants';
+import { useGetPatternsQuery } from '@/services/patterns';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
@@ -60,6 +71,69 @@ interface BuildCard {
   onClick: () => void;
   disabled?: boolean;
 }
+
+/**
+ * Returns whether the part that "Continue" leads to still exists.
+ *
+ * The part may have been deleted elsewhere: by someone else, or in another
+ * tab. It is looked up in the lists that the Build tools load, which RTK Query
+ * caches. Null while that is not known, e.g. while a list loads or when it
+ * fails to load.
+ *
+ * The brand kit always exists. "Continue" opens it the way the Brand kit card
+ * does, not over the page it was last open over, which may be gone.
+ *
+ * @param path
+ *   The location "Continue" leads to, or null.
+ */
+export const useContinuePartExists = (path: string | null): boolean | null => {
+  const [pathname = '', search = ''] = (path ?? '').split('?');
+  const [, root, first, second, third] = pathname.split('/');
+  const codeComponentId =
+    root === 'code-editor' && first === 'component' ? second : '';
+  const patternId = root === 'pattern' ? first : '';
+  const pageVariantId =
+    root === 'editor' && first === PAGE_VARIANT_ENTITY_TYPE ? second : '';
+  const isTemplate = root === 'template';
+
+  const { data: codeComponents } = useGetCodeComponentsQuery(undefined, {
+    skip: !codeComponentId,
+  });
+  const { data: patterns } = useGetPatternsQuery(undefined, {
+    skip: !patternId,
+  });
+  const { data: pageVariants } = useGetPageVariantsQuery(undefined, {
+    skip: !pageVariantId,
+  });
+  const { data: templatesData } = useGetContentTemplatesQuery(undefined, {
+    skip: !isTemplate,
+  });
+
+  if (!path) {
+    return null;
+  }
+  if (isBrandKitTask(search)) {
+    return true;
+  }
+  if (codeComponentId) {
+    return codeComponents ? codeComponentId in codeComponents : null;
+  }
+  if (patternId) {
+    return patterns ? patternId in patterns : null;
+  }
+  if (pageVariantId) {
+    return pageVariants ? pageVariantId in pageVariants : null;
+  }
+  if (isTemplate) {
+    return templatesData
+      ? !!templatesData[first]?.bundles?.[second]?.viewModes?.[third]
+      : null;
+  }
+  if (root === 'app') {
+    return !!getPageExtension(pathname);
+  }
+  return true;
+};
 
 /**
  * Shown on the Build home to users who may not build.
@@ -100,6 +174,7 @@ const BuildHome: React.FC = () => {
   const lastBuildPart = useAppSelector(selectLastBuildPart);
   const { previewPage: brandKitPreviewPage, isLoading: isPreviewPageLoading } =
     useBrandKitPreviewPage();
+  const continuePartExists = useContinuePartExists(lastBuildPart?.path ?? null);
   const headlessSettings = useCanvasHeadlessSettings();
   // With a headless frontend, code components are not edited in Canvas.
   const canEditCode =
@@ -118,6 +193,13 @@ const BuildHome: React.FC = () => {
   const { data: templatesData } = useGetContentTemplatesQuery(undefined, {
     skip: !canEditTemplates || !parts?.contentTemplate,
   });
+
+  // Forget a part that was deleted, so "Continue" never leads to an error.
+  useEffect(() => {
+    if (lastBuildPart && continuePartExists === false) {
+      dispatch(forgetPath(lastBuildPart.path.split('?')[0]));
+    }
+  }, [dispatch, lastBuildPart, continuePartExists]);
 
   if (!canBuild()) {
     return <NotABuilder />;
@@ -158,6 +240,11 @@ const BuildHome: React.FC = () => {
       });
     });
   }
+
+  const openBrandKit = () =>
+    navigate(brandKitLocation(BUILD_HOME_PATH, '', brandKitPreviewPage));
+  const isContinueBrandKit =
+    !!lastBuildPart && isBrandKitTask(lastBuildPart.path.split('?')[1] ?? '');
 
   const cards: BuildCard[] = [];
   if (canEditCode) {
@@ -201,8 +288,7 @@ const BuildHome: React.FC = () => {
       title: 'Brand kit',
       description: 'Colors and fonts used across the site.',
       action: 'Open brand kit',
-      onClick: () =>
-        navigate(brandKitLocation(BUILD_HOME_PATH, '', brandKitPreviewPage)),
+      onClick: openBrandKit,
       // Wait for the page to preview the brand kit on.
       disabled: isPreviewPageLoading,
     });
@@ -241,10 +327,15 @@ const BuildHome: React.FC = () => {
           </Text>
         </Flex>
 
-        {lastBuildPart && (
+        {lastBuildPart && continuePartExists && (
           <Button
             size="3"
-            onClick={() => navigate(lastBuildPart.path)}
+            onClick={
+              isContinueBrandKit
+                ? openBrandKit
+                : () => navigate(lastBuildPart.path)
+            }
+            disabled={isContinueBrandKit && isPreviewPageLoading}
             style={{ alignSelf: 'flex-start' }}
           >
             Continue: {lastBuildPart.label}
