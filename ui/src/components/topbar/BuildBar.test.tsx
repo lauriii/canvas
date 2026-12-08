@@ -243,6 +243,13 @@ describe('BuildBar', () => {
     );
   });
 
+  it('returns to the Build route the brand kit was opened from with Done', () => {
+    renderBar('/editor/canvas_page/7?task=brand-kit&from=%2Fbuild', pricing);
+
+    act(() => screen.getByRole('button', { name: 'Done' }).click());
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
+  });
+
   it('remembers the part for "Continue" on the Build home', () => {
     const { store } = renderBar('/pattern/hero');
     expect(selectLastBuildPart(store.getState())).toEqual({

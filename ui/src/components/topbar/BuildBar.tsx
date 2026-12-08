@@ -18,7 +18,7 @@ import useReturnTo from '@/hooks/useReturnTo';
 import { getBundleName, getViewModeLabel } from '@/hooks/useTemplateCaption';
 import useWorkspaceMode, {
   BUILD_HOME_PATH,
-  withTask,
+  closeTaskLocation,
 } from '@/hooks/useWorkspaceMode';
 import {
   useGetComponentUsageDetailsQuery,
@@ -273,7 +273,7 @@ const BuildBar = () => {
               { type: 'PageDataForm', id: 'FORM' },
             ]),
           );
-          navigate(`${pathname}${withTask(search, null)}`);
+          navigate(closeTaskLocation(pathname, search));
         }}
       >
         Done

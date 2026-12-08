@@ -191,7 +191,7 @@ describe('BuildHome', () => {
 
     click('Open brand kit');
     expect(screen.getByTestId('location')).toHaveTextContent(
-      '/editor/node/7?task=brand-kit',
+      /^\/editor\/node\/7\?task=brand-kit&from=%2Fbuild$/,
     );
   });
 
@@ -205,7 +205,7 @@ describe('BuildHome', () => {
 
     click('Open brand kit');
     expect(screen.getByTestId('location')).toHaveTextContent(
-      /^\/editor\/canvas_page\/2\?task=brand-kit$/,
+      /^\/editor\/canvas_page\/2\?task=brand-kit&from=%2Fbuild$/,
     );
   });
 

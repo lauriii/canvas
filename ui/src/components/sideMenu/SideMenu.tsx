@@ -71,8 +71,10 @@ interface SideMenuProps {}
  * and Edit extensions. Build lists every Build tool the user may use:
  * Overview (the Build home), Layers, Library, Templates, Code, Brand kit,
  * Headless frontends and Build extensions. The items follow the route, not a
- * task opened over it, so opening the brand kit over a page keeps Edit's.
+ * task opened over it, so opening the brand kit over a page keeps Edit's. The
+ * brand kit opened from a Build route over a page keeps Build's.
  *
+ * @see getRouteMode()
  * @see useWorkspaceMode()
  */
 export const SideMenu: React.FC<SideMenuProps> = () => {

@@ -198,6 +198,19 @@ describe('PrimaryPanel', () => {
     expect(screen.getByText('Full library')).toBeInTheDocument();
   });
 
+  it('returns to the Build route the brand kit was opened from when another panel opens', () => {
+    const store = renderPanel(
+      '',
+      '/editor/canvas_page/1?task=brand-kit&from=%2Fbuild',
+    );
+    act(() => {
+      store.dispatch(setActivePanel('code'));
+    });
+
+    expect(store.getState().primaryPanel.activePanel).toBe('code');
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
+  });
+
   describe('extensions', () => {
     const extension = (type: Extension['type']): Extension => ({
       id: `${type}-extension`,

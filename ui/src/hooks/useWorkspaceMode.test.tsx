@@ -4,6 +4,9 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import useWorkspaceMode, {
+  closeTaskLocation,
+  getRouteMode,
+  getTaskOrigin,
   getWorkspaceMode,
   isEditEntityPath,
   useHomePath,
@@ -86,6 +89,40 @@ describe('withTask', () => {
     expect(withTask('?a=1', 'brand-kit')).toBe('?a=1&task=brand-kit');
     expect(withTask('?a=1&task=brand-kit', null)).toBe('?a=1');
     expect(withTask('?task=brand-kit', null)).toBe('');
+  });
+
+  it('records the Build route a task leaves, and removes it with the task', () => {
+    expect(withTask('', 'brand-kit', '/build')).toBe(
+      '?task=brand-kit&from=%2Fbuild',
+    );
+    expect(withTask('?a=1&task=brand-kit&from=%2Fbuild', null)).toBe('?a=1');
+  });
+});
+
+describe('getTaskOrigin and getRouteMode', () => {
+  it('keeps Build for the brand kit opened from Build over a page', () => {
+    const search = '?task=brand-kit&from=%2Fbuild';
+    expect(getTaskOrigin(search)).toBe('/build');
+    expect(getRouteMode('/editor/canvas_page/1', search)).toBe('build');
+    expect(closeTaskLocation('/editor/canvas_page/1', search)).toBe('/build');
+  });
+
+  it('keeps Edit for the brand kit opened over a page from Edit', () => {
+    const search = '?task=brand-kit';
+    expect(getTaskOrigin(search)).toBeNull();
+    expect(getRouteMode('/editor/canvas_page/1', search)).toBe('edit');
+    expect(closeTaskLocation('/editor/canvas_page/1', search)).toBe(
+      '/editor/canvas_page/1',
+    );
+  });
+
+  it('ignores an origin that is not a Build route, or has no task', () => {
+    expect(getTaskOrigin('?task=brand-kit&from=%2F%2Fexample.com')).toBeNull();
+    expect(getTaskOrigin('?task=brand-kit&from=%2Feditor')).toBeNull();
+    expect(getTaskOrigin('?from=%2Fbuild')).toBeNull();
+    expect(getRouteMode('/editor/canvas_page/1', '?from=%2Fbuild')).toBe(
+      'edit',
+    );
   });
 });
 

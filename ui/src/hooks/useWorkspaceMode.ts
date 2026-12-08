@@ -35,6 +35,17 @@ export const TASK_PARAM = 'task';
 export const BRAND_KIT_TASK = 'brand-kit';
 
 /**
+ * The search parameter that holds the Build route a task was opened from.
+ *
+ * The brand kit opened from a Build route that shows no page (the Build home,
+ * headless frontends) opens over a page. This parameter keeps Build's tools
+ * while it is open, and leads back to that route when it closes.
+ *
+ * @see getTaskOrigin()
+ */
+export const TASK_FROM_PARAM = 'from';
+
+/**
  * The Build home.
  */
 export const BUILD_HOME_PATH = '/build';
@@ -65,11 +76,26 @@ export const isBrandKitTask = (search: string): boolean =>
 
 /**
  * Returns the query string with the task parameter added or removed.
+ *
+ * @param search
+ *   The query string.
+ * @param task
+ *   The task to add, or null to remove the task and where it came from.
+ * @param from
+ *   (optional) The Build route the task is opened from, when it leaves it.
  */
-export const withTask = (search: string, task: string | null): string => {
+export const withTask = (
+  search: string,
+  task: string | null,
+  from?: string,
+): string => {
   const params = new URLSearchParams(search);
+  params.delete(TASK_FROM_PARAM);
   if (task) {
     params.set(TASK_PARAM, task);
+    if (from) {
+      params.set(TASK_FROM_PARAM, from);
+    }
   } else {
     params.delete(TASK_PARAM);
   }
@@ -83,6 +109,30 @@ export const withTask = (search: string, task: string | null): string => {
 export const isBuildPath = (pathname: string): boolean =>
   /^\/(build|template|code-editor|headless|pattern)(\/|$)/.test(pathname) ||
   pathname.startsWith(`/editor/${PAGE_VARIANT_ENTITY_TYPE}/`);
+
+/**
+ * Returns the Build route a task was opened from, or null.
+ *
+ * Only a Build route counts, so the parameter can't lead anywhere else.
+ *
+ * @see TASK_FROM_PARAM
+ */
+export const getTaskOrigin = (search: string): string | null => {
+  if (!isBrandKitTask(search)) {
+    return null;
+  }
+  const from = new URLSearchParams(search).get(TASK_FROM_PARAM);
+  return from && isBuildPath(from) ? from : null;
+};
+
+/**
+ * Returns the location that closes the task open over a route.
+ *
+ * That is the Build route the task was opened from, or else the route itself
+ * without the task.
+ */
+export const closeTaskLocation = (pathname: string, search: string): string =>
+  getTaskOrigin(search) ?? `${pathname}${withTask(search, null)}`;
 
 /**
  * Whether a route edits one content entity (a page, an article…) in Edit.
@@ -129,6 +179,21 @@ export const getWorkspaceMode = (
 export const getExtensionMode = (
   extension: Pick<Extension, 'type'>,
 ): WorkspaceMode => (extension.type === 'code-editor' ? 'build' : 'edit');
+
+/**
+ * Returns the mode whose tools the side menu and side panels show.
+ *
+ * That is the mode of the route itself, ignoring a task opened over it, so
+ * opening the brand kit over a page from Edit does not swap the tools. A task
+ * opened from Build over a page keeps Build's tools.
+ *
+ * @see getTaskOrigin()
+ */
+export const getRouteMode = (
+  pathname: string,
+  search: string,
+): WorkspaceMode =>
+  getTaskOrigin(search) ? 'build' : getWorkspaceMode(pathname, '');
 
 /**
  * Returns whether a mode has extensions for the Extensions panel.
@@ -184,10 +249,9 @@ const useWorkspaceMode = () => {
   const { returnToPage } = useReturnTo();
 
   const mode = getWorkspaceMode(pathname, search);
-  // The mode of the route itself, ignoring a task opened over it. The side
-  // menu follows this, so opening the brand kit over a page does not swap
-  // its items.
-  const routeMode = getWorkspaceMode(pathname, '');
+  // The side menu and side panels follow this, so opening the brand kit over
+  // a page does not swap their tools.
+  const routeMode = getRouteMode(pathname, search);
   const canSwitch = canBuild() && !pathname.startsWith('/segments');
   // Build screens show the Build bar. Users who may not build only get the
   // Build home's fallback card there, without the bar.

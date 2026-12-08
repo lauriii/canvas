@@ -51,7 +51,9 @@ export const PrimaryPanel = () => {
   const activePanel = useAppSelector(selectActivePanel);
   const dispatch = useAppDispatch();
   const offLeftClasses = useHidePanelClasses('left');
-  // The route's mode: a task opened over a page keeps Edit's panels.
+  // The route's mode. The brand kit opened over a page keeps the panels of
+  // the mode it was opened from.
+  // @see getRouteMode()
   const { routeMode } = useWorkspaceMode();
   const { hasModeExtensions, isLoading: isLoadingExtensions } =
     useHasModeExtensions(routeMode);

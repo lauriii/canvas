@@ -203,8 +203,14 @@ describe('SideMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Brand kit' }));
 
     expect(screen.getByTestId('location')).toHaveTextContent(
-      '/editor/canvas_page/7?task=brand-kit',
+      /^\/editor\/canvas_page\/7\?task=brand-kit&from=%2Fbuild$/,
     );
+    // Opened from Build, the brand kit keeps Build's items over the page.
+    expect(screen.getByRole('link', { name: 'Overview' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Library' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Pages' }),
+    ).not.toBeInTheDocument();
   });
 
   describe('extensions', () => {
