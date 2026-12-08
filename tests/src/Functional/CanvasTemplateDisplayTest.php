@@ -92,7 +92,6 @@ final class CanvasTemplateDisplayTest extends BrowserTestBase {
       'administer content types',
       'administer node display',
     ]);
-    \assert($currentUser instanceof UserInterface);
     $this->currentUser = $currentUser;
     $this->drupalLogin($this->currentUser);
 
@@ -135,11 +134,8 @@ final class CanvasTemplateDisplayTest extends BrowserTestBase {
     // permission).
     $this->assertTabsCount($crawler,
       message: 'Only non-view-mode tabs should be visible when the template is enabled without permission.',
-      expected_count: version_compare(\Drupal::VERSION, '11.4', '>=')
-        // On Drupal >= 11.4 the "Overview" tab also remains, so 2 tabs render.
-        ? 2
-        // On Drupal < 11.4 only the "Default" tab remains — a single tab, so the tabs container is not rendered at all.
-        : 0
+      // The "Default" and "Overview" tabs remain.
+      expected_count: 2,
     );
     $this->assertViewModeTabDoesNotExist($crawler, $view_mode_label);
 
@@ -229,7 +225,6 @@ final class CanvasTemplateDisplayTest extends BrowserTestBase {
     $this->assertSession()->statusCodeEquals(200);
     // 2. With the template permission, but without "administer node display".
     $template_admin = $this->drupalCreateUser();
-    \assert($template_admin instanceof UserInterface);
     $template_admin->addRole('layout_admin')->addRole('canvas_template_admin')->save();
     $this->drupalLogin($template_admin);
     $this->drupalGet($layout_path);
@@ -248,7 +243,6 @@ final class CanvasTemplateDisplayTest extends BrowserTestBase {
       'administer account settings',
       'administer user display',
     ]);
-    \assert($account instanceof UserInterface);
     $account->addRole('canvas_template_admin')->save();
     $this->drupalLogin($account);
 
@@ -298,7 +292,6 @@ final class CanvasTemplateDisplayTest extends BrowserTestBase {
       'administer entity_test display',
       'administer entity_test fields',
     ]);
-    \assert($account instanceof UserInterface);
     $account->addRole('canvas_template_admin')->save();
     $this->drupalLogin($account);
 
@@ -400,13 +393,7 @@ final class CanvasTemplateDisplayTest extends BrowserTestBase {
    * Asserts that only the default tabs are present.
    */
   private function assertDefaultTabsOnly(Crawler $crawler): void {
-    $expected = version_compare(\Drupal::VERSION, '11.4', '>=')
-      // 2 per-view-mode tabs (Default + the tested view mode), plus the
-      // "Overview" tab.
-      ? 3
-      // 2 per-view-mode tabs (Default + the tested view mode).
-      : 2;
-    $this->assertTabsCount($crawler, $expected, 'There should be the 2 default view mode tabs (Default + tested view mode), plus the "Overview" tab on Drupal >= 11.4.');
+    $this->assertTabsCount($crawler, 3, 'There should be the 2 default view mode tabs (Default + tested view mode), plus the "Overview" tab.');
   }
 
   /**

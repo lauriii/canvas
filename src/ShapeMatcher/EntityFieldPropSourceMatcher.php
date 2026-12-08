@@ -46,7 +46,6 @@ use Drupal\Core\Field\Plugin\Field\FieldType\MapItem;
 use Drupal\Core\Field\Plugin\Field\FieldType\PasswordItem;
 use Drupal\Core\Field\TypedData\FieldItemDataDefinitionInterface;
 use Drupal\Core\File\MimeType\ExtensionMimeTypeGuesser;
-use Drupal\Core\ProxyClass\File\MimeType\ExtensionMimeTypeGuesser as LazyExtensionMimeTypeGuesser;
 use Drupal\Core\TypedData\DataDefinitionInterface;
 use Drupal\Core\TypedData\DataReferenceDefinitionInterface;
 use Drupal\Core\TypedData\DataReferenceTargetDefinition;
@@ -194,7 +193,7 @@ final class EntityFieldPropSourceMatcher {
     #[Autowire(service: 'cache.static')]
     private readonly CacheBackendInterface $cache,
     #[Autowire(service: 'file.mime_type.guesser.extension')]
-    private readonly ExtensionMimeTypeGuesser|LazyExtensionMimeTypeGuesser $extensionMimeTypeGuesser,
+    private readonly ExtensionMimeTypeGuesser $extensionMimeTypeGuesser,
   ) {}
 
   /**

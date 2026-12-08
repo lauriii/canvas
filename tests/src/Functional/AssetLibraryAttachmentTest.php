@@ -13,7 +13,6 @@ use Drupal\canvas\Entity\Page;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\File\FileUrlGeneratorInterface;
-use Drupal\Core\Session\AccountInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\DomCrawler\Crawler;
@@ -52,11 +51,8 @@ final class AssetLibraryAttachmentTest extends FunctionalTestBase {
     // - content creator (able to modify >=1 entity with a Canvas field)
     // - code component developer (without the ability to create content)
     $visitor = $this->drupalCreateUser(['access content']);
-    $this->assertInstanceOf(AccountInterface::class, $visitor);
     $content_creator = $this->drupalCreateUser([Page::EDIT_PERMISSION]);
-    $this->assertInstanceOf(AccountInterface::class, $content_creator);
     $code_component_developer = $this->drupalCreateUser([JavaScriptComponent::ADMIN_PERMISSION]);
-    $this->assertInstanceOf(AccountInterface::class, $code_component_developer);
 
     $library = AssetLibrary::load(AssetLibrary::GLOBAL_ID);
     \assert($library instanceof AssetLibrary);

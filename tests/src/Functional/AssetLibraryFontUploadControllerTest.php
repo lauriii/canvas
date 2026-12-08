@@ -41,11 +41,9 @@ final class AssetLibraryFontUploadControllerTest extends HttpApiTestBase {
     parent::setUp();
 
     $user = $this->createUser([BrandKit::ADMIN_PERMISSION]);
-    \assert($user instanceof UserInterface);
     $this->httpApiUser = $user;
 
     $limited_user = $this->createUser(['view media']);
-    \assert($limited_user instanceof UserInterface);
     $this->limitedPermissionsUser = $limited_user;
   }
 

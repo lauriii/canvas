@@ -6,7 +6,6 @@ namespace Drupal\Tests\canvas\Functional;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Entity\Page;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\node\Entity\Node;
@@ -36,7 +35,6 @@ class AutoSaveRevertTest extends BrowserTestBase {
    */
   public function testRevisionAccess(): void {
     $user = $this->drupalCreateUser(['edit canvas_page']);
-    \assert($user instanceof AccountInterface);
     $this->drupalLogin($user);
 
     $page = Page::create(['title' => 'Test Page']);
@@ -88,7 +86,6 @@ class AutoSaveRevertTest extends BrowserTestBase {
       'view article revisions',
       'revert article revisions',
     ]);
-    \assert($user instanceof AccountInterface);
     $this->drupalLogin($user);
 
     $node = Node::create(['title' => 'Test Article', 'type' => 'article']);

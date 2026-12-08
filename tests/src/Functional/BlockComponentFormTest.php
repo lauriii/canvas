@@ -6,7 +6,6 @@ namespace Drupal\Tests\canvas\Functional;
 
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\Page;
-use Drupal\Core\Session\AccountInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\DomCrawler\Crawler;
@@ -34,7 +33,6 @@ final class BlockComponentFormTest extends FunctionalTestBase {
 
   public function test(): void {
     $user = $this->drupalCreateUser(['access content']);
-    \assert($user instanceof AccountInterface);
     $this->drupalLogin($user);
 
     $page = Page::create([

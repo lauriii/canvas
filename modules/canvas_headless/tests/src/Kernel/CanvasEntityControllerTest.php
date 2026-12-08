@@ -147,7 +147,6 @@ final class CanvasEntityControllerTest extends CanvasKernelTestBase {
     // Burn uid 1, which bypasses access checks.
     $this->createUser();
     $editor = $this->createUser(['access content']);
-    \assert($editor instanceof UserInterface);
     $this->editor = $editor;
   }
 
@@ -441,7 +440,6 @@ final class CanvasEntityControllerTest extends CanvasKernelTestBase {
     }
 
     $author = $this->createUser();
-    \assert($author instanceof UserInterface);
     $node = Node::create([
       'type' => 'article',
       'title' => 'Private article',
@@ -451,7 +449,6 @@ final class CanvasEntityControllerTest extends CanvasKernelTestBase {
     self::assertEntityIsValid($node);
     $node->save();
     $viewer = $this->createUser(['access content']);
-    \assert($viewer instanceof UserInterface);
     $this->setCurrentAccount($viewer);
     try {
       $this->request(Request::create(

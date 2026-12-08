@@ -79,9 +79,8 @@ final class ContentTranslationHooks {
     // @see \Drupal\canvas\EventSubscriber\SymmetricalTranslationsConfigImportValidator
     // @see \Drupal\Core\Recipe\RecipeRunner::installModules()
     // `is_callable()`, not `method_exists()`: PHPStan then reports no error on
-    // Drupal 11.4.8 or newer. The errors on older Drupal are in the baseline.
-    // @see phpstan-ignores-non-min-core-version.neon
-    // @todo Remove the is_callable() call and both PHPStan baseline entries in https://git.drupalcode.org/project/canvas/-/work_items/3592438, which makes Canvas require Drupal 11.4.8: that version has RecipeRunner::isApplying()
+    // Drupal 11.4.8 or newer.
+    // @todo Remove the is_callable() call in https://git.drupalcode.org/project/canvas/-/work_items/3591985: Canvas requires Drupal 11.4.8, which has RecipeRunner::isApplying()
     $is_applying_recipe = \is_callable([RecipeRunner::class, 'isApplying']) && RecipeRunner::isApplying();
     if ($is_syncing && !$is_applying_recipe) {
       return;

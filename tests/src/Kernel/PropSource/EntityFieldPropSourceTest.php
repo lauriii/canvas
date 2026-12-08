@@ -22,14 +22,12 @@ use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\Core\File\FileSystemInterface;
 use Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException;
 use Drupal\Core\Language\LanguageInterface;
-use Drupal\Core\Render\AttachmentsInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\file\Entity\File;
 use Drupal\filter\Entity\FilterFormat;
 use Drupal\media\Entity\Media;
 use Drupal\node\Entity\NodeType;
-use Drupal\text\TextProcessed;
 use Drupal\user\Entity\Role;
 use Drupal\user\Entity\User;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -1231,14 +1229,7 @@ class EntityFieldPropSourceTest extends PropSourceTestBase {
    */
   #[IgnoreDeprecations]
   public function testDynamicPrefixIsTransformedOnLoad(): void {
-    // expectUserDeprecationMessage() needs Drupal 11.4, and Drupal 12 removed
-    // expectDeprecation().
-    if (version_compare(\Drupal::VERSION, '11.4', '>=')) {
-      $this->expectUserDeprecationMessage('The "dynamic" prop source was renamed to "entity field" and is deprecated in canvas:1.2.0 and will be removed from canvas:2.0.0. Re-save (and re-export) all Canvas content templates. See https://www.drupal.org/node/3566701');
-    }
-    else {
-      $this->expectDeprecation('The "dynamic" prop source was renamed to "entity field" and is deprecated in canvas:1.2.0 and will be removed from canvas:2.0.0. Re-save (and re-export) all Canvas content templates. See https://www.drupal.org/node/3566701');
-    }
+    $this->expectUserDeprecationMessage('The "dynamic" prop source was renamed to "entity field" and is deprecated in canvas:1.2.0 and will be removed from canvas:2.0.0. Re-save (and re-export) all Canvas content templates. See https://www.drupal.org/node/3566701');
     $prop_source = PropSource::parse([
       'sourceType' => PropSource::Dynamic->value,
       'expression' => "ℹ︎␜entity:user␝name␞␟value",
@@ -1514,18 +1505,11 @@ class EntityFieldPropSourceTest extends PropSourceTestBase {
     ]);
     $result = $prop_source->evaluate($node, is_required: TRUE);
 
-    // Core >= 11.4.4 exposes a processed-text property's assets via
-    // AttachmentsInterface, so the filter's library survives evaluation. Older
-    // core does not expose them, so there is nothing for Canvas to carry.
+    // Core exposes a processed-text property's assets via AttachmentsInterface,
+    // so the filter's library survives evaluation.
     // @see \Drupal\text\TextProcessed::getAttachments()
-    // @todo Unconditionally execute the if branch and delete the else branch once Canvas depends on Drupal 11.4.4
-    if (is_a(TextProcessed::class, AttachmentsInterface::class, TRUE)) {
-      self::assertArrayHasKey('library', $result->getAttachments());
-      self::assertContains('filter/caption', $result->getAttachments()['library']);
-    }
-    else {
-      self::assertSame([], $result->getAttachments());
-    }
+    self::assertArrayHasKey('library', $result->getAttachments());
+    self::assertContains('filter/caption', $result->getAttachments()['library']);
   }
 
   /**

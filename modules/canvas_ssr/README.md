@@ -6,7 +6,7 @@ usual client-side rendering (CSR).
 
 ## How to use
 
-1. Enable `canvas_ssr`. It needs Drupal 11.4 or later.
+1. Enable `canvas_ssr`.
 2. To use the Deno [runner](docs/GLOSSARY.md#runner), install
    [Deno](https://deno.com), or a symlink to it, at `vendor/bin/deno`, in
    Composer's vendor directory.
@@ -39,8 +39,6 @@ one path per run:
 ```bash
 vendor/bin/paratest -c path/to/canvas/phpunit.xml.dist path/to/canvas_ssr
 ```
-
-The kernel tests are skipped on Drupal before 11.4.
 
 Tests that need a runner are in the `canvas_ssr_requires_runner` group. They
 render on the runner whose class the `CANVAS_SSR_TEST_RUNNER_CLASS` environment

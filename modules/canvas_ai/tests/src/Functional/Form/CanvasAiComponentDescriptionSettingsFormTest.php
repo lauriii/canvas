@@ -68,7 +68,6 @@ final class CanvasAiComponentDescriptionSettingsFormTest extends BrowserTestBase
       'administer components',
       'create canvas_page',
     ]);
-    \assert($admin_user instanceof AccountInterface);
     $this->adminUser = $admin_user;
     $this->drupalLogin($admin_user);
   }

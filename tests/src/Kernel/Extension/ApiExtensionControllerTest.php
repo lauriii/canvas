@@ -9,7 +9,6 @@ use Drupal\canvas\Extension\CanvasExtensionTypeEnum;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Extension\ModuleInstallerInterface;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
 use Drupal\Tests\canvas\Traits\CreateTestJsComponentTrait;
@@ -55,7 +54,6 @@ class ApiExtensionControllerTest extends CanvasKernelTestBase {
     $this->installEntitySchema(Page::ENTITY_TYPE_ID);
 
     $user = $this->createUser();
-    \assert($user instanceof AccountInterface);
     $this->setCurrentUser($user);
   }
 

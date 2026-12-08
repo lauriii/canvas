@@ -186,7 +186,9 @@ class ResolvedComponentInputsTest extends CanvasKernelTestBase {
 
     // @phpstan-ignore-next-line return.type
     $page = Page::create()->setComponentTree([$this->item->toArray()]);
-    $result = $normalizer->normalize($page->getComponentTree()->get(0), 'api_json');
+    $item = $page->getComponentTree()->get(0);
+    self::assertInstanceOf(ComponentTreeItem::class, $item);
+    $result = $normalizer->normalize($item, 'api_json');
     $this->assertInstanceOf(CacheableNormalization::class, $result);
     $normalized = $result->getNormalization();
 

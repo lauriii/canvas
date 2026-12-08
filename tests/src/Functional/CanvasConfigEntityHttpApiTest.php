@@ -274,13 +274,11 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       ContentTemplate::ADMIN_PERMISSION,
       Color::ADMIN_PERMISSION,
     ]);
-    \assert($user instanceof UserInterface);
     $this->httpApiUser = $user;
 
     // Create a user with an arbitrary permission that is not related to
     // accessing any Canvas resources.
     $user2 = $this->createUser(['view media']);
-    \assert($user2 instanceof UserInterface);
     $this->limitedPermissionsUser = $user2;
   }
 
@@ -3071,7 +3069,6 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     // view is a valid preview entity even though anonymous users cannot see it.
     \assert($this->loggedInUser instanceof UserInterface);
     $rid = $this->drupalCreateRole(['view own unpublished content']);
-    \assert(\is_string($rid));
     $this->loggedInUser->addRole($rid)->save();
     $unpublished_node = Node::create([
       'type' => 'llama',

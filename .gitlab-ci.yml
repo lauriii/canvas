@@ -36,10 +36,8 @@ variables:
 
   # Target a specific release, not 11.x.x-dev, to avoid breaking on evolving
   # test expectations unnecessarily.
-  DRUPAL_CORE: 11.3.22
-  DRUPAL_CORE_NEXT_MINOR: 11.4.13
-  # @todo Remove `DRUPAL_CORE_NEXT_NEXT_MINOR` in https://git.drupalcode.org/project/canvas/-/work_items/3592438: without the Drupal 11.3 jobs, `DRUPAL_CORE` is 11.4 and `DRUPAL_CORE_NEXT_MINOR` is 11.5.
-  DRUPAL_CORE_NEXT_NEXT_MINOR: 11.5.0-beta1
+  DRUPAL_CORE: 11.4.13
+  DRUPAL_CORE_NEXT_MINOR: 11.5.0-beta1
   DRUPAL_CORE_NEXT_MAJOR: 12.0.0-rc1
 
   DRUPAL_TEST_WEBSERVER_USER: www-data
@@ -413,7 +411,7 @@ changesets:
         exit 1
       fi
 
-phpunit (11.3 sqlite):
+phpunit (11.4 sqlite):
   rules:
     - *version-merge-skip-rule
     - *push-rule
@@ -492,9 +490,9 @@ phpunit (11.3 sqlite):
         - test-results/*.xml
       annotations: test-results/links.json
 
-phpunit (11.3 mariadb):
-  extends: phpunit (11.3 sqlite)
-  # Only run on nightly, not on push to 1.x — the PHPUnit 11.4 CI jobs already test all DBs, do not repeat for 11.3.
+phpunit (11.4 mariadb):
+  extends: phpunit (11.4 sqlite)
+  # Only run on nightly, not on push to 1.x.
   rules:
     - *nightly-rule
     - *manual-rule
@@ -507,9 +505,9 @@ phpunit (11.3 mariadb):
     MYSQL_PASSWORD: drupal
     MYSQL_ROOT_PASSWORD: root
 
-phpunit (11.3 pgsql):
-  extends: phpunit (11.3 sqlite)
-  # Only run on nightly, not on push to 1.x — the PHPUnit 11.4 CI jobs already test all DBs, do not repeat for 11.3.
+phpunit (11.4 pgsql):
+  extends: phpunit (11.4 sqlite)
+  # Only run on nightly, not on push to 1.x.
   rules:
     - *nightly-rule
     - *manual-rule
@@ -521,9 +519,9 @@ phpunit (11.3 pgsql):
     POSTGRES_USER: drupal
     POSTGRES_PASSWORD: drupal
 
-phpunit (11.3 mysql):
-  extends: phpunit (11.3 sqlite)
-  # Only run on nightly, not on push to 1.x — the PHPUnit 11.4 CI jobs already test all DBs, do not repeat for 11.3.
+phpunit (11.4 mysql):
+  extends: phpunit (11.4 sqlite)
+  # Only run on nightly, not on push to 1.x.
   rules:
     - *nightly-rule
     - *manual-rule
@@ -536,50 +534,30 @@ phpunit (11.3 mysql):
     MYSQL_PASSWORD: drupal
     MYSQL_ROOT_PASSWORD: root
 
-phpunit (11.4 sqlite):
-  extends: phpunit (11.3 sqlite)
-  variables:
-    DRUPAL_CORE: $DRUPAL_CORE_NEXT_MINOR
-
-phpunit (11.4 mariadb):
-  extends: phpunit (11.3 mariadb)
-  variables:
-    DRUPAL_CORE: $DRUPAL_CORE_NEXT_MINOR
-
-phpunit (11.4 pgsql):
-  extends: phpunit (11.3 pgsql)
-  variables:
-    DRUPAL_CORE: $DRUPAL_CORE_NEXT_MINOR
-
-phpunit (11.4 mysql):
-  extends: phpunit (11.3 mysql)
-  variables:
-    DRUPAL_CORE: $DRUPAL_CORE_NEXT_MINOR
-
 phpunit (11.5 sqlite):
-  extends: phpunit (11.3 sqlite)
+  extends: phpunit (11.4 sqlite)
   variables:
-    DRUPAL_CORE: $DRUPAL_CORE_NEXT_NEXT_MINOR
+    DRUPAL_CORE: $DRUPAL_CORE_NEXT_MINOR
 
 phpunit (11.5 mariadb):
-  extends: phpunit (11.3 mariadb)
+  extends: phpunit (11.4 mariadb)
   variables:
-    DRUPAL_CORE: $DRUPAL_CORE_NEXT_NEXT_MINOR
+    DRUPAL_CORE: $DRUPAL_CORE_NEXT_MINOR
 
 phpunit (11.5 pgsql):
-  extends: phpunit (11.3 pgsql)
+  extends: phpunit (11.4 pgsql)
   variables:
-    DRUPAL_CORE: $DRUPAL_CORE_NEXT_NEXT_MINOR
+    DRUPAL_CORE: $DRUPAL_CORE_NEXT_MINOR
 
 phpunit (11.5 mysql):
-  extends: phpunit (11.3 mysql)
+  extends: phpunit (11.4 mysql)
   variables:
-    DRUPAL_CORE: $DRUPAL_CORE_NEXT_NEXT_MINOR
+    DRUPAL_CORE: $DRUPAL_CORE_NEXT_MINOR
 
 # Some dev dependencies don't support Drupal 12 yet, so this job ignores their
 # core constraints.
 phpunit (12 sqlite):
-  extends: phpunit (11.3 sqlite)
+  extends: phpunit (11.4 sqlite)
   image:
     name: ghcr.io/drupal-canvas/drupal-testing/canvas:nightly-php8.5
   variables:

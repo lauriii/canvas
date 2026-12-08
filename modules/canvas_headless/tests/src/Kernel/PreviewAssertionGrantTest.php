@@ -151,7 +151,6 @@ class PreviewAssertionGrantTest extends AuthorizedRequestBase {
    */
   public function testAdministrativeEditorStaysWithinCeiling(): void {
     $admin_role = $this->createAdminRole('admin', 'admin');
-    \assert(\is_string($admin_role));
     $this->editor->addRole($admin_role)->save();
 
     $response = $this->exchange($this->mintAssertion());

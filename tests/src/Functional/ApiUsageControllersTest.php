@@ -55,7 +55,6 @@ class ApiUsageControllersTest extends HttpApiTestBase {
       // missing permission.
       Color::ADMIN_PERMISSION,
     ]);
-    \assert($user instanceof UserInterface);
     $this->httpApiUser = $user;
 
     $this->drupalLogin($this->httpApiUser);

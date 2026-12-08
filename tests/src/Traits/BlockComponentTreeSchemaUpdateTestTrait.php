@@ -21,23 +21,11 @@ trait BlockComponentTreeSchemaUpdateTestTrait {
    *   - The expected values [violations and text] for each component instance.
    */
   public static function getValidTreesForASchemaUpdate(): \Generator {
-    // This test must pass on every supported core version. Component version hashes are influenced by their
-    // config schema, and for blocks that means depending on the block.settings.*. As block_settings changed between
-    // core versions, there is no single block where we can have the same hash across all of them. So we need to
-    // hardcode these per version.
+    // Component version hashes are influenced by their config schema, and for
+    // blocks that means depending on the `block.settings.*` config schema.
     // @see \Drupal\canvas\ComponentSource\ComponentSourceBase::generateVersionHash()
-    $canvas_test_block_input_none_version = match(TRUE) {
-      // The 11.4.x version
-      version_compare(\Drupal::VERSION, "11.4", '>=') => "a21446485b68f314",
-      // The 11.3.x version (the minimum supported).
-      default => "cc3a0b22af30e414",
-    };
-    $canvas_test_block_input_schema_change_poc_versions = match(TRUE) {
-      // The 11.4.x version
-      version_compare(\Drupal::VERSION, "11.4", '>=') => ["abe721cccd8b0087", "f90417fe5e93dc5e"],
-      // The 11.3.x version (the minimum supported).
-      default => ["be1c58840b392d8f", "0b5af0d270d99618"],
-    };
+    $canvas_test_block_input_none_version = "a21446485b68f314";
+    $canvas_test_block_input_schema_change_poc_versions = ["abe721cccd8b0087", "f90417fe5e93dc5e"];
     yield 'tree with no blocks with update' => [
       [
         [

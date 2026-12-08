@@ -28,7 +28,6 @@ use Drupal\Tests\BrowserTestBase;
 use Drupal\Tests\canvas\Traits\GenerateComponentConfigTrait;
 use Drupal\Tests\field\Traits\EntityReferenceFieldCreationTrait;
 use Drupal\Tests\media\Traits\MediaTypeCreationTrait;
-use Drupal\user\UserInterface;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -75,7 +74,6 @@ final class DefaultContentExportImportTest extends BrowserTestBase {
     $entityRepository = $this->container->get(EntityRepositoryInterface::class);
     self::assertInstanceOf(EntityRepository::class, $entityRepository);
     $original_user = $this->createUser(['access content']);
-    self::assertInstanceOf(UserInterface::class, $original_user);
     $this->drupalLogin($original_user);
     $image_uri = $this->getRandomGenerator()
       ->image(uniqid('public://') . '.png', '200x200', '400x400');

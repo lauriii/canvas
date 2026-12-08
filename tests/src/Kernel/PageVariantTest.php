@@ -484,7 +484,6 @@ final class PageVariantTest extends CanvasKernelTestBase {
     // @see \Drupal\canvas\EntityHandlers\PageVariantAccessControlHandler
     $this->installEntitySchema('user');
     $admin = $this->createUser([PageVariant::ADMIN_PERMISSION]);
-    self::assertNotFalse($admin);
     self::assertTrue($variant->access('delete', $admin));
 
     // The variant is not the site default, so deletion is allowed. Deleting it

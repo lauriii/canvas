@@ -1538,14 +1538,7 @@ class PropExpressionTest extends UnitTestCase {
    */
   #[IgnoreDeprecations]
   public function testInvalidFieldPropExpressionDueToMultipleFieldPropNamesWithoutMultipleFieldNames(): void {
-    // expectUserDeprecationMessage() needs Drupal 11.4, and Drupal 12 removed
-    // expectDeprecation().
-    if (version_compare(\Drupal::VERSION, '11.4', '>=')) {
-      $this->expectUserDeprecationMessage(self::EXPECT_DEPRECATION_3563451);
-    }
-    else {
-      $this->expectDeprecation(self::EXPECT_DEPRECATION_3563451);
-    }
+    $this->expectUserDeprecationMessage(self::EXPECT_DEPRECATION_3563451);
     $this->expectException(\InvalidArgumentException::class);
     $this->expectExceptionMessage('A field property name must be specified for every field name, and in the same order.');
     new FieldPropExpression(
@@ -1570,14 +1563,7 @@ class PropExpressionTest extends UnitTestCase {
    */
   #[IgnoreDeprecations]
   public function testInvalidFieldPropExpressionDueToOnlyNullFieldPropNames(): void {
-    // expectUserDeprecationMessage() needs Drupal 11.4, and Drupal 12 removed
-    // expectDeprecation().
-    if (version_compare(\Drupal::VERSION, '11.4', '>=')) {
-      $this->expectUserDeprecationMessage(self::EXPECT_DEPRECATION_3563451);
-    }
-    else {
-      $this->expectDeprecation(self::EXPECT_DEPRECATION_3563451);
-    }
+    $this->expectUserDeprecationMessage(self::EXPECT_DEPRECATION_3563451);
     $this->expectException(\InvalidArgumentException::class);
     $this->expectExceptionMessage('At least one of the field names must have a field property specified; otherwise it should be omitted (␀ can only be used when a subset of the bundles does not provide a certain value).');
     new FieldPropExpression(
@@ -1601,14 +1587,7 @@ class PropExpressionTest extends UnitTestCase {
    */
   #[IgnoreDeprecations]
   public function testInvalidFieldPropExpressionDueToDuplicateBundles(): void {
-    // expectUserDeprecationMessage() needs Drupal 11.4, and Drupal 12 removed
-    // expectDeprecation().
-    if (version_compare(\Drupal::VERSION, '11.4', '>=')) {
-      $this->expectUserDeprecationMessage(self::EXPECT_DEPRECATION_3563451);
-    }
-    else {
-      $this->expectDeprecation(self::EXPECT_DEPRECATION_3563451);
-    }
+    $this->expectUserDeprecationMessage(self::EXPECT_DEPRECATION_3563451);
     $this->expectException(\InvalidArgumentException::class);
     $this->expectExceptionMessage('Duplicate bundles are nonsensical.');
     new FieldPropExpression(
@@ -1630,14 +1609,7 @@ class PropExpressionTest extends UnitTestCase {
   #[TestWith([['foo' => 'field_media_image', 'bar' => 'field_media_image_1']])]
   #[IgnoreDeprecations]
   public function testInvalidFieldPropExpressionDueToFieldNameMismatch(array $field_name): void {
-    // expectUserDeprecationMessage() needs Drupal 11.4, and Drupal 12 removed
-    // expectDeprecation().
-    if (version_compare(\Drupal::VERSION, '11.4', '>=')) {
-      $this->expectUserDeprecationMessage(self::EXPECT_DEPRECATION_3563451);
-    }
-    else {
-      $this->expectDeprecation(self::EXPECT_DEPRECATION_3563451);
-    }
+    $this->expectUserDeprecationMessage(self::EXPECT_DEPRECATION_3563451);
     $this->expectException(\InvalidArgumentException::class);
     $this->expectExceptionMessage('A field name must be specified for every bundle, and in the same order.');
     new FieldPropExpression(

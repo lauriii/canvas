@@ -54,7 +54,6 @@ final class ComponentCatalogRestrictionTest extends CanvasKernelTestBase {
     $this->generateComponentConfig();
 
     $user = $this->createUser([Page::CREATE_PERMISSION]);
-    \assert($user !== FALSE);
     $this->container->get(AccountProxyInterface::class)->setAccount($user);
   }
 

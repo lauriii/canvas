@@ -59,13 +59,11 @@ final class ApiConfigAutoSaveControllersTest extends HttpApiTestBase {
       BrandKit::ADMIN_PERMISSION,
       JavaScriptComponent::ADMIN_PERMISSION,
     ]);
-    \assert($user instanceof UserInterface);
     $this->httpApiUser = $user;
 
     // Create a user with an arbitrary permission that is not related to
     // accessing any Canvas resources.
     $user2 = $this->createUser(['view media']);
-    \assert($user2 instanceof UserInterface);
     $this->limitedPermissionsUser = $user2;
   }
 

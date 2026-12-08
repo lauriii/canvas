@@ -8,7 +8,6 @@ use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\EntityHandlers\ContentTemplateAwareViewBuilder;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Routing\RouteBuilderInterface;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\taxonomy\Entity\Term;
 use Drupal\taxonomy\Entity\Vocabulary;
 use Drupal\Tests\canvas\TestSite\CanvasTestSetup;
@@ -105,7 +104,6 @@ final class TaxonomyTermTemplatesTest extends FunctionalTestBase {
     $this->assertSame('taxonomy_term.tags.full', $template->id());
 
     $account = $this->drupalCreateUser(['access content']);
-    $this->assertInstanceOf(AccountInterface::class, $account);
     $this->drupalLogin($account);
 
     // The premise of this test: core's View is installed and owns the route.

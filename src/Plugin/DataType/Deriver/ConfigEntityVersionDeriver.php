@@ -43,7 +43,6 @@ final class ConfigEntityVersionDeriver implements ContainerDeriverInterface {
     if (!empty($this->derivatives) && !empty($this->derivatives[$derivative_id])) {
       return $this->derivatives[$derivative_id];
     }
-    \assert(\is_array($base_plugin_definition));
     $this->getDerivativeDefinitions($base_plugin_definition);
     if (isset($this->derivatives[$derivative_id])) {
       return $this->derivatives[$derivative_id];
@@ -55,6 +54,7 @@ final class ConfigEntityVersionDeriver implements ContainerDeriverInterface {
    * {@inheritdoc}
    */
   public function getDerivativeDefinitions($base_plugin_definition) {
+    \assert(\is_array($base_plugin_definition));
     // Also keep the 'config_entity_version' defined as is.
     $this->derivatives[''] = $base_plugin_definition;
     // Add definitions for each config entity type.

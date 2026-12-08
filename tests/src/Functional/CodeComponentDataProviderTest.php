@@ -12,7 +12,6 @@ use Drupal\Component\Utility\UrlHelper;
 use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
 use Drupal\Core\Language\LanguageManagerInterface;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\node\Entity\Node;
 use Drupal\Tests\canvas\TestSite\CanvasTestSetup;
@@ -57,7 +56,6 @@ class CodeComponentDataProviderTest extends FunctionalTestBase {
     $page->save();
 
     $regular_user = $this->drupalCreateUser(['access content']);
-    $this->assertInstanceOf(AccountInterface::class, $regular_user);
     $this->drupalLogin($regular_user);
 
     $this->drupalGet($page->toUrl());
@@ -93,7 +91,6 @@ class CodeComponentDataProviderTest extends FunctionalTestBase {
     $page->save();
 
     $regular_user = $this->drupalCreateUser(['access content']);
-    $this->assertInstanceOf(AccountInterface::class, $regular_user);
     $this->drupalLogin($regular_user);
 
     $this->drupalGet($page->toUrl());
@@ -143,7 +140,6 @@ class CodeComponentDataProviderTest extends FunctionalTestBase {
     $page->save();
 
     $regular_user = $this->drupalCreateUser(['access content']);
-    $this->assertInstanceOf(AccountInterface::class, $regular_user);
     $this->drupalLogin($regular_user);
 
     // The published page only attaches the asset libraries for the code
@@ -179,7 +175,6 @@ class CodeComponentDataProviderTest extends FunctionalTestBase {
     $page->save();
 
     $regular_user = $this->drupalCreateUser(['access content']);
-    $this->assertInstanceOf(AccountInterface::class, $regular_user);
     $this->drupalLogin($regular_user);
 
     $this->drupalGet($page->toUrl());
@@ -226,7 +221,6 @@ class CodeComponentDataProviderTest extends FunctionalTestBase {
     $id = $page->id();
 
     $regular_user = $this->drupalCreateUser(['access content']);
-    $this->assertInstanceOf(AccountInterface::class, $regular_user);
     $this->drupalLogin($regular_user);
 
     // Visit the English (default) canonical route.
@@ -379,7 +373,6 @@ class CodeComponentDataProviderTest extends FunctionalTestBase {
     // French translation: it is reported as `translationAvailable: false` (a
     // fallback URL), indistinguishable from an untranslated language.
     $unprivileged_user = $this->drupalCreateUser(['access content']);
-    $this->assertInstanceOf(AccountInterface::class, $unprivileged_user);
     $this->drupalLogin($unprivileged_user);
     $this->drupalGet($page->toUrl());
     $drupalSettings = $this->getDrupalSettings();
@@ -398,7 +391,6 @@ class CodeComponentDataProviderTest extends FunctionalTestBase {
     // reported as `translationAvailable: true`; the gate is per user, not a
     // blanket hide.
     $editor_user = $this->drupalCreateUser([Page::EDIT_PERMISSION, 'access content']);
-    $this->assertInstanceOf(AccountInterface::class, $editor_user);
     $this->drupalLogin($editor_user);
     $this->drupalGet($page->toUrl());
     $drupalSettings = $this->getDrupalSettings();
@@ -438,7 +430,6 @@ class CodeComponentDataProviderTest extends FunctionalTestBase {
       'administer nodes',
       'administer content templates',
     ]);
-    $this->assertInstanceOf(AccountInterface::class, $admin_user);
     $this->drupalLogin($admin_user);
     $template_tree = ([
       [
@@ -524,7 +515,6 @@ class CodeComponentDataProviderTest extends FunctionalTestBase {
     $this->container->get(ModuleInstallerInterface::class)->install(['node']);
 
     $regular_user = $this->drupalCreateUser([ContentTemplate::ADMIN_PERMISSION, 'access content', 'administer nodes']);
-    $this->assertInstanceOf(AccountInterface::class, $regular_user);
     $this->drupalLogin($regular_user);
 
     $this->drupalGet('canvas/not-a-real-route');

@@ -10,7 +10,6 @@ use Drupal\canvas\Entity\PageRegion;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\File\FileExists;
 use Drupal\Core\File\FileSystemInterface;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\StreamWrapper\PublicStream;
 use Drupal\file\Entity\File;
 use Drupal\image\ImageStyleInterface;
@@ -67,7 +66,6 @@ trait AutoSaveManagerTestTrait {
     $avatarUrl = $imageStyle->buildUrl($fileUri);
 
     $account1 = $this->createUser($permissions, values: ['user_picture' => $picture]);
-    self::assertInstanceOf(AccountInterface::class, $account1);
     $this->setCurrentUser($account1);
 
     return [$account1, $avatarUrl];

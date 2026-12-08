@@ -11,7 +11,7 @@
     }
   ],
   "require": {
-        "drupal/core": "^11.3 || ^12",
+        "drupal/core": "^11.4.8 || ^12",
         "justinrainbow/json-schema": "^6.8.0"
     },
     "require-dev": {

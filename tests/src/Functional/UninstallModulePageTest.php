@@ -6,7 +6,6 @@ namespace Drupal\Tests\canvas\Functional;
 
 use Drupal\canvas\CanvasNotificationHandler;
 use Drupal\Tests\BrowserTestBase;
-use Drupal\user\UserInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -32,7 +31,6 @@ class UninstallModulePageTest extends BrowserTestBase {
    */
   public function testUninstallModulePage(): void {
     $account = $this->createUser(['administer modules']);
-    \assert($account instanceof UserInterface);
     $this->drupalLogin($account);
 
     // Trigger lazy creation of both notification tables.

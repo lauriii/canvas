@@ -36,7 +36,6 @@ use Drupal\Tests\node\Traits\ContentTypeCreationTrait;
 use Drupal\Tests\user\Traits\UserCreationTrait;
 use Drupal\user\Entity\Role;
 use Drupal\user\RoleInterface;
-use Drupal\user\UserInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
@@ -517,10 +516,6 @@ final class EmbeddedPreviewSubscriberTest extends CanvasKernelTestBase {
     $other_editor = $this->createUser([...$preview_permissions, 'view own unpublished content']);
     $reader = $this->createUser(['access content', 'view own unpublished content', Page::EDIT_PERMISSION]);
     $page_editor = $this->createUser([...$preview_permissions, Page::EDIT_PERMISSION]);
-    self::assertInstanceOf(UserInterface::class, $author);
-    self::assertInstanceOf(UserInterface::class, $other_editor);
-    self::assertInstanceOf(UserInterface::class, $reader);
-    self::assertInstanceOf(UserInterface::class, $page_editor);
     $author_draft = Node::create([
       'type' => 'article',
       'title' => 'Never published draft',

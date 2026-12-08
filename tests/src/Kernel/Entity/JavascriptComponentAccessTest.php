@@ -16,7 +16,6 @@ use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
-use Drupal\user\UserInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -72,7 +71,6 @@ final class JavascriptComponentAccessTest extends CanvasKernelTestBase {
     self::assertEntityIsValid($js_component);
     $js_component->save();
     $code_component_maintainer = $this->createUser([JavaScriptComponent::ADMIN_PERMISSION]);
-    \assert($code_component_maintainer instanceof UserInterface);
     self::assertEquals(
       AccessResult::allowed()->addCacheContexts(['user.permissions']),
       $js_component->access('delete', $code_component_maintainer, TRUE),

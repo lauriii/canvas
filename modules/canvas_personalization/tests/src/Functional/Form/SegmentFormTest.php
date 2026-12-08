@@ -6,7 +6,6 @@ namespace Drupal\Tests\canvas_personalization\Functional\Form;
 
 use Drupal\canvas_personalization\Entity\Segment;
 use Drupal\canvas_personalization\Plugin\Condition\UtmParameters;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Tests\BrowserTestBase;
 use Drupal\Tests\canvas\Traits\ContribStrictConfigSchemaTestTrait;
 use PHPUnit\Framework\Attributes\Group;
@@ -58,7 +57,6 @@ final class SegmentFormTest extends BrowserTestBase {
       'administer site configuration',
       Segment::ADMIN_PERMISSION,
     ]);
-    \assert($admin_user instanceof AccountInterface);
     $this->drupalLogin($admin_user);
     $this->drupalGet('/admin/structure/segment/add');
     $this->assertSession()->elementExists('xpath', '//table[@id="rules-id"]//td[text() = "No rules added yet."]');

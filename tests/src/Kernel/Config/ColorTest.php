@@ -23,7 +23,6 @@ use Drupal\language\ConfigurableLanguageManagerInterface;
 use Drupal\language\Entity\ConfigurableLanguage;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
-use Drupal\user\UserInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -850,7 +849,6 @@ final class ColorTest extends CanvasKernelTestBase {
   public function testDeleteAccessIsGatedByUsage(): void {
     $color = self::createTestColor();
     $brand_kit_maintainer = $this->createUser([Color::ADMIN_PERMISSION]);
-    \assert($brand_kit_maintainer instanceof UserInterface);
     $entity_type_manager = $this->container->get(EntityTypeManagerInterface::class);
     $auto_save_manager = $this->container->get(AutoSaveManager::class);
 
@@ -988,7 +986,6 @@ final class ColorTest extends CanvasKernelTestBase {
   public function testDeleteAccessCacheabilityLapsesWhenTheGateFlips(): void {
     $color = self::createTestColor();
     $brand_kit_maintainer = $this->createUser([Color::ADMIN_PERMISSION]);
-    \assert($brand_kit_maintainer instanceof UserInterface);
     $checksum_provider = $this->container->get(CacheTagsChecksumInterface::class);
     $access_control_handler = $this->container->get(EntityTypeManagerInterface::class)
       ->getAccessControlHandler(Color::ENTITY_TYPE_ID);

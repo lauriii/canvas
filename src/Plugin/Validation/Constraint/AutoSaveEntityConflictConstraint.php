@@ -26,7 +26,7 @@ class AutoSaveEntityConflictConstraint extends EntityChangedConstraint {
   /**
    * The default violation message.
    *
-   * @var string
+   * @var mixed
    */
   public $message = 'Conflict detected';
 

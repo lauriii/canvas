@@ -7,7 +7,6 @@ namespace Drupal\Tests\canvas\Functional\Config;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\PropSource\PropSource;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\Tests\canvas\Functional\FunctionalTestBase;
@@ -175,7 +174,6 @@ final class ContentTemplateOnDependencyRemovalTest extends FunctionalTestBase {
     // Log in with permission to administer fields, and go delete one of the
     // fields in use by the template.
     $account = $this->drupalCreateUser(['administer node fields']);
-    \assert($account instanceof AccountInterface);
     $this->drupalLogin($account);
     $this->drupalGet('/admin/structure/types/manage/article/fields/node.article.field_slogan/delete');
     // The template should be among the things being updated, but nothing should
@@ -237,7 +235,6 @@ final class ContentTemplateOnDependencyRemovalTest extends FunctionalTestBase {
     // entity_test module (which provides the single_internal_property_test
     // field type) cannot be uninstalled.
     $account = $this->drupalCreateUser(['administer modules']);
-    \assert($account instanceof AccountInterface);
     $this->drupalLogin($account);
     $this->drupalGet('/admin/modules/uninstall');
     $assert_session->elementAttributeExists('named', ['field', 'Entity CRUD test module'], 'disabled');

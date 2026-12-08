@@ -671,12 +671,10 @@ final class Component extends VersionedConfigEntityBase implements ComponentInte
     // as syncing, so recipe-provided Components do not auto-create Folders.
     $is_syncing = \Drupal::isConfigSyncing();
     if (version_compare(\Drupal::VERSION, '11.4.8', '>=')) {
-      // @phpstan-ignore staticMethod.notFound (added in Drupal 11.4.8)
       $is_syncing = $is_syncing || RecipeRunner::isApplying();
     }
     elseif (\in_array('installRecipeConfig', array_column(debug_backtrace(), 'function'), TRUE)) {
-      // @todo Remove this fallback once Canvas requires Drupal >= 11.4.8, which
-      //   added RecipeRunner::isApplying().
+      // @todo Remove this fallback in https://git.drupalcode.org/project/canvas/-/work_items/3591985: Canvas requires Drupal >= 11.4.8, which added RecipeRunner::isApplying().
       // Assert the bug is still present. This will start failing as soon as the
       // upstream bug is fixed.
       \assert(!\Drupal::isConfigSyncing());

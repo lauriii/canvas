@@ -7,7 +7,6 @@ namespace Drupal\Tests\canvas\Kernel\Render;
 use Drupal\canvas\Entity\Page;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\Render\HtmlResponse;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Url;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
@@ -55,7 +54,6 @@ final class ComponentTreeFieldRenderingTest extends CanvasKernelTestBase {
       Page::EDIT_PERMISSION,
     ];
     $account = $this->createUser($permissions);
-    self::assertInstanceOf(AccountInterface::class, $account);
     $this->setCurrentUser($account);
 
     $page = Page::create([

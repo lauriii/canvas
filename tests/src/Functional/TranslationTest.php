@@ -33,7 +33,6 @@ use Drupal\node\NodeInterface;
 use Drupal\Tests\ApiRequestTrait;
 use Drupal\Tests\canvas\Traits\ConstraintViolationsTestTrait;
 use Drupal\Tests\content_translation\Traits\ContentTranslationTestTrait;
-use Drupal\user\UserInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -1250,7 +1249,6 @@ class TranslationTest extends FunctionalTestBase {
     $fr_delete_url = Url::fromUserInput("/fr/canvas/api/v0/content/canvas_page/{$page_id}/translations");
 
     $user = $this->drupalCreateUser([]);
-    \assert($user instanceof UserInterface);
     $this->drupalLogin($user);
     $request_options['headers']['X-CSRF-Token'] = $this->drupalGet('session/token');
     // Attempting to delete non-default translation without the correct
@@ -1263,7 +1261,6 @@ class TranslationTest extends FunctionalTestBase {
     self::assertTrue($reloaded->hasTranslation('fr'));
 
     $user = $this->drupalCreateUser([Page::EDIT_PERMISSION]);
-    \assert($user instanceof UserInterface);
     $this->drupalLogin($user);
     $request_options['headers']['X-CSRF-Token'] = $this->drupalGet('session/token');
 
@@ -1334,7 +1331,6 @@ class TranslationTest extends FunctionalTestBase {
     $fr_delete_url = Url::fromUserInput("/fr/canvas/api/v0/config/{$entity_type_id}/{$entity_id}/translations");
 
     $user = $this->drupalCreateUser([]);
-    \assert($user instanceof UserInterface);
     $this->drupalLogin($user);
     $request_options['headers']['X-CSRF-Token'] = $this->drupalGet('session/token');
     // Attempting to delete non-default translation without the correct
@@ -1346,7 +1342,6 @@ class TranslationTest extends FunctionalTestBase {
     self::assertFalse($override->isNew());
 
     $user = $this->drupalCreateUser(['translate configuration']);
-    \assert($user instanceof UserInterface);
     $this->drupalLogin($user);
     $request_options['headers']['X-CSRF-Token'] = $this->drupalGet('session/token');
 

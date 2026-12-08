@@ -15,7 +15,6 @@ use Drupal\Core\Config\ConfigImporterException;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\user\Traits\UserCreationTrait;
-use Drupal\user\UserInterface;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 
@@ -100,7 +99,6 @@ final class ColorConfigImportValidatorTest extends CanvasKernelTestBase {
 
     // The color is now allowed to be deleted through the UI…
     $brand_kit_maintainer = $this->createUser([Color::ADMIN_PERMISSION]);
-    \assert($brand_kit_maintainer instanceof UserInterface);
     self::assertTrue($this->color->access('delete', $brand_kit_maintainer));
 
     // …but not through a configuration import.

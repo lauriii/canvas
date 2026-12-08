@@ -1624,7 +1624,6 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     self::assertInstanceOf(AccessManagerInterface::class, $access_manager);
     self::assertTrue($access_manager->checkNamedRoute('canvas.api.content.list', ['entity_type' => 'node']));
     $reader = $this->createUser(['access content']);
-    self::assertInstanceOf(AccountInterface::class, $reader);
     self::assertFalse($access_manager->checkNamedRoute('canvas.api.content.list', ['entity_type' => 'node'], $reader));
 
     // A node whose bundle exposes an active slot is listable.

@@ -7,7 +7,6 @@ namespace Drupal\Tests\canvas_personalization\Kernel;
 use Drupal\Core\Recipe\Recipe;
 use Drupal\Core\Recipe\RecipeRunner;
 use Drupal\Core\Render\HtmlResponse;
-use Drupal\Core\Session\AccountInterface;
 use Drupal\FunctionalTests\Core\Recipe\RecipeTestTrait;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\RequestTrait;
@@ -53,7 +52,6 @@ final class PersonalizationTest extends KernelTestBase {
       'access content',
     ];
     $account = $this->createUser($permissions);
-    self::assertInstanceOf(AccountInterface::class, $account);
     $this->setCurrentUser($account);
   }
 
