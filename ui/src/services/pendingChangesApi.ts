@@ -52,6 +52,8 @@ export interface ConflictErrorMeta {
   label?: string;
   api_auto_save_key?: string;
   conflict_id?: string;
+  // The hash of the change that was published when the error occurred.
+  data_hash?: string;
 }
 
 export interface ErrorResponse {
@@ -90,6 +92,32 @@ const isPendingChangesResponse = (
 export const getAutoSaveKeyFromError = (
   error: ConflictError,
 ): string | undefined => error.meta?.api_auto_save_key ?? error.source.pointer;
+
+/**
+ * Adds the hash of the published change to each error about a change.
+ *
+ * This allows hiding an error once its entity is changed again.
+ *
+ * @see getCurrentErrors() in components/review/utils.ts
+ */
+const withPublishedDataHashes = (
+  response: ErrorResponse | undefined,
+  published: PendingChanges,
+): ErrorResponse | undefined => {
+  if (!Array.isArray(response?.errors)) {
+    return response;
+  }
+  return {
+    ...response,
+    errors: response.errors.map((error) => {
+      const dataHash =
+        published[error.meta?.api_auto_save_key ?? '']?.data_hash;
+      return dataHash
+        ? { ...error, meta: { ...error.meta, data_hash: dataHash } }
+        : error;
+    }),
+  };
+};
 
 const isResolvableConflictError = (error?: ConflictError): boolean =>
   error?.code === CONFLICT_CODE.DETECTED;
@@ -224,7 +252,7 @@ export const pendingChangesApi = createApi({
           dispatch(setPreviousPendingChanges());
           dispatch(setErrors());
         } catch (error: any) {
-          dispatch(setErrors(error.error?.data));
+          dispatch(setErrors(withPublishedDataHashes(error.error?.data, body)));
 
           // Handle conflicts
           // @todo https://www.drupal.org/i/3503404
