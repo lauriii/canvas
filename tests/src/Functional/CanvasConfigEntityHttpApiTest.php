@@ -424,11 +424,11 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $this->assertSame([
       'errors' => [
         [
-          'detail' => 'The property heading is required.',
+          'detail' => '"Heading" in Canvas test SDC with props but no slots is required.',
           'source' => ['pointer' => 'model.a3ade070-dc70-4989-b078-85cfd8fc741e.heading'],
         ],
         [
-          'detail' => 'The property heading is required.',
+          'detail' => '"Heading" in Canvas test SDC with props but no slots is required.',
           'source' => ['pointer' => 'model.67d6b081-a62f-463c-a5d8-42a145ec7243.heading'],
         ],
       ],
@@ -602,7 +602,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $this->assertSame([
       'errors' => [
         [
-          'detail' => 'The property width is required.',
+          'detail' => '"Width" in One Column is required.',
           'source' => ['pointer' => 'model.c4074d1f-149a-4662-aaf3-615151531cf6.width'],
         ],
       ],
@@ -668,7 +668,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $this->assertSame([
       'errors' => [
         [
-          'detail' => 'The property heading is required.',
+          'detail' => '"Heading" in Canvas test SDC with props but no slots is required.',
           'source' => ['pointer' => 'model.a3ade070-dc70-4989-b078-85cfd8fc741e.heading'],
         ],
       ],

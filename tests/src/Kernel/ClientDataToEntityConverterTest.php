@@ -214,7 +214,7 @@ class ClientDataToEntityConverterTest extends KernelTestBase {
         // The failed transformation above results in an empty value for the
         // entire SDC prop. Which then fails SDC validation.
         // @see \Drupal\Core\Theme\Component\ComponentValidator::validateProps()
-        'model.' . self::TEST_IMAGE_UUID . '.image' => 'The property image is required.',
+        'model.' . self::TEST_IMAGE_UUID . '.image' => '"Image" in Test SDC Image is required.',
       ],
       // The error above happens in `\Drupal\canvas\Controller\ClientServerConversionTrait::convertClientToServer()`
       // therefore the title, as well as other entity fields will not be updated.
@@ -236,8 +236,8 @@ class ClientDataToEntityConverterTest extends KernelTestBase {
     $this->assertConvert(
       $invalid_missing_heading_props_client_json,
       [
-        'model.' . self::TEST_HEADING_UUID . '.text' => 'The property text is required.',
-        'model.' . self::TEST_HEADING_UUID . '.element' => 'The property element is required.',
+        'model.' . self::TEST_HEADING_UUID . '.text' => '"Text" in Heading is required.',
+        'model.' . self::TEST_HEADING_UUID . '.element' => '"Element" in Heading is required.',
       ],
       // The error above happens in `\Drupal\canvas\Controller\ClientServerConversionTrait::convertClientToServer()`
       // therefore the title, as well as other entity fields will not be updated.

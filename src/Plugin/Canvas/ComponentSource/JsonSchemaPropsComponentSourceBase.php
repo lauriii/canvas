@@ -1024,6 +1024,12 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
         if (\str_contains($prop_name, '/')) {
           [, $prop_name] = \explode('/', $prop_name);
         }
+        // Name the input and the component instead of the machine name in
+        // the validator's "The property … is required" message.
+        if (\in_array($prop_name, $required_props, TRUE) && ($resolvedInputValues[$prop_name] ?? NULL) === NULL) {
+          $metadata = $this->getMetadata();
+          $prop_error_message = \sprintf('"%s" in %s is required.', $metadata->schema['properties'][$prop_name]['title'] ?? $prop_name, $metadata->name);
+        }
         $violations->add(
           new ConstraintViolation(
             $prop_error_message,

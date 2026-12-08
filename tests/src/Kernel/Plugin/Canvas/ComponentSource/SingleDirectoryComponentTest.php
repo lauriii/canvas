@@ -1847,7 +1847,7 @@ HTML
       'component_id' => 'sdc.canvas_test_sdc.crash',
       'inputs' => [],
       'expected_validation_errors' => [
-        \sprintf('2.inputs.%s.crash', self::UUID_CRASH_TEST_DUMMY) => 'The property crash is required.',
+        \sprintf('2.inputs.%s.crash', self::UUID_CRASH_TEST_DUMMY) => '"Crash" in Canvas test SDC that crashes when \'crash\' prop is TRUE is required.',
       ],
       'expected_exception' => NULL,
       'expected_output_selector' => 'h1:contains("test")',
