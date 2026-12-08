@@ -1135,6 +1135,14 @@ abstract class JsonSchemaPropsComponentSourceBase extends ComponentSourceBase im
         // undefined.
         $disabled = !$source instanceof DefaultRelativeUrlPropSource;
         $source = $default_static_source;
+        // Evaluate a copy of the default, as ::clientModelToInput() does for
+        // static inputs, so the field type normalizes the value for its widget.
+        // For example, a scheme-less link URI gains the `internal:` scheme.
+        // @see \Drupal\canvas\TypedData\LinkUrl::getValue()
+        if (!$source->fieldItemList->isEmpty()) {
+          $source = $source->withValue($source->fieldItemList->getValue());
+          $source->evaluate($entity_object_for_field_widget, is_required: FALSE);
+        }
       }
 
       $field_widget_plugin_id = $static_prop_source_field_definition['field_widget'];
