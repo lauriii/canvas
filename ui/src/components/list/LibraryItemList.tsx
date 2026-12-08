@@ -80,8 +80,13 @@ function LibraryItemList<T extends { id: string; name: string }>({
         ) as unknown as AllowedItemTypes,
       };
     })
-    .filter((folder) =>
-      searchTerm ? Object.keys(folder.items).length > 0 : true,
+    // Leave out folders with nothing to show: those with no match for the
+    // search, and in Edit's insert-only Library, any empty folder. Edit leaves
+    // out items hidden in Edit mode, and nothing can be dropped on its folders.
+    .filter(
+      (folder) =>
+        (!searchTerm && !readOnlyFolders) ||
+        Object.keys(folder.items).length > 0,
     );
 
   // Only show Callout if there are no items to show and loading is done.
