@@ -83,6 +83,7 @@ const LinkedFieldBox = ({
           <button
             className={clsx(styles.iconBox, styles.closeIcon)}
             onClick={unlinkField}
+            aria-label={`Unlink ${shortTitle}`}
           >
             <Cross2Icon />
           </button>
