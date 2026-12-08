@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   ComponentInstanceIcon,
   EyeOpenIcon,
@@ -36,7 +36,10 @@ export const PREVIEW_AS_EDITOR_TOOLTIP =
  *
  * In Edit, builders can also preview Edit as an editor. While they do, the
  * switch makes way for a "Previewing as editor" label and a button to stop,
- * as editors have no switch.
+ * as editors have no switch. Both follow the switch's mode: the brand kit
+ * opened over a page is Build, so it shows the switch set to Build, without
+ * the preview. Turning the preview on or off moves focus to the button that
+ * undoes it, and a live region announces the change.
  *
  * @see useWorkspaceMode()
  * @see usePreviewAsEditor()
@@ -47,34 +50,57 @@ const ModeSwitch = () => {
     usePreviewAsEditor();
   const editDescriptionId = useId();
   const buildDescriptionId = useId();
+  const startPreviewRef = useRef<HTMLButtonElement>(null);
+  const stopPreviewRef = useRef<HTMLButtonElement>(null);
+  // Set when the user toggles the preview here, so focus only moves then.
+  const hasToggledRef = useRef(false);
+  const [announcement, setAnnouncement] = useState('');
+  // The brand kit opened over an Edit page is Build: it shows the switch.
+  const isPreviewing = isPreviewingAsEditor && mode === 'edit';
+
+  // The button that was clicked unmounts, so focus moves to the one that
+  // undoes it instead of falling back to the page.
+  useEffect(() => {
+    if (!hasToggledRef.current) {
+      return;
+    }
+    hasToggledRef.current = false;
+    (isPreviewing ? stopPreviewRef : startPreviewRef).current?.focus();
+  }, [isPreviewing]);
+
+  const togglePreview = (on: boolean) => {
+    hasToggledRef.current = true;
+    setAnnouncement(
+      on ? 'Previewing as editor' : 'Stopped previewing as editor',
+    );
+    setPreviewAsEditor(on);
+  };
+
   if (!canSwitch) {
     return null;
   }
-  if (isPreviewingAsEditor) {
-    return (
-      <Flex
-        align="center"
-        gap="2"
-        className={styles.previewAsEditor}
-        data-accent-color="amber"
-        role="status"
-        data-testid="canvas-preview-as-editor"
+  const content = isPreviewing ? (
+    <Flex
+      align="center"
+      gap="2"
+      className={styles.previewAsEditor}
+      data-accent-color="amber"
+      data-testid="canvas-preview-as-editor"
+    >
+      <EyeOpenIcon aria-hidden="true" />
+      <Text size="1" weight="medium">
+        Previewing as editor
+      </Text>
+      <Button
+        ref={stopPreviewRef}
+        size="1"
+        variant="soft"
+        onClick={() => togglePreview(false)}
       >
-        <EyeOpenIcon aria-hidden="true" />
-        <Text size="1" weight="medium">
-          Previewing as editor
-        </Text>
-        <Button
-          size="1"
-          variant="soft"
-          onClick={() => setPreviewAsEditor(false)}
-        >
-          Stop previewing
-        </Button>
-      </Flex>
-    );
-  }
-  return (
+        Stop previewing
+      </Button>
+    </Flex>
+  ) : (
     // Build uses the violet accent, so the active mode is visible at a glance.
     <span
       className={styles.modeSwitch}
@@ -115,20 +141,28 @@ const ModeSwitch = () => {
       </SegmentedControl.Root>
       <VisuallyHidden id={editDescriptionId}>{EDIT_TOOLTIP}</VisuallyHidden>
       <VisuallyHidden id={buildDescriptionId}>{BUILD_TOOLTIP}</VisuallyHidden>
-      {canPreviewAsEditor && (
+      {canPreviewAsEditor && mode === 'edit' && (
         <Tooltip content={PREVIEW_AS_EDITOR_TOOLTIP}>
           <IconButton
+            ref={startPreviewRef}
             size="1"
             variant="ghost"
             color="gray"
             aria-label="Preview as editor"
-            onClick={() => setPreviewAsEditor(true)}
+            onClick={() => togglePreview(true)}
           >
             <EyeOpenIcon />
           </IconButton>
         </Tooltip>
       )}
     </span>
+  );
+  return (
+    <>
+      {/* Mounted in both states, so screen readers announce its new text. */}
+      <VisuallyHidden role="status">{announcement}</VisuallyHidden>
+      {content}
+    </>
   );
 };
 

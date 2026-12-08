@@ -152,7 +152,7 @@ describe('ModeSwitch', () => {
   });
 
   describe('Preview as editor', () => {
-    it('is offered to builders in Edit, not in Build', () => {
+    it('is offered to builders in Edit', () => {
       renderSwitch('/editor/canvas_page/1');
       expect(
         screen.getByRole('button', { name: 'Preview as editor' }),
@@ -166,22 +166,53 @@ describe('ModeSwitch', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('is not offered with the brand kit open over an Edit page', () => {
+      renderSwitch('/editor/canvas_page/1?task=brand-kit');
+      expect(screen.getByRole('radio', { name: 'Build' })).toBeChecked();
+      expect(
+        screen.queryByRole('button', { name: 'Preview as editor' }),
+      ).not.toBeInTheDocument();
+    });
+
     it('replaces the switch until it is stopped', () => {
       const { store } = renderSwitch('/editor/canvas_page/1');
+      const status = screen.getByRole('status');
+      expect(status).toBeEmptyDOMElement();
+      screen.getByRole('button', { name: 'Preview as editor' }).focus();
       fireEvent.click(
         screen.getByRole('button', { name: 'Preview as editor' }),
       );
 
       // Editors have no switch.
       expect(screen.queryByRole('radio', { name: 'Edit' })).toBeNull();
-      expect(screen.getByRole('status')).toHaveTextContent(
+      expect(screen.getByTestId('canvas-preview-as-editor')).toHaveTextContent(
         'Previewing as editor',
       );
       expect(store.getState().ui.previewAsEditor).toBe(true);
+      // The live region stays mounted, and focus moves to the way back.
+      expect(screen.getByRole('status')).toBe(status);
+      expect(status).toHaveTextContent('Previewing as editor');
+      expect(
+        screen.getByRole('button', { name: 'Stop previewing' }),
+      ).toHaveFocus();
 
       fireEvent.click(screen.getByRole('button', { name: 'Stop previewing' }));
       expect(screen.getByRole('radio', { name: 'Edit' })).toBeChecked();
       expect(store.getState().ui.previewAsEditor).toBe(false);
+      expect(screen.getByRole('status')).toBe(status);
+      expect(status).toHaveTextContent('Stopped previewing as editor');
+      expect(
+        screen.getByRole('button', { name: 'Preview as editor' }),
+      ).toHaveFocus();
+    });
+
+    it('keeps the switch with the brand kit open while the preview is on', () => {
+      const { store } = renderSwitch('/editor/canvas_page/1?task=brand-kit');
+      store.dispatch(setPreviewAsEditor(true));
+      expect(screen.getByRole('radio', { name: 'Build' })).toBeChecked();
+      expect(
+        screen.queryByRole('button', { name: 'Stop previewing' }),
+      ).not.toBeInTheDocument();
     });
 
     it('keeps the switch in Build while the preview is on', () => {
@@ -193,7 +224,9 @@ describe('ModeSwitch', () => {
         </AppWrapper>,
       );
       expect(screen.getByRole('radio', { name: 'Build' })).toBeChecked();
-      expect(screen.queryByRole('status')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Stop previewing' }),
+      ).not.toBeInTheDocument();
     });
   });
 });
