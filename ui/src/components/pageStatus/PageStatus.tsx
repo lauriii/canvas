@@ -65,7 +65,7 @@ export const PageStatusBadge: React.FC<PageStatusBadgeProps> = ({
 const PageStatus = () => {
   const { data: changes, isSuccess: isGetPendingChangesSuccess } =
     useGetAllPendingChangesQuery();
-  const { entityType, entityId } = useParams();
+  const { entityType, entityId, patternId } = useParams();
   const [searchParams] = useSearchParams();
   const language = searchParams.get('language') || undefined;
   const [hasAutoSave, setHasAutoSave] = useState(false);
@@ -97,6 +97,17 @@ const PageStatus = () => {
       dispatch(setHomepageStagedConfigExists(containsHomepageConfig));
     }
   }, [changes, dispatch, isGetPendingChangesSuccess]);
+
+  // A pattern or no-code component is config, which is always published.
+  if (patternId) {
+    return changes ? (
+      <PageStatusBadge
+        isNew={false}
+        isPublished={true}
+        hasAutoSave={findInChanges(changes, patternId, 'pattern')}
+      />
+    ) : null;
+  }
 
   if (fetchedLayout && !isError) {
     const { isNew, isPublished, hasUnsavedStatusChange } = fetchedLayout;

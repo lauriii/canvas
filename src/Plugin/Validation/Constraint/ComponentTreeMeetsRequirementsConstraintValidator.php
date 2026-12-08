@@ -8,6 +8,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
+use Drupal\canvas\PropSource\PropSource;
 use Drupal\Core\Config\Schema\Sequence;
 use Drupal\Core\DependencyInjection\ContainerInjectionInterface;
 use Drupal\Core\TypedData\TypedDataManagerInterface;
@@ -117,7 +118,11 @@ final class ComponentTreeMeetsRequirementsConstraintValidator extends Constraint
           foreach ($intersection as $forbidden_value) {
             $this->context
               ->buildViolation(match($aspect_to_check) {
-                'inputs:prop_sources' => $constraint->propSourceTypeAbsenceMessage,
+                // Content gets inputs linked to component props only by copying
+                // them out of a no-code component, so say how to fix that.
+                'inputs:prop_sources' => $forbidden_value === PropSource::ComponentProp->value
+                  ? $constraint->componentPropSourceAbsenceMessage
+                  : $constraint->propSourceTypeAbsenceMessage,
                 'tree:component_ids' => $constraint->componentAbsenceMessage,
                 'tree:component_interfaces' => $constraint->componentInterfaceAbsenceMessage,
               })

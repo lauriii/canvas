@@ -216,13 +216,27 @@ final class JsonSchemaPropsComponentInstanceUpdater implements ComponentInstance
         }
       }
 
-      $default_explicit_input = $target_source->getDefaultExplicitInput();
-      // Required props must have an example value and hence a value in this
-      // component's default explicit input.
+      // Required props must have an example value, which a freshly placed
+      // component instance gets. An example that cannot be stored in the field
+      // type powering the prop, such as an image URL, is a
+      // DefaultRelativeUrlPropSource.
       // @see \Drupal\canvas\ComponentMetadataRequirementsChecker
-      \assert(\array_key_exists('value', $default_explicit_input[$prop_name]) && $default_explicit_input[$prop_name]['value'] !== NULL);
-      $inputs[$prop_name] = $default_explicit_input[$prop_name]['value'];
+      \assert($target_source instanceof JsonSchemaPropsComponentSourceBase);
+      $inputs[$prop_name] = $target_source->getFreshInstanceInput((string) $component->id(), $prop_name);
+      \assert($inputs[$prop_name] !== NULL);
       $needs_input_update = TRUE;
+    }
+
+    // A no-code component's instances also get the example of an optional
+    // prop that is new in the active version.
+    // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\NoCode::getNewPropsWithExample()
+    if ($target_source instanceof NoCode) {
+      foreach ($target_source->getNewPropsWithExample($from_props) as $prop_name) {
+        if (!\array_key_exists($prop_name, $inputs)) {
+          $inputs[$prop_name] = $target_source->getFreshInstanceInput((string) $component->id(), $prop_name);
+          $needs_input_update = TRUE;
+        }
+      }
     }
 
     if ($needs_input_update) {

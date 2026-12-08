@@ -43,6 +43,7 @@ enum PropSource: string {
   case Static = 'static';
   case HostEntityUrl = 'host-entity-url';
   case HostEntity = 'host-entity';
+  case ComponentProp = 'component-prop';
 
   /**
    * Returns the proper type prefix for a prop source.
@@ -65,6 +66,7 @@ enum PropSource: string {
       HostEntityPropSource::class => self::HostEntity->value,
       StaticPropSource::class => self::Static->value,
       EntityFieldPropSource::class => self::EntityField->value,
+      ComponentPropSource::class => self::ComponentProp->value,
       default => throw new \LogicException('Unknown prop source class.'),
     };
   }
@@ -106,6 +108,11 @@ enum PropSource: string {
       // @see \Drupal\canvas\JsonSchemaInterpreter\JsonSchemaObjectRef::isContentEntityReference()
       // @see \Drupal\canvas\Validation\JsonSchema\ContentEntityReferenceObjectConstraint
       self::HostEntity => HostEntityPropSource::parse($prop_source),
+      // The ComponentPropSource resolves to a prop of the no-code component
+      // instance whose tree is being rendered. Only synced patterns may
+      // contain it.
+      // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\NoCode
+      self::ComponentProp => ComponentPropSource::parse($prop_source),
       // The AdaptedPropSource is the exception: it composes multiple other prop
       // sources, and those are listed under `adapterInputs`.
       // @phpstan-ignore-next-line argument.type

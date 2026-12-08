@@ -17,14 +17,33 @@
  * Which would be derived as the "link" type. The same shape without the
  * "format" property would be derived as the "text" type.
  *
+ * Each type also has an icon, which shows the type of a prop wherever the prop
+ * is referred to, such as on an input linked to it.
+ *
  * @see config/schema/canvas.schema.yml#canvas.js_component.*.mapping.props
  */
+
+import {
+  CalendarIcon,
+  ColorWheelIcon,
+  FileIcon,
+  FileTextIcon,
+  ImageIcon,
+  Link2Icon,
+  ListBulletIcon,
+  SwitchIcon,
+  TextAlignLeftIcon,
+  TextIcon,
+  ValueIcon,
+  VideoIcon,
+} from '@radix-ui/react-icons';
 
 import type { CodeComponentPropSerialized } from '@/types/CodeComponent';
 
 const derivedPropTypes = [
   {
     type: 'text' as const,
+    icon: TextIcon,
     displayName: 'Text',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'string' &&
@@ -39,6 +58,7 @@ const derivedPropTypes = [
   },
   {
     type: 'formattedText' as const,
+    icon: TextAlignLeftIcon,
     displayName: 'Formatted text',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'string' &&
@@ -52,6 +72,7 @@ const derivedPropTypes = [
   },
   {
     type: 'link' as const,
+    icon: Link2Icon,
     displayName: 'Link',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'string' &&
@@ -63,6 +84,7 @@ const derivedPropTypes = [
   },
   {
     type: 'image' as const,
+    icon: ImageIcon,
     displayName: 'Image',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'object' &&
@@ -80,6 +102,7 @@ const derivedPropTypes = [
   },
   {
     type: 'video' as const,
+    icon: VideoIcon,
     displayName: 'Video',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'object' &&
@@ -95,6 +118,7 @@ const derivedPropTypes = [
   },
   {
     type: 'document' as const,
+    icon: FileTextIcon,
     displayName: 'Document',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'object' &&
@@ -111,6 +135,7 @@ const derivedPropTypes = [
   },
   {
     type: 'date' as const,
+    icon: CalendarIcon,
     displayName: 'Date and time',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'string' &&
@@ -122,6 +147,7 @@ const derivedPropTypes = [
   },
   {
     type: 'boolean' as const,
+    icon: SwitchIcon,
     displayName: 'Boolean',
     derive: (prop: CodeComponentPropSerialized) => prop.type === 'boolean',
     init: {
@@ -131,6 +157,7 @@ const derivedPropTypes = [
   },
   {
     type: 'integer' as const,
+    icon: ValueIcon,
     displayName: 'Integer',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'integer' && (!prop.enum || prop.enum.length === 0),
@@ -140,6 +167,7 @@ const derivedPropTypes = [
   },
   {
     type: 'number' as const,
+    icon: ValueIcon,
     displayName: 'Number',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'number' && (!prop.enum || prop.enum.length === 0),
@@ -149,6 +177,7 @@ const derivedPropTypes = [
   },
   {
     type: 'listText' as const,
+    icon: ListBulletIcon,
     displayName: 'List: text',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'string' && prop.enum && prop.enum.length > 0,
@@ -159,6 +188,7 @@ const derivedPropTypes = [
   },
   {
     type: 'listInteger' as const,
+    icon: ListBulletIcon,
     displayName: 'List: integer',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'integer' && prop.enum && prop.enum.length > 0,
@@ -169,6 +199,7 @@ const derivedPropTypes = [
   },
   {
     type: 'contentEntityReference' as const,
+    icon: FileIcon,
     displayName: 'Content entity reference',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'object' &&
@@ -181,6 +212,7 @@ const derivedPropTypes = [
   },
   {
     type: 'color' as const,
+    icon: ColorWheelIcon,
     displayName: 'Color',
     derive: (prop: CodeComponentPropSerialized) =>
       prop.type === 'string' &&

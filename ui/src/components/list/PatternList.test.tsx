@@ -136,6 +136,24 @@ describe('PatternList', () => {
     expect(screen.getByText('Other frontend cards')).toBeInTheDocument();
   });
 
+  it('hides synced patterns, which are listed as components', () => {
+    queryMocks.patterns.mockReturnValue({
+      data: {
+        ...patterns,
+        synced: {
+          ...pattern('synced', 'Synced cards', [node('js.card')]),
+          synced: true,
+        },
+      },
+      error: undefined,
+      isLoading: false,
+    });
+    render(<PatternList searchTerm="" />);
+
+    expect(screen.getByText('Frontend cards')).toBeInTheDocument();
+    expect(screen.queryByText('Synced cards')).not.toBeInTheDocument();
+  });
+
   it('shows only patterns built from the active frontend components', () => {
     render(<PatternList searchTerm="" frontendComponentsOnly={true} />);
 

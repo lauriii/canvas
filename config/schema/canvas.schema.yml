@@ -78,6 +78,10 @@ canvas.component.*:
             - block
             # @see \Drupal\canvas\Plugin\Canvas\ComponentSource\Marker
             - marker
+            # @see \Drupal\canvas\Plugin\Canvas\ComponentSource\NoCode
+            - no_code
+            # @see \Drupal\canvas\Plugin\Canvas\ComponentSource\Layout
+            - layout
             # @see \Drupal\canvas_page_template_component\Plugin\Canvas\ComponentSource\ThemePageTemplate
             - theme_page_template
     source_local_id:
@@ -487,6 +491,9 @@ canvas.component_tree:
           - entity-field
           - dynamic
           - host-entity-url
+          # Only synced patterns may link inputs to their own props.
+          # @see \Drupal\canvas\PropSource\ComponentPropSource
+          - component-prop
           # Not yet supported by the Canvas UI.
           - adapter
         presence: ~
@@ -889,6 +896,28 @@ canvas.component_source_settings.js:
           configName: '%parent.%parent.%parent.%parent.source_local_id'
           propertyPathToSequence: props
 
+# No-code components: synced patterns.
+# @see \Drupal\canvas\Plugin\Canvas\ComponentSource\NoCode
+canvas.component_source_local_id.no_code:
+  type: canvas.component_source_local_id.*
+  label: 'Synced pattern ID'
+  constraints:
+    ConfigExists:
+      prefix: canvas.pattern.
+    FullyValidatable: ~
+canvas.component_source_settings.no_code:
+  constraints:
+    FullyValidatable: ~
+  type: canvas.json_schema_props
+  label: 'No-code component settings'
+  mapping:
+    prop_field_definitions:
+      constraints:
+        SequenceKeysMustMatch:
+          configPrefix: canvas.pattern.
+          configName: '%parent.%parent.%parent.%parent.source_local_id'
+          propertyPathToSequence: props
+
 # This is similar to Block config entities, but different:
 # - Block config entities are tied to a particular theme + region (and have a weight to convey position in a region), Block-Plugins-as-Canvas-Components are not
 # - Block config entities have visibility conditions that determines the visibility of that particular "placed block", Block-Plugins-as-Canvas-Components do not
@@ -993,6 +1022,7 @@ field.value.component_tree:
           - dynamic
           - entity-field
           - host-entity-url
+          - component-prop
           - adapter
         presence: ~
       tree:
@@ -1014,6 +1044,10 @@ canvas.pattern.*:
   type: config_entity
   constraints:
     FullyValidatable: ~
+    # Also on the Pattern entity type, because the entity's typed data does not validate the config root.
+    # @see docs/adr/0031-no-code-components-are-synced-patterns.md
+    # @see \Drupal\canvas\Entity\Pattern
+    ValidNoCodeComponent: ~
   mapping:
     id:
       type: machine_name
@@ -1021,6 +1055,61 @@ canvas.pattern.*:
     label:
       type: required_label
       label: 'Label'
+      constraints:
+        # The same limit as labels in core's config entity forms.
+        # @see ui/src/features/pattern/savePatternDialogText.ts
+        Length:
+          max: 255
+          maxMessage: 'Use a name of at most 255 characters.'
+    # A synced pattern is the no-code component `no_code.<ID>`. The no-code component keys are optional, so patterns
+    # created before no-code components existed remain valid.
+    # @see \Drupal\canvas\Plugin\Canvas\ComponentSource\NoCode
+    # @see \Drupal\canvas\Plugin\Validation\Constraint\ValidNoCodeComponentConstraintValidator
+    synced:
+      type: boolean
+      label: 'Synced'
+      requiredKey: false
+    # The same format as code component props. Only synced patterns have props.
+    # @see `type: canvas.js_component.*`
+    required:
+      type: sequence
+      label: 'Required props'
+      requiredKey: false
+      sequence:
+        type: string
+        label: 'Prop'
+    props:
+      type: sequence
+      label: 'Props'
+      requiredKey: false
+      sequence:
+        type: canvas.json_schema.prop.[type]
+    # Slots of a synced pattern, each rendering in an empty slot in its tree. Keyed by slot name, which follows the same
+    # rules as code component slot names.
+    # @see `type: canvas.slot_definition`
+    slots:
+      type: sequence
+      label: 'Slots'
+      requiredKey: false
+      # The order is the order of the component's slots on instances. Reordering does not create a new version.
+      # @see \Drupal\canvas\ComponentSource\ComponentSourceBase::generateVersionHash()
+      orderby: ~
+      sequence:
+        type: mapping
+        constraints:
+          ValidSlotName: []
+        mapping:
+          label:
+            type: required_label
+            label: 'Slot label'
+          component_uuid:
+            type: uuid
+            label: 'UUID of the component instance that contains the slot'
+          slot_name:
+            type: string
+            label: 'The machine name of the component slot'
+            constraints:
+              ValidSlotName: []
     # A single component tree.
     component_tree:
       type: canvas.component_tree
@@ -1320,6 +1409,7 @@ canvas.content_template.*.*.*:
           inputs:
             absence:
               - adapter
+              - component-prop
             # The only Canvas component tree that allows `entity-field` and `host-entity-url`!
             # @see \Drupal\canvas\PropSource\EntityFieldPropSource
             # @see \Drupal\canvas\PropSource\HostEntityUrlPropSource

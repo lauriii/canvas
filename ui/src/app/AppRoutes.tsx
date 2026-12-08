@@ -161,8 +161,11 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
               },
             ],
           },
-          {
-            path: '/pattern/:patternId',
+          // /component/<id> edits a synced pattern (a no-code component),
+          // /pattern/<id> an unsynced one. PatternLayout moves a link to the
+          // other.
+          ...(['pattern', 'component'] as const).map((prefix) => ({
+            path: `/${prefix}/:patternId`,
             element: (
               <UiShell>
                 <EditorLayout context={EditorFrameContext.PATTERN} />
@@ -170,11 +173,11 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
             ),
             children: [
               {
-                path: '/pattern/:patternId/component/:componentId',
+                path: `/${prefix}/:patternId/component/:componentId`,
                 element: <ComponentInstanceForm />,
               },
             ],
-          },
+          })),
           {
             path: '/preview/:entityType/:entityId/',
             element: <PagePreview />,

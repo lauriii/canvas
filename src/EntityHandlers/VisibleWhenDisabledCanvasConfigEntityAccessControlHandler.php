@@ -6,11 +6,9 @@ namespace Drupal\canvas\EntityHandlers;
 
 use Drupal\canvas\Access\CanvasUiAccessCheck;
 use Drupal\canvas\Audit\ComponentAudit;
-use Drupal\canvas\Audit\RevisionAuditEnum;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
-use Drupal\Core\Access\AccessResult;
 use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Config\ConfigManagerInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
@@ -70,20 +68,7 @@ final class VisibleWhenDisabledCanvasConfigEntityAccessControlHandler extends Ca
       if (!$parent_result->isAllowed()) {
         return $parent_result;
       }
-      // *First* check usages in auto-save, because that tends to require far
-      // less I/O. A forward (pending, non-default) revision counts as a usage
-      // too: publishing it (for example from a workspace) must not end up
-      // rendering the fallback for a deleted code component.
-      return $parent_result->orIf(AccessResult::forbiddenIf(
-        $this->componentAudit->hasUsages($component, RevisionAuditEnum::AutoSave),
-        'This code component is in use in a Canvas auto-save and cannot be deleted.'
-      ))->orIf(AccessResult::forbiddenIf(
-        $this->componentAudit->hasUsages($component, RevisionAuditEnum::Default),
-        'This code component is in use in a default revision and cannot be deleted.'
-      ))->orIf(AccessResult::forbiddenIf(
-        $this->componentAudit->hasUsages($component, RevisionAuditEnum::Latest),
-        'This code component is in use in the latest revision and cannot be deleted.'
-      ));
+      return $parent_result->orIf(self::forbiddenIfComponentInUse($this->componentAudit, $component, 'code component'));
     }
 
     return $parent_result;

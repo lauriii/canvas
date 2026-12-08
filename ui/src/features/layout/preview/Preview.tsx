@@ -11,12 +11,14 @@ import {
   selectIsInitialized,
   selectLayout,
   selectModel,
+  selectNoCodeComponent,
   selectUpdatePreview,
 } from '@/features/layout/layoutModelSlice';
 import HeadlessPreview from '@/features/layout/preview/HeadlessPreview';
 import { PreviewDomProvider } from '@/features/layout/preview/PreviewDomContext';
 import { PreviewGeometryProvider } from '@/features/layout/preview/PreviewGeometryContext';
 import Viewport from '@/features/layout/preview/Viewport';
+import { noCodeComponentToServer } from '@/features/no-code-component/noCodeComponent';
 import { selectPageData } from '@/features/pageData/pageDataSlice';
 import {
   selectPreviewBackgroundUpdate,
@@ -31,14 +33,12 @@ import {
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import { useStableCallback } from '@/hooks/useStableCallback';
 import useSyncTitle from '@/hooks/useSyncTitle';
-import {
-  useGetPageLayoutQuery,
-  usePostPatternLayoutMutation,
-  usePostTemplateLayoutMutation,
-} from '@/services/componentAndLayout';
+import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
 import {
   selectUpdateComponentLoadingState,
+  useQueuedPostPatternLayoutMutation,
   useQueuedPostPreviewMutation,
+  useQueuedPostTemplateLayoutMutation,
 } from '@/services/preview';
 import { isAjaxing } from '@/utils/isAjaxing';
 
@@ -50,13 +50,15 @@ const Preview: React.FC = () => {
   const updatePreview = useAppSelector(selectUpdatePreview);
   const model = useAppSelector(selectModel);
   const exposedSlots = useAppSelector(selectExposedSlots);
+  const noCodeComponent = useAppSelector(selectNoCodeComponent);
   const selectedComponent = useAppSelector(selectSelectedComponentUuid);
   const backgroundUpdate = useAppSelector(selectPreviewBackgroundUpdate);
   const entity_form_fields = useAppSelector(selectPageData);
   const needsPreviewAfterUndoRedo = useAppSelector(
     selectNeedsPreviewAfterUndoRedo,
   );
-  const { entityId, entityType } = useParams();
+  const { entityId, entityType, bundle, viewMode, previewEntityId, patternId } =
+    useParams();
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
   const headlessSettings = useCanvasHeadlessSettings();
   const frameSrcDoc = useAppSelector(selectPreviewHtml);
@@ -75,6 +77,8 @@ const Preview: React.FC = () => {
   const pollingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(
     null,
   );
+  // The save effect's inputs when it last scheduled a save.
+  const lastScheduledRef = useRef<unknown[] | null>(null);
 
   // --- API Mutations ---
   const [postPreview, { isLoading: isFetching }] = useQueuedPostPreviewMutation(
@@ -84,18 +88,19 @@ const Preview: React.FC = () => {
   );
 
   const [postTemplatePreview, { isLoading: isTemplateFetching }] =
-    usePostTemplateLayoutMutation({
+    useQueuedPostTemplateLayoutMutation({
       fixedCacheKey: 'editorFrameTemplatePreview',
     });
 
   const [postPatternPreview, { isLoading: isPatternFetching }] =
-    usePostPatternLayoutMutation({
+    useQueuedPostPatternLayoutMutation({
       fixedCacheKey: 'editorFramePatternPreview',
     });
 
-  // While the layout of another entity loads (e.g. switching between a page
-  // and a page variant), the previous preview stays visible with the loading
-  // bar on top. Shares LayoutLoader's cache entry, so this adds no request.
+  // While the page layout is fetched again, as after publishing, the preview
+  // stays visible with the loading bar on top. Shares LayoutLoader's cache
+  // entry, so this adds no request. Loading another entity's layout clears
+  // the preview instead, see useEditorLayoutLoader.
   const { isFetching: isLayoutFetching } = useGetPageLayoutQuery(
     entityId && entityType ? { entityId, entityType } : skipToken,
   );
@@ -105,11 +110,11 @@ const Preview: React.FC = () => {
 
   const sendPreviewRequest = useCallback(
     async (context: 'entity' | 'template' | 'pattern') => {
-      // The layout/model come from a store shared across entities and are not
-      // cleared on navigation, while the request target is derived from the
-      // current route. If the routed entity's own layout has not loaded yet,
-      // the store still holds the previously edited entity's model; persisting
-      // it now would write that entity's content onto the one just navigated
+      // The layout/model come from a store shared across entities, while the
+      // request target is derived from the current route. If the routed
+      // entity's own layout has not loaded yet, the store holds an emptied
+      // model or, in the template editor, the previously edited entity's
+      // model; persisting it now would overwrite the entity just navigated
       // to. Skip until the current entity is initialized. This also cancels any
       // request that was parked (behind an in-flight AJAX) before navigation.
       if (!isInitializedRef.current) {
@@ -125,20 +130,35 @@ const Preview: React.FC = () => {
             entityId,
             entityType,
           });
-        } else if (context === 'template') {
+        } else if (
+          context === 'template' &&
+          entityType &&
+          bundle &&
+          viewMode &&
+          previewEntityId
+        ) {
           await postTemplatePreview({
+            entityType,
+            bundle,
+            viewMode,
+            previewEntityId,
             layout,
             model,
             entity_form_fields,
             // Persist the exposed-slot working set alongside the layout.
             exposed_slots: exposedSlotsToServer(exposedSlots),
-          }).unwrap();
-        } else if (context === 'pattern') {
+          });
+        } else if (context === 'pattern' && patternId) {
           await postPatternPreview({
+            patternId,
             layout,
             model,
             entity_form_fields,
-          }).unwrap();
+            // Persist a synced pattern's props and slots alongside the layout.
+            ...(noCodeComponent && {
+              component: noCodeComponentToServer(noCodeComponent),
+            }),
+          });
         }
       } catch (err) {
         showBoundary(err);
@@ -149,8 +169,13 @@ const Preview: React.FC = () => {
       model,
       entity_form_fields,
       exposedSlots,
+      noCodeComponent,
       entityId,
       entityType,
+      bundle,
+      viewMode,
+      previewEntityId,
+      patternId,
       postPreview,
       postTemplatePreview,
       postPatternPreview,
@@ -192,13 +217,33 @@ const Preview: React.FC = () => {
   // to generate a new preview and create a new autoSave. exposedSlots is a
   // dependency too: exposing, relabeling or detaching a slot changes neither
   // layout nor model, and updatePreview may already be true from an earlier
-  // edit, so without it that change would never be saved.
+  // edit, so without it that change would never be saved. The same applies to
+  // a synced pattern's props and slots (noCodeComponent).
   useEffect(() => {
+    const inputs = [
+      layout,
+      model,
+      entity_form_fields,
+      exposedSlots,
+      noCodeComponent,
+      updatePreview,
+      editorFrameContext,
+    ];
+    // An undo or redo leaves updatePreview true, so clearing its flag below
+    // runs this effect again with nothing else changed. That run must not
+    // save the same layout a second time.
+    if (
+      !needsPreviewAfterUndoRedo &&
+      lastScheduledRef.current?.every((input, i) => input === inputs[i])
+    ) {
+      return;
+    }
     if (updatePreview || needsPreviewAfterUndoRedo) {
       // If we're triggering because of undo/redo flag, clear it immediately
       if (needsPreviewAfterUndoRedo) {
         dispatch(clearPreviewAfterUndoRedo());
       }
+      lastScheduledRef.current = inputs;
 
       const context =
         editorFrameContext === 'template'
@@ -213,6 +258,7 @@ const Preview: React.FC = () => {
     model,
     entity_form_fields,
     exposedSlots,
+    noCodeComponent,
     updatePreview,
     needsPreviewAfterUndoRedo,
     editorFrameContext,
@@ -245,12 +291,13 @@ const Preview: React.FC = () => {
           <Viewport
             frameSrcDoc={frameSrcDoc}
             isFetching={
-              (isFetching ||
+              !isInitialized ||
+              ((isFetching ||
                 isPatching ||
                 isTemplateFetching ||
                 isPatternFetching ||
                 isLayoutFetching) &&
-              !backgroundUpdate
+                !backgroundUpdate)
             }
           />
         </PreviewDomProvider>

@@ -87,6 +87,22 @@ export function recurseNodes(
 }
 
 /**
+ * Runs a function on every descendant of a node in tree order, as Layers
+ * lists them: each component before its slots, each slot before its content.
+ * @param node - The node (a Component, a Slot, or a Region) to start from.
+ * @param callback - Called with each descendant and its parent.
+ */
+export function walkNodesInOrder(
+  node: LayoutNode,
+  callback: (child: LayoutChildNode, parent: LayoutNode) => void,
+): void {
+  for (const child of getChildrenFromNode(node)) {
+    callback(child, node);
+    walkNodesInOrder(child, callback);
+  }
+}
+
+/**
  * Find a Component or Slot by a given identifier.
  * @param roots - The starting node to search from.
  * @param identifier - The id of the node to find.
@@ -303,6 +319,32 @@ export function findNodePathByUuid(
 
   // If the node is not found in this subtree, return null
   return null;
+}
+
+/**
+ * Drops selected items that a layout change removed, such as an undone insert.
+ *
+ * Items that were not in the previous layout either, such as a per-content
+ * exposed slot, are kept.
+ * @param items - The selected component or slot identifiers.
+ * @param previousLayout - The layout before the change.
+ * @param layout - The layout after the change.
+ * @returns The items still selectable, or `items` itself if none were removed.
+ */
+export function pruneRemovedSelection(
+  items: string[],
+  previousLayout: RegionNode[],
+  layout: RegionNode[],
+): string[] {
+  if (previousLayout === layout || items.length === 0) {
+    return items;
+  }
+  const kept = items.filter(
+    (id) =>
+      findNodePathByUuid(layout, id) !== null ||
+      findNodePathByUuid(previousLayout, id) === null,
+  );
+  return kept.length === items.length ? items : kept;
 }
 
 /**
@@ -589,6 +631,37 @@ export function componentExistsInLayout(
     }
   }
   return exists;
+}
+
+/**
+ * Checks if a fetched layout has instances on another component version.
+ *
+ * The server updates instances to the active version of their component when
+ * it loads a layout, for example after a component is published.
+ * @param layout - The layout being edited.
+ * @param fetchedLayout - The layout as the server returned it.
+ * @returns true if an instance in both has a different version in each.
+ */
+export function hasUpdatedComponentVersions(
+  layout: RegionNode[],
+  fetchedLayout: RegionNode[],
+): boolean {
+  const types = new Map<string, string>();
+  layout.forEach((region) =>
+    recurseNodes(region, (node: ComponentNode) =>
+      types.set(node.uuid, node.type),
+    ),
+  );
+  let updated = false;
+  fetchedLayout.forEach((region) =>
+    recurseNodes(region, (node: ComponentNode) => {
+      const type = types.get(node.uuid);
+      if (type !== undefined && type !== node.type) {
+        updated = true;
+      }
+    }),
+  );
+  return updated;
 }
 
 /**

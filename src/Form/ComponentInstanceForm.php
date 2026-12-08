@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\Form;
 
+use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\ComponentSource\ComponentSourceInterface;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\Entity\Component;
@@ -38,6 +39,7 @@ final class ComponentInstanceForm extends FormBase {
     protected ComponentTreeLoader $componentTreeLoader,
     protected ThemeHandlerInterface $themeHandler,
     protected ComponentSourceManager $componentSourceManager,
+    protected AutoSaveManager $autoSaveManager,
   ) {}
 
   /**
@@ -53,6 +55,7 @@ final class ComponentInstanceForm extends FormBase {
       $component_tree_loader,
       $container->get(ThemeHandlerInterface::class),
       $component_source_manager,
+      $container->get(AutoSaveManager::class),
     );
   }
 
@@ -94,6 +97,22 @@ final class ComponentInstanceForm extends FormBase {
     };
 
     $request = $this->getRequest();
+    // The pattern editor edits a pattern's auto-saved draft, which holds the
+    // props of a no-code component that its components can be linked to.
+    // @see \Drupal\canvas\Controller\ApiLayoutController::post()
+    if ($entity instanceof Pattern) {
+      $entity = $this->autoSaveManager->getAutoSaveEntity($entity)->entity ?? $entity;
+      \assert($entity instanceof Pattern);
+      // The client sends the props it is editing, because the auto-save of a
+      // change to them can still be in flight.
+      $no_code = \json_decode($request->request->getString('form_canvas_no_code'), TRUE);
+      if ($entity->isSynced() && \is_array($no_code['props'] ?? NULL) && \is_array($no_code['required'] ?? NULL)) {
+        $entity = (clone $entity)
+          ->set('props', \array_filter($no_code['props'], 'is_array'))
+          ->set('required', \array_values(\array_filter($no_code['required'], 'is_string')));
+      }
+    }
+
     $tree = $request->request->getString('form_canvas_tree');
     [$component_id, $version] = \explode('@', \json_decode($tree, TRUE)['type']);
     if (empty($version)) {
@@ -129,6 +148,13 @@ final class ComponentInstanceForm extends FormBase {
     $form['form_canvas_props'] = [
       '#type' => 'hidden',
       '#value' => $props,
+    ];
+    // Present even when empty, so that converting the edited pattern to a
+    // component does not shift the elements that follow. The client would
+    // otherwise reuse an input of the previous form for another element.
+    $form['form_canvas_no_code'] = [
+      '#type' => 'hidden',
+      '#value' => $request->request->getString('form_canvas_no_code'),
     ];
 
     // Prevent form submission while specifying values for component instance's

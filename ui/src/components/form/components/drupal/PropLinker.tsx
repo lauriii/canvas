@@ -1,20 +1,38 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import clsx from 'clsx';
-import { CheckIcon, Link1Icon, LinkNone1Icon } from '@radix-ui/react-icons';
-import { DropdownMenu, Separator } from '@radix-ui/themes';
+import {
+  CheckIcon,
+  Link1Icon,
+  LinkNone1Icon,
+  PlusIcon,
+} from '@radix-ui/react-icons';
+import {
+  DropdownMenu,
+  Flex,
+  Separator,
+  Spinner,
+  Text,
+  Tooltip,
+} from '@radix-ui/themes';
 
-import { useAppDispatch } from '@/app/hooks';
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import {
   _linkPropToEntityValue,
+  isComponentPropSource,
   isEvaluatedComponentModel,
 } from '@/features/layout/layoutModelSlice';
+import useAddPropFromInput from '@/features/no-code-component/useAddPropFromInput';
+import useIsNoCodeComponentContext from '@/features/no-code-component/useIsNoCodeComponentContext';
+import useLinkedInputExample from '@/features/no-code-component/useLinkedInputExample';
 import useInputUIData from '@/hooks/useInputUIData';
+import { selectUpdateComponentLoadingState } from '@/services/preview';
 
 import type {
   BasePropSource,
   ComponentModel,
   EvaluatedComponentModel,
 } from '@/features/layout/layoutModelSlice';
+import type { NewPropFromInput } from '@/features/no-code-component/noCodeComponent';
 
 import styles from './PropLinker.module.css';
 
@@ -23,10 +41,18 @@ export interface LinkSuggestion {
   label: string;
   source?: any;
   items?: LinkSuggestion[];
+  // Set when the suggestion cannot be linked yet, to tell the user why.
+  disabledReason?: string;
+  // Pattern editor: set instead of a source on the suggestion to create a
+  // prop of the no-code component from this input and link it.
+  // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::suggestComponentProps()
+  newProp?: NewPropFromInput;
 }
 
 export interface PropLinkerProps {
   propName: string;
+  // The input's label, used in the link button's accessible name.
+  propLabel?: string;
   linked: boolean;
   suggestions: LinkSuggestion[];
 }
@@ -36,6 +62,8 @@ export interface PropLinkerProps {
  * suggestions for linking this field to other fields.
  * @param {string} propName
  *   The machine name of the prop being linked.
+ * @param {string} propLabel
+ *   (optional) The label of the prop being linked. Defaults to its name.
  * @param {boolean} linked
  *   Whether the field is currently linked.
  * @param {object} suggestions
@@ -45,24 +73,81 @@ export interface PropLinkerProps {
  *   - label: The human-readable name of the field.
  *   - source: An object containing the dynamic expression that results in the
  *     prop resolving to the linked field's value.
+ *   - disabledReason: (optional) Why the suggestion cannot be linked yet. It is
+ *     listed but cannot be chosen.
+ *   - newProp: (optional) In the pattern editor, a prop of the no-code
+ *     component to create from this input and link it to. It is listed last.
  */
-const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
+const PropLinker = ({
+  propName,
+  propLabel,
+  linked,
+  suggestions,
+}: PropLinkerProps) => {
   const inputUIData = useInputUIData();
   const { model, selectedComponent: selectedComponentId } = inputUIData;
   const dispatch = useAppDispatch();
+  const [linkerOpen, setLinkerOpen] = useState(false);
+  // Choosing a link returns focus to the link button, which opens its tooltip
+  // over the field above.
+  const isChoiceMadeRef = useRef(false);
+  const getLinkedInputExampleProps = useLinkedInputExample();
+  const isNoCodeComponentContext = useIsNoCodeComponentContext();
+  const addPropFromInput = useAddPropFromInput();
+  const isUpdating = useAppSelector((state) =>
+    selectUpdateComponentLoadingState(state, selectedComponentId),
+  );
   const selectedModel: ComponentModel | EvaluatedComponentModel | boolean =
     model?.[selectedComponentId] || false;
+  // Undo can remove the selected component's model while the form is still
+  // mounted, so return only after every hook has run.
   if (!selectedModel) {
     return null;
   }
-  const [linkerOpen, setLinkerOpen] = useState(false);
+  const newPropSuggestion = suggestions.find((item) => item.newProp);
+  const newProp =
+    newPropSuggestion?.newProp && isNoCodeComponentContext
+      ? addPropFromInput(
+          newPropSuggestion.newProp,
+          selectedModel.resolved?.[propName],
+        )
+      : undefined;
+  const linkSuggestions = suggestions.filter((item) => !item.newProp);
+  // The server offers a new prop for every input that it can define one for,
+  // but the props UI cannot edit every such prop.
+  if (newPropSuggestion && !newProp && !linkSuggestions.length && !linked) {
+    return null;
+  }
+  const handleNewPropClick = () => {
+    if (!newProp) {
+      return;
+    }
+    isChoiceMadeRef.current = true;
+    // The input keeps its value, which is the new prop's example.
+    dispatch(
+      _linkPropToEntityValue({
+        componentToUpdateId: selectedComponentId,
+        propName,
+        newSource: { sourceType: 'component-prop', prop: newProp.name },
+        inputUIData,
+        noCodeComponentProps: newProp.props,
+        noCodeComponentRequired: newProp.required,
+      }),
+    );
+  };
   const handleFieldClick = (value: LinkSuggestion) => {
+    isChoiceMadeRef.current = true;
     dispatch(
       _linkPropToEntityValue({
         componentToUpdateId: selectedComponentId,
         propName,
         newSource: value.source,
         inputUIData,
+        noCodeComponentProps: getLinkedInputExampleProps(
+          propName,
+          selectedModel,
+          value.source,
+        ),
       }),
     );
   };
@@ -94,15 +179,25 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
     return (
       <DropdownMenu.Item
         onClick={() => handleFieldClick(item)}
-        disabled={isActive}
+        disabled={isActive || !!item.disabledReason}
         className={clsx({
           [styles.disabled]: isActive,
+          [styles.unavailable]: item.disabledReason,
         })}
         data-link-suggestion-option={item.label}
         data-child-of={childOf}
       >
         {isActive && <CheckIcon />}
-        {item.label}
+        {item.disabledReason ? (
+          <Flex direction="column">
+            {item.label}
+            <Text size="1" className={styles.reason}>
+              {item.disabledReason}
+            </Text>
+          </Flex>
+        ) : (
+          item.label
+        )}
       </DropdownMenu.Item>
     );
   };
@@ -167,7 +262,7 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
 
   // Flatten the suggestions to a list of linkable items with their full path as
   // the label for testing purposes.
-  const flatSuggestions = suggestions
+  const flatSuggestions = linkSuggestions
     .reduce((acc: LinkSuggestion[], suggestion) => {
       const addSuggestionWithPath = (
         item: LinkSuggestion,
@@ -175,7 +270,7 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
       ): void => {
         const currentPath = path ? `${path} > ${item.label}` : item.label;
         // Only add items that have a 'source' property (linkable items)
-        if (item.source) {
+        if (item.source && !item.disabledReason) {
           // If this item has both a source AND children, it appears ONLY in its own submenu
           // as "myself" (see line 135), NOT as a standalone item.
           if (item.items && item.items.length > 0) {
@@ -199,22 +294,53 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
     }, [])
     .map((item) => item.label);
 
+  // A new link to a component prop is pending until the form shows it, which
+  // can take a while on a slow site.
+  const isPending =
+    isUpdating ||
+    (!linked &&
+      isEvaluatedComponentModel(selectedModel) &&
+      isComponentPropSource(selectedModel.source?.[propName]));
+
   return (
     <DropdownMenu.Root onOpenChange={(open) => setLinkerOpen(open)}>
-      <DropdownMenu.Trigger>
-        <button
-          className={clsx(styles.linker, {
-            [styles.linkerOpen]: linkerOpen,
-          })}
-          aria-label={`Link ${propName} to an other field`}
-          data-canvas-link-suggestions={JSON.stringify(flatSuggestions)}
-        >
-          {linked && <Link1Icon className={styles.default} />}
-          {!linked && <LinkNone1Icon className={styles.default} />}
-        </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="end" side="bottom">
-        {suggestions.map((suggestion, index) => {
+      <Tooltip
+        content={
+          isNoCodeComponentContext
+            ? 'Link to a component prop'
+            : 'Link to a field'
+        }
+      >
+        <DropdownMenu.Trigger>
+          <button
+            className={clsx(styles.linker, {
+              [styles.linkerOpen]: linkerOpen,
+            })}
+            aria-label={`Link ${propLabel || propName}`}
+            aria-busy={isPending}
+            data-canvas-link-suggestions={JSON.stringify(flatSuggestions)}
+          >
+            <Spinner loading={isPending} size="1">
+              {linked ? (
+                <Link1Icon className={styles.default} />
+              ) : (
+                <LinkNone1Icon className={styles.default} />
+              )}
+            </Spinner>
+          </button>
+        </DropdownMenu.Trigger>
+      </Tooltip>
+      <DropdownMenu.Content
+        align="end"
+        side="bottom"
+        onCloseAutoFocus={(event) => {
+          if (isChoiceMadeRef.current) {
+            isChoiceMadeRef.current = false;
+            event.preventDefault();
+          }
+        }}
+      >
+        {linkSuggestions.map((suggestion, index) => {
           if (suggestion.items && suggestion.items.length > 0) {
             return (
               <NestedDropdownItem
@@ -235,6 +361,18 @@ const PropLinker = ({ propName, linked, suggestions }: PropLinkerProps) => {
             />
           );
         })}
+        {newProp && (
+          <>
+            {linkSuggestions.length > 0 && <DropdownMenu.Separator />}
+            <DropdownMenu.Item
+              onClick={handleNewPropClick}
+              data-link-suggestion-option={newPropSuggestion?.label}
+            >
+              <PlusIcon />
+              {newPropSuggestion?.label}
+            </DropdownMenu.Item>
+          </>
+        )}
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   );

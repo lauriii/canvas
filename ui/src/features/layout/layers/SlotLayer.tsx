@@ -15,6 +15,10 @@ import ComponentLayer from '@/features/layout/layers/ComponentLayer';
 import LayersDropZone from '@/features/layout/layers/LayersDropZone';
 import { selectExposedSlots } from '@/features/layout/layoutModelSlice';
 import { SlotContextMenuContent } from '@/features/layout/preview/SlotContextMenu';
+import { ComponentSlotNotEmptyIcon } from '@/features/no-code-component/componentSlotWarning';
+import { getComponentSlotBlocker } from '@/features/no-code-component/noCodeComponent';
+import useComponentSlotEntry from '@/features/no-code-component/useComponentSlotEntry';
+import useIsNoCodeComponentContext from '@/features/no-code-component/useIsNoCodeComponentContext';
 import {
   EditorFrameContext,
   selectCollapsedLayers,
@@ -58,11 +62,21 @@ const SlotLayer: React.FC<SlotLayerProps> = ({
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
   const isTemplateContext = editorFrameContext === EditorFrameContext.TEMPLATE;
   const exposedSlots = useAppSelector(selectExposedSlots);
+  // Synced pattern editor: slots of the no-code component are marked and
+  // managed the same way, with the slot menu.
+  const isNoCodeComponentContext = useIsNoCodeComponentContext();
+  const componentSlot = useComponentSlotEntry(slot, parentNode);
+  const hasSlotMenu = isTemplateContext || isNoCodeComponentContext;
   const exposed =
     isTemplateContext && parentNode
       ? findExposedSlotEntry(exposedSlots, parentNode.uuid, slot.name)
-      : null;
+      : componentSlot;
   const displayName = exposed ? exposed.definition.label : slotName;
+  const isNotEmptyComponentSlot =
+    isNoCodeComponentContext &&
+    !!exposed &&
+    !!parentNode &&
+    getComponentSlotBlocker(slot, parentNode) === 'notEmpty';
 
   const selectedComponent = useAppSelector(selectSelectedComponentUuid);
   const isSlotSelected = slotId === selectedComponent;
@@ -111,16 +125,25 @@ const SlotLayer: React.FC<SlotLayerProps> = ({
             <Flex
               align="center"
               data-testid={`slot-layer-exposed-marker-${slotId}`}
-              aria-label="Editable slot"
+              aria-label={
+                isTemplateContext ? 'Editable slot' : 'Component slot'
+              }
             >
               <BoxIcon />
             </Flex>
           ) : undefined
         }
+        trailingContent={
+          isNotEmptyComponentSlot && (
+            <ComponentSlotNotEmptyIcon
+              testId={`slot-layer-not-empty-${slotId}`}
+            />
+          )
+        }
         disabled={disableDrop}
         indent={indent}
         dropdownMenuContent={
-          isTemplateContext && parentNode ? (
+          hasSlotMenu && parentNode ? (
             <SlotContextMenuContent
               slot={slot}
               parentComponent={parentNode}
@@ -187,16 +210,14 @@ const SlotLayer: React.FC<SlotLayerProps> = ({
       position="relative"
       onClick={(e) => {
         e.stopPropagation();
-        // Template editor: any slot row is selectable, so its contextual panel
-        // offers to expose it (or shows usage once exposed). Slot ids contain a
-        // slash, so the selection is held in redux only
-        // (@see setNonRoutedSelection).
-        if (isTemplateContext) {
-          setNonRoutedSelection(slotId);
-        }
+        // Any slot row is selectable, so Library Insert places items in the
+        // slot. In the template editor, its contextual panel also offers to
+        // expose it (or shows usage once exposed). Slot ids contain a slash,
+        // so the selection is held in redux only (@see setNonRoutedSelection).
+        setNonRoutedSelection(slotId);
       }}
     >
-      {isTemplateContext && parentNode ? (
+      {hasSlotMenu && parentNode ? (
         // Template editor: right-click offers the same slot menu as the canvas
         // overlay and the row's "..." button (Enable editing, or Edit label /
         // Disable editing once exposed).

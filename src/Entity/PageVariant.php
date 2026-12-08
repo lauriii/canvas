@@ -118,8 +118,12 @@ final class PageVariant extends ComponentTreeConfigEntityBase implements CanvasH
     foreach ($this->getComponentTree() as $item) {
       \assert($item instanceof ComponentTreeItem);
       $values = \array_map(fn($property) => $property->getValue(), $item->getProperties(TRUE));
-      unset($values['parent_item'], $values['component']);
+      unset($values['parent_item'], $values['component'], $values['placement']);
       $values['inputs'] = $item->getInputs();
+      $placement = $item->getPlacement();
+      if ($placement !== NULL) {
+        $values['placement'] = $placement;
+      }
       $cacheability->addCacheableDependency($item->get('inputs_resolved'));
       $component_tree[] = $values;
     }

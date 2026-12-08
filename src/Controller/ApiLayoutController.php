@@ -22,6 +22,9 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\canvas\Plugin\Validation\Constraint\ValidNoCodeComponentConstraint;
+use Drupal\canvas\Plugin\Validation\Constraint\ValidNoCodeComponentConstraintValidator;
+use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\Render\PreviewEnvelope;
 use Drupal\canvas\Storage\ComponentTreeLoader;
 use Drupal\Component\Utility\NestedArray;
@@ -49,6 +52,7 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationInterface;
 use Symfony\Component\Validator\ConstraintViolationList;
 
@@ -295,6 +299,12 @@ final class ApiLayoutController {
       $empty_slot_marker = Marker::ensureComponent(Marker::EMPTY_SLOT_LOCAL_ID);
       $data['emptySlotMarkerType'] = $empty_slot_marker->id() . '@' . $empty_slot_marker->getActiveVersion();
     }
+    elseif ($entity instanceof Pattern) {
+      // The props and slots of a synced pattern (including a pending draft's),
+      // edited alongside its tree.
+      // @see docs/adr/0031-no-code-components-are-synced-patterns.md
+      $data['component'] = $entity->getComponentDefinitionForClient();
+    }
     elseif ($entity instanceof ContentTemplate) {
       // Template editor: surface the template's own exposed slots (including a
       // pending draft's) so the editor's working set survives a reload.
@@ -314,12 +324,19 @@ final class ApiLayoutController {
       // Auto-update component instances before serving them, which will make
       // the preview accurate with what the editor would see when editing the
       // component tree.
+      $stored_trees = self::getStoredComponentTrees($items);
       $wasModified = $this->componentSourceManager->updateComponentInstances($items);
 
       // If the tree was modified (e.g., orphaned children removed due to
       // component evolution), create an auto-save so later PATCH requests
       // load the updated tree instead of the published version.
-      if ($wasModified) {
+      // An update that only moves instances to the active version, or adds the
+      // defaults of new props, is not saved: older versions render with those
+      // defaults too, so the entity would show as changed without a visible
+      // change. The response still has the updated tree, which the editor
+      // saves with the next edit.
+      // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase::hydrateComponent()
+      if ($wasModified && !self::onlyAddsInputs($stored_trees, self::getStoredComponentTrees($items))) {
         $entity = $items->getParent()?->getValue();
         \assert($entity instanceof ComponentTreeEntityInterface || $entity instanceof FieldableEntityInterface);
         // Capture reconciled staged overrides BEFORE setComponentTree() calls
@@ -371,6 +388,88 @@ final class ApiLayoutController {
       'name' => $name ?? $this->regions[$id],
       'components' => $components,
     ];
+  }
+
+  /**
+   * Gets the stored values of every component tree an instance update changes.
+   *
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList $items
+   *   A component tree.
+   *
+   * @return array<string, array<string, array<string, mixed>>>
+   *   Component instance values without their version, keyed by tree (one per
+   *   translation) and by component instance UUID.
+   *
+   * @see \Drupal\canvas\ComponentSource\ComponentSourceManager::updateComponentInstances()
+   */
+  private static function getStoredComponentTrees(ComponentTreeItemList $items): array {
+    $entity = $items->getParent()?->getValue();
+    $field_name = $items->getName();
+    $trees = [$items];
+    if ($entity instanceof ContentEntityInterface && \is_string($field_name)) {
+      $trees = [];
+      foreach (\array_keys($entity->getTranslationLanguages()) as $langcode) {
+        $trees[$langcode] = $entity->getTranslation($langcode)->get($field_name);
+      }
+    }
+    $stored = [];
+    foreach ($trees as $key => $tree) {
+      $stored[$key] = [];
+      foreach ($tree as $item) {
+        \assert($item instanceof ComponentTreeItem);
+        $values = $item->getValue();
+        unset($values['component_version']);
+        $stored[$key][$item->getUuid()] = ['inputs' => $item->getInputs() ?? []] + $values;
+      }
+    }
+    // Config translations store only their translated inputs.
+    if ($entity instanceof ComponentTreeConfigEntityBase) {
+      foreach (\array_keys($entity->getTranslationLanguages(include_default: FALSE)) as $langcode) {
+        $override = $entity->getTranslation((string) $langcode)->getData('component_tree');
+        $stored["override:$langcode"] = \is_array($override) ? $override : [];
+      }
+    }
+    return $stored;
+  }
+
+  /**
+   * Checks whether updated component trees only gained inputs.
+   *
+   * @param array<string, array<string, array<string, mixed>>> $before
+   *   The trees before the update.
+   * @param array<string, array<string, array<string, mixed>>> $after
+   *   The trees after the update.
+   *
+   * @return bool
+   *   TRUE if every instance kept its place, label, and stored inputs.
+   *
+   * @see ::getStoredComponentTrees()
+   */
+  private static function onlyAddsInputs(array $before, array $after): bool {
+    if (\array_keys($before) !== \array_keys($after)) {
+      return FALSE;
+    }
+    foreach ($before as $key => $instances) {
+      if (\array_diff_key($instances, $after[$key]) !== [] || \array_diff_key($after[$key], $instances) !== []) {
+        return FALSE;
+      }
+      foreach ($instances as $uuid => $values) {
+        $after_values = $after[$key][$uuid];
+        $inputs = $values['inputs'] ?? [];
+        $after_inputs = $after_values['inputs'] ?? [];
+        unset($values['inputs'], $after_values['inputs']);
+        if ($values !== $after_values || !\is_array($inputs) || !\is_array($after_inputs)) {
+          return FALSE;
+        }
+        $kept_inputs = \array_intersect_key($after_inputs, $inputs);
+        \ksort($kept_inputs);
+        \ksort($inputs);
+        if ($kept_inputs !== $inputs) {
+          return FALSE;
+        }
+      }
+    }
+    return TRUE;
   }
 
   private function getFilteredEntityData(FieldableEntityInterface $entity): array {
@@ -495,6 +594,7 @@ final class ApiLayoutController {
       ? $entity_to_patch
       : self::resolveHostEntity($entity, $preview_entity);
     $this->updateComponentInstance($entity_to_patch, $componentInstanceUuid, $version, $model, $host_entity);
+    $this->rejectComponentPropSources($entity_to_patch, $componentInstanceUuid);
     $this->autoSaveManager->saveEntity($entity_to_patch, $clientInstanceId);
 
     // Inform the UI of the updated reality.
@@ -583,6 +683,7 @@ final class ApiLayoutController {
       $entity = $this->getAutoSavedVersionIfAvailable([$entity])[$entity->id()];
       \assert($entity instanceof FieldableEntityInterface);
       $this->writeSlotRegions($entity, $slot_layouts, $model, $entity_form_fields, $per_content_template, $saved_template);
+      $this->rejectComponentPropSources($entity);
       $this->autoSaveManager->saveEntity($entity, $clientInstanceId);
       return new PreviewEnvelope(
         $this->buildPreviewRenderable($entity, $per_content_template, $preview_entity),
@@ -635,11 +736,18 @@ final class ApiLayoutController {
     // - the component tree in the entity (using `layout` and `model`)
     // - the fields in the entity, if any (using `entity_form_fields`)
     $this->updateEntity($entity, $main_content_layout, $model, $entity_form_fields, $preview_entity);
+    $this->rejectComponentPropSources($entity);
     // The template editor carries its working set of exposed slots with the
     // layout; persist them onto the (auto-saved) template alongside the tree.
     if ($entity instanceof ContentTemplate && \array_key_exists('exposed_slots', $body)) {
       $entity->set('exposed_slots', self::validateExposedSlotsPayload($body['exposed_slots']));
       self::validateExposedSlots($entity);
+    }
+    // The pattern editor carries a synced pattern's props and slots with the
+    // layout; persist them onto the (auto-saved) pattern alongside the tree.
+    // Config validation of the whole pattern runs when the draft is published.
+    if ($entity instanceof Pattern && $entity->isSynced() && \array_key_exists('component', $body)) {
+      $entity->setComponentDefinitionFromClient(self::validateComponentDefinitionPayload($body['component']));
     }
     $this->autoSaveManager->saveEntity($entity, $clientInstanceId);
 
@@ -898,6 +1006,76 @@ final class ApiLayoutController {
   }
 
   /**
+   * Validates the shape of a submitted no-code component definition.
+   *
+   * Only the shape and the prop names: config validation applies the other
+   * rules when the pattern draft is published.
+   *
+   * @param mixed $definition
+   *   The submitted value.
+   *
+   * @return array{props: array<string, array<string, mixed>>, required: list<string>, slots: array<string, array{label: string, component_uuid: string, slot_name: string}>}
+   *   The definition.
+   *
+   * @throws \Symfony\Component\HttpKernel\Exception\BadRequestHttpException
+   * @throws \Drupal\canvas\Exception\ConstraintViolationException
+   *
+   * @see \Drupal\canvas\Entity\Pattern::getComponentDefinitionForClient()
+   * @see \Drupal\canvas\Plugin\Validation\Constraint\ValidNoCodeComponentConstraintValidator
+   */
+  private static function validateComponentDefinitionPayload(mixed $definition): array {
+    if (!\is_array($definition)) {
+      throw new BadRequestHttpException('"component" must be an object.');
+    }
+    $props = $definition['props'] ?? [];
+    if (!\is_array($props) || \array_filter($props, static fn (mixed $prop): bool => !\is_array($prop)) !== []) {
+      throw new BadRequestHttpException('"component.props" must be an object of prop definitions keyed by prop name.');
+    }
+    // A name such as "123" is an integer key here, so it cannot be stored as a
+    // prop name. It is reported like config validation does at publish.
+    $message = (new ValidNoCodeComponentConstraint())->propNameMessage;
+    $violations = new ConstraintViolationList();
+    foreach ($props as $name => $prop) {
+      if (!\preg_match(ValidNoCodeComponentConstraint::PROP_NAME_PATTERN, (string) $name)) {
+        $parameters = ['@prop' => (string) ($prop['title'] ?? $name)];
+        $violations->add(new ConstraintViolation(\strtr($message, $parameters), $message, $parameters, $definition, "component.props.$name", $prop));
+      }
+    }
+    if ($violations->count() > 0) {
+      throw new ConstraintViolationException($violations);
+    }
+    $required = $definition['required'] ?? [];
+    if (!\is_array($required) || !\array_is_list($required) || \array_filter($required, static fn (mixed $prop): bool => !\is_string($prop)) !== []) {
+      throw new BadRequestHttpException('"component.required" must be a list of prop names.');
+    }
+    $slots = $definition['slots'] ?? [];
+    if (!\is_array($slots)) {
+      throw new BadRequestHttpException('"component.slots" must be an object keyed by slot name.');
+    }
+    $validated_slots = [];
+    foreach ($slots as $name => $slot) {
+      if (!\is_string($name) || !\is_array($slot)) {
+        throw new BadRequestHttpException('"component.slots" must be an object keyed by slot name.');
+      }
+      foreach (['label', 'component_uuid', 'slot_name'] as $key) {
+        if (!\is_string($slot[$key] ?? NULL) || $slot[$key] === '') {
+          throw new BadRequestHttpException(\sprintf('Slot "%s" is missing a valid "%s".', $name, $key));
+        }
+      }
+      $validated_slots[$name] = [
+        'label' => $slot['label'],
+        'component_uuid' => $slot['component_uuid'],
+        'slot_name' => $slot['slot_name'],
+      ];
+    }
+    return [
+      'props' => $props,
+      'required' => $required,
+      'slots' => $validated_slots,
+    ];
+  }
+
+  /**
    * Validates a template's exposed slots before it is auto-saved as a draft.
    *
    * Config validation of the whole template only runs at publish, but the
@@ -1052,6 +1230,48 @@ final class ApiLayoutController {
         // This might be dangling item list so we should update explicitly.
         $entity->setComponentTree($tree->getValue());
       }
+    }
+  }
+
+  /**
+   * Rejects inputs linked to component props outside a no-code component.
+   *
+   * Only a synced pattern's tree may link inputs to its props. Anywhere else
+   * the input has no value: the preview fails, and publishing is rejected.
+   *
+   * @param \Drupal\canvas\Entity\ComponentTreeEntityInterface|\Drupal\Core\Entity\FieldableEntityInterface $entity
+   *   The updated entity.
+   * @param string|null $component_instance_uuid
+   *   The updated component instance, or NULL if the whole tree was updated.
+   *
+   * @throws \Drupal\canvas\Exception\ConstraintViolationException
+   *
+   * @see \Drupal\canvas\PropSource\ComponentPropSource
+   */
+  private function rejectComponentPropSources(ComponentTreeEntityInterface|FieldableEntityInterface $entity, ?string $component_instance_uuid = NULL): void {
+    if ($entity instanceof Pattern && $entity->isSynced()) {
+      return;
+    }
+    $message = (new ValidNoCodeComponentConstraint())->linkOutsideComponentMessage;
+    $violations = new ConstraintViolationList();
+    foreach ($this->componentTreeLoader->loadAll($entity) as $tree) {
+      foreach ($tree as $item) {
+        \assert($item instanceof ComponentTreeItem);
+        if ($component_instance_uuid !== NULL && $item->getUuid() !== $component_instance_uuid) {
+          continue;
+        }
+        foreach ($item->getInputs() ?? [] as $input_name => $input) {
+          if (!\is_array($input) || ($input['sourceType'] ?? NULL) !== PropSource::ComponentProp->value) {
+            continue;
+          }
+          [$component_label, $input_label] = ValidNoCodeComponentConstraintValidator::getInputLabels($item->getValue(), (string) $input_name);
+          $parameters = ['@input' => $input_label, '@component' => $component_label];
+          $violations->add(new ConstraintViolation(\strtr($message, $parameters), $message, $parameters, $entity, \sprintf('model.%s.%s', $item->getUuid(), $input_name), $input));
+        }
+      }
+    }
+    if ($violations->count() > 0) {
+      throw new ConstraintViolationException($violations);
     }
   }
 

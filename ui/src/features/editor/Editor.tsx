@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import clsx from 'clsx';
-import { useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ErrorBoundary from '@/components/error/ErrorBoundary';
@@ -42,6 +42,12 @@ interface EditorProps {
 const Editor: React.FC<EditorProps> = ({ context, disable = false }) => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // The route tells a component from a pattern when the layout that would
+  // tell it fails to load.
+  const patternNoun = pathname.startsWith('/component/')
+    ? 'component'
+    : 'pattern';
   useReturnableLocation();
   const { isUndoable, dispatchUndo } = useUndoRedo();
   const latestError = useAppSelector(selectLatestError);
@@ -129,7 +135,7 @@ const Editor: React.FC<EditorProps> = ({ context, disable = false }) => {
       case 'pattern':
         return (
           <ErrorBoundary
-            title="An error has occurred while fetching the pattern."
+            title={`An error has occurred while fetching the ${patternNoun}.`}
             variant="alert"
             onReset={() => {
               navigate('/', { replace: true });

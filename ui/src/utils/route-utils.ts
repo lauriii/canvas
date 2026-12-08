@@ -1,7 +1,9 @@
 // Utility to remove /component/:componentId from a pathname
 export function removeComponentFromPathname(pathname: string): string {
-  // Remove all /component/:componentId segments
-  const cleaned = pathname.replace(/\/component\/[^/]+/g, '');
+  // Remove the trailing /component/:componentId segment. A path can start with
+  // /component/<id>, the component editor's own path, and an editor id can
+  // itself be "component". Only the selected component at the end is removed.
+  const cleaned = pathname.replace(/(?<=.)\/component\/[^/]+\/?$/, '');
   // Remove any double slashes that may result
   return cleaned.replace(/\/\//g, '/').replace(/\/$/, '');
 }
@@ -11,7 +13,7 @@ export function setComponentInPathname(
   pathname: string,
   componentId?: string,
 ): string {
-  const componentRegex = /\/component\/[^/]+$/;
+  const componentRegex = /(?<=.)\/component\/[^/]+$/;
   let newPath = pathname;
   if (!componentId) {
     // Remove /component/:componentId if present

@@ -28,6 +28,7 @@ import {
   dispatchUpdateProp,
   hasNonEmptyArrayValue,
 } from '@/features/code-editor/utils/arrayPropUtils';
+import { MISSING_LIST_OPTIONS_MESSAGE } from '@/features/code-editor/utils/utils';
 import {
   VALUE_MODE_LIMITED,
   VALUE_MODE_UNLIMITED,
@@ -43,6 +44,15 @@ const NONE_VALUE = '_none_';
 
 const validateValue = (item: CodeComponentPropEnumItem): boolean => {
   return item.value !== '' && item.label !== '';
+};
+
+const getDefaultEnumOption = (type: 'string' | 'integer' | 'number') =>
+  DEFAULT_ENUM_OPTIONS[type === 'string' ? 'listText' : 'listInteger'];
+
+// The label an option gets from its value until the label is edited.
+const getOptionLabel = (value: string | number) => {
+  const text = String(value);
+  return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
 // Helper: find indices of duplicate values in the array of props.
@@ -76,6 +86,10 @@ export default function FormPropTypeEnum({
   limitedCount?: number;
 }) {
   const dispatch = useAppDispatch();
+  // A list without options is reported only once focus leaves the options or
+  // an option is removed, so choosing a list type shows no error before the
+  // user could add an option.
+  const [optionsTouched, setOptionsTouched] = useState(false);
 
   const validEnumValues = useMemo(() => {
     return enumValues.filter((item) => validateValue(item));
@@ -99,7 +113,7 @@ export default function FormPropTypeEnum({
       if (allowMultiple) {
         // Multi-value mode: select the first available option or add a default one.
         if (validEnumValues.length === 0) {
-          const defaultOption = DEFAULT_ENUM_OPTIONS[type];
+          const defaultOption = getDefaultEnumOption(type);
           dispatchUpdateProp(dispatch, id, {
             enum: [defaultOption],
             example: [String(defaultOption.value)],
@@ -112,7 +126,7 @@ export default function FormPropTypeEnum({
       } else {
         // Single-value mode (existing logic).
         if (validEnumValues.length === 0) {
-          const defaultOption = DEFAULT_ENUM_OPTIONS[type];
+          const defaultOption = getDefaultEnumOption(type);
           dispatchUpdateProp(dispatch, id, {
             enum: [defaultOption],
             example: String(defaultOption.value),
@@ -181,6 +195,7 @@ export default function FormPropTypeEnum({
           values={enumValues || []}
           type={type}
           isDisabled={isDisabled}
+          onTouched={() => setOptionsTouched(true)}
           onChange={(values) => {
             const validNewValues = (values || []).filter((item) =>
               validateValue(item),
@@ -231,13 +246,18 @@ export default function FormPropTypeEnum({
             dispatchUpdateProp(dispatch, id, updates);
           }}
         />
+        {validEnumValues.length === 0 && optionsTouched && (
+          <Text color="red" size="1" role="alert">
+            {MISSING_LIST_OPTIONS_MESSAGE}
+          </Text>
+        )}
       </FormElement>
       {validEnumValues.length > 0 && (
         <>
           <Divider />
           <FormElement>
             <Label htmlFor={`prop-enum-default-${id}`}>
-              Default value
+              Example value
               {allowMultiple &&
                 valueMode === VALUE_MODE_LIMITED &&
                 ` (max ${limitedCount})`}
@@ -357,7 +377,7 @@ export default function FormPropTypeEnum({
           </FormElement>
         </>
       )}
-      {showRequiredError && (
+      {showRequiredError && validEnumValues.length > 0 && (
         <Text color="red" size="1">
           {REQUIRED_EXAMPLE_ERROR_MESSAGE}
         </Text>
@@ -370,12 +390,15 @@ function EnumValuesForm({
   propId,
   values = [],
   onChange,
+  onTouched,
   type,
   isDisabled,
 }: {
   propId: string;
   values: Array<CodeComponentPropEnumItem>;
   onChange: (values: Array<CodeComponentPropEnumItem>) => void;
+  // Called when an option is removed, or focus leaves the options.
+  onTouched: () => void;
   type: 'string' | 'integer' | 'number';
   isDisabled: boolean;
 }) {
@@ -404,13 +427,18 @@ function EnumValuesForm({
     // Also remove the touched state for this index.
     setTouched((prev) => prev.filter((_, i) => i !== index));
     onChange(newValues);
+    onTouched();
   };
 
   const handleValueChange = (index: number, value: string | number) => {
     const newValues = [...values];
     // If label is untouched, update label to match the value entered.
     if (!touched[index]) {
-      newValues[index] = { ...newValues[index], value, label: String(value) };
+      newValues[index] = {
+        ...newValues[index],
+        value,
+        label: getOptionLabel(value),
+      };
     } else {
       newValues[index] = { ...newValues[index], value };
     }
@@ -425,7 +453,18 @@ function EnumValuesForm({
   };
 
   return (
-    <Flex mt="1" direction="column" gap="2" flexGrow="1" width="100%">
+    <Flex
+      mt="1"
+      direction="column"
+      gap="2"
+      flexGrow="1"
+      width="100%"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) {
+          onTouched();
+        }
+      }}
+    >
       {values.map((item, index) => (
         <React.Fragment key={index}>
           <Flex gap="2" align="end" flexGrow="1" width="100%">
@@ -477,7 +516,7 @@ function EnumValuesForm({
               </FormElement>
             </Box>
             <Button
-              aria-label="Remove value"
+              aria-label="Remove option"
               data-testid={`canvas-prop-enum-value-delete-${propId}-${index}`}
               size="1"
               color="red"
@@ -498,7 +537,7 @@ function EnumValuesForm({
       <Button size="1" variant="soft" onClick={handleAdd} disabled={isDisabled}>
         <Flex gap="1" align="center">
           <PlusIcon />
-          <Text size="1">Add value</Text>
+          <Text size="1">Add option</Text>
         </Flex>
       </Button>
     </Flex>

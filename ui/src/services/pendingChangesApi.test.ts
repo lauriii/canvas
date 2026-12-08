@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { makeStore } from '@/app/store';
+import { selectErrors } from '@/components/review/PublishReview.slice';
+import { getCurrentErrors } from '@/components/review/utils';
 import { initialState as configurationInitialState } from '@/features/configuration/configurationSlice';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { patternApi } from '@/services/patterns';
@@ -10,7 +12,11 @@ import {
   pendingChangesApi,
 } from '@/services/pendingChangesApi';
 
-import type { PendingChange } from '@/services/pendingChangesApi';
+import type {
+  PendingChange,
+  PendingChanges,
+} from '@/services/pendingChangesApi';
+import type { AutoSavesHash } from '@/types/AutoSaves';
 
 const pendingChange: PendingChange = {
   owner: {
@@ -276,5 +282,159 @@ describe('publishAllPendingChanges', () => {
       listingFetches: 0,
       name: 'Cards A',
     });
+  });
+});
+
+describe('getCurrentErrors', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('hides publish errors once their entity is changed again', async () => {
+    const autoSaveKey = 'canvas_page:2';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.endsWith('session/token')) {
+          return new Response('token');
+        }
+        return new Response(
+          JSON.stringify({
+            errors: [
+              {
+                detail: 'The title is required.',
+                source: { pointer: 'title' },
+                meta: { api_auto_save_key: autoSaveKey, label: 'Page 2' },
+              },
+              {
+                detail: 'Something else failed.',
+                source: { pointer: '' },
+              },
+            ],
+          }),
+          { status: 422, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
+    const store = makeStore({
+      configuration: { ...configurationInitialState, baseUrl: 'http://test/' },
+    });
+    await store.dispatch(
+      pendingChangesApi.endpoints.publishAllPendingChanges.initiate({
+        [autoSaveKey]: pendingChange,
+      }),
+    );
+    const errors = selectErrors(store.getState());
+
+    // Unchanged since publishing: all errors stay.
+    expect(
+      getCurrentErrors(errors, { [autoSaveKey]: pendingChange })?.errors,
+    ).toHaveLength(2);
+    // Changed again: only the errors about other changes stay.
+    expect(
+      getCurrentErrors(errors, {
+        [autoSaveKey]: { ...pendingChange, data_hash: 'hash-3' },
+      })?.errors.map((error) => error.detail),
+    ).toEqual(['Something else failed.']);
+  });
+});
+
+describe('getPageLayout', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // Loads the pending changes, then the layout of page 2, and counts the
+  // requests for the pending changes.
+  const countPendingChangesFetches = async (
+    pendingChanges: PendingChanges,
+    autoSaves: AutoSavesHash,
+    { loadPendingChanges = true } = {},
+  ) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      const body = url.includes('auto-saves/pending')
+        ? pendingChanges
+        : {
+            layout: [],
+            model: {},
+            entity_form_fields: {},
+            html: '',
+            isNew: false,
+            isPublished: true,
+            autoSaves,
+          };
+      return new Response(JSON.stringify(body), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const countFetches = () =>
+      fetchMock.mock.calls.filter(([input]) =>
+        String(input instanceof Request ? input.url : input).includes(
+          'auto-saves/pending',
+        ),
+      ).length;
+
+    // Requests need an absolute URL outside a browser.
+    const store = makeStore({
+      configuration: { ...configurationInitialState, baseUrl: 'http://test/' },
+    });
+    const pendingSubscription = loadPendingChanges
+      ? store.dispatch(
+          pendingChangesApi.endpoints.getAllPendingChanges.initiate(),
+        )
+      : undefined;
+    await pendingSubscription;
+    const layoutSubscription = store.dispatch(
+      componentAndLayoutApi.endpoints.getPageLayout.initiate({
+        entityId: '2',
+        entityType: 'canvas_page',
+      }),
+    );
+    await layoutSubscription;
+    // Let a refetch triggered by tag invalidation start.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    pendingSubscription?.unsubscribe();
+    layoutSubscription.unsubscribe();
+    return countFetches();
+  };
+
+  // Updating the page's component instances can remove the content of a
+  // removed component slot, so the server auto-saves the page.
+  it.each([
+    ['fetches again when loading the layout auto-saved it', {}, 'hash-2', 2],
+    [
+      'keeps the pending changes when they have the auto-save',
+      { 'canvas_page:2:en': pendingChange },
+      'hash-2',
+      1,
+    ],
+    [
+      'fetches again when the auto-save is gone',
+      { 'canvas_page:2:en': pendingChange },
+      null,
+      2,
+    ],
+  ])('%s', async (_, pendingChanges, hash, fetches) => {
+    expect(
+      await countPendingChangesFetches(pendingChanges, {
+        'canvas_page:2:en': {
+          autoSaveStartingPoint: '1',
+          hash: hash as string,
+        },
+      }),
+    ).toBe(fetches);
+  });
+
+  it('does not fetch pending changes that nothing has loaded', async () => {
+    expect(
+      await countPendingChangesFetches(
+        {},
+        { 'canvas_page:2:en': { autoSaveStartingPoint: '1', hash: 'hash-2' } },
+        { loadPendingChanges: false },
+      ),
+    ).toBe(0);
   });
 });

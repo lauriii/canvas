@@ -371,6 +371,56 @@ class ComponentTest extends CanvasKernelTestBase {
     return [$component_id, $original_version, $new_version];
   }
 
+  /**
+   * Reordering props or slots updates the active version, not a new version.
+   *
+   * @see \Drupal\canvas\ComponentSource\ComponentSourceBase::generateVersionHash()
+   */
+  public function testReorderingPropsAndSlotsUpdatesActiveVersion(): void {
+    $js_component = JavaScriptComponent::create([
+      'machineName' => 'reordered',
+      'name' => 'Reordered',
+      'status' => TRUE,
+      'props' => [
+        'title' => ['type' => 'string', 'title' => 'Title', 'examples' => ['Title']],
+        'subtitle' => ['type' => 'string', 'title' => 'Subtitle', 'examples' => ['Subtitle']],
+      ],
+      'required' => [],
+      'slots' => [
+        'header' => ['title' => 'Header'],
+        'content' => ['title' => 'Content'],
+      ],
+      'js' => [
+        'original' => 'console.log("hey");',
+        'compiled' => 'console.log("hey");',
+      ],
+      'css' => [
+        'original' => '',
+        'compiled' => '',
+      ],
+      'dataDependencies' => [],
+    ]);
+    $js_component->save();
+    $component_id = JsComponent::componentIdFromJavascriptComponentId('reordered');
+    $component = Component::load($component_id);
+    \assert($component instanceof Component);
+    $version = $component->getActiveVersion();
+    self::assertSame(['title', 'subtitle'], \array_keys($component->getSettings()['prop_field_definitions']));
+    self::assertSame(['header', 'content'], \array_keys($component->getSlotDefinitions()));
+
+    $js_component->setProps(\array_reverse($js_component->getProps() ?? [], TRUE))->save();
+    $component = Component::load($component_id);
+    \assert($component instanceof Component);
+    self::assertSame([$version], $component->getVersions());
+    self::assertSame(['subtitle', 'title'], \array_keys($component->getSettings()['prop_field_definitions']));
+
+    $js_component->set('slots', \array_reverse($js_component->get('slots'), TRUE))->save();
+    $component = Component::load($component_id);
+    \assert($component instanceof Component);
+    self::assertSame([$version], $component->getVersions());
+    self::assertSame(['content', 'header'], \array_keys($component->getSlotDefinitions()));
+  }
+
   public function testOperations(): void {
     $list_builder = $this->container->get(EntityTypeManagerInterface::class)->getListBuilder(Component::ENTITY_TYPE_ID);
     \assert($list_builder instanceof EntityListBuilderInterface);

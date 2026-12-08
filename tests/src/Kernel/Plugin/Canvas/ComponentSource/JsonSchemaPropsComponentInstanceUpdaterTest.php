@@ -18,6 +18,7 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
+use Drupal\canvas\PropExpressions\StructuredData\EvaluationResult;
 use Drupal\canvas\PropShape\PersistentPropShapeRepository;
 use Drupal\canvas\PropShape\PropShapeRepositoryInterface;
 use Drupal\canvas\PropSource\PropSource;
@@ -689,6 +690,61 @@ class JsonSchemaPropsComponentInstanceUpdaterTest extends CanvasKernelTestBase {
     $component = Component::load('js.test');
     self::assertNotNull($component);
     $this->assertSame($component->getActiveVersion(), $component_instance->getComponentVersion());
+  }
+
+  /**
+   * A new required prop whose example needs an entity, such as an image.
+   *
+   * Its example cannot be stored in the field type powering the prop, so the
+   * Component's default value for it is empty. Instances of an older version
+   * must render the example, and updating them must store it as the
+   * DefaultRelativeUrlPropSource that a freshly placed instance has.
+   */
+  public function testAddRequiredPropWithExampleRequiringEntity(): void {
+    $component_tree_value = [
+      [
+        'uuid' => self::COMPONENT_INSTANCE_UUID,
+        'component_id' => 'js.test',
+        'component_version' => self::ORIGINAL_VERSION_HASH,
+        'parent_uuid' => NULL,
+        'inputs' => [
+          'required_text' => 'Canvas is large and in charge!',
+        ],
+      ],
+    ];
+    $props = $this->jsComponent->getProps();
+    \assert(\is_array($props));
+    $props['photo'] = $props['background'];
+    $this->jsComponent
+      ->setProps($props)
+      ->set('required', [...$this->jsComponent->getRequiredProps(), 'photo'])
+      ->save();
+    $component = Component::load('js.test');
+    self::assertNotNull($component);
+    self::assertSame([], $component->getSettings()['prop_field_definitions']['photo']['default_value']);
+
+    $component_instance = self::generateComponentTree($component_tree_value, expected_violations: [])->getComponentTreeItemByUuid(self::COMPONENT_INSTANCE_UUID);
+    self::assertNotNull($component_instance);
+    $assert_photo_resolves_to_example = function () use ($component, $component_instance): void {
+      $resolved = $component->loadVersion($component_instance->getComponentVersion())
+        ->getComponentSource()
+        ->getResolvedExplicitInput(self::COMPONENT_INSTANCE_UUID, $component_instance);
+      $src = $resolved['photo']->value['src'] ?? NULL;
+      // A DefaultRelativeUrlPropSource wraps the URLs inside an object in an
+      // EvaluationResult of their own.
+      // @see \Drupal\canvas\PropSource\DefaultRelativeUrlPropSource::recurse()
+      self::assertSame('https://placehold.co/1200x900@2x.png', $src instanceof EvaluationResult ? $src->value : $src);
+    };
+
+    // Not updated yet: the example renders.
+    $assert_photo_resolves_to_example();
+
+    $sut = new JsonSchemaPropsComponentInstanceUpdater();
+    self::assertSame(ComponentInstanceUpdateAttemptResult::Latest, $sut->update($component_instance));
+    self::assertSame($component->getActiveVersion(), $component_instance->getComponentVersion());
+    self::assertSame(PropSource::DefaultRelativeUrl->value, ($component_instance->getInputs() ?? [])['photo']['sourceType'] ?? NULL);
+    self::assertSame([], self::violationsToArray($component_instance->getParent()?->validate() ?? throw new \LogicException()));
+    $assert_photo_resolves_to_example();
   }
 
   /**

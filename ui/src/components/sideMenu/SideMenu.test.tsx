@@ -38,10 +38,10 @@ vi.mock('@assets/icons/template.svg?react', () => ({
 let SideMenu: ComponentType;
 let originalDrupalSettings: typeof window.drupalSettings;
 
-const renderSideMenu = () => {
+const renderSideMenu = (location = '/', path = '*') => {
   const store = makeStore();
   return render(
-    <AppWrapper store={store} location="/" path="*">
+    <AppWrapper store={store} location={location} path={path}>
       <SideMenu />
     </AppWrapper>,
   );
@@ -70,6 +70,24 @@ describe('SideMenu', () => {
     renderSideMenu();
 
     expect(screen.getByRole('button', { name: 'Content' })).toBeInTheDocument();
+  });
+
+  it('disables Layers without an editor frame', () => {
+    renderSideMenu();
+
+    expect(screen.getByRole('button', { name: 'Layers' })).toBeDisabled();
+  });
+
+  it('enables Layers in the pattern editor', () => {
+    renderSideMenu('/pattern/card', '/pattern/:patternId');
+
+    expect(screen.getByRole('button', { name: 'Layers' })).toBeEnabled();
+  });
+
+  it('enables Layers in the component editor', () => {
+    renderSideMenu('/component/card', '/component/:patternId');
+
+    expect(screen.getByRole('button', { name: 'Layers' })).toBeEnabled();
   });
 
   it('shows the Code option without a configured headless frontend', () => {

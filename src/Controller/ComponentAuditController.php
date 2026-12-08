@@ -80,6 +80,7 @@ final class ComponentAuditController {
       'content templates' => $this->getContentTemplatesAudit($component),
       'regions' => $this->getRegionsAudit($component),
       'patterns' => $this->getPatternsAudit($component),
+      'no-code components' => $this->getNoCodeComponentsAudit($component),
     ];
   }
 
@@ -251,18 +252,58 @@ final class ComponentAuditController {
     return $this->createConfigTable(
       $component,
       Pattern::ENTITY_TYPE_ID,
-      $this->t('Pattern usages'),
-      $this->t('No patterns usage detected.'),
+      $this->t('Used in patterns'),
+      $this->t('No patterns use this component.'),
       $headers,
       function (Pattern $pattern): array {
         $row = [];
         $row['title']['data'] = $pattern->label();
         return $row;
-      });
+      },
+      static fn (Pattern $pattern): bool => !$pattern->isSynced(),
+    );
   }
 
-  public function createConfigTable(Component $component, string $config_entity_type_id, \Stringable $sectionTitle, \Stringable $emptyMessage, array $headers, callable $rowCallback): array {
+  /**
+   * Lists the no-code components whose tree uses the component.
+   *
+   * @see docs/adr/0031-no-code-components-are-synced-patterns.md
+   */
+  protected function getNoCodeComponentsAudit(Component $component): array {
+    $headers = [
+      'title' => $this->t('Title'),
+    ];
+    return $this->createConfigTable(
+      $component,
+      Pattern::ENTITY_TYPE_ID,
+      $this->t('Used in components'),
+      $this->t('No components use this component.'),
+      $headers,
+      function (Pattern $pattern): array {
+        $row = [];
+        $row['title']['data'] = $pattern->label();
+        return $row;
+      },
+      static fn (Pattern $pattern): bool => $pattern->isSynced(),
+      'no-code-component',
+    );
+  }
+
+  /**
+   * Builds a table of the config entities that use the component.
+   *
+   * @param callable|null $filter
+   *   Returns whether a dependent config entity belongs in this table. NULL
+   *   lists all of them.
+   * @param string|null $name
+   *   The name for the table and its heading. Defaults to the config entity
+   *   type ID, so two tables of the same entity type need a name.
+   */
+  public function createConfigTable(Component $component, string $config_entity_type_id, \Stringable $sectionTitle, \Stringable $emptyMessage, array $headers, callable $rowCallback, ?callable $filter = NULL, ?string $name = NULL): array {
     $dependents = $this->componentAudit->getConfigEntityDependenciesUsingAuditTarget($component, $config_entity_type_id, [$component->getLoadedVersion()]);
+    if ($filter !== NULL) {
+      $dependents = \array_filter($dependents, $filter);
+    }
 
     $default_langcode = $this->languageManager->getDefaultLanguage()->getId();
     $has_translations = FALSE;
@@ -316,7 +357,7 @@ final class ComponentAuditController {
       $headers['language'] = $this->t('Language');
     }
 
-    $class = Html::getClass($config_entity_type_id);
+    $class = Html::getClass($name ?? $config_entity_type_id);
     return [
       'title' => [
         '#type' => 'html_tag',

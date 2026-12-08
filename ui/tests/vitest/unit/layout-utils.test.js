@@ -6,6 +6,7 @@ import {
   findParentInfo,
   findParentRegion,
   findSiblings,
+  hasUpdatedComponentVersions,
   isChildNode,
   replaceUUIDsAndUpdateModel,
 } from '@/features/layout/layoutUtils';
@@ -421,6 +422,40 @@ describe('replaceUUIDsAndUpdateModel', () => {
     it('should return an empty array for a non-existent component', () => {
       const siblings = findSiblings(layout.layout, 'idontexist');
       expect(siblings).to.have.length(0);
+    });
+  });
+
+  describe('hasUpdatedComponentVersions', () => {
+    const withNestedType = (type) => {
+      const fetched = structuredClone(layout.layout);
+      fetched[0].components[0].slots[0].components[0].type = type;
+      return fetched;
+    };
+
+    it('should return false when the versions are the same', () => {
+      expect(
+        hasUpdatedComponentVersions(
+          layout.layout,
+          structuredClone(layout.layout),
+        ),
+      ).to.be.false;
+    });
+
+    it('should return true when a nested instance has another version', () => {
+      expect(
+        hasUpdatedComponentVersions(
+          layout.layout,
+          withNestedType('sdc.canvas_test_sdc.my-cta@0123456789abcdef'),
+        ),
+      ).to.be.true;
+    });
+
+    it('should ignore instances that are not in both layouts', () => {
+      const fetched = structuredClone(layout.layout);
+      fetched[0].components[0].slots[0].components[0].uuid = 'idontexist';
+      fetched[0].components[0].slots[0].components[0].type =
+        'sdc.canvas_test_sdc.my-cta@0123456789abcdef';
+      expect(hasUpdatedComponentVersions(layout.layout, fetched)).to.be.false;
     });
   });
 });

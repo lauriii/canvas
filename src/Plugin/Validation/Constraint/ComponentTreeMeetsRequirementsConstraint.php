@@ -40,6 +40,7 @@ class ComponentTreeMeetsRequirementsConstraint extends SymfonyConstraint {
   public string $componentInterfaceAbsenceMessage = "The '@component_interface' component interface must be absent.";
   public string $propSourceTypePresenceMessage = "The '@prop_source_type_prefix' prop source type must be present.";
   public string $propSourceTypeAbsenceMessage = "The '@prop_source_type_prefix' prop source type must be absent.";
+  public string $componentPropSourceAbsenceMessage = 'Settings linked to a component prop only work inside that component. Remove the components with linked settings and add them again.';
 
   #[HasNamedArguments]
   public function __construct(

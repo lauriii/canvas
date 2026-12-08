@@ -981,6 +981,21 @@ canvas.api.usage.color.individual.details:
       color:
         type: entity:color
 
+canvas.api.usage.pattern.individual:
+  path: '/canvas/api/v0/usage/pattern/{pattern}'
+  defaults:
+    _controller: 'Drupal\canvas\Controller\ApiUsageControllers::pattern'
+    _title: 'Whether a single Pattern may be deleted'
+  requirements:
+    _canvas_authentication_required: TRUE
+    _canvas_ui_access: 'TRUE'
+    _format: 'json'
+  methods: [GET]
+  options:
+    parameters:
+      pattern:
+        type: entity:pattern
+
 canvas.api.usage.component.individual:
   path: '/canvas/api/v0/usage/component/{component}'
   defaults:

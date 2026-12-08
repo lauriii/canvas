@@ -34,10 +34,11 @@ import type { StateWithHistory } from 'redux-undo';
 import type { AppThunk } from '@/app/store';
 import type { GridSettings, GridUpdate } from '@/features/grid/gridLayout';
 import type { Placement } from '@/features/grid/gridPlacement';
-import type { EditorFrameContext } from '@/features/ui/uiSlice';
+import type { CodeComponentPropSerialized } from '@/types/CodeComponent';
 import type {
   CanvasComponent,
   ComponentsList,
+  FieldDataItem,
   PropSourceComponent,
 } from '@/types/Component';
 import type { InputUIData } from '@/types/Form';
@@ -132,6 +133,22 @@ export interface PerContentTemplateInfo {
   viewMode: string;
 }
 
+/**
+ * The props and slots of the synced pattern open in the pattern editor.
+ *
+ * Props use the code component format; `required` lists prop names. Slots are
+ * keyed by slot name and target an empty slot in the pattern's tree, in the
+ * same shape as a content template's exposed slots.
+ *
+ * @see docs/adr/0031-no-code-components-are-synced-patterns.md
+ * @see \Drupal\canvas\Entity\Pattern::getComponentDefinitionForClient()
+ */
+export interface NoCodeComponentDefinition {
+  props: Record<string, CodeComponentPropSerialized>;
+  required: string[];
+  slots: Record<string, ExposedSlotDefinition>;
+}
+
 export interface LayoutModelSliceState extends RootLayoutModel {
   updatePreview: boolean;
   isInitialized?: boolean;
@@ -151,6 +168,11 @@ export interface LayoutModelSliceState extends RootLayoutModel {
   editFormUrl?: string | null;
   emptySlotMarkerType?: string;
   perContentMode?: boolean;
+  // Pattern editor: the props and slots of a synced pattern. Absent for
+  // unsynced patterns and other editor contexts. Set initially via
+  // setInitialLayoutModel, then changed by undoable actions so it is saved and
+  // undone with the tree.
+  noCodeComponent?: NoCodeComponentDefinition;
 }
 
 export const initialState: LayoutModelSliceState = {
@@ -263,8 +285,17 @@ export interface AdaptedPropSource extends BasePropSource {
   adapterInputs: Record<string, PropSource>;
 }
 
+// @see \Drupal\canvas\PropSource\ComponentPropSource
+export interface ComponentPropSource extends BasePropSource {
+  sourceType: 'component-prop';
+  prop: string;
+}
+
 export type PropSource =
-  AdaptedPropSource | StaticPropSource | DynamicPropSource;
+  | AdaptedPropSource
+  | StaticPropSource
+  | DynamicPropSource
+  | ComponentPropSource;
 
 export type ResolvedValues = Record<string, AnyValue>;
 
@@ -288,6 +319,143 @@ export interface ComponentModel {
 }
 
 export type Sources = Record<string, PropSource>;
+
+/**
+ * The source and resolved value of a prop set to its default static value.
+ */
+export const getDefaultPropModel = (
+  prop: FieldDataItem,
+): { source: StaticPropSource; resolved: AnyValue } => ({
+  // These will be needed when we support client-side preview updates.
+  resolved: prop.default_values?.resolved || [],
+  // These are the values the server needs.
+  // @todo Reduce the verbosity of this in https://drupal.org/i/3463996
+  //   and https://drupal.org/i/3528043 to send less data.
+  source: {
+    expression: prop.expression,
+    sourceType: prop.sourceType,
+    value: prop.default_values?.source || [],
+    sourceTypeSettings: (prop.sourceTypeSettings ||
+      undefined) as StaticPropSource['sourceTypeSettings'],
+  },
+});
+
+export const isComponentPropSource = (
+  source: PropSource | undefined,
+): source is ComponentPropSource => source?.sourceType === 'component-prop';
+
+/**
+ * Updates the inputs linked to a no-code component's props that changed.
+ *
+ * An input linked to a renamed prop is linked to its new name. An input linked
+ * to a removed prop is unlinked and gets its default static value back.
+ *
+ * @param renamed
+ *   The new machine names of renamed props, keyed by their old machine names.
+ * @param removed
+ *   The machine names of removed props.
+ *
+ * @returns The changed models, keyed by component instance UUID.
+ */
+export const relinkComponentPropSources = (
+  layout: RegionNode[],
+  model: ComponentModels,
+  components: ComponentsList | undefined,
+  renamed: Record<string, string>,
+  removed: string[],
+): Record<string, EvaluatedComponentModel> => {
+  const changed: Record<string, EvaluatedComponentModel> = {};
+  Object.entries(model).forEach(([uuid, componentModel]) => {
+    if (!isEvaluatedComponentModel(componentModel)) {
+      return;
+    }
+    Object.entries(componentModel.source).forEach(([propName, source]) => {
+      if (!isComponentPropSource(source)) {
+        return;
+      }
+      const linkedProp = source.prop;
+      const isRenamed = Object.hasOwn(renamed, linkedProp);
+      if (!isRenamed && !removed.includes(linkedProp)) {
+        return;
+      }
+      const next = (changed[uuid] ??= {
+        source: { ...componentModel.source },
+        resolved: { ...componentModel.resolved },
+      });
+      if (isRenamed) {
+        next.source[propName] = { ...source, prop: renamed[linkedProp] };
+        return;
+      }
+      const type = findComponentByUuid(layout, uuid)?.type ?? '';
+      const component = components?.[type.split('@')[0]];
+      const propSource = isPropSourceComponent(component)
+        ? component.propSources[propName]
+        : undefined;
+      if (propSource) {
+        const { source: defaultSource, resolved } =
+          getDefaultPropModel(propSource);
+        next.source[propName] = defaultSource;
+        next.resolved[propName] = resolved;
+      } else {
+        delete next.source[propName];
+        delete next.resolved[propName];
+      }
+    });
+  });
+  return changed;
+};
+
+/**
+ * Gets the no-code component props that inputs are linked to.
+ *
+ * @returns The machine names of the linked props, each once.
+ */
+export const getLinkedComponentProps = (model: ComponentModels): string[] => [
+  ...new Set(
+    Object.values(model).flatMap((componentModel) =>
+      isEvaluatedComponentModel(componentModel)
+        ? Object.values(componentModel.source)
+            .filter(isComponentPropSource)
+            .map((source) => source.prop)
+        : [],
+    ),
+  ),
+];
+
+/**
+ * Unlinks every input linked to a no-code component's props.
+ *
+ * Links only work inside the component that owns the props, so a subtree that
+ * leaves it, as a pattern or a paste, gets each input's default static value.
+ *
+ * @param nodes
+ *   The subtree.
+ * @param model
+ *   The models of the subtree.
+ *
+ * @returns The models, with the linked inputs unlinked.
+ */
+export const unlinkComponentPropSources = (
+  nodes: ComponentNode[],
+  model: ComponentModels,
+  components: ComponentsList | undefined,
+): ComponentModels => ({
+  ...model,
+  ...relinkComponentPropSources(
+    [
+      {
+        nodeType: NodeType.Region,
+        id: DEFAULT_REGION,
+        name: DEFAULT_REGION,
+        components: nodes,
+      },
+    ],
+    model,
+    components,
+    {},
+    getLinkedComponentProps(model),
+  ),
+});
 
 export interface EvaluatedComponentModel extends ComponentModel {
   // The (source) explicit component inputs that are used to:
@@ -485,6 +653,43 @@ function syncOverriddenSlotEmptiness(state: LayoutModelSliceState): void {
   }
 }
 
+/**
+ * Removes the slots of a no-code component hosted by any of the given
+ * components, which are about to be or have been removed from the tree.
+ *
+ * When the components are replaced, a slot moves to the replacement's slot of
+ * the same name, if it has one. Creating a component from a selection that
+ * holds component slots gives the new component slots with those names.
+ */
+function pruneNoCodeComponentSlots(
+  state: LayoutModelSliceState,
+  removedUuids: string[],
+  replacement?: ComponentNode,
+): void {
+  const slots = state.noCodeComponent?.slots;
+  if (!slots) {
+    return;
+  }
+  for (const [name, slot] of Object.entries(slots)) {
+    if (!removedUuids.includes(slot.componentUuid)) {
+      continue;
+    }
+    if (
+      replacement?.slots.some(
+        (replacementSlot) => replacementSlot.name === name,
+      )
+    ) {
+      slots[name] = {
+        ...slot,
+        componentUuid: replacement.uuid,
+        slotName: name,
+      };
+    } else {
+      delete slots[name];
+    }
+  }
+}
+
 export const layoutModelSlice = createSlice({
   name: 'layoutModel',
   initialState,
@@ -515,9 +720,38 @@ export const layoutModelSlice = createSlice({
       // Per-content editing: emptying an overridden slot keeps it overridden but
       // empty (represented by the marker), not reverted.
       syncOverriddenSlotEmptiness(state);
+      // Pattern editor: a deleted component takes its component slots along.
+      pruneNoCodeComponentSlots(state, removableModelsUuids);
       // Flag a preview update.
       state.updatePreview = true;
     }),
+    // Replaces a component and its descendants with a new instance, which
+    // keeps the component's UUID, position, and grid placement.
+    replaceNode: create.reducer(
+      (state, action: PayloadAction<LayoutModelPiece>) => {
+        const [replacement] = action.payload.layout;
+        const node = replacement
+          ? findComponentByUuid(state.layout, replacement.uuid)
+          : null;
+        if (!replacement || !node) {
+          console.error('Cannot replace a component that is not in the tree.');
+          return;
+        }
+        const replacedUuids = [node.uuid];
+        recurseNodes(node, (child: ComponentNode) => {
+          replacedUuids.push(child.uuid);
+          delete state.model[child.uuid];
+        });
+        node.type = replacement.type;
+        node.slots = replacement.slots;
+        Object.assign(state.model, action.payload.model);
+        // Pattern editor: component slots in the replaced tree move to the
+        // replacement or go away with the tree.
+        pruneNoCodeComponentSlots(state, replacedUuids, replacement);
+        // Flag a preview update.
+        state.updatePreview = true;
+      },
+    ),
     duplicateNode: create.reducer(
       (state, action: PayloadAction<DuplicateNodePayload>) => {
         const { uuid } = action.payload;
@@ -871,6 +1105,35 @@ export const layoutModelSlice = createSlice({
         state.updatePreview = true;
       },
     ),
+    // Pattern editor: the props of a synced pattern, in the code component
+    // format, as edited with the code editor's props UI, and its slots, if
+    // given, in their new order. `models` replaces the models of the
+    // components whose inputs are linked to a renamed or removed prop, so the
+    // change and its links are undone together.
+    // @see relinkComponentPropSources()
+    setNoCodeComponentProps: create.reducer(
+      (
+        state,
+        action: PayloadAction<
+          Pick<NoCodeComponentDefinition, 'props' | 'required'> & {
+            slots?: NoCodeComponentDefinition['slots'];
+            models?: Record<string, EvaluatedComponentModel>;
+          }
+        >,
+      ) => {
+        if (!state.noCodeComponent) {
+          return;
+        }
+        const { props, required, slots, models = {} } = action.payload;
+        state.noCodeComponent.props = props;
+        state.noCodeComponent.required = required;
+        if (slots) {
+          state.noCodeComponent.slots = slots;
+        }
+        Object.assign(state.model, models);
+        state.updatePreview = true;
+      },
+    ),
     setInitialized: create.reducer((state, action: PayloadAction<boolean>) => {
       state.isInitialized = action.payload;
       if (!action.payload) {
@@ -902,6 +1165,7 @@ export const layoutModelSlice = createSlice({
           contentTemplate,
           editFormUrl,
           emptySlotMarkerType,
+          noCodeComponent,
         } = action.payload;
         state.layout = layout;
         state.model = model;
@@ -915,6 +1179,7 @@ export const layoutModelSlice = createSlice({
         state.contentTemplate = contentTemplate;
         state.editFormUrl = editFormUrl;
         state.emptySlotMarkerType = emptySlotMarkerType;
+        state.noCodeComponent = noCodeComponent;
         // Only the Layout API response for a templated entity has
         // `slotOverrides`, so its presence means per-content mode.
         state.perContentMode = slotOverrides !== undefined;
@@ -932,6 +1197,100 @@ export const layoutModelSlice = createSlice({
     ),
   }),
 });
+
+/**
+ * Builds a new instance of a component, with its default values.
+ *
+ * @param component
+ *   The component to instantiate.
+ * @param uuid
+ *   The UUID of the new instance.
+ * @param withValues
+ *   Optional values that override the defaults.
+ */
+export const buildNewComponentLayoutModel = (
+  component: CanvasComponent,
+  uuid: string,
+  withValues?: Record<string, any> | null,
+): LayoutModelPiece => {
+  // Populate the model data with the default values
+  const buildInitialData = (component: CanvasComponent): ComponentModel => {
+    if (isPropSourceComponent(component)) {
+      const initialData: EvaluatedComponentModel = {
+        resolved: {},
+        source: {},
+      };
+      Object.keys(component.propSources).forEach((propName) => {
+        const { source, resolved } = getDefaultPropModel(
+          component.propSources[propName],
+        );
+        initialData.resolved[propName] = resolved;
+        initialData.source[propName] = source;
+      });
+      return initialData;
+    }
+    return {
+      resolved: {},
+    };
+  };
+
+  // This is called if withValues is not null. The withValues object
+  // specifies values that should override the defaults for the newly inserted
+  // component.
+  const updateValues = (
+    component: CanvasComponent,
+    initialData: ComponentModel | EvaluatedComponentModel,
+    newValues: Record<string, any>,
+  ) => {
+    const resolved = {
+      ...initialData.resolved,
+      ...newValues,
+    };
+    if (!isEvaluatedComponentModel(initialData)) {
+      return { resolved };
+    }
+    return {
+      source: syncPropSourcesToResolvedValues(
+        initialData.source,
+        component,
+        resolved,
+      ),
+      resolved,
+    };
+  };
+
+  const slots: SlotNode[] = [];
+
+  // Create empty slots in the layout data for each child slot the component
+  // has. Slot definitions can exist on any component that implements
+  // ComponentSourceWithSlotsInterface.
+  if (hasSlotDefinitions(component)) {
+    Object.keys(component.metadata.slots).forEach((name) => {
+      slots.push({
+        id: `${uuid}/${name}`,
+        name: name,
+        nodeType: NodeType.Slot,
+        components: [],
+      });
+    });
+  }
+  const initialData = buildInitialData(component);
+  return {
+    layout: [
+      {
+        slots,
+        nodeType: NodeType.Component,
+        type: `${component.id}@${component.version}`,
+        uuid: uuid,
+      },
+    ],
+    model: {
+      [uuid]: withValues
+        ? updateValues(component, initialData, withValues)
+        : initialData,
+    },
+  };
+};
 
 // This underscore-prefixed function is used internally when the `to`
 // value (where it should be placed in the layout) is already known. For example
@@ -957,91 +1316,12 @@ export const _addNewComponentToLayout =
       );
       return;
     }
-    // Populate the model data with the default values
-    const buildInitialData = (component: CanvasComponent): ComponentModel => {
-      if (isPropSourceComponent(component)) {
-        const initialData: EvaluatedComponentModel = {
-          resolved: {},
-          source: {},
-        };
-        Object.keys(component.propSources).forEach((propName) => {
-          const prop = component.propSources[propName];
-          // These will be needed when we support client-side preview updates.
-          initialData.resolved[propName] = prop.default_values?.resolved || [];
-          // These are the values the server needs.
-          // @todo Reduce the verbosity of this in https://drupal.org/i/3463996
-          //   and https://drupal.org/i/3528043 to send less data.
-          initialData.source[propName] = {
-            expression: prop.expression,
-            sourceType: prop.sourceType,
-            value: prop.default_values?.source || [],
-            sourceTypeSettings: prop.sourceTypeSettings || undefined,
-          };
-        });
-        return initialData;
-      }
-      return {
-        resolved: {},
-      };
-    };
-
-    // This is called if withValues is not null. The withValues object
-    // specifies values that should override the defaults for the newly inserted
-    // component.
-    const updateValues = (
-      component: CanvasComponent,
-      initialData: ComponentModel | EvaluatedComponentModel,
-      newValues: Record<string, any>,
-    ) => {
-      const resolved = {
-        ...initialData.resolved,
-        ...newValues,
-      };
-      if (!isEvaluatedComponentModel(initialData)) {
-        return { resolved };
-      }
-      return {
-        source: syncPropSourcesToResolvedValues(
-          initialData.source,
-          component,
-          resolved,
-        ),
-        resolved,
-      };
-    };
-
-    const slots: SlotNode[] = [];
     const uuid = predefinedUUID ?? uuidv4();
-
-    // Create empty slots in the layout data for each child slot the component
-    // has. Slot definitions can exist on any component that implements
-    // ComponentSourceWithSlotsInterface.
-    if (hasSlotDefinitions(component)) {
-      Object.keys(component.metadata.slots).forEach((name) => {
-        slots.push({
-          id: `${uuid}/${name}`,
-          name: name,
-          nodeType: NodeType.Slot,
-          components: [],
-        });
-      });
-    }
-    const initialData = buildInitialData(component);
-    const layoutModel: LayoutModelPiece = {
-      layout: [
-        {
-          slots,
-          nodeType: NodeType.Component,
-          type: `${component.id}@${component.version}`,
-          uuid: uuid,
-        },
-      ],
-      model: {
-        [uuid]: withValues
-          ? updateValues(component, initialData, withValues)
-          : initialData,
-      },
-    };
+    const layoutModel = buildNewComponentLayoutModel(
+      component,
+      uuid,
+      withValues,
+    );
 
     dispatch(
       insertNodes({
@@ -1202,6 +1482,14 @@ export const _linkPropToEntityValue =
     componentToUpdateId: string;
     newSource: PropSource;
     inputUIData: InputUIData;
+    // Pattern editor: the props to save with the link, when linking changes
+    // a prop's example.
+    // @see getLinkedInputExampleProps()
+    noCodeComponentProps?: NoCodeComponentDefinition['props'];
+    // Pattern editor: the required props to save with the link, when linking
+    // adds a prop.
+    // @see addPropFromInput()
+    noCodeComponentRequired?: NoCodeComponentDefinition['required'];
   }): AppThunk =>
   async (dispatch, getState) => {
     const state = getState();
@@ -1213,7 +1501,14 @@ export const _linkPropToEntityValue =
       return;
     }
 
-    const { propName, componentToUpdateId, newSource, inputUIData } = payload;
+    const {
+      propName,
+      componentToUpdateId,
+      newSource,
+      inputUIData,
+      noCodeComponentProps,
+      noCodeComponentRequired,
+    } = payload;
     const { selectedComponentType, version } = inputUIData;
     const model = selectModel(state)[componentToUpdateId];
     const componentMetadata = components[selectedComponentType];
@@ -1234,6 +1529,23 @@ export const _linkPropToEntityValue =
         ...model.source,
         [propName]: newSource,
       };
+
+      const noCodeComponent = selectNoCodeComponent(state);
+      if (noCodeComponentProps && noCodeComponent) {
+        // The link and the prop's example, or the new prop, are saved, and
+        // undone, together.
+        // The input's value is the prop's new example, so it still resolves
+        // to its current value.
+        dispatch(
+          setNoCodeComponentProps({
+            props: noCodeComponentProps,
+            required: noCodeComponentRequired ?? noCodeComponent.required,
+            models: { [componentToUpdateId]: { ...model, source } },
+          }),
+        );
+        return;
+      }
+
       const resolved = {
         ...model.resolved,
       };
@@ -1241,7 +1553,9 @@ export const _linkPropToEntityValue =
       delete resolved[propName];
 
       const valuePayload = {
-        type: 'template' as EditorFrameContext,
+        // Props are linked in content templates and in no-code component
+        // patterns, so target the layout endpoint of the current editor.
+        type: selectEditorFrameContext(state),
         componentInstanceUuid: componentToUpdateId,
         componentType: `${selectedComponentType}@${version}`,
         model: {
@@ -1257,6 +1571,36 @@ export const _linkPropToEntityValue =
         }),
       );
     }
+  };
+
+/**
+ * Sets the props, and slots, of a synced pattern and updates the inputs linked
+ * to the props.
+ *
+ * @see relinkComponentPropSources()
+ */
+export const updateNoCodeComponentProps =
+  (
+    payload: Pick<NoCodeComponentDefinition, 'props' | 'required'> & {
+      slots?: NoCodeComponentDefinition['slots'];
+      renamed: Record<string, string>;
+      removed: string[];
+    },
+  ): AppThunk =>
+  (dispatch, getState) => {
+    const state = getState();
+    const { props, required, slots, renamed, removed } = payload;
+    const components = state?.componentAndLayoutApi?.queries?.[
+      'getComponents(undefined)'
+    ]?.data as ComponentsList | undefined;
+    const models = relinkComponentPropSources(
+      selectLayout(state),
+      selectModel(state),
+      components,
+      renamed,
+      removed,
+    );
+    dispatch(setNoCodeComponentProps({ props, required, slots, models }));
   };
 
 export const addNewPatternToLayout =
@@ -1288,6 +1632,7 @@ export const addNewPatternToLayout =
 // Action creators are generated for each case reducer function.
 export const {
   deleteNode,
+  replaceNode,
   setLayoutModel,
   setInitialized,
   setInitialLayoutModel,
@@ -1308,6 +1653,7 @@ export const {
   setGridPlacements,
   resetGridLayout,
   setGridSettings,
+  setNoCodeComponentProps,
 } = layoutModelSlice.actions;
 
 export const layoutModelReducer = layoutModelSlice.reducer;
@@ -1341,6 +1687,8 @@ export const selectEditFormUrl = (state: StateWithHistoryWrapper) =>
   state.layoutModel.present.editFormUrl;
 export const selectIsPerContentMode = (state: StateWithHistoryWrapper) =>
   Boolean(state.layoutModel.present.perContentMode);
+export const selectNoCodeComponent = (state: StateWithHistoryWrapper) =>
+  state.layoutModel.present.noCodeComponent;
 
 // The editor edits a single content region (the page's, or a variant's, tree).
 // This selector returns that content region, synthesizing an empty one as a

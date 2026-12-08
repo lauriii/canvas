@@ -25,8 +25,12 @@ class LinkedProp extends RenderElementBase {
    * - #entity_data_definition: The EntityDataDefinitionInterface for the host
    *   entity type and bundle (required for EntityFieldPropSource to generate
    *   hierarchical labels).
+   * - #prop_source_label: (optional) The label of the linked data, for prop
+   *   sources whose label does not depend on a host entity.
    * - #field_link_suggestions: An array of field name suggestions for linking.
    * - #is_required: Whether the prop is required.
+   * - #warning: (optional) Why the link is not valid, such as after the linked
+   *   prop changed.
    *
    * @see \Drupal\canvas\PropSource\LinkablePropSourceInterface
    */
@@ -41,8 +45,10 @@ class LinkedProp extends RenderElementBase {
       '#sdc_prop_label' => NULL,
       '#prop_source' => NULL,
       '#entity_data_definition' => NULL,
+      '#prop_source_label' => NULL,
       '#field_link_suggestions' => [],
       '#is_required' => FALSE,
+      '#warning' => NULL,
       '#attributes' => [
         'class' => ['canvas-linked-prop-wrapper'],
       ],
@@ -64,8 +70,13 @@ class LinkedProp extends RenderElementBase {
     \assert(\is_array($field_link_suggestions));
     $is_required = $element['#is_required'] ?? FALSE;
 
-    \assert($entity_data_definition instanceof EntityDataDefinitionInterface);
-    $title = (string) $prop_source->label($entity_data_definition);
+    if (\is_string($element['#prop_source_label'] ?? NULL)) {
+      $title = $element['#prop_source_label'];
+    }
+    else {
+      \assert($entity_data_definition instanceof EntityDataDefinitionInterface);
+      $title = (string) $prop_source->label($entity_data_definition);
+    }
 
     $element['label_wrap'] = [
       '#type' => 'container',
@@ -83,6 +94,7 @@ class LinkedProp extends RenderElementBase {
         '#theme' => 'prop_linker',
         '#linked' => TRUE,
         '#prop_name' => $sdc_prop_name,
+        '#prop_label' => $sdc_prop_label,
         '#suggestions' => $field_link_suggestions,
       ],
     ];
@@ -95,6 +107,7 @@ class LinkedProp extends RenderElementBase {
       '#prop_name' => $sdc_prop_name,
       '#description' => $element['#description'],
       '#description_display' => $element['#description_display'],
+      '#warning' => $element['#warning'],
     ];
 
     return $element;

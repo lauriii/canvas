@@ -591,7 +591,7 @@ describe('Prop types editing', () => {
     cy.get('@theInput').should('have.attr', 'data-invalid-prop-value');
     cy.get('[data-prop-message]')
       .should('have.length', 1)
-      .should('have.text', '❌ data must match format "uri"');
+      .should('have.text', 'Enter a valid URL.');
   });
 
   it('idn-email', { retries: { openMode: 0, runMode: 3 } }, () => {
@@ -629,7 +629,7 @@ describe('Prop types editing', () => {
     cy.get('@theInput').should('have.attr', 'data-invalid-prop-value');
     cy.get('[data-prop-message]')
       .should('have.length', 1)
-      .should('have.text', '❌ data must match format "idn-email"');
+      .should('have.text', 'Enter a valid email address.');
   });
 
   it('String, format=email', { retries: { openMode: 0, runMode: 3 } }, () => {
@@ -666,7 +666,7 @@ describe('Prop types editing', () => {
     cy.get('@theInput').should('have.attr', 'data-invalid-prop-value');
     cy.get('[data-prop-message]')
       .should('have.length', 1)
-      .should('have.text', '❌ data must match format "email"');
+      .should('have.text', 'Enter a valid email address.');
   });
 
   it(

@@ -14,6 +14,9 @@ import {
   selectExposedSlots,
   selectLayout,
 } from '@/features/layout/layoutModelSlice';
+import ComponentSlotMenuItems from '@/features/no-code-component/ComponentSlotMenuItems';
+import useComponentSlotEntry from '@/features/no-code-component/useComponentSlotEntry';
+import useIsNoCodeComponentContext from '@/features/no-code-component/useIsNoCodeComponentContext';
 import { setDialogWithDataOpen } from '@/features/ui/dialogSlice';
 import useEditFieldsUrl from '@/hooks/useEditFieldsUrl';
 import useGetComponentName from '@/hooks/useGetComponentName';
@@ -37,8 +40,23 @@ interface SlotMenuProps {
 /**
  * The slot's actions, for a slot menu or a slot submenu of its component's
  * menu (@see ComponentContextMenuContent).
+ *
+ * In the template editor they expose the slot for per-content editing; in the
+ * editor of a synced pattern they make it a slot of the no-code component.
  */
-export const SlotMenuItems: React.FC<SlotMenuProps> = ({
+export const SlotMenuItems: React.FC<SlotMenuProps> = (props) => {
+  const isNoCodeComponentContext = useIsNoCodeComponentContext();
+  return isNoCodeComponentContext ? (
+    <ComponentSlotMenuItems {...props} />
+  ) : (
+    <TemplateSlotMenuItems {...props} />
+  );
+};
+
+/**
+ * Template editor: the slot's exposed-slot actions.
+ */
+const TemplateSlotMenuItems: React.FC<SlotMenuProps> = ({
   slot,
   parentComponent,
 }) => {
@@ -157,7 +175,9 @@ export const SlotMenuItems: React.FC<SlotMenuProps> = ({
 export const SlotContextMenuContent: React.FC<
   SlotMenuProps & { menuType?: UnifiedMenuType }
 > = ({ slot, parentComponent, menuType = 'context' }) => {
-  const slotTitle = useGetComponentName(slot, parentComponent);
+  const componentSlot = useComponentSlotEntry(slot, parentComponent);
+  const slotName = useGetComponentName(slot, parentComponent);
+  const slotTitle = componentSlot?.definition.label ?? slotName;
   return (
     <UnifiedMenu.Content
       aria-label={`Context menu for slot ${slotTitle}`}

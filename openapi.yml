@@ -2431,6 +2431,8 @@ paths:
       - $ref: '#/components/parameters/configEntityId'
     patch:
       summary: Generates a component instance form for a pattern.
+      description: |
+        The form-encoded body carries the same `form_canvas_*` fields as for other component trees. When the pattern is a no-code component, an optional `form_canvas_no_code` field holds the JSON-encoded props being edited, as `{"props": {...}, "required": [...]}`, in the format of the `NoCodeComponentProps` and `NoCodeComponentRequired` schemas. The inputs of the component instance can be linked to these props. Without it, the props of the pattern's auto-saved draft are used.
       responses:
         '200':
           $ref: '#/components/responses/ComponentInstanceFormResponse'
@@ -2765,6 +2767,10 @@ paths:
                   error:
                     type: string
                     description: Error message indicating the conflict.
+        '422':
+          description: >
+            Inputs are linked to component props outside a no-code
+            component, where they have no value.
     post:
       summary: >
         Updates the layout or model field values in the content template and returns a preview as well.
@@ -2809,6 +2815,10 @@ paths:
                   error:
                     type: string
                     description: Error message indicating the conflict.
+        '422':
+          description: >
+            Inputs are linked to component props outside a no-code
+            component, where they have no value.
   '/canvas/api/v0/layout-pattern/{configEntityId}':
     description: >
       Layout endpoints for editing a stored Pattern config entity's component
@@ -2854,6 +2864,9 @@ paths:
                   isNew:
                     type: boolean
                     description: Whether the edited Pattern is considered new.
+                  component:
+                    $ref: '#/components/schemas/NoCodeComponent'
+                    description: The no-code component definition of the edited Pattern, including a pending draft's. Meaningful only when `synced` is true.
         '401':
           description: Unauthorized (unauthenticated) response.
           $ref: '#/components/responses/UnauthorizedErrorResponse'
@@ -2911,6 +2924,10 @@ paths:
                   error:
                     type: string
                     description: Error message indicating the conflict.
+        '422':
+          description: >
+            Inputs are linked to component props outside a no-code
+            component, where they have no value.
     post:
       summary: >
         Updates the layout, model or name of the Pattern and returns a preview.
@@ -2953,6 +2970,10 @@ paths:
                   error:
                     type: string
                     description: Error message indicating the conflict.
+        '422':
+          description: >
+            Inputs are linked to component props outside a no-code
+            component, where they have no value.
   '/canvas/api/v0/layout/{entityTypeId}/{entityId}':
     description: Entity layout and previews endpoint.
     get:
@@ -3241,6 +3262,10 @@ paths:
                   error:
                     type: string
                     description: Error message indicating the conflict.
+        '422':
+          description: >
+            Inputs are linked to component props outside a no-code
+            component, where they have no value.
     post:
       summary: >
         Updates the layout, model or entity field values
@@ -3295,7 +3320,8 @@ paths:
         '422':
           description: >
             For a content template, the submitted `exposed_slots` fail config
-            validation.
+            validation. Inputs are linked to component props outside a no-code
+            component, where they have no value.
   /canvas/api/v0/log-error:
     description: TODO
     post:
@@ -4488,6 +4514,53 @@ paths:
                       $ref: '#/components/schemas/ConfigEntityUsage'
         '404':
           description: Color not found.
+  /canvas/api/v0/usage/pattern/{configEntityId}:
+    get:
+      summary: Get whether a specific pattern may be deleted.
+      parameters:
+        - $ref: '#/components/parameters/configEntityId'
+      responses:
+        '200':
+          description: Whether the pattern may be deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - deletable
+                properties:
+                  deletable:
+                    description: >
+                      Whether the pattern may be deleted right now. This is the
+                      same access check the delete route enforces. A synced
+                      pattern cannot be deleted while pages or other components
+                      use its no-code component.
+                    type: boolean
+                  usages:
+                    description: >
+                      Set when a synced pattern cannot be deleted because its
+                      no-code component is in use: each entity that uses it,
+                      once, in a published or latest revision, in an
+                      auto-save, or in config.
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        - label
+                        - type
+                      properties:
+                        label:
+                          description: >
+                            The entity's label, from its auto-save when it has
+                            one, as the editor shows it.
+                          type: string
+                        type:
+                          description: >
+                            What the entity is, such as "page". A synced
+                            pattern is a "component".
+                          type: string
   /canvas/api/v0/usage/component:
     get:
       summary: Get all components to see if they are in use.
@@ -5044,18 +5117,50 @@ components:
           description: The UUID of the component instance
         type:
           type: string
-          # @todo Replace the hardcoded list of allowed component types (ComponentSource plugins) with `[a-z_]+` when contrib/custom component sources are supported.
-          pattern: "^(sdc|js|block)+\\.[^:]+$"
+          # Any ComponentSource plugin ID, followed by the source-specific ID.
+          pattern: "^[a-z_]+\\.[^:]+$"
         name:
           type: [string, "null"]
           # Either null, or specify a non-empty string.
           minLength: 1
           description: The (optional) name of the component instance
+        placement:
+          $ref: '#/components/schemas/GridPlacement'
         slots:
           type: array
           description: Array of slots
           items:
             $ref: '#/components/schemas/LayoutSlot'
+    GridPlacement:
+      title: GridPlacement
+      description: >
+        The grid area of a direct child of a grid, keyed by breakpoint ID. Only
+        direct children of a grid may have a placement.
+        @see \Drupal\canvas\Grid\GridPlacement
+      type: [object, "null"]
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+          - column
+          - row
+          - column_span
+          - row_span
+        properties:
+          column:
+            type: integer
+            minimum: 1
+          row:
+            type: integer
+            minimum: 1
+          column_span:
+            type: integer
+            minimum: 1
+          row_span:
+            type: integer
+            minimum: 1
+          z:
+            type: integer
     LayoutSlot:
       title: LayoutSlot
       type: object
@@ -5116,6 +5221,9 @@ components:
         exposed_slots:
           $ref: '#/components/schemas/ExposedSlots'
           description: The template editor's working set of exposed slots, sent with the template layout so they persist alongside the tree. Uses the stored shape (`slot_name`, `component_uuid`), as the config API and the content template draft endpoint do. The layout GET serves the same data in the client-side shape, as `exposedSlots`.
+        component:
+          $ref: '#/components/schemas/NoCodeComponent'
+          description: The pattern editor's no-code component definition, sent with the layout of a synced Pattern so it persists alongside the tree in the draft. `synced` is ignored; it is changed through the config API. Ignored for other entities.
         translations:
           type: object
           description: Translation metadata for the entity.
@@ -5721,6 +5829,8 @@ components:
               - string
               - 'null'
             description: Optional label for the component instance.
+          placement:
+            $ref: '#/components/schemas/GridPlacement'
     PageVariant:
       title: Page Variant
       description: A named, theme-independent, full-page component tree. Its tree must contain exactly one "Page content" marker (component ID `marker.page_content`), where the route's main content is injected.
@@ -5800,8 +5910,13 @@ components:
           type: string
           description: Opaque identifier
         source:
-          type: object
-          description: The object representation of an EntityFieldPropSource or HostEntityUrlPropSource that, if selected by the human, the client should use verbatim as the source to populate this component instance's prop.
+          description: The object representation of an EntityFieldPropSource or HostEntityUrlPropSource (in a content template), or a ComponentPropSource (in a synced Pattern), that, if selected by the human, the client should use verbatim as the source to populate this component instance's prop.
+          anyOf:
+            - $ref: '#/components/schemas/ComponentPropSource'
+            - type: object
+        disabledReason:
+          type: string
+          description: Set when the prop source cannot be chosen yet, such as an optional no-code component prop for a required input. The client lists the suggestion as unavailable with this text.
         items:
           $ref: '#/components/schemas/SuggestedPropSources'
       additionalProperties: false
@@ -5899,6 +6014,35 @@ components:
         id:
           type: string
           description: The ID (possibly auto-generated from the given name).
+        synced:
+          $ref: '#/components/schemas/NoCodeComponentSynced'
+        props:
+          $ref: '#/components/schemas/NoCodeComponentProps'
+        required:
+          $ref: '#/components/schemas/NoCodeComponentRequired'
+        slots:
+          $ref: '#/components/schemas/NoCodeComponentSlots'
+        retiredNames:
+          type: object
+          description: >
+            The prop and slot names that earlier published versions of a synced
+            Pattern's component used, and its published version does not.
+            Published pages still have values and content for them, so props
+            and slots cannot use them again.
+            @see \Drupal\canvas\Entity\Pattern::getRetiredNames()
+          additionalProperties: false
+          required:
+            - props
+            - slots
+          properties:
+            props:
+              type: array
+              items:
+                type: string
+            slots:
+              type: array
+              items:
+                type: string
         default_markup:
           type: string
         css:
@@ -5925,7 +6069,83 @@ components:
           minItems: 1
         model:
           $ref: '#/components/schemas/Model'
+        synced:
+          $ref: '#/components/schemas/NoCodeComponentSynced'
+        props:
+          $ref: '#/components/schemas/NoCodeComponentProps'
+        required:
+          $ref: '#/components/schemas/NoCodeComponentRequired'
+        slots:
+          $ref: '#/components/schemas/NoCodeComponentSlots'
       additionalProperties: false
+    NoCodeComponent:
+      title: No-code component definition of a Pattern
+      description: >
+        A synced Pattern is the no-code component `no_code.<Pattern ID>`.
+        @see \Drupal\canvas\Entity\Pattern::getComponentDefinitionForClient()
+        @see docs/adr/0031-no-code-components-are-synced-patterns.md
+      type: object
+      additionalProperties: false
+      properties:
+        synced:
+          $ref: '#/components/schemas/NoCodeComponentSynced'
+        props:
+          $ref: '#/components/schemas/NoCodeComponentProps'
+        required:
+          $ref: '#/components/schemas/NoCodeComponentRequired'
+        slots:
+          $ref: '#/components/schemas/NoCodeComponentSlots'
+    NoCodeComponentSynced:
+      type: boolean
+      description: Whether the Pattern is a no-code component. Setting it to true converts the Pattern; it cannot be set back to false, because component instances depend on it.
+    NoCodeComponentProps:
+      type: object
+      description: The props of a synced Pattern, keyed by prop name, in the code component prop format (JSON Schema). Only synced Patterns have props.
+      additionalProperties:
+        type: object
+    NoCodeComponentRequired:
+      type: array
+      description: The names of the required props of a synced Pattern.
+      items:
+        type: string
+    NoCodeComponentSlots:
+      type: object
+      description: The slots of a synced Pattern, keyed by slot name, in the order that instances show them. Slot names follow the rules of code component slot names. Each slot renders in an empty slot of a component instance in the Pattern's tree, and no two slots use the same one.
+      additionalProperties:
+        type: object
+        additionalProperties: false
+        required:
+          - label
+          - component_uuid
+          - slot_name
+        properties:
+          label:
+            type: string
+            description: Human-readable label for the slot.
+          component_uuid:
+            type: string
+            description: UUID of the component instance in the Pattern's tree that contains the slot.
+          slot_name:
+            type: string
+            description: Machine name of the slot of that component instance.
+    ComponentPropSource:
+      title: ComponentPropSource
+      description: >
+        Links an input of a component instance in a synced Pattern's tree to a
+        prop of the no-code component. Allowed only in synced Pattern trees.
+        @see \Drupal\canvas\PropSource\ComponentPropSource
+      type: object
+      additionalProperties: false
+      required:
+        - sourceType
+        - prop
+      properties:
+        sourceType:
+          type: string
+          const: component-prop
+        prop:
+          type: string
+          description: The name of a prop of the synced Pattern.
     NewPattern:
       allOf:
         - $ref: '#/components/schemas/Pattern'

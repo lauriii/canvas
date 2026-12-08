@@ -513,7 +513,10 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
 
     self::assertTrue($auto_save_manager->getAutoSaveEntity($page)->isEmpty());
 
-    // New required prop → new component version.
+    // New required prop → new component version. Removing an optional prop
+    // changes the stored inputs, so previewing auto-saves the reconciled tree.
+    // @see \Drupal\canvas\Controller\ApiLayoutController::onlyAddsInputs()
+    $this->removeOptionalProp();
     $this->addRequiredProp();
 
     // Previewing a translation creates an auto-save for translation + default.
@@ -553,7 +556,10 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
     $page_id = $page->id();
     \assert($page_id !== NULL);
 
-    // New required prop → new component version.
+    // New required prop → new component version. Removing an optional prop
+    // changes the stored inputs, so previewing auto-saves the reconciled tree.
+    // @see \Drupal\canvas\Controller\ApiLayoutController::onlyAddsInputs()
+    $this->removeOptionalProp();
     $this->addRequiredProp();
 
     self::previewTranslation($page_id, 'en');
@@ -713,6 +719,10 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
     $page_id = $page->id();
     \assert($page_id !== NULL);
 
+    // New required prop → new component version. Removing an optional prop
+    // changes the stored inputs, so previewing auto-saves the reconciled tree.
+    // @see \Drupal\canvas\Controller\ApiLayoutController::onlyAddsInputs()
+    $this->removeOptionalProp();
     $this->addRequiredProp();
 
     self::previewTranslation($page_id, 'en');
@@ -749,6 +759,10 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
     \assert($page_id !== NULL);
 
     // New required prop → new component version, drafting both EN and ES.
+    // Removing an optional prop changes the stored inputs, so previewing
+    // auto-saves the reconciled tree.
+    // @see \Drupal\canvas\Controller\ApiLayoutController::onlyAddsInputs()
+    $this->removeOptionalProp();
     $this->addRequiredProp();
     self::previewTranslation($page_id, 'en');
 

@@ -6,10 +6,15 @@ namespace Drupal\canvas\Controller;
 
 use Drupal\canvas\Audit\ColorAudit;
 use Drupal\canvas\Audit\ComponentAudit;
+use Drupal\canvas\Audit\RevisionAuditEnum;
+use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
+use Drupal\canvas\Entity\Pattern;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\NoCodeDiscovery;
 use Drupal\Core\Config\Entity\ConfigEntityTypeInterface;
+use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Pager\PagerManagerInterface;
@@ -30,6 +35,7 @@ final class ApiUsageControllers extends ApiControllerBase {
     private readonly ComponentAudit $componentAudit,
     private readonly ColorAudit $colorAudit,
     private readonly PagerManagerInterface $pagerManager,
+    private readonly AutoSaveManager $autoSaveManager,
   ) {}
 
   /**
@@ -86,6 +92,69 @@ final class ApiUsageControllers extends ApiControllerBase {
       );
     }
     return new JsonResponse(data: NULL, status: Response::HTTP_OK);
+  }
+
+  /**
+   * Checks whether a pattern may be deleted right now.
+   *
+   * A synced pattern is the source of a no-code component, which cannot be
+   * deleted while pages or other components use it. Like the color usage
+   * details' `deletable`, this is the access check the delete route enforces,
+   * so the client cannot offer a delete that the server would refuse. Component
+   * usage cannot answer this: it reports no auto-saves, which block deletion
+   * too, and it reports superseded revisions, which do not.
+   *
+   * When a component in use cannot be deleted, `usages` lists where it is
+   * used, so the user knows where to remove it.
+   *
+   * @see \Drupal\canvas\EntityHandlers\ContentCreatorVisibleCanvasConfigEntityAccessControlHandler::checkAccess()
+   * @see docs/adr/0031-no-code-components-are-synced-patterns.md
+   */
+  public function pattern(Pattern $pattern): JsonResponse {
+    $data = ['deletable' => $pattern->access('delete')];
+    $component = $pattern->isSynced()
+      ? Component::load(NoCodeDiscovery::getComponentConfigEntityId((string) $pattern->id()))
+      : NULL;
+    if (!$data['deletable'] && $component instanceof Component) {
+      $data['usages'] = $this->getBlockingUsages($component);
+    }
+    return new JsonResponse(data: $data, status: Response::HTTP_OK);
+  }
+
+  /**
+   * Lists the entities whose use of a component blocks deleting it.
+   *
+   * These are the usages the delete access check looks for: config entities,
+   * the default and latest revisions of content entities, and auto-saves.
+   * Each entity is listed once.
+   *
+   * @return list<array{label: string, type: string}>
+   *   The label of each entity, and what it is, such as "page". A synced
+   *   pattern is a "component". The label is the auto-saved one when there is
+   *   an auto-save, because that is the label the editor shows.
+   *
+   * @see \Drupal\canvas\EntityHandlers\CanvasConfigEntityAccessControlHandler::forbiddenIfComponentInUse()
+   */
+  private function getBlockingUsages(Component $component): array {
+    $usages = [];
+    $add = function (EntityInterface $entity) use (&$usages): void {
+      $usages[$entity->getEntityTypeId() . ':' . $entity->id()] ??= [
+        'label' => (string) ($this->autoSaveManager->getAutoSaveEntity($entity)->entity ?? $entity)->label(),
+        'type' => $entity instanceof Pattern && $entity->isSynced()
+          ? 'component'
+          : (string) $entity->getEntityType()->getSingularLabel(),
+      ];
+    };
+    foreach ($this->componentAudit->getComponentTreeConfigEntityTypeIds() as $entity_type_id) {
+      \array_map($add, $this->componentAudit->getConfigEntityDependenciesUsingAuditTarget($component, $entity_type_id));
+    }
+    foreach ([RevisionAuditEnum::Default, RevisionAuditEnum::Latest] as $which_revisions) {
+      \array_map($add, $this->componentAudit->getContentRevisionsUsingAuditTarget($component, which_revisions: $which_revisions));
+    }
+    foreach ($this->componentAudit->getAutoSavesUsingAuditTarget($component) as $entity_type_id => $entity_ids) {
+      \array_map($add, $this->entityTypeManager->getStorage($entity_type_id)->loadMultiple(\array_unique($entity_ids)));
+    }
+    return \array_values($usages);
   }
 
   /**

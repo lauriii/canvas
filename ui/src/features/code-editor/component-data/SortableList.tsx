@@ -19,7 +19,7 @@ import {
   PlusIcon,
   TrashIcon,
 } from '@radix-ui/react-icons';
-import { Button, Flex } from '@radix-ui/themes';
+import { Button, Flex, Tooltip } from '@radix-ui/themes';
 
 import type { DragEndEvent } from '@dnd-kit/core';
 
@@ -36,6 +36,8 @@ interface SortableListProps<T> {
   moveAriaLabel?: string;
   removeAriaLabel?: string;
   isDisabled?: boolean;
+  // Disables the Add button, and explains why in its tooltip.
+  addDisabledReason?: string;
 }
 
 export default function SortableList<T>({
@@ -49,6 +51,7 @@ export default function SortableList<T>({
   moveAriaLabel = 'Move item',
   removeAriaLabel = 'Remove item',
   isDisabled = false,
+  addDisabledReason,
 }: SortableListProps<T>) {
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -92,16 +95,29 @@ export default function SortableList<T>({
               {renderContent(item)}
             </SortablePanel>
           ))}
-          <Button
-            size="1"
-            variant="soft"
-            mb="4"
-            onClick={onAdd}
-            disabled={isDisabled}
-          >
-            <PlusIcon />
-            Add
-          </Button>
+          {addDisabledReason ? (
+            // A disabled button gets no pointer events, so the wrapper shows
+            // the tooltip.
+            <Tooltip content={addDisabledReason}>
+              <Flex direction="column" mb="4" tabIndex={0}>
+                <Button size="1" variant="soft" disabled>
+                  <PlusIcon />
+                  Add
+                </Button>
+              </Flex>
+            </Tooltip>
+          ) : (
+            <Button
+              size="1"
+              variant="soft"
+              mb="4"
+              onClick={onAdd}
+              disabled={isDisabled}
+            >
+              <PlusIcon />
+              Add
+            </Button>
+          )}
         </Flex>
       </SortableContext>
     </DndContext>
@@ -183,7 +199,8 @@ function SortablePanel({
           <TrashIcon />
         </Button>
       </Flex>
-      <Flex direction="column" flexGrow="1">
+      {/* A zero minimum width keeps wide fields within a narrow panel. */}
+      <Flex direction="column" flexGrow="1" minWidth="0">
         {children}
       </Flex>
     </Flex>

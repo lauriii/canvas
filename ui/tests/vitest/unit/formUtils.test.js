@@ -1,6 +1,8 @@
 import {
   coerceValueForSchema,
+  errorsText,
   shouldSkipPropValidation,
+  validateNewValue,
   validateProp,
 } from '@/components/form/react-hook-form/fields/componentFieldValidation';
 import {
@@ -8,7 +10,10 @@ import {
   getPropsValues,
   propInputData,
 } from '@/components/form/react-hook-form/fields/componentFormData';
-import { getCurrentValueFromProps } from '@/components/form/react-hook-form/utils';
+import {
+  applyEnhancedProps,
+  getCurrentValueFromProps,
+} from '@/components/form/react-hook-form/utils';
 
 let formState = {
   'canvas_component_props[all-props][heading][0][value]': 'hello, world!',
@@ -644,6 +649,23 @@ describe('validateProp', () => {
     const [valid] = validateProp('colors', ['red'], inputAndUiData);
     expect(valid).to.equal(true);
   });
+
+  it('skips validation for a prop whose schema is invalid', () => {
+    const inputAndUiData = {
+      ...minimalInputAndUiData,
+      components: {
+        'test.type': {
+          propSources: {
+            columns: { jsonSchema: { type: 'integer', enum: [] } },
+          },
+        },
+      },
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(validateProp('columns', 3, inputAndUiData)).toEqual([true, null]);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
 });
 
 describe('shouldSkipPropValidation', () => {
@@ -861,5 +883,84 @@ describe('getCurrentValueFromProps', () => {
         ],
       }),
     ).to.equal('_none');
+  });
+});
+
+describe('applyEnhancedProps', () => {
+  const noop = () => {};
+
+  it('shows an emptied number field as empty instead of NaN', () => {
+    const props = { attributes: { type: 'number', name: 'count' } };
+    expect(
+      applyEnhancedProps(props, { value: Number.NaN }, noop, noop).attributes
+        .value,
+    ).to.equal('');
+    expect(
+      applyEnhancedProps(props, { value: 0 }, noop, noop).attributes.value,
+    ).to.equal(0);
+  });
+});
+
+describe('validateNewValue', () => {
+  const inputAndUiData = {
+    selectedComponent: 'comp1',
+    selectedComponentType: 'no_code.promo',
+    components: {
+      'no_code.promo': {
+        propSources: {
+          count: { jsonSchema: { type: 'integer' } },
+          link: { jsonSchema: { type: 'string', format: 'uri' } },
+          tags: { jsonSchema: { type: 'array', items: { type: 'string' } } },
+        },
+      },
+    },
+  };
+  const validate = (propName, value, required = false) => {
+    const form = document.createElement('form');
+    const input = document.createElement('input');
+    input.id = propName;
+    input.name = `canvas_component_props[comp1][${propName}][0][value]`;
+    input.required = required;
+    const label = document.createElement('label');
+    label.htmlFor = propName;
+    label.textContent = 'Count';
+    form.append(label, input);
+    document.body.appendChild(form);
+    const result = validateNewValue(
+      { target: input },
+      value,
+      input.name,
+      'comp1',
+      inputAndUiData,
+    );
+    form.remove();
+    return result;
+  };
+
+  it('treats an emptied optional number field as absent', () => {
+    // Emptying a number field casts its value to NaN.
+    expect(validate('count', NaN)).toEqual({ valid: true, errors: null });
+  });
+
+  it('reports an emptied required field by its label without blocking the auto-save', () => {
+    expect(validate('count', NaN, true)).toEqual({
+      valid: false,
+      errors: null,
+      errorMessage: 'Count is required.',
+      skipEarlyReturn: true,
+    });
+  });
+
+  it('does not report an emptied item of a required multiple-value prop', () => {
+    expect(validate('tags', '', true).valid).toBe(true);
+  });
+
+  it('describes invalid values in plain language', () => {
+    expect(errorsText(validate('count', 4.5).errors)).toBe(
+      'Enter a whole number.',
+    );
+    expect(errorsText(validate('link', 'not a url').errors)).toBe(
+      'Enter a valid URL.',
+    );
   });
 });

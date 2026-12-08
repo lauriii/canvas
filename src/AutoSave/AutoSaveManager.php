@@ -14,6 +14,7 @@ use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
+use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\Entity\StagedConfigUpdate;
 use Drupal\canvas\Entity\StagedLanguageConfigOverride;
 use Drupal\canvas\Health\HealthCheck;
@@ -318,7 +319,19 @@ class AutoSaveManager implements EventSubscriberInterface {
 
   private static function normalizeEntity(EntityInterface $entity): array {
     if (!$entity instanceof FieldableEntityInterface) {
-      return self::toStorableArray($entity);
+      $normalized = self::toStorableArray($entity);
+      // The order of a synced pattern's props and slots is the order of the
+      // component's props and slots, but ::generateHash() sorts maps by key.
+      // Hashing them as lists of name and definition pairs keeps their order,
+      // so reordering them is a change.
+      if ($entity instanceof Pattern) {
+        foreach (['props', 'slots'] as $key) {
+          if (!empty($normalized[$key])) {
+            $normalized[$key] = \array_map(NULL, \array_keys($normalized[$key]), \array_values($normalized[$key]));
+          }
+        }
+      }
+      return $normalized;
     }
     $normalized = [];
     $fields = $entity->getFields();
@@ -1098,6 +1111,13 @@ class AutoSaveManager implements EventSubscriberInterface {
     // @see \Drupal\canvas\Entity\ContentTemplate::updateFromClientSide()
     if ($entity instanceof ContentTemplate) {
       $auto_save_updatable_properties['page_variant'] = 'page_variant';
+    }
+    // Converting a pattern into a no-code component is also done through the
+    // config API. Syncing is one-way, so the pending draft must be synced too:
+    // publishing an unsynced draft of a synced pattern would fail.
+    // @see \Drupal\canvas\Entity\Pattern::preSave()
+    if ($entity instanceof Pattern) {
+      $auto_save_updatable_properties['synced'] = 'synced';
     }
 
     // Ensure that no other properties were modified; otherwise the auto-save

@@ -84,6 +84,13 @@ const PagePreview = () => {
   const entity_form_fields = useAppSelector(selectPageData);
   const frameSrcDoc = useAppSelector(selectPreviewHtml);
   const [postPreview] = useQueuedPostPreviewMutation();
+  // Nothing in preview mode clears updatePreview, so it stays true after an
+  // edit. The last sent data keeps a re-render from sending it again.
+  const lastSentRef = useRef<{
+    layout: typeof layout;
+    model: typeof model;
+    entity_form_fields: typeof entity_form_fields;
+  } | null>(null);
   const { entityId, entityType, bundle, viewMode, width } = useParams();
   const [searchParams] = useSearchParams();
   const { showBoundary } = useErrorBoundary();
@@ -169,7 +176,14 @@ const PagePreview = () => {
         showBoundary(err);
       }
     };
-    if (updatePreview) {
+    const lastSent = lastSentRef.current;
+    if (
+      updatePreview &&
+      (lastSent?.layout !== layout ||
+        lastSent.model !== model ||
+        lastSent.entity_form_fields !== entity_form_fields)
+    ) {
+      lastSentRef.current = { layout, model, entity_form_fields };
       sendPreviewRequest().then(() => {});
     }
   }, [

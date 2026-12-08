@@ -19,8 +19,13 @@ import {
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 import { brandKitApi } from '@/services/brandKit';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
-import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
+import {
+  handleAutoSavesHashUpdate,
+  pendingChangesDifferFromAutoSaves,
+} from '@/utils/autoSaves';
 
+import type { Dispatch } from 'redux';
+import type { RootState } from '@/app/store';
 import type { ExposedSlotServerDefinition } from '@/features/layout/exposedSlots';
 import type {
   ExposedSlotDefinition,
@@ -36,6 +41,10 @@ import type {
 import type { AutoSavesHash } from '@/types/AutoSaves';
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { ComponentsList, libraryTypes } from '@/types/Component';
+import type {
+  NoCodeComponentSlot,
+  PatternComponentDefinition,
+} from '@/types/Pattern';
 
 type getComponentsQueryOptions = {
   libraries: libraryTypes[];
@@ -67,6 +76,9 @@ export type LayoutApiResponse = RootLayoutModel & {
   // For content entities: the page variant rendering this entity, null when
   // core block layout renders the page. Absent for config entities.
   resolvedPageVariant?: string | null;
+  // Pattern editor: whether the pattern is synced, and if so its props and
+  // slots. @see \Drupal\canvas\Entity\Pattern::getComponentDefinitionForClient()
+  component?: PatternComponentDefinition;
 };
 
 export type TemplateViewMode = {
@@ -187,6 +199,34 @@ function normalizeFolderFromApi(raw: unknown): Record<string, unknown> {
   };
 }
 
+/**
+ * Gets the cache tag ID of a pattern's layout in the pattern editor.
+ */
+export const getPatternLayoutTagId = (patternId: string) =>
+  `pattern.${patternId}`;
+
+/**
+ * Fetches the pending changes again if a layout response shows they are stale.
+ *
+ * Loading a layout can auto-save it, so the status badge and the Review list
+ * would miss that change until the next edit or reload.
+ */
+const refreshStalePendingChanges = (
+  dispatch: Dispatch,
+  state: RootState,
+  autoSaves: AutoSavesHash | undefined,
+) => {
+  const { data } =
+    pendingChangesApi.endpoints.getAllPendingChanges.select()(state);
+  if (pendingChangesDifferFromAutoSaves(data, autoSaves)) {
+    dispatch(
+      pendingChangesApi.util.invalidateTags([
+        { type: 'PendingChanges', id: 'LIST' },
+      ]),
+    );
+  }
+};
+
 export const componentAndLayoutApi = createApi({
   reducerPath: 'componentAndLayoutApi',
   baseQuery: baseQueryWithAutoSaves,
@@ -248,7 +288,7 @@ export const componentAndLayoutApi = createApi({
           : path;
       },
       providesTags: () => [{ type: 'Layout' }],
-      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
+      async onQueryStarted(arg, { dispatch, getState, queryFulfilled }) {
         const editsAtRequest = previewEditCount();
         try {
           const {
@@ -276,6 +316,11 @@ export const componentAndLayoutApi = createApi({
             dispatch(setHtml(html, editsAtRequest));
           }
           handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
+          refreshStalePendingChanges(
+            dispatch,
+            getState() as RootState,
+            autoSaves,
+          );
           dispatch(setTranslations(translations || {}));
         } catch (err) {
           // Only reset page data when the default-language query fails.
@@ -322,7 +367,7 @@ export const componentAndLayoutApi = createApi({
         { type: 'Layout' },
         { type: 'Layout', id: `${entityType}.${bundle}.${viewMode}` },
       ],
-      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+      async onQueryStarted(_arg, { dispatch, getState, queryFulfilled }) {
         const editsAtRequest = previewEditCount();
         try {
           const {
@@ -343,6 +388,11 @@ export const componentAndLayoutApi = createApi({
           dispatch(setSnapshotTitle(''));
           dispatch(setHtml(html, editsAtRequest));
           handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
+          refreshStalePendingChanges(
+            dispatch,
+            getState() as RootState,
+            autoSaves,
+          );
         } catch (err) {
           dispatch(resetPageData());
         }
@@ -350,8 +400,11 @@ export const componentAndLayoutApi = createApi({
     }),
     getPatternLayout: builder.query<LayoutApiResponse, string>({
       query: (patternId) => `canvas/api/v0/layout-pattern/${patternId}`,
-      providesTags: () => [{ type: 'Layout' }],
-      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
+      providesTags: (_result, _error, patternId) => [
+        { type: 'Layout' },
+        { type: 'Layout', id: getPatternLayoutTagId(patternId) },
+      ],
+      async onQueryStarted(arg, { dispatch, getState, queryFulfilled }) {
         const editsAtRequest = previewEditCount();
         try {
           const {
@@ -371,6 +424,11 @@ export const componentAndLayoutApi = createApi({
           dispatch(setSnapshotHTML(''));
           dispatch(setHtml(html, editsAtRequest));
           handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
+          refreshStalePendingChanges(
+            dispatch,
+            getState() as RootState,
+            autoSaves,
+          );
         } catch (err) {
           dispatch(resetPageData());
         }
@@ -389,6 +447,13 @@ export const componentAndLayoutApi = createApi({
         previewSlotOverrides?: Record<string, SlotOverrideState>;
       },
       {
+        // The template, and the entity it is previewed with. Saves are queued,
+        // so the target is named when the save is made, not read from the
+        // current location when it is sent.
+        entityType: string;
+        bundle: string;
+        viewMode: string;
+        previewEntityId: string;
         layout: any;
         model: any;
         entity_form_fields: any;
@@ -396,8 +461,8 @@ export const componentAndLayoutApi = createApi({
         exposed_slots?: Record<string, ExposedSlotServerDefinition>;
       }
     >({
-      query: (body) => ({
-        url: 'canvas/api/v0/layout-content-template/{entity_type}.{template_bundle}.{template_view_mode}/{entity_id}',
+      query: ({ entityType, bundle, viewMode, previewEntityId, ...body }) => ({
+        url: `canvas/api/v0/layout-content-template/${entityType}.${bundle}.${viewMode}/${previewEntityId}`,
         method: 'POST',
         body,
       }),
@@ -451,10 +516,23 @@ export const componentAndLayoutApi = createApi({
 
     postPatternLayout: builder.mutation<
       { html: string; autoSaves: AutoSavesHash },
-      { layout: any; model: any; entity_form_fields: any }
+      {
+        // Saves are queued, so the pattern is named when the save is made, not
+        // read from the current location when it is sent.
+        patternId: string;
+        layout: any;
+        model: any;
+        entity_form_fields: any;
+        // A synced pattern's props and slots, persisted with the layout.
+        component?: {
+          props: PatternComponentDefinition['props'];
+          required: string[];
+          slots: Record<string, NoCodeComponentSlot>;
+        };
+      }
     >({
-      query: (body) => ({
-        url: 'canvas/api/v0/layout-pattern/{entity_id}',
+      query: ({ patternId, ...body }) => ({
+        url: `canvas/api/v0/layout-pattern/${patternId}`,
         method: 'POST',
         body,
       }),

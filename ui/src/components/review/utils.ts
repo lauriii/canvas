@@ -7,6 +7,11 @@ import { kebabCase } from 'lodash';
 
 import { FallbackColor } from '@/types/Review';
 
+import type { Params } from 'react-router';
+import type {
+  ErrorResponse,
+  PendingChanges,
+} from '@/services/pendingChangesApi';
 import type { UnpublishedChange } from '@/types/Review';
 
 // @todo https://www.drupal.org/i/3501449 - this color randomizer should be replaced with a proper solution
@@ -70,7 +75,20 @@ export function getGroupLabel(entityType: string): string {
   }
 }
 
-export function getReviewGroupKey(entityType: string): string {
+/**
+ * Returns the key of the group a change is listed in.
+ *
+ * @param entityType - The type of the changed entity.
+ * @param isComponent - Whether the change is to a no-code component, which is
+ *   listed with the code components.
+ */
+export function getReviewGroupKey(
+  entityType: string,
+  isComponent = false,
+): string {
+  if (isComponent) {
+    return 'js_component';
+  }
   switch (entityType) {
     case 'brand_kit':
       return 'asset_library';
@@ -134,4 +152,55 @@ export const getTimeAgo = (timestamp: number) => {
     new RegExp(Object.keys(unitMappings).join('|'), 'g'),
     (matched) => unitMappings[matched],
   );
+};
+
+/**
+ * Gets the publish errors that are still about the current changes.
+ *
+ * An error about a change that has since been changed again may no longer
+ * apply, so it is left out until the next publish.
+ */
+export const getCurrentErrors = (
+  response: ErrorResponse | undefined,
+  changes: PendingChanges | undefined,
+): ErrorResponse | undefined => {
+  if (!response?.errors || !changes) {
+    return response;
+  }
+  return {
+    ...response,
+    errors: response.errors.filter(
+      (error) =>
+        !error.meta?.data_hash ||
+        !error.meta.api_auto_save_key ||
+        changes[error.meta.api_auto_save_key]?.data_hash ===
+          error.meta.data_hash,
+    ),
+  };
+};
+
+/**
+ * Gets the entity that the editor at the given route edits.
+ *
+ * @param params - The params of the current route.
+ * @returns The entity type and ID as pending changes name them, or undefined
+ *   if the route edits no entity.
+ */
+export const getEditedEntity = (
+  params: Readonly<Params>,
+): { entityType: string; entityId: string } | undefined => {
+  const { entityType, entityId, bundle, viewMode, patternId } = params;
+  if (patternId) {
+    return { entityType: 'pattern', entityId: patternId };
+  }
+  if (entityType && bundle && viewMode) {
+    return {
+      entityType: 'content_template',
+      entityId: `${entityType}.${bundle}.${viewMode}`,
+    };
+  }
+  if (entityType && entityId) {
+    return { entityType, entityId };
+  }
+  return undefined;
 };

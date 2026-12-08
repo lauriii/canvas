@@ -12,6 +12,7 @@ use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\HydratedTree;
+use Drupal\canvas\NoCodeRenderContext;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsonSchemaPropsComponentSourceBase;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Layout;
 use Drupal\canvas\Plugin\Validation\Constraint\ComponentTreeStructureConstraint;
@@ -439,6 +440,14 @@ final class ComponentTreeItemList extends FieldItemList implements RenderableInt
           if ($source instanceof ComponentSourceWithSlotsInterface && !empty($component_instance['slots'])) {
             $slots = [];
             foreach ($component_instance['slots'] as $slot => $slot_value) {
+              // A slot that a rendering no-code component exposes is an outlet
+              // for the instance's content.
+              // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\NoCode::setSlots()
+              $outlet = NoCodeRenderContext::outlet($component_instance_uuid, $slot);
+              if ($outlet !== NULL) {
+                $slots[$slot] = [NoCodeRenderContext::OUTLET_KEY => $outlet];
+                continue;
+              }
               // Handle default slot value: convert to renderable using either
               // #plain_text or `#markup`.
               if (!$isPreview && \is_string($slot_value)) {

@@ -196,7 +196,8 @@ final class ComponentSourceManager extends DefaultPluginManager {
     // All other components:
     // 1. create a Component config entity if it does not exist yet, or
     // 2. if the computed settings changed, create a new version on the existing
-    // 3. if other metadata changed, update it (no new version!)
+    // 3. if only the order of props or slots changed, update the active version
+    // 4. if other metadata changed, update it (no new version!)
     foreach ($eligible_component_ids as $source_specific_component_id) {
       $component_id = $discovery::getComponentConfigEntityId($source_specific_component_id);
 
@@ -253,8 +254,17 @@ final class ComponentSourceManager extends DefaultPluginManager {
           ->setSettings($source_specific_settings);
         $needs_update = TRUE;
       }
+      // 3. Only the order of props or slots changed: that does not create a new
+      //    version, but existing component instances must get the new order.
+      //    Saving the Component config entity updates its active version.
+      // @see \Drupal\canvas\ComponentSource\ComponentSourceBase::generateVersionHash()
+      // @see \Drupal\canvas\CanvasConfigUpdater::updatePropOrder()
+      // @see \Drupal\canvas\Entity\Component::populateFallbackMetadata()
+      elseif (self::hasNewPropOrSlotOrder($component, $source, $source_specific_settings)) {
+        $needs_update = TRUE;
+      }
 
-      // 3. if other metadata changed, update it (no new version!)
+      // 4. if other metadata changed, update it (no new version!)
       foreach ($current_metadata as $property_name => $property_value) {
         \assert(!$component->isVersionedProperty($property_name));
         if ($component->get($property_name) !== $property_value) {
@@ -267,6 +277,30 @@ final class ComponentSourceManager extends DefaultPluginManager {
         $component->save();
       }
     }
+  }
+
+  /**
+   * Checks whether the props or slots of a component have a new order.
+   *
+   * @param \Drupal\canvas\Entity\ComponentInterface $component
+   *   A Component config entity, with its active version loaded.
+   * @param \Drupal\canvas\ComponentSource\ComponentSourceInterface $source
+   *   The component source, with the computed source-specific settings.
+   * @param array $source_specific_settings
+   *   The computed source-specific settings, for the same version.
+   *
+   * @return bool
+   *   TRUE if the order differs from the order in the active version.
+   */
+  private static function hasNewPropOrSlotOrder(ComponentInterface $component, ComponentSourceInterface $source, array $source_specific_settings): bool {
+    // @see `type: canvas.json_schema_props`
+    $stored_props = $component->getSettings()['prop_field_definitions'] ?? [];
+    $computed_props = $source_specific_settings['prop_field_definitions'] ?? [];
+    if (\array_keys($stored_props) !== \array_keys($computed_props)) {
+      return TRUE;
+    }
+    return $source instanceof ComponentSourceWithSlotsInterface
+      && \array_keys($component->getSlotDefinitions()) !== \array_keys($source->getSlotDefinitions());
   }
 
   /**

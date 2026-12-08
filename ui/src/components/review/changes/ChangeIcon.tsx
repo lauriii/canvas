@@ -16,12 +16,22 @@ import styles from './ChangeRow.module.css';
 interface ChangeIconProps {
   entityType: string;
   entityId: string | number;
+  // Whether the change is to a no-code component.
+  isComponent?: boolean;
   className?: string;
 }
 
-const ChangeIcon: React.FC<ChangeIconProps> = ({ entityType, entityId }) => {
+const ChangeIcon: React.FC<ChangeIconProps> = ({
+  entityType,
+  entityId,
+  isComponent = false,
+}) => {
   const homepagePath = useAppSelector(selectHomepagePath);
   const iconClass = styles.changeIcon;
+
+  if (isComponent) {
+    return <Component1Icon className={iconClass} />;
+  }
 
   switch (entityType) {
     case 'js_component':

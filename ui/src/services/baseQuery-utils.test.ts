@@ -34,6 +34,17 @@ describe('extractEntityParams', () => {
     });
   });
 
+  it('works with pattern and component editor URLs', () => {
+    expect(extractEntityParams('/canvas/pattern/hero/component/x')).toEqual({
+      entityType: 'pattern',
+      entityId: 'hero',
+    });
+    expect(extractEntityParams('/canvas/component/hero/component/x')).toEqual({
+      entityType: 'pattern',
+      entityId: 'hero',
+    });
+  });
+
   it('returns undefined for non-matching URLs', () => {
     const url = '/not/a/matching/url?foo=bar#baz';
     const result = extractEntityParams(url);

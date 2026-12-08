@@ -43,12 +43,15 @@ import FormPropTypeLink, {
 } from '@/features/code-editor/component-data/forms/FormPropTypeLink';
 import FormPropTypeTextField from '@/features/code-editor/component-data/forms/FormPropTypeTextField';
 import FormPropTypeVideo from '@/features/code-editor/component-data/forms/FormPropTypeVideo';
+import NameField from '@/features/code-editor/component-data/NameField';
 import SortableList from '@/features/code-editor/component-data/SortableList';
+import { getPropNameErrors } from '@/features/code-editor/utils/utils';
 import {
   VALUE_MODE_LIMITED,
   VALUE_MODE_UNLIMITED,
 } from '@/types/CodeComponent';
 
+import type { ReactNode } from 'react';
 import type {
   CodeComponentProp,
   CodeComponentPropDocumentExample,
@@ -64,7 +67,7 @@ export const DEFAULT_EXAMPLES: Record<string, string> = {
   text: 'Example text',
   integer: '0',
   number: '0',
-  formattedText: '<p>Example text</p>',
+  formattedText: 'Example text',
   link: 'example',
   date: '2026-01-25',
   'date-time': '2026-01-25T12:00:00.000Z',
@@ -72,20 +75,14 @@ export const DEFAULT_EXAMPLES: Record<string, string> = {
   listInteger: '1',
 };
 
-// Default enum options for list types when prop is required
-// Includes both derivedType keys (listText, listInteger) and type keys (string, integer, number)
-const TEXT_ENUM_OPTION = { value: 'option_1', label: 'Option 1' };
-const NUMBER_ENUM_OPTION = { value: '1', label: '1' };
-
+// Default enum option of each list type, for a required prop. Only list types
+// have options: an Integer or Number prop must not get one.
 export const DEFAULT_ENUM_OPTIONS: Record<
   string,
   { value: string; label: string }
 > = {
-  listText: TEXT_ENUM_OPTION,
-  string: TEXT_ENUM_OPTION,
-  listInteger: NUMBER_ENUM_OPTION,
-  integer: NUMBER_ENUM_OPTION,
-  number: NUMBER_ENUM_OPTION,
+  listText: { value: 'option_1', label: 'Option 1' },
+  listInteger: { value: '1', label: '1' },
 };
 
 export const REQUIRED_EXAMPLE_ERROR_MESSAGE =
@@ -100,7 +97,50 @@ const OBJECT_DERIVED_TYPES = [
   'contentEntityReference',
 ];
 
-export default function Props() {
+/**
+ * Gets the field of a prop: its example value, or else its name.
+ *
+ * @param propId - The prop ID.
+ * @param example - Whether to get the example value field, when it has one.
+ */
+export const getPropField = (propId: string, example = false) =>
+  (example &&
+    (document.getElementById(`prop-example-${propId}`) ??
+      document.getElementById(`prop-enum-default-${propId}`))) ||
+  document.getElementById(`prop-name-${propId}`);
+
+const DEFAULT_LOCKED_PROPS_NOTICE = (
+  <>
+    Changing the name and type of an existing prop is not allowed when a
+    component is added to <b>Components</b> in the Library. Remove prop and
+    create a new one instead.
+  </>
+);
+
+export default function Props({
+  excludedPropTypes = [],
+  reservedNames,
+  namedPropIds,
+  checkPropName,
+  lockedPropsNotice = DEFAULT_LOCKED_PROPS_NOTICE,
+  hideLockedNoticeWhenRemoved = false,
+  propNotes,
+}: {
+  // Prop types not to offer, for editors whose components do not support them.
+  excludedPropTypes?: string[];
+  // Machine names that props cannot use, and the message to show for them.
+  reservedNames?: { names: readonly string[]; message: string };
+  // IDs of props whose name cannot be cleared.
+  namedPropIds?: ReadonlySet<string>;
+  // A further check of a named prop, which returns an error message.
+  checkPropName?: (prop: CodeComponentProp) => string | undefined;
+  // Explains why existing props cannot change their name and type.
+  lockedPropsNotice?: ReactNode;
+  // Whether to hide that notice once every locked prop is removed.
+  hideLockedNoticeWhenRemoved?: boolean;
+  // A note to show under the name of a prop, keyed by prop ID.
+  propNotes?: ReadonlyMap<string, string>;
+} = {}) {
   const dispatch = useAppDispatch();
   const props = useAppSelector(selectCodeComponentProperty('props'));
   const required = useAppSelector(selectCodeComponentProperty('required'));
@@ -112,6 +152,11 @@ export default function Props() {
     if (!componentStatus) return new Set<string>();
     return new Set(initialPropIds);
   }, [componentStatus, initialPropIds]);
+
+  const nameErrors = useMemo(
+    () => getPropNameErrors(props, reservedNames, namedPropIds, checkPropName),
+    [props, reservedNames, namedPropIds, checkPropName],
+  );
 
   /**
    * Helper function to create a new array with the specified count,
@@ -180,25 +225,18 @@ export default function Props() {
       <Flex direction="column" flexGrow="1">
         <Flex mb="4" gap="4" align="end" width="100%" wrap="wrap">
           <Box flexShrink="0" flexGrow="1">
-            <FormElement>
-              <Label htmlFor={`prop-name-${prop.id}`}>Prop name</Label>
-              <TextField.Root
-                autoComplete="off"
-                id={`prop-name-${prop.id}`}
-                placeholder="Enter a name"
-                value={prop.name}
-                size="1"
-                onChange={(e) =>
-                  dispatch(
-                    updateProp({
-                      id: prop.id,
-                      updates: { name: e.target.value },
-                    }),
-                  )
-                }
-                disabled={disabledPropIds.has(prop.id)}
-              />
-            </FormElement>
+            <NameField
+              id={`prop-name-${prop.id}`}
+              errorId={`prop-name-error-${prop.id}`}
+              label="Prop name"
+              value={prop.name}
+              onChange={(name) =>
+                dispatch(updateProp({ id: prop.id, updates: { name } }))
+              }
+              disabled={disabledPropIds.has(prop.id)}
+              error={nameErrors.get(prop.id)}
+              note={propNotes?.get(prop.id)}
+            />
           </Box>
           <Box flexShrink="0" minWidth="120px">
             <FormElement>
@@ -271,11 +309,18 @@ export default function Props() {
               >
                 <Select.Trigger id={`prop-type-${prop.id}`} />
                 <Select.Content>
-                  {derivedPropTypes.map((type) => (
-                    <Select.Item key={type.type} value={type.type}>
-                      {type.displayName}
-                    </Select.Item>
-                  ))}
+                  {derivedPropTypes
+                    .filter(
+                      (type) =>
+                        !excludedPropTypes.includes(type.type) ||
+                        // Keep the current type selectable.
+                        type.type === prop.derivedType,
+                    )
+                    .map((type) => (
+                      <Select.Item key={type.type} value={type.type}>
+                        {type.displayName}
+                      </Select.Item>
+                    ))}
                 </Select.Content>
               </Select.Root>
             </FormElement>
@@ -845,17 +890,15 @@ export default function Props() {
     <>
       {/* Show a callout to inform the user the prop name and type is locked if there
        are any prop ids disabled from editing. */}
-      {disabledPropIds.size > 0 && (
+      {(hideLockedNoticeWhenRemoved
+        ? props.some((prop) => disabledPropIds.has(prop.id))
+        : disabledPropIds.size > 0) && (
         <Box flexGrow="1" pt="4" maxWidth="500px" mx="auto">
           <Callout.Root size="1" variant="surface">
             <Callout.Icon>
               <InfoCircledIcon />
             </Callout.Icon>
-            <Callout.Text>
-              Changing the name and type of an existing prop is not allowed when
-              a component is added to <b>Components</b> in the Library. Remove
-              prop and create a new one instead.
-            </Callout.Text>
+            <Callout.Text>{lockedPropsNotice}</Callout.Text>
           </Callout.Root>
         </Box>
       )}

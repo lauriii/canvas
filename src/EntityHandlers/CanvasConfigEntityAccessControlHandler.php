@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Drupal\canvas\EntityHandlers;
 
+use Drupal\canvas\Audit\ComponentAudit;
+use Drupal\canvas\Audit\RevisionAuditEnum;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\Folder;
 use Drupal\Core\Access\AccessResult;
@@ -70,8 +72,55 @@ class CanvasConfigEntityAccessControlHandler extends EntityAccessControlHandler 
     $dependent_entities = \array_diff_key($dependent_entities, $ignorable_config_entities);
 
     // Prevent deletion if additional dependent entities exist.
-    return AccessResult::forbiddenIf(count($dependent_entities) > 0, \sprintf('There is other configuration depending on this %s.', $this->entityType->getSingularLabel()))
+    return AccessResult::forbiddenIf(count($dependent_entities) > 0, \sprintf('There is other configuration depending on this %s.', $this->getSingularLabel($entity)))
       ->orIf(AccessResult::allowedIfHasPermission($account, $adminPermission));
+  }
+
+  /**
+   * Gets the noun that access reasons use for the entity.
+   *
+   * @param \Drupal\Core\Entity\EntityInterface $entity
+   *   The entity.
+   *
+   * @return string
+   *   The noun, for example "pattern".
+   */
+  protected function getSingularLabel(EntityInterface $entity): string {
+    return (string) $this->entityType->getSingularLabel();
+  }
+
+  /**
+   * Forbids deleting the source of a component that is in use.
+   *
+   * Deleting it would make the component use the fallback source.
+   *
+   * @param \Drupal\canvas\Audit\ComponentAudit $component_audit
+   *   The component audit service.
+   * @param \Drupal\canvas\Entity\Component $component
+   *   The component whose source is being deleted.
+   * @param string $label
+   *   The kind of component, for the reason, for example "code component".
+   *
+   * @return \Drupal\Core\Access\AccessResultInterface
+   *   Forbidden if the component is in use, neutral otherwise.
+   *
+   * @see \Drupal\canvas\Entity\Component::onDependencyRemoval()
+   */
+  protected static function forbiddenIfComponentInUse(ComponentAudit $component_audit, Component $component, string $label): AccessResultInterface {
+    // *First* check usages in auto-save, because that tends to require far
+    // less I/O. A forward (pending, non-default) revision counts as a usage
+    // too: publishing it (for example from a workspace) must not end up
+    // rendering the fallback for a deleted component.
+    return AccessResult::forbiddenIf(
+      $component_audit->hasUsages($component, RevisionAuditEnum::AutoSave),
+      \sprintf('This %s is in use in a Canvas auto-save and cannot be deleted.', $label)
+    )->orIf(AccessResult::forbiddenIf(
+      $component_audit->hasUsages($component, RevisionAuditEnum::Default),
+      \sprintf('This %s is in use in a default revision and cannot be deleted.', $label)
+    ))->orIf(AccessResult::forbiddenIf(
+      $component_audit->hasUsages($component, RevisionAuditEnum::Latest),
+      \sprintf('This %s is in use in the latest revision and cannot be deleted.', $label)
+    ));
   }
 
   /**

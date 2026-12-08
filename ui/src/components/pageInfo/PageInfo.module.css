@@ -1,9 +1,17 @@
 /* Cap the page title so a long title cannot expand the topbar or
-   overlap the surrounding controls. */
+   overlap the surrounding controls. Up to the cap, the title uses the width
+   the topbar has left, and shrinks before the controls next to it do. */
 .pageTitle {
   display: block;
   overflow: hidden;
-  max-width: 118px;
+  max-width: 360px;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Select the class twice for precedence over the Radix button, which does
+   not shrink. */
+.trigger.trigger {
+  min-width: 0;
+  flex-shrink: 1;
 }

@@ -29,3 +29,14 @@
 :global(.canvas-linked-prop-label-wrapper) {
   display: flex;
 }
+
+/* A suggestion that cannot be linked yet shows the reason below its label. */
+.unavailable {
+  height: auto;
+  padding-block: var(--space-1);
+}
+
+/* The menu item is disabled, but its reason must stay readable. */
+.reason {
+  color: var(--gray-11);
+}

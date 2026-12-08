@@ -10,6 +10,14 @@ const queryMocks = vi.hoisted(() => ({
   folders: vi.fn(),
   frontends: vi.fn(),
   headlessSettings: vi.fn(),
+  patterns: vi.fn(),
+  params: vi.fn(),
+}));
+
+vi.mock('react-router', () => ({ useParams: queryMocks.params }));
+
+vi.mock('@/services/patterns', () => ({
+  useGetPatternsQuery: queryMocks.patterns,
 }));
 
 vi.mock('@/services/componentAndLayout', () => ({
@@ -133,6 +141,53 @@ describe('ComponentList', () => {
       isLoading: false,
     });
     queryMocks.headlessSettings.mockReturnValue(undefined);
+    queryMocks.patterns.mockReturnValue({ data: undefined });
+    queryMocks.params.mockReturnValue({});
+  });
+
+  it('hides components that contain the edited component', () => {
+    const noCode = (id: string, name: string) => ({
+      ...baseComponent,
+      id: `no_code.${id}`,
+      name,
+      library: 'primary_components',
+      source: 'No-code component',
+      propSources: {},
+      metadata: {},
+      transforms: {},
+    });
+    const pattern = (id: string, type: string) => ({
+      id,
+      name: id,
+      synced: true,
+      layoutModel: {
+        layout: [{ nodeType: 'component', uuid: id, type, slots: [] }],
+        model: {},
+      },
+    });
+    queryMocks.components.mockReturnValue({
+      data: {
+        'no_code.inner': noCode('inner', 'Inner component'),
+        'no_code.outer': noCode('outer', 'Outer component'),
+        'no_code.other': noCode('other', 'Other component'),
+      },
+      error: undefined,
+      isLoading: false,
+    });
+    queryMocks.patterns.mockReturnValue({
+      data: {
+        inner: pattern('inner', 'sdc.heading@1'),
+        outer: pattern('outer', 'no_code.inner@1'),
+        other: pattern('other', 'sdc.heading@1'),
+      },
+    });
+    queryMocks.params.mockReturnValue({ patternId: 'inner' });
+
+    render(<ComponentList searchTerm="" visibility="all" />);
+
+    expect(screen.queryByText('Inner component')).not.toBeInTheDocument();
+    expect(screen.queryByText('Outer component')).not.toBeInTheDocument();
+    expect(screen.getByText('Other component')).toBeInTheDocument();
   });
 
   it('shows all component sources by default', () => {

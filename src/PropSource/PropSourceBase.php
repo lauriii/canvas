@@ -19,6 +19,7 @@ use Drupal\Core\Entity\FieldableEntityInterface;
  * @phpstan-type DefaultRelativeUrlPropSourceArray array{sourceType: string, value: mixed, jsonSchema: array, componentId: string}
  * @phpstan-type HostEntityUrlPropSourceArray array{sourceType: string, absolute?: bool}
  * @phpstan-type HostEntityPropSourceArray array{sourceType: string}
+ * @phpstan-type ComponentPropSourceArray array{sourceType: string, prop: string}
  */
 abstract class PropSourceBase implements \Stringable, ContentAwareDependentInterface {
 
