@@ -1,7 +1,7 @@
 import { useParams } from 'react-router';
 import { v4 as uuidv4 } from 'uuid';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch, useAppSelector, useAppStore } from '@/app/hooks';
 import {
   insertNodes,
   selectLayout,
@@ -13,6 +13,7 @@ import {
   recurseNodes,
 } from '@/features/layout/layoutUtils';
 import useComponentSelection from '@/hooks/useComponentSelection';
+import { waitForComponentUpdates } from '@/services/preview';
 
 import type {
   ComponentNode,
@@ -20,21 +21,28 @@ import type {
 } from '@/features/layout/layoutModelSlice';
 
 interface CopyPasteFunctions {
-  copySelectedComponent: (component?: string) => void;
+  copySelectedComponent: (component?: string) => Promise<void>;
   pasteAfterSelectedComponent: (component?: string) => void;
 }
 function useCopyPasteComponents(): CopyPasteFunctions {
   const dispatch = useAppDispatch();
+  const store = useAppStore();
   const { componentId: selectedComponent } = useParams();
-  const model = useAppSelector(selectModel);
   const layout = useAppSelector(selectLayout);
   const { setSelectedComponent } = useComponentSelection();
-  const copySelectedComponent = (component?: string) => {
+  const copySelectedComponent = async (component?: string) => {
     const targetComponent = component || selectedComponent;
     if (!targetComponent) {
       return;
     }
-    const copiedComponent = findComponentByUuid(layout, targetComponent);
+    // Copy what the form shows, including a change it has not saved yet.
+    await waitForComponentUpdates();
+    const state = store.getState();
+    const model = selectModel(state);
+    const copiedComponent = findComponentByUuid(
+      selectLayout(state),
+      targetComponent,
+    );
     if (!copiedComponent) {
       return;
     }
