@@ -94,9 +94,10 @@ const Preview: React.FC = () => {
       fixedCacheKey: 'editorFramePatternPreview',
     });
 
-  // While the layout of another entity loads (e.g. switching between a page
-  // and a page variant), the previous preview stays visible with the loading
-  // bar on top. Shares LayoutLoader's cache entry, so this adds no request.
+  // While the page layout is fetched again, as after publishing, the preview
+  // stays visible with the loading bar on top. Shares LayoutLoader's cache
+  // entry, so this adds no request. Loading another entity's layout clears
+  // the preview instead, see useEditorLayoutLoader.
   const { isFetching: isLayoutFetching } = useGetPageLayoutQuery(
     entityId && entityType ? { entityId, entityType } : skipToken,
   );
@@ -106,11 +107,11 @@ const Preview: React.FC = () => {
 
   const sendPreviewRequest = useCallback(
     async (context: 'entity' | 'template' | 'pattern') => {
-      // The layout/model come from a store shared across entities and are not
-      // cleared on navigation, while the request target is derived from the
-      // current route. If the routed entity's own layout has not loaded yet,
-      // the store still holds the previously edited entity's model; persisting
-      // it now would write that entity's content onto the one just navigated
+      // The layout/model come from a store shared across entities, while the
+      // request target is derived from the current route. If the routed
+      // entity's own layout has not loaded yet, the store holds an emptied
+      // model or, in the template editor, the previously edited entity's
+      // model; persisting it now would overwrite the entity just navigated
       // to. Skip until the current entity is initialized. This also cancels any
       // request that was parked (behind an in-flight AJAX) before navigation.
       if (!isInitializedRef.current) {
@@ -279,12 +280,13 @@ const Preview: React.FC = () => {
           <Viewport
             frameSrcDoc={frameSrcDoc}
             isFetching={
-              (isFetching ||
+              !isInitialized ||
+              ((isFetching ||
                 isPatching ||
                 isTemplateFetching ||
                 isPatternFetching ||
                 isLayoutFetching) &&
-              !backgroundUpdate
+                !backgroundUpdate)
             }
           />
         </PreviewDomProvider>
