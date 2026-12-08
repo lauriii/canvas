@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
+import { Link as RouterLink, useNavigate } from 'react-router';
 import {
+  Cross2Icon,
   FileTextIcon,
   InfoCircledIcon,
   LayersIcon,
@@ -12,6 +14,8 @@ import {
   Callout,
   Flex,
   Heading,
+  IconButton,
+  Link,
   Spinner,
   Text,
 } from '@radix-ui/themes';
@@ -20,17 +24,66 @@ import { usesOnlyComponents } from '@/components/list/PatternList';
 import { isOfferedInEditMode } from '@/features/build/editModeKit';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
+import { BUILD_HOME_PATH, canBuild } from '@/hooks/useWorkspaceMode';
 import {
   useCreateContentMutation,
   useGetContentListQuery,
 } from '@/services/content';
 import { useGetPatternsQuery } from '@/services/patterns';
-import { getCanvasSettings } from '@/utils/drupal-globals';
+import { getCanvasSettings, getCurrentUserId } from '@/utils/drupal-globals';
+import { getLayoutItem, setLayoutItem } from '@/utils/layoutStorage';
 
 import type React from 'react';
 
 const RECENT_PAGES_LIMIT = 5;
 const PATTERNS_LIMIT = 6;
+
+// Kept per user: localStorage outlives a logout, and the next user in the
+// same browser must still see the link.
+const setupLinkDismissedKey = (): string => {
+  const uid = getCurrentUserId();
+  return uid ? `Canvas.setupLinkDismissed.${uid}` : 'Canvas.setupLinkDismissed';
+};
+
+/**
+ * A quiet link to the Build home, for builders, that they can dismiss.
+ *
+ * It asks for no choice: the Edit home works the same without it. Dismissing
+ * it is remembered in this browser, if storage is available.
+ */
+const SetupLink: React.FC = () => {
+  const [isDismissed, setIsDismissed] = useState(
+    () => getLayoutItem(setupLinkDismissedKey()) === '1',
+  );
+  if (isDismissed) {
+    return null;
+  }
+  return (
+    <Flex align="center" gap="2" data-testid="canvas-welcome-setup-link">
+      <Text size="1" color="gray">
+        Setting up the site?{' '}
+        <Link size="1" asChild>
+          <RouterLink to={BUILD_HOME_PATH}>
+            Templates, components, brand kit →
+          </RouterLink>
+        </Link>
+      </Text>
+      <IconButton
+        size="1"
+        variant="ghost"
+        color="gray"
+        aria-label="Dismiss"
+        onClick={() => {
+          setLayoutItem(setupLinkDismissedKey(), '1');
+          setIsDismissed(true);
+        }}
+      >
+        <Cross2Icon />
+      </IconButton>
+    </Flex>
+  );
+};
 
 /**
  * The Edit home: the screen shown when no page is open in the editor.
@@ -39,10 +92,20 @@ const PATTERNS_LIMIT = 6;
  * (the first one, on a site without pages), start a page from a pattern, or
  * open a recently edited page. When the user can do none of these, it says
  * whom to ask.
+ *
+ * Builders also get a quiet, dismissible link to the Build home. Builders who
+ * have nothing to do in Edit (e.g. those who may not create or edit pages) are
+ * offered the Build home instead of whom to ask. Previewing Edit as an editor
+ * shows neither.
+ *
+ * @see useHomePath()
  */
 const Welcome: React.FC = () => {
   const { showBoundary } = useErrorBoundary();
+  const navigate = useNavigate();
   const { navigateToEditor } = useEditorNavigation();
+  const { isPreviewingAsEditor } = usePreviewAsEditor();
+  const isBuilder = canBuild() && !isPreviewingAsEditor;
   const canCreatePages =
     !!getCanvasSettings()?.contentEntityCreateOperations?.canvas_page
       ?.canvas_page;
@@ -213,7 +276,24 @@ const Welcome: React.FC = () => {
           </Callout.Root>
         )}
 
-        {hasNothingToDo && (
+        {hasNothingToDo && isBuilder && (
+          <Flex direction="column" gap="3" align="start">
+            <Callout.Root color="gray">
+              <Callout.Icon>
+                <InfoCircledIcon />
+              </Callout.Icon>
+              <Callout.Text>
+                There are no pages for you to edit yet. You can set up the
+                templates, components and brand kit that pages use.
+              </Callout.Text>
+            </Callout.Root>
+            <Button onClick={() => navigate(BUILD_HOME_PATH)}>
+              Set up the site
+            </Button>
+          </Flex>
+        )}
+
+        {hasNothingToDo && !isBuilder && (
           <Callout.Root color="gray">
             <Callout.Icon>
               <InfoCircledIcon />
@@ -225,6 +305,8 @@ const Welcome: React.FC = () => {
             </Callout.Text>
           </Callout.Root>
         )}
+
+        {isBuilder && !hasNothingToDo && <SetupLink />}
       </Flex>
     </Flex>
   );

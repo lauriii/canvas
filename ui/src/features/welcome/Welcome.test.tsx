@@ -1,11 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Provider } from 'react-redux';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import { makeStore } from '@/app/store';
+import { setPreviewAsEditor } from '@/features/ui/uiSlice';
 import Welcome from '@/features/welcome/Welcome';
 
 const mocks = vi.hoisted(() => ({
   canCreatePages: true,
+  permissions: [] as string[],
   pages: [] as Array<Record<string, unknown>>,
   patterns: {} as Record<string, unknown>,
   pagesError: null as null | { status: number },
@@ -22,7 +27,8 @@ vi.mock('@/hooks/useEditorNavigation', () => ({
   default: () => ({ navigateToEditor: mocks.navigateToEditor }),
 }));
 
-vi.mock('@/services/content', () => ({
+vi.mock('@/services/content', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useGetContentListQuery: () => ({
     data: mocks.pagesError
       ? undefined
@@ -33,7 +39,8 @@ vi.mock('@/services/content', () => ({
   useCreateContentMutation: () => [mocks.createContent, {}],
 }));
 
-vi.mock('@/services/patterns', () => ({
+vi.mock('@/services/patterns', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   useGetPatternsQuery: (_: unknown, { skip }: { skip: boolean }) => ({
     data: skip ? undefined : mocks.patterns,
   }),
@@ -48,6 +55,7 @@ vi.mock('@/hooks/useActiveFrontendComponentIds', () => ({
 
 vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  getCurrentUserId: () => '5',
   getCanvasSettings: () => ({
     contentEntityCreateOperations: mocks.canCreatePages
       ? { canvas_page: { canvas_page: 'Page' } }
@@ -55,11 +63,28 @@ vi.mock('@/utils/drupal-globals', async (importOriginal) => ({
   }),
 }));
 
-const renderWelcome = () =>
+vi.mock('@/utils/permissions', () => ({
+  hasPermission: (permission: string) => mocks.permissions.includes(permission),
+}));
+
+const Location = () => {
+  const { pathname } = useLocation();
+  return <div data-testid="location">{pathname}</div>;
+};
+
+const renderWelcome = (store = makeStore()) =>
   render(
-    <Theme>
-      <Welcome />
-    </Theme>,
+    <Provider store={store}>
+      <MemoryRouter initialEntries={['/editor']}>
+        <Theme>
+          <Routes>
+            <Route path="/editor" element={<Welcome />} />
+            <Route path="*" element={null} />
+          </Routes>
+          <Location />
+        </Theme>
+      </MemoryRouter>
+    </Provider>,
   );
 
 const page = {
@@ -73,6 +98,7 @@ const page = {
 describe('Welcome', () => {
   beforeEach(() => {
     mocks.canCreatePages = true;
+    mocks.permissions = [];
     mocks.pages = [];
     mocks.patterns = {};
     mocks.pagesError = null;
@@ -238,5 +264,63 @@ describe('Welcome', () => {
     expect(
       screen.getByRole('button', { name: 'Create a blank page' }),
     ).toBeInTheDocument();
+  });
+
+  describe('for builders', () => {
+    beforeEach(() => {
+      mocks.permissions = ['codeComponents'];
+      mocks.pages = [page];
+    });
+
+    afterEach(() => {
+      window.localStorage.clear();
+    });
+
+    it('offers a quiet link to set up the site', () => {
+      renderWelcome();
+
+      fireEvent.click(
+        screen.getByRole('link', {
+          name: 'Templates, components, brand kit →',
+        }),
+      );
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
+    });
+
+    it('remembers that the link was dismissed', () => {
+      renderWelcome();
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(screen.queryByText(/Setting up the site/)).toBeNull();
+
+      document.body.innerHTML = '';
+      renderWelcome();
+      expect(screen.queryByText(/Setting up the site/)).toBeNull();
+    });
+
+    it('does not offer the link to other users', () => {
+      mocks.permissions = [];
+      renderWelcome();
+
+      expect(screen.queryByText(/Setting up the site/)).toBeNull();
+    });
+
+    it('does not offer the link while previewing Edit as an editor', () => {
+      const store = makeStore();
+      store.dispatch(setPreviewAsEditor(true));
+      renderWelcome(store);
+
+      expect(screen.queryByText(/Setting up the site/)).toBeNull();
+    });
+
+    it('leads builders with nothing to edit to setting up the site', () => {
+      mocks.canCreatePages = false;
+      mocks.pages = [];
+      renderWelcome();
+
+      expect(screen.queryByText(/Ask your site administrator/)).toBeNull();
+      expect(screen.queryByText(/Setting up the site/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Set up the site' }));
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
+    });
   });
 });
