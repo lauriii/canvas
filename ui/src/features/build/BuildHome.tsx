@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
 import HeadlessIcon from '@assets/icons/headless.svg?react';
@@ -54,6 +54,9 @@ import { hasPermission } from '@/utils/permissions';
 
 import type React from 'react';
 import type { ReactNode } from 'react';
+
+// The code components of the page shown before "+N more".
+const CODE_COMPONENT_LINKS_LIMIT = 3;
 
 interface PartLink {
   key: string;
@@ -175,6 +178,7 @@ const BuildHome: React.FC = () => {
   const { previewPage: brandKitPreviewPage, isLoading: isPreviewPageLoading } =
     useBrandKitPreviewPage();
   const continuePartExists = useContinuePartExists(lastBuildPart?.path ?? null);
+  const [showAllCodeComponents, setShowAllCodeComponents] = useState(false);
   const headlessSettings = useCanvasHeadlessSettings();
   // With a headless frontend, code components are not edited in Canvas.
   const canEditCode =
@@ -230,8 +234,15 @@ const BuildHome: React.FC = () => {
       to: urlForEditor(PAGE_VARIANT_ENTITY_TYPE, parts.pageVariant),
     });
   }
-  if (canEditCode) {
-    (parts?.codeComponents ?? []).forEach((machineName) => {
+  // A page may use many code components: show the first few, so the cards
+  // below stay in view.
+  const pageCodeComponents = canEditCode ? (parts?.codeComponents ?? []) : [];
+  const hiddenCodeComponentCount = showAllCodeComponents
+    ? 0
+    : Math.max(0, pageCodeComponents.length - CODE_COMPONENT_LINKS_LIMIT);
+  pageCodeComponents
+    .slice(0, pageCodeComponents.length - hiddenCodeComponentCount)
+    .forEach((machineName) => {
       partLinks.push({
         key: `code-${machineName}`,
         icon: <CodeIcon />,
@@ -239,7 +250,6 @@ const BuildHome: React.FC = () => {
         to: urlForCodeEditor(machineName),
       });
     });
-  }
 
   const openBrandKit = () =>
     navigate(brandKitLocation(BUILD_HOME_PATH, '', brandKitPreviewPage));
@@ -360,6 +370,17 @@ const BuildHome: React.FC = () => {
                     {link.label}
                   </Button>
                 ))}
+                {hiddenCodeComponentCount > 0 && (
+                  <Button
+                    variant="ghost"
+                    color="gray"
+                    onClick={() => setShowAllCodeComponents(true)}
+                    aria-label={`+${hiddenCodeComponentCount} more code components`}
+                    style={{ alignSelf: 'center' }}
+                  >
+                    +{hiddenCodeComponentCount} more
+                  </Button>
+                )}
               </Flex>
             </section>
           </Flex>

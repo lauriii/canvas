@@ -235,6 +235,25 @@ describe('BuildHome', () => {
     );
   });
 
+  it('shows the first few code components of the page, then the rest on request', () => {
+    renderHome({
+      ...news,
+      parts: {
+        codeComponents: ['card', 'a', 'b', 'c', 'd'],
+      },
+    });
+
+    expect(screen.getByRole('button', { name: 'Card' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'b' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'c' })).toBeNull();
+    click('+2 more code components');
+    expect(screen.getByRole('button', { name: 'c' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'd' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /more code components/ }),
+    ).toBeNull();
+  });
+
   it('leaves out parts the user may not change', () => {
     mocks.permissions = ['brandKit'];
     renderHome(news);
