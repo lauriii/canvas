@@ -15,6 +15,9 @@ import useWorkspaceMode, {
 
 import type { PropsWithChildren } from 'react';
 
+// URL-encoded slashes, as in ?from=%2Fbuild.
+// @cspell:ignore Feditor Fbuild Fexample
+
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
   settings: {} as Record<string, unknown>,

@@ -10,6 +10,9 @@ import { setLastBuildPart, setReturnTo } from '@/features/ui/uiSlice';
 
 import type { ReturnTo } from '@/features/ui/uiSlice';
 
+// URL-encoded slashes, as in ?from=%2Fbuild.
+// @cspell:ignore Fbuild
+
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
   settings: {} as Record<string, unknown>,

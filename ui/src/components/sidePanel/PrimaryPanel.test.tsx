@@ -11,6 +11,9 @@ import { setActivePanel } from '@/features/ui/primaryPanelSlice';
 import type { useGetExtensionsQuery } from '@/services/extensions';
 import type { Extension } from '@/types/Extensions';
 
+// URL-encoded slashes, as in ?from=%2Fbuild.
+// @cspell:ignore Fbuild
+
 const hasPermissionMock = vi.fn<(permission: string) => boolean>(() => true);
 
 vi.mock('@/hooks/useHidePanelClasses', () => ({

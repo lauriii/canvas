@@ -20,6 +20,9 @@ import type { ReturnTo } from '@/features/ui/uiSlice';
 import type { useGetExtensionsQuery } from '@/services/extensions';
 import type { Extension } from '@/types/Extensions';
 
+// URL-encoded slashes, as in ?from=%2Fbuild.
+// @cspell:ignore Fbuild
+
 let permissions: Set<string> | null = null;
 vi.mock('@/utils/permissions', () => ({
   // All permissions, unless a test lists them.

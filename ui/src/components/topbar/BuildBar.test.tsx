@@ -14,6 +14,9 @@ import { pageDataFormApi } from '@/services/pageDataForm';
 
 import type { ReturnTo } from '@/features/ui/uiSlice';
 
+// URL-encoded slashes, as in ?from=%2Fbuild.
+// @cspell:ignore Fbuild
+
 const mocks = vi.hoisted(() => ({
   component: { machineName: '', name: '', status: false } as Record<
     string,
