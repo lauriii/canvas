@@ -59,11 +59,7 @@ const RenamePatternDialog = () => {
         isError
           ? {
               title: 'Failed to rename pattern',
-              message: `An error ${
-                'status' in error ? '(HTTP ' + error.status + ')' : ''
-              } occurred while renaming the pattern. Please check the browser console for more details.`,
-              resetButtonText: 'Try again',
-              onReset: handleRename,
+              message: 'Try again, or contact your site administrator.',
             }
           : undefined
       }
