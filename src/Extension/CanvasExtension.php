@@ -63,8 +63,11 @@ class CanvasExtension extends PluginBase implements CanvasExtensionInterface {
    * {@inheritdoc}
    */
   public function getModes(): array {
-    \assert(\is_array($this->pluginDefinition) && \array_key_exists('modes', $this->pluginDefinition));
-    \assert(\is_array($this->pluginDefinition['modes']) && $this->pluginDefinition['modes'] !== []);
+    \assert(\is_array($this->pluginDefinition));
+    // Definitions cached before modes existed have no 'modes' key.
+    if (empty($this->pluginDefinition['modes']) || !\is_array($this->pluginDefinition['modes'])) {
+      return CanvasExtensionModeEnum::defaultsForType($this->getType());
+    }
     return \array_values(\array_map(
       static fn (string $mode): CanvasExtensionModeEnum => CanvasExtensionModeEnum::from($mode),
       $this->pluginDefinition['modes'],

@@ -107,6 +107,13 @@ class CanvasExtensionPluginManagerTest extends CanvasKernelTestBase {
     self::assertSame('/' . $module_location . '/index.html', $page_extension->getUrl());
     self::assertSame('/' . $module_location . '/icon.svg', $page_extension->getIcon());
     self::assertSame('1.0', $page_extension->getApiVersion());
+
+    // A definition cached before modes existed falls back to the defaults.
+    $stale_definition = $page_extension->getPluginDefinition();
+    \assert(\is_array($stale_definition));
+    unset($stale_definition['modes']);
+    $stale_extension = new CanvasExtension([], 'canvas_test_page', $stale_definition);
+    self::assertSame([CanvasExtensionModeEnum::Edit], $stale_extension->getModes());
   }
 
   #[DataProvider('providerInvalidDefinitions')]
