@@ -11,7 +11,10 @@ import {
   SIDEBAR_MAX_PX,
   SIDEBAR_MIN_PX,
 } from '@/features/editor/editorLayoutStorage';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
+import {
+  keepsActivePanel,
+  setActivePanel,
+} from '@/features/ui/primaryPanelSlice';
 import {
   EditorFrameContext,
   EditorFrameMode,
@@ -43,11 +46,17 @@ const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
   useReturnableLocation();
   // While the brand kit is open over the page, the page stays visible (to
   // preview the brand kit) but is read-only until "Done".
-  const isReadOnly = isBrandKitTask(useLocation().search);
+  const location = useLocation();
+  const isReadOnly = isBrandKitTask(location.search);
+  // Read when the entity type changes: the panel is chosen on arrival.
+  const keepPanel = useRef(false);
+  keepPanel.current = keepsActivePanel(location.state);
   // While a page template is edited, open the Templates panel so the left
-  // sidebar shows which template is on the canvas.
+  // sidebar shows which template is on the canvas, unless the navigation keeps
+  // the open panel, such as the Library after "Back to Build".
+  // @see keepsActivePanel()
   useEffect(() => {
-    if (entityType === PAGE_VARIANT_ENTITY_TYPE) {
+    if (entityType === PAGE_VARIANT_ENTITY_TYPE && !keepPanel.current) {
       dispatch(setActivePanel('templates'));
     }
   }, [entityType, dispatch]);
