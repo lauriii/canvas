@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import {
@@ -18,6 +18,7 @@ import {
 import { useBrandKitColors } from '@/features/brandKit/hooks/useBrandKitColors';
 import { brandKitLocation } from '@/features/brandKit/useBrandKitTask';
 import { selectReturnTo } from '@/features/ui/uiSlice';
+import { CHANGE_FOR_ALL_PAGES } from '@/hooks/useOpenSharedPart';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import { ALL_FOLDERS_ID } from '@/utils/colorConstants';
@@ -207,6 +208,7 @@ const CanvasColorPickerField = ({
   const { pathname, search } = useLocation();
   const returnTo = useAppSelector(selectReturnTo);
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const changeForAllPagesId = useId();
   const [value, setValue] = useState(initialValue);
   const [searchTerm, setSearchTerm] = useState('');
   // Previewing Edit as an editor hides the link to the brand kit.
@@ -582,22 +584,6 @@ const CanvasColorPickerField = ({
                 {/* Brand kit sub-header */}
                 <div className={styles.brandKitSubheader}>
                   <span className={styles.brandKitLabel}>Brand kit</span>
-                  {hasPermission('brandKit') && (
-                    <button
-                      type="button"
-                      className={styles.editButton}
-                      onClick={() => {
-                        // Opens the brand kit over this page, which stays
-                        // visible but read-only until "Done". The page is
-                        // already recorded as the page to return to.
-                        // @see useReturnableLocation()
-                        setPopoverOpen(false);
-                        navigate(brandKitLocation(pathname, search, returnTo));
-                      }}
-                    >
-                      Edit brand kit
-                    </button>
-                  )}
                 </div>
 
                 {colorsLoading || foldersLoading ? (
@@ -633,6 +619,35 @@ const CanvasColorPickerField = ({
                     {showTopLevel && renderTopLevelColors()}
                   </>
                 )}
+              </div>
+            )}
+
+            {/* Like Edit's other links to shared parts, the link to the brand
+                kit sits under a heading that says the change reaches every
+                page. It stays visible below the scrolling color list. */}
+            {showKitColors && hasPermission('brandKit') && (
+              <div
+                role="group"
+                aria-labelledby={changeForAllPagesId}
+                className={styles.changeForAllPages}
+              >
+                <span id={changeForAllPagesId} className={styles.brandKitLabel}>
+                  {CHANGE_FOR_ALL_PAGES}
+                </span>
+                <button
+                  type="button"
+                  className={styles.editButton}
+                  onClick={() => {
+                    // Opens the brand kit over this page, which stays visible
+                    // but read-only until "Done". The page is already
+                    // recorded as the page to return to.
+                    // @see useReturnableLocation()
+                    setPopoverOpen(false);
+                    navigate(brandKitLocation(pathname, search, returnTo));
+                  }}
+                >
+                  Edit brand kit
+                </button>
               </div>
             )}
           </Popover.Content>
