@@ -65,32 +65,16 @@ test.describe('Code Components', () => {
     await canvas.publishAllChanges(['DeleteGate', 'Global CSS']);
     await canvas.saveCodeComponent('js.deletegate');
     await canvas.addComponent({ id: 'js.deletegate' }, { hasInputs: false });
+    await canvas.publishAllChanges();
 
-    // "Remove from components" is in Build's Library. Its gate reads the
-    // layout of the page just left.
+    // Remove the instance on the page, and demote the component back to
+    // internal in Build's Library. The Build home opens no layout, so its
+    // "Component in use" check does not apply there.
+    await canvas.deleteComponent('js.deletegate');
     await canvas.openBuildLibraryPanel();
     const libraryItem = page
       .getByTestId('canvas-primary-panel')
       .locator('[data-canvas-name="DeleteGate"]');
-
-    // Component is in the draft layout — "Remove from components" is blocked.
-    await libraryItem.hover();
-    await libraryItem.getByLabel('Open contextual menu').click();
-    await page
-      .getByRole('menuitem', { name: 'Remove from components' })
-      .click();
-    await expect(page.getByText('Component in use')).toBeVisible();
-    await page.getByRole('button', { name: 'Cancel' }).click();
-
-    await canvas.publishAllChanges();
-
-    // Remove the instance on the page, and demote the component back to
-    // internal.
-    await page.getByRole('radio', { name: 'Edit' }).click();
-    await canvas.waitForEditorUi();
-    await canvas.deleteComponent('js.deletegate');
-
-    await canvas.openBuildLibraryPanel();
     await libraryItem.hover();
     await libraryItem.getByLabel('Open contextual menu').click();
     await page

@@ -7,9 +7,12 @@ import { makeStore } from '@/app/store';
 import CodeComponentItem from '@/components/list/CodeComponentItem';
 import PatternItem from '@/components/list/PatternItem';
 import UnifiedMenu from '@/components/UnifiedMenu';
+import { setInitialLayoutModel } from '@/features/layout/layoutModelSlice';
 import { setActivePanel } from '@/features/ui/primaryPanelSlice';
 
 import type { ReactElement } from 'react';
+import type { AppStore } from '@/app/store';
+import type { LayoutModelSliceState } from '@/features/layout/layoutModelSlice';
 import type { JSComponent } from '@/types/Component';
 import type { Pattern } from '@/types/Pattern';
 
@@ -36,11 +39,17 @@ const Location = () => {
   return <div data-testid="location">{pathname}</div>;
 };
 
-const renderRow = (row: ReactElement) => {
-  const store = makeStore();
+const renderRow = (
+  row: ReactElement,
+  {
+    store = makeStore(),
+    location = '/editor/canvas_page/7',
+    path = '*',
+  }: { store?: AppStore; location?: string; path?: string } = {},
+) => {
   store.dispatch(setActivePanel('library'));
   render(
-    <AppWrapper store={store} location="/editor/canvas_page/7" path="*">
+    <AppWrapper store={store} location={location} path={path}>
       {row}
       <Location />
     </AppWrapper>,
@@ -167,6 +176,80 @@ describe('Library row menus', () => {
         'Edit code',
         'Rename',
       ]);
+    });
+
+    describe('"Component in use"', () => {
+      // A store whose layout uses the Card component.
+      const storeWithCard = () => {
+        const store = makeStore();
+        store.dispatch(
+          setInitialLayoutModel({
+            layout: [
+              {
+                nodeType: 'region',
+                id: 'content',
+                name: 'Content',
+                components: [
+                  {
+                    nodeType: 'component',
+                    uuid: 'card-1',
+                    type: 'js.card@abc',
+                    slots: [],
+                  },
+                ],
+              },
+            ],
+            model: {},
+            updatePreview: false,
+          } as unknown as LayoutModelSliceState),
+        );
+        return store;
+      };
+      const removeFromComponents = () =>
+        fireEvent.click(
+          screen.getByRole('menuitem', { name: 'Remove from components' }),
+        );
+
+      it('checks the layout open on the route', async () => {
+        permissions.add('codeComponents');
+        const store = renderRow(
+          <CodeComponentItem
+            component={card}
+            exposed={true}
+            insertMenuItem={insertItem}
+          />,
+          {
+            store: storeWithCard(),
+            location: '/pattern/hero',
+            path: '/pattern/:patternId',
+          },
+        );
+
+        await screen.findByRole('menuitem', { name: 'Remove from components' });
+        removeFromComponents();
+        const dialogs = store.getState().codeComponentDialog;
+        expect(dialogs.isInLayoutDialogOpen).toBe(true);
+        expect(dialogs.isRemoveFromComponentsDialogOpen).toBe(false);
+      });
+
+      it('ignores a layout left over from another route', async () => {
+        permissions.add('codeComponents');
+        // E.g. the page just left for the Build home.
+        const store = renderRow(
+          <CodeComponentItem
+            component={card}
+            exposed={true}
+            insertMenuItem={insertItem}
+          />,
+          { store: storeWithCard(), location: '/build', path: '/build' },
+        );
+
+        await screen.findByRole('menuitem', { name: 'Remove from components' });
+        removeFromComponents();
+        const dialogs = store.getState().codeComponentDialog;
+        expect(dialogs.isInLayoutDialogOpen).toBe(false);
+        expect(dialogs.isRemoveFromComponentsDialogOpen).toBe(true);
+      });
     });
 
     it('manages patterns', async () => {

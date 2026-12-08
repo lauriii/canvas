@@ -62,10 +62,22 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
   const componentId = getComponentId(component);
   const machineName = removeJsPrefix(componentId);
   const layout = useAppSelector(selectLayout);
-  const isComponentInLayout = componentExistsInLayout(layout, componentId);
+  const {
+    codeComponentId: selectedComponent,
+    entityId,
+    previewEntityId,
+    patternId,
+  } = useParams();
+  // "Component in use" checks the layout open on this route: a page template,
+  // a content template with preview content, or a pattern. Other routes, such
+  // as the Build home and the code editor, open no layout: the store can still
+  // hold the layout of a route left earlier, which says nothing about where
+  // the component is used. There, Delete relies on the server's usage check.
+  const routeHasLayout = !!(entityId || previewEntityId || patternId);
+  const isComponentInLayout =
+    routeHasLayout && componentExistsInLayout(layout, componentId);
   const { urlForCodeEditor } = useEditorNavigation();
   const openSharedPart = useOpenSharedPart();
-  const { codeComponentId: selectedComponent } = useParams();
   const activePanel = useAppSelector(selectActivePanel);
   const isExternal = component.type === 'external';
 
