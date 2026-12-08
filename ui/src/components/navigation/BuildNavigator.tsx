@@ -55,7 +55,8 @@ const byLabel = (a: SitePart, b: SitePart) => a.label.localeCompare(b.label);
  * It lists the site's shared parts, grouped by kind, with a search: code
  * components, content templates, page templates and patterns, as the user's
  * permissions allow. Pages are not listed: Edit's navigator has them. Moving
- * between parts keeps the page to return to.
+ * between parts keeps the page to return to. When the user may open none of
+ * these kinds, it says so instead of calling the site empty.
  */
 const BuildNavigator = ({ onSelect }: { onSelect?: () => void }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -218,6 +219,10 @@ const BuildNavigator = ({ onSelect }: { onSelect?: () => void }) => {
                 <>
                   No site parts match "<strong>{searchTerm.trim()}</strong>"
                 </>
+              ) : groups.length === 0 ? (
+                // The user's permissions cover none of the listed kinds, e.g.
+                // a user who may only manage headless frontends.
+                'No site parts you can open here'
               ) : (
                 'No site parts yet'
               )

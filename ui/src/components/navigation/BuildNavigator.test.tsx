@@ -167,6 +167,16 @@ describe('BuildNavigator', () => {
     expect(screen.getByText(/No site parts match/)).toBeInTheDocument();
   });
 
+  it('does not call the site empty when the user may open no listed kind', () => {
+    permissions.clear();
+    renderNavigator('/headless/');
+
+    expect(
+      screen.getByText('No site parts you can open here'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No site parts yet')).toBeNull();
+  });
+
   it('moves to another part and keeps the page to return to', () => {
     const { store, onSelect } = renderNavigator();
     fireEvent.click(screen.getByRole('link', { name: 'Hero' }));
