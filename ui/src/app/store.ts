@@ -17,6 +17,7 @@ import {
   setTranslations,
   setUpdatePreview,
 } from '@/features/layout/layoutModelSlice';
+import { pruneRemovedSelection } from '@/features/layout/layoutUtils';
 import { optimisticPreviewListener } from '@/features/layout/preview/optimisticPreviewListener';
 import { notificationsSlice } from '@/features/notifications/notificationsSlice';
 import {
@@ -35,6 +36,7 @@ import {
   performUndoOrRedo,
   pushUndo,
   setLatestUndoRedoActionId,
+  setSelection,
   uiSlice,
 } from '@/features/ui/uiSlice';
 import { assetLibraryApi } from '@/services/assetLibrary';
@@ -205,12 +207,27 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
       const [, undoOrRedo] = matchesUndoRedo;
       store.dispatch(performUndoOrRedo(undoOrRedo === 'UNDO'));
       store.dispatch(setLatestUndoRedoActionId(id));
-      return next({
+      const previousLayout = store.getState().layoutModel.present.layout;
+      const result = next({
         ...(action as Action),
         meta: {
           id,
         },
       });
+      // The restored route drops a removed component from the URL, but the
+      // selection is not derived from the URL, so prune it here.
+      const { layoutModel, ui } = store.getState();
+      const items = pruneRemovedSelection(
+        ui.selection.items,
+        previousLayout,
+        layoutModel.present.layout,
+      );
+      if (items !== ui.selection.items) {
+        store.dispatch(
+          setSelection({ items, consecutive: ui.selection.consecutive }),
+        );
+      }
+      return result;
     }
     // If the action being performed is a CLEAR_HISTORY action we need to clear
     // the undo and redo stacks and reset the latestUndoRedoActionId in the uiSlice.

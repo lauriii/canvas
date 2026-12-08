@@ -59,12 +59,14 @@ const PropLinker = ({
   const inputUIData = useInputUIData();
   const { model, selectedComponent: selectedComponentId } = inputUIData;
   const dispatch = useAppDispatch();
+  const [linkerOpen, setLinkerOpen] = useState(false);
   const selectedModel: ComponentModel | EvaluatedComponentModel | boolean =
     model?.[selectedComponentId] || false;
+  // Undo can remove the selected component's model while the form is still
+  // mounted, so return only after every hook has run.
   if (!selectedModel) {
     return null;
   }
-  const [linkerOpen, setLinkerOpen] = useState(false);
   const handleFieldClick = (value: LinkSuggestion) => {
     dispatch(
       _linkPropToEntityValue({
