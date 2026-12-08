@@ -1,5 +1,16 @@
 # @drupal-canvas/headless-astro
 
+## 0.9.0
+
+### Minor Changes
+
+- 664c970: Render saved pattern previews for Library thumbnails.
+
+### Patch Changes
+
+- Updated dependencies [664c970]
+  - @drupal-canvas/headless@0.14.0
+
 ## 0.8.1
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @drupal-canvas/headless-host
 
+## 0.7.0
+
+### Minor Changes
+
+- 664c970: Preserve pattern identity when headless preview sessions renew or
+  recover.
+
+### Patch Changes
+
+- Updated dependencies [664c970]
+  - @drupal-canvas/headless@0.14.0
+
 ## 0.6.2
 
 ### Patch Changes

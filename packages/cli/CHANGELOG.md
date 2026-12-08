@@ -1,5 +1,33 @@
 # @drupal-canvas/cli
 
+## 0.29.0
+
+### Minor Changes
+
+- 776d0c1: Add `sync.brandKit` to `canvas.config.json` to set whether
+  `canvas pull` and `canvas push` include the brand kit by default.
+- 0a9c9d3: Add `canvas headless:add`, `canvas headless:remove`, and
+  `canvas headless:list` to manage a Drupal site's registered headless frontends
+  from the CLI.
+
+  - Use `headless:add <url> --default` to register a frontend as the default or
+    make an existing frontend the default.
+  - Use `headless:remove` without a URL to select frontends interactively, or
+    pass a URL and `--yes` for noninteractive removal.
+  - Use `canvas login --scope <scopes>` to request an explicit, space-separated
+    list of OAuth scopes instead of the discovered or default scopes. Request
+    `canvas:headless:frontends` to list, add, or remove frontends.
+
+### Patch Changes
+
+- 243038a: Require the `canvas_slot_` prefix for every exposed slot field name
+  in a content template spec, as Drupal Canvas does. Validation rejects an
+  `exposedSlots` key without the prefix.
+- 2e07e73: Update `@clack/prompts` to `^1.0.0`.
+- 989deaa: Update `dotenv` to `^18.0.0`.
+- Updated dependencies [5bdb935]
+  - @drupal-canvas/eslint-config@0.10.3
+
 ## 0.28.0
 
 ### Minor Changes

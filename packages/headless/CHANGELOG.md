@@ -1,5 +1,11 @@
 # @drupal-canvas/headless
 
+## 0.14.0
+
+### Minor Changes
+
+- 664c970: Add pattern editor and Library previews.
+
 ## 0.13.1
 
 ### Patch Changes

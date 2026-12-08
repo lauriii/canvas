@@ -1,5 +1,23 @@
 # @drupal-canvas/create
 
+## 1.10.0
+
+### Minor Changes
+
+- a0f0261: Infer the Drupal site URL from the `DRUPAL_URI` and
+  `DDEV_PRIMARY_URL` environment variables.
+
+  - `--site-url` and `CANVAS_SITE_URL` still take precedence, in that order.
+  - An invalid `DRUPAL_URI` or `DDEV_PRIMARY_URL` value is skipped.
+  - Interactive runs that find no site URL prompt with `http://localhost` filled
+    in.
+
+### Patch Changes
+
+- 5eab884: Require `cross-spawn` 7.1.2 or later to address security advisories
+  in how commands are run through `cmd.exe` on Windows.
+- 2e07e73: Update `@clack/prompts` to `^1.0.0`.
+
 ## 1.9.2
 
 ### Patch Changes
