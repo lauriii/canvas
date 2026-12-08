@@ -68,7 +68,15 @@ export const edit = (cy) => {
     // node, despite all items being properly added to the form.
     // eslint-disable-next-line cypress/no-unnecessary-waiting
     cy.wait(400);
+    // Wait for the form rebuild response, so it can't reset the next field's
+    // value after that field was edited.
+    cy.intercept({
+      url: '**/canvas/api/v0/form/content-entity/**',
+      times: 1,
+      method: 'POST',
+    }).as('addAnotherText');
     cy.get('@add-another-text').click({ force: true });
+    cy.wait('@addAnotherText');
     cy.selectorShouldHaveUpdatedFormBuildId(
       '[data-testid="canvas-page-data-form"]',
     );

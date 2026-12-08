@@ -1,0 +1,5 @@
+name: 'Text with summary'
+description: 'Installs the text_with_summary module, which provides the text_with_summary field type since Drupal 11.5. Drupal 12 moved the module to contrib. Apply this only on Drupal 11.5 and later, where the module exists.'
+type: 'Canvas'
+install:
+  - text_with_summary

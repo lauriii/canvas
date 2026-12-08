@@ -21,6 +21,8 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   /* Parallel test workers, leave undefined for automatic. On CI, each `playwright` job requests 4 CPUs (KUBERNETES_CPU_REQUEST in .gitlab-ci.yml), two per worker. */
   workers: process.env.CI ? 2 : '50%',
+  /* Tags every test with the environment, for example `@drupal-12` on CI, so the merged report of several Drupal core versions can tell their results apart. See https://playwright.dev/docs/test-sharding#merging-reports-from-multiple-environments */
+  tag: process.env.PLAYWRIGHT_TAG || undefined,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
   reporter: process.env.CI
     ? [['blob'], ['list']]

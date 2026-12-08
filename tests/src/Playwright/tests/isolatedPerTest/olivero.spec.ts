@@ -12,9 +12,9 @@ test.describe('Theming', () => {
     await drupal.loginAsAdmin();
     await page.goto('/admin/appearance');
     await page.getByTitle('Install Olivero as default theme').click();
-    await expect(
-      page.getByRole('contentinfo', { name: 'Status message' }),
-    ).toContainText('Olivero is now the default theme.');
+    await expect(page.locator('[data-drupal-messages]')).toContainText(
+      'Olivero is now the default theme.',
+    );
     await drupal.setPreprocessing({ css: false });
     await canvas.openCanvas(await canvas.createCanvas());
     // We expect the correct CSS files to be loaded for the Drupal Canvas UI.

@@ -1,12 +1,34 @@
 import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
+import { isDrupalCoreAtLeast } from '../../utils/coreVersion.js';
+
+import type { Drupal } from '@drupal/playwright';
 
 // cspell:ignore Bwidth Fitok treehouse Artículo
 test.use({
   modules: ['canvas_test_sdc'],
   enableTestExtensions: true,
 });
+
+/**
+ * Makes /node list promoted content as teasers, like on Drupal 11.
+ *
+ * Since Drupal 12, core's promoted_content view lists content at /node, and
+ * core installs it disabled.
+ *
+ * @todo Apply the recipe unconditionally once Canvas requires Drupal 12.
+ */
+async function enableFrontPageView(drupal: Drupal): Promise<void> {
+  if (isDrupalCoreAtLeast(12)) {
+    // Applying a recipe clears caches through the admin UI.
+    await drupal.loginAsAdmin();
+    await drupal.applyRecipe(
+      `modules/contrib/canvas/tests/fixtures/recipes/canvas_test_promoted_content_view`,
+    );
+    await drupal.logout();
+  }
+}
 
 test.describe('Templates - General', () => {
   test.beforeEach(async ({ drupal, page }) => {
@@ -450,6 +472,7 @@ test.describe('Templates - General', () => {
     drupal,
     canvas,
   }) => {
+    await enableFrontPageView(drupal);
     await drupal.login({ username: 'editor', password: 'editor' });
     await canvas.openCanvasRoot();
     await page.locator('[aria-label="Templates"]').click();
@@ -589,16 +612,16 @@ test.describe('Templates - Preview content updates across entity types', () => {
     await page.goto('/admin/structure/types/add');
     await page.getByRole('textbox', { name: 'name' }).fill('Page');
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(
-      page.getByRole('contentinfo', { name: 'Status message' }),
-    ).toContainText('The content type Page has been added.');
+    await expect(page.locator('[data-drupal-messages]')).toContainText(
+      'The content type Page has been added.',
+    );
     // A content template needs a preview entity.
     await page.goto('/node/add/page');
     await page.getByLabel('Title').fill('Page One');
     await page.getByRole('button', { name: 'Save' }).click();
-    await expect(
-      page.getByRole('contentinfo', { name: 'Status message' }),
-    ).toContainText('Page One has been created.');
+    await expect(page.locator('[data-drupal-messages]')).toContainText(
+      'Page One has been created.',
+    );
   });
 
   test('Preview updates when navigating from a content template preview to a canvas_page', async ({

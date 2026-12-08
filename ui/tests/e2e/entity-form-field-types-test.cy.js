@@ -46,6 +46,18 @@ describe(
       const path = '/not-empty-anymore';
       cy.findByLabelText('URL alias').as('path');
       cy.get('@path').should('have.value', '/i-am-an-empty-node');
+      // Since Drupal 11.4, the URL alias details element is closed by default,
+      // even when it has a value. Open it if needed.
+      cy.get('@path')
+        .closest('[class*="_detailsContent_"]')
+        .parent()
+        .find('button[aria-expanded]')
+        .first()
+        .then(($trigger) => {
+          if ($trigger.attr('aria-expanded') === 'false') {
+            cy.wrap($trigger).click();
+          }
+        });
       cy.get('@path').clear();
       cy.get('@path').type(path);
       cy.get('@path').should('have.value', path);

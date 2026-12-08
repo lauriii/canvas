@@ -2,6 +2,16 @@ import { readFile } from 'fs/promises';
 import { expect } from '@playwright/test';
 
 import { isolatedPerTest as test } from '../../fixtures/test.js';
+import { isDrupalCoreAtLeast } from '../../utils/coreVersion.js';
+
+// The menu recipe installs jsonapi_menu_items, whose jsonapi_resources
+// dependency does not support Drupal 12 yet.
+// @todo Remove once the jsonapi_menu_items and jsonapi_resources modules support Drupal 12.
+// eslint-disable-next-line playwright/no-skipped-test
+test.skip(
+  isDrupalCoreAtLeast(12),
+  'The jsonapi_resources module does not support Drupal 12 yet.',
+);
 
 /**
  * Tests adding a menu code component.

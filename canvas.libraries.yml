@@ -35,6 +35,10 @@ autocomplete.extended:
   css:
     theme:
       css/autocomplete.extend.css: { }
+  dependencies:
+    - core/jquery
+    - core/drupal
+    - core/once
 
 canvas.drupal.dialog.ajax:
   dependencies:
@@ -47,6 +51,7 @@ ajax.custom:
   dependencies:
     - core/drupal
     - canvas/csstree
+    - core/jquery
 
 csstree:
   remote: https://github.com/csstree/csstree
@@ -98,6 +103,9 @@ canvas.transform.entityAutocompleteTargetId:
 ajax.hyperscriptify:
   js:
     js/ajax.hyperscriptify.js: {}
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
 
 # The Canvas client renderer for Code Component islands: Astro's Preact client
 # renderer wrapped with the drupal-canvas context providers.
@@ -141,6 +149,7 @@ preview:
     ui/assets/js/canvasDisableLinksBehavior.js: { }
   dependencies:
     - core/once
+    - core/drupal
 
 menu-icons:
   css:
