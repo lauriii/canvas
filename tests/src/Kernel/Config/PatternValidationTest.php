@@ -194,6 +194,18 @@ class PatternValidationTest extends BetterConfigEntityValidationTestBase {
   }
 
   /**
+   * {@inheritdoc}
+   */
+  public function testLabelValidation(): void {
+    parent::testLabelValidation();
+
+    static::setLabel($this->entity, str_repeat('a', 255));
+    $this->assertValidationErrors([]);
+    static::setLabel($this->entity, str_repeat('a', 256));
+    $this->assertValidationErrors(['label' => 'Use a name of at most 255 characters.']);
+  }
+
+  /**
    * Pattern config entities atypically do not need an ID to be specified.
    *
    * @see \Drupal\canvas\Entity\Pattern::preCreate()
@@ -226,7 +238,28 @@ class PatternValidationTest extends BetterConfigEntityValidationTestBase {
       }
     }
 
+    // A machine name cannot contain periods.
+    $values['label'] = 'Hero 1.2';
+    $pattern = Pattern::create($values);
+    $this->assertSame('hero12', $pattern->id());
+    $this->assertCount(0, $pattern->getTypedData()->validate());
+    $pattern->save();
+
+    // Labels are transliterated, and a label without letters or digits falls
+    // back to a generic ID.
+    foreach ([
+      ['Überschrift', 'uberschrift'],
+      ['見出し', 'jianchushi'],
+      ['!!!', 'pattern'],
+    ] as [$label, $expected_id]) {
+      $pattern = Pattern::create(['label' => $label] + $values);
+      $this->assertSame($expected_id, $pattern->id());
+      $this->assertSame($label, $pattern->label());
+      $this->assertCount(0, $pattern->getTypedData()->validate());
+    }
+
     $this->assertSame([
+      'Hero 1.2',
       'Test pattern',
       'This is a test pattern',
       'This is a test pattern',

@@ -462,8 +462,20 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['user.permissions'], ['config:pattern_list', 'http_response'], 'UNCACHEABLE (request policy)', 'HIT');
     $this->assertSame([], $body);
 
-    // Create a Pattern via the Canvas HTTP API, correctly: 201.
+    // Create a Pattern via the Canvas HTTP API, with an empty ID: 422.
     array_pop($pattern_to_send['layout']);
+    $request_options[RequestOptions::JSON] = ['id' => ''] + $pattern_to_send;
+    $body = $this->assertExpectedResponse('POST', $list_url, $request_options, 422, NULL, NULL, NULL, NULL);
+    $this->assertSame([
+      'errors' => [
+        [
+          'detail' => 'Enter a name that contains letters or numbers.',
+          'source' => ['pointer' => 'id'],
+        ],
+      ],
+    ], $body);
+
+    // Create a Pattern via the Canvas HTTP API, correctly: 201.
     $request_options[RequestOptions::JSON] = $pattern_to_send;
     $body = $this->assertExpectedResponse('POST', $list_url, $request_options, 201, NULL, NULL, NULL, NULL, [
       'Location' => [
