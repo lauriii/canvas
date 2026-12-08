@@ -6,7 +6,7 @@ import { baseQuery } from '@/services/baseQuery';
 import { brandKitApi } from '@/services/brandKit';
 
 import type { LayoutModelPiece } from '@/features/layout/layoutModelSlice';
-import type { PatternsList } from '@/types/Pattern';
+import type { Pattern, PatternsList } from '@/types/Pattern';
 
 interface SavePatternData extends LayoutModelPiece {
   name: string;
@@ -71,6 +71,34 @@ export const patternApi = createApi({
       onQueryStarted: (_arg, { dispatch, queryFulfilled }) =>
         invalidateColorUsageDetails(dispatch, queryFulfilled),
     }),
+    // Hides or shows a pattern in Edit mode's Library and "Start from a
+    // pattern": the Edit-mode kit. It does not change the pattern itself, so
+    // the listing is updated in place instead of fetched again.
+    // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+    setPatternHiddenInEditMode: builder.mutation<
+      Pattern,
+      { id: string; hidden: boolean }
+    >({
+      query: ({ id, hidden }) => ({
+        url: `/canvas/api/v0/config/pattern/${id}`,
+        method: 'PATCH',
+        body: { hiddenInEditMode: hidden },
+      }),
+      async onQueryStarted({ id, hidden }, { dispatch, queryFulfilled }) {
+        const patchResult = dispatch(
+          patternApi.util.updateQueryData('getPatterns', undefined, (draft) => {
+            if (draft[id]) {
+              draft[id].hiddenInEditMode = hidden;
+            }
+          }),
+        );
+        try {
+          await queryFulfilled;
+        } catch {
+          patchResult.undo();
+        }
+      },
+    }),
   }),
 });
 
@@ -81,4 +109,5 @@ export const {
   useSavePatternMutation,
   useDeletePatternMutation,
   useUpdatePatternMutation,
+  useSetPatternHiddenInEditModeMutation,
 } = patternApi;

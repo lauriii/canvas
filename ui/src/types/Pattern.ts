@@ -4,6 +4,11 @@ export interface Pattern {
   layoutModel: LayoutModelPiece;
   name: string;
   id: string;
+  // Whether site builders chose not to offer it in Edit mode's Library and
+  // "Start from a pattern". The server always sends it; test fixtures may omit
+  // it, meaning offered.
+  // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+  hiddenInEditMode?: boolean;
   default_markup: string;
   css: string;
   js_header: string;

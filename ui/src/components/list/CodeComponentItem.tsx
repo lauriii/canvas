@@ -47,6 +47,10 @@ interface CodeComponentItemProps {
   // Edit's Library ("Add"): Insert, plus "Edit <name> code" under "Change for
   // all pages" for users who may edit code components.
   insertOnly?: boolean;
+  // Build's Library: "Hide in Edit mode" or "Show in Edit mode".
+  editModeMenuItem?: React.ReactNode;
+  // Build's Library: marks a component hidden in Edit mode.
+  trailingContent?: React.ReactNode;
 }
 
 const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
@@ -57,6 +61,8 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
   insertMenuItem,
   menuTitleItems,
   insertOnly = false,
+  editModeMenuItem,
+  trailingContent,
 }) => {
   const dispatch = useAppDispatch();
   const componentId = getComponentId(component);
@@ -158,6 +164,7 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
           </UnifiedMenu.Item>
         </PermissionCheck>
       )}
+      {activePanel === 'library' && editModeMenuItem}
     </>
   );
 
@@ -219,6 +226,7 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
           title={component.name}
           variant={exposed ? 'component' : 'code'}
           disabled={disabled}
+          trailingContent={trailingContent}
           dropdownMenuContent={
             <UnifiedMenu.Content menuType="dropdown">
               {menuTitleItems}

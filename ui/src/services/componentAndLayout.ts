@@ -36,7 +36,11 @@ import type {
 } from '@/services/preview';
 import type { AutoSavesHash } from '@/types/AutoSaves';
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
-import type { ComponentsList, libraryTypes } from '@/types/Component';
+import type {
+  CanvasComponent,
+  ComponentsList,
+  libraryTypes,
+} from '@/types/Component';
 
 type getComponentsQueryOptions = {
   libraries: libraryTypes[];
@@ -214,6 +218,38 @@ export const componentAndLayoutApi = createApi({
             a.name.localeCompare(b.name),
           ),
         );
+      },
+    }),
+    // Hides or shows a component in Edit mode's Library: the Edit-mode kit.
+    // The setting is not versioned and does not change the component, so the
+    // listing is updated in place instead of fetched again with every preview.
+    // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+    setComponentHiddenInEditMode: builder.mutation<
+      CanvasComponent,
+      { id: string; hidden: boolean }
+    >({
+      query: ({ id, hidden }) => ({
+        url: `canvas/api/v0/config/component/${id}`,
+        method: 'PATCH',
+        body: { hiddenInEditMode: hidden },
+      }),
+      async onQueryStarted({ id, hidden }, { dispatch, queryFulfilled }) {
+        const patchResult = dispatch(
+          componentAndLayoutApi.util.updateQueryData(
+            'getComponents',
+            undefined,
+            (draft) => {
+              if (draft[id]) {
+                draft[id].hiddenInEditMode = hidden;
+              }
+            },
+          ),
+        );
+        try {
+          await queryFulfilled;
+        } catch {
+          patchResult.undo();
+        }
       },
     }),
     // Global assets for component preview <iframe>s, rendered with the
@@ -888,6 +924,7 @@ export const componentAndLayoutApi = createApi({
 
 export const {
   useGetComponentsQuery,
+  useSetComponentHiddenInEditModeMutation,
   useGetComponentUsageDetailsQuery,
   useGetComponentUsageListQuery,
   useGetPageLayoutQuery,

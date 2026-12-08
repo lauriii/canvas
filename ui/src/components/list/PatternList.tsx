@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
 
 import ListItem from '@/components/list/ListItem';
+import { offeredInEditMode } from '@/features/build/editModeKit';
 import { LayoutItemType } from '@/features/ui/primaryPanelSlice';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
@@ -20,7 +21,8 @@ interface PatternListProps {
    * components, which are the only patterns that frontend can render.
    */
   frontendComponentsOnly?: boolean;
-  // Edit's Library ("Add"): patterns can only be inserted.
+  // Edit's Library ("Add"): patterns can only be inserted, and those that
+  // site builders hid in Edit mode are left out.
   insertOnly?: boolean;
 }
 
@@ -57,16 +59,24 @@ const PatternList = ({
     error: frontendsError,
     isLoading: frontendsLoading,
   } = useActiveFrontendComponentIds();
+  // Edit's Library leaves out what site builders hid in Edit mode, for
+  // everyone, so Edit shows exactly what editors get.
   const patterns = useMemo(() => {
-    if (!frontendComponentsOnly || !allPatterns || !frontendComponentIds) {
+    if (!allPatterns) {
       return allPatterns;
     }
+    const offeredPatterns = insertOnly
+      ? offeredInEditMode(allPatterns)
+      : allPatterns;
+    if (!frontendComponentsOnly || !frontendComponentIds) {
+      return offeredPatterns;
+    }
     return Object.fromEntries(
-      Object.entries(allPatterns).filter(([, pattern]) =>
+      Object.entries(offeredPatterns).filter(([, pattern]) =>
         usesOnlyComponents(pattern.layoutModel.layout, frontendComponentIds),
       ),
     );
-  }, [allPatterns, frontendComponentIds, frontendComponentsOnly]);
+  }, [allPatterns, frontendComponentIds, frontendComponentsOnly, insertOnly]);
   const {
     data: folders,
     error: foldersError,

@@ -5,6 +5,7 @@ import {
   baseQuery,
   extractEntityParams,
   replaceEntityParamsInUrl,
+  withAutoSavesInjection,
 } from '@/services/baseQuery';
 import { forgetCsrfToken } from '@/utils/csrf';
 
@@ -282,5 +283,40 @@ describe('baseQuery with a stale CSRF token', () => {
     });
     expect(sentTokens).toEqual(['token-1', 'token-2']);
     expect(dispatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('withAutoSavesInjection', () => {
+  const api = (endpoint: string) =>
+    ({
+      type: 'mutation',
+      endpoint,
+      getState: () => ({
+        publishReview: { autoSavesHash: {}, clientInstanceId: 'client-1' },
+      }),
+    }) as unknown as BaseQueryApi;
+  const args = {
+    url: 'canvas/api/v0/config/component/sdc.theme.heading',
+    method: 'PATCH',
+    body: { hiddenInEditMode: true },
+  };
+
+  it('adds the client instance to mutations of auto-saved data', () => {
+    const inner = vi.fn();
+    withAutoSavesInjection(inner)(args, api('updatePattern'), {});
+    expect(inner.mock.calls[0][0].body).toEqual({
+      hiddenInEditMode: true,
+      clientInstanceId: 'client-1',
+    });
+  });
+
+  it('sends the Edit-mode kit toggle as is: it is not auto-saved', () => {
+    const inner = vi.fn();
+    withAutoSavesInjection(inner)(
+      args,
+      api('setComponentHiddenInEditMode'),
+      {},
+    );
+    expect(inner.mock.calls[0][0]).toBe(args);
   });
 });

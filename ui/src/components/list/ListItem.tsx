@@ -10,6 +10,10 @@ import ComponentPreview from '@/components/ComponentPreview';
 import HeadlessComponentPreview from '@/components/HeadlessComponentPreview';
 import CodeComponentItem from '@/components/list/CodeComponentItem';
 import ComponentItem from '@/components/list/ComponentItem';
+import {
+  EditModeVisibilityMenuItem,
+  HiddenInEditModeIndicator,
+} from '@/components/list/EditModeVisibility';
 import PatternItem from '@/components/list/PatternItem';
 import UnifiedMenu from '@/components/UnifiedMenu';
 import {
@@ -31,6 +35,7 @@ import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useComponentSelection from '@/hooks/useComponentSelection';
 
 import type React from 'react';
+import type { EditModeKitKind } from '@/features/build/editModeKit';
 import type { LayoutItemType } from '@/features/ui/primaryPanelSlice';
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { CanvasComponent, JSComponent } from '@/types/Component';
@@ -228,6 +233,30 @@ const ListItem: React.FC<{
     );
   };
 
+  // Build's Library chooses what Edit's Library offers: the Edit-mode kit.
+  // Code panel rows are code components, whose Library item is chosen in the
+  // Library.
+  const editModeKind: EditModeKitKind | null =
+    insertOnly || type === 'code'
+      ? null
+      : type === 'pattern'
+        ? 'pattern'
+        : 'component';
+  const isHiddenInEditMode =
+    'hiddenInEditMode' in item && !!item.hiddenInEditMode;
+  const editModeMenuItem =
+    editModeKind && 'id' in item ? (
+      <EditModeVisibilityMenuItem
+        kind={editModeKind}
+        id={item.id}
+        hidden={isHiddenInEditMode}
+      />
+    ) : null;
+  const trailingContent =
+    editModeKind && isHiddenInEditMode ? (
+      <HiddenInEditModeIndicator />
+    ) : undefined;
+
   const menuTitleItems = () => (
     <>
       <UnifiedMenu.Label>{item.name}</UnifiedMenu.Label>
@@ -245,6 +274,8 @@ const ListItem: React.FC<{
           insertMenuItem={insertMenuItem()}
           menuTitleItems={menuTitleItems()}
           insertOnly={insertOnly}
+          editModeMenuItem={editModeMenuItem}
+          trailingContent={trailingContent}
         />
       );
     }
@@ -275,6 +306,8 @@ const ListItem: React.FC<{
           insertMenuItem={insertMenuItem()}
           menuTitleItems={menuTitleItems()}
           insertOnly={insertOnly}
+          editModeMenuItem={editModeMenuItem}
+          trailingContent={trailingContent}
         />
       );
     }
@@ -288,6 +321,8 @@ const ListItem: React.FC<{
           disabled={isDragging}
           insertMenuItem={insertMenuItem()}
           menuTitleItems={menuTitleItems()}
+          editModeMenuItem={editModeMenuItem}
+          trailingContent={trailingContent}
         />
       );
     }

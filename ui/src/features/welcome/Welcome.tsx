@@ -17,6 +17,7 @@ import {
 } from '@radix-ui/themes';
 
 import { usesOnlyComponents } from '@/components/list/PatternList';
+import { isOfferedInEditMode } from '@/features/build/editModeKit';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import {
@@ -80,18 +81,20 @@ const Welcome: React.FC = () => {
   const recentPages = (pageList?.items ?? [])
     .filter((page) => page.links['edit-form'])
     .slice(0, RECENT_PAGES_LIMIT);
-  // Same restriction as the Library: the active headless frontend can only
-  // render patterns built from its own components.
+  // Same restrictions as Edit's Library: patterns that site builders hid in
+  // Edit mode are left out, and the active headless frontend can only render
+  // patterns built from its own components.
   const patternList = isFrontendsLoading
     ? []
     : Object.values(patterns ?? {})
         .filter(
           (pattern) =>
-            !frontendComponentIds ||
-            usesOnlyComponents(
-              pattern.layoutModel.layout,
-              frontendComponentIds,
-            ),
+            isOfferedInEditMode(pattern) &&
+            (!frontendComponentIds ||
+              usesOnlyComponents(
+                pattern.layoutModel.layout,
+                frontendComponentIds,
+              )),
         )
         .slice(0, PATTERNS_LIMIT);
   const hasNothingToDo =

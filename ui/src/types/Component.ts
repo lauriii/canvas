@@ -44,6 +44,10 @@ interface BaseComponent {
   js_footer: string;
   version: string;
   broken: boolean;
+  // Whether site builders chose not to offer it in Edit mode's Library. The
+  // server always sends it; test fixtures may omit it, meaning offered.
+  // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+  hiddenInEditMode?: boolean;
   metadata?: { [key: string]: any };
 }
 

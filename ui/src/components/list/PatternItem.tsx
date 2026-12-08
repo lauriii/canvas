@@ -23,6 +23,10 @@ const PatternItem: React.FC<{
   // Edit's Library ("Add"): Insert, plus "Edit pattern" under "Change for all
   // pages" for users who may edit patterns.
   insertOnly?: boolean;
+  // Build's Library: "Hide in Edit mode" or "Show in Edit mode".
+  editModeMenuItem?: React.ReactNode;
+  // Build's Library: marks a pattern hidden in Edit mode.
+  trailingContent?: React.ReactNode;
 }> = (props) => {
   const {
     pattern,
@@ -31,6 +35,8 @@ const PatternItem: React.FC<{
     insertMenuItem,
     menuTitleItems,
     insertOnly = false,
+    editModeMenuItem,
+    trailingContent,
   } = props;
   const dispatch = useAppDispatch();
   const activePanel = useAppSelector(selectActivePanel);
@@ -97,6 +103,7 @@ const PatternItem: React.FC<{
           Delete pattern
         </UnifiedMenu.Item>
       </PermissionCheck>
+      {editModeMenuItem}
     </>
   );
 
@@ -109,6 +116,7 @@ const PatternItem: React.FC<{
           title={pattern.name}
           variant="pattern"
           disabled={disabled}
+          trailingContent={trailingContent}
           dropdownMenuContent={
             <UnifiedMenu.Content menuType="dropdown">
               {menuItems}

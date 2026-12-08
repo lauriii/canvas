@@ -5,15 +5,19 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import CodeComponentItem from '@/components/list/CodeComponentItem';
+import ListItem from '@/components/list/ListItem';
 import PatternItem from '@/components/list/PatternItem';
 import UnifiedMenu from '@/components/UnifiedMenu';
 import { setInitialLayoutModel } from '@/features/layout/layoutModelSlice';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
+import {
+  LayoutItemType,
+  setActivePanel,
+} from '@/features/ui/primaryPanelSlice';
 
 import type { ReactElement } from 'react';
 import type { AppStore } from '@/app/store';
 import type { LayoutModelSliceState } from '@/features/layout/layoutModelSlice';
-import type { JSComponent } from '@/types/Component';
+import type { JSComponent, PropSourceComponent } from '@/types/Component';
 import type { Pattern } from '@/types/Pattern';
 
 const permissions = new Set<string>();
@@ -22,6 +26,25 @@ vi.mock('@/utils/permissions', () => ({
   hasPermission: (permission: string) => permissions.has(permission),
   hasAnyPermission: (list: string[]) => list.some((p) => permissions.has(p)),
   hasPermissions: (list: string[]) => list.every((p) => permissions.has(p)),
+}));
+
+const mutations = vi.hoisted(() => ({
+  setComponentHidden: vi.fn(),
+  setPatternHidden: vi.fn(),
+}));
+
+// The Edit-mode kit's toggles.
+vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useSetComponentHiddenInEditModeMutation: () => [mutations.setComponentHidden],
+}));
+vi.mock('@/services/patterns', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useSetPatternHiddenInEditModeMutation: () => [mutations.setPatternHidden],
+}));
+
+vi.mock('@/components/ComponentPreview', () => ({
+  default: () => null,
 }));
 
 const card = {
@@ -33,6 +56,14 @@ const card = {
 } as unknown as JSComponent;
 
 const hero = { id: 'hero', name: 'Hero' } as unknown as Pattern;
+
+const heading = {
+  id: 'sdc.theme.heading',
+  name: 'Heading',
+  library: 'elements',
+  source: 'Module component',
+  default_markup: '',
+} as unknown as PropSourceComponent;
 
 const Location = () => {
   const { pathname } = useLocation();
@@ -71,6 +102,10 @@ const insertItem = <UnifiedMenu.Item>Insert</UnifiedMenu.Item>;
 describe('Library row menus', () => {
   beforeEach(() => {
     permissions.clear();
+    for (const mutation of Object.values(mutations)) {
+      mutation.mockReset();
+      mutation.mockReturnValue({ unwrap: () => Promise.resolve() });
+    }
   });
 
   describe('in Edit (insert only)', () => {
@@ -270,6 +305,95 @@ describe('Library row menus', () => {
         'Rename',
         'Delete pattern',
       ]);
+    });
+  });
+  describe('Edit-mode kit', () => {
+    it('hides a pattern in Edit mode from Build', async () => {
+      permissions.add('patterns');
+      renderRow(<ListItem item={hero} type={LayoutItemType.PATTERN} />, {
+        location: '/build',
+      });
+
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual([
+        'Insert',
+        'Edit pattern',
+        'Rename',
+        'Delete pattern',
+        'Hide in Edit mode',
+      ]);
+      expect(
+        screen.queryByRole('img', {
+          name: 'Hidden in Edit mode',
+          // The open menu hides the rest of the page from assistive tech.
+          hidden: true,
+        }),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: 'Hide in Edit mode' }),
+      );
+      expect(mutations.setPatternHidden).toHaveBeenCalledWith({
+        id: 'hero',
+        hidden: true,
+      });
+    });
+
+    it('marks a hidden component and shows it again from Build', async () => {
+      permissions.add('components');
+      renderRow(
+        <ListItem
+          item={{ ...heading, hiddenInEditMode: true }}
+          type={LayoutItemType.COMPONENT}
+        />,
+        { location: '/build' },
+      );
+
+      expect(
+        screen.getByRole('img', {
+          name: 'Hidden in Edit mode',
+          // The open menu hides the rest of the page from assistive tech.
+          hidden: true,
+        }),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        await screen.findByRole('menuitem', { name: 'Show in Edit mode' }),
+      );
+      expect(mutations.setComponentHidden).toHaveBeenCalledWith({
+        id: 'sdc.theme.heading',
+        hidden: false,
+      });
+    });
+
+    it('offers no toggle to users who may not manage the item', async () => {
+      permissions.add('patterns');
+      renderRow(<ListItem item={heading} type={LayoutItemType.COMPONENT} />, {
+        location: '/build',
+      });
+
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual(['Insert']);
+    });
+
+    it('offers no toggle in Edit', async () => {
+      permissions.add('patterns');
+      renderRow(
+        <ListItem
+          item={{ ...hero, hiddenInEditMode: true }}
+          type={LayoutItemType.PATTERN}
+          insertOnly
+        />,
+      );
+
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual(['Insert', 'Edit pattern']);
+      expect(
+        screen.queryByRole('img', {
+          name: 'Hidden in Edit mode',
+          // The open menu hides the rest of the page from assistive tech.
+          hidden: true,
+        }),
+      ).not.toBeInTheDocument();
     });
   });
 });

@@ -152,6 +152,19 @@ describe('Welcome', () => {
     expect(screen.queryByRole('button', { name: 'Other frontend' })).toBeNull();
   });
 
+  it('leaves out patterns hidden in Edit mode, for everyone', () => {
+    mocks.patterns = {
+      hero: { id: 'hero', name: 'Hero section', hiddenInEditMode: false },
+      promo: { id: 'promo', name: 'Promo', hiddenInEditMode: true },
+    };
+    renderWelcome();
+
+    expect(
+      screen.getByRole('button', { name: 'Hero section' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Promo' })).toBeNull();
+  });
+
   it('hides creation without permission, and says whom to ask', () => {
     mocks.patterns = { hero: { id: 'hero', name: 'Hero section' } };
     mocks.canCreatePages = false;

@@ -174,4 +174,23 @@ describe('PatternList', () => {
 
     expect(queryMocks.showBoundary).toHaveBeenCalledWith(error);
   });
+  it('leaves out patterns hidden in Edit mode from Edit only', () => {
+    queryMocks.patterns.mockReturnValue({
+      data: {
+        ...patterns,
+        nestedBlock: { ...patterns.nestedBlock, hiddenInEditMode: true },
+      },
+      error: undefined,
+      isLoading: false,
+    });
+
+    const { unmount } = render(<PatternList searchTerm="" insertOnly />);
+    expect(screen.getByText('Frontend cards')).toBeInTheDocument();
+    expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
+    unmount();
+
+    // Build's Library lists it, to show it again.
+    render(<PatternList searchTerm="" />);
+    expect(screen.getByText('Cards with a block')).toBeInTheDocument();
+  });
 });

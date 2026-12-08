@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
 
 import ListItem from '@/components/list/ListItem';
+import { offeredInEditMode } from '@/features/build/editModeKit';
 import { LayoutItemType } from '@/features/ui/primaryPanelSlice';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import { filterLibraryComponents } from '@/hooks/useLibraryComponentVisibility';
@@ -19,7 +20,8 @@ import type { FolderData } from './FolderList';
 interface ComponentListProps {
   searchTerm: string;
   visibility: ComponentVisibility;
-  // Edit's Library ("Add"): components can only be inserted.
+  // Edit's Library ("Add"): components can only be inserted, and those that
+  // site builders hid in Edit mode are left out.
   insertOnly?: boolean;
 }
 
@@ -34,18 +36,23 @@ const ComponentList = ({
     error: frontendsError,
     isLoading: frontendsLoading,
   } = useActiveFrontendComponentIds();
+  // Edit's Library leaves out what site builders hid in Edit mode, for
+  // everyone, so Edit shows exactly what editors get.
   // Memoized: a fresh object on every render would remount the whole list on
   // unrelated re-renders, dropping in-flight clicks on its menu items.
-  const visibleComponents = useMemo(
-    () =>
-      allComponents &&
-      filterLibraryComponents(
-        allComponents,
-        visibility,
-        activeFrontendComponentIds,
-      ),
-    [activeFrontendComponentIds, allComponents, visibility],
-  );
+  const visibleComponents = useMemo(() => {
+    if (!allComponents) {
+      return allComponents;
+    }
+    const libraryComponents = filterLibraryComponents(
+      allComponents,
+      visibility,
+      activeFrontendComponentIds,
+    );
+    return insertOnly
+      ? offeredInEditMode(libraryComponents)
+      : libraryComponents;
+  }, [activeFrontendComponentIds, allComponents, insertOnly, visibility]);
   const {
     data: folders,
     error: foldersError,

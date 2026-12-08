@@ -14,6 +14,10 @@ const ComponentItem: React.FC<{
   disabled: boolean;
   insertMenuItem?: React.ReactNode;
   menuTitleItems?: React.ReactNode;
+  // Build's Library: "Hide in Edit mode" or "Show in Edit mode".
+  editModeMenuItem?: React.ReactNode;
+  // Build's Library: marks a component hidden in Edit mode.
+  trailingContent?: React.ReactNode;
 }> = (props) => {
   const {
     component,
@@ -21,10 +25,18 @@ const ComponentItem: React.FC<{
     disabled,
     insertMenuItem,
     menuTitleItems,
+    editModeMenuItem,
+    trailingContent,
   } = props;
   const activePanel = useAppSelector(selectActivePanel);
 
-  const menuItems = activePanel === 'library' ? insertMenuItem : null;
+  const menuItems =
+    activePanel === 'library' ? (
+      <>
+        {insertMenuItem}
+        {editModeMenuItem}
+      </>
+    ) : null;
 
   const sidebarNode = (
     <SidebarNode
@@ -36,6 +48,7 @@ const ComponentItem: React.FC<{
       }
       disabled={disabled}
       broken={component.broken}
+      trailingContent={trailingContent}
       onMenuOpenChange={onMenuOpenChange}
       draggable={true}
       {...(menuItems && {

@@ -238,4 +238,32 @@ describe('ComponentList', () => {
     expect(screen.getByText('Block component')).toBeInTheDocument();
     expect(screen.getByText('Extension component')).toBeInTheDocument();
   });
+  describe('Edit-mode kit', () => {
+    beforeEach(() => {
+      queryMocks.components.mockReturnValue({
+        data: {
+          ...components,
+          sdc: { ...components.sdc, hiddenInEditMode: true },
+          block: { ...components.block, hiddenInEditMode: false },
+        },
+        error: undefined,
+        isLoading: false,
+      });
+    });
+
+    it('leaves out components hidden in Edit mode from Edit', () => {
+      render(<ComponentList searchTerm="" visibility="all" insertOnly />);
+
+      expect(screen.queryByText('SDC component')).not.toBeInTheDocument();
+      expect(screen.getByText('Block component')).toBeInTheDocument();
+      expect(screen.getByText('React component')).toBeInTheDocument();
+    });
+
+    it('lists components hidden in Edit mode in Build', () => {
+      render(<ComponentList searchTerm="" visibility="all" />);
+
+      expect(screen.getByText('SDC component')).toBeInTheDocument();
+      expect(screen.getByText('Block component')).toBeInTheDocument();
+    });
+  });
 });
