@@ -301,9 +301,11 @@ describe('withAutoSavesInjection', () => {
     body: { hiddenInEditMode: true },
   };
 
+  // Code components are auto-saved. (The pattern API uses the plain
+  // baseQuery, so its mutations are never injected.)
   it('adds the client instance to mutations of auto-saved data', () => {
     const inner = vi.fn();
-    withAutoSavesInjection(inner)(args, api('updatePattern'), {});
+    withAutoSavesInjection(inner)(args, api('updateCodeComponent'), {});
     expect(inner.mock.calls[0][0].body).toEqual({
       hiddenInEditMode: true,
       clientInstanceId: 'client-1',

@@ -73,7 +73,8 @@ export const patternApi = createApi({
     }),
     // Hides or shows a pattern in Edit mode's Library and "Start from a
     // pattern": the Edit-mode kit. It does not change the pattern itself, so
-    // the listing is updated in place instead of fetched again.
+    // every cached listing is updated in place instead of fetched again, and
+    // restored if the server rejects the change.
     // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
     setPatternHiddenInEditMode: builder.mutation<
       Pattern,
@@ -84,18 +85,25 @@ export const patternApi = createApi({
         method: 'PATCH',
         body: { hiddenInEditMode: hidden },
       }),
-      async onQueryStarted({ id, hidden }, { dispatch, queryFulfilled }) {
-        const patchResult = dispatch(
-          patternApi.util.updateQueryData('getPatterns', undefined, (draft) => {
-            if (draft[id]) {
-              draft[id].hiddenInEditMode = hidden;
-            }
-          }),
-        );
+      async onQueryStarted(
+        { id, hidden },
+        { dispatch, getState, queryFulfilled },
+      ) {
+        const patchResults = patternApi.util
+          .selectCachedArgsForQuery(getState(), 'getPatterns')
+          .map((args) =>
+            dispatch(
+              patternApi.util.updateQueryData('getPatterns', args, (draft) => {
+                if (draft[id]) {
+                  draft[id].hiddenInEditMode = hidden;
+                }
+              }),
+            ),
+          );
         try {
           await queryFulfilled;
         } catch {
-          patchResult.undo();
+          patchResults.forEach((patchResult) => patchResult.undo());
         }
       },
     }),

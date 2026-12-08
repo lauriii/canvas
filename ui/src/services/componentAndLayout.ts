@@ -221,8 +221,9 @@ export const componentAndLayoutApi = createApi({
       },
     }),
     // Hides or shows a component in Edit mode's Library: the Edit-mode kit.
-    // The setting is not versioned and does not change the component, so the
-    // listing is updated in place instead of fetched again with every preview.
+    // The setting is not versioned and does not change the component, so every
+    // cached listing is updated in place instead of fetched again with every
+    // preview, and restored if the server rejects the change.
     // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
     setComponentHiddenInEditMode: builder.mutation<
       CanvasComponent,
@@ -233,22 +234,29 @@ export const componentAndLayoutApi = createApi({
         method: 'PATCH',
         body: { hiddenInEditMode: hidden },
       }),
-      async onQueryStarted({ id, hidden }, { dispatch, queryFulfilled }) {
-        const patchResult = dispatch(
-          componentAndLayoutApi.util.updateQueryData(
-            'getComponents',
-            undefined,
-            (draft) => {
-              if (draft[id]) {
-                draft[id].hiddenInEditMode = hidden;
-              }
-            },
-          ),
-        );
+      async onQueryStarted(
+        { id, hidden },
+        { dispatch, getState, queryFulfilled },
+      ) {
+        const patchResults = componentAndLayoutApi.util
+          .selectCachedArgsForQuery(getState(), 'getComponents')
+          .map((args) =>
+            dispatch(
+              componentAndLayoutApi.util.updateQueryData(
+                'getComponents',
+                args,
+                (draft) => {
+                  if (draft[id]) {
+                    draft[id].hiddenInEditMode = hidden;
+                  }
+                },
+              ),
+            ),
+          );
         try {
           await queryFulfilled;
         } catch {
-          patchResult.undo();
+          patchResults.forEach((patchResult) => patchResult.undo());
         }
       },
     }),
