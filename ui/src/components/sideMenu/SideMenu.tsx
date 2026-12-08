@@ -32,9 +32,8 @@ import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useWorkspaceMode, {
   BUILD_HOME_PATH,
   canBuild,
-  getExtensionMode,
+  useHasModeExtensions,
 } from '@/hooks/useWorkspaceMode';
-import { useGetExtensionsQuery } from '@/services/extensions';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
@@ -63,8 +62,6 @@ interface SideMenuSeparator {
   hidden?: boolean;
 }
 type SideMenuItem = SideMenuButton | SideMenuLink | SideMenuSeparator;
-const { drupalSettings } = window;
-
 interface SideMenuProps {}
 
 /**
@@ -80,12 +77,6 @@ interface SideMenuProps {}
  */
 export const SideMenu: React.FC<SideMenuProps> = () => {
   const activePanel = useAppSelector(selectActivePanel);
-  let hasLegacyExtensions = false;
-  if (drupalSettings && drupalSettings.canvasExtension) {
-    hasLegacyExtensions =
-      Object.values(drupalSettings.canvasExtension).length > 0;
-  }
-  const extensionsAvailable = !!drupalSettings.canvas.extensionsAvailable;
   const pageExtensions: PageExtension[] =
     getCanvasSettings()?.pageExtensions ?? [];
   const headlessSettings = useCanvasHeadlessSettings();
@@ -96,21 +87,8 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
   // not change the items, so they don't swap while it is open.
   const { routeMode } = useWorkspaceMode();
   const isEditMode = routeMode === 'edit';
-  // Each mode lists its own extensions. Until the list loads, Edit shows the
-  // Extensions item whenever extensions are available, as it always has.
-  // @see getExtensionMode()
-  const { data: extensions } = useGetExtensionsQuery(undefined, {
-    skip: !extensionsAvailable,
-  });
-  const hasModeExtensions =
-    (isEditMode && hasLegacyExtensions) ||
-    (extensions
-      ? extensions.some(
-          (extension) =>
-            extension.type !== 'page' &&
-            getExtensionMode(extension) === routeMode,
-        )
-      : isEditMode && extensionsAvailable);
+  // Each mode lists its own extensions.
+  const { hasModeExtensions } = useHasModeExtensions(routeMode);
   // Page extensions are Edit.
   const modePageExtensions = isEditMode && pageExtensions.length > 0;
   const { previewPage: brandKitPreviewPage } = useBrandKitPreviewPage();

@@ -19,7 +19,9 @@ import {
   unsetActivePanel,
 } from '@/features/ui/primaryPanelSlice';
 import useHidePanelClasses from '@/hooks/useHidePanelClasses';
-import useWorkspaceMode from '@/hooks/useWorkspaceMode';
+import useWorkspaceMode, {
+  useHasModeExtensions,
+} from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
@@ -34,7 +36,8 @@ import styles from '@/components/sidePanel/PrimaryPanel.module.css';
  * Side panels that only show on routes of one mode.
  *
  * The brand kit panel is not listed: it follows ?task=brand-kit, which can
- * open it over any route.
+ * open it over any route. The Extensions panel closes when the mode has no
+ * extensions.
  *
  * @see SideMenu
  * @see useBrandKitTask()
@@ -50,6 +53,8 @@ export const PrimaryPanel = () => {
   const offLeftClasses = useHidePanelClasses('left');
   // The route's mode: a task opened over a page keeps Edit's panels.
   const { routeMode } = useWorkspaceMode();
+  const { hasModeExtensions, isLoading: isLoadingExtensions } =
+    useHasModeExtensions(routeMode);
   useBrandKitTask();
 
   useEffect(() => {
@@ -69,7 +74,22 @@ export const PrimaryPanel = () => {
     if (MODE_PANELS[otherMode].includes(activePanel)) {
       dispatch(unsetActivePanel());
     }
-  }, [activePanel, dispatch, routeMode]);
+    // Each mode lists its own extensions. Like the side menu's Extensions
+    // item, the panel goes when the mode has none.
+    if (
+      activePanel === 'extensions' &&
+      !hasModeExtensions &&
+      !isLoadingExtensions
+    ) {
+      dispatch(unsetActivePanel());
+    }
+  }, [
+    activePanel,
+    dispatch,
+    routeMode,
+    hasModeExtensions,
+    isLoadingExtensions,
+  ]);
 
   const panelMap: Record<string, string> = {
     // Edit's Library only adds to the page; Build's manages the catalog.

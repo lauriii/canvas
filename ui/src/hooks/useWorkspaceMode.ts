@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import useReturnTo, { EDIT_HOME_PATH } from '@/hooks/useReturnTo';
+import { useGetExtensionsQuery } from '@/services/extensions';
 import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
@@ -128,6 +129,36 @@ export const getWorkspaceMode = (
 export const getExtensionMode = (
   extension: Pick<Extension, 'type'>,
 ): WorkspaceMode => (extension.type === 'code-editor' ? 'build' : 'edit');
+
+/**
+ * Returns whether a mode has extensions for the Extensions panel.
+ *
+ * Legacy extensions declare no type: they are Edit. Until the list loads,
+ * Edit has extensions whenever they are available, and isLoading is true.
+ *
+ * @see getExtensionMode()
+ */
+export const useHasModeExtensions = (
+  mode: WorkspaceMode,
+): { hasModeExtensions: boolean; isLoading: boolean } => {
+  const settings = window.drupalSettings;
+  const hasLegacyExtensions =
+    Object.values(settings?.canvasExtension ?? {}).length > 0;
+  const extensionsAvailable = !!settings?.canvas?.extensionsAvailable;
+  const { data: extensions, isLoading } = useGetExtensionsQuery(undefined, {
+    skip: !extensionsAvailable,
+  });
+  const isEditMode = mode === 'edit';
+  const hasModeExtensions =
+    (isEditMode && hasLegacyExtensions) ||
+    (extensions
+      ? extensions.some(
+          (extension) =>
+            extension.type !== 'page' && getExtensionMode(extension) === mode,
+        )
+      : isEditMode && extensionsAvailable);
+  return { hasModeExtensions, isLoading: !!isLoading };
+};
 
 /**
  * Returns where the current user starts.

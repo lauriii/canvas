@@ -1,12 +1,15 @@
 import { act } from 'react';
 import { useLocation } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import PrimaryPanel from '@/components/sidePanel/PrimaryPanel';
 import { setActivePanel } from '@/features/ui/primaryPanelSlice';
+
+import type { useGetExtensionsQuery } from '@/services/extensions';
+import type { Extension } from '@/types/Extensions';
 
 const hasPermissionMock = vi.fn<(permission: string) => boolean>(() => true);
 
@@ -33,6 +36,15 @@ vi.mock('@/features/layout/preview/useHeadlessDraftSession', () => ({
 
 vi.mock('@/components/extensions/ExtensionsList', () => ({
   default: () => <div>Extensions list</div>,
+}));
+
+let extensions: Extension[] | undefined;
+vi.mock(import('@/services/extensions'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useGetExtensionsQuery: (() => ({
+    data: extensions,
+    isLoading: false,
+  })) as unknown as typeof useGetExtensionsQuery,
 }));
 
 vi.mock('@/components/sidePanel/Library', () => ({
@@ -184,6 +196,46 @@ describe('PrimaryPanel', () => {
       screen.getByRole('heading', { name: 'Library' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Full library')).toBeInTheDocument();
+  });
+
+  describe('extensions', () => {
+    const extension = (type: Extension['type']): Extension => ({
+      id: `${type}-extension`,
+      name: `${type} extension`,
+      description: '',
+      url: '',
+      type,
+      api_version: '1.0',
+    });
+
+    let originalDrupalSettings: typeof window.drupalSettings;
+
+    beforeEach(() => {
+      originalDrupalSettings = window.drupalSettings;
+      window.drupalSettings = {
+        canvas: { extensionsAvailable: true },
+      } as typeof window.drupalSettings;
+    });
+
+    afterEach(() => {
+      window.drupalSettings = originalDrupalSettings;
+      extensions = undefined;
+    });
+
+    it('closes Extensions on a route whose mode has none', () => {
+      extensions = [extension('canvas')];
+      const store = renderPanel('extensions', '/build');
+
+      expect(store.getState().primaryPanel.activePanel).toBe('');
+    });
+
+    it('keeps Extensions on a route whose mode has some', () => {
+      extensions = [extension('code-editor')];
+      const store = renderPanel('extensions', '/build');
+
+      expect(store.getState().primaryPanel.activePanel).toBe('extensions');
+      expect(screen.getByText('Extensions list')).toBeInTheDocument();
+    });
   });
 
   it('keeps a Build panel on a Build route, without changing the route', () => {
