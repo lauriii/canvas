@@ -7,6 +7,9 @@ import UnifiedMenu from '@/components/UnifiedMenu';
 import { setDialogWithDataOpen } from '@/features/ui/dialogSlice';
 import { selectActivePanel } from '@/features/ui/primaryPanelSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
+import useOpenSharedPart, {
+  CHANGE_FOR_ALL_PAGES,
+} from '@/hooks/useOpenSharedPart';
 
 import type React from 'react';
 import type { Pattern } from '@/types/Pattern';
@@ -17,6 +20,9 @@ const PatternItem: React.FC<{
   disabled: boolean;
   insertMenuItem?: React.ReactNode;
   menuTitleItems?: React.ReactNode;
+  // Edit's Library ("Add"): Insert, plus "Edit pattern" under "Change for all
+  // pages" for users who may edit patterns.
+  insertOnly?: boolean;
 }> = (props) => {
   const {
     pattern,
@@ -24,14 +30,16 @@ const PatternItem: React.FC<{
     disabled,
     insertMenuItem,
     menuTitleItems,
+    insertOnly = false,
   } = props;
   const dispatch = useAppDispatch();
   const activePanel = useAppSelector(selectActivePanel);
-  const { navigateToPatternEditor } = useEditorNavigation();
+  const { urlForPatternEditor } = useEditorNavigation();
+  const openSharedPart = useOpenSharedPart();
 
   const handleEditClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    navigateToPatternEditor(pattern.id);
+    openSharedPart(urlForPatternEditor(pattern.id));
   };
 
   const handleRenameClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -54,7 +62,23 @@ const PatternItem: React.FC<{
     );
   };
 
-  const menuItems = (
+  // Edit's Library only inserts. Users who may not edit patterns get no
+  // other item.
+  const insertOnlyMenuItems = (
+    <>
+      {menuTitleItems}
+      {insertMenuItem}
+      <PermissionCheck hasPermission="patterns">
+        <UnifiedMenu.Separator />
+        <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
+        <UnifiedMenu.Item onClick={handleEditClick}>
+          Edit pattern
+        </UnifiedMenu.Item>
+      </PermissionCheck>
+    </>
+  );
+
+  const managementMenuItems = (
     <>
       {menuTitleItems}
       {activePanel === 'library' && insertMenuItem}
@@ -74,6 +98,8 @@ const PatternItem: React.FC<{
       </PermissionCheck>
     </>
   );
+
+  const menuItems = insertOnly ? insertOnlyMenuItems : managementMenuItems;
 
   return (
     <ContextMenu.Root key={pattern.id} onOpenChange={onMenuOpenChange}>

@@ -39,6 +39,8 @@ interface SidebarFolderProps {
   weight?: number;
   // Whether the folder can be dragged (default: true)
   isDraggable?: boolean;
+  // Whether items and folders can be dropped on the folder (default: true)
+  isDroppable?: boolean;
 }
 
 const SidebarFolder: React.FC<SidebarFolderProps> = ({
@@ -57,6 +59,7 @@ const SidebarFolder: React.FC<SidebarFolderProps> = ({
   id,
   weight = 0,
   isDraggable: isDraggableProp = true,
+  isDroppable = true,
 }) => {
   const [isOpen, setIsOpen] = useState(isOpenProp ?? true);
   const [dropPosition, setDropPosition] = useState<'above' | 'below' | null>(
@@ -94,7 +97,7 @@ const SidebarFolder: React.FC<SidebarFolderProps> = ({
       weight,
     },
     // previewDragging is true when user drags from the editor frame - we disable dropping into folders in that case.
-    disabled: !administerFolders || previewDragging,
+    disabled: !administerFolders || !isDroppable || previewDragging,
   });
 
   // Combine drag and drop refs

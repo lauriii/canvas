@@ -28,6 +28,9 @@ interface LibraryItemListProps<T extends { id: string; name: string }> {
   topLevelLabel: string;
   itemType: string;
   renderItem: (item: T, extra?: any) => React.ReactNode;
+  // Folders only group items: they can't be managed, and nothing can be
+  // dropped on them. Edit's Library ("Add") is insert only.
+  readOnlyFolders?: boolean;
 }
 
 function LibraryItemList<T extends { id: string; name: string }>({
@@ -39,6 +42,7 @@ function LibraryItemList<T extends { id: string; name: string }>({
   topLevelLabel,
   itemType,
   renderItem,
+  readOnlyFolders = false,
 }: LibraryItemListProps<T>) {
   const { topLevelComponents, folderComponents } = useMemo(
     () => folderfyComponents(items, folders, isLoading, false, itemType),
@@ -123,7 +127,11 @@ function LibraryItemList<T extends { id: string; name: string }>({
       {/* Render folders with filtered items */}
       {filteredFolderEntries.length > 0 &&
         filteredFolderEntries.map((folder) => (
-          <FolderList key={folder.id} folder={folder}>
+          <FolderList
+            key={folder.id}
+            folder={folder}
+            readOnly={readOnlyFolders}
+          >
             <List
               items={folder.items as ComponentsList | PatternsList}
               type={
@@ -142,6 +150,7 @@ function LibraryItemList<T extends { id: string; name: string }>({
       <UncategorizedDropZone
         itemType={itemType}
         hasItems={filteredTopLevelFilteredArray.length > 0}
+        disabled={readOnlyFolders}
       >
         <List
           items={filteredTopLevel as ComponentsList | PatternsList}

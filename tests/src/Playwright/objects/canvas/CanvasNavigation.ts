@@ -116,6 +116,30 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
         .click();
     }
 
+    /**
+     * Opens Build's Library, which manages items: New, Rename, Delete and
+     * folders. Edit's Library ("Add") only inserts.
+     *
+     * From an Edit route, the mode switch's Build segment goes to the Build
+     * home first.
+     */
+    async openBuildLibraryPanel() {
+      const libraryHeading = this.page.getByRole('heading', {
+        name: 'Library',
+        exact: true,
+      });
+      if (!(await libraryHeading.isVisible())) {
+        await (await this.revealBuildTool('Library')).click();
+        await expect(
+          this.page.getByTestId('canvas-components-library-loading'),
+        ).toBeHidden();
+        await expect(libraryHeading).toBeVisible();
+      }
+      await this.page
+        .getByTestId('canvas-library-components-tab-select')
+        .click();
+    }
+
     async openLayersPanel() {
       await this.page
         .getByTestId('canvas-side-menu')
@@ -137,14 +161,14 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
     /**
      * Shows a Build tool in the side menu, switching to Build if needed.
      *
-     * Build tools (Code, Templates, Headless frontends) are only in the side
-     * menu on Build routes. From an Edit route, the mode switch's Build
-     * segment goes to the Build home.
+     * Build tools (Library, Code, Templates, Headless frontends) are only in
+     * the side menu on Build routes. From an Edit route, the mode switch's
+     * Build segment goes to the Build home.
      */
     async revealBuildTool(label: string) {
       const sideMenu = this.page.getByTestId('canvas-side-menu');
       await expect(sideMenu).toBeVisible();
-      const item = sideMenu.getByLabel(label);
+      const item = sideMenu.getByLabel(label, { exact: true });
       if (!(await item.isVisible())) {
         await this.page.getByRole('radio', { name: 'Build' }).click();
         await expect(this.page).toHaveURL(/\/canvas\/build$/);

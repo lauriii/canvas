@@ -33,18 +33,22 @@ interface FolderData {
 }
 
 // Displays a list of components or patterns in a folder structure.
+// A read-only folder only groups its items: it can't be renamed, deleted,
+// reordered or have items dropped on it.
 const FolderList = ({
   folder,
   children,
   extraMenuItems,
   onMenuCloseAutoFocus,
   deleteWarning,
+  readOnly = false,
 }: {
   folder: FolderInList;
   children: ReactNode;
   extraMenuItems?: ReactNode;
   onMenuCloseAutoFocus?: (event: Event) => void;
   deleteWarning?: string;
+  readOnly?: boolean;
 }) => {
   const [isRenaming, setIsRenaming] = useState(false);
   const [folderName, setFolderName] = useState(folder.name);
@@ -296,12 +300,14 @@ const FolderList = ({
       nameSlot={nameSlot}
       errorSlot={errorSlot}
       count={getItemsLength()}
-      menuItems={isRenaming ? undefined : menuItems}
+      menuItems={isRenaming || readOnly ? undefined : menuItems}
       onMenuCloseAutoFocus={onMenuCloseAutoFocus}
       isOpen={isFolderOpen}
       onOpenChange={setIsFolderOpen}
-      onNameDoubleClick={handleNameDoubleClick}
+      onNameDoubleClick={readOnly ? undefined : handleNameDoubleClick}
       weight={folder.weight}
+      isDraggable={!readOnly}
+      isDroppable={!readOnly}
     >
       {children}
     </SidebarFolder>

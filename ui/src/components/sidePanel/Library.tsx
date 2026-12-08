@@ -18,7 +18,21 @@ import type { ComponentVisibility } from '@/components/list/ComponentList';
 
 import styles from './Library.module.css';
 
-const Library = () => {
+interface LibraryProps {
+  /**
+   * Edit's Library, titled "Add": items can only be inserted. There is no New
+   * menu, no Rename or Delete, and folders can't be managed. Users who may
+   * change an item get one "Change for all pages" link per row.
+   */
+  insertOnly?: boolean;
+}
+
+/**
+ * The components and patterns that can be added to a layout.
+ *
+ * In Build it also manages them: New, Rename, Delete and folders.
+ */
+const Library = ({ insertOnly = false }: LibraryProps) => {
   const dispatch = useAppDispatch();
   // Other places, such as the Build home, can open a tab.
   const tab = useAppSelector(selectLibraryTab) ?? 'components';
@@ -66,11 +80,12 @@ const Library = () => {
                 type={'component'}
                 searchTerm={searchTerm}
                 onSearch={setSearchTerm}
-                showNewMenu={!externalComponentsOnly}
+                showNewMenu={!insertOnly && !externalComponentsOnly}
               />
               <ComponentList
                 searchTerm={debouncedSearchTerm}
                 visibility={componentVisibility}
+                insertOnly={insertOnly}
               />
             </ErrorBoundary>
           </Tabs.Content>
@@ -84,11 +99,12 @@ const Library = () => {
                 type={'pattern'}
                 searchTerm={searchTerm}
                 onSearch={setSearchTerm}
-                showNewMenu={true}
+                showNewMenu={!insertOnly}
               />
               <PatternList
                 searchTerm={debouncedSearchTerm}
                 frontendComponentsOnly={externalComponentsOnly}
+                insertOnly={insertOnly}
               />
             </ErrorBoundary>
           </Tabs.Content>

@@ -36,7 +36,9 @@ vi.mock('@/components/extensions/ExtensionsList', () => ({
 }));
 
 vi.mock('@/components/sidePanel/Library', () => ({
-  default: () => <div>Library content</div>,
+  default: ({ insertOnly }: { insertOnly?: boolean }) => (
+    <div>{insertOnly ? 'Insert-only library' : 'Full library'}</div>
+  ),
 }));
 
 vi.mock('@/components/aiExtension/AiWizard', () => ({
@@ -170,16 +172,18 @@ describe('PrimaryPanel', () => {
     expect(store.getState().primaryPanel.activePanel).toBe('');
   });
 
-  it('titles the Library "Add" in Edit', () => {
+  it('titles the Library "Add" in Edit, where it only inserts', () => {
     renderPanel('library', '/editor/canvas_page/1');
     expect(screen.getByRole('heading', { name: 'Add' })).toBeInTheDocument();
+    expect(screen.getByText('Insert-only library')).toBeInTheDocument();
   });
 
-  it('titles the Library "Library" in Build', () => {
+  it('titles the Library "Library" in Build, where it manages items', () => {
     renderPanel('library', '/build');
     expect(
       screen.getByRole('heading', { name: 'Library' }),
     ).toBeInTheDocument();
+    expect(screen.getByText('Full library')).toBeInTheDocument();
   });
 
   it('keeps a Build panel on a Build route, without changing the route', () => {

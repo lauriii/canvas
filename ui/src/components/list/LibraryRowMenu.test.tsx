@@ -1,0 +1,188 @@
+import { useLocation } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import AppWrapper from '@tests/vitest/components/AppWrapper';
+
+import { makeStore } from '@/app/store';
+import CodeComponentItem from '@/components/list/CodeComponentItem';
+import PatternItem from '@/components/list/PatternItem';
+import UnifiedMenu from '@/components/UnifiedMenu';
+import { setActivePanel } from '@/features/ui/primaryPanelSlice';
+
+import type { ReactElement } from 'react';
+import type { JSComponent } from '@/types/Component';
+import type { Pattern } from '@/types/Pattern';
+
+const permissions = new Set<string>();
+
+vi.mock('@/utils/permissions', () => ({
+  hasPermission: (permission: string) => permissions.has(permission),
+  hasAnyPermission: (list: string[]) => list.some((p) => permissions.has(p)),
+  hasPermissions: (list: string[]) => list.every((p) => permissions.has(p)),
+}));
+
+const card = {
+  id: 'js.card',
+  name: 'Card',
+  library: 'primary_components',
+  source: 'Code component',
+  type: 'component',
+} as unknown as JSComponent;
+
+const hero = { id: 'hero', name: 'Hero' } as unknown as Pattern;
+
+const Location = () => {
+  const { pathname } = useLocation();
+  return <div data-testid="location">{pathname}</div>;
+};
+
+const renderRow = (row: ReactElement) => {
+  const store = makeStore();
+  store.dispatch(setActivePanel('library'));
+  render(
+    <AppWrapper store={store} location="/editor/canvas_page/7" path="*">
+      {row}
+      <Location />
+    </AppWrapper>,
+  );
+  // Open the row's dropdown menu.
+  const trigger = screen.getByRole('button', {
+    name: 'Open contextual menu',
+  });
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: 'Enter' });
+  return store;
+};
+
+const menuItemNames = () =>
+  screen.getAllByRole('menuitem').map((item) => item.textContent);
+
+const insertItem = <UnifiedMenu.Item>Insert</UnifiedMenu.Item>;
+
+describe('Library row menus', () => {
+  beforeEach(() => {
+    permissions.clear();
+  });
+
+  describe('in Edit (insert only)', () => {
+    it('offers Insert and "Edit Card code" under "Change for all pages"', async () => {
+      permissions.add('codeComponents');
+      const store = renderRow(
+        <CodeComponentItem
+          component={card}
+          exposed={true}
+          insertMenuItem={insertItem}
+          insertOnly
+        />,
+      );
+
+      expect(await screen.findByText('Change for all pages')).toBeVisible();
+      expect(menuItemNames()).toEqual(['Insert', 'Edit Card code']);
+
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Edit Card code' }));
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/code-editor/component/card',
+      );
+      // The way back leads to the page the link was clicked on.
+      expect(store.getState().ui.returnTo?.path).toBe('/editor/canvas_page/7');
+    });
+
+    it('offers only Insert to users who may not edit code', async () => {
+      renderRow(
+        <CodeComponentItem
+          component={card}
+          exposed={true}
+          insertMenuItem={insertItem}
+          insertOnly
+        />,
+      );
+
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual(['Insert']);
+      expect(
+        screen.queryByText('Change for all pages'),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('No actions available'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers Insert and "Edit pattern" under "Change for all pages"', async () => {
+      permissions.add('patterns');
+      renderRow(
+        <PatternItem
+          pattern={hero}
+          onMenuOpenChange={() => {}}
+          disabled={false}
+          insertMenuItem={insertItem}
+          insertOnly
+        />,
+      );
+
+      expect(await screen.findByText('Change for all pages')).toBeVisible();
+      expect(menuItemNames()).toEqual(['Insert', 'Edit pattern']);
+
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Edit pattern' }));
+      expect(screen.getByTestId('location')).toHaveTextContent('/pattern/hero');
+    });
+
+    it('offers only Insert to users who may not edit patterns', async () => {
+      renderRow(
+        <PatternItem
+          pattern={hero}
+          onMenuOpenChange={() => {}}
+          disabled={false}
+          insertMenuItem={insertItem}
+          insertOnly
+        />,
+      );
+
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual(['Insert']);
+      expect(
+        screen.queryByText('No actions available'),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('in Build', () => {
+    it('manages code components', async () => {
+      permissions.add('codeComponents');
+      renderRow(
+        <CodeComponentItem
+          component={card}
+          exposed={true}
+          insertMenuItem={insertItem}
+        />,
+      );
+
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual([
+        'Insert',
+        'Remove from components',
+        'Edit code',
+        'Rename',
+      ]);
+    });
+
+    it('manages patterns', async () => {
+      permissions.add('patterns');
+      renderRow(
+        <PatternItem
+          pattern={hero}
+          onMenuOpenChange={() => {}}
+          disabled={false}
+          insertMenuItem={insertItem}
+        />,
+      );
+
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual([
+        'Insert',
+        'Edit pattern',
+        'Rename',
+        'Delete pattern',
+      ]);
+    });
+  });
+});

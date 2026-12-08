@@ -71,8 +71,11 @@ const ListItem: React.FC<{
     | LayoutItemType.PATTERN
     | LayoutItemType.DYNAMIC
     | LayoutItemType.CODE;
+  // Edit's Library ("Add"): the row menu only inserts, plus one "Change for
+  // all pages" link for users who may change the item.
+  insertOnly?: boolean;
 }> = (props) => {
-  const { item, type } = props;
+  const { item, type, insertOnly = false } = props;
   const itemId = 'id' in item ? item.id : item.machineName;
   const dispatch = useAppDispatch();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -241,6 +244,7 @@ const ListItem: React.FC<{
           disabled={isDragging}
           insertMenuItem={insertMenuItem()}
           menuTitleItems={menuTitleItems()}
+          insertOnly={insertOnly}
         />
       );
     }
@@ -255,6 +259,7 @@ const ListItem: React.FC<{
           disabled={isDragging}
           insertMenuItem={insertMenuItem()}
           menuTitleItems={menuTitleItems()}
+          insertOnly={insertOnly}
         />
       );
     }
@@ -269,6 +274,7 @@ const ListItem: React.FC<{
           disabled={isDragging}
           insertMenuItem={insertMenuItem()}
           menuTitleItems={menuTitleItems()}
+          insertOnly={insertOnly}
         />
       );
     }
@@ -282,7 +288,7 @@ const ListItem: React.FC<{
           disabled={isDragging}
           insertMenuItem={insertMenuItem()}
           menuTitleItems={menuTitleItems()}
-        ></ComponentItem>
+        />
       );
     }
     return null;

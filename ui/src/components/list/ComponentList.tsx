@@ -18,6 +18,8 @@ import type { FolderData } from './FolderList';
 interface ComponentListProps {
   searchTerm: string;
   visibility: ComponentVisibility;
+  // Edit's Library ("Add"): components can only be inserted.
+  insertOnly?: boolean;
 }
 
 export type ComponentVisibility =
@@ -26,7 +28,11 @@ export type ComponentVisibility =
   | 'non-external-only'
   | 'non-external-and-fallback-external';
 
-const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
+const ComponentList = ({
+  searchTerm,
+  visibility,
+  insertOnly = false,
+}: ComponentListProps) => {
   const { data: allComponents, error, isLoading } = useGetComponentsQuery();
   const {
     componentIds: activeFrontendComponentIds,
@@ -91,7 +97,13 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
   }, [error, foldersError, frontendsError, showBoundary]);
 
   const renderItem = (item: CanvasComponent) => {
-    return <ListItem item={item} type={LayoutItemType.COMPONENT} />;
+    return (
+      <ListItem
+        item={item}
+        type={LayoutItemType.COMPONENT}
+        insertOnly={insertOnly}
+      />
+    );
   };
 
   return (
@@ -104,6 +116,7 @@ const ComponentList = ({ searchTerm, visibility }: ComponentListProps) => {
       topLevelLabel="Components"
       itemType="component"
       renderItem={renderItem}
+      readOnlyFolders={insertOnly}
     />
   );
 };

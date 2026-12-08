@@ -72,7 +72,12 @@ test.describe('Canvas UI Permissions', () => {
     ).not.toBeAttached();
 
     await canvas.closeContentNavigation();
+    // Edit's Library only inserts: "New" is in Build's Library.
     await canvas.openLibraryPanel();
+    await expect(
+      page.getByTestId('canvas-page-list-new-button'),
+    ).not.toBeAttached();
+    await canvas.openBuildLibraryPanel();
     // Open the "New" dropdown
     await page.getByTestId('canvas-page-list-new-button').click();
 
@@ -85,7 +90,10 @@ test.describe('Canvas UI Permissions', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu', { name: 'New' })).not.toBeAttached();
 
-    // Make a change to the page
+    // Back on the page, make a change to it.
+    await page.getByRole('radio', { name: 'Edit' }).click();
+    await canvas.waitForEditorUi();
+    await canvas.openLibraryPanel();
     await canvas.addComponent({ name: 'Hero' });
 
     await expect(page.getByLabel('Sub-heading')).toBeAttached();

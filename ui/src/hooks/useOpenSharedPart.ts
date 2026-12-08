@@ -1,0 +1,53 @@
+import { useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { selectReturnTo, setReturnTo } from '@/features/ui/uiSlice';
+import { useEntityTitle } from '@/hooks/useEntityTitle';
+import { isEditEntityPath } from '@/hooks/useWorkspaceMode';
+
+/**
+ * The heading of the menu group that opens shared parts from Edit.
+ *
+ * Edit never names Build: links say what they do, and this heading warns that
+ * the change reaches every page that uses the part.
+ */
+export const CHANGE_FOR_ALL_PAGES = 'Change for all pages';
+
+/**
+ * Returns a function that opens a shared part from Edit.
+ *
+ * Every "Change for all pages" link uses it: it records the open page as the
+ * page to return to, then navigates to the part. The Build bar's "← Back to
+ * <page>" returns there. From a Build route, the page to return to is kept.
+ *
+ * useReturnableLocation() records the page as it opens. This makes sure the
+ * link leads back to the page it was clicked on even before that has happened.
+ *
+ * @see useReturnTo()
+ */
+const useOpenSharedPart = () => {
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const title = useEntityTitle();
+  const returnTo = useAppSelector(selectReturnTo);
+
+  return useCallback(
+    (path: string) => {
+      if (isEditEntityPath(pathname)) {
+        const [, , entityType, entityId] = pathname.split('/');
+        const pagePath = `/editor/${entityType}/${entityId}`;
+        if (returnTo?.path !== pagePath) {
+          dispatch(
+            setReturnTo({ path: pagePath, label: title || 'Untitled page' }),
+          );
+        }
+      }
+      navigate(path);
+    },
+    [dispatch, navigate, pathname, returnTo, title],
+  );
+};
+
+export default useOpenSharedPart;

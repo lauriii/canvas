@@ -9,8 +9,16 @@ import { setLibraryTab } from '@/features/ui/primaryPanelSlice';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 
 vi.mock('@/components/list/ComponentList', () => ({
-  default: ({ visibility }: { visibility: string }) => (
-    <div data-testid="component-list">{visibility}</div>
+  default: ({
+    visibility,
+    insertOnly,
+  }: {
+    visibility: string;
+    insertOnly?: boolean;
+  }) => (
+    <div data-testid="component-list" data-insert-only={!!insertOnly}>
+      {visibility}
+    </div>
   ),
 }));
 
@@ -36,11 +44,11 @@ vi.mock('@/hooks/useDebounce', () => ({
   default: (value: string) => value,
 }));
 
-const renderLibrary = (store = makeStore()) =>
+const renderLibrary = (store = makeStore(), insertOnly = false) =>
   render(
     <Provider store={store}>
       <Theme>
-        <Library />
+        <Library insertOnly={insertOnly} />
       </Theme>
     </Provider>,
   );
@@ -58,6 +66,17 @@ describe('Library', () => {
     renderLibrary(store);
 
     expect(screen.getByTestId('pattern-list')).toBeVisible();
+  });
+
+  it('has no New menu and only inserts in Edit', () => {
+    renderLibrary(makeStore(), true);
+
+    expect(screen.getByText('New menu unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('New menu available')).not.toBeInTheDocument();
+    expect(screen.getByTestId('component-list')).toHaveAttribute(
+      'data-insert-only',
+      'true',
+    );
   });
 
   it('shows only standard components without headless preview access', () => {

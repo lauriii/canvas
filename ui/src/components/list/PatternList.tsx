@@ -20,6 +20,8 @@ interface PatternListProps {
    * components, which are the only patterns that frontend can render.
    */
   frontendComponentsOnly?: boolean;
+  // Edit's Library ("Add"): patterns can only be inserted.
+  insertOnly?: boolean;
 }
 
 /** Whether every component in the tree is one of the given components. */
@@ -38,6 +40,7 @@ export const usesOnlyComponents = (
 const PatternList = ({
   searchTerm,
   frontendComponentsOnly = false,
+  insertOnly = false,
 }: PatternListProps) => {
   // While the listing is fetched again, for example after publishing a
   // pattern, it still holds the previous version. Listing that would let Insert
@@ -78,7 +81,13 @@ const PatternList = ({
   }, [error, showBoundary, foldersError, frontendsError]);
 
   const renderItem = (item: Pattern) => {
-    return <ListItem item={item} type={LayoutItemType.PATTERN} />;
+    return (
+      <ListItem
+        item={item}
+        type={LayoutItemType.PATTERN}
+        insertOnly={insertOnly}
+      />
+    );
   };
 
   return (
@@ -91,6 +100,7 @@ const PatternList = ({
       topLevelLabel="Patterns"
       itemType="pattern"
       renderItem={renderItem}
+      readOnlyFolders={insertOnly}
     />
   );
 };

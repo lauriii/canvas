@@ -12,12 +12,15 @@ import styles from './List.module.css';
 interface UncategorizedDropZoneProps {
   itemType: string;
   hasItems: boolean;
+  // Whether items can be dropped here to take them out of their folder.
+  disabled?: boolean;
   children: React.ReactNode;
 }
 
 const UncategorizedDropZone: React.FC<UncategorizedDropZoneProps> = ({
   itemType,
   hasItems,
+  disabled = false,
   children,
 }) => {
   const { previewDragging } = useAppSelector(selectDragging);
@@ -30,7 +33,7 @@ const UncategorizedDropZone: React.FC<UncategorizedDropZoneProps> = ({
       destination: 'uncategorized',
       accepts: ['library', 'code'],
     },
-    disabled: !administerFolders || previewDragging,
+    disabled: disabled || !administerFolders || previewDragging,
   });
 
   const isValidDrag =

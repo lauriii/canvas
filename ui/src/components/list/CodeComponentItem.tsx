@@ -15,6 +15,9 @@ import {
 } from '@/features/ui/codeComponentDialogSlice';
 import { selectActivePanel } from '@/features/ui/primaryPanelSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
+import useOpenSharedPart, {
+  CHANGE_FOR_ALL_PAGES,
+} from '@/hooks/useOpenSharedPart';
 
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { JSComponent } from '@/types/Component';
@@ -41,6 +44,9 @@ interface CodeComponentItemProps {
   disabled?: boolean;
   insertMenuItem?: React.ReactNode;
   menuTitleItems?: React.ReactNode;
+  // Edit's Library ("Add"): Insert, plus "Edit <name> code" under "Change for
+  // all pages" for users who may edit code components.
+  insertOnly?: boolean;
 }
 
 const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
@@ -50,13 +56,15 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
   disabled = false,
   insertMenuItem,
   menuTitleItems,
+  insertOnly = false,
 }) => {
   const dispatch = useAppDispatch();
   const componentId = getComponentId(component);
   const machineName = removeJsPrefix(componentId);
   const layout = useAppSelector(selectLayout);
   const isComponentInLayout = componentExistsInLayout(layout, componentId);
-  const { navigateToCodeEditor, urlForCodeEditor } = useEditorNavigation();
+  const { urlForCodeEditor } = useEditorNavigation();
+  const openSharedPart = useOpenSharedPart();
   const { codeComponentId: selectedComponent } = useParams();
   const activePanel = useAppSelector(selectActivePanel);
   const isExternal = component.type === 'external';
@@ -88,8 +96,25 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
   };
   const handleEditClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    navigateToCodeEditor(machineName);
+    openSharedPart(urlForCodeEditor(machineName));
   };
+
+  // Edit's Library only inserts. The code is shared by every page that uses
+  // the component, so the link to it is set apart and says so.
+  const insertOnlyMenuItems = (
+    <>
+      {insertMenuItem}
+      {!isExternal && (
+        <PermissionCheck hasPermission="codeComponents">
+          <UnifiedMenu.Separator />
+          <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
+          <UnifiedMenu.Item onClick={handleEditClick}>
+            Edit {component.name} code
+          </UnifiedMenu.Item>
+        </PermissionCheck>
+      )}
+    </>
+  );
 
   // Menu items for exposed code components. External components offer no
   // management actions: the external application owns their implementation,
@@ -168,8 +193,11 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
     </PermissionCheck>
   );
 
-  // Choose menu content based on 'exposed'
-  const menuContent = exposed ? exposedMenuItems : nonExposedMenuItems;
+  const menuContent = insertOnly
+    ? insertOnlyMenuItems
+    : exposed
+      ? exposedMenuItems
+      : nonExposedMenuItems;
 
   return (
     <ContextMenu.Root key={componentId} onOpenChange={onMenuOpenChange}>

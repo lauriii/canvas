@@ -46,8 +46,8 @@ test.describe('Pattern editing', () => {
     await page.getByRole('button', { name: 'Add to library' }).click();
     await expect(page.getByText('Add new pattern')).toBeHidden();
 
-    // Open the Patterns tab in the library.
-    await canvas.openLibraryPanel();
+    // Open the Patterns tab in Build's Library, which can rename patterns.
+    await canvas.openBuildLibraryPanel();
     await page.getByTestId('canvas-library-patterns-tab-select').click();
     const patternsTab = page.getByTestId('canvas-library-patterns-tab-content');
     await expect(patternsTab.getByText(patternName)).toBeVisible();

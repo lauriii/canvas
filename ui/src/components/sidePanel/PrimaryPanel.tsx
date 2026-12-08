@@ -114,7 +114,7 @@ export const PrimaryPanel = () => {
               <Box p="4" className="primaryPanelContent">
                 {activePanel === 'library' && (
                   <ErrorBoundary>
-                    <Library />
+                    <Library insertOnly={routeMode === 'edit'} />
                   </ErrorBoundary>
                 )}
                 {activePanel === 'layers' && (

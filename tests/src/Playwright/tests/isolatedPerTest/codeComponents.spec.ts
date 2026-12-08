@@ -66,6 +66,9 @@ test.describe('Code Components', () => {
     await canvas.saveCodeComponent('js.deletegate');
     await canvas.addComponent({ id: 'js.deletegate' }, { hasInputs: false });
 
+    // "Remove from components" is in Build's Library. Its gate reads the
+    // layout of the page just left.
+    await canvas.openBuildLibraryPanel();
     const libraryItem = page
       .getByTestId('canvas-primary-panel')
       .locator('[data-canvas-name="DeleteGate"]');
@@ -81,9 +84,13 @@ test.describe('Code Components', () => {
 
     await canvas.publishAllChanges();
 
-    // Remove the instance and demote the component back to internal.
+    // Remove the instance on the page, and demote the component back to
+    // internal.
+    await page.getByRole('radio', { name: 'Edit' }).click();
+    await canvas.waitForEditorUi();
     await canvas.deleteComponent('js.deletegate');
 
+    await canvas.openBuildLibraryPanel();
     await libraryItem.hover();
     await libraryItem.getByLabel('Open contextual menu').click();
     await page
