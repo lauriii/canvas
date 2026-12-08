@@ -452,7 +452,7 @@ test.describe('Templates - General', () => {
   }) => {
     await drupal.login({ username: 'editor', password: 'editor' });
     await canvas.openCanvasRoot();
-    await page.locator('[aria-label="Templates"]').click();
+    await canvas.openTemplatesPanel();
     await canvas.addTemplate('Article', 'Teaser');
 
     // Only full content templates can select the page template that supplies
@@ -522,7 +522,7 @@ test.describe('Templates - General', () => {
   }) => {
     await drupal.loginAsAdmin();
     await canvas.openCanvasRoot();
-    await page.click('[aria-label="Templates"]');
+    await canvas.openTemplatesPanel();
 
     await page.getByTestId('big-add-template-button').click();
     await expect(
