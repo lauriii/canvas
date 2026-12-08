@@ -180,6 +180,18 @@ export const createEnhancedOnChange = ({
     if (validateNewValue && errorsText) {
       const validationResult = validateNewValue(e, newValue);
 
+      // Show the error, also when it does not block the auto-save, such as
+      // for an emptied required field.
+      if (formId && !validationResult?.valid) {
+        dispatchFieldError(
+          dispatch,
+          formId as FormId,
+          fieldName,
+          validationResult,
+          errorsText,
+        );
+      }
+
       // Check if we should skip auto-save to backend
       const shouldSkipAutoSave =
         (typeof e?.target?.hasAttribute === 'function' &&
@@ -187,16 +199,6 @@ export const createEnhancedOnChange = ({
         (!validationResult.valid && !validationResult.skipEarlyReturn);
 
       if (shouldSkipAutoSave) {
-        // Show blocking error but don't auto-save to backend
-        if (formId && !validationResult?.valid) {
-          dispatchFieldError(
-            dispatch,
-            formId as FormId,
-            fieldName,
-            validationResult,
-            errorsText,
-          );
-        }
         // If validation fails, the preview request may have not occurred. In
         // those instances, the layout-request-in-progress added at the beginning
         // of this function would not be removed. To address this, we check the
@@ -269,7 +271,9 @@ export const applyEnhancedProps = <P extends Record<string, any>>(
       // For text inputs and others: set value
       // Safety check: Only set value if we have an onChange handler
       // This prevents React warnings about controlled inputs without onChange
-      baseAttributes.value = field.value;
+      // An emptied number field casts its value to NaN. The form state keeps
+      // NaN so the input counts as empty, but the input shows an empty string.
+      baseAttributes.value = Number.isNaN(field.value) ? '' : field.value;
     }
 
     (enhancedProps as any).attributes = baseAttributes;

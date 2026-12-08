@@ -14,16 +14,83 @@ import {
 
 import type * as ReactType from 'react';
 import type { PropsValues } from '@drupal-canvas/types';
-import type { SchemaObject, ValidateFunction } from 'ajv';
+import type { ErrorObject, SchemaObject, ValidateFunction } from 'ajv';
 import type { FieldDataItem } from '@/types/Component';
 import type { InputUIData } from '@/types/Form';
 
 const ajv = createCanvasAjv();
 
+const FORMAT_MESSAGES: Record<string, string> = {
+  uri: 'Enter a valid URL.',
+  iri: 'Enter a valid URL.',
+  'uri-reference': 'Enter a valid URL or path.',
+  'iri-reference': 'Enter a valid URL or path.',
+  email: 'Enter a valid email address.',
+  'idn-email': 'Enter a valid email address.',
+  date: 'Enter a valid date.',
+  time: 'Enter a valid time.',
+  'date-time': 'Enter a valid date and time.',
+};
+
+const plural = (count: number, noun: string) =>
+  `${count} ${noun}${count === 1 ? '' : 's'}`;
+
 /**
- * Formats an Ajv errors array into a human-readable string.
+ * Turns an Ajv error into a short message for the person editing the field.
  */
-export const errorsText = (errors?: any) => ajv.errorsText(errors || null);
+const toErrorMessage = ({ keyword, params }: ErrorObject): string => {
+  switch (keyword) {
+    case 'type':
+      if (params.type === 'integer') return 'Enter a whole number.';
+      if (params.type === 'number') return 'Enter a number.';
+      return 'Enter a valid value.';
+    case 'minimum':
+      return `Enter ${params.limit} or more.`;
+    case 'exclusiveMinimum':
+      return `Enter a number more than ${params.limit}.`;
+    case 'maximum':
+      return `Enter ${params.limit} or less.`;
+    case 'exclusiveMaximum':
+      return `Enter a number less than ${params.limit}.`;
+    case 'minLength':
+      return `Enter at least ${plural(params.limit, 'character')}.`;
+    case 'maxLength':
+      return `Enter at most ${plural(params.limit, 'character')}.`;
+    case 'format':
+      return (
+        FORMAT_MESSAGES[params.format] ?? 'Enter a value in the right format.'
+      );
+    case 'pattern':
+      return 'Enter a value in the right format.';
+    case 'enum':
+      return 'Choose one of the options.';
+    case 'minItems':
+      return `Add at least ${plural(params.limit, 'item')}.`;
+    case 'maxItems':
+      return `Add at most ${plural(params.limit, 'item')}.`;
+    case 'uniqueItems':
+      return 'Remove the duplicate values.';
+    default:
+      return 'Enter a valid value.';
+  }
+};
+
+/**
+ * Formats an Ajv errors array into a short, human-readable string.
+ */
+export const errorsText = (errors?: ErrorObject[] | null) =>
+  [...new Set((errors ?? []).map(toErrorMessage))].join(' ');
+
+/**
+ * Whether a form value means the field is empty.
+ *
+ * Emptying a number field casts its value to NaN.
+ */
+const isEmptyValue = (value: unknown) =>
+  value === '' ||
+  value === null ||
+  value === undefined ||
+  (typeof value === 'number' && Number.isNaN(value));
 
 /**
  * Tuple containing validation result and validator function.
@@ -75,7 +142,18 @@ export function jsonSchemaValidate(
 
   const filteredSchema = stripNonStandardKeys(schema);
 
-  const validate = ajv.compile(filteredSchema);
+  let validate: ValidateFunction;
+  try {
+    validate = ajv.compile(filteredSchema);
+  } catch (error) {
+    // An invalid prop schema must not block input. The server still validates
+    // the value.
+    console.warn(
+      'A field was not validated because its schema is invalid.',
+      error,
+    );
+    return [true, null];
+  }
   const valid = validate(data);
   return [valid, validate];
 }
@@ -141,9 +219,9 @@ export const shouldSkipPropValidation = (
     return true;
   }
 
-  // An empty string on an optional field can skip validation. For example, an
+  // An empty value on an optional field can skip validation. For example, an
   // empty + optional URI field should not check for URI validity.
-  if (newValue === '' && !target.required) {
+  if (isEmptyValue(newValue) && !target.required) {
     return true;
   }
 
@@ -335,6 +413,18 @@ export const validateNewValue = (
   if (!shouldSkipPropValidation(fieldName, target, inputAndUiData, newValue)) {
     const schemas = getPropSchemas(inputAndUiData);
     const schema = schemas?.[toPropName(fieldName, selectedComponent)];
+    // An emptied required input still autosaves, so a draft can be
+    // incomplete, but the field says why it cannot be published. Items of
+    // multiple-value props are left out: emptying one does not empty the prop.
+    if (isEmptyValue(newValue) && schema?.type !== 'array') {
+      const label = target.labels?.[0]?.textContent?.trim();
+      return {
+        valid: false,
+        errors: null,
+        errorMessage: `${label || 'This field'} is required.`,
+        skipEarlyReturn: true,
+      };
+    }
     const schemaToCoerceAgainst =
       schema?.type === 'array' ? schema.items : schema;
     const isEnum = schemaToCoerceAgainst?.enum && Array.isArray(newValue);
