@@ -11,6 +11,7 @@ import {
   setConflicts,
 } from '@/components/review/PublishReview.slice';
 import { usePublishPendingChanges } from '@/components/review/usePublishPendingChanges';
+import { getEditedEntity } from '@/components/review/utils';
 import {
   resetCodeEditor,
   setForceRefresh,
@@ -31,6 +32,7 @@ import {
   clearSelection,
   selectSelectedComponentUuid,
 } from '@/features/ui/uiSlice';
+import { useUndoRedo } from '@/hooks/useUndoRedo';
 import { brandKitApi } from '@/services/brandKit';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import { contentApi, useGetContentListQuery } from '@/services/content';
@@ -73,7 +75,9 @@ const UnpublishedChanges = () => {
     pollingInterval: pollingInterval,
     skipPollingIfUnfocused: true,
   });
-  const { entityType, entityId, codeComponentId } = useParams();
+  const params = useParams();
+  const { entityType, entityId, codeComponentId } = params;
+  const { dispatchClearUndoRedoHistory } = useUndoRedo();
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
@@ -217,15 +221,18 @@ const UnpublishedChanges = () => {
           ]),
         );
       }
-      // When the discarded change is for the current page, re-apply the
-      // refetched layout and model so the canvas, sidebar, and form fields
-      // show the published state instead of stale discarded values.
+      // When the discarded change is for the open page, template, or
+      // pattern, re-apply the refetched layout and model so the canvas,
+      // sidebar, and form fields show the published state instead of stale
+      // discarded values.
+      const editedEntity = getEditedEntity(params);
       const isCurrentPage =
-        entityId &&
-        entityType &&
-        selectedChange.entity_type === entityType &&
-        String(selectedChange.entity_id) === entityId;
+        editedEntity &&
+        selectedChange.entity_type === editedEntity.entityType &&
+        String(selectedChange.entity_id) === editedEntity.entityId;
       if (isCurrentPage) {
+        // Undoing must not bring back the discarded draft.
+        dispatchClearUndoRedoHistory();
         dispatch(setInitialized(false));
         // Clear cached form values so the props and entity forms reflect the
         // refetched layout and model.
