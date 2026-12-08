@@ -14,6 +14,7 @@ use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Entity\EntityDisplayRepositoryInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeBundleInfoInterface;
+use Drupal\Core\Entity\EntityTypeInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\TypedData\EntityDataDefinition;
 use Drupal\Core\Url;
@@ -152,6 +153,62 @@ final class ApiUiContentTemplateControllers extends ApiControllerBase {
     }
     $response = new CacheableJsonResponse($entities_data);
     $response->addCacheableDependency($entity_query_cacheability);
+    return $response;
+  }
+
+  /**
+   * Counts the content entities that a content template applies to.
+   *
+   * A content template applies to every entity of its bundle, so the count
+   * is the same for each view mode. Only entities the current user may view
+   * are counted. The response also words what is counted, in the singular
+   * for one entity and in the plural otherwise.
+   *
+   * @param string $entity_type_id
+   *   A content entity type ID that supports content templates.
+   * @param string $bundle
+   *   A bundle of the given content entity type.
+   *
+   * @throws \Symfony\Component\HttpKernel\Exception\NotFoundHttpException
+   */
+  public function countContentEntities(string $entity_type_id, string $bundle): CacheableJsonResponse {
+    if (!\in_array($entity_type_id, $this->contentTemplateRepository->getSupportedEntityTypeIds(), TRUE)) {
+      throw new NotFoundHttpException(\sprintf('The `%s` entity type does not support content templates.', $entity_type_id));
+    }
+    if (!\array_key_exists($bundle, $this->entityTypeBundleInfo->getBundleInfo($entity_type_id))) {
+      throw new NotFoundHttpException(\sprintf('The `%s` content entity type does not have a `%s` bundle.', $entity_type_id, $bundle));
+    }
+
+    $entity_type = $this->entityTypeManager->getDefinition($entity_type_id);
+    \assert($entity_type instanceof EntityTypeInterface);
+    $query = $this->entityTypeManager->getStorage($entity_type_id)->getQuery()
+      ->accessCheck(TRUE)
+      ->count();
+    if ($entity_type->hasKey('bundle')) {
+      $bundle_key = $entity_type->getKey('bundle');
+      \assert(\is_string($bundle_key));
+      $query->condition($bundle_key, $bundle);
+    }
+    $count = $query->execute();
+    \assert(\is_int($count));
+
+    // What is counted, worded like a content template's label: "Article
+    // content items", or "users" for entity types without bundles.
+    // @see \Drupal\canvas\Entity\ContentTemplate::label()
+    $entities = (string) ($count === 1 ? $entity_type->getSingularLabel() : $entity_type->getPluralLabel());
+    $label = $entity_type->getBundleEntityType()
+      ? \sprintf('%s %s', $this->entityTypeBundleInfo->getBundleInfo($entity_type_id)[$bundle]['label'], $entities)
+      : $entities;
+
+    $response = new CacheableJsonResponse(['count' => $count, 'label' => $label]);
+    $response->addCacheableDependency(
+      (new CacheableMetadata())
+        ->addCacheTags($entity_type->getBundleListCacheTags($bundle))
+        ->addCacheContexts($entity_type->getListCacheContexts())
+        // Query access checks can depend on the user, e.g. for their own
+        // unpublished content.
+        ->addCacheContexts(['user'])
+    );
     return $response;
   }
 

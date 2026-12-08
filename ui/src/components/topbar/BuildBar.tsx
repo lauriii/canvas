@@ -23,6 +23,7 @@ import useWorkspaceMode, {
 import {
   useGetComponentUsageDetailsQuery,
   useGetContentTemplatesQuery,
+  useGetContentTemplateUsageQuery,
 } from '@/services/componentAndLayout';
 import { pageDataFormApi } from '@/services/pageDataForm';
 import {
@@ -32,7 +33,10 @@ import {
 import { useGetPatternsQuery } from '@/services/patterns';
 
 import type { ReactNode } from 'react';
-import type { ComponentUsageDetailsResponse } from '@/services/componentAndLayout';
+import type {
+  ComponentUsageDetailsResponse,
+  ContentTemplateUsageResponse,
+} from '@/services/componentAndLayout';
 
 import styles from './BuildBar.module.css';
 
@@ -67,6 +71,28 @@ export const describeComponentUsage = (
   return pages.size === 1
     ? 'Used on 1 saved page'
     : `Used on ${pages.size} saved pages`;
+};
+
+/**
+ * Returns the scope sentence for a content template.
+ *
+ * With the usage, it says how many entities the template applies to, e.g.
+ * "Applies to 34 Article content items shown as Full content". Until the
+ * usage loads, or when it can't, it says the template applies to every
+ * entity of the bundle, which is always true.
+ */
+export const describeTemplateUsage = (
+  bundleLabel: string,
+  viewModeLabel: string,
+  usage: ContentTemplateUsageResponse | null | undefined,
+): string => {
+  if (!usage) {
+    return `Applies to every ${bundleLabel} shown as ${viewModeLabel}`;
+  }
+  if (usage.count === 0) {
+    return `No ${usage.label} yet. Applies to each new one shown as ${viewModeLabel}`;
+  }
+  return `Applies to ${usage.count} ${usage.label} shown as ${viewModeLabel}`;
 };
 
 /**
@@ -113,6 +139,13 @@ export const useBuildPart = (): BuildPart | null => {
   const { data: templatesData } = useGetContentTemplatesQuery(undefined, {
     skip: !isTemplate || isBrandKitTask,
   });
+  // How many entities the template applies to: fetched once per bundle, and
+  // cached.
+  const { data: templateUsage, isError: isTemplateUsageError } =
+    useGetContentTemplateUsageQuery(
+      { entityTypeId: first, bundle: second },
+      { skip: !isTemplate || !first || !second || isBrandKitTask },
+    );
 
   // Page templates.
   const pageVariantId =
@@ -178,12 +211,11 @@ export const useBuildPart = (): BuildPart | null => {
     return {
       icon: <TemplateIcon />,
       name: `${bundleLabel} template`,
-      scope: `Applies to every ${bundleLabel} shown as ${getViewModeLabel(
-        templatesData,
-        first,
-        second,
-        third,
-      )}`,
+      scope: describeTemplateUsage(
+        bundleLabel,
+        getViewModeLabel(templatesData, first, second, third),
+        isTemplateUsageError ? null : templateUsage,
+      ),
       isLoaded: !!templatesData,
     };
   }

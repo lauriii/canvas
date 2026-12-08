@@ -8,6 +8,7 @@ import { makeStore } from '@/app/store';
 import BuildBar, {
   continueLocation,
   describeComponentUsage,
+  describeTemplateUsage,
 } from '@/components/topbar/BuildBar';
 import { selectLastBuildPart, setReturnTo } from '@/features/ui/uiSlice';
 import { pageDataFormApi } from '@/services/pageDataForm';
@@ -25,6 +26,9 @@ const mocks = vi.hoisted(() => ({
   usageRequests: [] as string[],
   usageError: false,
   hasPermission: true,
+  templateUsage: undefined as
+    { count: number; label: string } | undefined | 'error',
+  templateUsageRequests: [] as string[],
 }));
 
 vi.mock('@assets/icons/brand-kit.svg?react', () => ({
@@ -72,6 +76,18 @@ vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
       isFetching: false,
       isError: false,
     };
+  },
+  useGetContentTemplateUsageQuery: (
+    { entityTypeId, bundle }: { entityTypeId: string; bundle: string },
+    { skip }: { skip: boolean },
+  ) => {
+    if (skip) {
+      return { data: undefined, isError: false };
+    }
+    mocks.templateUsageRequests.push(`${entityTypeId}.${bundle}`);
+    return mocks.templateUsage === 'error'
+      ? { data: undefined, isError: true }
+      : { data: mocks.templateUsage, isError: false };
   },
   useGetContentTemplatesQuery: (_: unknown, { skip }: { skip: boolean }) => ({
     data: skip
@@ -127,6 +143,28 @@ const pricing = { path: '/editor/canvas_page/7', label: 'Pricing' };
 
 const bar = () => screen.getByTestId('canvas-build-bar');
 
+describe('describeTemplateUsage', () => {
+  it('counts entities, in the singular for one, and says when there are none', () => {
+    expect(describeTemplateUsage('Article', 'Full content', null)).toBe(
+      'Applies to every Article shown as Full content',
+    );
+    expect(
+      describeTemplateUsage('Article', 'Full content', {
+        count: 1,
+        label: 'Article content item',
+      }),
+    ).toBe('Applies to 1 Article content item shown as Full content');
+    expect(
+      describeTemplateUsage('Event', 'Teaser', {
+        count: 0,
+        label: 'Event content items',
+      }),
+    ).toBe(
+      'No Event content items yet. Applies to each new one shown as Teaser',
+    );
+  });
+});
+
 describe('describeComponentUsage', () => {
   it('counts pages, not revisions', () => {
     expect(describeComponentUsage(null)).toBe('Not used on any saved page yet');
@@ -144,6 +182,8 @@ describe('BuildBar', () => {
     mocks.usageRequests = [];
     mocks.usageError = false;
     mocks.hasPermission = true;
+    mocks.templateUsage = undefined;
+    mocks.templateUsageRequests = [];
   });
 
   it('is absent in Edit', () => {
@@ -211,11 +251,34 @@ describe('BuildBar', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/editor$/);
   });
 
-  it('describes a content template', () => {
+  it('describes a content template until its usage loads', () => {
     renderBar('/template/node/article/full/1', pricing);
     expect(bar()).toHaveTextContent(
       'Article template·Applies to every Article shown as Full content',
     );
+    expect(mocks.templateUsageRequests).toEqual(['node.article']);
+  });
+
+  it('says how many entities a content template applies to', () => {
+    mocks.templateUsage = { count: 34, label: 'Article content items' };
+    renderBar('/template/node/article/full/1', pricing);
+    expect(bar()).toHaveTextContent(
+      'Article template·Applies to 34 Article content items shown as Full content',
+    );
+  });
+
+  it('does not report a failed template usage lookup as a count', () => {
+    mocks.templateUsage = 'error';
+    renderBar('/template/node/article/full/1', pricing);
+    expect(bar()).toHaveTextContent(
+      'Applies to every Article shown as Full content',
+    );
+  });
+
+  it('does not ask for template usage outside a content template', () => {
+    renderBar('/editor/page_variant/default', pricing);
+    renderBar('/code-editor/component/card', pricing);
+    expect(mocks.templateUsageRequests).toEqual([]);
   });
 
   it('describes a page template', () => {

@@ -144,6 +144,17 @@ export type PreviewContentEntitiesResponse = {
   [key: string]: PreviewContentEntity;
 };
 
+/**
+ * How many content entities a content template applies to.
+ *
+ * Only entities the current user may view are counted. The label words what
+ * is counted, e.g. "Article content items", in the singular for one.
+ */
+export type ContentTemplateUsageResponse = {
+  count: number;
+  label: string;
+};
+
 export type ComponentUsageListResponse = {
   data: Record<string, boolean>;
   links: {
@@ -927,6 +938,15 @@ export const componentAndLayoutApi = createApi({
         { type: 'PreviewContentEntities', id: `${entityTypeId}-${bundle}` },
       ],
     }),
+    // Fetched once per bundle, when a content template opens in Build, and
+    // cached: the count is the same for every view mode.
+    getContentTemplateUsage: builder.query<
+      ContentTemplateUsageResponse,
+      { entityTypeId: string; bundle: string }
+    >({
+      query: ({ entityTypeId, bundle }) =>
+        `canvas/api/v0/ui/content_template/usage/${entityTypeId}/${bundle}`,
+    }),
   }),
 });
 
@@ -960,6 +980,7 @@ export const {
   useGetContentTemplatesQuery,
   useGetViewModesQuery,
   useGetPreviewContentEntitiesQuery,
+  useGetContentTemplateUsageQuery,
   useDeletePageTranslationMutation,
   useGetPreviewAssetsQuery,
 } = componentAndLayoutApi;

@@ -924,6 +924,16 @@ canvas.api.ui.content_template.suggestions.preview_content_entities:
     _format: 'json'
   methods: [GET]
 
+canvas.api.ui.content_template.usage:
+  path: '/canvas/api/v0/ui/content_template/usage/{entity_type_id}/{bundle}'
+  defaults:
+    _controller: 'Drupal\canvas\Controller\ApiUiContentTemplateControllers::countContentEntities'
+  requirements:
+    _canvas_authentication_required: TRUE
+    _canvas_entity_create_access: 'content_template'
+    _format: 'json'
+  methods: [GET]
+
 canvas.api.ui.content_template.suggestions.prop_sources:
   path: '/canvas/api/v0/ui/content_template/suggestions/prop-sources/{content_entity_type_id}/{bundle}/{component_config_entity_id}'
   defaults:
