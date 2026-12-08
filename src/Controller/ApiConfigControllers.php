@@ -35,6 +35,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
  * Controllers exposing HTTP API for interacting with Canvas's Config entities.
@@ -286,6 +288,13 @@ final class ApiConfigControllers extends ApiControllerBase {
     try {
       $canvas_config_entity = $canvas_config_entity_type->getClass()::createFromClientSide($decoded);
       \assert($canvas_config_entity instanceof CanvasHttpApiEligibleConfigEntityInterface);
+      // Without an ID there is no config schema to validate against.
+      if ((string) $canvas_config_entity->id() === '') {
+        $message = 'Enter a name that contains letters or numbers.';
+        throw new ConstraintViolationException(new ConstraintViolationList([
+          new ConstraintViolation($message, $message, [], $decoded, 'id', $canvas_config_entity->id()),
+        ]));
+      }
       $this->validate($canvas_config_entity);
     }
     catch (ConstraintViolationException $e) {

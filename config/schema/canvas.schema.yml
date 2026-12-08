@@ -1021,6 +1021,11 @@ canvas.pattern.*:
     label:
       type: required_label
       label: 'Label'
+      constraints:
+        # The same limit as labels in core's config entity forms.
+        Length:
+          max: 255
+          maxMessage: 'Use a name of at most 255 characters.'
     # A single component tree.
     component_tree:
       type: canvas.component_tree
