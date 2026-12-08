@@ -187,6 +187,7 @@ describe('useHomePath', () => {
     ],
     [[], {}, '/editor'],
     [['patterns'], {}, '/editor'],
+    [['components'], {}, '/build'],
     [[], { canAdministerHeadlessFrontends: true }, '/build'],
   ])('with %j and %j is %s', (permissions, settings, expected) => {
     mocks.permissions = permissions;

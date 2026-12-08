@@ -53,13 +53,23 @@ export const BUILD_HOME_PATH = '/build';
 /**
  * Whether the current user may use any Build tool.
  *
+ * "components" ("administer components") is included because it chooses which
+ * components Edit offers, on the Build home and in Build's Library.
+ *
  * The "patterns" permission is not included: users who may only edit patterns
  * get the Build bar on a pattern, but not the Edit/Build switch.
+ *
+ * @see canChooseEditModeKit()
  */
 export const canBuild = (): boolean =>
-  ['codeComponents', 'contentTemplates', 'pageVariants', 'brandKit'].some(
-    (permission) => hasPermission(permission),
-  ) || !!getCanvasSettings()?.canAdministerHeadlessFrontends;
+  [
+    'codeComponents',
+    'contentTemplates',
+    'pageVariants',
+    'brandKit',
+    'components',
+  ].some((permission) => hasPermission(permission)) ||
+  !!getCanvasSettings()?.canAdministerHeadlessFrontends;
 
 /**
  * Whether the current user may create any content entity in Canvas.
