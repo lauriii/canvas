@@ -272,6 +272,45 @@ class JavaScriptComponentValidationTest extends BetterConfigEntityValidationTest
     $this->assertValidationErrors($expected_validation_errors);
   }
 
+  public static function providerEmptyEnum(): \Generator {
+    $sdc_error = "In component canvas:test:\n[props.properties.tested_enum_prop.enum] There must be a minimum of 1 items in the array, 0 found";
+    yield 'string' => [
+      ['type' => 'string', 'enum' => [], 'meta:enum' => []],
+      [
+        '' => $sdc_error,
+        'props.tested_enum_prop.enum' => 'Add at least one option.',
+      ],
+    ];
+    yield 'integer' => [
+      ['type' => 'integer', 'enum' => [], 'meta:enum' => []],
+      [
+        '' => $sdc_error,
+        'props.tested_enum_prop.enum' => 'Add at least one option.',
+      ],
+    ];
+    yield 'array' => [
+      [
+        'type' => 'array',
+        'items' => ['type' => 'string', 'enum' => [], 'meta:enum' => []],
+      ],
+      [
+        '' => "In component canvas:test:\n[props.properties.tested_enum_prop.items.enum] There must be a minimum of 1 items in the array, 0 found\n[props.properties.tested_enum_prop.items] Object value found, but an array is required\n[props.properties.tested_enum_prop.items] Failed to match at least one schema",
+        'props.tested_enum_prop.items.enum' => 'Add at least one option.',
+      ],
+    ];
+  }
+
+  /**
+   * Tests that a list prop needs at least one option.
+   */
+  #[DataProvider('providerEmptyEnum')]
+  public function testEmptyEnum(array $prop_shape, array $expected_validation_errors): void {
+    $this->entity->set('props', [
+      'tested_enum_prop' => ['title' => 'List without options'] + $prop_shape,
+    ]);
+    $this->assertValidationErrors($expected_validation_errors);
+  }
+
   #[TestWith(['missing', "The JavaScript component with the machine name 'missing' does not exist."])]
   #[TestWith(['', "The 'importedJsComponents' contains an invalid component name."])]
   #[TestWith(['🚀', "The 'importedJsComponents' contains an invalid component name."])]

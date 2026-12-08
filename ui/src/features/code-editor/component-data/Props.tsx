@@ -64,7 +64,7 @@ export const DEFAULT_EXAMPLES: Record<string, string> = {
   text: 'Example text',
   integer: '0',
   number: '0',
-  formattedText: '<p>Example text</p>',
+  formattedText: 'Example text',
   link: 'example',
   date: '2026-01-25',
   'date-time': '2026-01-25T12:00:00.000Z',
@@ -72,20 +72,14 @@ export const DEFAULT_EXAMPLES: Record<string, string> = {
   listInteger: '1',
 };
 
-// Default enum options for list types when prop is required
-// Includes both derivedType keys (listText, listInteger) and type keys (string, integer, number)
-const TEXT_ENUM_OPTION = { value: 'option_1', label: 'Option 1' };
-const NUMBER_ENUM_OPTION = { value: '1', label: '1' };
-
+// Default enum option of each list type, for a required prop. Only list types
+// have options: an Integer or Number prop must not get one.
 export const DEFAULT_ENUM_OPTIONS: Record<
   string,
   { value: string; label: string }
 > = {
-  listText: TEXT_ENUM_OPTION,
-  string: TEXT_ENUM_OPTION,
-  listInteger: NUMBER_ENUM_OPTION,
-  integer: NUMBER_ENUM_OPTION,
-  number: NUMBER_ENUM_OPTION,
+  listText: { value: 'option_1', label: 'Option 1' },
+  listInteger: { value: '1', label: '1' },
 };
 
 export const REQUIRED_EXAMPLE_ERROR_MESSAGE =
