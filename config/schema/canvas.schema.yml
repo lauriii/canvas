@@ -82,6 +82,14 @@ canvas.component.*:
             - theme_page_template
     source_local_id:
       type: canvas.component_source_local_id.[%parent.source]
+    hidden_in_edit_mode:
+      type: boolean
+      label: 'Hidden in Edit mode'
+      # Not versioned: site builders choose which Library items page editors are
+      # offered in the UI's Edit mode, without creating a new version. Only
+      # stored when TRUE, so existing config needs no update.
+      # @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+      requiredKey: false
     versioned_properties:
       sequence:
         # There are 3 possible shapes for each sequence element:
@@ -946,6 +954,13 @@ canvas.pattern.*:
     label:
       type: required_label
       label: 'Label'
+    hidden_in_edit_mode:
+      type: boolean
+      label: 'Hidden in Edit mode'
+      # Site builders choose which Library items page editors are offered in the
+      # UI's Edit mode. Only stored when TRUE, so existing config needs no update.
+      # @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+      requiredKey: false
     # A single component tree.
     component_tree:
       type: canvas.component_tree

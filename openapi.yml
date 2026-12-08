@@ -851,6 +851,7 @@ paths:
                       js_header: ""
                       js_footer: ""
                       broken: false
+                      hiddenInEditMode: false
               schema:
                 type: object
                 minProperties: 0
@@ -860,6 +861,27 @@ paths:
                 # @see \Drupal\Core\Plugin\Component::$machineName
                 additionalProperties:
                   $ref: '#/components/schemas/Component'
+  '/canvas/api/v0/config/component/{configEntityId}':
+    description: A Component is read-only, except whether it is hidden in the UI's Edit mode.
+    patch:
+      summary: Hides or shows a Component in the UI's Edit mode
+      description: Requires the "administer components" permission. Hiding only guides the UI; it is not access control.
+      requestBody:
+        description: Whether the Component is hidden in the UI's Edit mode.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComponentUpdate'
+      parameters:
+        - $ref: '#/components/parameters/configEntityId'
+      responses:
+        '200':
+          description: Individual Component
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Component'
   /canvas/api/v0/config/content_template:
     description: Provides a list of Templates
     get:
@@ -1624,6 +1646,7 @@ paths:
                             expectations and continuously improve our offerings.
                     name: Pattern
                     id: pattern
+                    hiddenInEditMode: false
                     default_markup: >-
                       <!-- canvas-start-0b755464-281c-4487-82a0-ece34a9b1121 --><div
                       class="my-section__wrapper">
@@ -4764,11 +4787,14 @@ components:
         - js_header
         - js_footer
         - broken
+        - hiddenInEditMode
       additionalProperties: false
       properties:
         name:
           type: string
           description: The component name
+        hiddenInEditMode:
+          $ref: '#/components/schemas/HiddenInEditMode'
         id:
           type: string
           description: The component id
@@ -5880,6 +5906,7 @@ components:
         - layoutModel
         - name
         - id
+        - hiddenInEditMode
         - default_markup
         - css
         - js_header
@@ -5903,6 +5930,8 @@ components:
         id:
           type: string
           description: The ID (possibly auto-generated from the given name).
+        hiddenInEditMode:
+          $ref: '#/components/schemas/HiddenInEditMode'
         default_markup:
           type: string
         css:
@@ -5922,6 +5951,8 @@ components:
         name:
           type: string
           description: Human-readable Pattern label
+        hiddenInEditMode:
+          $ref: '#/components/schemas/HiddenInEditMode'
         layout:
           type: array
           items:
@@ -5929,6 +5960,22 @@ components:
           minItems: 1
         model:
           $ref: '#/components/schemas/Model'
+      additionalProperties: false
+    HiddenInEditMode:
+      type: boolean
+      description: >-
+        Whether site builders chose not to offer this item to page editors in the UI's Edit mode.
+        It only guides the UI; it is not access control.
+        @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+    ComponentUpdate:
+      title: Component update
+      description: '@see \Drupal\canvas\Entity\Component::updateFromClientSide()'
+      type: object
+      required:
+        - hiddenInEditMode
+      properties:
+        hiddenInEditMode:
+          $ref: '#/components/schemas/HiddenInEditMode'
       additionalProperties: false
     NewPattern:
       allOf:

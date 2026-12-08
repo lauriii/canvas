@@ -222,6 +222,50 @@ final class PatternLayoutTest extends ApiLayoutControllerTestBase {
   }
 
   /**
+   * Hiding a pattern in Edit mode keeps its pending draft, and vice versa.
+   *
+   * Like a rename, it is a config PATCH that is published immediately, while
+   * layout edits wait in the auto-save draft.
+   *
+   * @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+   * @see \Drupal\canvas\AutoSave\AutoSaveManager::onCanvasConfigEntitySave()
+   */
+  public function testHideInEditModeWithPendingDraft(): void {
+    $this->setUpCurrentUser([], [Pattern::ADMIN_PERMISSION, AutoSaveManager::PUBLISH_PERMISSION]);
+    $pattern = self::createPattern();
+    self::assertFalse($pattern->isHiddenInEditMode());
+    // Only stored when TRUE.
+    self::assertArrayNotHasKey('hidden_in_edit_mode', $pattern->toArray());
+    $this->createEmptyTreeDraft();
+
+    $url = Url::fromRoute('canvas.api.config.patch', [
+      'canvas_config_entity_type_id' => Pattern::ENTITY_TYPE_ID,
+      'canvas_config_entity' => self::PATTERN_ID,
+    ])->toString();
+    $response = $this->request(Request::create($url, method: 'PATCH', content: \json_encode(['hiddenInEditMode' => TRUE], JSON_THROW_ON_ERROR)));
+    self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    self::assertTrue(self::decodeResponse($response)['hiddenInEditMode']);
+
+    // Stored right away, and the draft survives with the new setting.
+    $hidden = Pattern::load(self::PATTERN_ID);
+    self::assertInstanceOf(Pattern::class, $hidden);
+    self::assertTrue($hidden->isHiddenInEditMode());
+    self::assertTrue($hidden->toArray()['hidden_in_edit_mode']);
+    self::assertCount(0, $hidden->getTypedData()->validate());
+    $autoSave = $this->container->get(AutoSaveManager::class);
+    $draft = $autoSave->getAutoSaveEntity($pattern, TRUE)->entity;
+    self::assertInstanceOf(Pattern::class, $draft);
+    self::assertTrue($draft->isHiddenInEditMode());
+
+    // Publishing the draft applies the layout change and keeps the setting.
+    self::assertSame(Response::HTTP_OK, $this->makePublishAllRequest()->getStatusCode());
+    $published = Pattern::load(self::PATTERN_ID);
+    self::assertInstanceOf(Pattern::class, $published);
+    self::assertTrue($published->isHiddenInEditMode());
+    self::assertNull($published->getComponentTree()->getComponentTreeItemByUuid(self::COMPONENT_UUID));
+  }
+
+  /**
    * A pattern's ID is immutable: the config PATCH endpoint rejects changing it.
    */
   public function testConfigPatchCannotChangeId(): void {

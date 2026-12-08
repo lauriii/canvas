@@ -243,8 +243,10 @@ canvas.api.config.patch:
     _canvas_authentication_required: TRUE
     _canvas_http_eligible_config_entity: 'TRUE'
     _entity_access: 'canvas_config_entity.update'
-    # Allow a subset: `Component` config entities are read-only via the internal HTTP API.
-    canvas_config_entity_type_id: '(content_template|folder|pattern|js_component|asset_library|brand_kit|page_variant|color)'
+    # `Component` config entities are included, but the internal HTTP API can only change whether one is hidden in the
+    # UI's Edit mode. Updating a Component requires its admin permission.
+    # @see \Drupal\canvas\Entity\Component::updateFromClientSide()
+    canvas_config_entity_type_id: '(content_template|folder|component|pattern|js_component|asset_library|brand_kit|page_variant|color)'
   options:
     parameters:
       canvas_config_entity:

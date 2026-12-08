@@ -515,6 +515,7 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
       ],
       'name' => 'Test pattern, please ignore',
       'id' => 'testpatternpleaseignore',
+      'hiddenInEditMode' => FALSE,
       'default_markup' => '<!-- canvas-start-a3ade070-dc70-4989-b078-85cfd8fc741e --><div  data-component-id="canvas_test_sdc:props-no-slots" style="font-family: Helvetica, Arial, sans-serif; width: 100%; height: 100vh; background-color: #f5f5f5; display: flex; justify-content: center; align-items: center; flex-direction: column; text-align: center; padding: 20px; box-sizing: border-box;">
   <h1 style="font-size: 3em; margin: 0.5em 0; color: #333;"><!-- canvas-prop-start-a3ade070-dc70-4989-b078-85cfd8fc741e/heading -->Hello, world!<!-- canvas-prop-end-a3ade070-dc70-4989-b078-85cfd8fc741e/heading --></h1>
 </div>
@@ -661,6 +662,18 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     $request_options[RequestOptions::JSON] = [
       'name' => $pattern_to_send['name'],
     ];
+    $body = $this->assertExpectedResponse('PATCH', Url::fromUri('base:/canvas/api/v0/config/pattern/testpatternpleaseignore'), $request_options, 200, NULL, NULL, NULL, NULL);
+    $this->assertSame($expected_individual_body_normalization, $body);
+
+    // Hide a Pattern in the UI's Edit mode, and show it again: 200.
+    // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+    $request_options[RequestOptions::JSON] = ['hiddenInEditMode' => TRUE];
+    $body = $this->assertExpectedResponse('PATCH', Url::fromUri('base:/canvas/api/v0/config/pattern/testpatternpleaseignore'), $request_options, 200, NULL, NULL, NULL, NULL);
+    $expected_hidden_normalization = $expected_individual_body_normalization;
+    $expected_hidden_normalization['hiddenInEditMode'] = TRUE;
+    $this->assertSame($expected_hidden_normalization, $body);
+    $this->assertTrue(Pattern::load('testpatternpleaseignore')?->isHiddenInEditMode());
+    $request_options[RequestOptions::JSON] = ['hiddenInEditMode' => FALSE];
     $body = $this->assertExpectedResponse('PATCH', Url::fromUri('base:/canvas/api/v0/config/pattern/testpatternpleaseignore'), $request_options, 200, NULL, NULL, NULL, NULL);
     $this->assertSame($expected_individual_body_normalization, $body);
 

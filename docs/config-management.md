@@ -134,6 +134,8 @@ The `Component` config entity contains:
   metadata (currently only slot definitions) will be used to fall back to the special `fallback` source to ensure
   existing `component tree`s continue to work (see [`Canvas Components` doc, section 3.4](components.md#3.4))
 - `config entity dependencies` on the modules providing the `field type` and `field widget`
+- the optional, unversioned `hidden_in_edit_mode`: `true` conveys the Site Builder chose not to offer it to Content
+  Creators in the Canvas UI's Edit mode (see [section 3.4.1](#3.4.1)). It is only stored when `true`.
 
 These config entities are therefore the foundations that enable Canvas to work reliably, and allow:
 - auditing (listing which components are available to Canvas and reasons why components are unavailable, tracking changes in
@@ -264,6 +266,23 @@ contains a common `component` composition pattern.
 When using a pattern (reusing a `Pattern config entity`), the `component tree` it contains at the time of using it is
 _absorbed_ into the place where it is being used in an `Canvas field`. Hence any changes to a `Pattern config entity` will
 only be visible in any subsequent uses of it. (Similar to how Drupal Recipes behave.)
+
+#### 3.4.1 The Edit-mode kit: `hidden_in_edit_mode`
+
+See:
+- `\Drupal\canvas\Entity\EditModeVisibilityInterface`
+
+`Component` and `Pattern config entities` have an optional `hidden_in_edit_mode` key. Site Builders use it to choose
+what Content Creators are offered in the Canvas UI's Edit mode: its Library ("Add") and the "Start from a pattern" list.
+The Canvas UI's Build mode lists every item, and lets users who may administer components or patterns toggle it.
+
+- It is only stored when `true`, so existing config needs no update.
+- It is not versioned: changing it never creates a new `Component` version.
+- Changing it keeps a `Pattern`'s pending auto-save draft (see `AutoSaveManager::onCanvasConfigEntitySave()`).
+- It only guides the UI. It is not access control: the HTTP API keeps listing hidden items, and component trees may
+  keep or gain instances of them.
+- The internal HTTP API exposes it as `hiddenInEditMode`. `PATCH /canvas/api/v0/config/component/{id}` can change only
+  this key of a `Component`.
 
 ### 3.5 `ContentTemplate` config entity
 

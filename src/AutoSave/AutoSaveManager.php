@@ -12,6 +12,7 @@ use Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\ComponentTreeEntityInterface;
 use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\Entity\EditModeVisibilityInterface;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Entity\StagedConfigUpdate;
@@ -1098,6 +1099,12 @@ class AutoSaveManager implements EventSubscriberInterface {
     // @see \Drupal\canvas\Entity\ContentTemplate::updateFromClientSide()
     if ($entity instanceof ContentTemplate) {
       $auto_save_updatable_properties['page_variant'] = 'page_variant';
+    }
+    // Whether a pattern is hidden in the UI's Edit mode is likewise chosen on
+    // its own, through the config API, and never part of a layout draft.
+    // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+    if ($entity instanceof EditModeVisibilityInterface) {
+      $auto_save_updatable_properties[EditModeVisibilityInterface::PROPERTY] = EditModeVisibilityInterface::PROPERTY;
     }
 
     // Ensure that no other properties were modified; otherwise the auto-save
