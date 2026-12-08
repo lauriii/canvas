@@ -24,6 +24,8 @@ use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\Field\FieldStorageDefinitionInterface;
 use Drupal\Core\Form\FormState;
 use Drupal\Core\Url;
+use Drupal\field\Entity\FieldConfig;
+use Drupal\field\Entity\FieldStorageConfig;
 use Drupal\Tests\canvas\Kernel\Traits\CiModulePathTrait;
 use Drupal\Tests\canvas\TestSite\CanvasTestSetup;
 use Drupal\Tests\node\Traits\NodeCreationTrait;
@@ -419,6 +421,62 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
     catch (\DomainException $e) {
       self::assertSame('`ℹ︎␜entity:node:page␝media_image_field␞␟entity␜␜entity:media␝name␞␟value` is an expression for entity type `node`, bundle(s) `page`, but the provided entity is of the bundle `article`.', $e->getMessage());
     }
+  }
+
+  /**
+   * A linked prop's widget is built from its normalized default value.
+   *
+   * The `relative_link` prop's default value is a relative path without a
+   * scheme. Core's link widget expects a URI with a scheme, such as
+   * `internal:/about`, and displays it only to users who can link to any page.
+   */
+  public function testLinkedPropWithSchemelessDefaultLink(): void {
+    $field_storage = FieldStorageConfig::create([
+      'entity_type' => 'node',
+      'type' => 'link',
+      'field_name' => 'field_links',
+      'cardinality' => FieldStorageDefinitionInterface::CARDINALITY_UNLIMITED,
+    ]);
+    $field_storage->save();
+    FieldConfig::create([
+      'field_storage' => $field_storage,
+      'bundle' => 'article',
+      'label' => 'Links',
+    ])->save();
+    $template = ContentTemplate::create([
+      'content_entity_type_id' => 'node',
+      'content_entity_type_bundle' => 'article',
+      'content_entity_type_view_mode' => 'full',
+      'component_tree' => [],
+    ]);
+    $template->save();
+
+    $component_id = 'sdc.canvas_test_sdc.multivalue-props';
+    $this->setUpCurrentUser(permissions: ['administer content templates', 'edit any article content', 'link to any page']);
+    $field_suggestions = self::decodeResponse($this->parentRequest(Request::create("canvas/api/v0/ui/content_template/suggestions/prop-sources/node/article/$component_id")));
+    $inputs = [
+      'text_required' => ['One'],
+      'relative_link' => self::findSuggestionByLabel('Links', 'relative_link', $field_suggestions)['source'],
+    ];
+
+    $component = Component::load($component_id);
+    self::assertInstanceOf(Component::class, $component);
+    $form_object = \Drupal::classResolver(ComponentInstanceForm::class);
+    \assert($form_object instanceof ComponentInstanceForm);
+    $form_state = (new FormState())->setFormObject($form_object);
+    $warnings = [];
+    set_error_handler(static function (int $errno, string $message) use (&$warnings): bool {
+      $warnings[] = $message;
+      return TRUE;
+    }, E_WARNING);
+    try {
+      $form = $component->getComponentSource()->buildComponentInstanceForm(['#parents' => []], $form_state, $component, '5f18db31-fa2f-4f4e-a377-dc0c6a0b7dc4', $inputs, $template, $component->getSettings());
+    }
+    finally {
+      restore_error_handler();
+    }
+    self::assertSame([], $warnings);
+    self::assertSame('linked_prop', $form['relative_link']['widget']['#type']);
   }
 
   /**
