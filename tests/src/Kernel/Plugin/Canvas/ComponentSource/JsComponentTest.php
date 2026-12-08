@@ -1849,7 +1849,7 @@ final class JsComponentTest extends JsonSchemaPropsComponentSourceBaseTestBase {
       'component_id' => $component_id,
       'inputs' => [],
       'expected_validation_errors' => [
-        \sprintf('2.inputs.%s.name', self::UUID_CRASH_TEST_DUMMY) => 'The property name is required.',
+        \sprintf('2.inputs.%s.name', self::UUID_CRASH_TEST_DUMMY) => '"name" in With props is required.',
       ],
       'expected_exception' => NULL,
       'expected_output_selector' => \sprintf('canvas-island[uid="%s"][props*="Canvas"]', self::UUID_CRASH_TEST_DUMMY),

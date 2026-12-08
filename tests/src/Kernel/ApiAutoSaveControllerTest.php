@@ -1061,7 +1061,7 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
     // 'required' validation.
     // @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList::unsetEmptyProps()
     $errors[] = [
-      'detail' => 'The property text is required.',
+      'detail' => '"Text" in Heading is required.',
       'source' => [
         'pointer' => 'model.' . self::TEST_HEADING_UUID . '.text',
       ],
@@ -1087,7 +1087,7 @@ final class ApiAutoSaveControllerTest extends KernelTestBase {
       ],
     ];
     $errors[] = [
-      'detail' => 'The property element is required.',
+      'detail' => '"Element" in Heading is required.',
       'source' => [
         'pointer' => 'model.af42c3b3-6d62-4ea8-ad07-670c7b9ccf75.element',
       ],
