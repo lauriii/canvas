@@ -404,7 +404,7 @@ describe('props in code editor', () => {
           screen.getByRole('textbox', { name: 'Prop name' }),
         ).toBeInTheDocument();
         expect(
-          screen.getByRole('combobox', { name: 'Color Source' }),
+          screen.getByRole('combobox', { name: 'Color source' }),
         ).toBeInTheDocument();
         expect(
           screen.getByRole('button', { name: /#FFFFFF/i }),
@@ -570,6 +570,65 @@ describe('props in code editor', () => {
       });
     });
 
+    it('keeps every keystroke when a text example is typed quickly', async () => {
+      await addProp('Text', 'Kicker');
+      const input = screen.getByRole('textbox', { name: 'Example value' });
+      await userEvent.clear(input);
+
+      // Two keystrokes before the effects run, as when typing quickly.
+      act(() => {
+        fireEvent.change(input, { target: { value: 'a' } });
+        fireEvent.change(input, {
+          target: { value: `${(input as HTMLInputElement).value}b` },
+        });
+      });
+
+      expect(input).toHaveValue('ab');
+      expect(
+        selectCodeComponentProperty('props')(store.getState())[0].example,
+      ).toEqual('ab');
+    });
+
+    it('shows the decimal error for a required integer and keeps the last valid example', async () => {
+      await addProp('Integer', 'Count');
+      await userEvent.click(screen.getByRole('switch', { name: 'Required' }));
+      const integerInput = screen.getByRole('spinbutton', {
+        name: 'Example value',
+      });
+      await userEvent.clear(integerInput);
+      await userEvent.type(integerInput, '7');
+      await waitFor(() => {
+        expect(
+          selectCodeComponentProperty('props')(store.getState())[0].example,
+        ).toEqual('7');
+      });
+
+      // A number input reports an empty value while it holds "1.".
+      const setBadInput = (badInput: boolean) =>
+        Object.defineProperty(integerInput, 'validity', {
+          configurable: true,
+          value: { badInput },
+        });
+      setBadInput(true);
+      fireEvent.change(integerInput, { target: { value: '' } });
+      expect(
+        screen.queryByText(REQUIRED_EXAMPLE_ERROR_MESSAGE),
+      ).not.toBeInTheDocument();
+
+      setBadInput(false);
+      fireEvent.change(integerInput, { target: { value: '1.5' } });
+      expect(integerInput).toHaveValue(1.5);
+      expect(
+        screen.getByText('Integers cannot have decimal values.'),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(REQUIRED_EXAMPLE_ERROR_MESSAGE),
+      ).not.toBeInTheDocument();
+      expect(
+        selectCodeComponentProperty('props')(store.getState())[0].example,
+      ).toEqual('7');
+    });
+
     it('number prop accepts decimal values', async () => {
       await addProp('Number', 'Rate');
       const numberInput = screen.getByRole('spinbutton', {
@@ -701,12 +760,11 @@ describe('props in code editor', () => {
 
     it('creates a new formatted text prop', async () => {
       await addProp('Formatted text', 'Description');
-      expect(screen.getByLabelText('Example value')).toHaveAttribute(
-        'placeholder',
-        'Enter a text value',
-      );
+      expect(
+        screen.getByLabelText('Example value (HTML allowed)'),
+      ).toHaveAttribute('placeholder', 'Enter a text value');
       await userEvent.type(
-        screen.getByRole('textbox', { name: 'Example value' }),
+        screen.getByRole('textbox', { name: 'Example value (HTML allowed)' }),
         'Your description goes here',
       );
       await waitFor(() => {
@@ -1251,12 +1309,12 @@ describe('props in code editor', () => {
       await addProp('List: text', 'Tags');
       await waitFor(() => {
         expect(
-          screen.getByRole('button', { name: 'Add value' }),
+          screen.getByRole('button', { name: 'Add option' }),
         ).toBeInTheDocument();
       });
       const propId = selectCodeComponentProperty('props')(store.getState())[0]
         .id;
-      expect(screen.queryByLabelText('Default value')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Example value')).not.toBeInTheDocument();
 
       await waitFor(() => {
         const prop = selectCodeComponentProperty('props')(store.getState())[0];
@@ -1269,28 +1327,28 @@ describe('props in code editor', () => {
         });
       });
 
-      // Add a new value, make sure "Default value" is not shown yet while the new value is empty.
-      await userEvent.click(screen.getByRole('button', { name: 'Add value' }));
-      expect(screen.queryByLabelText('Default value')).not.toBeInTheDocument();
+      // Add a new value, make sure "Example value" is not shown yet while the new value is empty.
+      await userEvent.click(screen.getByRole('button', { name: 'Add option' }));
+      expect(screen.queryByLabelText('Example value')).not.toBeInTheDocument();
 
-      // Type a value, make sure "Default value" is shown.
+      // Type a value, make sure "Example value" is shown.
       await userEvent.type(
         screen.getByTestId(`canvas-prop-enum-value-${propId}-0`),
         'Alpha',
       );
       await waitFor(() => {
-        expect(screen.getByLabelText('Default value')).toBeInTheDocument();
+        expect(screen.getByLabelText('Example value')).toBeInTheDocument();
       });
 
       await waitFor(() => {
         const prop = selectCodeComponentProperty('props')(store.getState())[0];
         expect(prop.enum).toEqual([{ label: 'Alpha', value: 'Alpha' }]);
       });
-      // Clear the value, make sure "Default value" is not shown.
+      // Clear the value, make sure "Example value" is not shown.
       await userEvent.clear(
         screen.getByTestId(`canvas-prop-enum-value-${propId}-0`),
       );
-      expect(screen.queryByLabelText('Default value')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Example value')).not.toBeInTheDocument();
 
       await waitFor(() => {
         const prop = selectCodeComponentProperty('props')(store.getState())[0];
@@ -1301,12 +1359,12 @@ describe('props in code editor', () => {
         screen.getByTestId(`canvas-prop-enum-value-${propId}-0`),
         'Alpha',
       );
-      await userEvent.click(screen.getByRole('button', { name: 'Add value' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add option' }));
       await userEvent.type(
         screen.getByTestId(`canvas-prop-enum-value-${propId}-1`),
         'Bravo',
       );
-      await userEvent.click(screen.getByRole('button', { name: 'Add value' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add option' }));
       await userEvent.type(
         screen.getByTestId(`canvas-prop-enum-value-${propId}-2`),
         'Charlie',
@@ -1319,11 +1377,11 @@ describe('props in code editor', () => {
           { label: 'Charlie', value: 'Charlie' },
         ]);
       });
-      // Set the prop as required. "Default value" now should have the first value selected.
+      // Set the prop as required. "Example value" now should have the first value selected.
       await userEvent.click(screen.getByLabelText('Required'));
 
       await waitFor(() => {
-        expect(screen.getByLabelText('Default value')).toHaveTextContent(
+        expect(screen.getByLabelText('Example value')).toHaveTextContent(
           'Alpha',
         );
       });
@@ -1341,7 +1399,7 @@ describe('props in code editor', () => {
       // Verify that the default value is now the second value, and that the
       // dropdown has the remaining values.
       await waitFor(() => {
-        expect(screen.getByLabelText('Default value')).toHaveTextContent(
+        expect(screen.getByLabelText('Example value')).toHaveTextContent(
           'Bravo',
         );
       });
@@ -1356,7 +1414,7 @@ describe('props in code editor', () => {
           ],
         });
       });
-      await userEvent.click(screen.getByLabelText('Default value'));
+      await userEvent.click(screen.getByLabelText('Example value'));
       expect(
         await screen.findByRole('option', { name: 'Bravo' }),
       ).toBeInTheDocument();
@@ -1380,7 +1438,7 @@ describe('props in code editor', () => {
       );
       // The default value should change to the first valid value after the previous default value was modified.
       await waitFor(() => {
-        expect(screen.getByLabelText('Default value')).toHaveTextContent(
+        expect(screen.getByLabelText('Example value')).toHaveTextContent(
           'Bravo',
         );
       });
@@ -1396,7 +1454,7 @@ describe('props in code editor', () => {
       );
       // The modified version should become the new default value.
       await waitFor(() => {
-        expect(screen.getByLabelText('Default value')).toHaveTextContent(
+        expect(screen.getByLabelText('Example value')).toHaveTextContent(
           'BravoYankee',
         );
       });
@@ -1434,7 +1492,7 @@ describe('props in code editor', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByLabelText('Default value')).toHaveTextContent(
+        expect(screen.getByLabelText('Example value')).toHaveTextContent(
           'CharlieZulu',
         );
       });
@@ -1450,7 +1508,7 @@ describe('props in code editor', () => {
         'XRay',
       );
       await waitFor(() => {
-        expect(screen.getByLabelText('Default value')).toHaveTextContent(
+        expect(screen.getByLabelText('Example value')).toHaveTextContent(
           'CharlieZuluXRay',
         );
       });
@@ -1469,7 +1527,7 @@ describe('props in code editor', () => {
         'Whiskey',
       );
       await waitFor(() => {
-        expect(screen.getByLabelText('Default value')).toHaveTextContent(
+        expect(screen.getByLabelText('Example value')).toHaveTextContent(
           '- None -',
         );
       });
@@ -1483,7 +1541,7 @@ describe('props in code editor', () => {
       await userEvent.click(screen.getByLabelText('Required'));
 
       await waitFor(() => {
-        expect(screen.getByLabelText('Default value')).toHaveTextContent(
+        expect(screen.getByLabelText('Example value')).toHaveTextContent(
           'CharlieZuluXRayWhiskey',
         );
       });
@@ -1497,7 +1555,7 @@ describe('props in code editor', () => {
         screen.getByTestId(`canvas-prop-enum-value-delete-${propId}-0`),
       );
 
-      expect(screen.queryByLabelText('Default value')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Example value')).not.toBeInTheDocument();
 
       await waitFor(() => {
         const prop = selectCodeComponentProperty('props')(store.getState())[0];
@@ -1507,8 +1565,8 @@ describe('props in code editor', () => {
         });
       });
       // User should be warned that each value must be unique.
-      await userEvent.click(screen.getByRole('button', { name: 'Add value' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Add value' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add option' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add option' }));
       await userEvent.type(
         screen.getByTestId(`canvas-prop-enum-value-${propId}-0`),
         'Same',
@@ -1541,14 +1599,14 @@ describe('props in code editor', () => {
       await addProp('List: integer', 'Level');
       await waitFor(() => {
         expect(
-          screen.getByRole('button', { name: 'Add value' }),
+          screen.getByRole('button', { name: 'Add option' }),
         ).toBeInTheDocument();
       });
-      expect(screen.queryByLabelText('Default value')).not.toBeInTheDocument();
-      // Add a new value, make sure "Default value" is not shown yet while the
+      expect(screen.queryByLabelText('Example value')).not.toBeInTheDocument();
+      // Add a new value, make sure "Example value" is not shown yet while the
       // new value is empty.
-      await userEvent.click(screen.getByRole('button', { name: 'Add value' }));
-      expect(screen.queryByLabelText('Default value')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Add option' }));
+      expect(screen.queryByLabelText('Example value')).not.toBeInTheDocument();
       // Ensure we can't type a string value.
       const propId = selectCodeComponentProperty('props')(store.getState())[0]
         .id;
@@ -1572,7 +1630,7 @@ describe('props in code editor', () => {
       expect(
         screen.getByTestId(`canvas-prop-enum-value-${propId}-0`),
       ).toHaveValue(1);
-      expect(screen.queryByLabelText('Default value')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Example value')).toBeInTheDocument();
 
       await waitFor(() => {
         const prop = selectCodeComponentProperty('props')(store.getState())[0];
@@ -1581,10 +1639,10 @@ describe('props in code editor', () => {
           example: '',
         });
       });
-      // Set the prop as required. "Default value" now should have the value
+      // Set the prop as required. "Example value" now should have the value
       // selected.
       await userEvent.click(screen.getByRole('switch', { name: 'Required' }));
-      expect(screen.getByLabelText('Default value')).toHaveTextContent('1');
+      expect(screen.getByLabelText('Example value')).toHaveTextContent('1');
       await waitFor(() => {
         const prop = selectCodeComponentProperty('props')(store.getState())[0];
         expect(prop).containSubset({
@@ -1593,7 +1651,7 @@ describe('props in code editor', () => {
         });
       });
       // Add a second value
-      await userEvent.click(screen.getByRole('button', { name: 'Add value' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add option' }));
       await userEvent.type(
         screen.getByTestId(`canvas-prop-enum-value-${propId}-1`),
         '2',
@@ -1609,7 +1667,7 @@ describe('props in code editor', () => {
         });
       });
       // Set the second value as the default value.
-      await userEvent.click(screen.getByLabelText('Default value'));
+      await userEvent.click(screen.getByLabelText('Example value'));
       const option2 = await screen.findByRole('option', { name: '2' });
       await userEvent.click(option2);
 
@@ -1632,7 +1690,7 @@ describe('props in code editor', () => {
         screen.getByTestId(`canvas-prop-enum-value-delete-${propId}-1`),
       );
       await waitFor(() => {
-        expect(screen.getByLabelText('Default value')).toHaveTextContent('1');
+        expect(screen.getByLabelText('Example value')).toHaveTextContent('1');
       });
       await waitFor(() => {
         const prop = selectCodeComponentProperty('props')(store.getState())[0];
@@ -1979,6 +2037,42 @@ describe('props in code editor', () => {
       expect(defaultValueButton).not.toBeDisabled();
     });
 
+    it('disables the options of an existing list prop on exposed component', async () => {
+      const listPropId = 'existing-style-prop-id';
+      const exposedStore = makeStore({
+        codeEditor: {
+          ...initialState,
+          codeComponent: {
+            ...initialState.codeComponent,
+            status: true,
+            props: [
+              {
+                id: listPropId,
+                name: 'Style',
+                type: 'string',
+                example: 'dark',
+                enum: [{ value: 'dark', label: 'Dark' }],
+                derivedType: 'listText',
+              },
+            ],
+          },
+          initialPropIds: [listPropId],
+        },
+      });
+      render(<Wrapper store={exposedStore} />);
+
+      expect(screen.getByRole('textbox', { name: 'Value' })).toBeDisabled();
+      expect(screen.getByRole('textbox', { name: 'Label' })).toBeDisabled();
+      expect(
+        screen.getByRole('button', { name: 'Remove option' }),
+      ).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Add option' })).toBeDisabled();
+      // The example value can still change.
+      expect(
+        screen.getByRole('combobox', { name: 'Example value' }),
+      ).not.toBeDisabled();
+    });
+
     it('allows editing link multi-value example fields on exposed component', async () => {
       const linkPropId = 'existing-link-prop-id';
       const exposedStore = makeStore({
@@ -2116,20 +2210,33 @@ describe('props in code editor', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('prefills default example when changing type on required prop', async () => {
-      await addProp('Text', 'MyProp');
-      await userEvent.click(screen.getByRole('switch', { name: 'Required' }));
+    it.each([
+      ['Integer', 'integer'],
+      ['Number', 'number'],
+    ])(
+      'prefills default example when changing type on required prop to %s',
+      async (typeName, type) => {
+        await addProp('Text', 'MyProp');
+        await userEvent.click(screen.getByRole('switch', { name: 'Required' }));
 
-      // Change type to Integer
-      await userEvent.click(screen.getByRole('combobox', { name: 'Type' }));
-      await userEvent.click(screen.getByRole('option', { name: 'Integer' }));
+        await userEvent.click(screen.getByRole('combobox', { name: 'Type' }));
+        await userEvent.click(screen.getByRole('option', { name: typeName }));
 
-      // Verify default example for integer is set
-      await waitFor(() => {
-        const prop = selectCodeComponentProperty('props')(store.getState())[0];
-        expect(prop.example).toEqual('0');
-      });
-    });
+        // Only list types get a default option.
+        await waitFor(() => {
+          const prop = selectCodeComponentProperty('props')(
+            store.getState(),
+          )[0];
+          expect(prop.example).toEqual('0');
+          expect(prop.enum).toBeUndefined();
+        });
+        expect(
+          serializeProps(
+            selectCodeComponentProperty('props')(store.getState()),
+          ),
+        ).toEqual({ myProp: { title: 'MyProp', type, examples: [0] } });
+      },
+    );
 
     it('prefills enum option when required is toggled on for list:text with no options', async () => {
       await addProp('List: text', 'Tags');
@@ -2140,6 +2247,87 @@ describe('props in code editor', () => {
         expect(prop.enum).toEqual([{ value: 'option_1', label: 'Option 1' }]);
         expect(prop.example).toEqual('option_1');
       });
+    });
+
+    it('labels an option with its value until the label is edited', async () => {
+      await addProp('List: text', 'Size');
+      const propId = selectCodeComponentProperty('props')(store.getState())[0]
+        .id;
+      const enumOf = () =>
+        selectCodeComponentProperty('props')(store.getState())[0].enum;
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add option' }));
+      await userEvent.type(
+        screen.getByTestId(`canvas-prop-enum-value-${propId}-0`),
+        'small',
+      );
+      expect(enumOf()).toEqual([{ value: 'small', label: 'Small' }]);
+
+      // Once the label is edited, it no longer follows the value.
+      await userEvent.clear(
+        screen.getByTestId(`canvas-prop-enum-label-${propId}-0`),
+      );
+      await userEvent.type(
+        screen.getByTestId(`canvas-prop-enum-label-${propId}-0`),
+        'Compact',
+      );
+      await userEvent.type(
+        screen.getByTestId(`canvas-prop-enum-value-${propId}-0`),
+        'er',
+      );
+      expect(enumOf()).toEqual([{ value: 'smaller', label: 'Compact' }]);
+    });
+
+    it('asks for an option on a list prop without options', async () => {
+      await addProp('List: integer', 'Columns');
+      // Choosing a list type shows no error before an option could be added.
+      expect(
+        screen.queryByText('Add at least one option.'),
+      ).not.toBeInTheDocument();
+      // A list without options is not saved as an empty enum.
+      expect(
+        serializeProps(selectCodeComponentProperty('props')(store.getState())),
+      ).toEqual({ columns: { title: 'Columns', type: 'integer' } });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add option' }));
+      expect(
+        screen.queryByText('Add at least one option.'),
+      ).not.toBeInTheDocument();
+      // Leaving the options without one shows the error.
+      await userEvent.click(screen.getByRole('textbox', { name: 'Prop name' }));
+      expect(screen.getByText('Add at least one option.')).toBeInTheDocument();
+      const propId = selectCodeComponentProperty('props')(store.getState())[0]
+        .id;
+      await userEvent.type(
+        screen.getByTestId(`canvas-prop-enum-value-${propId}-0`),
+        '2',
+      );
+      await waitFor(() => {
+        expect(
+          screen.queryByText('Add at least one option.'),
+        ).not.toBeInTheDocument();
+      });
+      expect(
+        serializeProps(selectCodeComponentProperty('props')(store.getState())),
+      ).toEqual({
+        columns: {
+          title: 'Columns',
+          type: 'integer',
+          enum: [2],
+          'meta:enum': { 2: '2' },
+        },
+      });
+
+      // Removing the last option shows the error instead of the required
+      // example error.
+      await userEvent.click(screen.getByRole('switch', { name: 'Required' }));
+      await userEvent.click(
+        screen.getByTestId(`canvas-prop-enum-value-delete-${propId}-0`),
+      );
+      expect(screen.getByText('Add at least one option.')).toBeInTheDocument();
+      expect(
+        screen.queryByText(REQUIRED_EXAMPLE_ERROR_MESSAGE),
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -2532,7 +2720,7 @@ describe('props in code editor', () => {
       const propId = selectCodeComponentProperty('props')(store.getState())[0]
         .id;
 
-      await userEvent.click(screen.getByRole('button', { name: 'Add value' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add option' }));
       await userEvent.type(
         screen.getByTestId(`canvas-prop-enum-value-${propId}-0`),
         'Option1',
@@ -2550,7 +2738,7 @@ describe('props in code editor', () => {
       const propId = selectCodeComponentProperty('props')(store.getState())[0]
         .id;
 
-      await userEvent.click(screen.getByRole('button', { name: 'Add value' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Add option' }));
       await userEvent.type(
         screen.getByTestId(`canvas-prop-enum-value-${propId}-0`),
         '1',
@@ -6001,7 +6189,7 @@ describe('props in code editor', () => {
       const addEnumOptions = async (propId: string, values: string[]) => {
         for (let i = 0; i < values.length; i++) {
           await userEvent.click(
-            screen.getByRole('button', { name: 'Add value' }),
+            screen.getByRole('button', { name: 'Add option' }),
           );
           await userEvent.type(
             screen.getByTestId(`canvas-prop-enum-value-${propId}-${i}`),

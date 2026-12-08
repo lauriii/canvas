@@ -43,6 +43,8 @@ export const PROP_NAME_START_MESSAGE = 'Start the name with a letter.';
 export const PROP_NAME_CHARACTERS_MESSAGE =
   'Use only the letters a to z and numbers.';
 
+export const MISSING_LIST_OPTIONS_MESSAGE = 'Add at least one option.';
+
 /**
  * Returns why a prop or slot name does not give a valid machine name, if it
  * does not.
@@ -596,6 +598,19 @@ export function serializeProps(props: CodeComponentProp[]) {
             : example.length > 0
           : example || example === false;
 
+        // A list without options is not valid JSON Schema, so it gets no enum.
+        const enumOptions = (enumValues ?? []).filter(
+          ({ value }) => value !== '',
+        );
+        const serializedEnum = enumOptions.length > 0 && {
+          enum: enumOptions.map(({ value }) =>
+            isNumberType ? Number(value) : value,
+          ),
+          'meta:enum': Object.fromEntries(
+            enumOptions.map(({ value, label }) => [value, label]),
+          ),
+        };
+
         const processed: CodeComponentPropSerialized = {
           title: name,
           type: serializedType,
@@ -611,17 +626,7 @@ export function serializeProps(props: CodeComponentProp[]) {
             ],
           }),
           // Only add enum/meta:enum at root level if NOT an array
-          ...(!allowMultiple &&
-            enumValues && {
-              enum: enumValues
-                .filter(({ value }) => value !== '')
-                .map(({ value }) => (isNumberType ? Number(value) : value)),
-              'meta:enum': Object.fromEntries(
-                enumValues
-                  .filter(({ value }) => value !== '')
-                  .map(({ value, label }) => [value, label]),
-              ),
-            }),
+          ...(!allowMultiple && serializedEnum),
         };
         // When allowMultiple is true, metadata goes INSIDE items
         if (allowMultiple && items) {
@@ -634,16 +639,7 @@ export function serializeProps(props: CodeComponentProp[]) {
               'x-formatting-context': xFormattingContext,
             }),
             // Add enum/meta:enum inside items for array types
-            ...(enumValues && {
-              enum: enumValues
-                .filter(({ value }) => value !== '')
-                .map(({ value }) => (isNumberType ? Number(value) : value)),
-              'meta:enum': Object.fromEntries(
-                enumValues
-                  .filter(({ value }) => value !== '')
-                  .map(({ value, label }) => [value, label]),
-              ),
-            }),
+            ...serializedEnum,
           };
           // Add maxItems when valueMode is 'limited'
           if (valueMode === 'limited' && limitedCount) {
