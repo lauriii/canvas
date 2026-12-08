@@ -432,6 +432,43 @@ export async function waitForPreviewRequests(): Promise<void> {
 }
 
 /**
+ * Waits until the form has saved its changes to the layout model.
+ *
+ * A form change marks a layout request as in progress at once, but its
+ * request waits for a debounce, and the model gets the new value only from
+ * the response. Call this before reading the model to save it elsewhere,
+ * e.g. as a pattern.
+ *
+ * @param timeout
+ *   The most milliseconds to wait.
+ *
+ * @see createEnhancedOnChange()
+ */
+export function waitForComponentUpdates(timeout = 5000): Promise<void> {
+  const isBusy = () =>
+    document.body.hasAttribute('data-canvas-layout-request-in-progress');
+  if (!isBusy()) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      resolve();
+    };
+    const timer = setTimeout(done, timeout);
+    const observer = new MutationObserver(() => {
+      if (!isBusy()) {
+        done();
+      }
+    });
+    observer.observe(document.body, {
+      attributeFilter: ['data-canvas-layout-request-in-progress'],
+    });
+  });
+}
+
+/**
  * Queued version of usePostPreviewMutation that prevents parallel requests.
  *
  * This also prevents entity lock contention on the backend.

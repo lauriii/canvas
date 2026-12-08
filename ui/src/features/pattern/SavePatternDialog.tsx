@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Flex, TextField } from '@radix-ui/themes';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch, useAppSelector, useAppStore } from '@/app/hooks';
 import Dialog, { DialogFieldLabel } from '@/components/Dialog';
 import { selectLayout, selectModel } from '@/features/layout/layoutModelSlice';
 import {
@@ -16,6 +16,7 @@ import {
 import { selectSelectedComponentUuid } from '@/features/ui/uiSlice';
 import useGetComponentName from '@/hooks/useGetComponentName';
 import { useSavePatternMutation } from '@/services/patterns';
+import { waitForComponentUpdates } from '@/services/preview';
 
 import type React from 'react';
 import type { SerializedError } from '@reduxjs/toolkit';
@@ -46,12 +47,15 @@ function getErrorMessage(error: FetchBaseQueryError | SerializedError): string {
 const SavePatternDialog: React.FC = () => {
   const { saveAsPattern } = useAppSelector(selectDialogOpen);
   const dispatch = useAppDispatch();
+  const store = useAppStore();
   const selectedComponent = useAppSelector(selectSelectedComponentUuid);
   const model = useAppSelector(selectModel);
   const layout = useAppSelector(selectLayout);
   const selectedNode = findComponentByUuid(layout, selectedComponent || '');
   const selectedComponentName = useGetComponentName(selectedNode);
   const [patternName, setPatternName] = useState('My pattern');
+  // Busy while waiting for the form to save a change, before the save starts.
+  const [isBusy, setIsBusy] = useState(false);
   const [
     savePattern,
     { isLoading: isSaving, isSuccess, isError, error, reset },
@@ -75,22 +79,31 @@ const SavePatternDialog: React.FC = () => {
     }
   }, [model, selectedComponent, selectedComponentName]);
 
-  const handleSaveClick = useCallback(() => {
-    if (!selectedComponent || !layout) {
+  const handleSaveClick = useCallback(async () => {
+    if (!selectedComponent) {
       return;
     }
 
-    const modelsToSave = {
-      [selectedComponent]: model[selectedComponent],
-    };
-    const thisNode = findComponentByUuid(layout, selectedComponent);
+    // Save what the form shows, including a change it has not saved yet.
+    setIsBusy(true);
+    await waitForComponentUpdates();
+    setIsBusy(false);
+    const state = store.getState();
+    const currentModel = selectModel(state);
+    const thisNode = findComponentByUuid(
+      selectLayout(state),
+      selectedComponent,
+    );
     if (!thisNode) {
       return;
     }
 
+    const modelsToSave = {
+      [selectedComponent]: currentModel[selectedComponent],
+    };
     recurseNodes(thisNode, (node) => {
-      if (model[node.uuid]) {
-        modelsToSave[node.uuid] = model[node.uuid];
+      if (currentModel[node.uuid]) {
+        modelsToSave[node.uuid] = currentModel[node.uuid];
       }
     });
 
@@ -99,7 +112,7 @@ const SavePatternDialog: React.FC = () => {
       model: modelsToSave,
       name: patternName,
     });
-  }, [layout, model, savePattern, selectedComponent, patternName]);
+  }, [savePattern, selectedComponent, patternName, store]);
 
   const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setPatternName(event.target.value);
@@ -139,7 +152,7 @@ const SavePatternDialog: React.FC = () => {
         confirmText: 'Add to library',
         onConfirm: handleSaveClick,
         isConfirmDisabled: !patternName.trim(),
-        isConfirmLoading: isSaving,
+        isConfirmLoading: isSaving || isBusy,
       }}
     >
       <Flex direction="column" gap="2">

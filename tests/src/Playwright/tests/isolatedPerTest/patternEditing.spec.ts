@@ -183,4 +183,59 @@ test.describe('Pattern editing', () => {
     await page.reload();
     await expect(heroes).toHaveCount(3);
   });
+
+  test('creating a pattern keeps a change made just before', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    const heading = 'Heading typed just before';
+    await drupal.login({ username: 'editor', password: 'editor' });
+    await canvas.openCanvas(await canvas.createCanvas());
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
+    await canvas.openLayersPanel();
+
+    // Hold the change's save, so the pattern is created while the change is
+    // on its way.
+    let releaseChange = () => {};
+    const changeHeld = new Promise<void>((resolve) => {
+      releaseChange = resolve;
+    });
+    await page.route(
+      '**/canvas/api/v0/layout/canvas_page/**',
+      async (route) => {
+        if (route.request().method() === 'PATCH') {
+          await changeHeld;
+        }
+        return route.continue();
+      },
+    );
+    await canvas.editComponentProp('heading', heading);
+    await page
+      .getByTestId('canvas-primary-panel')
+      .getByText('Hero', { exact: true })
+      .click({ button: 'right' });
+    await page
+      .getByRole('menu', { name: 'Context menu for Hero' })
+      .getByText('Create pattern')
+      .click();
+    await page.locator('#patternName').fill('Typed hero');
+    const patternSaved = page.waitForRequest(
+      (request) =>
+        request.url().endsWith('/canvas/api/v0/config/pattern') &&
+        request.method() === 'POST',
+    );
+    const confirm = page.getByRole('button', { name: 'Add to library' });
+    await confirm.click();
+    // The dialog waits for the change before it saves.
+    await expect(confirm).toBeDisabled();
+    releaseChange();
+
+    expect(JSON.stringify((await patternSaved).postDataJSON())).toContain(
+      heading,
+    );
+    await expect(page.getByText('Add new pattern')).toBeHidden();
+    await page.unroute('**/canvas/api/v0/layout/canvas_page/**');
+  });
 });

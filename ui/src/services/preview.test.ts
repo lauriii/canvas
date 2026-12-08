@@ -5,6 +5,7 @@ import { renderHook } from '@testing-library/react';
 
 import { makeStore } from '@/app/store';
 import { initialState as configuration } from '@/features/configuration/configurationSlice';
+import { selectModel } from '@/features/layout/layoutModelSlice';
 import {
   isPreviewEditedSince,
   notePreviewEdit,
@@ -19,6 +20,7 @@ import {
   createLayoutSaveQueue,
   previewApi,
   useQueuedPostPreviewMutation,
+  waitForComponentUpdates,
 } from '@/services/preview';
 
 import type { ComponentProps } from 'react';
@@ -149,6 +151,31 @@ describe('updateComponent', () => {
     expect(isStale()).toBe(false);
     await settleA();
     expect(isStale()).toBe(true);
+  });
+
+  it('waits until the form has saved a change to the model', async () => {
+    const { store, patch } = setup();
+    // A form change marks a layout request as in progress at once, and sends
+    // its request after a debounce.
+    document.body.setAttribute(
+      'data-canvas-layout-request-in-progress',
+      'true',
+    );
+    let isSaved = false;
+    waitForComponentUpdates().then(() => {
+      isSaved = true;
+    });
+    await flush();
+    expect(isSaved).toBe(false);
+    const settlePatch = await patch('new');
+    expect(isSaved).toBe(false);
+    await settlePatch();
+    // popCanvasLayoutRequest() removes the attribute after a timer.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(isSaved).toBe(true);
+    expect(selectModel(store.getState())[C]).toEqual({
+      resolved: { text: 'new' },
+    });
   });
 });
 
