@@ -622,6 +622,33 @@ class CanvasConfigEntityHttpApiTest extends HttpApiTestBase {
     // Delete the nested Pattern via the Canvas HTTP API: 204.
     $this->assertExpectedResponse('DELETE', Url::fromUri('base:/canvas/api/v0/config/pattern/nested'), [], 204, NULL, NULL, NULL, NULL);
 
+    // Create a Pattern from a grid, whose child has a placement: 201. The
+    // request, list, and pattern editor responses all carry the placement.
+    $placement = ['tablet' => ['column' => 2, 'row' => 1, 'column_span' => 6, 'row_span' => 2]];
+    $grid_pattern = $nested_components_pattern;
+    $grid_pattern['name'] = 'Grid';
+    $grid_pattern['layout'][0]['type'] = 'layout.grid@824e53c69c911720';
+    $grid_pattern['layout'][0]['slots'][0]['components'] = [
+      ['placement' => $placement] + $nested_components_pattern['layout'][0]['slots'][0]['components'][0],
+    ];
+    $grid_pattern['model'] = [
+      'c4074d1f-149a-4662-aaf3-615151531cf6' => ['resolved' => ['gap' => 16, 'rows' => 4]],
+      'a3ade070-dc70-4989-b078-85cfd8fc741e' => $nested_components_pattern['model']['a3ade070-dc70-4989-b078-85cfd8fc741e'],
+    ];
+    $request_options[RequestOptions::JSON] = $grid_pattern;
+    $this->assertExpectedResponse('POST', $list_url, $request_options, 201, NULL, NULL, NULL, NULL, [
+      'Location' => [
+        "$base/canvas/api/v0/config/pattern/grid",
+      ],
+    ]);
+    $response = $this->makeApiRequest('GET', $list_url, []);
+    $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+    $body = Json::decode((string) $response->getBody());
+    $this->assertSame($placement, $body['grid']['layoutModel']['layout'][0]['slots'][0]['components'][0]['placement']);
+    $response = $this->makeApiRequest('GET', Url::fromUri('base:/canvas/api/v0/layout-pattern/grid'), []);
+    $this->assertSame(200, $response->getStatusCode(), (string) $response->getBody());
+    $this->assertExpectedResponse('DELETE', Url::fromUri('base:/canvas/api/v0/config/pattern/grid'), [], 204, NULL, NULL, NULL, NULL);
+
     // Re-retrieve list: 200, non-empty list. Dynamic Page Cache miss.
     $body = $this->assertExpectedResponse('GET', $list_url, [], 200, ['languages:language_interface', 'user.permissions', 'theme'], ['config:canvas.component.sdc.canvas_test_sdc.props-no-slots', 'config:pattern_list', 'http_response'], 'UNCACHEABLE (request policy)', 'MISS');
     $this->assertSame([

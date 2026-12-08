@@ -16,6 +16,7 @@ use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\EventSubscriber\PageVariantSelectorSubscriber;
 use Drupal\canvas\PageVariantResolver;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
+use Drupal\canvas\Plugin\Canvas\ComponentSource\Layout;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
@@ -234,6 +235,40 @@ final class PageVariantTest extends CanvasKernelTestBase {
     self::assertEqualsCanonicalizing($expected_cacheability->getCacheTags(), $normalized->getCacheTags());
     self::assertEqualsCanonicalizing($expected_cacheability->getCacheContexts(), $normalized->getCacheContexts());
     self::assertSame($expected_cacheability->getCacheMaxAge(), $normalized->getCacheMaxAge());
+  }
+
+  /**
+   * Tests that the client-side tree carries grid placements as decoded arrays.
+   */
+  public function testNormalizePlacement(): void {
+    $grid = Component::load(Layout::GRID_COMPONENT_ID);
+    self::assertInstanceOf(Component::class, $grid);
+    self::assertEntityIsValid($grid);
+    $grid_uuid = $this->container->get('uuid')->generate();
+    $placement = ['tablet' => ['column' => 2, 'row' => 1, 'column_span' => 6, 'row_span' => 2]];
+    $variant = PageVariant::create([
+      'id' => 'grid',
+      'label' => 'Grid',
+      'component_tree' => [
+        [
+          'uuid' => $grid_uuid,
+          'component_id' => Layout::GRID_COMPONENT_ID,
+          'component_version' => $grid->getActiveVersion(),
+          'inputs' => Layout::DEFAULT_SETTINGS,
+        ],
+        [
+          'parent_uuid' => $grid_uuid,
+          'slot' => Layout::GRID_SLOT,
+          'placement' => $placement,
+        ] + self::markerInstance(),
+      ],
+    ]);
+    self::assertEntityIsValid($variant);
+    $variant->save();
+
+    $component_tree = $variant->normalizeForClientSide()->values['component_tree'];
+    self::assertArrayNotHasKey('placement', $component_tree[0]);
+    self::assertSame($placement, $component_tree[1]['placement']);
   }
 
   /**
