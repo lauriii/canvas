@@ -117,7 +117,10 @@ class your theme already styles.
 Each unit has its own bounds, because 1 to 10 rem is not 1 to 10 px. For a
 number without a unit, put `min`, `max`, and `step` next to `value`, and add
 `type: integer` for whole numbers. Only users with the "Use custom style values"
-permission can enter custom values.
+permission can enter custom values. Without the "Use component styles"
+permission, a component an editor adds, for example from a pattern, is saved
+without styles. The layout save response lists such components in
+`stylesRestored`.
 
 ## Different values per screen size
 

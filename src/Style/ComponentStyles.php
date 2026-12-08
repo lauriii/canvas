@@ -678,20 +678,27 @@ final class ComponentStyles {
    * @param bool $is_translation
    *   Whether the update is to a non-default translation.
    *
-   * @return bool
-   *   Whether any styles were restored.
+   * @return array<string, array{styles: array<string, mixed>, reason: 'translation'|'permission'|'new_instance'|'custom_permission'}>
+   *   The instances whose styles were restored, keyed by instance UUID: the
+   *   styles they now have, and why. The reason is `translation` in a
+   *   non-default translation; without "use component styles", it is
+   *   `new_instance` for an instance that did not exist before (a pattern
+   *   insert or a duplicate) and `permission` otherwise; without "use custom
+   *   style values", it is `custom_permission`.
    */
-  public static function restoreUnchangeable(ComponentTreeItemList $list, array $previous, AccountInterface $account, bool $is_translation): bool {
+  public static function restoreUnchangeable(ComponentTreeItemList $list, array $previous, AccountInterface $account, bool $is_translation): array {
     $may_style = !$is_translation && $account->hasPermission(self::USE_PERMISSION);
     $may_use_custom = $account->hasPermission(self::CUSTOM_PERMISSION);
-    $restored = FALSE;
+    $restored = [];
     if ($may_style && $may_use_custom) {
       return $restored;
     }
     foreach ($list->componentTreeItemsIterator() as $item) {
+      $uuid = $item->getUuid();
       $submitted = $item->getStyles();
-      $old = $previous[$item->getUuid()] ?? [];
-      // ponytail: a duplicate made without the permission loses its styles.
+      $old = $previous[$uuid] ?? [];
+      // A new instance has no previous styles, so without the permission it
+      // loses them all: reported as `new_instance`.
       $allowed = $may_style ? $submitted : $old;
       if (!$may_use_custom) {
         foreach ($allowed as $key => $value) {
@@ -708,7 +715,15 @@ final class ComponentStyles {
       }
       if ($allowed !== $submitted) {
         $item->setStyles($allowed);
-        $restored = TRUE;
+        $restored[$uuid] = [
+          'styles' => $allowed,
+          'reason' => match (TRUE) {
+            $is_translation => 'translation',
+            $may_style => 'custom_permission',
+            \array_key_exists($uuid, $previous) => 'permission',
+            default => 'new_instance',
+          },
+        ];
       }
     }
     return $restored;

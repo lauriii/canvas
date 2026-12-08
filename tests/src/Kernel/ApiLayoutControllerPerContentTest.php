@@ -496,9 +496,16 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
       'uuid' => $new_uuid,
       'type' => 'sdc.canvas_test_sdc.props-no-slots@' . $this->contentVersion,
       'slots' => [],
+      // Dropped: the user lacks the "use component styles" permission.
+      'styles' => ['spacing' => 'large'],
     ];
     $response = $this->request(Request::create($url, method: 'POST', content: \json_encode($post, JSON_THROW_ON_ERROR)));
     self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+    // Asserted explicitly: the response schema does not require the key.
+    self::assertSame(
+      [$new_uuid => ['styles' => [], 'reason' => 'new_instance']],
+      self::decodeResponse($response)['stylesRestored'] ?? NULL,
+    );
 
     // Round-trip: the auto-saved slot field contains only the entity content,
     // as an ordinary root (empty parent_uuid, empty slot); the host is absent.
@@ -511,6 +518,7 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     self::assertNull($item->getParentUuid());
     self::assertNull($item->getSlot());
     self::assertSame('sdc.canvas_test_sdc.props-no-slots', $item->getComponentId());
+    self::assertSame([], $item->getStyles());
     // No template-owned row leaked into the entity field.
     self::assertNull($field->getComponentTreeItemByUuid(self::HOST_UUID));
 

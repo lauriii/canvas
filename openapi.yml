@@ -2945,6 +2945,8 @@ paths:
                     description: The HTML preview.
                   autoSaves:
                     $ref: '#/components/schemas/AutoSaveConcurrencyControl'
+                  stylesRestored:
+                    $ref: '#/components/schemas/StylesRestored'
                   previewSlotOverrides:
                     description: The preview entity's override state per exposed slot.
                     $ref: '#/components/schemas/PreviewSlotOverrides'
@@ -3092,6 +3094,8 @@ paths:
                     description: The HTML preview.
                   autoSaves:
                     $ref: '#/components/schemas/AutoSaveConcurrencyControl'
+                  stylesRestored:
+                    $ref: '#/components/schemas/StylesRestored'
         '401':
           description: Unauthorized (unauthenticated) response.
           $ref: '#/components/responses/UnauthorizedErrorResponse'
@@ -3426,6 +3430,8 @@ paths:
                     description: The HTML preview.
                   autoSaves:
                     $ref: '#/components/schemas/AutoSaveConcurrencyControl'
+                  stylesRestored:
+                    $ref: '#/components/schemas/StylesRestored'
         '400':
           description: >
             Malformed request body. In per-content mode, this includes layout
@@ -5286,6 +5292,34 @@ components:
               pattern: '^[a-z0-9]+$'
             additionalProperties:
               $ref: '#/components/schemas/StyleValue'
+    StylesRestored:
+      title: StylesRestored
+      description: >
+        Experimental. The component instances whose submitted styles the server
+        did not store, keyed by component instance UUID. Present only when there
+        is at least one. Each entry has the styles the instance now has and the
+        reason: `translation` (styles are shared by all translations, so only
+        the default translation changes them), `new_instance` (an instance that
+        did not exist before, such as a pattern insert or a duplicate, gets no
+        styles without the "use component styles" permission), `permission`
+        (an existing instance keeps its styles without that permission), or
+        `custom_permission` (a new or changed custom value is not stored
+        without the "use custom style values" permission).
+      type: object
+      additionalProperties:
+        type: object
+        required: [styles, reason]
+        additionalProperties: false
+        properties:
+          styles:
+            description: The styles the instance has after the update. Empty when it has none.
+            anyOf:
+              - $ref: '#/components/schemas/StyleSelection'
+              - type: object
+                maxProperties: 0
+          reason:
+            type: string
+            enum: [translation, new_instance, permission, custom_permission]
     StyleValue:
       title: StyleValue
       description: Experimental. An option ID, a custom value, or a brand kit color reference.
