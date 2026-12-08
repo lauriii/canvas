@@ -10,11 +10,8 @@ import {
   selectLibraryTab,
   setLibraryTab,
 } from '@/features/ui/primaryPanelSlice';
-import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useDebounce from '@/hooks/useDebounce';
-import { getCanvasSettings } from '@/utils/drupal-globals';
-
-import type { ComponentVisibility } from '@/components/list/ComponentList';
+import { useLibraryComponentVisibility } from '@/hooks/useLibraryComponentVisibility';
 
 import styles from './Library.module.css';
 
@@ -39,16 +36,8 @@ const Library = ({ insertOnly = false }: LibraryProps) => {
   const tab = useAppSelector(selectLibraryTab) ?? 'components';
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
-  const headlessSettings = useCanvasHeadlessSettings();
-  const canAccessHeadlessPreview =
-    getCanvasSettings().canAccessHeadlessPreview === true;
-  const externalComponentsOnly =
-    canAccessHeadlessPreview && (headlessSettings?.frontends.length ?? 0) > 0;
-  const componentVisibility: ComponentVisibility = !canAccessHeadlessPreview
-    ? 'non-external-only'
-    : externalComponentsOnly
-      ? 'external-only'
-      : 'non-external-and-fallback-external';
+  const { visibility: componentVisibility, externalComponentsOnly } =
+    useLibraryComponentVisibility();
 
   return (
     <>
