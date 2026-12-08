@@ -60,7 +60,7 @@ describe('Can save and load patterns', () => {
       cy.findByLabelText('Pattern name').type(`${patternName}`);
       cy.findByLabelText('Pattern name').should('have.value', patternName);
 
-      cy.findByText('Add to library').click();
+      cy.findByRole('button', { name: 'Create pattern' }).click();
       // The dialog should close
       cy.findByLabelText('Pattern name').should('not.exist');
 

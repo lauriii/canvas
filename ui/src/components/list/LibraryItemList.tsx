@@ -28,6 +28,8 @@ interface LibraryItemListProps<T extends { id: string; name: string }> {
   topLevelLabel: string;
   itemType: string;
   renderItem: (item: T, extra?: any) => React.ReactNode;
+  // Shown when there are no items and no search term.
+  emptyMessage?: React.ReactNode;
 }
 
 function LibraryItemList<T extends { id: string; name: string }>({
@@ -39,6 +41,7 @@ function LibraryItemList<T extends { id: string; name: string }>({
   topLevelLabel,
   itemType,
   renderItem,
+  emptyMessage,
 }: LibraryItemListProps<T>) {
   const { topLevelComponents, folderComponents } = useMemo(
     () => folderfyComponents(items, folders, isLoading, false, itemType),
@@ -111,7 +114,7 @@ function LibraryItemList<T extends { id: string; name: string }>({
               No results for "<strong>{searchTerm}</strong>" in {topLevelLabel}
             </>
           ) : (
-            <>No items to show in {topLevelLabel}</>
+            (emptyMessage ?? <>No items to show in {topLevelLabel}</>)
           )
         }
       />

@@ -89,6 +89,7 @@ const PatternList = ({
       searchTerm={searchTerm}
       layoutType={LayoutItemType.PATTERN}
       topLevelLabel="Patterns"
+      emptyMessage="No patterns yet. Right-click a component on a page and choose Create pattern."
       itemType="pattern"
       renderItem={renderItem}
     />

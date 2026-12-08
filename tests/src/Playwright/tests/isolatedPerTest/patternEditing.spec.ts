@@ -43,8 +43,10 @@ test.describe('Pattern editing', () => {
     const patternNameDialogInput = page.locator('#patternName');
     await expect(patternNameDialogInput).toBeVisible();
     await patternNameDialogInput.fill(patternName);
-    await page.getByRole('button', { name: 'Add to library' }).click();
-    await expect(page.getByText('Add new pattern')).toBeHidden();
+    await page.getByRole('button', { name: 'Create pattern' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Create pattern' }),
+    ).toBeHidden();
 
     // Open the Patterns tab in the library.
     await canvas.openLibraryPanel();
@@ -135,8 +137,10 @@ test.describe('Pattern editing', () => {
       .getByText('Create pattern')
       .click();
     await page.locator('#patternName').fill('Slow pattern');
-    await page.getByRole('button', { name: 'Add to library' }).click();
-    await expect(page.getByText('Add new pattern')).toBeHidden();
+    await page.getByRole('button', { name: 'Create pattern' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Create pattern' }),
+    ).toBeHidden();
     await canvas.openLibraryPanel();
     await page.getByTestId('canvas-library-patterns-tab-select').click();
     await page
@@ -226,7 +230,7 @@ test.describe('Pattern editing', () => {
         request.url().endsWith('/canvas/api/v0/config/pattern') &&
         request.method() === 'POST',
     );
-    const confirm = page.getByRole('button', { name: 'Add to library' });
+    const confirm = page.getByRole('button', { name: 'Create pattern' });
     await confirm.click();
     // The dialog waits for the change before it saves.
     await expect(confirm).toBeDisabled();
@@ -235,7 +239,9 @@ test.describe('Pattern editing', () => {
     expect(JSON.stringify((await patternSaved).postDataJSON())).toContain(
       heading,
     );
-    await expect(page.getByText('Add new pattern')).toBeHidden();
+    await expect(
+      page.getByRole('dialog', { name: 'Create pattern' }),
+    ).toBeHidden();
     await page.unroute('**/canvas/api/v0/layout/canvas_page/**');
   });
 });
