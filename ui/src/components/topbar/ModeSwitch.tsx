@@ -1,5 +1,11 @@
+import { useId } from 'react';
 import { ComponentInstanceIcon, Pencil1Icon } from '@radix-ui/react-icons';
-import { Flex, SegmentedControl, Tooltip } from '@radix-ui/themes';
+import {
+  Flex,
+  SegmentedControl,
+  Tooltip,
+  VisuallyHidden,
+} from '@radix-ui/themes';
 
 import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 
@@ -22,6 +28,8 @@ export const BUILD_TOOLTIP =
  */
 const ModeSwitch = () => {
   const { mode, canSwitch, switchMode } = useWorkspaceMode();
+  const editDescriptionId = useId();
+  const buildDescriptionId = useId();
   if (!canSwitch) {
     return null;
   }
@@ -38,8 +46,13 @@ const ModeSwitch = () => {
         aria-label="Mode"
       >
         {/* The tooltips wrap the labels: on an item, the tooltip trigger's
-            data-state would replace the item's, and hide the active mode. */}
-        <SegmentedControl.Item value="edit">
+            data-state would replace the item's, and hide the active mode.
+            They open on hover only, so the items also describe themselves
+            to keyboard and screen reader users. */}
+        <SegmentedControl.Item
+          value="edit"
+          aria-describedby={editDescriptionId}
+        >
           <Tooltip content={EDIT_TOOLTIP}>
             <Flex as="span" align="center" gap="1">
               <Pencil1Icon />
@@ -47,7 +60,10 @@ const ModeSwitch = () => {
             </Flex>
           </Tooltip>
         </SegmentedControl.Item>
-        <SegmentedControl.Item value="build">
+        <SegmentedControl.Item
+          value="build"
+          aria-describedby={buildDescriptionId}
+        >
           <Tooltip content={BUILD_TOOLTIP}>
             <Flex as="span" align="center" gap="1">
               <ComponentInstanceIcon />
@@ -56,6 +72,8 @@ const ModeSwitch = () => {
           </Tooltip>
         </SegmentedControl.Item>
       </SegmentedControl.Root>
+      <VisuallyHidden id={editDescriptionId}>{EDIT_TOOLTIP}</VisuallyHidden>
+      <VisuallyHidden id={buildDescriptionId}>{BUILD_TOOLTIP}</VisuallyHidden>
     </span>
   );
 };

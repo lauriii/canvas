@@ -4,7 +4,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
-import ModeSwitch from '@/components/topbar/ModeSwitch';
+import ModeSwitch, {
+  BUILD_TOOLTIP,
+  EDIT_TOOLTIP,
+} from '@/components/topbar/ModeSwitch';
 import { setReturnTo } from '@/features/ui/uiSlice';
 import { pageDataFormApi } from '@/services/pageDataForm';
 
@@ -82,6 +85,16 @@ describe('ModeSwitch', () => {
   ])('shows %s as %s', (location, mode) => {
     renderSwitch(location);
     expect(screen.getByRole('radio', { name: mode })).toBeChecked();
+  });
+
+  it('describes each mode to keyboard and screen reader users', () => {
+    renderSwitch('/editor');
+    expect(
+      screen.getByRole('radio', { name: 'Edit' }),
+    ).toHaveAccessibleDescription(EDIT_TOOLTIP);
+    expect(
+      screen.getByRole('radio', { name: 'Build' }),
+    ).toHaveAccessibleDescription(BUILD_TOOLTIP);
   });
 
   it('shows the Build segment in violet', () => {
