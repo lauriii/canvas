@@ -148,6 +148,8 @@ const Topbar = () => {
               )}
               {hasPersonalizeExtensionAvailable && (
                 <>
+                  {/* "Personalize", not "Builder": that would read like the
+                      Edit/Build switch next to it. */}
                   <Button
                     variant={isEditor ? 'soft' : 'ghost'}
                     color={isEditor ? 'blue' : 'gray'}
@@ -155,7 +157,7 @@ const Topbar = () => {
                   >
                     <CardStackPlusIcon />
                     <span className={isEditor ? '' : 'visually-hidden'}>
-                      Builder
+                      Personalize
                     </span>
                   </Button>
                   <Button
