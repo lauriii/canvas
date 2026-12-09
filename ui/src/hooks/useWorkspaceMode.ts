@@ -47,16 +47,19 @@ export const TASK_PARAM = 'task';
 export const BRAND_KIT_TASK = 'brand-kit';
 
 /**
- * The search parameter that holds the Build route something was opened from.
+ * The search parameter that holds where a Build location was opened from.
  *
- * The brand kit opened from a Build route that shows no page (the Build home,
- * headless frontends) opens over a page. This parameter keeps Build's tools
- * while it is open, and leads back to that route when it closes.
+ * It has two uses:
+ * - On Build's sections and editors, the Edit page Build was entered from
+ *   (/editor/node/3/component/<uuid>). "‹ <page>" and "Back to <page>" lead
+ *   there. See features/build/shell/workspaceReturn.ts.
+ * - On the page of an extension that appears in both modes, the Build route
+ *   it was opened from, so the page stays in Build.
  *
- * A page extension that appears in both modes is opened from Build's side
- * menu with this parameter, so its page stays in Build.
+ * Each reader only accepts its own kind of path, so one can't be taken for
+ * the other.
  *
- * @see getTaskOrigin()
+ * @see getEditReturnFrom()
  * @see getExtensionOrigin()
  */
 export const TASK_FROM_PARAM = 'from';
@@ -403,7 +406,15 @@ const useWorkspaceMode = () => {
           ),
         );
       }
-      navigate(withFrom(lastBuildPath ?? BUILD_HOME_PATH, from));
+      const target = withFrom(lastBuildPath ?? BUILD_HOME_PATH, from);
+      const [targetPath, targetQuery = ''] = target.split('?');
+      // The page of an extension in both modes keeps the Build route it was
+      // opened from in ?from=: the page to return to is stored instead.
+      navigate(
+        isBuildLocation(targetPath, `?${targetQuery}`)
+          ? target
+          : (lastBuildPath ?? BUILD_HOME_PATH),
+      );
     },
     [mode, navigate, returnToPage, pathname, returnTo, lastBuildPath, dispatch],
   );

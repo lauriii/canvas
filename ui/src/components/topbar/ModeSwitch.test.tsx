@@ -19,7 +19,7 @@ import { pageDataFormApi } from '@/services/pageDataForm';
 import type { ReturnTo } from '@/features/ui/uiSlice';
 
 // URL-encoded slashes, as in ?from=%2Feditor.
-// @cspell:ignore Feditor Fcanvas Fnode Fcomponent Fabc
+// @cspell:ignore Feditor Fcanvas Fnode Fcomponent Fabc Fbuild Fpatterns
 
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
@@ -148,6 +148,29 @@ describe('ModeSwitch', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(
       /^\/pattern\/hero$/,
     );
+  });
+
+  it('goes back to a page extension in both modes, keeping it in Build', () => {
+    mocks.settings = {
+      ...mocks.settings,
+      pageExtensions: [{ id: 'both', name: 'Both', modes: ['edit', 'build'] }],
+    };
+    const { store } = renderSwitch('/editor/node/3');
+    act(() => {
+      store.dispatch(
+        setLastBuildLocation({
+          path: '/app/both?from=%2Fbuild%2Fpatterns',
+          section: null,
+        }),
+      );
+    });
+    fireEvent.click(screen.getByRole('radio', { name: 'Build' }));
+
+    // Its ?from= stays the Build route; the page is stored to return to.
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/app\/both\?from=%2Fbuild%2Fpatterns$/,
+    );
+    expect(store.getState().ui.returnTo?.path).toBe('/editor/node/3');
   });
 
   it('goes back to the page Build was opened from (?from=)', () => {

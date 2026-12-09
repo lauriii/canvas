@@ -37,6 +37,8 @@ const RAIL_WIDTH = '48px';
  * Users who may only edit patterns get Build on a pattern, without the
  * Edit | Build switch.
  *
+ * @todo Spec section 4 sends users without canBuild() to /editor: get a product decision on pattern-only users, who would lose pattern editing.
+ *
  * @see canBuild()
  */
 export const canOpenBuild = (): boolean =>
@@ -97,10 +99,13 @@ const BuildShell = () => {
   const { section, editor: isEditor } = useBuildRoute();
   const isPermitted = useBuildSectionAccess();
   const { hasModeExtensions } = useHasModeExtensions('build');
-  useRecordBuildLocation(section ?? null);
+  const { from } = useWorkspaceReturn();
+  const mayOpenBuild = canOpenBuild();
+  useRecordBuildLocation(section ?? null, mayOpenBuild);
 
-  if (!canOpenBuild()) {
-    return <Navigate to={EDIT_HOME_PATH} replace />;
+  if (!mayOpenBuild) {
+    // Back to the page the link came from, if any.
+    return <Navigate to={from ?? EDIT_HOME_PATH} replace />;
   }
 
   const isCodeEditor = !!isEditor && section === 'components';

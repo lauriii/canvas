@@ -27,7 +27,7 @@ import type { AppStore } from '@/app/store';
 import type { BuildRouteHandle } from '@/features/build/shell/buildRoute';
 
 // URL-encoded slashes, as in ?from=%2Feditor.
-// @cspell:ignore Feditor Fcanvas Fcomponent Fabc
+// @cspell:ignore Feditor Fcanvas Fcomponent Fabc Fbuild Fpatterns
 
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
@@ -147,6 +147,10 @@ const renderBuild = (location: string, store: AppStore = makeStore()) => {
                 handle: handle({ section: section.id }),
               })),
               {
+                path: '/app/:extensionId',
+                element: <div>Extension page</div>,
+              },
+              {
                 path: '/pattern/:patternId',
                 element: <div>Pattern editor</div>,
                 handle: handle({
@@ -185,6 +189,16 @@ describe('BuildShell', () => {
     mocks.permissions = [];
     renderBuild('/build/patterns');
     expect(location()).toBe('/editor');
+  });
+
+  it('sends users who may not build back to the page they came from', () => {
+    mocks.permissions = [];
+    const store = renderBuild(
+      '/build/brand-kit?from=%2Feditor%2Fcanvas_page%2F7',
+    );
+    expect(location()).toBe('/editor/canvas_page/7');
+    // Nothing is remembered for them.
+    expect(selectLastBuildPath(store.getState())).toBeNull();
   });
 
   it('opens the first section the user may use at /build, keeping ?from=', () => {
@@ -238,6 +252,16 @@ describe('BuildShell', () => {
       '/build/patterns?q=hero',
     );
     expect(selectLastBuildSection(store.getState())).toBe('patterns');
+  });
+
+  it('keeps the Build route a page extension in both modes was opened from', () => {
+    mocks.settings = {
+      pageExtensions: [{ id: 'both', name: 'Both', modes: ['edit', 'build'] }],
+    };
+    const store = renderBuild('/app/both?from=%2Fbuild%2Fpatterns');
+    expect(selectLastBuildPath(store.getState())).toBe(
+      '/app/both?from=%2Fbuild%2Fpatterns',
+    );
   });
 
   it('keeps the page Build was entered from on its navigation links', () => {

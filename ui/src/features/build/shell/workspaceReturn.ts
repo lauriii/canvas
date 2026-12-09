@@ -29,7 +29,11 @@ import type { ReturnTo } from '@/features/ui/uiSlice';
  * A link from an Edit page into Build carries the page as ?from=<path>. It
  * always wins over the stored state: it is in the URL, so it survives
  * reloads and is exact for the tab that opened it. Only an Edit path counts,
- * so the parameter can't lead anywhere else.
+ * so the parameter can't lead anywhere else. Build's links (navigation,
+ * breadcrumb, item menu) keep it.
+ *
+ * The page of an extension in both modes uses ?from= for the Build route it
+ * was opened from instead: see TASK_FROM_PARAM.
  *
  * @see useReturnTo()
  * @see useWorkspaceMode()
@@ -141,18 +145,30 @@ export const useWorkspaceReturn = () => {
 /**
  * Records the current Build location and section, for coming back to them.
  *
- * ?from= is left out of the location: it belongs to one visit from a page.
+ * A ?from= naming an Edit page is left out of the location: it belongs to one
+ * visit from a page. A ?from= naming a Build route is kept: it is what keeps
+ * the page of an extension in both modes in Build.
  *
  * Call it once, from the Build shell.
  *
  * @param section
  *   The id of the Build section the location belongs to, if any.
+ * @param enabled
+ *   (optional) Whether to record it. Users who may not open Build record
+ *   nothing.
+ *
+ * @see getExtensionOrigin()
  */
-export const useRecordBuildLocation = (section: string | null) => {
+export const useRecordBuildLocation = (
+  section: string | null,
+  enabled = true,
+) => {
   const dispatch = useAppDispatch();
   const { pathname, search } = useLocation();
-  const path = `${pathname}${withoutFrom(search)}`;
+  const path = `${pathname}${getEditReturnFrom(search) ? withoutFrom(search) : search}`;
   useEffect(() => {
-    dispatch(setLastBuildLocation({ path, section }));
-  }, [dispatch, path, section]);
+    if (enabled) {
+      dispatch(setLastBuildLocation({ path, section }));
+    }
+  }, [dispatch, path, section, enabled]);
 };
