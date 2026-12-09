@@ -352,7 +352,13 @@
   font-size: var(--font-size-1);
 }
 
-/* A select's trigger shows the chosen option's label only. */
+/* A select's trigger shows the chosen option's label only, as inline text,
+   so a long label still ends in an ellipsis. */
+.select .optionText {
+  display: inline;
+  max-width: none;
+}
+
 .select .optionDescription {
   display: none;
 }
