@@ -274,6 +274,8 @@ interface BuildSectionPageProps<T> {
   // The item page, and the item's editor (null when it has none).
   getItemPath: (row: T) => string;
   getEditorPath: (row: T) => string | null;
+  // The icon of the row's "Edit" button, e.g. code for code components.
+  editorIcon?: ReactNode;
   // The items of the row's "⋯" menu.
   rowMenu?: (row: T) => ReactNode;
   // Called with the ids of rows as they scroll into view.
@@ -306,6 +308,7 @@ const BuildSectionPage = <T,>({
   getRowLabel,
   getItemPath,
   getEditorPath,
+  editorIcon = <Pencil1Icon />,
   rowMenu,
   onRowSeen,
   empty,
@@ -454,7 +457,7 @@ const BuildSectionPage = <T,>({
                         onClick={() => open(row, true)}
                         aria-label={`Edit ${label}`}
                       >
-                        <Pencil1Icon />
+                        {editorIcon}
                         Edit
                       </Button>
                     )}

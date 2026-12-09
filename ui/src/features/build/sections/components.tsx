@@ -5,7 +5,6 @@ import {
   CodeIcon,
   ComponentInstanceIcon,
   FileTextIcon,
-  Pencil1Icon,
 } from '@radix-ui/react-icons';
 import {
   Badge,
@@ -606,6 +605,7 @@ export const CodeComponentsSection = () => {
       getRowLabel={getRowLabel}
       getItemPath={getItemPath}
       getEditorPath={getEditorPath}
+      editorIcon={<CodeIcon />}
       isSettling={!!onPage?.isSelected && isCounting}
       onRowSeen={markSeen}
       rowMenu={(row) => <CodeComponentRowMenu row={row} />}
@@ -879,7 +879,7 @@ export const CodeComponentItemPage = () => {
             navigate(withFrom(getCodeComponentEditorPath(row.id), from))
           }
         >
-          <Pencil1Icon />
+          <CodeIcon />
           Edit code
         </Button>
       }
