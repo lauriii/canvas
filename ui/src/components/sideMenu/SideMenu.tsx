@@ -231,6 +231,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({ panels }) => {
                   item.enabled ? () => handleMenuClick(item.id) : undefined
                 }
                 aria-label={item.label}
+                aria-pressed={activePanel === item.id}
               >
                 {item.icon}
               </Button>

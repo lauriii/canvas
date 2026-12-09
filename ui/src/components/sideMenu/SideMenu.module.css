@@ -63,21 +63,37 @@
   background: none;
 }
 
-/* Styled like Build's rail entries around them. */
+/* Styled like Build's rail entries around them: 32px targets with 16px
+   icons. An open panel shows as pressed, gray: the accent marks the current
+   section only. */
+.panelsOnly {
+  gap: var(--space-1);
+}
+
 .panelsOnly .menuItem.menuItem {
-  width: 28px;
-  height: 28px;
+  width: var(--space-6);
+  height: var(--space-6);
   color: var(--gray-11);
   border-radius: var(--radius-2);
 }
 
+.panelsOnly .menuItem.menuItem svg {
+  width: 16px;
+  height: 16px;
+}
+
 .panelsOnly .menuItem.menuItem:hover {
   color: var(--gray-12);
-  background: var(--gray-3);
+  background: var(--gray-a3);
 }
 
 .panelsOnly .menuItem.menuItem.active {
-  color: var(--accent-11);
+  color: var(--gray-12);
   outline: none;
-  background: var(--accent-3);
+  background: var(--gray-a4);
+}
+
+.panelsOnly .menuItem.menuItem:focus-visible {
+  outline: 2px solid var(--focus-8);
+  outline-offset: -1px;
 }
