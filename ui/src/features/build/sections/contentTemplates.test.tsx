@@ -290,6 +290,10 @@ describe('ContentTemplatesSection', () => {
       screen.getByRole('button', { name: 'More for Image · Full content' }),
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
+    // Named as Build names it, not by its label.
+    expect(
+      screen.getByText(/delete "Image · Full content"\?/),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(mocks.remove).toHaveBeenCalledWith('media.image.full');
     // The list stays.

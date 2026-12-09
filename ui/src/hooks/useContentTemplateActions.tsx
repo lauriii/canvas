@@ -31,6 +31,8 @@ const useContentTemplateActions = ({
   const [deleteTarget, setDeleteTarget] = useState<TemplateViewMode | null>(
     null,
   );
+  // The name the confirmation uses, e.g. Build's "Article · Teaser".
+  const [deleteName, setDeleteName] = useState<string | null>(null);
   const [deleteContentTemplate, { isLoading, error, isError, reset }] =
     useDeleteContentTemplateMutation();
   const [updateContentTemplate] = useUpdateContentTemplateMutation();
@@ -93,6 +95,20 @@ const useContentTemplateActions = ({
     [updateContentTemplate],
   );
 
+  /**
+   * Asks to confirm, then deletes a content template.
+   *
+   * @param name
+   *   The name the confirmation uses. Defaults to the template's label.
+   */
+  const confirmDelete = useCallback(
+    (template: TemplateViewMode, name?: string) => {
+      setDeleteTarget(template);
+      setDeleteName(name ?? null);
+    },
+    [],
+  );
+
   const handleDelete = async () => {
     if (!deleteTarget) {
       return;
@@ -120,7 +136,7 @@ const useContentTemplateActions = ({
       onOpenChange={() => {}}
       open
       title="Delete template"
-      description={`Are you sure you want to delete "${deleteTarget.label}"? This action cannot be undone.`}
+      description={`Are you sure you want to delete "${deleteName ?? deleteTarget.label}"? This action cannot be undone.`}
       error={
         isError
           ? {
@@ -153,8 +169,7 @@ const useContentTemplateActions = ({
     pageTemplateOptions,
     setPageTemplate,
     setEnabled,
-    // Asks to confirm, then deletes.
-    confirmDelete: setDeleteTarget,
+    confirmDelete,
     dialogs,
   };
 };

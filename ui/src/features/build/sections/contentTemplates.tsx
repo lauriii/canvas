@@ -305,7 +305,7 @@ const useTemplateRowActions = (
           id: 'delete',
           label: 'Delete…',
           color: 'red' as const,
-          onSelect: () => actions.confirmDelete(template),
+          onSelect: () => actions.confirmDelete(template, row.name),
         },
       ];
     },
