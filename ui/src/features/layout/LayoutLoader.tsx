@@ -4,7 +4,10 @@ import { useParams } from 'react-router';
 import { skipToken } from '@reduxjs/toolkit/query';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { clearSelection } from '@/features/ui/uiSlice';
+import {
+  clearContentTabFieldName,
+  clearSelection,
+} from '@/features/ui/uiSlice';
 import { useUndoRedo } from '@/hooks/useUndoRedo';
 import { useGetPageLayoutQuery } from '@/services/componentAndLayout';
 
@@ -38,6 +41,8 @@ const LayoutLoader = () => {
   useEffect(() => {
     dispatch(setInitialized(false));
     dispatch(clearSelection());
+    // The Content tab's field target belongs to the previous entity.
+    dispatch(clearContentTabFieldName());
     if (entityId && entityType) {
       refetch();
     }
@@ -70,6 +75,7 @@ const LayoutLoader = () => {
           slotDefaults: fetchedLayout.slotDefaults,
           contentTemplate: fetchedLayout.contentTemplate,
           editFormUrl: fetchedLayout.editFormUrl,
+          templateFieldProps: fetchedLayout.templateFieldProps,
           emptySlotMarkerType: fetchedLayout.emptySlotMarkerType,
           // We don't need to update the preview here - it is done in the layout
           // api's onQueryStarted method - @see componentAndLayout.ts

@@ -75,6 +75,8 @@ export interface uiSliceState {
   collapsedLayers: string[];
   // The active tab of the contextual panel.
   contextualPanelTab: ContextualPanelTab;
+  // Per-content editing: the field the Content tab's edit form link jumps to.
+  contentTabFieldName: string | null;
   targetSlot: string | undefined; //uuid of slot being hovered when dragging
   viewportWidth: number;
   viewportMinHeight: number;
@@ -140,6 +142,7 @@ export const initialState: uiSliceState = {
   },
   collapsedLayers: [],
   contextualPanelTab: 'pageData',
+  contentTabFieldName: null,
   PreviouslyEdited: { name: '', path: '' },
 };
 
@@ -411,8 +414,23 @@ export const uiSlice = createAppSlice({
     setContextualPanelTab: create.reducer(
       (state, action: PayloadAction<ContextualPanelTab>) => {
         state.contextualPanelTab = action.payload;
+        state.contentTabFieldName = null;
       },
     ),
+    // Per-content editing: opens the Content tab, with its edit form link
+    // pointing at a field.
+    showFieldInContentTab: create.reducer(
+      (state, action: PayloadAction<string>) => {
+        state.contextualPanelTab = 'content';
+        state.contentTabFieldName = action.payload;
+      },
+    ),
+    // Per-content editing: drops the field target, for example when another
+    // entity loads, so the edit form link does not jump to the previous
+    // entity's field.
+    clearContentTabFieldName: create.reducer((state) => {
+      state.contentTabFieldName = null;
+    }),
   }),
   // You can define your selectors here. These selectors receive the slice
   // state as their first argument.
@@ -502,6 +520,9 @@ export const uiSlice = createAppSlice({
     selectContextualPanelTab: (ui): ContextualPanelTab => {
       return ui.contextualPanelTab;
     },
+    selectContentTabFieldName: (ui): string | null => {
+      return ui.contentTabFieldName;
+    },
   },
 });
 
@@ -544,6 +565,8 @@ export const {
   removeCollapsedLayers,
   setCurrentRoute,
   setContextualPanelTab,
+  showFieldInContentTab,
+  clearContentTabFieldName,
 } = uiSlice.actions;
 
 export const {
@@ -571,6 +594,7 @@ export const {
   selectPreviouslyEdited,
   selectCurrentRoute,
   selectContextualPanelTab,
+  selectContentTabFieldName,
 } = uiSlice.selectors;
 
 // Memoized selectors using createSelector for better performance

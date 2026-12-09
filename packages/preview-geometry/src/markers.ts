@@ -185,7 +185,8 @@ const PROP_MARKER_PATTERN = /^canvas-prop-(start|end)-(.+)$/;
  * Discovers the prop boundaries Drupal emits around Twig prop prints.
  *
  * Prop markers are kept apart from component, slot and region boundaries
- * because they are not measured: they only map a prop to its DOM range.
+ * because geometry snapshots do not measure them: they only map a prop to its
+ * DOM range. measureCanvasPropBoundary() measures one on demand.
  * The markers carry the Twig variable name, so a boundary is not guaranteed
  * to belong to a prop; callers must check the name against the component.
  */

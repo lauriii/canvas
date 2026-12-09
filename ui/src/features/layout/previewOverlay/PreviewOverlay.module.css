@@ -160,6 +160,32 @@
   }
 }
 
+/* Per-content editing: an entity field that the template renders. Clicking it
+   opens the field's editor. The name tag shows on hover only. */
+.templateFieldOverlay {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  border: none;
+  outline: 1px solid transparent;
+  background: transparent;
+
+  .templateFieldTag {
+    display: none;
+  }
+
+  &:hover,
+  &:focus-visible {
+    outline: 1px solid var(--color-outline-component);
+
+    .templateFieldTag {
+      display: block;
+    }
+  }
+}
+
 /* Per-content editing: shown over an inherited exposed slot while a component
    is dragged. The slot has no drop zones until it is overridden. */
 .inheritedSlotDragHint {

@@ -40,6 +40,7 @@ import StylesPageNotice from '@/features/styles/StylesPageNotice';
 import { useStyleClipboardShortcuts } from '@/features/styles/useStyleClipboard';
 import {
   EditorFrameContext,
+  selectContentTabFieldName,
   selectContextualPanelTab,
   selectEditorFrameContext,
   selectIsMultiSelect,
@@ -77,6 +78,13 @@ const ContextualPanel: React.FC = () => {
   // fields Canvas keeps in its own form.
   const isPerContentMode = useAppSelector(selectIsPerContentMode);
   const editFormUrl = useAppSelector(selectEditFormUrl);
+  // A click on a template field that Page data lacks points the edit form
+  // link at that field's form element wrapper.
+  const contentTabFieldName = useAppSelector(selectContentTabFieldName);
+  const editFormLink =
+    editFormUrl && contentTabFieldName
+      ? `${editFormUrl}#edit-${contentTabFieldName.replaceAll('_', '-')}-wrapper`
+      : editFormUrl;
   const contentTemplateId =
     isTemplateContext && entityType && bundle && viewMode
       ? `${entityType}.${bundle}.${viewMode}`
@@ -323,7 +331,7 @@ const ContextualPanel: React.FC = () => {
                         Fields that are part of the template are edited in the
                         CMS.
                       </Text>
-                      {editFormUrl && (
+                      {editFormLink && (
                         <Button
                           asChild
                           size="1"
@@ -333,7 +341,7 @@ const ContextualPanel: React.FC = () => {
                           )}
                         >
                           <a
-                            href={editFormUrl}
+                            href={editFormLink}
                             target="_blank"
                             rel="noreferrer"
                             data-testid="canvas-content-tab-edit-form-link"

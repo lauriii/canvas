@@ -5,6 +5,11 @@
  * uses snake_case.
  */
 
+import {
+  discoverCanvasPropBoundaries,
+  measureCanvasPropBoundary,
+} from '@drupal-canvas/preview-geometry';
+
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import {
   findComponentByUuid,
@@ -12,12 +17,17 @@ import {
 } from '@/features/layout/layoutUtils';
 
 import type {
+  CanvasGeometryRoot,
+  CanvasRect,
+} from '@drupal-canvas/preview-geometry';
+import type {
   ComponentNode,
   ExposedSlotDefinition,
   RegionNode,
   SlotDefaultContent,
   SlotNode,
   SlotOverrideState,
+  TemplateFieldProps,
 } from '@/features/layout/layoutModelSlice';
 
 /**
@@ -114,6 +124,38 @@ export const findExposedSlotEntry = (
 export const exposedSlotGeometryId = (
   definition: ExposedSlotDefinition,
 ): string => `${definition.componentUuid}/${definition.slotName}`;
+
+/**
+ * Measures where a per-content preview prints the template's entity fields.
+ *
+ * Only props in `templateFieldProps` count. A prop that printed nothing
+ * measurable, such as an empty value or a value inside an attribute, is
+ * skipped. A prop printed more than once keeps its first measured range.
+ *
+ * @returns Rectangles keyed by `{componentUuid}/{propName}`.
+ */
+export const measureTemplateFieldRects = (
+  root: CanvasGeometryRoot,
+  templateFieldProps: TemplateFieldProps | undefined,
+): Record<string, CanvasRect> => {
+  const rects: Record<string, CanvasRect> = {};
+  if (!templateFieldProps || Object.keys(templateFieldProps).length === 0) {
+    return rects;
+  }
+  discoverCanvasPropBoundaries(root).forEach((boundary) => {
+    if (
+      rects[boundary.id] ||
+      !templateFieldProps[boundary.componentUuid]?.[boundary.propName]
+    ) {
+      return;
+    }
+    const rect = measureCanvasPropBoundary(boundary);
+    if (rect) {
+      rects[boundary.id] = rect;
+    }
+  });
+  return rects;
+};
 
 /**
  * Whether a per-content slot region inherits the template default.

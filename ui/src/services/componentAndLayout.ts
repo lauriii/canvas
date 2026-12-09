@@ -29,6 +29,7 @@ import type {
   RootLayoutModel,
   SlotDefaultContent,
   SlotOverrideState,
+  TemplateFieldProps,
 } from '@/features/layout/layoutModelSlice';
 import type { StylesRestored } from '@/features/styles/stylesRestored';
 import type {
@@ -64,6 +65,9 @@ export type LayoutApiResponse = RootLayoutModel & {
   slotDefaults?: Record<string, SlotDefaultContent | null>;
   contentTemplate?: PerContentTemplateInfo;
   editFormUrl?: string | null;
+  // Per-content editing: the template's props that print an entity field,
+  // which the preview wraps in prop markers.
+  templateFieldProps?: TemplateFieldProps;
   // The `<id>@<version>` type of the empty slot marker (per-content mode).
   emptySlotMarkerType?: string;
   // For content entities: the page variant rendering this entity, null when

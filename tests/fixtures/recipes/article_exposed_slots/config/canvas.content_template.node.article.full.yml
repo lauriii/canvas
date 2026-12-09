@@ -18,7 +18,9 @@ component_tree:
     component_id: sdc.canvas_test_sdc.props-slots
     component_version: 0e79e884426a53ae
     inputs:
-      heading: 'Templated article'
+      heading:
+        sourceType: entity-field
+        expression: 'ℹ︎␜entity:node:article␝title␞␟value'
   -
     uuid: 0d4c6b1e-5f3a-4b2c-9e8d-1a2b3c4d5e6f
     component_id: sdc.canvas_test_sdc.heading

@@ -7,6 +7,8 @@ It provides:
 
 - marker formatting plus discovery and measurement of component, slot, and
   region boundaries;
+- discovery of the prop boundaries Drupal prints around Twig prop output, and
+  on-demand measurement of one prop's output;
 - an observer that reports geometry when preview layout changes;
 - validation for serializable geometry snapshots;
 - the shared empty-slot and empty-region placeholder stylesheet.

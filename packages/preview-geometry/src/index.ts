@@ -21,6 +21,7 @@ export {
   getCanvasStackDirection,
   measureCanvasBoundary,
   measureCanvasGeometry,
+  measureCanvasPropBoundary,
   unionCanvasRects,
 } from './measure';
 export { createCanvasGeometryObserver } from './observer';

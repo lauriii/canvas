@@ -141,6 +141,24 @@ export interface PerContentTemplateInfo {
   links?: { 'edit-form'?: string };
 }
 
+/**
+ * A template prop that prints a field of the edited entity, in per-content
+ * editing.
+ */
+export interface TemplateFieldProp {
+  fieldName: string;
+  label: string;
+}
+
+/**
+ * Template field props keyed by template-owned component UUID, then by prop
+ * name.
+ */
+export type TemplateFieldProps = Record<
+  string,
+  Record<string, TemplateFieldProp>
+>;
+
 export interface LayoutModelSliceState extends RootLayoutModel {
   updatePreview: boolean;
   isInitialized?: boolean;
@@ -158,6 +176,8 @@ export interface LayoutModelSliceState extends RootLayoutModel {
   contentTemplate?: PerContentTemplateInfo;
   // Per-content editing: the URL of the entity's own edit form.
   editFormUrl?: string | null;
+  // Per-content editing: the template's props that print an entity field.
+  templateFieldProps?: TemplateFieldProps;
   emptySlotMarkerType?: string;
   perContentMode?: boolean;
 }
@@ -905,6 +925,7 @@ export const layoutModelSlice = createSlice({
           slotDefaults,
           contentTemplate,
           editFormUrl,
+          templateFieldProps,
           emptySlotMarkerType,
         } = action.payload;
         state.layout = layout;
@@ -918,6 +939,7 @@ export const layoutModelSlice = createSlice({
         state.slotDefaults = slotDefaults;
         state.contentTemplate = contentTemplate;
         state.editFormUrl = editFormUrl;
+        state.templateFieldProps = templateFieldProps;
         state.emptySlotMarkerType = emptySlotMarkerType;
         // Only the Layout API response for a templated entity has
         // `slotOverrides`, so its presence means per-content mode.
@@ -1341,6 +1363,8 @@ export const selectPerContentTemplateInfo = (state: StateWithHistoryWrapper) =>
   state.layoutModel.present.contentTemplate;
 export const selectEditFormUrl = (state: StateWithHistoryWrapper) =>
   state.layoutModel.present.editFormUrl;
+export const selectTemplateFieldProps = (state: StateWithHistoryWrapper) =>
+  state.layoutModel.present.templateFieldProps;
 export const selectIsPerContentMode = (state: StateWithHistoryWrapper) =>
   Boolean(state.layoutModel.present.perContentMode);
 

@@ -11,6 +11,7 @@ import {
   getCanvasTemplateMarkerAttributes,
   isCanvasGeometrySnapshot,
   measureCanvasBoundary,
+  measureCanvasPropBoundary,
   parseCanvasCommentMarker,
   unionCanvasRects,
 } from './index';
@@ -217,6 +218,26 @@ describe('preview marker discovery', () => {
     expect(discoverCanvasBoundaries(document).map(({ type }) => type)).toEqual([
       'component',
     ]);
+  });
+
+  it('measures a prop by its printed output', () => {
+    document.body.innerHTML = `
+      <h2><!-- canvas-prop-start-c1/heading --><span>Title</span><!-- canvas-prop-end-c1/heading --></h2>
+      <!-- canvas-prop-start-c1/empty --><!-- canvas-prop-end-c1/empty -->
+    `;
+    mockClientRects(document.querySelector('span')!, [domRect(10, 20, 50, 30)]);
+
+    const [heading, empty] = discoverCanvasPropBoundaries(document);
+    expect(measureCanvasPropBoundary(heading)).toEqual({
+      top: 20,
+      right: 60,
+      bottom: 50,
+      left: 10,
+      width: 50,
+      height: 30,
+    });
+    // A prop that printed nothing has no rectangle.
+    expect(measureCanvasPropBoundary(empty)).toBeNull();
   });
 });
 

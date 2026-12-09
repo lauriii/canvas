@@ -1,6 +1,6 @@
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
 import { act, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -18,6 +18,7 @@ import {
   getSlotRegionState,
   isEmptySlotMarkerNode,
   isInheritedSlotRegion,
+  measureTemplateFieldRects,
 } from '@/features/layout/exposedSlots';
 import DeleteComponentWithExposedSlotsDialog from '@/features/layout/exposeSlot/DeleteComponentWithExposedSlotsDialog';
 import {
@@ -37,10 +38,16 @@ import {
   setPreviewSlotOverrides,
   updateExposedSlotLabel,
 } from '@/features/layout/layoutModelSlice';
+import TemplateFieldOverlay from '@/features/layout/previewOverlay/TemplateFieldOverlay';
 import { setDialogWithDataOpen } from '@/features/ui/dialogSlice';
 import {
+  clearContentTabFieldName,
+  selectContentTabFieldName,
+  selectContextualPanelTab,
   selectSelectedComponentUuid,
+  setContextualPanelTab,
   setSelection,
+  showFieldInContentTab,
   UndoRedoActionCreators,
 } from '@/features/ui/uiSlice';
 import {
@@ -586,6 +593,110 @@ describe('per-content mode helpers', () => {
     expect(
       filterNonMarkerComponents([marker, ordinary]).map((c) => c.uuid),
     ).toEqual(['c-1']);
+  });
+
+  describe('template fields', () => {
+    const titleField = { fieldName: 'title', label: 'Title' };
+    const templateFieldProps = { host: { heading: titleField } };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      document.body.innerHTML = '';
+    });
+
+    it('measures only mapped props that printed something', () => {
+      const root = document.createElement('div');
+      root.innerHTML = `
+        <h1><!-- canvas-prop-start-host/heading --><span>A templated node</span><!-- canvas-prop-end-host/heading --></h1>
+        <p><!-- canvas-prop-start-host/text --><span>Not a field</span><!-- canvas-prop-end-host/text --></p>
+        <p><!-- canvas-prop-start-other/heading --><span>Not the template</span><!-- canvas-prop-end-other/heading --></p>
+      `;
+      document.body.append(root);
+      root.querySelectorAll('span').forEach((span) =>
+        vi.spyOn(span, 'getClientRects').mockReturnValue([
+          {
+            top: 10,
+            right: 110,
+            bottom: 30,
+            left: 10,
+            width: 100,
+            height: 20,
+          },
+        ]),
+      );
+
+      expect(measureTemplateFieldRects(root, templateFieldProps)).toEqual({
+        'host/heading': {
+          top: 10,
+          right: 110,
+          bottom: 30,
+          left: 10,
+          width: 100,
+          height: 20,
+        },
+      });
+      // Outside per-content mode nothing is measured.
+      expect(measureTemplateFieldRects(root, undefined)).toEqual({});
+    });
+
+    const rect = {
+      top: 0,
+      right: 10,
+      bottom: 10,
+      left: 0,
+      width: 10,
+      height: 10,
+    };
+
+    it('focuses the Page data element that edits a clicked field', async () => {
+      const store = makeStore({});
+      store.dispatch(setContextualPanelTab('settings'));
+      const form = document.createElement('div');
+      form.dataset.testid = 'canvas-page-data-form';
+      form.innerHTML =
+        '<input type="hidden" name="title[0][format]"><input name="title[0][value]">';
+      document.body.append(form);
+      renderWith(
+        store,
+        <TemplateFieldOverlay
+          id="host/heading"
+          field={titleField}
+          rect={rect}
+        />,
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'Edit Title' }));
+      expect(selectContextualPanelTab(store.getState())).toBe('pageData');
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(
+          form.querySelector('[name="title[0][value]"]'),
+        ),
+      );
+    });
+
+    it('opens the Content tab for a field that Page data lacks', async () => {
+      const store = makeStore({});
+      renderWith(
+        store,
+        <TemplateFieldOverlay
+          id="host/image"
+          field={{ fieldName: 'field_image', label: 'Image' }}
+          rect={rect}
+        />,
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'Edit Image' }));
+      expect(selectContextualPanelTab(store.getState())).toBe('content');
+      expect(selectContentTabFieldName(store.getState())).toBe('field_image');
+      // Loading another entity drops the field target.
+      store.dispatch(clearContentTabFieldName());
+      expect(selectContentTabFieldName(store.getState())).toBeNull();
+      expect(selectContextualPanelTab(store.getState())).toBe('content');
+      // So does choosing a tab.
+      store.dispatch(showFieldInContentTab('field_image'));
+      store.dispatch(setContextualPanelTab('pageData'));
+      expect(selectContentTabFieldName(store.getState())).toBeNull();
+    });
   });
 });
 

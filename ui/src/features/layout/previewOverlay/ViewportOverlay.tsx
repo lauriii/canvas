@@ -7,8 +7,11 @@ import {
   selectContentRegion,
   selectIsPerContentMode,
   selectLayout,
+  selectTemplateFieldProps,
 } from '@/features/layout/layoutModelSlice';
+import { usePreviewGeometry } from '@/features/layout/preview/PreviewGeometryContext';
 import RegionOverlay from '@/features/layout/previewOverlay/RegionOverlay';
+import TemplateFieldOverlay from '@/features/layout/previewOverlay/TemplateFieldOverlay';
 import {
   selectDragging,
   selectEditorViewPortScale,
@@ -41,8 +44,10 @@ const ViewportOverlay: React.FC<ViewportOverlayProps> = (props) => {
   const layout = useAppSelector(selectLayout);
   const editedItem = useEditedItemLabel();
   const perContentMode = useAppSelector(selectIsPerContentMode);
+  const templateFieldProps = useAppSelector(selectTemplateFieldProps);
+  const { templateFieldRects } = usePreviewGeometry();
   const [rect, setRect] = useState<Rect | null>(null);
-  const { treeDragging } = useAppSelector(selectDragging);
+  const { treeDragging, isDragging } = useAppSelector(selectDragging);
   const isZooming = useAppSelector(selectZooming);
 
   const updateRect = useCallback(() => {
@@ -115,6 +120,23 @@ const ViewportOverlay: React.FC<ViewportOverlayProps> = (props) => {
         height: `${rect.height}px`,
       }}
     >
+      {/* Per-content editing: the template's entity fields are clickable.
+          They render first, so exposed-slot regions paint on top. They are
+          hidden while dragging, so they do not cover drop targets. */}
+      {perContentMode &&
+        !isDragging &&
+        Object.entries(templateFieldRects).map(([id, fieldRect]) => {
+          const [componentUuid, propName] = id.split('/');
+          const field = templateFieldProps?.[componentUuid]?.[propName];
+          return field ? (
+            <TemplateFieldOverlay
+              key={id}
+              id={id}
+              field={field}
+              rect={fieldRect}
+            />
+          ) : null;
+        })}
       {/* Per-content editing: every exposed-slot region renders, even when
           empty (it is a drop target, or an inherited unit anchored over the
           default). */}

@@ -128,6 +128,32 @@ test.describe('Content panel', () => {
       await expect(page.getByText('Beta slot heading')).toHaveCount(0);
     });
 
+    // The template prints the article's title through an entity field prop.
+    // Clicking it in the preview opens Page data with the title focused.
+    test('opens Page data at the title that the template renders', async ({
+      canvas,
+      page,
+    }) => {
+      await page
+        .getByTestId('canvas-templated-content-node')
+        .getByText('Templated alpha')
+        .click();
+      await expect(page).toHaveURL(/\/editor\/node\/\d+/);
+      await canvas.waitForEditorFrame();
+
+      // Leave Page data first, so the click visibly switches back to it.
+      await page.getByTestId('canvas-contextual-panel--content').click();
+      await page.getByRole('button', { name: 'Edit Title' }).click();
+      await expect(
+        page.getByTestId('canvas-contextual-panel--page-data'),
+      ).toHaveAttribute('data-state', 'active');
+      await expect(
+        page
+          .getByTestId('canvas-page-data-form')
+          .locator('[name="title[0][value]"]'),
+      ).toBeFocused();
+    });
+
     // Each exposed slot is its own drop target. The fixture template exposes a
     // second, empty Footer content slot after Main content.
     test('drops a component into the second exposed slot', async ({

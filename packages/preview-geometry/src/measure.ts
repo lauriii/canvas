@@ -1,5 +1,6 @@
 import { discoverCanvasBoundaries } from './markers';
 
+import type { CanvasPropBoundary } from './markers';
 import type {
   CanvasBoundary,
   CanvasGeometry,
@@ -92,6 +93,25 @@ export function measureCanvasBoundary(
   };
 }
 
+/**
+ * Measures the output of one printed prop in viewport CSS pixels.
+ *
+ * Returns null when the prop printed nothing measurable, for example an empty
+ * value, or markers left in an attribute or a detached node.
+ */
+export function measureCanvasPropBoundary(
+  boundary: CanvasPropBoundary,
+): CanvasRect | null {
+  if (
+    !boundary.start.isConnected ||
+    !boundary.end.isConnected ||
+    boundary.start.ownerDocument !== boundary.end.ownerDocument
+  ) {
+    return null;
+  }
+  return measureRange(boundary);
+}
+
 /** Discovers and measures every complete Canvas boundary below a DOM root. */
 export function measureCanvasGeometry(
   root: CanvasGeometryRoot,
@@ -146,7 +166,7 @@ export function getCanvasStackDirection(
   return 'vertical';
 }
 
-function measureRange(boundary: CanvasBoundary): CanvasRect | null {
+function measureRange(boundary: MarkerPair): CanvasRect | null {
   const document = boundary.start.ownerDocument;
   if (!document) {
     return null;
@@ -229,7 +249,7 @@ function createTextRange(
   return textRange;
 }
 
-function measureSiblingElements(boundary: CanvasBoundary): CanvasRect | null {
+function measureSiblingElements(boundary: MarkerPair): CanvasRect | null {
   if (boundary.start.parentNode !== boundary.end.parentNode) {
     return null;
   }
@@ -244,6 +264,9 @@ function measureSiblingElements(boundary: CanvasBoundary): CanvasRect | null {
   }
   return unionCanvasRects(rects);
 }
+
+/** The start and end markers of a component, slot, region or prop. */
+type MarkerPair = Pick<CanvasBoundary, 'start' | 'end'>;
 
 function collectElementRects(element: Element, rects: DOMRect[]): void {
   const clientRects = Array.from(element.getClientRects());

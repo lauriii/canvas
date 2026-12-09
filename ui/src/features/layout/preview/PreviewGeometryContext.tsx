@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 import type {
   CanvasBoundaryType,
   CanvasGeometry,
+  CanvasRect,
 } from '@drupal-canvas/preview-geometry';
 
 export type CanvasGeometryMap = Record<
@@ -18,12 +19,20 @@ export type CanvasGeometryMap = Record<
   Record<string, CanvasGeometry>
 >;
 
+/**
+ * Per-content editing: the measured output of each template prop that prints
+ * an entity field, keyed by `{componentUuid}/{propName}`.
+ */
+export type TemplateFieldRects = Record<string, CanvasRect>;
+
 interface PreviewGeometryContextValue {
   geometryMap: CanvasGeometryMap;
+  templateFieldRects: TemplateFieldRects;
 }
 
 interface PreviewGeometryContextUpdater {
   updateGeometry: (geometry: CanvasGeometry[]) => void;
+  updateTemplateFieldRects: (rects: TemplateFieldRects) => void;
   clearGeometry: () => void;
 }
 
@@ -65,18 +74,28 @@ export const PreviewGeometryProvider: React.FC<{ children: ReactNode }> = ({
 }) => {
   const [geometryMap, setGeometryMap] =
     useState<CanvasGeometryMap>(emptyGeometryMap);
+  const [templateFieldRects, setTemplateFieldRects] =
+    useState<TemplateFieldRects>({});
   const updateGeometry = useCallback((geometry: CanvasGeometry[]) => {
     const next = indexCanvasGeometry(geometry);
     setGeometryMap((previous) => (isEqual(previous, next) ? previous : next));
   }, []);
-  const clearGeometry = useCallback(
-    () => setGeometryMap(emptyGeometryMap()),
-    [],
+  const updateTemplateFieldRects = useCallback((next: TemplateFieldRects) => {
+    setTemplateFieldRects((previous) =>
+      isEqual(previous, next) ? previous : next,
+    );
+  }, []);
+  const clearGeometry = useCallback(() => {
+    setGeometryMap(emptyGeometryMap());
+    setTemplateFieldRects({});
+  }, []);
+  const value = useMemo(
+    () => ({ geometryMap, templateFieldRects }),
+    [geometryMap, templateFieldRects],
   );
-  const value = useMemo(() => ({ geometryMap }), [geometryMap]);
   const updater = useMemo(
-    () => ({ updateGeometry, clearGeometry }),
-    [clearGeometry, updateGeometry],
+    () => ({ updateGeometry, updateTemplateFieldRects, clearGeometry }),
+    [clearGeometry, updateGeometry, updateTemplateFieldRects],
   );
 
   return (

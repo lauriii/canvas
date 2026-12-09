@@ -5,6 +5,7 @@ import {
   CubeIcon,
   DiscIcon,
   FileTextIcon,
+  Pencil1Icon,
 } from '@radix-ui/react-icons';
 
 import { useAppSelector } from '@/app/hooks';
@@ -26,6 +27,8 @@ const VARIANTS = {
   // The page variant "Page content" marker: the injection point for the
   // route's main content.
   marker: <DiscIcon width={10} height={10} />,
+  // Per-content editing: an entity field that the template renders.
+  field: <Pencil1Icon width={10} height={10} />,
 };
 
 interface NameTagProps {
@@ -36,7 +39,7 @@ interface NameTagProps {
   icon?: React.ReactNode;
 }
 
-const NameTag: React.FC<NameTagProps> = (props) => {
+export const NameTag: React.FC<NameTagProps> = (props) => {
   const { name, nodeType, id, icon } = props;
 
   return (
