@@ -5,7 +5,7 @@ import ExtensionIcon from '@assets/icons/extension-sm.svg?react';
 import { DoubleArrowRightIcon } from '@radix-ui/react-icons';
 import { IconButton, Popover, Text, Theme, Tooltip } from '@radix-ui/themes';
 
-import { getReviewSection } from '@/components/review/utils';
+import { isBuildChange } from '@/features/build/sections/changes';
 import { useEditorsLibraryNavCount } from '@/features/build/sections/library';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
 import {
@@ -77,10 +77,7 @@ const useSectionCounts = (
   const library = useEditorsLibraryNavCount({ skip: !isPermitted('library') });
   return useMemo(
     () => ({
-      changes: Object.values(changes ?? {}).filter(
-        (change) =>
-          getReviewSection(change.entity_type ?? 'unknown') === 'shared',
-      ).length,
+      changes: Object.values(changes ?? {}).filter(isBuildChange).length,
       components: codeComponents
         ? Object.values(codeComponents).filter(
             (component) => component.type !== 'external',

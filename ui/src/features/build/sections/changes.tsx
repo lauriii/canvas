@@ -31,7 +31,10 @@ import {
   getPageTemplateItemPath,
 } from '@/features/build/sections/pageTemplates';
 import { getPatternItemPath } from '@/features/build/sections/patterns';
-import { getBuildSectionPath } from '@/features/build/shell/buildSections';
+import {
+  getBuildSectionPath,
+  useBuildSectionAccess,
+} from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -42,6 +45,7 @@ import { getCurrentUserId } from '@/utils/drupal-globals';
 
 import type { ReactNode } from 'react';
 import type { BuildSectionColumn } from '@/features/build/BuildSectionPage';
+import type { BuildSectionId } from '@/features/build/shell/buildSections';
 import type { PendingChange } from '@/services/pendingChangesApi';
 
 /**
@@ -59,6 +63,11 @@ interface ChangeKind {
   // E.g. "Code component".
   label: string;
   icon: ReactNode;
+  // The section of its items. Its changes lead nowhere for users who may
+  // not use it.
+  section?: BuildSectionId;
+  // The name of the one item of its kind, e.g. "Global CSS".
+  name?: string;
   // The item page, or the section that is its own editor.
   itemPath?: (id: string) => string;
   editorPath?: (id: string) => string;
@@ -69,23 +78,28 @@ const CHANGE_KINDS: Record<string, ChangeKind> = {
   js_component: {
     label: 'Code component',
     icon: <CodeIcon />,
+    section: 'components',
     itemPath: getCodeComponentItemPath,
     editorPath: getCodeComponentEditorPath,
   },
   asset_library: {
-    label: 'Global CSS',
+    label: 'Stylesheet',
+    name: 'Global CSS',
     icon: <GlobalCssIcon />,
+    section: 'global-css',
     itemPath: () => getBuildSectionPath('global-css'),
   },
   pattern: {
     label: 'Pattern',
     icon: <SectionIcon />,
+    section: 'patterns',
     itemPath: getPatternItemPath,
     editorPath: (id) => `/pattern/${id}`,
   },
   content_template: {
     label: 'Content template',
     icon: <TemplateIcon />,
+    section: 'content-templates',
     itemPath: getContentTemplateItemPath,
     // E.g. "node.article.full": the editor picks the content to preview.
     editorPath: (id) => `/template/${id.split('.').join('/')}`,
@@ -93,16 +107,24 @@ const CHANGE_KINDS: Record<string, ChangeKind> = {
   page_variant: {
     label: 'Page template',
     icon: <LayoutIcon />,
+    section: 'page-templates',
     itemPath: getPageTemplateItemPath,
     editorPath: getPageTemplateEditorPath,
   },
   // Page templates replaced theme regions: those have no page in Build.
   page_region: { label: 'Page region', icon: <LayoutIcon /> },
   // Components, such as blocks, are listed in Editors' library.
-  component: { label: 'Component', icon: <Component1Icon /> },
+  component: {
+    label: 'Component',
+    icon: <Component1Icon />,
+    section: 'library',
+    itemPath: () => getBuildSectionPath('library'),
+  },
   brand_kit: {
-    label: 'Brand kit',
+    label: 'Colors and fonts',
+    name: 'Brand kit',
     icon: <BrandKitIcon />,
+    section: 'brand-kit',
     itemPath: () => getBuildSectionPath('brand-kit'),
   },
 };
@@ -118,6 +140,15 @@ export interface ChangeRow {
 }
 
 /**
+ * Whether a change is to one of Build's items, not to a page or content.
+ *
+ * These are the changes "Review N changes" lists under "Used across the
+ * site", and the ones Build's navigation counts.
+ */
+export const isBuildChange = (change: PendingChange): boolean =>
+  getReviewSection(change.entity_type ?? 'unknown') === 'shared';
+
+/**
  * Returns the unpublished changes to Build's items, most recent first.
  */
 export const useBuildChanges = (): {
@@ -125,32 +156,28 @@ export const useBuildChanges = (): {
   isLoading: boolean;
 } => {
   const { data: changes, isLoading } = useGetAllPendingChangesQuery();
+  const isPermitted = useBuildSectionAccess();
   const rows = useMemo(
     () =>
       Object.entries(changes ?? {})
-        .filter(
-          ([, change]) => getReviewSection(change.entity_type) === 'shared',
-        )
+        .filter(([, change]) => isBuildChange(change))
         .sort(([, a], [, b]) => b.updated - a.updated)
         .map(([pointer, change]): ChangeRow => {
           const kind = CHANGE_KINDS[change.entity_type];
           const entityId = String(change.entity_id);
+          const mayOpen = !kind?.section || isPermitted(kind.section);
           return {
             id: pointer,
-            // Global CSS and the brand kit are one of a kind.
-            name:
-              kind?.itemPath && !kind.editorPath
-                ? kind.label
-                : getChangeLabel(change) || entityId,
+            name: kind?.name ?? (getChangeLabel(change) || entityId),
             // Other kinds by their review group.
             kind: kind?.label ?? getGroupLabel(change.entity_type),
             icon: kind?.icon ?? <Component1Icon />,
-            itemPath: kind?.itemPath?.(entityId) ?? null,
-            editorPath: kind?.editorPath?.(entityId) ?? null,
+            itemPath: (mayOpen && kind?.itemPath?.(entityId)) || null,
+            editorPath: (mayOpen && kind?.editorPath?.(entityId)) || null,
             change,
           };
         }),
-    [changes],
+    [changes, isPermitted],
   );
   return { rows, isLoading };
 };
@@ -238,8 +265,14 @@ export const UnpublishedChangesSection = () => {
       description={
         <>
           Changes to code components, Global CSS, layouts and the brand kit that
-          are not published yet. Publish them with &quot;Review{' '}
-          {count(changeCount, 'change', 'changes')}&quot; in the top bar.
+          are not published yet.
+          {changeCount > 0 && (
+            <>
+              {' '}
+              Publish them with &quot;Review{' '}
+              {count(changeCount, 'change', 'changes')}&quot; in the top bar.
+            </>
+          )}
         </>
       }
       searchLabel="Search changes"

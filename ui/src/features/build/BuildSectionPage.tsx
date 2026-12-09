@@ -307,7 +307,7 @@ interface BuildSectionPageProps<T> {
   // follow each other, under a row that names the group.
   getRowGroup?: (row: T) => string;
   // The item page, and the item's editor (null when it has none). A row with
-  // neither opens nothing.
+  // neither opens nothing, and is not focusable.
   getItemPath: (row: T) => string | null;
   getEditorPath: (row: T) => string | null;
   // The icon of the row's "Edit" button, e.g. code for code components.
@@ -474,6 +474,8 @@ const BuildSectionPage = <T,>({
             const id = getRowId(row);
             const label = getRowLabel(row);
             const editorPath = getEditorPath(row);
+            // A row that leads nowhere is not a control.
+            const opens = !!(editorPath || getItemPath(row));
             const menu = rowMenu?.(row);
             const group = getRowGroup?.(row);
             const isNewGroup =
@@ -493,12 +495,16 @@ const BuildSectionPage = <T,>({
                 )}
                 <Table.Row
                   data-row-id={id}
-                  tabIndex={0}
+                  tabIndex={opens ? 0 : undefined}
                   align="center"
-                  className={styles.row}
+                  className={clsx(opens && styles.row)}
                   aria-label={label}
-                  onClick={(event) => handleClick(event, row)}
-                  onKeyDown={(event) => handleKeyDown(event, row)}
+                  onClick={
+                    opens ? (event) => handleClick(event, row) : undefined
+                  }
+                  onKeyDown={
+                    opens ? (event) => handleKeyDown(event, row) : undefined
+                  }
                 >
                   {columns.map((column) => (
                     <Table.Cell key={column.id}>{column.cell(row)}</Table.Cell>
