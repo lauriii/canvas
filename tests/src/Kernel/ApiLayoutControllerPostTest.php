@@ -16,6 +16,7 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\Storage\ComponentTreeLoader;
 use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Cache\MemoryCache\MemoryCacheInterface;
@@ -364,6 +365,53 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
       'background' => 'canvas-color:5b7e2a4c-1d3f-4e8a-9b2c-0f1e2d3c4b5a',
     ];
     self::assertEquals($styles, $this->postFirstComponentStyles($entity, $styles));
+  }
+
+  /**
+   * Stored styles survive the layout API's GET posted back, and other edits.
+   *
+   * Posting the GET back unchanged creates no auto-save entry. An unrelated
+   * edit stores the same styles, compared row by row rather than by hash.
+   */
+  public function testStoredStylesRoundTrip(): void {
+    $selection = [
+      'gap' => ['base' => '=8px', 'md' => '=24px'],
+      'heading.text_size' => 'l',
+      'spacing' => 'large',
+    ];
+    $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
+    $entity = $this->getTestEntity('node');
+    \assert($entity instanceof NodeInterface);
+    $this->setUpCurrentUser([], [
+      self::getAdminPermission($entity),
+      ComponentStyles::USE_PERMISSION,
+      ComponentStyles::CUSTOM_PERMISSION,
+    ]);
+    $uuid = $this->getFirstComponentUuid($entity);
+    $loader = $this->container->get(ComponentTreeLoader::class);
+    $loader->load($entity)->getComponentTreeItemByUuid($uuid)?->setStyles($selection);
+    $entity->save();
+
+    $url = $this->getLayoutUrl($entity)->toString();
+    $get = $this->parentRequest(Request::create($url));
+    $content = $get->getContent();
+    self::assertIsString($content);
+    self::assertSame($selection, self::decodeResponse($get)['layout'][0]['components'][0]['styles'] ?? NULL);
+    $response = $this->request(Request::create($url, method: 'POST', content: $this->filterLayoutForPost($content)));
+    $this->assertResponseAutoSaves($response, [$entity]);
+    self::assertArrayNotHasKey('stylesRestored', self::decodeResponse($response));
+    $autoSave = $this->container->get(AutoSaveManager::class);
+    self::assertTrue($autoSave->getAutoSaveEntity($entity)->isEmpty());
+
+    [$post] = $this->postAlteredLayout($entity, static function (array &$json): void {
+      $json['layout'][0]['components'][0]['name'] = 'Renamed';
+    });
+    self::assertArrayNotHasKey('stylesRestored', $post);
+    $draft = $autoSave->getAutoSaveEntity($entity)->entity;
+    self::assertInstanceOf(NodeInterface::class, $draft);
+    $item = $loader->load($draft)->getComponentTreeItemByUuid($uuid);
+    self::assertSame('Renamed', $item?->getLabel());
+    self::assertSame($selection, $item->getStyles());
   }
 
   /**
