@@ -73,15 +73,11 @@ test.describe('Templates - General', () => {
 
     await canvas.addTemplate('Page', 'Full content');
     await page.getByTestId('template-list-item-page-Full content').click();
-    expect(page.url()).toContain('canvas/template/node/page/full');
+    // Without Page content, the template is previewed with a sample entity.
+    await expect(page).toHaveURL(/canvas\/template\/node\/page\/full\/sample$/);
     await expect(
       page.locator('span:has-text("No preview content is available")'),
-    ).toBeVisible();
-    await expect(
-      page.locator(
-        'span:has-text("To build a template, you must have at least one Page")',
-      ),
-    ).toBeVisible();
+    ).toHaveCount(0);
 
     await canvas.addTemplate('Article', 'Full content');
     await page.getByTestId('template-list-item-article-Full content').click();

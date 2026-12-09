@@ -921,7 +921,7 @@ paths:
                           editFieldsUrl: null
                           deleteUrl: null
                 single content entity type, no preview available:
-                  summary: Single content entity type with no preview entity available
+                  summary: Single content entity type without content, previewed with the sample entity
                   value:
                     node:
                       label: Content types
@@ -935,7 +935,7 @@ paths:
                               viewMode: 'full'
                               status: false
                               id: 'node.article.full'
-                              suggestedPreviewEntityId: null
+                              suggestedPreviewEntityId: sample
                               viewModeLabel: 'Full content'
                               label: 'article content items — Full content view'
                           editFieldsUrl: null
@@ -967,7 +967,7 @@ paths:
                   viewMode: 'full'
                   status: false
                   id: 'node.article.full'
-                  suggestedPreviewEntityId: NULL
+                  suggestedPreviewEntityId: sample
                   viewModeLabel: 'Full content'
                   label: 'article content items — Full content view'
   /canvas/api/v0/config/content_template/{configEntityId}:
@@ -7035,7 +7035,7 @@ components:
           description: ContentTemplate id, follows format of `entity_type.bundle.view_mode`.
         suggestedPreviewEntityId:
           type: [integer, string, "null"]
-          description: Suggested content entity ID to use for preview. An integer for entity types with integer IDs, a string otherwise. Can be null if no preview entity is available.
+          description: Suggested content entity ID to use for preview. An integer for entity types with integer IDs, a string otherwise. `sample` when the current user can view no entity of the bundle, which selects an unsaved sample entity.
         label:
           type: string
           description: Content Template entity label.

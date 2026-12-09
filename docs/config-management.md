@@ -314,6 +314,27 @@ as the sole root of the field is an empty override: the slot renders nothing. Th
 that ships disabled in Canvas's install configuration. Existing sites get it from a post-update, so sites deploying with
 config sync must export config after running database updates, or the next import removes the marker again.
 
+#### 3.5.1 Preview entity
+
+The template editor previews a template with a _preview entity_: an entity of the template's bundle, passed as the last
+segment of the `/canvas/api/v0/layout-content-template/{template}/{preview entity}` and
+`/canvas/api/v0/form/component-instance/content_template/{template}/{preview entity}` routes. The suggested preview
+entity (`suggestedPreviewEntityId`) is the most recently changed entity of the bundle that the current user can view.
+
+When the user can view no entity of the bundle, for example in a bundle without content, the suggestion is the reserved
+value `sample`. It selects an unsaved _sample entity_, so a template can be built before its bundle has content:
+- `\Drupal\canvas\SampleEntityGenerator` creates it with sample values from the Field API (`generateSampleItems()`), as
+  core's Layout Builder does. Exposed slot fields (and other `component_tree` fields) stay empty, so each exposed slot
+  shows the template's default content.
+- It is stored in the shared tempstore, once per bundle, so every preview shows the same values. Generating sample values
+  can have side effects: an image field creates an image file, and an entity reference picks an existing entity. Adding
+  or removing a field of the bundle, or deleting the bundle, discards it.
+- It is no content anyone wrote, so previewing with it requires the `administer content templates` permission instead
+  of view access to an entity.
+- It has no URL: a `host-entity-url` prop source links to the front page instead.
+- The `/canvas/api/v0/layout-content-template-draft/{entity type}/{entity}` route does not accept it.
+- A headless front end cannot preview it: it loads the preview entity by ID, and the sample entity is not stored.
+
 ⚠️ Still to be built:
 - A UI to create content templates, and manage existing templates: https://www.drupal.org/i/3518248
 

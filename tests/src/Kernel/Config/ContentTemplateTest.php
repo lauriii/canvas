@@ -14,6 +14,7 @@ use Drupal\canvas\Entity\JavaScriptComponent;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\EntityHandlers\ContentTemplateAwareViewBuilder;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\SampleEntityGenerator;
 use Drupal\Component\Utility\NestedArray;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableMetadata;
@@ -565,6 +566,8 @@ final class ContentTemplateTest extends CanvasKernelTestBase {
   /**
    * Tests the suggested preview entity ID keeps the type of the entity's ID.
    *
+   * Without content, the sample entity is suggested.
+   *
    * `entity_test_uuid_id` has UUIDs as IDs and is made eligible for content
    * templates by `canvas_entity_test`.
    *
@@ -587,7 +590,6 @@ final class ContentTemplateTest extends CanvasKernelTestBase {
     if (\is_string($expected_id)) {
       $values[$entity_type->getKey('id')] = $expected_id;
     }
-    \Drupal::entityTypeManager()->getStorage($entity_type_id)->create($values)->save();
     EntityViewMode::create([
       'id' => "$entity_type_id.canvas_test",
       'label' => 'Canvas test',
@@ -600,7 +602,9 @@ final class ContentTemplateTest extends CanvasKernelTestBase {
       'content_entity_type_view_mode' => 'canvas_test',
       'component_tree' => [],
     ]);
+    $this->assertSame(SampleEntityGenerator::PREVIEW_ENTITY_ID, $template->normalizeForClientSide()->values['suggestedPreviewEntityId']);
 
+    \Drupal::entityTypeManager()->getStorage($entity_type_id)->create($values)->save();
     $this->assertSame($expected_id, $template->normalizeForClientSide()->values['suggestedPreviewEntityId']);
   }
 

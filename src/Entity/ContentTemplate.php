@@ -9,6 +9,7 @@ use Drupal\canvas\EntityHandlers\VisibleWhenDisabledCanvasConfigEntityAccessCont
 use Drupal\canvas\Exception\SubtreeInjectionException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\canvas\SampleEntityGenerator;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
 use Drupal\Core\Config\Entity\ConfigEntityInterface;
@@ -672,7 +673,11 @@ final class ContentTemplate extends ComponentTreeConfigEntityBase implements Can
         'label' => $this->label(),
         'status' => $this->status,
         'id' => $this->id(),
-        'suggestedPreviewEntityId' => $preview_entity ? self::normalizeEntityId($preview_entity) : NULL,
+        // Without viewable content, the template is previewed with an unsaved
+        // sample entity. The bundle list cache tags above switch this to real
+        // content once some exists.
+        // @see \Drupal\canvas\SampleEntityGenerator
+        'suggestedPreviewEntityId' => $preview_entity ? self::normalizeEntityId($preview_entity) : SampleEntityGenerator::PREVIEW_ENTITY_ID,
         'pageVariant' => $this->page_variant,
         'component_tree' => $component_tree,
         // Keyed by backing field machine name; the editor and CLI manage them
