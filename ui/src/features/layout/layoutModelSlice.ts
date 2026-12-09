@@ -135,6 +135,10 @@ export interface PerContentTemplateInfo {
   entityType: string;
   bundle: string;
   viewMode: string;
+  viewModeLabel: string;
+  // The template editor link, present only when the user may edit the
+  // template.
+  links?: { 'edit-form'?: string };
 }
 
 export interface LayoutModelSliceState extends RootLayoutModel {

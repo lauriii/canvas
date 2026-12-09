@@ -159,6 +159,11 @@ test.describe('Content panel', () => {
       await expect(
         page.getByTestId('slot-layer-empty-marker-canvas_slot_footer'),
       ).toBeVisible();
+      // The editor may edit the template, so Layers links to the template
+      // editor, previewing this entity.
+      await expect(
+        page.getByTestId('layers-content-template').getByRole('link'),
+      ).toHaveAttribute('href', /\/template\/node\/article\/full\/\d+$/);
 
       await canvas.openLibraryPanel();
       const layoutSaved = page.waitForResponse(
