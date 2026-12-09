@@ -214,4 +214,76 @@ test.describe('Style tab', () => {
       alignment.getByRole('radio', { name: 'Start' }),
     ).toHaveAttribute('data-state', 'on');
   });
+
+  test('A value for a size the style no longer varies by can be removed', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    await drupal.loginAsAdmin();
+    await installStylePolyfill(page);
+    // A site style library style varies by breakpoint until it opts out.
+    const token = await (await page.request.get('/session/token')).text();
+    const library = (responsive?: false) => ({
+      headers: { 'X-CSRF-Token': token },
+      data: {
+        id: 'brand',
+        label: 'Brand',
+        styles: {
+          surface: {
+            label: 'Surface',
+            responsive,
+            options: {
+              dark: { label: 'Dark', value: 'surface-dark' },
+              light: { label: 'Light', value: 'surface-light' },
+            },
+          },
+        },
+      },
+    });
+    const created = await page.request.post(
+      '/canvas/api/v0/config/style_library',
+      library(),
+    );
+    expect(created.ok(), await created.text()).toBe(true);
+    await canvas.openCanvas(await canvas.createCanvas());
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: SECTION });
+    await canvas.clickPreviewComponent(SECTION);
+    await page.getByTestId('canvas-settings-tab-style').click();
+    const surface = page.getByTestId('canvas-style-surface');
+    await surface.getByRole('radio', { name: 'Dark' }).click();
+    await surface.getByRole('button', { name: 'Surface', exact: true }).click();
+    await page.getByTestId('canvas-style-override').click();
+    await surface.getByRole('radio', { name: 'Light' }).click();
+    await canvas.testInPreviewFrame('.styled-section', async (section) => {
+      await expect(section).toHaveClass(/\bsurface-dark\b/);
+      await expect(section).toHaveClass(/\bmd:surface-light\b/);
+    });
+
+    // Once it opts out, the Tablet value no longer renders. Remove clears
+    // that value and keeps the one for every size.
+    const updated = await page.request.patch(
+      '/canvas/api/v0/config/style_library/brand',
+      library(false),
+    );
+    expect(updated.ok(), await updated.text()).toBe(true);
+    await page.reload();
+    await canvas.clickPreviewComponent(SECTION);
+    await page.getByTestId('canvas-settings-tab-style').click();
+    const notice = page.getByTestId('canvas-style-degraded-surface');
+    await expect(notice).toContainText(
+      'Surface (Tablet and wider): Light. Set for a screen size this style no longer varies by.',
+    );
+    await notice.getByRole('button', { name: 'Remove' }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(surface.getByRole('radio', { name: 'Dark' })).toHaveAttribute(
+      'data-state',
+      'on',
+    );
+    await canvas.testInPreviewFrame('.styled-section', async (section) => {
+      await expect(section).toHaveClass(/\bsurface-dark\b/);
+      await expect(section).not.toHaveClass(/md:/);
+    });
+  });
 });

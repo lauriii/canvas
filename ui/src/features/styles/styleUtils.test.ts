@@ -223,6 +223,10 @@ describe('degradedEntries', () => {
         'spacing',
       ]),
     ).toEqual({ spacing: 'breakpoint' });
+    // The notice is about that value, not `base`.
+    expect(
+      degradedAt({ base: 'large', md: 'large' }, fixed.spacing, undefined),
+    ).toEqual(['md', 'large']);
     expect(degradedEntries({ spacing: 'large' }, fixed, ['spacing'])).toEqual(
       {},
     );
@@ -234,6 +238,13 @@ describe('degradedEntries', () => {
         ['spacing'],
       ),
     ).toEqual({ spacing: 'breakpoint' });
+    expect(
+      degradedAt({ base: 'large', lg: 'huge' }, definitions.spacing, undefined),
+    ).toEqual(['lg', 'huge']);
+    // Removing it keeps the values that render.
+    expect(withValueAt({ base: 'large', lg: 'huge' }, 'lg', undefined)).toBe(
+      'large',
+    );
     expect(
       degradedEntries(
         { spacing: { base: 'large', md: 'large' } },

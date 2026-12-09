@@ -197,13 +197,20 @@ function deadBreakpoint(
 
 /**
  * The first breakpoint value of a style that doesn't render as stored, as
- * `[breakpoint, option ID]`, or undefined.
+ * `[breakpoint, option ID]`, or undefined. A value set for a breakpoint the
+ * style does not vary by comes first, so fixing it keeps `base`.
  */
 export function degradedAt(
   stored: StyleValue | undefined,
   definition: StyleDefinition,
   limit: StyleLimit | undefined,
 ): [string, string] | undefined {
+  const dead = deadBreakpoint(stored, definition);
+  if (dead !== undefined) {
+    // From the stored object: styleBreakpointValues() leaves out unknown
+    // breakpoints.
+    return [dead, (stored as Record<string, string>)[dead] ?? ''];
+  }
   return styleBreakpointValues(stored).find(([, optionId]) =>
     degradedValue(definition, limit, optionId),
   );
