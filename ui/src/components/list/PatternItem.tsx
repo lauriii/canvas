@@ -1,15 +1,12 @@
 import { ContextMenu } from '@radix-ui/themes';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppSelector } from '@/app/hooks';
 import PermissionCheck from '@/components/PermissionCheck';
 import SidebarNode from '@/components/sidePanel/SidebarNode';
 import UnifiedMenu from '@/components/UnifiedMenu';
-import { setDialogWithDataOpen } from '@/features/ui/dialogSlice';
+import usePatternActions from '@/features/pattern/usePatternActions';
 import { selectActivePanel } from '@/features/ui/primaryPanelSlice';
-import useEditorNavigation from '@/hooks/useEditorNavigation';
-import useOpenSharedPart, {
-  CHANGE_FOR_NEW_USES,
-} from '@/hooks/useOpenSharedPart';
+import { CHANGE_FOR_NEW_USES } from '@/hooks/useOpenSharedPart';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 
 import type React from 'react';
@@ -40,35 +37,23 @@ const PatternItem: React.FC<{
     editModeMenuItem,
     trailingContent,
   } = props;
-  const dispatch = useAppDispatch();
   const activePanel = useAppSelector(selectActivePanel);
-  const { urlForPatternEditor } = useEditorNavigation();
-  const openSharedPart = useOpenSharedPart();
+  const actions = usePatternActions();
   const { hasPermission: hasEditPermission } = usePreviewAsEditor();
 
   const handleEditClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    openSharedPart(urlForPatternEditor(pattern.id));
+    actions.edit(pattern);
   };
 
   const handleRenameClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    dispatch(
-      setDialogWithDataOpen({
-        operation: 'renamePatternConfirm',
-        data: pattern,
-      }),
-    );
+    actions.rename(pattern);
   };
 
   const handleDeleteClick = (e: React.MouseEvent<HTMLDivElement>) => {
     e.stopPropagation();
-    dispatch(
-      setDialogWithDataOpen({
-        operation: 'deletePatternConfirm',
-        data: pattern,
-      }),
-    );
+    actions.remove(pattern);
   };
 
   // Edit's Library only inserts. Users who may not edit patterns, and
