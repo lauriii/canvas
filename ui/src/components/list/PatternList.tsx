@@ -2,7 +2,10 @@ import { useEffect, useMemo } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
 
 import ListItem from '@/components/list/ListItem';
-import { offeredInEditMode } from '@/features/build/editModeKit';
+import {
+  choosesEditModeKitInEdit,
+  offeredInEditMode,
+} from '@/features/build/editModeKit';
 import { LayoutItemType } from '@/features/ui/primaryPanelSlice';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
@@ -22,7 +25,8 @@ interface PatternListProps {
    */
   frontendComponentsOnly?: boolean;
   // Edit's Library ("Add"): patterns can only be inserted, and those that
-  // site builders hid in Edit mode are left out.
+  // site builders hid in Edit mode are left out, unless the user chooses
+  // them there (see choosesEditModeKitInEdit()).
   insertOnly?: boolean;
 }
 
@@ -60,14 +64,16 @@ const PatternList = ({
     isLoading: frontendsLoading,
   } = useActiveFrontendComponentIds();
   // Edit's Library leaves out what site builders hid in Edit mode, for
-  // everyone, so Edit shows exactly what editors get.
+  // everyone, so Edit shows exactly what editors get. Users who choose that in
+  // Edit's Library keep hidden items listed, to show them again.
   const patterns = useMemo(() => {
     if (!allPatterns) {
       return allPatterns;
     }
-    const offeredPatterns = insertOnly
-      ? offeredInEditMode(allPatterns)
-      : allPatterns;
+    const offeredPatterns =
+      insertOnly && !choosesEditModeKitInEdit()
+        ? offeredInEditMode(allPatterns)
+        : allPatterns;
     if (!frontendComponentsOnly || !frontendComponentIds) {
       return offeredPatterns;
     }

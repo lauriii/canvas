@@ -240,6 +240,14 @@ describe('useWorkspaceMode', () => {
     ).toBe(false);
   });
 
+  it('gives no switch for administering components alone, which opens nothing in Build', () => {
+    mocks.permissions = ['components'];
+    const { result } = renderHook(() => useWorkspaceMode(), {
+      wrapper: wrapper('/editor/canvas_page/1'),
+    });
+    expect(result.current.canSwitch).toBe(false);
+  });
+
   it('gives a pattern-only user Build on a pattern, without the switch', () => {
     mocks.permissions = ['patterns'];
     const { result } = renderHook(() => useWorkspaceMode(), {
@@ -260,7 +268,7 @@ describe('useHomePath', () => {
     ],
     [[], {}, '/editor'],
     [['patterns'], {}, '/editor'],
-    [['components'], {}, '/build'],
+    [['components'], {}, '/editor'],
     [[], { canAdministerHeadlessFrontends: true }, '/build'],
   ])('with %j and %j is %s', (permissions, settings, expected) => {
     mocks.permissions = permissions;

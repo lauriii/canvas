@@ -10,6 +10,11 @@ const queryMocks = vi.hoisted(() => ({
   folders: vi.fn(),
   frontends: vi.fn(),
   headlessSettings: vi.fn(),
+  permissions: new Set<string>(),
+}));
+
+vi.mock('@/utils/permissions', () => ({
+  hasPermission: (permission: string) => queryMocks.permissions.has(permission),
 }));
 
 vi.mock('@/services/componentAndLayout', () => ({
@@ -240,6 +245,7 @@ describe('ComponentList', () => {
   });
   describe('Edit-mode kit', () => {
     beforeEach(() => {
+      queryMocks.permissions.clear();
       queryMocks.components.mockReturnValue({
         data: {
           ...components,
@@ -257,6 +263,20 @@ describe('ComponentList', () => {
       expect(screen.queryByText('SDC component')).not.toBeInTheDocument();
       expect(screen.getByText('Block component')).toBeInTheDocument();
       expect(screen.getByText('React component')).toBeInTheDocument();
+    });
+
+    it('keeps them in Edit for users who choose the kit there', () => {
+      // May administer components, but can't reach Build.
+      queryMocks.permissions.add('components');
+      render(<ComponentList searchTerm="" visibility="all" insertOnly />);
+      expect(screen.getByText('SDC component')).toBeInTheDocument();
+    });
+
+    it('leaves them out in Edit for builders, who choose the kit in Build', () => {
+      queryMocks.permissions.add('components');
+      queryMocks.permissions.add('codeComponents');
+      render(<ComponentList searchTerm="" visibility="all" insertOnly />);
+      expect(screen.queryByText('SDC component')).not.toBeInTheDocument();
     });
 
     it('lists components hidden in Edit mode in Build', () => {

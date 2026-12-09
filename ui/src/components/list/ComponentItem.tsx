@@ -14,9 +14,10 @@ const ComponentItem: React.FC<{
   disabled: boolean;
   insertMenuItem?: React.ReactNode;
   menuTitleItems?: React.ReactNode;
-  // Build's Library: "Hide in Edit mode" or "Show in Edit mode".
+  // "Hide in Edit mode" or "Show in Edit mode", where the Edit-mode kit is
+  // chosen.
   editModeMenuItem?: React.ReactNode;
-  // Build's Library: marks a component hidden in Edit mode.
+  // Where the Edit-mode kit is chosen: marks a component hidden in Edit mode.
   trailingContent?: React.ReactNode;
 }> = (props) => {
   const {

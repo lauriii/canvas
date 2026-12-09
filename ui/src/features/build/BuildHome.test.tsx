@@ -488,17 +488,17 @@ describe('BuildHome', () => {
       ).toHaveTextContent('Editors can add: 1 of 2 patterns.');
     });
 
-    it('is reachable with only the "components" permission', () => {
+    it('is not reachable with only the "components" permission, which chooses in Edit\'s Add instead', () => {
       mocks.permissions = ['components'];
       mocks.settings = {};
       renderHome();
 
       expect(
-        screen.getByRole('heading', { name: 'Build your site' }),
-      ).toBeInTheDocument();
+        screen.queryByRole('heading', { name: 'Build your site' }),
+      ).toBeNull();
       expect(
-        screen.getByTestId('canvas-edit-mode-kit-summary'),
-      ).toHaveTextContent('Editors can add: 1 of 2 components.');
+        screen.queryByTestId('canvas-edit-mode-kit-summary'),
+      ).not.toBeInTheDocument();
     });
 
     it('is left out for users who manage neither', () => {

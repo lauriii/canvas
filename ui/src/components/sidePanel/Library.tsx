@@ -20,7 +20,10 @@ interface LibraryProps {
    * Edit's Library, titled "Add": items can only be inserted. There is no New
    * menu, no Rename or Delete, and folders can't be managed. Users who may
    * change an item get one link per row: "Change for all pages" for a code
-   * component, "Change for new uses" for a pattern.
+   * component, "Change for new uses" for a pattern. Users who may administer
+   * components but can't reach Build also choose here what editors can add.
+   *
+   * @see choosesEditModeKitInEdit()
    */
   insertOnly?: boolean;
 }

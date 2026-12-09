@@ -24,9 +24,10 @@ const PatternItem: React.FC<{
   // Edit's Library ("Add"): Insert, plus "Edit pattern" under "Change for all
   // pages" for users who may edit patterns.
   insertOnly?: boolean;
-  // Build's Library: "Hide in Edit mode" or "Show in Edit mode".
+  // "Hide in Edit mode" or "Show in Edit mode", where the Edit-mode kit is
+  // chosen.
   editModeMenuItem?: React.ReactNode;
-  // Build's Library: marks a pattern hidden in Edit mode.
+  // Where the Edit-mode kit is chosen: marks a pattern hidden in Edit mode.
   trailingContent?: React.ReactNode;
 }> = (props) => {
   const {
@@ -73,10 +74,12 @@ const PatternItem: React.FC<{
   // Edit's Library only inserts. Users who may not edit patterns, and
   // builders previewing Edit as an editor, get no other item. A pattern is
   // copied into the page when added, so a change to it reaches new uses only.
+  // Users who choose the Edit-mode kit in Edit also get its toggle.
   const insertOnlyMenuItems = (
     <>
       {menuTitleItems}
       {insertMenuItem}
+      {editModeMenuItem}
       {hasEditPermission('patterns') && (
         <>
           <UnifiedMenu.Separator />

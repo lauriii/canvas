@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { toast } from 'sonner';
 
+import { canBuild } from '@/hooks/useWorkspaceMode';
 import { useSetComponentHiddenInEditModeMutation } from '@/services/componentAndLayout';
 import { useSetPatternHiddenInEditModeMutation } from '@/services/patterns';
 import { hasPermission } from '@/utils/permissions';
@@ -11,7 +12,11 @@ import { hasPermission } from '@/utils/permissions';
  * Site builders choose it in Build: on Library rows and on the Build home's
  * "What editors can add" card. Edit's Library ("Add") and the Edit home's
  * "Start from a pattern" leave hidden items out for everyone, builders
- * included, so Edit shows exactly what editors get.
+ * included, so Edit shows exactly what editors get. Users who may administer
+ * components but can't reach Build choose it in Edit's Library instead, where
+ * hidden items then stay listed and marked.
+ *
+ * @see choosesEditModeKitInEdit()
  *
  * It only guides the UI: the server keeps listing and accepting hidden items.
  *
@@ -39,6 +44,18 @@ interface EditModeKitItem {
  */
 export const canChooseEditModeKit = (kind: EditModeKitKind): boolean =>
   hasPermission(PERMISSIONS[kind]);
+
+/**
+ * Whether the current user chooses the Edit-mode kit in Edit's Library.
+ *
+ * True for users who may administer components but can't reach Build, where
+ * the kit is chosen otherwise. Each row's toggle still follows
+ * canChooseEditModeKit() for its kind.
+ *
+ * @see canBuild()
+ */
+export const choosesEditModeKitInEdit = (): boolean =>
+  hasPermission('components') && !canBuild();
 
 /**
  * Whether an item is offered in Edit mode.

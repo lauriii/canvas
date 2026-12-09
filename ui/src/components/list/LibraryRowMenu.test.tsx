@@ -417,6 +417,47 @@ describe('Library row menus', () => {
       expect(menuItemNames()).toEqual(['Insert']);
     });
 
+    it('offers the toggle in Edit to users who administer components but cannot reach Build', async () => {
+      permissions.add('components');
+      renderRow(
+        <ListItem
+          item={{ ...heading, hiddenInEditMode: true }}
+          type={LayoutItemType.COMPONENT}
+          insertOnly
+        />,
+      );
+
+      expect(
+        screen.getByRole('img', {
+          name: 'Hidden in Edit mode',
+          // The open menu hides the rest of the page from assistive tech.
+          hidden: true,
+        }),
+      ).toBeInTheDocument();
+      fireEvent.click(
+        await screen.findByRole('menuitem', { name: 'Show in Edit mode' }),
+      );
+      expect(mutations.setComponentHidden).toHaveBeenCalledWith({
+        id: 'sdc.theme.heading',
+        hidden: false,
+      });
+    });
+
+    it('offers builders no toggle in Edit, since they choose in Build', async () => {
+      permissions.add('components');
+      permissions.add('contentTemplates');
+      renderRow(
+        <ListItem
+          item={{ ...heading, hiddenInEditMode: true }}
+          type={LayoutItemType.COMPONENT}
+          insertOnly
+        />,
+      );
+
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual(['Insert']);
+    });
+
     it('offers no toggle in Edit', async () => {
       permissions.add('patterns');
       renderRow(

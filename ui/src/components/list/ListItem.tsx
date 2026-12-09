@@ -16,6 +16,7 @@ import {
 } from '@/components/list/EditModeVisibility';
 import PatternItem from '@/components/list/PatternItem';
 import UnifiedMenu from '@/components/UnifiedMenu';
+import { choosesEditModeKitInEdit } from '@/features/build/editModeKit';
 import {
   findExposedSlotEntry,
   isInheritedSlotRegion,
@@ -77,7 +78,9 @@ const ListItem: React.FC<{
     | LayoutItemType.DYNAMIC
     | LayoutItemType.CODE;
   // Edit's Library ("Add"): the row menu only inserts, plus one "Change for
-  // all pages" link for users who may change the item.
+  // all pages" link for users who may change the item, and the Edit-mode kit
+  // toggle for users who choose it in Edit.
+  // @see choosesEditModeKitInEdit()
   insertOnly?: boolean;
 }> = (props) => {
   const { item, type, insertOnly = false } = props;
@@ -234,10 +237,10 @@ const ListItem: React.FC<{
   };
 
   // Build's Library chooses what Edit's Library offers: the Edit-mode kit.
-  // Code panel rows are code components, whose Library item is chosen in the
-  // Library.
+  // Users who can't reach Build choose it in Edit's. Code panel rows are code
+  // components, whose Library item is chosen in the Library.
   const editModeKind: EditModeKitKind | null =
-    insertOnly || type === 'code'
+    type === 'code' || (insertOnly && !choosesEditModeKitInEdit())
       ? null
       : type === 'pattern'
         ? 'pattern'

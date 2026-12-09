@@ -19,7 +19,10 @@ interface EditModeVisibilityProps {
 }
 
 /**
- * A Build Library row menu item: "Hide in Edit mode" or "Show in Edit mode".
+ * A Library row menu item: "Hide in Edit mode" or "Show in Edit mode".
+ *
+ * Shown in Build's Library, and in Edit's to users who choose the Edit-mode
+ * kit there (see choosesEditModeKitInEdit()).
  *
  * Renders nothing for users who may not manage that kind of item.
  *
@@ -50,7 +53,7 @@ export const EditModeVisibilityMenuItem: React.FC<EditModeVisibilityProps> = ({
 };
 
 /**
- * Marks a Build Library row whose item editors are not offered in Edit mode.
+ * Marks a Library row whose item editors are not offered in Edit mode.
  *
  * A native title, because the row already has the preview tooltip.
  */

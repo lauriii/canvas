@@ -48,9 +48,10 @@ interface CodeComponentItemProps {
   // Edit's Library ("Add"): Insert, plus "Edit <name> code" under "Change for
   // all pages" for users who may edit code components.
   insertOnly?: boolean;
-  // Build's Library: "Hide in Edit mode" or "Show in Edit mode".
+  // "Hide in Edit mode" or "Show in Edit mode", where the Edit-mode kit is
+  // chosen.
   editModeMenuItem?: React.ReactNode;
-  // Build's Library: marks a component hidden in Edit mode.
+  // Where the Edit-mode kit is chosen: marks a component hidden in Edit mode.
   trailingContent?: React.ReactNode;
 }
 
@@ -121,10 +122,12 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
 
   // Edit's Library only inserts. The code is shared by every page that uses
   // the component, so the link to it is set apart and says so. It is hidden
-  // while previewing Edit as an editor.
+  // while previewing Edit as an editor. Users who choose the Edit-mode kit in
+  // Edit also get its toggle.
   const insertOnlyMenuItems = (
     <>
       {insertMenuItem}
+      {editModeMenuItem}
       {!isExternal && hasEditPermission('codeComponents') && (
         <>
           <UnifiedMenu.Separator />
