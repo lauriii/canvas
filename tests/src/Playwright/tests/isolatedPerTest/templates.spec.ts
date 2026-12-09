@@ -448,6 +448,23 @@ test.describe('Templates - General', () => {
 
     await canvas.openLibraryPanel();
     await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
+    // Linked to the title, the heading shows the sample entity's generated
+    // title instead of the component's default value.
+    await canvas.clickPreviewComponent('sdc.canvas_test_sdc.my-hero');
+    await page
+      .locator('xpath=//*[@data-canvas-link-suggestions=\'["Title"]\']')
+      .click();
+    await page.locator('[data-link-suggestion-option="Title"]').click();
+    await expect(page.getByTestId('linked-field-label-heading')).toHaveText(
+      'Title',
+    );
+    await canvas.testInPreviewFrame(
+      '[data-component-id="canvas_test_sdc:my-hero"] h1',
+      async (h1) => {
+        await expect(h1).toHaveText(/\S/);
+        await expect(h1).not.toHaveText('There goes my hero');
+      },
+    );
     await canvas.publishAllChanges();
   });
 
