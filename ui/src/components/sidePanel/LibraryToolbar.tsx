@@ -9,7 +9,6 @@ import { Button, DropdownMenu, Flex, Text, TextField } from '@radix-ui/themes';
 
 import PermissionCheck from '@/components/PermissionCheck';
 import FolderNameInput from '@/features/brandKit/components/FolderNameInput';
-import AddCodeComponentButton from '@/features/code-editor/AddCodeComponentButton';
 
 import type { FormEvent } from 'react';
 import type { FolderType } from '@/types/Component';
@@ -22,6 +21,11 @@ interface ManageLibraryToolbarProps {
   onFolderCreating?: (isCreating: boolean) => void;
 }
 
+/**
+ * The Library's search field and, where items are managed, its "New" menu,
+ * which creates a folder. Code components are made in Build's Code
+ * components section.
+ */
 const LibraryToolbar = ({
   type,
   searchTerm,
@@ -71,7 +75,7 @@ const LibraryToolbar = ({
           </TextField.Root>
         </form>
         {showNewMenu && (
-          <PermissionCheck hasPermissions={['codeComponents', 'folders']}>
+          <PermissionCheck hasPermission="folders">
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
                 <Button
@@ -94,18 +98,13 @@ const LibraryToolbar = ({
                   }
                 }}
               >
-                <PermissionCheck hasPermission="codeComponents">
-                  <AddCodeComponentButton />
-                </PermissionCheck>
-                <PermissionCheck hasPermission="folders">
-                  <DropdownMenu.Item
-                    onClick={handleAddFolderClick}
-                    data-testid="canvas-library-new-folder-button"
-                  >
-                    <FolderIcon />
-                    Folder
-                  </DropdownMenu.Item>
-                </PermissionCheck>
+                <DropdownMenu.Item
+                  onClick={handleAddFolderClick}
+                  data-testid="canvas-library-new-folder-button"
+                >
+                  <FolderIcon />
+                  Folder
+                </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           </PermissionCheck>

@@ -462,7 +462,7 @@ export const CodeComponentsSection = () => {
     <BuildSectionPage<CodeComponentRow>
       section="components"
       description="React components written in Canvas. Add one to the Library so editors can use it on pages."
-      action={<AddCodeComponentButton variant="button" />}
+      action={<AddCodeComponentButton />}
       searchLabel="Search components"
       filters={
         <>

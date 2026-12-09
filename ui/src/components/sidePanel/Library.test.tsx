@@ -76,7 +76,7 @@ describe('Library', () => {
     delete getCanvasSettings().headless;
   });
 
-  it('opens the tab chosen elsewhere, such as on the Build home', () => {
+  it('opens the tab kept in the store', () => {
     const store = makeStore();
     store.dispatch(setLibraryTab('patterns'));
     renderLibrary(store);

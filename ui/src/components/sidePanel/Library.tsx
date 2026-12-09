@@ -40,8 +40,10 @@ interface LibraryProps {
 /**
  * The components and patterns that can be added to a layout.
  *
- * In Build it also manages them: New, Rename, Delete and folders, and
- * chooses which of them Edit's Library offers: the Edit-mode kit.
+ * In Build's canvas editors it lists them all, and also manages them:
+ * Rename, Delete and folders, and which of them Edit's Library offers (the
+ * Edit-mode kit). Code components are made in Build's Code components
+ * section.
  *
  * @see ui/src/features/build/editModeKit.ts
  */
@@ -56,8 +58,9 @@ const Library = ({ insertOnly = false }: LibraryProps) => {
       frontendComponentsOnly: externalComponentsOnly,
       insertOnly,
     });
-  // Other places, such as the Build home, can open a tab, through the store.
-  // Opening the Library forgets the tab chosen last time.
+  // The tab is kept in the store, so it stays chosen while the Library moves
+  // between Build and Edit. Opening the Library forgets the tab chosen last
+  // time.
   // @see setActivePanel()
   const chosenTab = useAppSelector(selectLibraryTab);
   // Edit's default waits for the patterns: no tab shows until then.
