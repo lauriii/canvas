@@ -461,6 +461,15 @@ export function pasteStyles(
   return { changes, skipped };
 }
 
+/** Toast style for style notices: wraps long messages instead of clipping. */
+export const NOTICE_STYLE = {
+  width: 'auto',
+  maxWidth: '360px',
+  height: 'auto',
+  whiteSpace: 'normal',
+  textAlign: 'center',
+} as const;
+
 /**
  * Describes skipped styles: "Columns wasn't pasted on 1 section: it doesn't
  * support it."

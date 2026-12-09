@@ -5,7 +5,11 @@ import { toast } from 'sonner';
 import { useAppSelector } from '@/app/hooks';
 import { selectLayout } from '@/features/layout/layoutModelSlice';
 import { findComponentByUuid } from '@/features/layout/layoutUtils';
-import { describeSkipped, pasteStyles } from '@/features/styles/styleUtils';
+import {
+  describeSkipped,
+  NOTICE_STYLE,
+  pasteStyles,
+} from '@/features/styles/styleUtils';
 import {
   useAcceptedStyles,
   useSetStyles,
@@ -23,14 +27,6 @@ import type { StyleSelection } from '@/types/Styles';
 
 /** The copied styles, shared by every instance menu for the session. */
 let copied: StyleSelection | null = null;
-
-export const NOTICE_STYLE = {
-  width: 'auto',
-  maxWidth: '360px',
-  height: 'auto',
-  whiteSpace: 'normal',
-  textAlign: 'center',
-} as const;
 
 /** Announces a notice visually and to assistive technology. */
 function announce(message: string): void {

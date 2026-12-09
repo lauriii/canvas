@@ -6,7 +6,7 @@ import {
   selectLayout,
 } from '@/features/layout/layoutModelSlice';
 import { findComponentByUuid } from '@/features/layout/layoutUtils';
-import { NOTICE_STYLE } from '@/features/styles/useStyleClipboard';
+import { NOTICE_STYLE } from '@/features/styles/styleUtils';
 
 import type { AppThunk } from '@/app/store';
 import type { RegionNode } from '@/features/layout/layoutModelSlice';
