@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   createFolder: vi.fn(),
   deleteFolder: vi.fn(),
   toast: vi.fn(),
+  // The folders as the server has them, when not `folders` below.
+  folders: null as Record<string, unknown> | null,
 }));
 
 vi.mock('@assets/icons/folder.svg?react', () => ({
@@ -189,7 +191,7 @@ vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
     isLoading: false,
   })) as never,
   useGetFoldersQuery: (() => ({
-    data: { folders, componentIndexedFolders: {} },
+    data: { folders: mocks.folders ?? folders, componentIndexedFolders: {} },
     isLoading: false,
   })) as never,
   useSetComponentHiddenInEditModeMutation: (() => [
@@ -262,6 +264,7 @@ beforeEach(() => {
   mocks.setFolderHidden.mockClear();
   mocks.createFolder.mockClear();
   mocks.deleteFolder.mockClear();
+  mocks.folders = null;
   mocks.toast.mockClear();
 });
 
@@ -327,6 +330,37 @@ describe('EditorsLibrarySection', () => {
     await flush();
     expect(mocks.setFolderHidden).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: 'system', hidden: null }),
+    );
+  });
+
+  it('keeps a move made before Undo', async () => {
+    renderAt('/build/library');
+
+    fireEvent.click(within(row('System')).getByRole('switch'));
+    await flush();
+    // An item is moved into the folder while the toast is up.
+    mocks.folders = {
+      ...folders,
+      system: {
+        ...folders.system,
+        items: [...folders.system.items, 'sdc.theme.heading'],
+      },
+    };
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'Search components' }),
+      {
+        target: { value: 's' },
+      },
+    );
+
+    mocks.toast.mock.calls[0][1].action.onClick();
+    await flush();
+    expect(mocks.setFolderHidden).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        id: 'system',
+        hidden: null,
+        items: expect.arrayContaining(['sdc.theme.heading']),
+      }),
     );
   });
 

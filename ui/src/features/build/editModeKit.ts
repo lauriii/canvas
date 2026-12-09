@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
 import { canBuild } from '@/hooks/useWorkspaceMode';
@@ -410,13 +410,20 @@ export const useSetHiddenInEditMode = () => {
  */
 export const useSetFolderHiddenInEditMode = () => {
   const { data: folders } = useGetFoldersQuery();
+  // The save sends the whole folder, so the function reads the folders as
+  // they are when it is called, not when it was returned: an Undo clicked
+  // after a rename or a move keeps them.
+  const latestFolders = useRef(folders);
+  useEffect(() => {
+    latestFolders.current = folders;
+  }, [folders]);
   const [setFolderHidden] = useSetFolderHiddenInEditModeMutation();
 
   return useCallback(
     async (id: string, hidden: boolean | null): Promise<boolean> => {
       // The listing's folders may show only some of their items, so the
       // folder's own record says what it holds.
-      const folder = folders?.folders[id];
+      const folder = latestFolders.current?.folders[id];
       if (!folder) {
         return false;
       }
@@ -434,6 +441,6 @@ export const useSetFolderHiddenInEditMode = () => {
         return false;
       }
     },
-    [folders, setFolderHidden],
+    [setFolderHidden],
   );
 };
