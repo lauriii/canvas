@@ -304,7 +304,7 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
 
     /**
      * Leaves the Brand Kit for the page it was opened from, with the
-     * breadcrumb's "‹ <page>".
+     * breadcrumb's "← <page>".
      */
     async closeBrandKit() {
       await this.page

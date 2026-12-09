@@ -21,7 +21,7 @@ Each mode remembers where you were.
 
 - **Build** goes back to where you last were in Build, or else to its first
   section you may use. Opened from a page, Build keeps that page as the way
-  back: the top bar starts with **‹ _page_**, which returns to it.
+  back: the top bar starts with **← _page_**, which returns to it.
 - **Edit** goes back to the last page you opened, with the same component
   selected, or to the list of pages. On a site without pages, the list offers
   **Create your first page**.
@@ -43,33 +43,35 @@ editor's top bar returns to the item's page. **Global CSS**, **Brand kit**,
 **Editors' library** and **Headless frontends** open their editor directly,
 with no list and no **Done**.
 
-The top bar shows where you are, such as **Build / Code components /
-_Paragraph_**. Click the section's name to return to its list. The name of the
-open item is a menu that lists the other items of its section, with a search,
-so you can move from one to another. When you opened Build from a page, the
-top bar starts with **‹ _page_**, and **Done** reads **Back to _page_**: both
-return to that page.
+The top bar shows where you are, such as **Code components / _Paragraph_**.
+Click the section's name to return to its list. In a narrow window, the
+section shows as its icon. The name of the open item is a menu that lists the
+other items of its section, with a search, so you can move from one to
+another. When you opened Build from a page, the top bar starts with
+**← _page_**, which returns to that page. In an editor opened from a page,
+**Done** reads **Back to _page_** instead.
 
 The navigation on the left lists Build's sections, as your permissions allow:
 
-- **Unpublished changes**, while there are some;
 - **Code**: **Code components** and **Global CSS**;
 - **Layouts**: **Patterns**, **Content templates** and **Page templates**;
 - **Style**: **Brand kit**;
 - **What editors see**: **Editors' library**;
 - **Connections**: **Headless frontends**;
-- **Extensions**: the extension pages that appear in Build.
+- **Extensions**: the extension pages that appear in Build;
+- **Unpublished changes**, at the bottom, while there are some.
 
 With a headless frontend, **Code components** and **Global CSS** are not
 listed, and links to them lead to **Headless frontends**. Each section shows
-how many items it has.
+how many items it has. **Editors' library** shows how many of its items editors
+are offered, such as **14/18**.
 
 **Unpublished changes** lists the changes to code components, Global CSS,
 templates, patterns and the Brand kit that are not published yet: what changed,
 who changed it and when. Click a row to open the item, or use **⋯** to open its
 editor. Publish them with **Review _N_ changes** in the top bar.
 
-**Search Build** (⌘K, or Ctrl+K) finds any code component, pattern, template
+**Search Build** (⌘K, or Ctrl K) finds any code component, pattern, template
 or color. Enter opens its editor, ⌥Enter (Alt+Enter) its page.
 
 ## Code components
@@ -124,10 +126,12 @@ data** and **Edit _Article_ template** in **Layers** open the template with
 **Back to _page_**.
 
 While you edit an item, the navigation narrows to a row of icons. **»** at the
-bottom shows it in full. A template or pattern also gets **Add** and **Layers**
-at the top, and their panels say **Build**. The top bar then adds undo and redo
-and, last, **Back to _page_** when you opened the item from a page, or else
-**Done**. Both wait for your last change to be saved.
+bottom slides it out in full. A template or pattern also gets **Add** and
+**Layers** at the top, and their panels say **Build**. The top bar then adds
+undo and redo after the **Edit** | **Build** switch, a search icon for
+**Search Build** and, last, **Back to _page_** when you opened the item from a
+page, or else **Done**. Every change is saved automatically: both wait for
+your last change to be saved.
 
 Each extension says which modes it appears in. Unless it says otherwise, an
 extension for the code editor appears in Build, in the code editor, and other
@@ -224,7 +228,7 @@ as a draft, which you publish with **Review _N_ changes**.
 
 In a color field, **Edit brand kit** sits under **Change for all pages**, since
 its colors and fonts are used across the site. It opens the Brand kit, and
-**‹ _page_** in the top bar returns to your page.
+**← _page_** in the top bar returns to your page.
 
 ## Reviewing and publishing
 

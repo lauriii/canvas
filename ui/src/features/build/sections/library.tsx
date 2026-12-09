@@ -105,7 +105,7 @@ import styles from '../BuildSection.module.css';
  * folder, and item by item where an item differs from its folder. Each change
  * saves at once, with a toast and Undo. It uses the same mutations and cache
  * as the Patterns section and Edit's Library, so they always agree, and the
- * navigation's count ("14 of 37") follows.
+ * navigation's count ("14/37") follows.
  *
  * "See as editors" shows Edit's Add panel in a sheet, as people who only edit
  * pages get it.

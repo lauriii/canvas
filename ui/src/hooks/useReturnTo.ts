@@ -34,7 +34,7 @@ export const isReturnNavigation = (state: unknown): boolean =>
 /**
  * The way back from Build to the page being edited.
  *
- * "Back to <page>", the "‹ <page>" crumb and the Edit segment all call
+ * "Back to <page>", the "← <page>" crumb and the Edit segment all call
  * returnToPage(). It goes to the page the Build location was opened from
  * (?from=), else the page to return to (the last Edit page opened, recorded
  * by useReturnableLocation()), else the Edit home.

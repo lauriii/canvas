@@ -59,7 +59,7 @@ export const BRAND_KIT_TASK = 'brand-kit';
  *
  * It has two uses:
  * - On Build's sections and editors, the Edit page Build was entered from
- *   (/editor/node/3/component/<uuid>). "‹ <page>" and "Back to <page>" lead
+ *   (/editor/node/3/component/<uuid>). "← <page>" and "Back to <page>" lead
  *   there. See features/build/shell/workspaceReturn.ts.
  * - On the page of an extension that appears in both modes, the Build route
  *   it was opened from, so the page stays in Build.
