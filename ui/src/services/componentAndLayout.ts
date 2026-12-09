@@ -162,15 +162,27 @@ export type ComponentUsageListResponse = {
     next: string | null;
   };
 };
-export type ComponentUsageDetailsResponse = {
-  content: Array<{
-    id: string;
-    title: string;
-    type?: string;
-    bundle?: string;
-    revision_id?: string;
-  }>;
-};
+/**
+ * What uses a component, by entity type: saved content under "content", and
+ * component tree config entities (page_variant, page_region,
+ * content_template, pattern) under their entity type ID. Null when nothing
+ * uses it.
+ *
+ * @see \Drupal\canvas\Controller\ApiUsageControllers::componentDetails()
+ */
+export type ComponentUsageDetailsResponse = Partial<
+  Record<
+    string,
+    Array<{
+      id: string;
+      title: string;
+      // Content only.
+      type?: string;
+      bundle?: string;
+      revision_id?: string;
+    }>
+  >
+>;
 
 /** Rebuilds component id → folder id map from folder records (matches `getFolders` transformResponse). */
 export function rebuildComponentIndexedFolders(

@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   >,
   usageRequests: [] as string[],
   usageError: false,
+  // Set to answer with this instead of the default usage.
+  usage: undefined as unknown,
   hasPermission: true,
   templateUsage: undefined as
     { count: number; label: string } | undefined | 'error',
@@ -72,6 +74,9 @@ vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
     mocks.usageRequests.push(id);
     if (mocks.usageError) {
       return { data: undefined, isFetching: false, isError: true };
+    }
+    if (mocks.usage !== undefined) {
+      return { data: mocks.usage, isFetching: false, isError: false };
     }
     return {
       data: {
@@ -176,12 +181,50 @@ describe('describeTemplateUsage', () => {
 
 describe('describeComponentUsage', () => {
   it('counts pages, not revisions', () => {
-    expect(describeComponentUsage(null)).toBe('Not used on any saved page yet');
+    expect(
+      describeComponentUsage({
+        content: [
+          { id: '1', type: 'canvas_page', title: 'A', revision_id: '1' },
+          { id: '1', type: 'canvas_page', title: 'A', revision_id: '2' },
+        ],
+      }),
+    ).toBe('Used on 1 saved page');
+  });
+
+  it('counts templates and patterns too', () => {
+    expect(
+      describeComponentUsage({
+        content: [
+          { id: '1', type: 'canvas_page', title: 'A' },
+          { id: '2', type: 'node', title: 'B' },
+        ],
+        page_variant: [{ id: 'default', title: 'Default' }],
+        content_template: [{ id: 'node.article.full', title: 'Article' }],
+        pattern: [{ id: 'hero', title: 'Hero' }],
+      }),
+    ).toBe('Used on 2 saved pages, in 2 templates and in 1 pattern');
     expect(
       describeComponentUsage({
         content: [{ id: '1', type: 'canvas_page', title: 'A' }],
+        page_region: [{ id: 'stark.header', title: 'Header' }],
       }),
-    ).toBe('Used on 1 saved page');
+    ).toBe('Used on 1 saved page and in 1 template');
+    // Only in a template: not "Not used".
+    expect(
+      describeComponentUsage({
+        content_template: [{ id: 'node.article.full', title: 'Article' }],
+      }),
+    ).toBe('Used in 1 template');
+    expect(
+      describeComponentUsage({ pattern: [{ id: 'hero', title: 'Hero' }] }),
+    ).toBe('Used in 1 pattern');
+  });
+
+  it('says when nothing uses it', () => {
+    // The server answers null when nothing uses the component.
+    expect(describeComponentUsage(null)).toBe(
+      'Not used on any saved page, template or pattern yet',
+    );
   });
 });
 
@@ -190,6 +233,7 @@ describe('BuildBar', () => {
     mocks.component = { machineName: 'card', name: 'Card', status: true };
     mocks.usageRequests = [];
     mocks.usageError = false;
+    mocks.usage = undefined;
     mocks.hasPermission = true;
     mocks.templateUsage = undefined;
     mocks.templateUsageRequests = [];
@@ -209,11 +253,27 @@ describe('BuildBar', () => {
     expect(mocks.usageRequests).toContain('js.card');
   });
 
+  it('counts a component that only a template uses, and one nothing uses', () => {
+    mocks.usage = { page_variant: [{ id: 'default', title: 'Default' }] };
+    renderBar('/code-editor/component/card', pricing);
+    expect(bar()).toHaveTextContent('Used in 1 template');
+    cleanup();
+
+    // The server answers null when nothing uses the component.
+    mocks.usage = null;
+    renderBar('/code-editor/component/card', pricing);
+    expect(bar()).toHaveTextContent(
+      'Not used on any saved page, template or pattern yet',
+    );
+  });
+
   it('does not ask for the usage of a component that is not exposed', () => {
     mocks.component = { machineName: 'card', name: 'Card', status: false };
     renderBar('/code-editor/component/card', pricing);
 
-    expect(bar()).toHaveTextContent('Not used on any saved page yet');
+    expect(bar()).toHaveTextContent(
+      'Not used on any saved page, template or pattern yet',
+    );
     expect(mocks.usageRequests).toEqual([]);
   });
 

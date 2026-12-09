@@ -55,24 +55,52 @@ export interface BuildPart {
   isLoaded: boolean;
 }
 
+// The config entities whose component tree lays out pages or content items:
+// page templates, the theme regions they replaced, and content templates.
+const TEMPLATE_ENTITY_TYPES = [
+  PAGE_VARIANT_ENTITY_TYPE,
+  'page_region',
+  'content_template',
+];
+
+/**
+ * Returns a count with its noun, e.g. "1 template" or "2 templates".
+ */
+const count = (n: number, singular: string, plural: string): string =>
+  `${n} ${n === 1 ? singular : plural}`;
+
 /**
  * Returns the scope sentence for a code component's usage.
  *
- * Usage is counted from saved content (published or latest revisions).
- * Auto-saved changes are not included.
+ * It counts the saved pages, the templates and the patterns that use the
+ * component, e.g. "Used on 3 saved pages and in 1 template". A template shows
+ * it on every page or item it lays out, and a pattern adds it wherever the
+ * pattern is added next.
+ *
+ * Pages are counted from saved content (published or latest revisions), each
+ * once whatever its number of revisions. Auto-saved changes are not included.
  */
 export const describeComponentUsage = (
   usage: ComponentUsageDetailsResponse | null | undefined,
 ): string => {
   const pages = new Set(
     (usage?.content ?? []).map((item) => `${item.type}:${item.id}`),
+  ).size;
+  const templates = TEMPLATE_ENTITY_TYPES.reduce(
+    (sum, entityType) => sum + (usage?.[entityType]?.length ?? 0),
+    0,
   );
-  if (pages.size === 0) {
-    return 'Not used on any saved page yet';
+  const patterns = usage?.pattern?.length ?? 0;
+  const uses = [
+    pages ? `on ${count(pages, 'saved page', 'saved pages')}` : '',
+    templates ? `in ${count(templates, 'template', 'templates')}` : '',
+    patterns ? `in ${count(patterns, 'pattern', 'patterns')}` : '',
+  ].filter(Boolean);
+  if (uses.length === 0) {
+    return 'Not used on any saved page, template or pattern yet';
   }
-  return pages.size === 1
-    ? 'Used on 1 saved page'
-    : `Used on ${pages.size} saved pages`;
+  const last = uses.pop();
+  return `Used ${uses.length ? `${uses.join(', ')} and ${last}` : last}`;
 };
 
 /**
