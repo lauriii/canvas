@@ -343,11 +343,15 @@ describe('Contextual panel', () => {
     // every page that uses the component. Click it to open the code editor.
     cy.findByLabelText('Context menu for Test Code Component').within(() => {
       cy.findByText('Change for all pages').should('be.visible');
-      cy.findByText('Edit Test Code Component code').should('be.visible');
-      cy.findByText('Edit Test Code Component code').click();
+      cy.findByText('Edit code component').should('be.visible');
+      cy.findByText('Edit code component').click();
     });
 
-    // Verify we are redirected to the code editor page for this component
+    // Verify we are redirected to the code editor page for this component,
+    // with the page and the component to select on the way back.
     cy.url().should('include', '/code-editor/component/test-code-component');
+    cy.location('search').should((search) => {
+      expect(new URLSearchParams(search).get('from')).to.match(/\/component\//);
+    });
   });
 });
