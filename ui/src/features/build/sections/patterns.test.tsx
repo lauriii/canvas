@@ -26,12 +26,14 @@ import type { ComponentNode } from '@/features/layout/layoutModelSlice';
 
 const mocks = vi.hoisted(() => ({
   setHidden: vi.fn(),
+  // Permissions the user lacks.
+  denied: [] as string[],
   deletePattern: vi.fn(),
   changes: {} as Record<string, unknown>,
 }));
 
 vi.mock('@/utils/permissions', () => ({
-  hasPermission: () => true,
+  hasPermission: (permission: string) => !mocks.denied.includes(permission),
   hasPermissions: () => true,
 }));
 
@@ -202,6 +204,10 @@ const renderAt = (location: string) => {
   return store;
 };
 
+beforeEach(() => {
+  mocks.denied = [];
+});
+
 const location = () =>
   decodeURIComponent(screen.getByTestId('location').textContent ?? '');
 
@@ -320,6 +326,14 @@ describe('PatternItemPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
     expect(location()).toBe('/pattern/about?from=/editor/canvas_page/6');
+  });
+
+  it('names code components without a link for users who may not use Code components', () => {
+    mocks.denied = ['codeComponents'];
+    renderAt('/build/patterns/about');
+    const contains = within(screen.getByTestId('canvas-build-item-contains'));
+    expect(contains.getByText('Card')).toBeInTheDocument();
+    expect(contains.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('says when the pattern no longer exists', () => {

@@ -37,7 +37,10 @@ import {
   ItemCrumb,
   useContentTemplateItems,
 } from '@/features/build/shell/BuildItemCrumbs';
-import { BUILD_PATH } from '@/features/build/shell/buildSections';
+import {
+  BUILD_PATH,
+  useBuildSectionAccess,
+} from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -154,7 +157,9 @@ const usePageTemplateName = () => {
   const { data: variants } = useGetPageVariantsQuery(undefined, {
     skip: !canSeePageTemplates,
   });
-  const { data: defaultVariant } = useGetDefaultPageVariantQuery();
+  const { data: defaultVariant } = useGetDefaultPageVariantQuery(undefined, {
+    skip: !canSeePageTemplates,
+  });
   const defaultId = defaultVariant?.default_page_variant ?? null;
   const labelOf = useCallback(
     (id: string) => variants?.[id]?.label || id,
@@ -541,7 +546,11 @@ export const ContentTemplateItemPage = () => {
   const rowActions = useTemplateRowActions(actions);
   const pageTemplateName = usePageTemplateName();
   const { urlForTemplateEditor } = useEditorNavigation();
-  const { data: defaultVariant } = useGetDefaultPageVariantQuery();
+  // Without access to Page templates, the page template is named, not linked.
+  const canOpenPageTemplates = useBuildSectionAccess()('page-templates');
+  const { data: defaultVariant } = useGetDefaultPageVariantQuery(undefined, {
+    skip: !canOpenPageTemplates,
+  });
   const defaultId = defaultVariant?.default_page_variant ?? null;
   const row = rows.find((candidate) => candidate.id === itemId);
   const { data: usage } = useGetContentTemplateUsageQuery(
@@ -659,7 +668,7 @@ export const ContentTemplateItemPage = () => {
         >
           {pageTemplate ? (
             <Flex align="center" justify="between" gap="3" wrap="wrap">
-              {template.pageVariant || defaultId ? (
+              {canOpenPageTemplates && (template.pageVariant || defaultId) ? (
                 <Link
                   to={withFrom(
                     getPageTemplateItemPath(

@@ -21,10 +21,12 @@ import {
 const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   remove: vi.fn(),
+  // Permissions the user lacks.
+  denied: [] as string[],
 }));
 
 vi.mock('@/utils/permissions', () => ({
-  hasPermission: () => true,
+  hasPermission: (permission: string) => !mocks.denied.includes(permission),
   hasPermissions: () => true,
 }));
 
@@ -192,6 +194,10 @@ const renderAt = (location: string) => {
   );
 };
 
+beforeEach(() => {
+  mocks.denied = [];
+});
+
 const location = () =>
   decodeURIComponent(screen.getByTestId('location').textContent ?? '');
 
@@ -297,7 +303,9 @@ describe('ContentTemplateItemPage', () => {
     const pageTemplate = within(
       screen.getByTestId('canvas-build-item-page-template'),
     );
-    expect(pageTemplate.getByText('Default (Stark theme)')).toBeInTheDocument();
+    expect(
+      pageTemplate.getByRole('link', { name: 'Default (Stark theme)' }),
+    ).toHaveAttribute('href', '/build/page-templates/theme_stark');
     expect(
       pageTemplate.getByRole('combobox', { name: 'Page template' }),
     ).toHaveTextContent('Site default');
@@ -313,6 +321,16 @@ describe('ContentTemplateItemPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit layout' }));
     expect(location()).toBe('/template/node/article/full/');
+  });
+
+  it('names the page template without a link for users who may not use Page templates', () => {
+    mocks.denied = ['pageVariants'];
+    renderAt('/build/content-templates/media.image.full');
+    const pageTemplate = within(
+      screen.getByTestId('canvas-build-item-page-template'),
+    );
+    expect(pageTemplate.getByText('Landing')).toBeInTheDocument();
+    expect(pageTemplate.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('has no page template for other view modes', () => {

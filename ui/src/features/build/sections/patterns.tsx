@@ -29,7 +29,10 @@ import {
   ItemCrumb,
   usePatternItems,
 } from '@/features/build/shell/BuildItemCrumbs';
-import { getBuildSectionPath } from '@/features/build/shell/buildSections';
+import {
+  getBuildSectionPath,
+  useBuildSectionAccess,
+} from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -335,19 +338,22 @@ export const PatternsSection = () => {
 
 /**
  * A pattern's components, as an outline: each component, then its slots and
- * what they hold. Code components link to their item pages.
+ * what they hold. Code components link to their item pages, for users who
+ * may use Code components.
  */
 const ComponentOutline = ({ nodes }: { nodes: ComponentNode[] }) => {
   const { data: components } = useGetComponentsQuery();
   const { from } = useWorkspaceReturn();
+  const canOpenCodeComponents = useBuildSectionAccess()('components');
   const renderNodes = (list: ComponentNode[]): ReactNode => (
     <ul className={styles.outline}>
       {list.map((node) => {
         const componentId = node.type.split('@')[0];
         const name = components?.[componentId]?.name ?? componentId;
-        const machineName = componentId.startsWith('js.')
-          ? componentId.slice(3)
-          : null;
+        const machineName =
+          canOpenCodeComponents && componentId.startsWith('js.')
+            ? componentId.slice(3)
+            : null;
         return (
           <li key={node.uuid}>
             <Flex align="center" gap="2" className={styles.outlineRow}>
