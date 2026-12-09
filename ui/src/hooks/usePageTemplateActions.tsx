@@ -138,9 +138,9 @@ interface PageTemplateActionsOptions {
  * Returns the page templates, what can be done to them, and the dialogs
  * that needs.
  *
- * The Templates panel and Build's Page templates section offer the same
- * actions: create, rename, duplicate, set as default, enable or disable, and
- * delete after a confirmation. The default page template can be neither
+ * Build's Page templates section and its item pages offer these actions:
+ * create, rename, duplicate, set as default, enable or disable, and delete
+ * after a confirmation. The default page template can be neither
  * disabled nor deleted. The component that uses this renders `dialogs`.
  */
 const usePageTemplateActions = ({

@@ -39,7 +39,7 @@ const PageVariantLayer = ({ children }: { children: React.ReactNode }) => {
   const { isTemplateContext, isTemplatePreviewRoute } = useTemplateRef();
   const { urlForEditor } = useEditorNavigation();
   const pageData = useAppSelector(selectPageData);
-  // Same flag the Templates panel gates its "Page templates" section on.
+  // The flag that gates Build's Page templates section (pageVariants).
   // Previewing Edit as an editor shows the row as users without it see it.
   const { hasPermission } = usePreviewAsEditor();
   const canEditVariants = hasPermission('pageVariants');

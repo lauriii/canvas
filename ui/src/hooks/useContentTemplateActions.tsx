@@ -20,9 +20,9 @@ interface ContentTemplateActionsOptions {
 /**
  * Returns what can be done to a content template, and the dialog it needs.
  *
- * The Templates panel and Build's Content templates section offer the same
- * actions: choose the page template around it, enable or disable it, and
- * delete it after a confirmation. The component that uses this renders
+ * Build's Content templates section and its item pages offer these actions:
+ * choose the page template around it, enable or disable it, and delete it
+ * after a confirmation. The component that uses this renders
  * `dialogs`.
  */
 const useContentTemplateActions = ({
@@ -36,7 +36,7 @@ const useContentTemplateActions = ({
   const [deleteContentTemplate, { isLoading, error, isError, reset }] =
     useDeleteContentTemplateMutation();
   const [updateContentTemplate] = useUpdateContentTemplateMutation();
-  // Same flag the Templates panel gates its "Page templates" section on.
+  // The flag that gates Build's Page templates section (pageVariants).
   // Without it the variants query returns 403, the choice would offer only
   // "Site default" (hiding the current selection), and choosing it would
   // silently clear the template's assigned variant.
