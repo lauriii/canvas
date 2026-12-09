@@ -78,21 +78,6 @@ test.describe('Templates - General', () => {
     await expect(
       page.locator('span:has-text("No preview content is available")'),
     ).toHaveCount(0);
-    const previewSelector = page.getByTestId('select-content-preview-item');
-    await expect(previewSelector).toHaveText('Sample content');
-    await previewSelector.click();
-    await expect(page.getByTestId('sample-content-notice')).toContainText(
-      'Previewing sample content',
-    );
-    await expect(
-      page.getByRole('button', { name: 'Add new Page' }),
-    ).toBeVisible();
-    await page.keyboard.press('Escape');
-    // A template can be built and published on the sample content.
-    await canvas.waitForEditorFrame();
-    await canvas.openLibraryPanel();
-    await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
-    await canvas.publishAllChanges();
 
     await canvas.addTemplate('Article', 'Full content');
     await page.getByTestId('template-list-item-article-Full content').click();
@@ -429,6 +414,41 @@ test.describe('Templates - General', () => {
     await page.goto('/article-one');
     await expect(page.locator('h1.my-hero__heading')).toHaveText('Article One');
     await expect(page.locator('p.my-hero__subheading')).toHaveText('submarine');
+  });
+
+  test('Build a template on sample content when the bundle has no content', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    await drupal.loginAsAdmin();
+    await page.goto('/admin/structure/types/add');
+    await page.getByRole('textbox', { name: 'name' }).fill('Page');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await drupal.logout();
+
+    await drupal.login({ username: 'editor', password: 'editor' });
+    await canvas.openCanvasRoot();
+    await canvas.openTemplatesPanel();
+    await canvas.addTemplate('Page', 'Full content');
+    await page.getByTestId('template-list-item-page-Full content').click();
+    await expect(page).toHaveURL(/canvas\/template\/node\/page\/full\/sample$/);
+    await canvas.waitForEditorFrame();
+
+    const previewSelector = page.getByTestId('select-content-preview-item');
+    await expect(previewSelector).toHaveText('Sample content');
+    await previewSelector.click();
+    await expect(page.getByTestId('sample-content-notice')).toContainText(
+      'Previewing sample content',
+    );
+    await expect(
+      page.getByRole('button', { name: 'Add new Page' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
+    await canvas.publishAllChanges();
   });
 
   test('Preview reflects edits made after previewing a content template', async ({
