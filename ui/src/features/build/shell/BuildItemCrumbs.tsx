@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { ChevronDownIcon, MagnifyingGlassIcon } from '@radix-ui/react-icons';
 import {
   Box,
@@ -308,7 +308,7 @@ export const useContentTemplateItems = ({ skip }: ItemsOptions = {}) => {
 };
 
 /**
- * Returns the page templates, with their editors.
+ * Returns the page templates, with their editors and item pages.
  */
 export const usePageTemplateItems = ({ skip }: ItemsOptions = {}) => {
   const { data } = useGetPageVariantsQuery(undefined, { skip });
@@ -318,24 +318,9 @@ export const usePageTemplateItems = ({ skip }: ItemsOptions = {}) => {
         id: variant.id,
         label: variant.label || variant.id,
         path: `/editor/page_variant/${variant.id}`,
+        itemPath: `/build/page-templates/${variant.id}`,
       })),
     [data],
-  );
-};
-
-/**
- * The page template open in the page template editor.
- */
-export const PageTemplateCrumb = () => {
-  const { entityId = '' } = useParams();
-  const items = usePageTemplateItems();
-  return (
-    <ItemCrumb
-      section="page-templates"
-      currentId={entityId}
-      fallbackLabel="Page template"
-      items={items}
-    />
   );
 };
 

@@ -32,15 +32,18 @@ import {
   getContentTemplateItemPath,
 } from '@/features/build/sections/contentTemplates';
 import {
+  getPageTemplateItemPath,
+  PAGE_TEMPLATES_PATH,
+  PageTemplateCrumb,
+  PageTemplateItemPage,
+} from '@/features/build/sections/pageTemplates';
+import {
   getPatternItemPath,
   PatternCrumb,
   PatternItemPage,
   PATTERNS_PATH,
 } from '@/features/build/sections/patterns';
-import {
-  ExtensionCrumb,
-  PageTemplateCrumb,
-} from '@/features/build/shell/BuildItemCrumbs';
+import { ExtensionCrumb } from '@/features/build/shell/BuildItemCrumbs';
 import {
   BUILD_PATH,
   BUILD_SECTIONS,
@@ -65,6 +68,7 @@ import {
   isBuildLocation,
   useHomePath,
 } from '@/hooks/useWorkspaceMode';
+import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 
 import type React from 'react';
 import type {
@@ -227,6 +231,14 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
                 }),
               },
               {
+                path: `${PAGE_TEMPLATES_PATH}/:itemId`,
+                element: <PageTemplateItemPage />,
+                handle: buildHandle({
+                  section: 'page-templates',
+                  Item: PageTemplateCrumb,
+                }),
+              },
+              {
                 // Unknown Build routes go to a section.
                 path: `${BUILD_PATH}/*`,
                 element: <Navigate to={BUILD_PATH} replace />,
@@ -244,6 +256,10 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
                   section: 'page-templates',
                   editor: true,
                   Item: PageTemplateCrumb,
+                  overview: ({ entityType, entityId }) =>
+                    entityType === PAGE_VARIANT_ENTITY_TYPE && entityId
+                      ? getPageTemplateItemPath(entityId)
+                      : null,
                 }),
                 children: [
                   {

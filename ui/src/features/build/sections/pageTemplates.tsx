@@ -1,0 +1,696 @@
+import { useCallback, useMemo } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { toast } from 'sonner';
+import { LayoutIcon, PlusIcon } from '@radix-ui/react-icons';
+import { Badge, Button, Flex, Switch, Text } from '@radix-ui/themes';
+
+import BuildItemPage, {
+  Fact,
+  ItemCard,
+  StatusFact,
+} from '@/features/build/BuildItemPage';
+import BuildSectionPage, {
+  ChangeCell,
+  getSectionListPath,
+  RowName,
+  ToolbarToggle,
+  useBuildListParams,
+  usePendingChanges,
+} from '@/features/build/BuildSectionPage';
+import {
+  ActionCrumbItems,
+  ActionDropdownItems,
+} from '@/features/build/itemActions';
+import {
+  getContentTemplateItemPath,
+  useContentTemplateRows,
+} from '@/features/build/sections/contentTemplates';
+import {
+  ItemCrumb,
+  usePageTemplateItems,
+} from '@/features/build/shell/BuildItemCrumbs';
+import { BUILD_PATH } from '@/features/build/shell/buildSections';
+import {
+  useWorkspaceReturn,
+  withFrom,
+} from '@/features/build/shell/workspaceReturn';
+import { count } from '@/features/build/usage';
+import usePageTemplateActions, {
+  SET_ANOTHER_DEFAULT_FIRST,
+} from '@/hooks/usePageTemplateActions';
+import useReturnTo from '@/hooks/useReturnTo';
+import { useGetComponentsQuery } from '@/services/componentAndLayout';
+import {
+  isMarkerComponentType,
+  PAGE_CONTENT_MARKER_ID,
+  PAGE_VARIANT_ENTITY_TYPE,
+} from '@/services/pageVariants';
+import { hasPermission } from '@/utils/permissions';
+
+import type { BuildItemAction } from '@/features/build/itemActions';
+import type { ContentTemplateRow } from '@/features/build/sections/contentTemplates';
+import type { PendingChange } from '@/services/pendingChangesApi';
+import type { ComponentsList } from '@/types/Component';
+import type {
+  PageVariant,
+  PageVariantComponentTreeItemResponse,
+} from '@/types/PageVariant';
+
+import styles from '../BuildSection.module.css';
+
+/**
+ * Build's Page templates section: the list, the item page, the breadcrumb's
+ * item menu, and the actions they share.
+ *
+ * A page template is the header, footer and sidebars around a page. Pages
+ * either choose one or get the site default, and so do full content
+ * templates. Which pages choose one is not known here, so "Used by" counts
+ * the content templates only, and says which pages get it.
+ *
+ * @see build-workspace spec section 3, "Page templates"
+ */
+
+export const PAGE_TEMPLATES_PATH = `${BUILD_PATH}/page-templates`;
+
+/**
+ * Returns a page template's item page.
+ */
+export const getPageTemplateItemPath = (id: string) =>
+  `${PAGE_TEMPLATES_PATH}/${id}`;
+
+/**
+ * Returns a page template's editor.
+ */
+export const getPageTemplateEditorPath = (id: string) =>
+  `/editor/${PAGE_VARIANT_ENTITY_TYPE}/${id}`;
+
+export interface PageTemplateRow {
+  id: string;
+  name: string;
+  variant: PageVariant;
+  isDefault: boolean;
+  // The enabled full content templates it wraps: those that chose it, and,
+  // for the default, those that chose none.
+  contentTemplates: ContentTemplateRow[];
+  change: PendingChange | null;
+}
+
+/**
+ * Returns the page templates as Build lists them, the default first, with
+ * their actions and the dialogs those need.
+ */
+const usePageTemplateRows = (
+  options: Parameters<typeof usePageTemplateActions>[0] = {},
+) => {
+  const actions = usePageTemplateActions(options);
+  const { variants, variantsError, defaultId } = actions;
+  const { rows: templates } = useContentTemplateRows({
+    skip: !hasPermission('contentTemplates'),
+  });
+  const changes = usePendingChanges(PAGE_VARIANT_ENTITY_TYPE);
+  const rows = useMemo(
+    () =>
+      Object.values(variants ?? {})
+        .map((variant): PageTemplateRow => {
+          const isDefault = variant.id === defaultId;
+          return {
+            id: variant.id,
+            name: variant.label || variant.id,
+            variant,
+            isDefault,
+            contentTemplates: templates.filter(
+              ({ template }) =>
+                template.status &&
+                template.viewMode === 'full' &&
+                (template.pageVariant
+                  ? template.pageVariant === variant.id
+                  : isDefault),
+            ),
+            change: changes[variant.id] ?? null,
+          };
+        })
+        .sort(
+          (a, b) =>
+            Number(b.isDefault) - Number(a.isDefault) ||
+            a.name.localeCompare(b.name),
+        ),
+    [variants, defaultId, templates, changes],
+  );
+  return {
+    rows,
+    isLoading: !variants && !variantsError,
+    isError: !!variantsError,
+    actions,
+  };
+};
+
+/**
+ * Says what a page template is used by, e.g. "All other pages · 2 content
+ * templates".
+ */
+const describeUsedBy = (row: PageTemplateRow): string =>
+  [
+    row.isDefault ? 'All other pages' : 'Pages that choose it',
+    row.contentTemplates.length
+      ? count(
+          row.contentTemplates.length,
+          'content template',
+          'content templates',
+        )
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+/**
+ * Returns a function that lists a page template's actions: Edit · (Rename…)
+ * · Set as default · Duplicate · Enable/Disable · Delete….
+ *
+ * The default can be neither disabled nor deleted, and only an enabled page
+ * template can become the default.
+ */
+const usePageTemplateRowActions = (
+  actions: ReturnType<typeof usePageTemplateActions>,
+) => {
+  const navigate = useNavigate();
+  const { from } = useWorkspaceReturn();
+  return useCallback(
+    (
+      row: PageTemplateRow,
+      { edit = true, rename = false } = {},
+    ): BuildItemAction[] => {
+      const { variant } = row;
+      return [
+        ...(edit
+          ? [
+              {
+                id: 'edit',
+                label: 'Edit',
+                onSelect: () =>
+                  navigate(withFrom(getPageTemplateEditorPath(row.id), from)),
+              },
+            ]
+          : []),
+        ...(rename
+          ? [
+              {
+                id: 'rename',
+                label: 'Rename…',
+                onSelect: () => actions.openRename(variant),
+              },
+            ]
+          : []),
+        ...(row.isDefault
+          ? []
+          : [
+              {
+                id: 'default',
+                label: 'Set as default',
+                disabled: !variant.status,
+                hint: variant.status ? undefined : 'Enable it first.',
+                onSelect: () => void actions.setDefault(variant),
+              },
+            ]),
+        {
+          id: 'duplicate',
+          label: 'Duplicate',
+          onSelect: async () => {
+            const error = await actions.duplicate(variant);
+            if (error) {
+              toast.error(`Could not duplicate ${row.name}. ${error}`);
+            }
+          },
+        },
+        {
+          id: 'status',
+          label: variant.status ? 'Disable' : 'Enable',
+          disabled: row.isDefault,
+          hint: row.isDefault ? SET_ANOTHER_DEFAULT_FIRST : undefined,
+          onSelect: () => void actions.setEnabled(variant, !variant.status),
+        },
+        {
+          id: 'delete',
+          label: 'Delete…',
+          color: 'red',
+          disabled: row.isDefault,
+          hint: row.isDefault ? SET_ANOTHER_DEFAULT_FIRST : undefined,
+          onSelect: () => actions.confirmDelete(variant),
+        },
+      ];
+    },
+    [actions, navigate, from],
+  );
+};
+
+/**
+ * "Enabled" or "Disabled", as a badge.
+ */
+const StatusBadge = ({ enabled }: { enabled: boolean }) =>
+  enabled ? (
+    <Badge color="green" size="1">
+      Enabled
+    </Badge>
+  ) : (
+    <Badge color="gray" size="1">
+      Disabled
+    </Badge>
+  );
+
+const getRowId = (row: PageTemplateRow) => row.id;
+const getRowLabel = (row: PageTemplateRow) => row.name;
+const getItemPath = (row: PageTemplateRow) => getPageTemplateItemPath(row.id);
+const getEditorPath = (row: PageTemplateRow) =>
+  getPageTemplateEditorPath(row.id);
+
+/**
+ * Returns a function that opens a new page template in its editor.
+ */
+const useOpenCreated = () => {
+  const navigate = useNavigate();
+  const { from } = useWorkspaceReturn();
+  return useCallback(
+    (variant: PageVariant) =>
+      navigate(withFrom(getPageTemplateEditorPath(variant.id), from)),
+    [navigate, from],
+  );
+};
+
+/**
+ * The Page templates list, /build/page-templates.
+ *
+ * The default comes first. "Used by" is worked out from the content
+ * templates: no request is made per row.
+ */
+export const PageTemplatesSection = () => {
+  const { rows, isLoading, isError, actions } = usePageTemplateRows({
+    onCreated: useOpenCreated(),
+  });
+  const rowActions = usePageTemplateRowActions(actions);
+  const { searchParams, setParam } = useBuildListParams();
+  const query = (searchParams.get('q') ?? '').trim().toLowerCase();
+  const unpublishedOnly = searchParams.get('unpublished') === '1';
+  const shown = rows.filter(
+    (row) =>
+      (!query ||
+        row.name.toLowerCase().includes(query) ||
+        row.id.toLowerCase().includes(query) ||
+        (row.variant.description ?? '').toLowerCase().includes(query)) &&
+      (!unpublishedOnly || !!row.change),
+  );
+
+  if (isError) {
+    return (
+      <Text as="p" size="2" color="red" m="5">
+        Could not load the page templates. Reload the page to try again.
+      </Text>
+    );
+  }
+
+  return (
+    <>
+      <BuildSectionPage<PageTemplateRow>
+        section="page-templates"
+        description="The header, footer and sidebars around each page."
+        action={
+          <Button
+            disabled={!actions.canCreate}
+            onClick={actions.openCreate}
+            data-testid="canvas-page-variant-new-button"
+          >
+            <PlusIcon />
+            New page template
+          </Button>
+        }
+        searchLabel="Search page templates"
+        filters={
+          <ToolbarToggle
+            label="Unpublished only"
+            isOn={unpublishedOnly}
+            onChange={(isOn) => setParam('unpublished', isOn ? '1' : null)}
+          />
+        }
+        rows={shown}
+        total={rows.length}
+        isLoading={isLoading}
+        getRowId={getRowId}
+        getRowLabel={getRowLabel}
+        getItemPath={getItemPath}
+        getEditorPath={getEditorPath}
+        rowMenu={(row) => <ActionDropdownItems actions={rowActions(row)} />}
+        empty="Page templates hold the header, footer and sidebars around each page. Make one to give pages a frame."
+        columns={[
+          {
+            id: 'name',
+            header: 'Name',
+            width: '24%',
+            cell: (row) => (
+              <Flex align="center" gap="2">
+                <RowName
+                  icon={<LayoutIcon />}
+                  name={row.name}
+                  machineName={row.id}
+                />
+                {row.isDefault && (
+                  <Badge color="gray" size="1">
+                    Default
+                  </Badge>
+                )}
+              </Flex>
+            ),
+          },
+          {
+            id: 'description',
+            header: 'Description',
+            cell: (row) => (
+              <Text size="2" color="gray" truncate>
+                {row.variant.description || '—'}
+              </Text>
+            ),
+          },
+          {
+            id: 'status',
+            header: 'Status',
+            cell: (row) => <StatusBadge enabled={row.variant.status} />,
+          },
+          {
+            id: 'used-by',
+            header: 'Used by',
+            cell: (row) => <Text size="2">{describeUsedBy(row)}</Text>,
+          },
+          {
+            id: 'changes',
+            header: 'Changes',
+            cell: (row) => <ChangeCell change={row.change} />,
+          },
+        ]}
+      />
+      {actions.dialogs}
+    </>
+  );
+};
+
+export interface PageTemplateRegion {
+  id: string;
+  label: string;
+  // How many components it holds, those in slots included. The "Page
+  // content" marker is not counted.
+  components: number;
+  // Whether the page's content goes there.
+  hasPageContent: boolean;
+}
+
+/**
+ * Returns a page template's regions, with how many components each holds.
+ *
+ * The regions are the slots of the components at the top of its tree, such
+ * as the theme's page template: those its definition names, in order, then
+ * any others in use. A "Page content" marker at the top is a region of its
+ * own.
+ */
+export const getPageTemplateRegions = (
+  tree: PageVariantComponentTreeItemResponse[],
+  components: ComponentsList | undefined,
+): PageTemplateRegion[] => {
+  const childrenOf = (uuid: string) =>
+    tree.filter((item) => item.parent_uuid === uuid);
+  type Count = Pick<PageTemplateRegion, 'components' | 'hasPageContent'>;
+  const countIn = (items: PageVariantComponentTreeItemResponse[]): Count =>
+    items.reduce<Count>(
+      (sum, item) => {
+        const inside = countIn(childrenOf(item.uuid));
+        return {
+          components:
+            sum.components +
+            (isMarkerComponentType(item.component_id) ? 0 : 1) +
+            inside.components,
+          hasPageContent:
+            sum.hasPageContent ||
+            item.component_id === PAGE_CONTENT_MARKER_ID ||
+            inside.hasPageContent,
+        };
+      },
+      { components: 0, hasPageContent: false },
+    );
+
+  return tree
+    .filter((item) => !item.parent_uuid)
+    .flatMap((root): PageTemplateRegion[] => {
+      if (root.component_id === PAGE_CONTENT_MARKER_ID) {
+        return [
+          {
+            id: root.uuid,
+            label: 'Page content',
+            components: 0,
+            hasPageContent: true,
+          },
+        ];
+      }
+      const definitions: Record<string, { title?: string }> =
+        components?.[root.component_id]?.metadata?.slots ?? {};
+      const children = childrenOf(root.uuid);
+      const slots = [
+        ...new Set([
+          ...Object.keys(definitions),
+          ...children.map((item) => item.slot ?? ''),
+        ]),
+      ].filter(Boolean);
+      return slots.map((slot) => ({
+        id: `${root.uuid}/${slot}`,
+        label: definitions[slot]?.title || slot,
+        ...countIn(children.filter((item) => item.slot === slot)),
+      }));
+    });
+};
+
+/**
+ * Returns a function that leaves a page template's item page or editor once
+ * it is deleted: for the page Build was opened from, if the editor was opened
+ * from one, else for the list.
+ */
+const useLeaveDeletedPageTemplate = (isEditor: boolean) => {
+  const navigate = useNavigate();
+  const { from } = useWorkspaceReturn();
+  const { returnToPage } = useReturnTo();
+  return useCallback(() => {
+    if (from && isEditor) {
+      returnToPage();
+    } else {
+      navigate(getSectionListPath(PAGE_TEMPLATES_PATH, from));
+    }
+  }, [navigate, from, isEditor, returnToPage]);
+};
+
+/**
+ * A page template's item page, /build/page-templates/:itemId.
+ *
+ * Whether it is the default, what uses it, its regions and the facts.
+ */
+export const PageTemplateItemPage = () => {
+  const { itemId = '' } = useParams();
+  const navigate = useNavigate();
+  const { from } = useWorkspaceReturn();
+  const { rows, isLoading, actions } = usePageTemplateRows({
+    onDeleted: useLeaveDeletedPageTemplate(false),
+  });
+  const rowActions = usePageTemplateRowActions(actions);
+  const { data: components } = useGetComponentsQuery();
+  const row = rows.find((candidate) => candidate.id === itemId);
+
+  if (!row) {
+    return (
+      <BuildItemPage
+        section="page-templates"
+        icon={<LayoutIcon />}
+        name={itemId}
+        isLoading={isLoading}
+        isMissing={!isLoading}
+        facts={null}
+      >
+        {null}
+      </BuildItemPage>
+    );
+  }
+
+  const { variant } = row;
+  const regions = getPageTemplateRegions(variant.component_tree, components);
+
+  return (
+    <>
+      <BuildItemPage
+        section="page-templates"
+        icon={<LayoutIcon />}
+        name={row.name}
+        machineName={row.id}
+        badges={
+          <>
+            {row.isDefault && <Badge color="gray">Default</Badge>}
+            {!variant.status && <Badge color="gray">Disabled</Badge>}
+            {row.change && <Badge color="amber">Draft</Badge>}
+          </>
+        }
+        action={
+          <Button
+            onClick={() =>
+              navigate(withFrom(getPageTemplateEditorPath(row.id), from))
+            }
+          >
+            Edit layout
+          </Button>
+        }
+        menu={
+          <ActionDropdownItems
+            actions={rowActions(row, { edit: false, rename: true })}
+          />
+        }
+        facts={
+          <>
+            <StatusFact change={row.change} />
+            <Fact label="Default">
+              {row.isDefault ? (
+                'Yes · pages that choose none get it'
+              ) : (
+                <Flex direction="column" gap="1" align="start">
+                  <Text size="2">No</Text>
+                  <Button
+                    size="1"
+                    variant="soft"
+                    disabled={!variant.status}
+                    onClick={() => void actions.setDefault(variant)}
+                  >
+                    Set as default
+                  </Button>
+                </Flex>
+              )}
+            </Fact>
+            <Fact label="Enabled">
+              <Flex direction="column" gap="1">
+                <Text as="label" size="2">
+                  <Flex gap="2" align="center">
+                    <Switch
+                      size="1"
+                      checked={variant.status}
+                      disabled={row.isDefault}
+                      onCheckedChange={(checked) =>
+                        void actions.setEnabled(variant, checked)
+                      }
+                    />
+                    {variant.status ? 'Enabled' : 'Disabled'}
+                  </Flex>
+                </Text>
+                <Text size="1" color="gray">
+                  {row.isDefault
+                    ? `The default is always enabled. ${SET_ANOTHER_DEFAULT_FIRST}`
+                    : variant.status
+                      ? 'Pages and content templates can choose it'
+                      : 'Pages that chose it keep it; others can’t choose it'}
+                </Text>
+              </Flex>
+            </Fact>
+            <Fact label="Description">{variant.description || '—'}</Fact>
+            <Fact label="Machine name">
+              <Text className={styles.mono}>{row.id}</Text>
+            </Fact>
+          </>
+        }
+      >
+        <ItemCard
+          title="Used by"
+          aside={describeUsedBy(row)}
+          testId="canvas-build-item-used-by"
+        >
+          <Text as="p" size="2" mb={row.contentTemplates.length ? '2' : '0'}>
+            {row.isDefault
+              ? 'Every page and full content template that doesn’t choose another page template.'
+              : 'Pages that choose it in their page data, and the content templates below.'}
+          </Text>
+          {row.contentTemplates.map((template) => (
+            <Flex key={template.id} className={styles.usageRow}>
+              <Text size="2">{template.name}</Text>
+              <Link
+                to={withFrom(getContentTemplateItemPath(template.id), from)}
+                className={styles.usageGo}
+              >
+                Open
+              </Link>
+            </Flex>
+          ))}
+        </ItemCard>
+        <ItemCard
+          title="Regions"
+          aside={regions.length || 'None'}
+          testId="canvas-build-item-regions"
+        >
+          {regions.length > 0 && (
+            <Flex direction="column" gap="1">
+              {regions.map((region) => (
+                <Flex key={region.id} justify="between" gap="3">
+                  <Text size="2">{region.label}</Text>
+                  <Text
+                    size="2"
+                    color={
+                      region.components || region.hasPageContent
+                        ? undefined
+                        : 'gray'
+                    }
+                  >
+                    {[
+                      region.hasPageContent ? 'Page content' : '',
+                      region.components
+                        ? count(region.components, 'component', 'components')
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || 'Empty'}
+                  </Text>
+                </Flex>
+              ))}
+            </Flex>
+          )}
+        </ItemCard>
+      </BuildItemPage>
+      {actions.dialogs}
+    </>
+  );
+};
+
+/**
+ * The page template in Build's breadcrumb, on its item page and in the page
+ * template editor.
+ *
+ * Its menu leads to the item page ("Overview") from the editor, offers its
+ * actions, then lists the other page templates.
+ */
+export const PageTemplateCrumb = () => {
+  const { entityType, entityId, itemId } = useParams();
+  const isEditor = entityType === PAGE_VARIANT_ENTITY_TYPE && !!entityId;
+  const id = (isEditor ? entityId : itemId) ?? '';
+  const items = usePageTemplateItems();
+  const { rows, actions } = usePageTemplateRows({
+    onDeleted: useLeaveDeletedPageTemplate(isEditor),
+  });
+  const rowActions = usePageTemplateRowActions(actions);
+  const row = rows.find((candidate) => candidate.id === id);
+  return (
+    <>
+      <ItemCrumb
+        section="page-templates"
+        currentId={id}
+        fallbackLabel="Page template"
+        items={items}
+        overviewPath={isEditor ? getPageTemplateItemPath(id) : null}
+        toItemPages={!isEditor}
+        menu={
+          row
+            ? (close) => (
+                <ActionCrumbItems
+                  actions={rowActions(row, { edit: !isEditor, rename: true })}
+                  close={close}
+                />
+              )
+            : undefined
+        }
+      />
+      {actions.dialogs}
+    </>
+  );
+};

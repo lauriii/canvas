@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import { ExternalLinkIcon } from '@radix-ui/react-icons';
 import {
@@ -31,6 +31,7 @@ import {
   ActionDropdownItems,
   CrumbSelectRow,
 } from '@/features/build/itemActions';
+import { getPageTemplateItemPath } from '@/features/build/sections/pageTemplates';
 import {
   ItemCrumb,
   useContentTemplateItems,
@@ -106,9 +107,14 @@ export interface ContentTemplateRow {
 /**
  * Returns the content templates as Build lists them: by entity type, then by
  * name.
+ *
+ * @param options.skip
+ *   Whether to leave them unloaded, e.g. for users who may not see them.
  */
-export const useContentTemplateRows = () => {
-  const { data, isLoading, isError } = useGetContentTemplatesQuery();
+export const useContentTemplateRows = ({ skip = false } = {}) => {
+  const { data, isLoading, isError } = useGetContentTemplatesQuery(undefined, {
+    skip,
+  });
   const changes = usePendingChanges('content_template');
   const rows = useMemo(
     () =>
@@ -567,6 +573,8 @@ export const ContentTemplateItemPage = () => {
   const rowActions = useTemplateRowActions(actions);
   const pageTemplateName = usePageTemplateName();
   const { urlForTemplateEditor } = useEditorNavigation();
+  const { data: defaultVariant } = useGetDefaultPageVariantQuery();
+  const defaultId = defaultVariant?.default_page_variant ?? null;
   const row = rows.find((candidate) => candidate.id === itemId);
   const { data: usage } = useGetContentTemplateUsageQuery(
     {
@@ -683,7 +691,21 @@ export const ContentTemplateItemPage = () => {
         >
           {pageTemplate ? (
             <Flex align="center" justify="between" gap="3" wrap="wrap">
-              <Text size="2">{pageTemplate}</Text>
+              {template.pageVariant || defaultId ? (
+                <Link
+                  to={withFrom(
+                    getPageTemplateItemPath(
+                      template.pageVariant || defaultId || '',
+                    ),
+                    from,
+                  )}
+                  className={styles.outlineLink}
+                >
+                  {pageTemplate}
+                </Link>
+              ) : (
+                <Text size="2">{pageTemplate}</Text>
+              )}
               {actions.canChoosePageTemplate(template) && (
                 <PageTemplateSelect template={template} />
               )}
