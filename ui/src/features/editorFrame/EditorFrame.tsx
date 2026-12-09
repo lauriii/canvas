@@ -228,7 +228,40 @@ const EditorFrame: React.FC = () => {
     editorFrameRef.current.style.height = rect.height ? `${rect.height}px` : '';
   }, []);
 
-  useResizeObserver(scalingContainerRef, updateEditorFrameSize);
+  // Where the read-only preview's top is in the pane's content, once it is
+  // positioned.
+  const readOnlyPreviewTopRef = useRef<number | null>(null);
+  const measurePreviewTop = useCallback(() => {
+    const pane = editorPaneRef.current;
+    const scalingContainer = scalingContainerRef.current;
+    if (!pane || !scalingContainer) {
+      return null;
+    }
+    return (
+      scalingContainer.getBoundingClientRect().top -
+      pane.getBoundingClientRect().top +
+      pane.scrollTop
+    );
+  }, []);
+
+  const handlePreviewResize = useCallback(() => {
+    updateEditorFrameSize();
+    // The read-only preview is scaled around its center, so its top moves
+    // down when its page grows after it was positioned, e.g. as the page
+    // fits its content: keep its top where it was.
+    const pane = editorPaneRef.current;
+    const positionedTop = readOnlyPreviewTopRef.current;
+    if (!isReadOnly || !pane || positionedTop === null) {
+      return;
+    }
+    const top = measurePreviewTop();
+    if (top !== null && top !== positionedTop) {
+      pane.scrollTop += top - positionedTop;
+      readOnlyPreviewTopRef.current = top;
+    }
+  }, [isReadOnly, measurePreviewTop, updateEditorFrameSize]);
+
+  useResizeObserver(scalingContainerRef, handlePreviewResize);
 
   // The point, in client coordinates, that stays in place on the next scale
   // change. Null means the center of the editor pane.
@@ -432,6 +465,7 @@ const EditorFrame: React.FC = () => {
     if (!firstLoadComplete) {
       // Hide the previous entity's preview while the next one loads.
       setIsVisible(false);
+      readOnlyPreviewTopRef.current = null;
       return;
     }
     const pane = editorPaneRef.current;
@@ -464,9 +498,12 @@ const EditorFrame: React.FC = () => {
       pane.scrollLeft = x;
       pane.scrollTop = y;
       dispatch(setEditorFrameViewPort({ x, y, scale }));
+      if (isReadOnly) {
+        readOnlyPreviewTopRef.current = measurePreviewTop();
+      }
       setIsVisible(true);
     }
-  }, [applyScale, dispatch, firstLoadComplete, isReadOnly]);
+  }, [applyScale, dispatch, firstLoadComplete, isReadOnly, measurePreviewTop]);
 
   useEffect(() => {
     // We can't update the scroll position while dragging is happening because DNDKit seems to cancel the drag operation
