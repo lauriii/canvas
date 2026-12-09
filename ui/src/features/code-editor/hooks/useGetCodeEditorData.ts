@@ -11,13 +11,12 @@ import { useEffect, useState } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { BRAND_KIT_ID } from '@/features/brandKit/constants';
 import {
   selectForceRefresh,
   setForceRefresh,
 } from '@/features/code-editor/codeEditorSlice';
-import useGetGlobalCss, {
-  GLOBAL_ASSET_LIBRARY_ID,
-} from '@/features/code-editor/hooks/useGetGlobalCss';
+import useGetGlobalCss from '@/features/code-editor/hooks/useGetGlobalCss';
 import {
   useGetAutoSaveQuery as useGetAutoSaveQueryBrandKit,
   useGetBrandKitQuery,
@@ -114,7 +113,7 @@ const useGetCodeEditorData = (
     error: errorGetAutoSaveBrandKit,
     isFetching: isLoadingGetAutoSaveBrandKit,
     isSuccess: isSuccessGetAutoSaveBrandKit,
-  } = useGetAutoSaveQueryBrandKit(GLOBAL_ASSET_LIBRARY_ID, {
+  } = useGetAutoSaveQueryBrandKit(BRAND_KIT_ID, {
     skip: skip || !hasPermission('brandKit') || !getCanvasSettings()?.devMode,
   });
 
@@ -123,7 +122,7 @@ const useGetCodeEditorData = (
     error: errorGetBrandKit,
     isFetching: isLoadingGetBrandKit,
     isSuccess: isSuccessGetBrandKit,
-  } = useGetBrandKitQuery(GLOBAL_ASSET_LIBRARY_ID, {
+  } = useGetBrandKitQuery(BRAND_KIT_ID, {
     skip:
       skip ||
       isLoadingGetAutoSaveBrandKit ||
