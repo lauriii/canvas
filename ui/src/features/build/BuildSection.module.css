@@ -277,3 +277,15 @@
 .outlineSlot {
   padding-left: var(--space-5);
 }
+
+/* Editors' library: a tree of folders and their items. */
+
+.folderRow {
+  cursor: pointer;
+  background: var(--gray-2);
+}
+
+.libraryItemName {
+  min-width: 0;
+  padding-left: var(--space-7);
+}

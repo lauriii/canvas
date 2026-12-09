@@ -6,11 +6,7 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import BuildHome from '@/features/build/BuildHome';
-import {
-  selectPreviewAsEditor,
-  setLastBuildPart,
-  setReturnTo,
-} from '@/features/ui/uiSlice';
+import { setLastBuildPart, setReturnTo } from '@/features/ui/uiSlice';
 
 import type { ReturnTo } from '@/features/ui/uiSlice';
 
@@ -301,122 +297,5 @@ describe('BuildHome', () => {
 
     click('Open headless frontends');
     expect(screen.getByTestId('location')).toHaveTextContent('/headless');
-  });
-  describe('What editors see in Add', () => {
-    const component = (
-      id: string,
-      name: string,
-      extra: Record<string, unknown> = {},
-    ) => ({ id, name, library: 'elements', ...extra });
-    beforeEach(() => {
-      mocks.permissions.push('components');
-      mocks.components = {
-        'sdc.theme.heading': component('sdc.theme.heading', 'Heading'),
-        'sdc.theme.teaser': component('sdc.theme.teaser', 'Teaser', {
-          hiddenInEditMode: true,
-        }),
-        // Never offered on a page: not counted.
-        'marker.page_content': component('marker.page_content', 'Page', {
-          editModeVisibility: {
-            hidden: true,
-            from: 'default',
-            default: 'never',
-          },
-        }),
-      };
-      mocks.patterns = {
-        hero: { id: 'hero', name: 'Hero', layoutModel: { layout: [] } },
-      };
-    });
-
-    const summary = () => screen.getByTestId('canvas-editors-add-summary');
-
-    it('sums up what Edit offers', () => {
-      renderHome();
-
-      expect(
-        screen.getByRole('heading', { name: 'What editors see in Add' }),
-      ).toBeInTheDocument();
-      expect(summary()).toHaveTextContent(
-        /^Editors can add 1 of 2 components and 1 pattern\.$/,
-      );
-    });
-
-    it('says when Drupal system blocks are hidden by default', () => {
-      mocks.components = {
-        ...mocks.components,
-        'block.system_messages_block': component(
-          'block.system_messages_block',
-          'Messages',
-          {
-            editModeVisibility: {
-              hidden: true,
-              from: 'default',
-              default: 'hidden',
-            },
-          },
-        ),
-      };
-      renderHome();
-
-      expect(summary()).toHaveTextContent(
-        'Editors can add 1 of 3 components and 1 pattern. Drupal system blocks are hidden by default.',
-      );
-    });
-
-    it('opens the Library to choose', () => {
-      const store = renderHome();
-
-      click('Choose in Library');
-      expect(store.getState().primaryPanel.activePanel).toBe('library');
-    });
-
-    it('shows the page as editors see it', () => {
-      const store = renderHome(news);
-
-      click('See as editors');
-      expect(screen.getByTestId('location')).toHaveTextContent(
-        /^\/editor\/node\/7$/,
-      );
-      expect(selectPreviewAsEditor(store.getState())).toBe(true);
-      expect(store.getState().primaryPanel.activePanel).toBe('library');
-    });
-
-    it('offers "See as editors" only when there is a page to return to', () => {
-      renderHome();
-
-      expect(
-        screen.queryByRole('button', { name: 'See as editors' }),
-      ).toBeNull();
-    });
-
-    it('sums up only the kinds of items the user manages', () => {
-      mocks.permissions = ['codeComponents', 'patterns'];
-      renderHome();
-
-      expect(summary()).toHaveTextContent(/^Editors can add 1 pattern\.$/);
-    });
-
-    it('is not reachable with only the "components" permission, which chooses in Edit\'s Add instead', () => {
-      mocks.permissions = ['components'];
-      mocks.settings = {};
-      renderHome();
-
-      expect(
-        screen.queryByRole('heading', { name: 'Build your site' }),
-      ).toBeNull();
-      expect(
-        screen.queryByTestId('canvas-editors-add-summary'),
-      ).not.toBeInTheDocument();
-    });
-
-    it('is left out for users who manage neither', () => {
-      mocks.permissions = ['codeComponents'];
-      renderHome();
-
-      expect(
-        screen.queryByRole('heading', { name: 'What editors see in Add' }),
-      ).toBeNull();
-    });
   });
 });

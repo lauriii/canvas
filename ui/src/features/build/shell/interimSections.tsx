@@ -2,12 +2,11 @@ import { Route, Routes } from 'react-router';
 import { Box, Flex, Heading, Spinner, Text, Theme } from '@radix-ui/themes';
 
 import ErrorBoundary from '@/components/error/ErrorBoundary';
-import Library from '@/components/sidePanel/Library';
-import { SeeAsEditorsButton } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import BrandKitPanel from '@/features/brandKit/BrandKitPanel';
 import { useBrandKitPreviewPage } from '@/features/brandKit/useBrandKitTask';
 import { CodeComponentsSection } from '@/features/build/sections/components';
 import { ContentTemplatesSection } from '@/features/build/sections/contentTemplates';
+import { EditorsLibrarySection } from '@/features/build/sections/library';
 import { PageTemplatesSection } from '@/features/build/sections/pageTemplates';
 import { PatternsSection } from '@/features/build/sections/patterns';
 import { getBuildSection } from '@/features/build/shell/buildSections';
@@ -33,8 +32,8 @@ import styles from './BuildShell.module.css';
  * panel used to show, so every section works while the section tables,
  * item pages and inline sections are built.
  *
- * Code components, Patterns, Content templates and Page templates already
- * have their section pages.
+ * Code components, Patterns, Content templates, Page templates and Editors'
+ * library already have their section pages.
  *
  * @todo Replace each with its section page, see build-workspace spec section 3.
  */
@@ -183,18 +182,6 @@ export const INTERIM_SECTIONS: Record<BuildSectionId, ReactNode> = {
   'content-templates': <ContentTemplatesSection />,
   'page-templates': <PageTemplatesSection />,
   'brand-kit': <BrandKitSection />,
-  library: (
-    <BuildSectionFrame
-      section="library"
-      description="Choose what editors can add to pages. Who can use what is still set by permissions."
-    >
-      <Flex justify="end" mb="2">
-        <SeeAsEditorsButton />
-      </Flex>
-      <ErrorBoundary>
-        <Library />
-      </ErrorBoundary>
-    </BuildSectionFrame>
-  ),
+  library: <EditorsLibrarySection />,
   headless: <HeadlessFrontendsPage />,
 };

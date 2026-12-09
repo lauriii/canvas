@@ -57,9 +57,12 @@ export const useSeeAsEditors = (): (() => void) | null => {
 };
 
 /**
- * "See as editors" in Build's Library header.
+ * "See as editors" in the header of Build's Add panel, while a template or
+ * pattern is open. Build's Editors' library shows Edit's Add panel in a sheet
+ * instead.
  *
  * @see useSeeAsEditors()
+ * @see SeeAsEditorsSheet
  */
 export const SeeAsEditorsButton: React.FC = () => {
   const seeAsEditors = useSeeAsEditors();

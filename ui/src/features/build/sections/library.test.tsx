@@ -1,0 +1,484 @@
+import { Provider } from 'react-redux';
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Theme } from '@radix-ui/themes';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { makeStore } from '@/app/store';
+import { EditorsLibrarySection } from '@/features/build/sections/library';
+import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
+
+const mocks = vi.hoisted(() => ({
+  // Permissions the user lacks.
+  denied: [] as string[],
+  setComponentHidden: vi.fn(),
+  setFolderHidden: vi.fn(),
+  createFolder: vi.fn(),
+  deleteFolder: vi.fn(),
+  toast: vi.fn(),
+}));
+
+vi.mock('@assets/icons/folder.svg?react', () => ({
+  default: () => <svg />,
+}));
+
+vi.mock('sonner', () => ({
+  toast: Object.assign(mocks.toast, { error: vi.fn(), info: vi.fn() }),
+}));
+
+vi.mock('@/utils/permissions', () => ({
+  hasPermission: (permission: string) => !mocks.denied.includes(permission),
+  hasPermissions: () => true,
+}));
+
+vi.mock('@/hooks/useWorkspaceMode', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  canBuild: () => true,
+}));
+
+vi.mock('@/hooks/useCanvasHeadlessSettings', () => ({
+  useCanvasHeadlessSettings: () => undefined,
+}));
+
+vi.mock('@/hooks/useActiveFrontendComponentIds', () => ({
+  useActiveFrontendComponentIds: () => ({
+    componentIds: null,
+    isLoading: false,
+  }),
+}));
+
+vi.mock('@/hooks/useDropOnFolderHandler', () => ({
+  useDropOnFolderHandler: () => ({ moveToFolder: vi.fn() }),
+}));
+
+// Edit's Add panel, as the sheet shows it.
+vi.mock('@/components/sidePanel/Library', () => ({
+  default: ({ insertOnly }: { insertOnly?: boolean }) => {
+    const { isPreviewingAsEditor } = usePreviewAsEditor();
+    return (
+      <div data-testid="library">
+        {insertOnly ? 'insert only' : 'manage'},{' '}
+        {isPreviewingAsEditor ? 'as editor' : 'as builder'}
+      </div>
+    );
+  },
+}));
+
+const visibility = (sourceDefault: 'shown' | 'hidden' | 'never') => ({
+  hidden: sourceDefault !== 'shown',
+  from: 'default',
+  default: sourceDefault,
+});
+
+const components = {
+  'js.card': {
+    id: 'js.card',
+    name: 'Card',
+    source: 'Code component',
+    library: 'primary_components',
+    hiddenInEditMode: null,
+  },
+  'sdc.theme.heading': {
+    id: 'sdc.theme.heading',
+    name: 'Heading',
+    source: 'Module component',
+    library: 'elements',
+    // Hidden, though its folder shows its items.
+    hiddenInEditMode: true,
+  },
+  'block.system_messages_block': {
+    id: 'block.system_messages_block',
+    name: 'Messages',
+    source: 'Blocks',
+    library: 'dynamic_components',
+    hiddenInEditMode: null,
+    editModeVisibility: visibility('hidden'),
+  },
+  'block.system_breadcrumb_block': {
+    id: 'block.system_breadcrumb_block',
+    name: 'Breadcrumbs',
+    source: 'Blocks',
+    library: 'dynamic_components',
+    hiddenInEditMode: null,
+    editModeVisibility: visibility('hidden'),
+  },
+  'block.page_title_block': {
+    id: 'block.page_title_block',
+    name: 'Page title',
+    source: 'Blocks',
+    library: 'dynamic_components',
+    hiddenInEditMode: null,
+    editModeVisibility: visibility('never'),
+  },
+  // Never listed.
+  'marker.page_content': {
+    id: 'marker.page_content',
+    name: 'Page content',
+    source: 'Marker',
+    library: 'elements',
+  },
+};
+
+const folders = {
+  other: {
+    id: 'other',
+    name: 'Other',
+    type: 'component',
+    weight: 0,
+    items: ['js.card', 'sdc.theme.heading'],
+    hiddenInEditMode: false,
+  },
+  system: {
+    id: 'system',
+    name: 'System',
+    type: 'component',
+    weight: 1,
+    items: [
+      'block.system_messages_block',
+      'block.system_breadcrumb_block',
+      'block.page_title_block',
+    ],
+    hiddenInEditMode: null,
+  },
+  empty: {
+    id: 'empty',
+    name: 'Empty',
+    type: 'component',
+    weight: 2,
+    items: [],
+    hiddenInEditMode: true,
+  },
+  layouts: {
+    id: 'layouts',
+    name: 'Layouts',
+    type: 'pattern',
+    weight: 0,
+    items: ['about'],
+    hiddenInEditMode: null,
+  },
+};
+
+const patterns = {
+  about: {
+    id: 'about',
+    name: 'About layout',
+    hiddenInEditMode: null,
+    layoutModel: { layout: [], model: {} },
+  },
+  hero: {
+    id: 'hero',
+    name: 'Hero banner',
+    hiddenInEditMode: true,
+    layoutModel: { layout: [], model: {} },
+  },
+};
+
+const resolved = () => ({ unwrap: () => Promise.resolve({}) });
+
+vi.mock('@/services/patterns', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetPatternsQuery: () => ({ data: patterns, isLoading: false }),
+  useSetPatternHiddenInEditModeMutation: () => [resolved],
+}));
+
+vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useGetComponentsQuery: (() => ({
+    data: components,
+    isLoading: false,
+  })) as never,
+  useGetFoldersQuery: (() => ({
+    data: { folders, componentIndexedFolders: {} },
+    isLoading: false,
+  })) as never,
+  useSetComponentHiddenInEditModeMutation: (() => [
+    (args: unknown) => {
+      mocks.setComponentHidden(args);
+      return resolved();
+    },
+  ]) as never,
+  useSetFolderHiddenInEditModeMutation: (() => [
+    (args: unknown) => {
+      mocks.setFolderHidden(args);
+      return resolved();
+    },
+  ]) as never,
+  useCreateFolderMutation: (() => [
+    (args: unknown) => {
+      mocks.createFolder(args);
+      return resolved();
+    },
+    { isLoading: false },
+  ]) as never,
+  useUpdateFolderMutation: (() => [resolved, { isLoading: false }]) as never,
+  useDeleteFolderMutation: (() => [
+    (id: string) => {
+      mocks.deleteFolder(id);
+      return resolved();
+    },
+    { isLoading: false },
+  ]) as never,
+}));
+
+const Location = () => {
+  const { pathname, search } = useLocation();
+  return <div data-testid="location">{`${pathname}${search}`}</div>;
+};
+
+const renderAt = (location: string) => {
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/build/library',
+        element: (
+          <>
+            <EditorsLibrarySection />
+            <Location />
+          </>
+        ),
+      },
+      { path: '*', element: <Location /> },
+    ],
+    { initialEntries: [location] },
+  );
+  render(
+    <Provider store={makeStore()}>
+      <Theme>
+        <RouterProvider router={router} />
+      </Theme>
+    </Provider>,
+  );
+};
+
+const row = (text: string) => screen.getByText(text).closest('tr')!;
+
+// Flushes the mutation's promise, and the toast after it.
+const flush = () => act(() => Promise.resolve());
+
+beforeEach(() => {
+  mocks.denied = [];
+  mocks.setComponentHidden.mockClear();
+  mocks.setFolderHidden.mockClear();
+  mocks.createFolder.mockClear();
+  mocks.deleteFolder.mockClear();
+  mocks.toast.mockClear();
+});
+
+describe('EditorsLibrarySection', () => {
+  it('sums up what editors can add, as the navigation counts it', () => {
+    renderAt('/build/library');
+
+    // Page title is never offered on a page, and the marker is never listed.
+    expect(
+      screen.getByTestId('canvas-editors-library-summary'),
+    ).toHaveTextContent(
+      /^Editors can add 1 of 4 components and 1 of 2 patterns\.$/,
+    );
+  });
+
+  it('lists the folders closed, with how many of their items Edit offers', () => {
+    renderAt('/build/library');
+
+    expect(within(row('Other')).getByText('2 items')).toBeInTheDocument();
+    expect(
+      within(row('Other')).getByRole('switch', {
+        name: 'Show Other folder in Edit',
+      }),
+    ).toBeChecked();
+    expect(
+      within(row('Other')).getByText('1 of 2 in Edit'),
+    ).toBeInTheDocument();
+    // Unchanged, its blocks hidden by default.
+    expect(
+      within(row('System')).getByText('Hidden by default'),
+    ).toBeInTheDocument();
+    expect(within(row('System')).getByRole('switch')).not.toBeChecked();
+    expect(
+      within(row('System')).getByText('0 of 2 in Edit'),
+    ).toBeInTheDocument();
+    expect(
+      within(row('Empty')).getByText(
+        'Hidden · items added later follow the folder',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Card')).not.toBeInTheDocument();
+    expect(screen.queryByText('Page content')).not.toBeInTheDocument();
+  });
+
+  it('shows a folder to editors, with a toast to undo it', async () => {
+    renderAt('/build/library');
+
+    fireEvent.click(within(row('System')).getByRole('switch'));
+    await flush();
+    // Its blocks are hidden by default: showing them is stored.
+    expect(mocks.setFolderHidden).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'system', hidden: false }),
+    );
+    expect(mocks.toast).toHaveBeenCalledWith(
+      'System shown to editors',
+      expect.objectContaining({
+        action: expect.objectContaining({ label: 'Undo' }),
+      }),
+    );
+
+    // Undo puts back the folder's setting.
+    mocks.toast.mock.calls[0][1].action.onClick();
+    await flush();
+    expect(mocks.setFolderHidden).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'system', hidden: null }),
+    );
+  });
+
+  it("shows an open folder's items, where they come from, and their own setting", async () => {
+    renderAt('/build/library');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Other' }));
+    const card = within(row('Card'));
+    expect(card.getByRole('link', { name: 'Code component' })).toHaveAttribute(
+      'href',
+      '/build/components/card',
+    );
+    expect(
+      card.getByRole('switch', { name: 'Show Card in Edit' }),
+    ).toBeChecked();
+    expect(card.getByText('from folder')).toBeInTheDocument();
+
+    const heading = within(row('Heading'));
+    expect(heading.getByText('Module component')).toBeInTheDocument();
+    expect(heading.getByRole('switch')).not.toBeChecked();
+    expect(heading.getByText('overrides folder')).toBeInTheDocument();
+    fireEvent.click(
+      heading.getByRole('button', { name: 'Reset Heading to folder' }),
+    );
+    await flush();
+    expect(mocks.setComponentHidden).toHaveBeenCalledWith({
+      id: 'sdc.theme.heading',
+      hidden: null,
+    });
+    expect(mocks.toast).toHaveBeenCalledWith(
+      'Heading shown to editors',
+      expect.anything(),
+    );
+    // Undo puts back its own setting.
+    mocks.toast.mock.calls[0][1].action.onClick();
+    await flush();
+    expect(mocks.setComponentHidden).toHaveBeenLastCalledWith({
+      id: 'sdc.theme.heading',
+      hidden: true,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand System' }));
+    expect(
+      within(row('Page title')).getByRole('switch', {
+        name: 'Show Page title in Edit',
+      }),
+    ).toBeDisabled();
+    expect(
+      within(row('Page title')).getByText('Only in page templates'),
+    ).toBeInTheDocument();
+  });
+
+  it('opens the folders with a match while searching', () => {
+    renderAt('/build/library?q=bread');
+
+    expect(screen.getByText('Breadcrumbs')).toBeInTheDocument();
+    expect(screen.queryByText('Messages')).not.toBeInTheDocument();
+    expect(screen.queryByText('Other')).not.toBeInTheDocument();
+  });
+
+  it('lists only hidden items with "Show: Hidden in Edit"', () => {
+    renderAt('/build/library?show=hidden');
+
+    expect(screen.getByText('Heading')).toBeInTheDocument();
+    expect(screen.queryByText('Card')).not.toBeInTheDocument();
+  });
+
+  it('lists patterns on their tab', async () => {
+    renderAt('/build/library');
+
+    await userEvent.click(screen.getByRole('tab', { name: /Patterns/ }));
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/build/library?tab=patterns',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Layouts' }));
+    expect(
+      within(row('About layout')).getByRole('link', { name: 'Pattern' }),
+    ).toHaveAttribute('href', '/build/patterns/about');
+    expect(within(row('In no folder')).getByText('1 item')).toBeInTheDocument();
+  });
+
+  it('lists only the kinds the user manages', () => {
+    mocks.denied = ['components'];
+    renderAt('/build/library');
+
+    expect(
+      screen.getByTestId('canvas-editors-library-summary'),
+    ).toHaveTextContent(/^Editors can add 1 of 2 patterns\.$/);
+    expect(screen.queryByRole('tab', { name: /Components/ })).toBeNull();
+    expect(screen.getByText('Layouts')).toBeInTheDocument();
+  });
+
+  it('adds a folder to the open tab', async () => {
+    renderAt('/build/library');
+
+    await userEvent.click(screen.getByRole('button', { name: 'New folder' }));
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Folder name' }),
+      'Forms',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Create folder' }));
+    expect(mocks.createFolder).toHaveBeenCalledWith({
+      name: 'Forms',
+      type: 'component',
+    });
+  });
+
+  it('deletes only empty folders', async () => {
+    renderAt('/build/library');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for Other' }),
+    );
+    expect(screen.getByRole('menuitem', { name: 'Delete…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(
+      screen.getByText('Move its items to another folder first.'),
+    ).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for Empty' }),
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Delete folder' }),
+    );
+    expect(mocks.deleteFolder).toHaveBeenCalledWith('empty');
+  });
+
+  it('offers no folder changes without the folders permission', () => {
+    mocks.denied = ['folders'];
+    renderAt('/build/library');
+
+    expect(screen.queryByRole('button', { name: 'New folder' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More for Other' })).toBeNull();
+    expect(within(row('Other')).getByRole('switch')).toBeDisabled();
+  });
+
+  it("shows Edit's Add panel as editors get it", async () => {
+    renderAt('/build/library');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'See as editors' }),
+    );
+    expect(
+      screen.getByRole('dialog', { name: 'What editors can add' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('library')).toHaveTextContent(
+      'insert only, as editor',
+    );
+  });
+});
