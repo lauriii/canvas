@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ChevronLeftIcon } from '@radix-ui/react-icons';
-import { Button } from '@radix-ui/themes';
+import { Button, Tooltip } from '@radix-ui/themes';
 
 import { useAppSelector } from '@/app/hooks';
 import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
@@ -49,11 +48,15 @@ interface DoneButtonProps {
  *
  * Opened from a page (?from=), it reads "Back to <page>" and returns there,
  * with the same component selected: "Back" when the top bar is short of
- * room. Otherwise it reads "Done" and goes to
- * the fallback path. Every change is auto-saved, so it never asks to
- * confirm: clicked while a change is still saving, it reads "Saving…", and
- * leaves once the save is done. Its label stays put otherwise, as the code
- * editor saves after every pause in typing.
+ * room. It is then the only way back: the breadcrumb leaves it out.
+ * Otherwise it reads "Done" and goes to the fallback path.
+ *
+ * It is soft, so the review button stays the top bar's one primary action.
+ * Every change is auto-saved, so it never asks to confirm, and its tooltip
+ * says so: clicked while a change is still saving, it shows a spinner in
+ * place of its label, at the same width, and leaves once the save is done.
+ * Its label stays put otherwise, as the code editor saves after every pause
+ * in typing.
  *
  * @see features/build/shell/workspaceReturn.ts
  */
@@ -91,16 +94,18 @@ const DoneButton = ({ fallbackPath }: DoneButtonProps) => {
     'Done'
   );
   return (
-    <Button
-      size="2"
-      variant="solid"
-      onClick={() => (isAutoSaving ? setIsLeaving(true) : leave())}
-      disabled={isLeaving}
-      data-testid="canvas-build-done"
-    >
-      {from && !isLeaving && <ChevronLeftIcon />}
-      {isLeaving ? 'Saving…' : label}
-    </Button>
+    <Tooltip content="All changes are saved automatically" side="bottom">
+      <Button
+        size="2"
+        variant="soft"
+        onClick={() => (isAutoSaving ? setIsLeaving(true) : leave())}
+        loading={isLeaving}
+        aria-busy={isLeaving || undefined}
+        data-testid="canvas-build-done"
+      >
+        {label}
+      </Button>
+    </Tooltip>
   );
 };
 

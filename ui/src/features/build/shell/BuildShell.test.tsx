@@ -619,8 +619,10 @@ describe('BuildShell', () => {
       const done = screen.getByRole('button', { name: 'Done' });
 
       act(() => done.click());
-      expect(done).toHaveTextContent('Saving…');
+      // A spinner takes the label's place, at the same width.
+      expect(done).toHaveAttribute('aria-busy', 'true');
       expect(done).toBeDisabled();
+      expect(done).toHaveAccessibleName('Done');
       expect(location()).toBe('/pattern/hero');
 
       act(() => {
