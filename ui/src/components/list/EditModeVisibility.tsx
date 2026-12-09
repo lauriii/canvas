@@ -71,52 +71,55 @@ export const EditModeVisibilityMenuItem: React.FC<EditModeVisibilityProps> = ({
  *
  * A native title, because the row already has the preview tooltip.
  */
-export const HiddenInEditModeIndicator: React.FC<{ never?: boolean }> = ({
-  never = false,
-}) => {
-  const label = never ? NEVER_IN_EDIT_MODE : HIDDEN_IN_EDIT_MODE;
-  return (
-    <span
-      role="img"
-      aria-label={label}
-      title={label}
-      data-testid="canvas-hidden-in-edit-mode"
-      style={{ display: 'flex', color: 'var(--gray-10)' }}
-    >
-      <EyeNoneIcon aria-hidden="true" />
-    </span>
-  );
-};
+export const HiddenInEditModeIndicator: React.FC = () => (
+  <span
+    role="img"
+    aria-label={HIDDEN_IN_EDIT_MODE}
+    title={HIDDEN_IN_EDIT_MODE}
+    data-testid="canvas-hidden-in-edit-mode"
+    style={{ display: 'flex', color: 'var(--gray-10)' }}
+  >
+    <EyeNoneIcon aria-hidden="true" />
+  </span>
+);
 
 /**
  * The end of a Library row where the Edit-mode kit is chosen.
  *
  * Says when the item's own setting overrides its folder (or, outside a folder,
- * its default), and marks it when Edit doesn't offer it.
+ * its default), and marks it when Edit doesn't offer it. Items that are never
+ * offered say "Only in page templates" instead, as nothing can show them.
  */
 export const ItemInEditModeStatus: React.FC<{ inEditMode: ItemInEditMode }> = ({
   inEditMode,
 }) => {
-  if (!inEditMode.hidden && !inEditMode.overrides) {
+  const note = inEditMode.never
+    ? NEVER_IN_EDIT_MODE
+    : inEditMode.overrides === 'folder'
+      ? OVERRIDES_FOLDER
+      : inEditMode.overrides === 'default'
+        ? OVERRIDES_DEFAULT
+        : null;
+  if (!inEditMode.hidden && !note) {
     return null;
   }
   return (
     <Flex align="center" gap="1" flexShrink="0">
-      {inEditMode.overrides && (
+      {note && (
         <Text
           size="1"
           color="gray"
-          data-testid="canvas-overrides-in-edit-mode"
+          data-testid={
+            inEditMode.never
+              ? 'canvas-never-in-edit-mode'
+              : 'canvas-overrides-in-edit-mode'
+          }
           style={{ whiteSpace: 'nowrap' }}
         >
-          {inEditMode.overrides === 'folder'
-            ? OVERRIDES_FOLDER
-            : OVERRIDES_DEFAULT}
+          {note}
         </Text>
       )}
-      {inEditMode.hidden && (
-        <HiddenInEditModeIndicator never={inEditMode.never} />
-      )}
+      {inEditMode.hidden && !inEditMode.never && <HiddenInEditModeIndicator />}
     </Flex>
   );
 };

@@ -481,12 +481,8 @@ describe('Library row menus', () => {
         { location: '/build' },
       );
 
-      expect(
-        screen.getByRole('img', {
-          name: 'Only in page templates',
-          hidden: true,
-        }),
-      ).toBeInTheDocument();
+      expect(screen.getByText('Only in page templates')).toBeVisible();
+      expect(screen.queryByTestId('canvas-hidden-in-edit-mode')).toBeNull();
       await screen.findByRole('menuitem', { name: 'Insert' });
       expect(menuItemNames()).toEqual(['Insert']);
     });
