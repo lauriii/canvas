@@ -121,6 +121,28 @@ test.describe('Style tab', () => {
     await canvas.testInPreviewFrame(TITLE, async (title) => {
       await expect(title).toHaveClass(/\bp-2\b/);
     });
+
+    // Hovering a part's group outlines the part in the preview. A part the
+    // template did not print has nothing to outline, and says so.
+    const absent = titlePart.getByTestId('canvas-style-part-absent-title');
+    await titlePart.hover();
+    await canvas.testInPreviewFrame(TITLE, async (title) => {
+      await expect(title).toHaveCSS('outline-style', 'dashed');
+    });
+    await expect(absent).toHaveCount(0);
+    await tab.getByTestId('canvas-style-category-Spacing').hover();
+    // As if the template printed no `title_attributes` this time.
+    await canvas.testInPreviewFrame(TITLE, async (title) => {
+      await title.evaluate((element) =>
+        element.removeAttribute('data-canvas-style-part'),
+      );
+    });
+    await titlePart.hover();
+    await expect(absent).toHaveText(
+      'Not in the current preview. The template may print this part only in some cases, or not at all.',
+    );
+    await tab.getByTestId('canvas-style-category-Spacing').hover();
+    await expect(absent).toHaveCount(0);
   });
 
   test('Responsive styles are edited where they are set', async ({

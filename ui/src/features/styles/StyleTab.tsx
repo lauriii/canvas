@@ -165,15 +165,36 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
   const elementsFor = useStyleElements();
   const [focusedPart, setFocusedPart] = useState<string | null>(null);
   const outlined = useRef<Array<[HTMLElement, string]>>([]);
+  // The hovered part, when the preview shows the component but not the part.
+  // Kept with its instance, so selecting another one clears it.
+  const [absentPart, setAbsentPart] = useState<{
+    uuid: string;
+    part: string;
+  } | null>(null);
+  // Code components get no part markers, so their parts are never found.
+  // @todo Check code component parts too, once ComponentTreeItemList::renderify() marks them.
+  const findsParts = !component?.type.startsWith('js.');
 
-  // Hovering a part's group outlines that part on the page.
+  // Hovering a part's group outlines that part on the page. A part the
+  // template did not print this time has nothing to outline: say so, or a
+  // change to it would seem to do nothing.
   const outline = (part: string | null) => {
     outlined.current.forEach(([element, previous]) =>
       element.style.setProperty('outline', previous),
     );
     outlined.current = [];
+    setAbsentPart(null);
     if (part === null) return;
-    for (const element of elementsFor(uuid, `${part}${PART_SEPARATOR}`)) {
+    const elements = elementsFor(uuid, `${part}${PART_SEPARATOR}`);
+    // Only the preview of an instance shown on the page can tell.
+    if (
+      elements.length === 0 &&
+      findsParts &&
+      elementsFor(uuid, '').length > 0
+    ) {
+      setAbsentPart({ uuid, part });
+    }
+    for (const element of elements) {
       outlined.current.push([
         element,
         element.style.getPropertyValue('outline'),
@@ -692,6 +713,18 @@ const StyleTab = ({ uuid }: StyleTabProps) => {
                   />
                 )}
               </Text>
+              {absentPart?.uuid === uuid && absentPart.part === part && (
+                <Text
+                  as="p"
+                  size="1"
+                  color="gray"
+                  mb="1"
+                  data-testid={`canvas-style-part-absent-${part}`}
+                >
+                  Not in the current preview. The template may print this part
+                  only in some cases, or not at all.
+                </Text>
+              )}
               {visible.map(({ key, definition }) => (
                 <StyleControl
                   key={key}
