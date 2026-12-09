@@ -755,7 +755,8 @@ final class ComponentStyles {
    * Validates the shape of a stored selection.
    *
    * Only shape errors are rejected: unavailable or unaccepted entries are
-   * preserved, skipped at render, and reported.
+   * preserved, skipped at render, and reported. A list is read as a map whose
+   * style IDs are 0 to n-1: JSON `{"0": …}` decodes to one.
    *
    * @return list<array{key: ?string, message: string}>
    *   Errors. Empty when the shape is valid.
@@ -764,7 +765,7 @@ final class ComponentStyles {
     if ($styles === NULL || $styles === []) {
       return [];
     }
-    if (!\is_array($styles) || array_is_list($styles)) {
+    if (!\is_array($styles)) {
       return [['key' => NULL, 'message' => 'Styles must be a map of style ID to option ID.']];
     }
     $errors = [];

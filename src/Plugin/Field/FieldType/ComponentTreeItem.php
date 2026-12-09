@@ -637,8 +637,9 @@ class ComponentTreeItem extends FieldItemBase {
       // @see \Drupal\Core\TypedData\TypedData::$name
       'name' => $this->getLabel(),
       'slots' => [],
-      // Omitted when empty.
-      ...(($styles = $this->getStyles()) !== [] ? ['styles' => $styles] : []),
+      // Omitted when empty. An object even when the style IDs are 0 to n-1,
+      // which PHP keeps as a list.
+      ...(($styles = $this->getStyles()) !== [] ? ['styles' => \array_is_list($styles) ? (object) $styles : $styles] : []),
     ];
   }
 

@@ -26,7 +26,9 @@ final class ComponentStylesTest extends UnitTestCase {
       'null' => [NULL, []],
       'valid' => [['spacing' => 'large', 'background_color' => 'primary'], []],
       'option IDs may contain spaces and dashes' => [['size' => 'Extra large-2'], []],
-      'list instead of map' => [['a', 'b'], ['Styles must be a map of style ID to option ID.']],
+      // JSON `{"0": …, "1": …}` decodes to a PHP list.
+      'style IDs 0 to n-1' => [['large', ['base' => 'small', 'md' => 'large']], []],
+      'a list is checked as style IDs 0 to n-1' => [['a', ''], ['The option for "1" is not a valid option ID.']],
       'not an array' => ['spacing', ['Styles must be a map of style ID to option ID.']],
       'invalid style ID' => [['Background Color' => 'x'], ['"Background Color" is not a valid style ID. Style IDs contain only lowercase letters, numbers, and underscores, optionally after a part ID and a dot.']],
       'empty option ID' => [['spacing' => ''], ['The option for "spacing" is not a valid option ID.']],

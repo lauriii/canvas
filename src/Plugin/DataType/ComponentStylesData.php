@@ -35,10 +35,10 @@ final class ComponentStylesData extends TypedData {
    */
   public function setValue($value, $notify = TRUE): void {
     if (\is_array($value)) {
-      if (!array_is_list($value)) {
-        ksort($value);
-      }
-      $value = $value === [] ? NULL : Json::encode($value);
+      ksort($value);
+      // An object even when the style IDs are 0 to n-1, which PHP keeps as a
+      // list.
+      $value = $value === [] ? NULL : Json::encode((object) $value);
     }
     elseif (\in_array($value, ['', '[]', '{}'], TRUE)) {
       $value = NULL;
@@ -64,13 +64,16 @@ final class ComponentStylesData extends TypedData {
   }
 
   /**
-   * The selection, or an empty array if it is not a map.
+   * The selection, or an empty array if it is not an array.
+   *
+   * A list is a selection whose style IDs are 0 to n-1: JSON `{"0": …}`
+   * decodes to one.
    *
    * @return array<string, mixed>
    */
   public function getStyles(): array {
     $decoded = $this->getDecoded();
-    return \is_array($decoded) && !array_is_list($decoded) ? $decoded : [];
+    return \is_array($decoded) ? $decoded : [];
   }
 
 }

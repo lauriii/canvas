@@ -372,13 +372,14 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
    *
    * Posting the GET back unchanged creates no auto-save entry. An unrelated
    * edit stores the same styles, compared row by row rather than by hash.
+   * Style IDs 0 to n-1 decode to a PHP list, yet stay a map both ways.
+   *
+   * @param array<string, mixed> $selection
+   *   The stored selection, with its keys sorted.
    */
-  public function testStoredStylesRoundTrip(): void {
-    $selection = [
-      'gap' => ['base' => '=8px', 'md' => '=24px'],
-      'heading.text_size' => 'l',
-      'spacing' => 'large',
-    ];
+  #[TestWith([['gap' => ['base' => '=8px', 'md' => '=24px'], 'heading.text_size' => 'l', 'spacing' => 'large']], 'part key and responsive value')]
+  #[TestWith([['0' => 'large', '1' => ['base' => 'small', 'xl' => 'large']]], 'style IDs 0 to n-1')]
+  public function testStoredStylesRoundTrip(array $selection): void {
     $this->config('canvas.settings')->set('experimental.styles', TRUE)->save();
     $entity = $this->getTestEntity('node');
     \assert($entity instanceof NodeInterface);
