@@ -6250,6 +6250,10 @@ components:
         component_tree:
           description: The full-page component tree, containing exactly one "Page content" marker.
           $ref: '#/components/schemas/ConfigComponentTree'
+        stylesRestored:
+          $ref: '#/components/schemas/StylesRestored'
+          readOnly: true
+          description: Response only. The styles the server did not store, because the current user may not change them. Ignored on writes.
     NewPageVariant:
       type: object
       allOf:
@@ -6413,6 +6417,10 @@ components:
           type: string
         js_footer:
           type: string
+        stylesRestored:
+          $ref: '#/components/schemas/StylesRestored'
+          readOnly: true
+          description: Response only. The styles the server did not store, because the current user may not change them.
     Pattern:
       title: Pattern
       description: '@see \Drupal\canvas\Controller\ApiConfigControllers::denormalizePattern()'
@@ -7002,6 +7010,10 @@ components:
         exposed_slots:
           $ref: '#/components/schemas/ExposedSlots'
           description: The persisted exposed slot definitions.
+        stylesRestored:
+          $ref: '#/components/schemas/StylesRestored'
+          readOnly: true
+          description: Response only. The styles the server did not store, because the current user may not change them.
     ExposedSlots:
       title: Exposed slot definitions keyed by backing field machine name.
       description: >

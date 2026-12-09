@@ -120,7 +120,10 @@ number without a unit, put `min`, `max`, and `step` next to `value`, and add
 permission can enter custom values. Without the "Use component styles"
 permission, a component an editor adds, for example from a pattern, is saved
 without styles. The layout save response lists such components in
-`stylesRestored`.
+`stylesRestored`. The same permissions apply when a pattern, page template, or
+content template is saved through the config API, for example with "Save as
+pattern": a new pattern keeps no styles without "Use component styles", and its
+save response lists the components in `stylesRestored` too.
 
 ## Different values per screen size
 

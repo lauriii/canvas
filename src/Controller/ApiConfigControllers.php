@@ -9,11 +9,13 @@ use Drupal\canvas\ClientSideRepresentation;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\ContentTemplateRepository;
 use Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface;
+use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\canvas\EntityHandlers\VisibleWhenDisabledCanvasConfigEntityAccessControlHandler;
 use Drupal\canvas\Exception\ConstraintViolationException;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemListInstantiatorTrait;
+use Drupal\canvas\Style\ComponentStyles;
 use Drupal\Core\Access\AccessManagerInterface;
 use Drupal\Core\Access\AccessResultInterface;
 use Drupal\Core\Cache\Cache;
@@ -289,6 +291,8 @@ final class ApiConfigControllers extends ApiControllerBase {
     try {
       $canvas_config_entity = $canvas_config_entity_type->getClass()::createFromClientSide($decoded);
       \assert($canvas_config_entity instanceof CanvasHttpApiEligibleConfigEntityInterface);
+      // A new entity has no previous styles.
+      $styles_restored = $this->restoreUnchangeableStyles($canvas_config_entity, []);
       $this->validate($canvas_config_entity);
     }
     catch (ConstraintViolationException $e) {
@@ -307,7 +311,7 @@ final class ApiConfigControllers extends ApiControllerBase {
     }
 
     $representation = $this->normalize($canvas_config_entity);
-    return new JsonResponse(status: 201, data: $representation->values, headers: [
+    return new JsonResponse(status: 201, data: $representation->values + ComponentStyles::restoredForClient($styles_restored), headers: [
       'Location' => Url::fromRoute(
         'canvas.api.config.get',
         [
@@ -329,7 +333,11 @@ final class ApiConfigControllers extends ApiControllerBase {
 
   public function patch(Request $request, CanvasHttpApiEligibleConfigEntityInterface $canvas_config_entity): JsonResponse {
     $decoded = self::decode($request);
+    $previous_styles = $canvas_config_entity instanceof ComponentTreeConfigEntityBase
+      ? ComponentStyles::selectionsByUuid($canvas_config_entity->getComponentTree())
+      : [];
     $canvas_config_entity->updateFromClientSide($decoded);
+    $styles_restored = $this->restoreUnchangeableStyles($canvas_config_entity, $previous_styles);
     try {
       $this->validate($canvas_config_entity);
     }
@@ -345,7 +353,38 @@ final class ApiConfigControllers extends ApiControllerBase {
     $canvas_config_entity_type = $canvas_config_entity->getEntityType();
     \assert($canvas_config_entity_type instanceof ConfigEntityTypeInterface);
     $representation = $this->normalize($canvas_config_entity);
-    return new JsonResponse(status: 200, data: $representation->values);
+    return new JsonResponse(status: 200, data: $representation->values + ComponentStyles::restoredForClient($styles_restored));
+  }
+
+  /**
+   * Restores the styles the current user may not change in a component tree.
+   *
+   * Patterns, page variants and content templates are saved here as well as
+   * through the layout API, so the same style permissions apply.
+   *
+   * @param \Drupal\canvas\Entity\CanvasHttpApiEligibleConfigEntityInterface $canvas_config_entity
+   *   The config entity, updated from the client side.
+   * @param array<string, array<string, mixed>> $previous_styles
+   *   The selections before the update, from
+   *   ComponentStyles::selectionsByUuid(). Empty for a new entity.
+   *
+   * @return array<string, array{styles: array<string, mixed>, reason: string}>
+   *   The styles restored. Empty for a config entity without a component tree.
+   *
+   * @see \Drupal\canvas\Style\ComponentStyles::restoreUnchangeable()
+   * @see \Drupal\canvas\Controller\ApiLayoutController::updateEntity()
+   */
+  private function restoreUnchangeableStyles(CanvasHttpApiEligibleConfigEntityInterface $canvas_config_entity, array $previous_styles): array {
+    if (!$canvas_config_entity instanceof ComponentTreeConfigEntityBase) {
+      return [];
+    }
+    // A config entity's tree is a detached copy, so write the result back.
+    $tree = $canvas_config_entity->getComponentTree();
+    $restored = ComponentStyles::restoreUnchangeable($tree, $previous_styles, $this->currentUser, FALSE);
+    if ($restored !== []) {
+      $canvas_config_entity->setComponentTree($tree->getValue());
+    }
+    return $restored;
   }
 
   /**
