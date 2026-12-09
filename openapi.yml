@@ -7331,7 +7331,9 @@ components:
         The ID of the content entity to preview the content template with, or
         `sample`: an unsaved entity of the template's bundle, with sample field
         values. The sample entity is generated once per bundle and kept until a
-        field is added to or removed from the bundle. Previewing with a saved
+        field is added to or removed from the bundle, it references an entity
+        that no longer exists, or the shared tempstore expires it (after one
+        week by default). Previewing with a saved
         entity requires view access to it; previewing with the sample entity
         requires the `administer content templates` permission.
       schema:
