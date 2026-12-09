@@ -59,16 +59,6 @@ Variants are managed and edited entirely in the editor:
   `<a id="main-content">` anchor. If one is already present (the theme page
   template component renders the theme's `page.html.twig`, which ships with it),
   no second anchor is added.
-- **Rendering**: when a variant resolves for a request (entity selection, then
-  content template selection, then the site default), the `canvas` display
-  variant renders the variant's tree through the bare `canvas_page_variant`
-  template, replacing the theme's `page.html.twig`. The theme's
-  `html.html.twig` (head, body attributes, page top and bottom, for example the
-  admin toolbar) still wraps the output. Canvas leaves core block layout in
-  place for admin routes and whenever theme negotiation selects a separately
-  configured admin theme. When no variant resolves, enabled legacy global
-  regions for the active theme render as a backward-compatibility fallback.
-  Core block layout renders the page when no such regions exist.
 - **The default variant** is read and set through
   `/canvas/api/v0/settings/default-page-variant` (the generic config entity API
   cannot write simple config). A staged config update can also change
@@ -87,6 +77,33 @@ Variants are managed and edited entirely in the editor:
   checked only when the import changes `canvas.settings` or that variant,
   including a rename of it. The error names the configuration; fix the variant
   in the editor and export again.
+
+## Rendering
+
+When a variant resolves for a request (entity selection, then content template
+selection, then the site default), the `canvas` display variant renders the
+variant's tree through the bare `canvas_page_variant` template, replacing the
+theme's `page.html.twig`. The theme's `html.html.twig` (head, body attributes,
+page top and bottom, for example the admin toolbar) still wraps the output.
+Canvas leaves core block layout in place for admin routes and whenever theme
+negotiation selects a separately configured admin theme. When no variant
+resolves, enabled legacy global regions for the active theme render as a
+backward-compatibility fallback. Core block layout renders the page when no
+such regions exist.
+
+The route's main content renders where the "Page content" marker sits. The
+headless content API does the same for a Canvas-managed entity: in a preview,
+the content keeps its editable content region wrapper.
+
+A variant can still lack a marker that receives the main content. Examples are
+a variant imported before config import checked markers, one written straight
+to config storage, and one whose marker component is missing. Both renderers
+then render the main content after the variant's own output, so no page loses
+its content, and log a warning on the `canvas` channel that names the variant.
+Add the marker to that variant in the editor to fix it. A marker in a slot that
+its parent component never prints still counts as received, so this fallback
+does not cover it. The variant editor's own preview renders the variant itself,
+not a route's main content, so the fallback never applies there.
 
 ## The `canvas_page_template_component` module
 
