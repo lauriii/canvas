@@ -43,38 +43,17 @@ const initialState: PrimaryPanelState = {
 };
 
 // Temporary workaround to persist primary panel state when switching between entities until
-// we can use routing without full page reloads. It only remembers 'pages' or 'templates' as the active panel.
+// we can use routing without full page reloads. It only remembers 'pages' as the active panel.
 const saveToLocalStorage = (state: PrimaryPanelState) => {
   try {
     const dataToSave = {
-      activePanel:
-        state.activePanel === 'templates' || state.activePanel === 'pages'
-          ? state.activePanel
-          : '',
+      activePanel: state.activePanel === 'pages' ? state.activePanel : '',
     };
     localStorage.setItem(PANEL_STATE_KEY, JSON.stringify(dataToSave));
   } catch (e) {
     console.warn('Failed to save panel state to localStorage:', e);
   }
 };
-
-/**
- * Navigation state that keeps the open side panel on the route it leads to.
- *
- * Routes that open their own panel when they load, such as the code editor's
- * Code panel, leave it open instead.
- */
-export interface KeepPanelNavigationState {
-  canvasKeepPanel: true;
-}
-
-/**
- * Whether navigation state keeps the open side panel.
- */
-export const keepsActivePanel = (state: unknown): boolean =>
-  !!state &&
-  typeof state === 'object' &&
-  (state as Partial<KeepPanelNavigationState>).canvasKeepPanel === true;
 
 export const primaryPanelSlice = createAppSlice({
   name: 'primaryPanel',

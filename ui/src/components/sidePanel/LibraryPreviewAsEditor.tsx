@@ -9,7 +9,6 @@ import useReturnTo from '@/hooks/useReturnTo';
 import { canBuild } from '@/hooks/useWorkspaceMode';
 
 import type React from 'react';
-import type { KeepPanelNavigationState } from '@/features/ui/primaryPanelSlice';
 
 export const SEE_AS_EDITORS_TOOLTIP =
   'See the Library of the page as people who only edit pages see it.';
@@ -129,11 +128,7 @@ export const ViewingAsEditorNotice: React.FC = () => {
         onClick={() => {
           setPreviewAsEditor(false);
           // The Library stays open there, to go on choosing.
-          navigate(from, {
-            state: {
-              canvasKeepPanel: true,
-            } satisfies KeepPanelNavigationState,
-          });
+          navigate(from);
         }}
       >
         Back to Build

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useLocation, useParams } from 'react-router';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppSelector } from '@/app/hooks';
 import ContextualPanel from '@/components/panel/ContextualPanel';
 import Editor from '@/features/editor/Editor';
 import {
@@ -11,10 +11,6 @@ import {
   SIDEBAR_MAX_PX,
   SIDEBAR_MIN_PX,
 } from '@/features/editor/editorLayoutStorage';
-import {
-  keepsActivePanel,
-  setActivePanel,
-} from '@/features/ui/primaryPanelSlice';
 import {
   EditorFrameContext,
   EditorFrameMode,
@@ -42,25 +38,11 @@ const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
   const isMultiSelect = useAppSelector(selectIsMultiSelect);
 
   const { entityType } = useParams();
-  const dispatch = useAppDispatch();
   useReturnableLocation();
   // The brand kit's section previews it on a page, read-only, without the
   // page's own settings.
   // @see BrandKitSection
-  const location = useLocation();
-  const isReadOnly = isBrandKitTask(location.search);
-  // Read when the entity type changes: the panel is chosen on arrival.
-  const keepPanel = useRef(false);
-  keepPanel.current = keepsActivePanel(location.state);
-  // While a page template is edited, open the Templates panel so the left
-  // sidebar shows which template is on the canvas, unless the navigation keeps
-  // the open panel, such as the Library after "Back to Build".
-  // @see keepsActivePanel()
-  useEffect(() => {
-    if (entityType === PAGE_VARIANT_ENTITY_TYPE && !keepPanel.current) {
-      dispatch(setActivePanel('templates'));
-    }
-  }, [entityType, dispatch]);
+  const isReadOnly = isBrandKitTask(useLocation().search);
   const isTemplateContext = editorFrameContext === EditorFrameContext.TEMPLATE;
   // Like templates, page variants have no "Page data" tab, so the right panel
   // only appears when a component is selected.

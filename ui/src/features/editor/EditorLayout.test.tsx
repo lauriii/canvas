@@ -15,37 +15,24 @@ vi.mock('@/features/editor/Editor', () => ({ default: () => null }));
 vi.mock('@/components/panel/ContextualPanel', () => ({ default: () => null }));
 vi.mock('@/hooks/useReturnableLocation', () => ({ default: () => {} }));
 
-const renderOnPageTemplate = (state?: unknown) => {
-  const store = makeStore();
-  store.dispatch(setActivePanel('library'));
-  render(
-    <MemoryRouter
-      initialEntries={[{ pathname: '/editor/page_variant/full', state }]}
-    >
-      <Routes>
-        <Route
-          path="/editor/:entityType/:entityId"
-          element={
-            <Provider store={store}>
-              <EditorLayout context={EditorFrameContext.ENTITY} />
-            </Provider>
-          }
-        />
-      </Routes>
-    </MemoryRouter>,
-  );
-  return store;
-};
-
 describe('EditorLayout', () => {
-  it('opens the Templates panel on a page template', () => {
-    const store = renderOnPageTemplate();
-
-    expect(selectActivePanel(store.getState())).toBe('templates');
-  });
-
-  it('keeps the open panel when the navigation says so', () => {
-    const store = renderOnPageTemplate({ canvasKeepPanel: true });
+  it('keeps the open panel on a page template', () => {
+    const store = makeStore();
+    store.dispatch(setActivePanel('library'));
+    render(
+      <MemoryRouter initialEntries={['/editor/page_variant/full']}>
+        <Routes>
+          <Route
+            path="/editor/:entityType/:entityId"
+            element={
+              <Provider store={store}>
+                <EditorLayout context={EditorFrameContext.ENTITY} />
+              </Provider>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
 
     expect(selectActivePanel(store.getState())).toBe('library');
   });
