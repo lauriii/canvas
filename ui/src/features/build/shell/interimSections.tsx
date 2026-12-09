@@ -1,9 +1,6 @@
-import { Route, Routes } from 'react-router';
-import { Box, Flex, Heading, Spinner, Text, Theme } from '@radix-ui/themes';
+import { Box, Flex, Heading, Text } from '@radix-ui/themes';
 
-import ErrorBoundary from '@/components/error/ErrorBoundary';
-import BrandKitPanel from '@/features/brandKit/BrandKitPanel';
-import { useBrandKitPreviewPage } from '@/features/brandKit/useBrandKitTask';
+import { BrandKitSection } from '@/features/build/sections/brandKit';
 import { CodeComponentsSection } from '@/features/build/sections/components';
 import { ContentTemplatesSection } from '@/features/build/sections/contentTemplates';
 import { GlobalCssSection } from '@/features/build/sections/globalCss';
@@ -11,15 +8,7 @@ import { EditorsLibrarySection } from '@/features/build/sections/library';
 import { PageTemplatesSection } from '@/features/build/sections/pageTemplates';
 import { PatternsSection } from '@/features/build/sections/patterns';
 import { getBuildSection } from '@/features/build/shell/buildSections';
-import { getEditPagePath } from '@/features/build/shell/workspaceReturn';
-import EditorLayout from '@/features/editor/EditorLayout';
 import HeadlessFrontendsPage from '@/features/headlessFrontends/HeadlessFrontendsPage';
-import { EditorFrameContext } from '@/features/ui/uiSlice';
-import {
-  BRAND_KIT_TASK,
-  TASK_FROM_PARAM,
-  TASK_PARAM,
-} from '@/hooks/useWorkspaceMode';
 
 import type { ReactNode } from 'react';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
@@ -85,83 +74,6 @@ export const NoSectionAccess = ({ section }: { section: BuildSectionId }) => (
       </Text>
     </Flex>
   </Box>
-);
-
-// The page that previews the brand kit is rendered under the brand kit's
-// own route, as the editor reads the page from the route. ?task=brand-kit
-// keeps it read-only, and ?from=<this route> keeps it from becoming the page
-// to return to.
-// @see EditorLayout
-// @see useReturnableLocation()
-const BRAND_KIT_PREVIEW_BASE = '/build/brand-kit/preview';
-
-const BrandKitPreview = () => {
-  const { previewPage, isLoading } = useBrandKitPreviewPage();
-  if (isLoading) {
-    return (
-      <Flex align="center" justify="center" height="100%">
-        <Spinner />
-      </Flex>
-    );
-  }
-  if (!previewPage) {
-    return (
-      <Flex align="center" justify="center" height="100%">
-        <Text size="2" color="gray">
-          Create a page to preview your brand kit.
-        </Text>
-      </Flex>
-    );
-  }
-  const pagePath = getEditPagePath(previewPage.path);
-  const params = new URLSearchParams({
-    [TASK_PARAM]: BRAND_KIT_TASK,
-    [TASK_FROM_PARAM]: '/build/brand-kit',
-  });
-  return (
-    <Flex direction="column" height="100%">
-      <Box px="4" py="2">
-        <Text as="p" size="1" color="gray">
-          Preview on: {previewPage.label}
-        </Text>
-      </Box>
-      <Flex flexGrow="1" position="relative" overflow="hidden" minHeight="0">
-        <Routes
-          location={`${BRAND_KIT_PREVIEW_BASE}${pagePath.replace(/^\/editor/, '')}?${params}`}
-        >
-          <Route
-            path="preview/:entityType/:entityId"
-            element={<EditorLayout context={EditorFrameContext.ENTITY} />}
-          />
-        </Routes>
-      </Flex>
-    </Flex>
-  );
-};
-
-/**
- * The brand kit: its panel on the left, a page previewing it on the right.
- */
-const BrandKitSection = () => (
-  <Flex className={styles.brandKit} height="100%">
-    <Box className={styles.brandKitPanel} p="5">
-      <Heading as="h1" size="6" mb="1">
-        Brand kit
-      </Heading>
-      <Text as="p" size="2" color="gray" mb="4">
-        Colors and fonts used across the site.
-      </Text>
-      <ErrorBoundary>
-        <BrandKitPanel />
-      </ErrorBoundary>
-    </Box>
-    {/* The page keeps the editor's accent, as in Edit (see main.tsx). */}
-    <Theme asChild accentColor="blue">
-      <Box flexGrow="1" minWidth="0" className={styles.brandKitPreview}>
-        <BrandKitPreview />
-      </Box>
-    </Theme>
-  </Flex>
 );
 
 /**
