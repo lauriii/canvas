@@ -52,14 +52,18 @@ const UnavailableItem = ({
           {action.label}
         </DropdownMenu.Item>
       </Tooltip>
-      <VisuallyHidden id={reasonId}>{action.reason}</VisuallyHidden>
+      {/* Hidden from the menu's content, read as the item's description. */}
+      <span id={reasonId} hidden>
+        {action.reason}
+      </span>
     </>
   );
 };
 
 /**
  * An action that chooses a value: a submenu of the values, the current one
- * checked, with its label before the chevron.
+ * checked, with its label before the chevron. Opened with the keyboard, the
+ * submenu starts on the current value.
  */
 const ChoiceSub = ({ action }: { action: BuildItemAction }) => {
   const choice = action.choice!;
@@ -68,9 +72,28 @@ const ChoiceSub = ({ action }: { action: BuildItemAction }) => {
       <DropdownMenu.SubTrigger className={clsx(styles.item, styles.sub)}>
         {action.icon}
         {action.label}
-        <span className={styles.current}>{choice.label}</span>
+        <span className={styles.current} title={choice.label}>
+          {choice.label}
+        </span>
       </DropdownMenu.SubTrigger>
-      <DropdownMenu.SubContent className={styles.subContent}>
+      <DropdownMenu.SubContent
+        className={styles.subContent}
+        onFocus={(event) => {
+          // The submenu takes focus only when opened with the keyboard. Its
+          // first item is focused next: the current value is, after that.
+          if (event.target !== event.currentTarget) {
+            return;
+          }
+          const content = event.currentTarget;
+          window.setTimeout(() =>
+            content
+              .querySelector<HTMLElement>(
+                '[role="menuitemradio"][aria-checked="true"]',
+              )
+              ?.focus(),
+          );
+        }}
+      >
         <DropdownMenu.RadioGroup
           value={choice.value ?? ''}
           onValueChange={choice.onChange}
@@ -139,7 +162,7 @@ interface ItemActionsMenuProps {
  * A Build item's "⋯" menu: its actions, the same in every place.
  *
  * The actions are grouped (go, manage, danger) with a separator between
- * groups. Each has an icon in one column. A count or other detail shows as
+ * groups; a lone go or manage action joins the other group. Each has an icon in one column. A count or other detail shows as
  * quiet text on the right. Actions that choose a value, such as Move to
  * folder, open a submenu with the current value checked. A disabled action
  * stays in place and says why in a tooltip, on hover and on keyboard focus.
@@ -158,8 +181,14 @@ const ItemActionsMenu = ({
   if (actions.length === 0 && !disabled) {
     return null;
   }
-  const groups = ACTION_GROUPS.map((group) =>
+  const [go, manage, danger] = ACTION_GROUPS.map((group) =>
     actions.filter((action) => action.group === group),
+  );
+  // A separator never sets off a lone action: it joins the other group.
+  const groups = (
+    go.length === 1 || manage.length === 1
+      ? [[...go, ...manage], danger]
+      : [go, manage, danger]
   ).filter((group) => group.length > 0);
   const side = trigger === 'crumb' ? 'right' : 'left';
 
