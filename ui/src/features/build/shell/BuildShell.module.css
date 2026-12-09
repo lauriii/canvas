@@ -146,10 +146,12 @@
 
 /* The open item, as Edit's page switcher shows the open page: soft gray,
    with its kind's icon. Its name shortens only once the top bar has given
-   way, and never below a few letters: the tooltip names it. */
+   way, and never below a few letters: the tooltip names it. Any room the
+   name leaves sits before the chevron. */
 .itemCrumb.itemCrumb {
   flex-shrink: 1;
-  min-width: 0;
+  justify-content: flex-start;
+  min-width: 104px;
   max-width: 360px;
   font-size: var(--font-size-2);
   font-weight: 500;
@@ -157,7 +159,8 @@
 }
 
 .itemCrumb.itemCrumb .crumbLabel {
-  min-width: 8ch;
+  flex: 1 1 auto;
+  text-align: start;
 }
 
 .itemCrumb.itemCrumb[data-state="open"] {
