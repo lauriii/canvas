@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
+import { getSectionListPath } from '@/features/build/BuildSectionPage';
+import { COMPONENTS_PATH } from '@/features/build/sections/components';
+import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
 import {
   closeAllDialogs,
   selectDialogStates,
@@ -29,8 +32,15 @@ const DeleteCodeComponentDialog = () => {
   const componentListName = `js.${selectedComponent?.machineName}`;
   const [statefulUsageDetails, setStatefulUsageDetails] =
     useState<ComponentUsageDetailsResponse | null>(null);
-  const { codeComponentId } = useParams();
+  const { codeComponentId, itemId } = useParams();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { from } = useWorkspaceReturn();
   const { returnToPage } = useReturnTo();
+  // The open item page or editor, if the deleted component is shown in one.
+  const openId = pathname.startsWith(`${COMPONENTS_PATH}/`)
+    ? itemId
+    : codeComponentId;
 
   // Get the full component usage list to see if the currently selected component
   // is being used. If it is not, this means it has never been made external, and
@@ -86,18 +96,23 @@ const DeleteCodeComponentDialog = () => {
     if (isSuccess) {
       dispatch(closeAllDialogs());
       reset();
-      if (
-        codeComponentId &&
-        codeComponentId === selectedComponent?.machineName
-      ) {
-        // The open component is gone: go back to the page.
-        returnToPage();
+      if (openId && openId === selectedComponent?.machineName) {
+        // The open component is gone: go back to the page Build was opened
+        // from, else to the list. Its item page is gone too.
+        if (from && codeComponentId) {
+          returnToPage();
+        } else {
+          navigate(getSectionListPath(COMPONENTS_PATH, from));
+        }
       }
     }
   }, [
     isSuccess,
     dispatch,
     returnToPage,
+    navigate,
+    from,
+    openId,
     codeComponentId,
     selectedComponent?.machineName,
     reset,
