@@ -9,7 +9,6 @@ import {
 import {
   Badge,
   Button,
-  DropdownMenu,
   Flex,
   Select,
   Spinner,
@@ -40,6 +39,12 @@ import {
   useSetHiddenInEditMode,
 } from '@/features/build/editModeKit';
 import {
+  ActionCrumbItems,
+  ActionDropdownItems,
+  FolderSelect,
+  useMoveToFolderAction,
+} from '@/features/build/itemActions';
+import {
   CrumbMenuItem,
   ItemCrumb,
   useCodeComponentItems,
@@ -63,7 +68,6 @@ import {
   openRemoveFromComponentsDialog,
   openRenameDialog,
 } from '@/features/ui/codeComponentDialogSlice';
-import { useDropOnFolderHandler } from '@/hooks/useDropOnFolderHandler';
 import {
   useGetCodeComponentsQuery,
   useGetComponentsQuery,
@@ -71,10 +75,13 @@ import {
   useGetFoldersQuery,
 } from '@/services/componentAndLayout';
 import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
-import { hasPermission } from '@/utils/permissions';
 
 import type { ReactNode } from 'react';
 import type { FolderData } from '@/components/list/FolderList';
+import type {
+  BuildItemAction,
+  MovableItem,
+} from '@/features/build/itemActions';
 import type { ComponentUsageResult } from '@/features/build/useComponentUsages';
 import type { PendingChange } from '@/services/pendingChangesApi';
 import type {
@@ -203,37 +210,39 @@ export const useCodeComponentRows = () => {
   return { rows, isLoading, isError };
 };
 
-interface CodeComponentAction {
-  id: string;
-  label: string;
-  onSelect: () => void;
-  disabled?: boolean;
-  // Why it is disabled.
-  hint?: string;
-  color?: 'red';
-}
+/**
+ * Returns a code component as Move to folder moves it: in a component folder
+ * once in the Library, in a code component folder until then.
+ */
+const asMovable = (row: CodeComponentRow): MovableItem => ({
+  type: row.inLibrary ? 'component' : 'js_component',
+  itemId: row.inLibrary ? `js.${row.id}` : row.id,
+  name: row.name,
+  folder: row.folder,
+});
 
 /**
  * Returns a function that lists a code component's actions.
  *
  * The row menu, the item page's "⋯" and the breadcrumb's item menu offer the
- * same actions: Edit code · Overview · Rename… · (Move to folder…) · Add to
- * or Remove from Library… · Delete…. Delete is enabled only when the server
+ * same actions: Edit code · Overview · Rename… · Move to folder… · Add to or
+ * Remove from Library… · Delete…. Delete is enabled only when the server
  * says the component may be deleted (links['delete-form']): it isn't used
  * anywhere. Menus show why it is disabled under it.
  *
- * @see splitActions()
+ * @see features/build/itemActions.tsx
  */
 const useCodeComponentActions = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
+  const moveToFolder = useMoveToFolderAction();
 
   return useCallback(
     (
       row: CodeComponentRow,
       { edit = true, overview = true } = {},
-    ): CodeComponentAction[] => {
+    ): BuildItemAction[] => {
       const { component } = row;
       const canDelete = !!component.links?.['delete-form'];
       return [
@@ -262,6 +271,7 @@ const useCodeComponentActions = () => {
           label: 'Rename…',
           onSelect: () => dispatch(openRenameDialog(component)),
         },
+        ...moveToFolder(asMovable(row)),
         row.inLibrary
           ? {
               id: 'library',
@@ -284,67 +294,8 @@ const useCodeComponentActions = () => {
         },
       ];
     },
-    [dispatch, navigate, from],
+    [dispatch, navigate, from, moveToFolder],
   );
-};
-
-/**
- * Splits a code component's actions around "Move to folder…", which each menu
- * renders its own way, and Delete…, which comes after a separator.
- */
-const splitActions = (actions: CodeComponentAction[]) => {
-  const library = actions.findIndex((action) => action.id === 'library');
-  const others = actions.filter((action) => action.id !== 'delete');
-  return {
-    beforeFolder: others.slice(0, library),
-    afterFolder: others.slice(library),
-    remove: actions.find((action) => action.id === 'delete'),
-  };
-};
-
-/**
- * Why Delete… is disabled, under it in a menu.
- */
-const DeleteHint = ({ action }: { action?: CodeComponentAction }) =>
-  action?.disabled && action.hint ? (
-    <Text as="p" size="1" color="gray" mx="3" mb="1">
-      {action.hint}
-    </Text>
-  ) : null;
-
-/**
- * Returns the folders a code component can be moved to, and a function that
- * moves it.
- */
-const useMoveCodeComponent = () => {
-  const { data: folders } = useGetFoldersQuery();
-  const { moveToFolder } = useDropOnFolderHandler();
-  const foldersFor = useCallback(
-    (row: CodeComponentRow) =>
-      Object.entries(folders?.folders ?? {})
-        .filter(
-          ([, folder]) =>
-            folder.type === (row.inLibrary ? 'component' : 'js_component'),
-        )
-        .map(([id, folder]) => ({ id, name: String(folder.name ?? '') }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [folders],
-  );
-  const move = useCallback(
-    async (row: CodeComponentRow, folderId: string) => {
-      try {
-        await moveToFolder(
-          row.inLibrary ? `js.${row.id}` : row.id,
-          row.folder?.id ?? null,
-          folderId,
-        );
-      } catch {
-        toast.error(`Could not move ${row.name}. Try again.`);
-      }
-    },
-    [moveToFolder],
-  );
-  return { foldersFor, move };
 };
 
 /**
@@ -358,51 +309,14 @@ const CodeComponentRowMenu = ({
   // On the item page, "Edit code" is its primary action and "Overview" is
   // the page itself.
   isItemPage?: boolean;
-}) => {
-  const actions = useCodeComponentActions()(row, {
-    edit: !isItemPage,
-    overview: !isItemPage,
-  });
-  const { foldersFor, move } = useMoveCodeComponent();
-  const folders = foldersFor(row);
-  const { beforeFolder, afterFolder, remove } = splitActions(actions);
-  const renderItem = (action: CodeComponentAction) => (
-    <DropdownMenu.Item
-      key={action.id}
-      color={action.color}
-      disabled={action.disabled}
-      onSelect={action.onSelect}
-      title={action.hint}
-    >
-      {action.label}
-    </DropdownMenu.Item>
-  );
-  return (
-    <>
-      {beforeFolder.map(renderItem)}
-      {hasPermission('folders') && folders.length > 0 && (
-        <DropdownMenu.Sub>
-          <DropdownMenu.SubTrigger>Move to folder…</DropdownMenu.SubTrigger>
-          <DropdownMenu.SubContent>
-            {folders.map((folder) => (
-              <DropdownMenu.Item
-                key={folder.id}
-                disabled={folder.id === row.folder?.id}
-                onSelect={() => void move(row, folder.id)}
-              >
-                {folder.name}
-              </DropdownMenu.Item>
-            ))}
-          </DropdownMenu.SubContent>
-        </DropdownMenu.Sub>
-      )}
-      {afterFolder.map(renderItem)}
-      <DropdownMenu.Separator />
-      {remove && renderItem(remove)}
-      <DeleteHint action={remove} />
-    </>
-  );
-};
+}) => (
+  <ActionDropdownItems
+    actions={useCodeComponentActions()(row, {
+      edit: !isItemPage,
+      overview: !isItemPage,
+    })}
+  />
+);
 
 /**
  * "Shown" or "Hidden" in Edit, with where that comes from.
@@ -788,33 +702,6 @@ const ShownInEditFact = ({ row }: { row: CodeComponentRow }) => {
 };
 
 /**
- * The component's folder, with a select to move it.
- */
-const FolderFact = ({ row }: { row: CodeComponentRow }) => {
-  const { foldersFor, move } = useMoveCodeComponent();
-  const folders = foldersFor(row);
-  if (!hasPermission('folders') || folders.length === 0) {
-    return <Text size="2">{row.folder?.name || '—'}</Text>;
-  }
-  return (
-    <Select.Root
-      size="1"
-      value={row.folder?.id}
-      onValueChange={(folderId) => void move(row, folderId)}
-    >
-      <Select.Trigger aria-label="Folder" placeholder="No folder" />
-      <Select.Content>
-        {folders.map((folder) => (
-          <Select.Item key={folder.id} value={folder.id}>
-            {folder.name}
-          </Select.Item>
-        ))}
-      </Select.Content>
-    </Select.Root>
-  );
-};
-
-/**
  * A code component's item page, /build/components/:itemId.
  *
  * Where it's used (grouped as the usage response lists it), its props and
@@ -912,7 +799,7 @@ export const CodeComponentItemPage = () => {
             <ShownInEditFact row={row} />
           </Fact>
           <Fact label="Folder">
-            <FolderFact row={row} />
+            <FolderSelect item={asMovable(row)} />
           </Fact>
           <Fact label="Data fetch">{describeDataFetch(component)}</Fact>
           <Fact label="Machine name">
@@ -1016,12 +903,9 @@ export const CodeComponentCrumb = () => {
   const { codeComponentId, itemId } = useParams();
   const isEditor = !!codeComponentId;
   const id = codeComponentId ?? itemId ?? '';
-  const navigate = useNavigate();
-  const { from } = useWorkspaceReturn();
   const items = useCodeComponentItems();
   const { rows } = useCodeComponentRows();
   const actions = useCodeComponentActions();
-  const { foldersFor } = useMoveCodeComponent();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const row = rows.find((candidate) => candidate.id === id);
   const {
@@ -1031,82 +915,39 @@ export const CodeComponentCrumb = () => {
   } = useGetComponentUsageDetailsQuery(`js.${id}`, {
     skip: !row?.hasUsage,
   });
-  const siblings = useMemo(
-    () =>
-      isEditor
-        ? items
-        : items.map((item) => ({ ...item, path: item.itemPath ?? item.path })),
-    [items, isEditor],
-  );
   if (!id) {
     return null;
   }
 
-  const { beforeFolder, afterFolder, remove } = splitActions(
-    row ? actions(row, { edit: !isEditor, overview: false }) : [],
-  );
-  const menu = (close: () => void): ReactNode => {
-    const renderItem = (action: CodeComponentAction) => (
-      <CrumbMenuItem
-        key={action.id}
-        color={action.color}
-        disabled={action.disabled}
-        onClick={() => {
-          close();
-          action.onSelect();
-        }}
-      >
-        {action.label}
-      </CrumbMenuItem>
+  const menu = (close: () => void): ReactNode =>
+    row && (
+      <>
+        {row.hasUsage && (
+          <CrumbMenuItem
+            onClick={() => {
+              close();
+              setIsSheetOpen(true);
+            }}
+          >
+            <FileTextIcon />
+            Where it&apos;s used
+            <Text size="1" color="gray" ml="auto">
+              {isFetching ? (
+                <Spinner size="1" />
+              ) : isError ? (
+                ''
+              ) : (
+                summarizeComponentUsage(usage)
+              )}
+            </Text>
+          </CrumbMenuItem>
+        )}
+        <ActionCrumbItems
+          actions={actions(row, { edit: !isEditor, overview: false })}
+          close={close}
+        />
+      </>
     );
-    return (
-      row && (
-        <>
-          {isEditor && (
-            <CrumbMenuItem
-              onClick={() => {
-                close();
-                navigate(withFrom(getCodeComponentItemPath(id), from));
-              }}
-            >
-              <ComponentInstanceIcon />
-              Overview
-            </CrumbMenuItem>
-          )}
-          {row.hasUsage && (
-            <CrumbMenuItem
-              onClick={() => {
-                close();
-                setIsSheetOpen(true);
-              }}
-            >
-              <FileTextIcon />
-              Where it&apos;s used
-              <Text size="1" color="gray" ml="auto">
-                {isFetching ? (
-                  <Spinner size="1" />
-                ) : isError ? (
-                  ''
-                ) : (
-                  summarizeComponentUsage(usage)
-                )}
-              </Text>
-            </CrumbMenuItem>
-          )}
-          {beforeFolder.map(renderItem)}
-          {hasPermission('folders') && foldersFor(row).length > 0 && (
-            <Flex align="center" justify="between" gap="2" px="2" py="1">
-              <Text size="1">Move to folder</Text>
-              <FolderFact row={row} />
-            </Flex>
-          )}
-          {afterFolder.map(renderItem)}
-          {remove && renderItem(remove)}
-          <DeleteHint action={remove} />
-        </>
-      )
-    );
-  };
 
   return (
     <>
@@ -1114,7 +955,9 @@ export const CodeComponentCrumb = () => {
         section="components"
         currentId={id}
         fallbackLabel={id}
-        items={siblings}
+        items={items}
+        overviewPath={isEditor ? getCodeComponentItemPath(id) : null}
+        toItemPages={!isEditor}
         menu={menu}
       />
       {row && (

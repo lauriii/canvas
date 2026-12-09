@@ -51,8 +51,14 @@ interface ItemCrumbProps {
   // The open item's name, until the items load.
   fallbackLabel: string;
   items: BuildItem[];
-  // The item's own entries, above the other items: e.g. "Overview" and the
-  // item's actions. Given a function that closes the menu.
+  // The item's page, when an editor is open: the menu leads to it first, as
+  // "Overview".
+  overviewPath?: string | null;
+  // Whether the other items open on their item pages rather than in their
+  // editors, as they do from an item page.
+  toItemPages?: boolean;
+  // The item's own entries, above the other items: e.g. "Where it's used"
+  // and the item's actions. Given a function that closes the menu.
   menu?: (close: () => void) => ReactNode;
 }
 
@@ -94,12 +100,18 @@ export const CrumbMenuItem = ({
  * so builders move between them without going back to the list. Enter in
  * the search field opens the first match. A link keeps the page Build was
  * opened from (?from=).
+ *
+ * From an editor, the menu first leads to the item's page ("Overview"), and
+ * the other items open in their editors. From an item page, they open on
+ * their item pages.
  */
 export const ItemCrumb = ({
   section,
   currentId,
   fallbackLabel,
   items,
+  overviewPath,
+  toItemPages = false,
   menu,
 }: ItemCrumbProps) => {
   const navigate = useNavigate();
@@ -109,7 +121,8 @@ export const ItemCrumb = ({
   const from = getEditReturnFrom(search);
   const label =
     items.find((item) => item.id === currentId)?.label || fallbackLabel;
-  const sectionLabel = getBuildSection(section)?.label ?? '';
+  const buildSection = getBuildSection(section);
+  const sectionLabel = buildSection?.label ?? '';
   const siblings = useMemo(() => {
     const term = query.trim().toLowerCase();
     return items
@@ -120,8 +133,11 @@ export const ItemCrumb = ({
   const close = () => setIsOpen(false);
   const openItem = (item: BuildItem) => {
     setIsOpen(false);
-    navigate(withFrom(item.path, from));
+    navigate(
+      withFrom(toItemPages ? (item.itemPath ?? item.path) : item.path, from),
+    );
   };
+  const hasMenu = !!menu || !!overviewPath;
 
   return (
     <Popover.Root
@@ -146,14 +162,25 @@ export const ItemCrumb = ({
       </Popover.Trigger>
       <Popover.Content
         size="1"
-        width={menu ? '300px' : '260px'}
+        width={hasMenu ? '300px' : '260px'}
         align="start"
-        aria-label={menu ? label : `Other ${sectionLabel.toLowerCase()}`}
+        aria-label={hasMenu ? label : `Other ${sectionLabel.toLowerCase()}`}
       >
-        {menu && (
+        {hasMenu && (
           <>
             <Flex direction="column" role="group" aria-label={label}>
-              {menu(close)}
+              {overviewPath && (
+                <CrumbMenuItem
+                  onClick={() => {
+                    close();
+                    navigate(withFrom(overviewPath, from));
+                  }}
+                >
+                  {buildSection?.icon}
+                  Overview
+                </CrumbMenuItem>
+              )}
+              {menu?.(close)}
             </Flex>
             <Separator size="4" my="2" />
           </>
