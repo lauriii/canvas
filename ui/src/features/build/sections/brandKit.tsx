@@ -76,13 +76,14 @@ const usePreviewPages = (): {
   });
   const { searchParams, setParam } = useBuildListParams();
   const pages = useMemo(() => {
-    const listed = (pageList?.items ?? [])
-      .filter((item) => item.links['edit-form'])
-      .map((item) => ({
-        path: `/editor/canvas_page/${item.id}`,
-        label: item.autoSaveLabel || item.title,
-      }));
-    return previewPage
+    const listedItems = (pageList?.items ?? []).filter(
+      (item) => item.links['edit-form'],
+    );
+    const listed = listedItems.map((item) => ({
+      path: `/editor/canvas_page/${item.id}`,
+      label: item.autoSaveLabel || item.title,
+    }));
+    const all = previewPage
       ? [
           previewPage,
           ...listed.filter(
@@ -90,6 +91,25 @@ const usePreviewPages = (): {
           ),
         ]
       : listed;
+    // Pages with the same title, e.g. "Untitled page", also say their path.
+    const urls = new Map(
+      listedItems.map((item) => [
+        `/editor/canvas_page/${item.id}`,
+        item.autoSavePath || item.path,
+      ]),
+    );
+    const titleCounts = new Map<string, number>();
+    all.forEach(({ label }) =>
+      titleCounts.set(label, (titleCounts.get(label) ?? 0) + 1),
+    );
+    return all.map((listedPage) =>
+      (titleCounts.get(listedPage.label) ?? 0) > 1
+        ? {
+            ...listedPage,
+            label: `${listedPage.label} · ${urls.get(listedPage.path) ?? listedPage.path}`,
+          }
+        : listedPage,
+    );
   }, [pageList, previewPage]);
   const chosen = searchParams.get(PREVIEW_PARAM);
   return {
