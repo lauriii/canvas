@@ -273,6 +273,9 @@ export const BuildBreadcrumb = () => {
  * "Done" goes to the item's page, or to its section for sections without
  * item pages, unless the editor was opened from a page.
  *
+ * The bell and the preview eye are gray, like the search beside them: the
+ * accent marks the review button and "Done" only.
+ *
  * Edit's tools (AI, Personalize, page info, languages) are not part of
  * Build. It is a plain banner, not a menu bar: it holds links and buttons.
  *
@@ -334,8 +337,10 @@ const BuildTopbar = () => {
             </Flex>
             <Flex align="center" justify="end" gap="2">
               <BuildSearch compact={isEditor} />
-              <NotificationBell />
-              {isCanvasEditor && <PreviewControls isPreview={false} />}
+              <span className={styles.quietTools}>
+                <NotificationBell />
+                {isCanvasEditor && <PreviewControls isPreview={false} />}
+              </span>
               <UnpublishedChanges />
               {isEditor && (
                 <DoneButton

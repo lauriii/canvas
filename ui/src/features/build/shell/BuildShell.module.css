@@ -300,6 +300,22 @@
   background: white;
 }
 
+/* The bell and the preview eye: gray icon buttons, like the search beside
+   them. They take the accent from the top bar, so it is set to gray here;
+   focus rings keep the accent. */
+.quietTools {
+  --accent-3: var(--gray-a3);
+  --accent-4: var(--gray-a4);
+  --accent-11: var(--gray-11);
+  --accent-12: var(--gray-12);
+  --accent-a3: var(--gray-a3);
+  --accent-a4: var(--gray-a4);
+  --accent-a5: var(--gray-a5);
+  --accent-a11: var(--gray-11);
+
+  display: contents;
+}
+
 /* Search Build ⌘K: as tall as the buttons around it. */
 .searchButton.searchButton {
   justify-content: flex-start;
