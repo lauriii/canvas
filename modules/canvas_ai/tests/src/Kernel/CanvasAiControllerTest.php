@@ -135,6 +135,45 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
   }
 
   /**
+   * A malformed conversation_id is refused before any agent runs.
+   *
+   * The ID forms a private tempstore key, so it is limited to 64 letters,
+   * digits, underscores and hyphens.
+   *
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::assertRequiredPromptKeys()
+   */
+  #[DataProvider('providerMalformedConversationId')]
+  public function testMalformedConversationIdIsRefused(mixed $conversation_id): void {
+    $this->setUpAiDevHops();
+    $agent_manager = $this->createMock(AiAgentManager::class);
+    $agent_manager->expects(self::never())->method('createInstance');
+    $this->container->set('plugin.manager.ai_agents', $agent_manager);
+
+    $response = $this->hop([
+      'messages' => [['role' => 'user', 'text' => 'Add a hero']],
+      'conversation_id' => $conversation_id,
+    ]);
+
+    self::assertSame([
+      'status' => FALSE,
+      'message' => 'The "conversation_id" value must be 1 to 64 letters, digits, underscores or hyphens.',
+      'should_continue' => FALSE,
+      'progress' => '',
+    ], $response);
+  }
+
+  /**
+   * Data provider for testMalformedConversationIdIsRefused().
+   */
+  public static function providerMalformedConversationId(): array {
+    return [
+      'a character outside the allowed set' => ['conv/1'],
+      '65 characters' => [str_repeat('a', 65)],
+      'not a string' => [5],
+    ];
+  }
+
+  /**
    * A determineSolvability() failure clears the stored agent state.
    *
    * Both the turn's state and the conversation's checkpoints go: the next turn

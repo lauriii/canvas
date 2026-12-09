@@ -73,6 +73,11 @@ final class CanvasBuilder extends ControllerBase {
   ];
 
   /**
+   * The conversation IDs a request may send.
+   */
+  private const CONVERSATION_ID_PATTERN = '/^[A-Za-z0-9_-]{1,64}$/';
+
+  /**
    * Constructs a new CanvasBuilder object.
    */
   public function __construct(
@@ -244,7 +249,8 @@ final class CanvasBuilder extends ControllerBase {
    *   The prompt, with every required key present.
    *
    * @throws \Symfony\Component\HttpKernel\Exception\BadRequestHttpException
-   *   When the body cannot be decoded or a required key is missing.
+   *   When the body cannot be decoded, a required key is missing, or the
+   *   conversation ID is malformed.
    */
   private static function normalizePrompt(Request $request): array {
     if ($request->getContentTypeFormat() === 'json') {
@@ -303,11 +309,17 @@ final class CanvasBuilder extends ControllerBase {
   /**
    * Asserts that the client sent every key the agent configuration reads.
    *
+   * The optional conversation ID is checked as well: it forms a private
+   * tempstore key, whose column holds 128 characters with the owner prefix.
+   *
    * @param array $prompt
    *   The decoded prompt.
    *
    * @throws \Symfony\Component\HttpKernel\Exception\BadRequestHttpException
-   *   When a required key is missing or carries no usable value.
+   *   When a required key is missing or carries no usable value, or the
+   *   conversation ID is malformed.
+   *
+   * @see \Drupal\canvas_ai\CanvasAiTempStore::setStoredConversationState()
    */
   private static function assertRequiredPromptKeys(array $prompt): void {
     foreach (self::REQUIRED_PROMPT_KEYS as $key) {
@@ -320,6 +332,10 @@ final class CanvasBuilder extends ControllerBase {
     }
     if ($prompt['messages'] === []) {
       throw new BadRequestHttpException('The "messages" value is empty.');
+    }
+    $conversation_id = $prompt['conversation_id'] ?? '';
+    if ($conversation_id !== '' && (!\is_string($conversation_id) || preg_match(self::CONVERSATION_ID_PATTERN, $conversation_id) !== 1)) {
+      throw new BadRequestHttpException('The "conversation_id" value must be 1 to 64 letters, digits, underscores or hyphens.');
     }
   }
 
