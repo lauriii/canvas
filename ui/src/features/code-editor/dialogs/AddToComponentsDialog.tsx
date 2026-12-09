@@ -26,13 +26,16 @@ const AddToComponentsDialog = () => {
 
   const handleSave = async () => {
     if (!selectedComponent) return;
+    const { machineName } = selectedComponent as CodeComponentSerialized;
 
     await updateCodeComponent({
-      id: (selectedComponent as CodeComponentSerialized).machineName,
+      id: machineName,
       changes: {
-        // @todo: Remove "...selectedComponent" and only send wanted changes in the PATCH request in
-        //   https://drupal.org/i/3524274.
-        ...selectedComponent,
+        // From its editor, the editor's state is saved along. Build's list
+        // and item pages have the saved component, without the imports its
+        // code needs: they only change the status.
+        // @todo: Remove "...selectedComponent" and only send wanted changes in the PATCH request in https://drupal.org/i/3524274.
+        ...(codeComponentId === machineName ? selectedComponent : {}),
         // Mark this code component as "exposed", to make it available to content creators.
         // @see docs/config-management.md, section 3.2.1
         // @see \Drupal\canvas\EntityHandlers\JavascriptComponentStorage::createOrUpdateComponentEntity()
