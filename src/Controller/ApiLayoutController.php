@@ -22,6 +22,8 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\canvas\PropSource\EntityFieldPropSource;
+use Drupal\canvas\PropSource\PropSource;
 use Drupal\canvas\Render\PreviewEnvelope;
 use Drupal\canvas\Storage\ComponentTreeLoader;
 use Drupal\canvas\Style\ComponentStyles;
@@ -277,6 +279,7 @@ final class ApiLayoutController {
       $data['exposedSlots'] = self::mapForClient(self::normalizeExposedSlotsForClient($per_content_template));
       $data['slotOverrides'] = self::mapForClient(self::computeSlotOverrides($entity, $per_content_template));
       $data['slotDefaults'] = self::mapForClient($this->computeSlotDefaults($per_content_template, $entity));
+      $data['templateFieldProps'] = self::mapForClient(self::computeTemplateFieldProps($entity, $per_content_template));
       // The applicable template's identity, so the client can link to the
       // template editor.
       $data['contentTemplate'] = [
@@ -1465,6 +1468,49 @@ final class ApiLayoutController {
       ];
     }
     return $slots;
+  }
+
+  /**
+   * Maps the template's props that print a field of the edited entity.
+   *
+   * The preview wraps each prop a Twig template prints in prop markers, so the
+   * editor can make the template's rendering of a field clickable. Only entity
+   * field prop sources count: host entity and host entity URL sources do not
+   * print an editable field. A reference expression maps to its top-level
+   * field.
+   *
+   * @param \Drupal\Core\Entity\FieldableEntityInterface $entity
+   *   The edited entity.
+   * @param \Drupal\canvas\Entity\ContentTemplate $template
+   *   The applicable content template.
+   *
+   * @return array<string, array<string, array{fieldName: string, label: string}>>
+   *   Keyed by template-owned component UUID, then by prop name: the field the
+   *   prop prints and its label. Only fields the user may edit are included.
+   */
+  private static function computeTemplateFieldProps(FieldableEntityInterface $entity, ContentTemplate $template): array {
+    $map = [];
+    foreach ($template->getComponentTree() as $item) {
+      \assert($item instanceof ComponentTreeItem);
+      foreach ($item->getInputs() ?? [] as $prop_name => $input) {
+        if (!\is_array($input) || !isset($input['sourceType'])) {
+          continue;
+        }
+        $source = PropSource::parse($input);
+        if (!$source instanceof EntityFieldPropSource) {
+          continue;
+        }
+        $field_name = $source->expression->getFieldName();
+        if (!$entity->hasField($field_name) || !$entity->get($field_name)->access('edit')) {
+          continue;
+        }
+        $map[$item->getUuid()][$prop_name] = [
+          'fieldName' => $field_name,
+          'label' => (string) $entity->getFieldDefinition($field_name)?->getLabel(),
+        ];
+      }
+    }
+    return $map;
   }
 
   /**

@@ -286,6 +286,15 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     self::assertStringContainsString('canvas-slot-start-' . self::HOST_UUID . '/the_body', (string) $json['html']);
     self::assertStringContainsString("canvas-start-$override_uuid", (string) $json['html']);
 
+    // The chrome's props that print an entity field map to that field, and
+    // the preview marks where the chrome prints them.
+    self::assertSame([
+      self::HOST_UUID => [
+        'heading' => ['fieldName' => 'title', 'label' => 'Title'],
+      ],
+    ], $json['templateFieldProps']);
+    self::assertStringContainsString('<!-- canvas-prop-start-' . self::HOST_UUID . '/heading -->', (string) $json['html']);
+
     // A user who may also edit the template gets the template editor link,
     // previewing this entity.
     $this->setUpCurrentUser([], ['edit any ' . self::BUNDLE . ' content', 'access content', ContentTemplate::ADMIN_PERMISSION]);
