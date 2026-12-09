@@ -1,13 +1,13 @@
 import { useMemo } from 'react';
 import { useLocation } from 'react-router';
 
-import { useAppSelector } from '@/app/hooks';
 import {
+  getEditPagePath,
   getEditReturnFrom,
   isEditReturnPath,
+  useWorkspaceReturn,
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
-import { selectReturnTo } from '@/features/ui/uiSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import { withoutTask } from '@/hooks/useWorkspaceMode';
 import { useGetContentListQuery } from '@/services/content';
@@ -69,34 +69,41 @@ export const brandKitTaskLocation = (
 /**
  * Returns the page to preview the brand kit on from a route that shows none.
  *
- * That is the page to return to or, when there is none (e.g. for a builder who
- * opened Build directly), the most recently changed page the user may
- * edit. Null when there is no such page: the brand kit then opens in place.
- * While the page list loads, isLoading is true and the page is not known yet.
+ * That is the page Build was entered from (?from= wins over the stored page to
+ * return to) or, when there is none (e.g. for a builder who opened Build
+ * directly), the most recently changed page the user may edit. Null when
+ * there is no such page. While the page list loads, isLoading is true and the
+ * page is not known yet.
+ *
+ * @see useWorkspaceReturn()
  */
 export const useBrandKitPreviewPage = (): {
   previewPage: LabeledLocation | null;
   isLoading: boolean;
 } => {
   const { pathname } = useLocation();
-  const returnTo = useAppSelector(selectReturnTo);
+  const { editReturnPath, editReturnLabel } = useWorkspaceReturn();
   const { urlForEditor } = useEditorNavigation();
+  const returnPath = editReturnPath ? getEditPagePath(editReturnPath) : null;
   // The list is sorted by most recent revision first, and is shared with the
-  // Edit home.
+  // Edit home. It also names a page to return to that has no stored label.
   const { data: pageList, isLoading } = useGetContentListQuery(
     { entityType: 'canvas_page' },
-    {
-      skip: !!returnTo || !hasPermission('brandKit') || !showsNoPage(pathname),
-    },
+    { skip: !hasPermission('brandKit') || !showsNoPage(pathname) },
   );
-  const page = pageList?.items.find((item) => item.links['edit-form']);
-  const pagePath = page ? urlForEditor('canvas_page', page.id) : '';
-  const pageLabel = page ? page.autoSaveLabel || page.title : '';
-  const previewPage = useMemo(() => {
-    if (returnTo) {
-      return returnTo;
-    }
-    return pagePath ? { path: pagePath, label: pageLabel } : null;
-  }, [returnTo, pagePath, pageLabel]);
-  return { previewPage, isLoading };
+  const page = returnPath
+    ? pageList?.items.find(
+        (item) => urlForEditor('canvas_page', item.id) === returnPath,
+      )
+    : pageList?.items.find((item) => item.links['edit-form']);
+  const pagePath =
+    returnPath ?? (page ? urlForEditor('canvas_page', page.id) : '');
+  const pageLabel =
+    (returnPath ? editReturnLabel : null) ??
+    (page ? page.autoSaveLabel || page.title : 'Page');
+  const previewPage = useMemo(
+    () => (pagePath ? { path: pagePath, label: pageLabel } : null),
+    [pagePath, pageLabel],
+  );
+  return { previewPage, isLoading: !returnPath && isLoading };
 };
