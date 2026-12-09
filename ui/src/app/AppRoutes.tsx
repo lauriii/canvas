@@ -29,10 +29,10 @@ import {
   CONTENT_TEMPLATES_PATH,
   ContentTemplateCrumb,
   ContentTemplateItemPage,
-  getContentTemplateItemPath,
+  getContentTemplateOverviewPath,
 } from '@/features/build/sections/contentTemplates';
 import {
-  getPageTemplateItemPath,
+  getPageTemplateOverviewPath,
   PAGE_TEMPLATES_PATH,
   PageTemplateCrumb,
   PageTemplateItemPage,
@@ -68,7 +68,6 @@ import {
   isBuildLocation,
   useHomePath,
 } from '@/hooks/useWorkspaceMode';
-import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
 
 import type React from 'react';
 import type {
@@ -166,10 +165,7 @@ const contentTemplateEditorHandle = buildHandle({
   section: 'content-templates',
   editor: true,
   Item: ContentTemplateCrumb,
-  overview: ({ entityType, bundle, viewMode }) =>
-    entityType && bundle && viewMode
-      ? getContentTemplateItemPath(`${entityType}.${bundle}.${viewMode}`)
-      : null,
+  overview: getContentTemplateOverviewPath,
 });
 
 const LegacyCodeEditorRedirect: React.FC = () => {
@@ -256,10 +252,7 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
                   section: 'page-templates',
                   editor: true,
                   Item: PageTemplateCrumb,
-                  overview: ({ entityType, entityId }) =>
-                    entityType === PAGE_VARIANT_ENTITY_TYPE && entityId
-                      ? getPageTemplateItemPath(entityId)
-                      : null,
+                  overview: getPageTemplateOverviewPath,
                 }),
                 children: [
                   {

@@ -19,6 +19,8 @@ import {
 
 import { makeStore } from '@/app/store';
 import { getCodeComponentItemPath } from '@/features/build/sections/components';
+import { getContentTemplateOverviewPath } from '@/features/build/sections/contentTemplates';
+import { getPageTemplateOverviewPath } from '@/features/build/sections/pageTemplates';
 import {
   getPatternItemPath,
   PatternCrumb,
@@ -173,6 +175,16 @@ const renderBuild = (location: string, store: AppStore = makeStore()) => {
                 handle: handle({ section: 'patterns' }),
               },
               {
+                path: '/build/content-templates/:itemId',
+                element: <div>Content template</div>,
+                handle: handle({ section: 'content-templates' }),
+              },
+              {
+                path: '/build/page-templates/:itemId',
+                element: <div>Page template</div>,
+                handle: handle({ section: 'page-templates' }),
+              },
+              {
                 path: '/code-editor/component/:codeComponentId',
                 element: <div>Code editor</div>,
                 handle: handle({
@@ -182,6 +194,30 @@ const renderBuild = (location: string, store: AppStore = makeStore()) => {
                     codeComponentId
                       ? getCodeComponentItemPath(codeComponentId)
                       : null,
+                }),
+              },
+              {
+                path: '/template/:entityType/:bundle/:viewMode/:previewEntityId?',
+                element: <div>Content template editor</div>,
+                handle: handle({
+                  section: 'content-templates',
+                  editor: true,
+                  overview: getContentTemplateOverviewPath,
+                }),
+              },
+              {
+                // AppRoutes shares /editor/:entityType/:entityId with Edit's
+                // pages, which these tests render outside the shell.
+                path: '/editor/page_variant/:entityId',
+                element: <div>Page template editor</div>,
+                handle: handle({
+                  section: 'page-templates',
+                  editor: true,
+                  overview: (params) =>
+                    getPageTemplateOverviewPath({
+                      ...params,
+                      entityType: 'page_variant',
+                    }),
                 }),
               },
               {
@@ -475,6 +511,19 @@ describe('BuildShell', () => {
       renderBuild('/code-editor/component/card');
       act(() => screen.getByRole('button', { name: 'Done' }).click());
       expect(location()).toBe('/build/components/card');
+    });
+
+    it('goes to the content template\'s item page with "Done" when not opened from a page', () => {
+      renderBuild('/template/node/article/full/3');
+      act(() => screen.getByRole('button', { name: 'Done' }).click());
+      expect(location()).toBe('/build/content-templates/node.article.full');
+    });
+
+    it('goes to the page template\'s item page with "Done" when not opened from a page', () => {
+      mocks.permissions.push('pageVariants');
+      renderBuild('/editor/page_variant/theme_stark');
+      act(() => screen.getByRole('button', { name: 'Done' }).click());
+      expect(location()).toBe('/build/page-templates/theme_stark');
     });
 
     it('waits for a save in flight before leaving, without asking', () => {

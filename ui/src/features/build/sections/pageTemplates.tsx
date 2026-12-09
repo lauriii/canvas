@@ -47,6 +47,7 @@ import {
 } from '@/services/pageVariants';
 import { hasPermission } from '@/utils/permissions';
 
+import type { Params } from 'react-router';
 import type { BuildItemAction } from '@/features/build/itemActions';
 import type { ContentTemplateRow } from '@/features/build/sections/contentTemplates';
 import type { PendingChange } from '@/services/pendingChangesApi';
@@ -77,6 +78,20 @@ export const PAGE_TEMPLATES_PATH = `${BUILD_PATH}/page-templates`;
  */
 export const getPageTemplateItemPath = (id: string) =>
   `${PAGE_TEMPLATES_PATH}/${id}`;
+
+/**
+ * Returns the item page of the page template an editor route edits, or null.
+ *
+ * The page template editor shares its route with Edit's page editor
+ * (/editor/:entityType/:entityId): other entity types have no item page.
+ */
+export const getPageTemplateOverviewPath = ({
+  entityType,
+  entityId,
+}: Params) =>
+  entityType === PAGE_VARIANT_ENTITY_TYPE && entityId
+    ? getPageTemplateItemPath(entityId)
+    : null;
 
 /**
  * Returns a page template's editor.

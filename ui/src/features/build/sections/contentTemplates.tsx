@@ -61,6 +61,7 @@ import {
 } from '@/services/pageVariants';
 import { hasPermission } from '@/utils/permissions';
 
+import type { Params } from 'react-router';
 import type { BuildItemAction } from '@/features/build/itemActions';
 import type { TemplateViewMode } from '@/services/componentAndLayout';
 import type { PendingChange } from '@/services/pendingChangesApi';
@@ -89,6 +90,19 @@ export const CONTENT_TEMPLATES_PATH = `${BUILD_PATH}/content-templates`;
  */
 export const getContentTemplateItemPath = (id: string) =>
   `${CONTENT_TEMPLATES_PATH}/${id}`;
+
+/**
+ * Returns the item page of the content template an editor route edits, or
+ * null.
+ */
+export const getContentTemplateOverviewPath = ({
+  entityType,
+  bundle,
+  viewMode,
+}: Params) =>
+  entityType && bundle && viewMode
+    ? getContentTemplateItemPath(`${entityType}.${bundle}.${viewMode}`)
+    : null;
 
 // The page template select's value for the site default: a select item can't
 // have an empty value.
