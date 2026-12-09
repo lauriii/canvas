@@ -127,6 +127,18 @@ final class CanvasAiAgentsUpdateTest extends CanvasKernelTestBase {
     $agent = $this->config('ai_agents.ai_agent.canvas_agent');
     self::assertStringContainsString('"Sample content"', $agent->get('system_prompt'));
     self::assertSame($uuid, $agent->get('uuid'));
+
+    // Another re-imports the page agent's system prompt only, which no longer
+    // holds per-turn tokens.
+    $agent = $this->config('ai_agents.ai_agent.drupal_canvas_page_agent');
+    $uuid = $agent->get('uuid');
+    $agent->set('system_prompt', 'outdated prompt [canvas_ai:page_title]')->set('max_loops', 7)->save();
+    canvas_ai_post_update_0019_stable_page_agent_prompt();
+    $agent = $this->config('ai_agents.ai_agent.drupal_canvas_page_agent');
+    self::assertStringContainsString('the `<context>` block of the latest user message', $agent->get('system_prompt'));
+    self::assertStringNotContainsString('[canvas_ai:', $agent->get('system_prompt'));
+    self::assertSame(7, $agent->get('max_loops'));
+    self::assertSame($uuid, $agent->get('uuid'));
   }
 
 }

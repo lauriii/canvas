@@ -196,6 +196,93 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
   }
 
   /**
+   * A selection from an earlier turn does not reach the next turn's prompt.
+   *
+   * The selection, page title and page description reach the agent in the
+   * context block of each user message, not in the system prompt, so the
+   * system prompt stays the same from turn to turn. With tool calls kept in
+   * history, the next turn still carries the earlier turn's context block,
+   * which names the old selection; the prompt tells the agent to read the
+   * selection from the latest user message only.
+   */
+  public function testSelectionFromAnEarlierTurnDoesNotScopeTheNextTurn(): void {
+    $this->config('canvas_ai.settings')->set('keep_tool_calls_in_history', TRUE)->save();
+    $inputs = [];
+    $this->container->get(EventDispatcherInterface::class)->addListener(
+      PreGenerateResponseEvent::EVENT_NAME,
+      static function (PreGenerateResponseEvent $event) use (&$inputs): void {
+        $inputs[] = $event->getInput();
+      },
+    );
+    $layout = self::emptyLayout();
+    $layout['regions']['content']['components'] = [
+      [
+        'name' => 'sdc.canvas_test_sdc.my-hero',
+        'uuid' => self::HERO_UUID,
+        'props' => ['heading' => 'Welcome to the university', 'cta1href' => 'https://example.com'],
+      ],
+      [
+        'name' => 'sdc.canvas_test_sdc.heading',
+        'uuid' => self::HEADING_UUID,
+        'props' => ['text' => 'Why study with us', 'element' => 'h2'],
+      ],
+    ];
+
+    // Turn 1: the hero is selected and the page has a title and description.
+    // fixture: tests/resources/ai_test/requests/chat/drupal-canvas-page-agent-selection-turn-1.yml.
+    $turn1 = $this->driveTurn([
+      'messages' => [['role' => 'user', 'text' => 'What is this section?']],
+      'current_layout' => $layout,
+      'active_component_uuid' => self::HERO_UUID,
+      'page_title' => 'Campus',
+      'page_description' => 'Visit us',
+      'request_id' => 'turn-1',
+      'conversation_id' => 'conversation-1',
+    ]);
+    self::assertCount(1, $turn1);
+    self::assertSame('This is the hero at the top of the page.', $turn1[0]['message']);
+
+    // Turn 2: nothing is selected, and the title and description are empty.
+    // The heading the request names is outside the hero turn 1 selected. The
+    // recorded answer edits that heading; a replay cannot test the model's
+    // choice, so the assertions below pin the request that choice relies on.
+    // fixture: tests/resources/ai_test/requests/chat/drupal-canvas-page-agent-selection-turn-2-hop-1.yml, then -hop-2.yml.
+    $turn2_first_request = \count($inputs);
+    $turn2 = $this->driveTurn([
+      'messages' => [
+        ['role' => 'user', 'text' => 'What is this section?'],
+        ['role' => 'assistant', 'text' => 'This is the hero at the top of the page.'],
+        ['role' => 'user', 'text' => 'Set the heading text to Hello'],
+      ],
+      'current_layout' => $layout,
+      'active_component_uuid' => 'None',
+      'request_id' => 'turn-2',
+      'conversation_id' => 'conversation-1',
+      'last_successful_request_id' => 'turn-1',
+    ]);
+    self::assertCount(2, $turn2);
+    self::assertSame([self::HEADING_UUID => ['text' => 'Hello']], $turn2[1]['component_updates']);
+    self::assertSame('The heading now says Hello.', $turn2[1]['message']);
+
+    // The kept history carries turn 1's context block, which names the old
+    // selection; only the latest user message's block describes the page now.
+    $turn2_first_input = $inputs[$turn2_first_request];
+    self::assertInstanceOf(ChatInput::class, $turn2_first_input);
+    $messages = $turn2_first_input->getMessages();
+    self::assertSame(['user', 'assistant', 'user'], \array_map(static fn (ChatMessage $message): string => $message->getRole(), $messages));
+    self::assertStringContainsString('User has selected a component in the page with uuid ' . self::HERO_UUID, $messages[0]->getText());
+    self::assertStringContainsString('User has not selected any particular component from the page. Page title is empty. Page description is empty.', \end($messages)->getText());
+
+    // The system prompt holds none of the per-turn values, so it is the same
+    // on the first hop of both turns.
+    self::assertInstanceOf(ChatInput::class, $inputs[0]);
+    $turn1_system_prompt = $inputs[0]->getSystemPrompt();
+    self::assertStringNotContainsString('Campus', $turn1_system_prompt);
+    self::assertStringNotContainsString('Visit us', $turn1_system_prompt);
+    self::assertSame($turn1_system_prompt, $turn2_first_input->getSystemPrompt());
+  }
+
+  /**
    * The layout of a page with nothing on it yet.
    */
   private static function emptyLayout(): array {
