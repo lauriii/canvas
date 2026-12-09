@@ -221,16 +221,17 @@ export const useEditorsLibraryCounts = ({ skip = false } = {}) => {
 };
 
 /**
- * The navigation entry's count, e.g. "14 of 37": the components editors can
- * add, or the patterns for users who only manage patterns.
+ * The navigation entry's count, e.g. 14 shown of 37: the components editors
+ * can add, or the patterns for users who only manage patterns.
  */
-export const useEditorsLibraryNavCount = ({ skip = false } = {}) => {
+export const useEditorsLibraryNavCount = ({ skip = false } = {}):
+  { shown: number; total: number } | undefined => {
   const { counts, isLoading } = useEditorsLibraryCounts({ skip });
   if (skip || isLoading || counts.length === 0) {
     return undefined;
   }
   const [{ shown, total }] = counts;
-  return `${shown} of ${total}`;
+  return { shown, total };
 };
 
 const KIND_TABS: Record<EditModeKitKind, string> = {

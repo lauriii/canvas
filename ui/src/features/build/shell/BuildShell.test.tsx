@@ -330,13 +330,14 @@ describe('BuildShell', () => {
     renderBuild('/build/patterns');
     const links = within(nav()).getAllByRole('link');
     expect(links.map((link) => link.textContent)).toEqual([
-      // One change to a Build item; page changes are not counted.
-      'Unpublished changes1',
       'Patterns2',
       'Content templates',
       'Brand kit',
       // The patterns editors can add: the user manages patterns only.
-      "Editors' library2 of 2",
+      "Editors' library2/22 of 2 shown to editors",
+      // Pinned to the end, apart. One change to a Build item; page changes
+      // are not counted.
+      'Unpublished changes1',
     ]);
     expect(
       within(nav()).getByRole('group', { name: 'Layouts' }),
@@ -523,6 +524,17 @@ describe('BuildShell', () => {
           screen.getByRole('button', { name: 'Show Build navigation' }),
         ).toHaveFocus(),
       );
+
+      // Its header's button closes it too.
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Show Build navigation' }),
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Hide Build navigation' }),
+      );
+      expect(
+        screen.queryByRole('dialog', { name: 'Build navigation' }),
+      ).not.toBeInTheDocument();
     });
 
     it('names the item in the breadcrumb, with a switcher to the others', () => {

@@ -35,7 +35,8 @@ export type BuildSectionId =
 /**
  * The labeled groups of Build's navigation, in order.
  *
- * Unpublished changes has no group label: it leads the list.
+ * Unpublished changes has no group label: it sits apart, at the end of the
+ * navigation.
  */
 export type BuildNavGroup =
   '' | 'Code' | 'Layouts' | 'Style' | 'What editors see' | 'Connections';

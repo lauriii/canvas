@@ -1,49 +1,63 @@
+/* The expanded navigation, also in the rail's drawer: Radix size 2 text on
+   the space scale. */
 .expanded {
-  display: flex;
-  overflow-y: auto;
-  flex-direction: column;
   flex-shrink: 0;
   width: var(--build-nav-width);
   height: 100%;
-  padding: var(--space-3) 10px;
   border-right: 1px solid var(--gray-5);
   background: var(--gray-2);
-  gap: 1px;
 }
 
+.navBody {
+  display: flex;
+  overflow-y: auto;
+  flex-direction: column;
+  padding: var(--space-4) var(--space-3);
+  gap: 2px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The first label lines up with the page title's top edge. */
 .groupLabel {
-  padding: 14px var(--space-2) var(--space-1);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--gray-9);
-  font-size: 11px;
-  font-weight: 500;
+  padding: var(--space-4) var(--space-2) var(--space-1);
+}
+
+.group:first-child .groupLabel {
+  padding-top: var(--space-1);
 }
 
 .entry {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-  height: 30px;
+  height: var(--space-6);
   padding: 0 var(--space-2);
   text-decoration: none;
   color: var(--gray-12);
   border-radius: var(--radius-2);
-  font-size: 13px;
-  gap: 9px;
+  font-size: var(--font-size-2);
+  line-height: var(--line-height-2);
+  gap: var(--space-2);
 }
 
 .entry:hover {
-  background: var(--gray-3);
+  background: var(--gray-a3);
 }
 
 .entry:focus-visible,
-.railEntry:focus-visible {
+.railEntry.railEntry:focus-visible {
   outline: 2px solid var(--focus-8);
   outline-offset: -1px;
 }
 
 .entry .icon {
   display: flex;
+  flex-shrink: 0;
   color: var(--gray-11);
 }
 
@@ -61,14 +75,20 @@
 }
 
 .count {
-  color: var(--gray-9);
-  font-size: 12px;
+  flex-shrink: 0;
+  color: var(--gray-10);
+  font-size: var(--font-size-1);
+  font-variant-numeric: tabular-nums;
 }
 
 .entry.active {
   color: var(--accent-11);
-  background: var(--accent-3);
+  background: var(--accent-a3);
   font-weight: 500;
+}
+
+.entry.active:hover {
+  background: var(--accent-a4);
 }
 
 .entry.active .icon,
@@ -76,6 +96,17 @@
   color: var(--accent-11);
 }
 
+/* Unpublished changes: pinned to the end, apart from the sections, so its
+   coming and going moves nothing. */
+.pinned {
+  display: flex;
+  flex-direction: column;
+  margin-top: auto;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--gray-a5);
+}
+
+/* The rail: 32px targets with 16px icons, like Radix size 2 icon buttons. */
 .rail {
   position: relative;
   z-index: 1; /* Above the primary panel, which slides underneath. */
@@ -85,62 +116,81 @@
   align-items: center;
   width: var(--side-menu-width);
   height: 100%;
-  padding: 10px 0;
+  padding: var(--space-2) 0;
   border-right: 1px solid var(--gray-5);
   background: var(--gray-2);
   gap: var(--space-1);
 }
 
-.group {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.railGroup {
+.railGroup,
+.railFoot {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-1);
 }
 
-.railEntry {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  color: var(--gray-11);
-  border-radius: var(--radius-2);
+.railFoot {
+  margin-top: auto;
 }
 
-.railEntry:hover {
-  color: var(--gray-12);
-  background: var(--gray-3);
+/* Ghost buttons pull out by their padding: the rail keeps its own gaps. */
+.railEntry.railEntry {
+  box-sizing: border-box;
+  width: var(--space-6);
+  height: var(--space-6);
+  margin: 0;
 }
 
-.railEntry.active {
-  color: var(--accent-11);
-  background: var(--accent-3);
+.railEntry.railEntry.active {
+  background: var(--accent-a3);
+}
+
+.railEntry.railEntry.active:hover {
+  background: var(--accent-a4);
 }
 
 .separator {
-  width: 24px;
-  margin: 6px 0;
+  width: var(--space-5);
+  margin: var(--space-1) 0;
   padding: 0;
   border: none;
-  border-bottom: 1px solid var(--gray-5);
+  border-bottom: 1px solid var(--gray-a5);
 }
 
-.expandButton.expandButton {
-  margin: auto 0 0;
+/* Between the editor's tools and the sections: wider, and with more room,
+   so tools read apart from navigation. */
+.separator.toolsSeparator {
+  width: var(--space-6);
+  margin: var(--space-2) 0;
 }
 
+/* The rail's drawer: flush with the rail, and as tall. */
 .overlay.overlay {
-  overflow-y: auto;
-  width: var(--build-nav-width);
-  max-height: calc(100vh - var(--topbar-height) - var(--space-4));
-  padding: var(--space-2) 10px;
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  /* Portaled, outside the shell that sets the width. */
+  width: var(--build-nav-width, 232px);
+  /* As tall as the rail it slides out from. */
+  height: var(--radix-popper-anchor-height);
+  max-height: none;
+  padding: 0;
+  border-right: 1px solid var(--gray-5);
+  border-radius: 0;
   background: var(--gray-2);
+}
+
+.overlay .navBody {
+  flex: 1;
+  padding-top: var(--space-2);
+}
+
+.overlayHeader {
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 var(--space-3) 0 var(--space-5);
+  border-bottom: 1px solid var(--gray-a5);
 }
 
 .maskIcon {

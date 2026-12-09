@@ -1,9 +1,21 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import clsx from 'clsx';
+import { Popover as PopoverPrimitive } from 'radix-ui';
 import { Link, useLocation } from 'react-router';
 import ExtensionIcon from '@assets/icons/extension-sm.svg?react';
-import { DoubleArrowRightIcon } from '@radix-ui/react-icons';
-import { IconButton, Popover, Text, Theme, Tooltip } from '@radix-ui/themes';
+import {
+  DoubleArrowLeftIcon,
+  DoubleArrowRightIcon,
+} from '@radix-ui/react-icons';
+import {
+  Flex,
+  IconButton,
+  Popover,
+  Text,
+  Theme,
+  Tooltip,
+  VisuallyHidden,
+} from '@radix-ui/themes';
 
 import { isBuildChange } from '@/features/build/sections/changes';
 import { useEditorsLibraryNavCount } from '@/features/build/sections/library';
@@ -12,6 +24,7 @@ import {
   BUILD_SECTIONS,
   useBuildSectionAccess,
 } from '@/features/build/shell/buildSections';
+import GroupLabel from '@/features/build/shell/GroupLabel';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -37,15 +50,31 @@ import type { BuildSectionId } from '@/features/build/shell/buildSections';
 
 import styles from './BuildNav.module.css';
 
+// How many items a section has, or how many of them editors are shown.
+type NavCount = number | { shown: number; total: number };
+
 interface NavEntry {
   id: string;
   path: string;
   label: string;
   group: string;
   icon: ReactNode;
-  count?: number | string;
+  count?: NavCount;
   isActive: boolean;
 }
+
+// The entry pinned to the end of the navigation, apart from the sections:
+// it comes and goes, and moves nothing when it does.
+const PINNED_ENTRY = 'changes';
+
+/**
+ * Returns what a count means, e.g. "14 of 18 shown to editors", or null for
+ * a plain number of items.
+ */
+const describeCount = (count?: NavCount): string | null =>
+  typeof count === 'object'
+    ? `${count.shown} of ${count.total} shown to editors`
+    : null;
 
 /**
  * Returns the number of items in each Build section that lists them.
@@ -54,11 +83,11 @@ interface NavEntry {
  * query cache. The first Build page loads the ones it doesn't show itself,
  * once each. Unpublished changes count changes to Build's items only, from
  * the list the top bar's review button polls. Editors' library counts what
- * editors can add, e.g. "14 of 37".
+ * editors can add, of all there is.
  */
 const useSectionCounts = (
   isPermitted: (id: BuildSectionId) => boolean,
-): Partial<Record<BuildSectionId, number | string>> => {
+): Partial<Record<BuildSectionId, NavCount>> => {
   const { data: changes } = useGetAllPendingChangesQuery(undefined, {
     skip: !isPermitted('changes'),
   });
@@ -75,6 +104,8 @@ const useSectionCounts = (
     skip: !isPermitted('page-templates'),
   });
   const library = useEditorsLibraryNavCount({ skip: !isPermitted('library') });
+  const libraryShown = library?.shown;
+  const libraryTotal = library?.total;
   return useMemo(
     () => ({
       changes: Object.values(changes ?? {}).filter(isBuildChange).length,
@@ -99,7 +130,10 @@ const useSectionCounts = (
       'page-templates': pageTemplates
         ? Object.keys(pageTemplates).length
         : undefined,
-      library,
+      library:
+        libraryShown === undefined || libraryTotal === undefined
+          ? undefined
+          : { shown: libraryShown, total: libraryTotal },
     }),
     [
       changes,
@@ -107,7 +141,8 @@ const useSectionCounts = (
       patterns,
       contentTemplates,
       pageTemplates,
-      library,
+      libraryShown,
+      libraryTotal,
     ],
   );
 };
@@ -116,7 +151,8 @@ const useSectionCounts = (
  * Returns the entries of Build's navigation, in order.
  *
  * Each section is listed when the user may use it. Unpublished changes is
- * listed only while there are some. Page extensions that appear in Build are
+ * listed only while there are some, pinned to the end (see PINNED_ENTRY).
+ * Page extensions that appear in Build are
  * listed last, under "Extensions". Links keep the page Build was entered from
  * (?from=).
  */
@@ -188,60 +224,118 @@ const groupEntries = (entries: NavEntry[]) =>
     return groups;
   }, []);
 
+/**
+ * A navigation entry's count: a number, or "14/18" for what editors are
+ * shown, spelled out for screen readers and in a tooltip.
+ */
+const EntryCount = ({ count }: { count: NavCount }) => {
+  const description = describeCount(count);
+  if (typeof count === 'number' || !description) {
+    return <span className={styles.count}>{String(count)}</span>;
+  }
+  return (
+    <Tooltip content={description} side="right">
+      <span className={styles.count}>
+        <span aria-hidden="true">
+          {count.shown}/{count.total}
+        </span>
+        <VisuallyHidden>{description}</VisuallyHidden>
+      </span>
+    </Tooltip>
+  );
+};
+
 interface ExpandedNavProps {
   entries: NavEntry[];
   onNavigate?: () => void;
 }
 
 /**
- * The expanded navigation's entries, under their group labels.
+ * The expanded navigation's entries, under their group labels, with the
+ * pinned entry at the end, apart.
  *
  * Each labeled group is a group for assistive technology too.
  */
 const ExpandedNav = ({ entries, onNavigate }: ExpandedNavProps) => {
   const idPrefix = useId();
+  const renderEntry = (entry: NavEntry) => (
+    <Link
+      key={entry.id}
+      to={entry.path}
+      className={clsx(styles.entry, entry.isActive && styles.active)}
+      aria-current={entry.isActive ? 'page' : undefined}
+      onClick={onNavigate}
+    >
+      <span className={styles.icon} aria-hidden="true">
+        {entry.icon}
+      </span>
+      <span className={styles.label}>{entry.label}</span>
+      {entry.count !== undefined && <EntryCount count={entry.count} />}
+    </Link>
+  );
+  const pinned = entries.filter((entry) => entry.id === PINNED_ENTRY);
   return (
     <>
-      {groupEntries(entries).map(({ group, entries: groupEntryList }) => {
-        const labelId = `${idPrefix}-${group}`;
-        return (
-          <div
-            key={group || 'none'}
-            className={styles.group}
-            role={group ? 'group' : undefined}
-            aria-labelledby={group ? labelId : undefined}
-          >
-            {group && (
-              <Text
-                as="div"
-                size="1"
-                id={labelId}
-                className={styles.groupLabel}
-              >
-                {group}
-              </Text>
-            )}
-            {groupEntryList.map((entry) => (
-              <Link
-                key={entry.id}
-                to={entry.path}
-                className={clsx(styles.entry, entry.isActive && styles.active)}
-                aria-current={entry.isActive ? 'page' : undefined}
-                onClick={onNavigate}
-              >
-                <span className={styles.icon} aria-hidden="true">
-                  {entry.icon}
-                </span>
-                <span className={styles.label}>{entry.label}</span>
-                {entry.count !== undefined && (
-                  <span className={styles.count}>{entry.count}</span>
-                )}
-              </Link>
-            ))}
-          </div>
-        );
-      })}
+      {groupEntries(entries.filter((entry) => entry.id !== PINNED_ENTRY)).map(
+        ({ group, entries: groupEntryList }) => {
+          const labelId = `${idPrefix}-${group}`;
+          return (
+            <div
+              key={group || 'none'}
+              className={styles.group}
+              role={group ? 'group' : undefined}
+              aria-labelledby={group ? labelId : undefined}
+            >
+              {group && (
+                <GroupLabel id={labelId} className={styles.groupLabel}>
+                  {group}
+                </GroupLabel>
+              )}
+              {groupEntryList.map(renderEntry)}
+            </div>
+          );
+        },
+      )}
+      {pinned.length > 0 && (
+        <div className={styles.pinned}>{pinned.map(renderEntry)}</div>
+      )}
     </>
+  );
+};
+
+/**
+ * A rail entry: its section's icon, named by a tooltip.
+ */
+const RailEntry = ({ entry }: { entry: NavEntry }) => {
+  const description = describeCount(entry.count);
+  return (
+    <Tooltip
+      content={
+        typeof entry.count === 'object'
+          ? `${entry.label} · ${entry.count.shown} of ${entry.count.total} shown`
+          : entry.label
+      }
+      side="right"
+    >
+      <IconButton
+        asChild
+        size="2"
+        variant="ghost"
+        // The current section takes Build's accent.
+        color={entry.isActive ? undefined : 'gray'}
+        className={clsx(styles.railEntry, entry.isActive && styles.active)}
+      >
+        <Link
+          to={entry.path}
+          aria-label={
+            description ? `${entry.label}, ${description}` : entry.label
+          }
+          aria-current={entry.isActive ? 'page' : undefined}
+        >
+          {entry.icon}
+        </Link>
+      </IconButton>
+    </Tooltip>
   );
 };
 
@@ -255,11 +349,13 @@ interface BuildNavProps {
 /**
  * Build's navigation: it never leaves Build.
  *
- * Expanded, it lists Build's sections in labeled groups, with counts. While
- * an item's editor is open, it narrows to a rail of icons with tooltips: the
- * current section stays highlighted, and "»" opens the expanded navigation
- * in a popover over the editor. The popover keeps focus until it closes, and
- * then returns it to "»".
+ * Expanded, it lists Build's sections in labeled groups, with counts, and
+ * Unpublished changes pinned to the end while there are some. While an
+ * item's editor is open, it narrows to a rail of icons with tooltips: the
+ * editor's tools first, then the sections, the current one highlighted.
+ * "»" at the foot of the rail slides the expanded navigation out over the
+ * editor, flush with the rail, as a drawer. The drawer keeps focus until it
+ * closes, and then returns it to "»".
  *
  * @see useBuildSectionAccess()
  */
@@ -277,7 +373,7 @@ const BuildNav = ({ variant, tools }: BuildNavProps) => {
     return (
       <Theme asChild accentColor="violet">
         <nav
-          className={styles.expanded}
+          className={clsx(styles.expanded, styles.navBody)}
           aria-label="Build"
           data-testid="canvas-build-nav"
         >
@@ -287,80 +383,116 @@ const BuildNav = ({ variant, tools }: BuildNavProps) => {
     );
   }
 
+  const pinned = entries.filter((entry) => entry.id === PINNED_ENTRY);
   return (
-    <Theme asChild accentColor="violet">
-      <nav
-        className={styles.rail}
-        aria-label="Build"
-        data-testid="canvas-build-nav"
-      >
-        {tools && (
-          <>
-            {tools}
-            <hr className={styles.separator} />
-          </>
-        )}
-        {groupEntries(entries).map(
-          ({ group, entries: groupEntryList }, index) => (
-            <div
-              key={group || 'none'}
-              className={styles.railGroup}
-              role={group ? 'group' : undefined}
-              aria-label={group || undefined}
-            >
-              {index > 0 && <hr className={styles.separator} />}
-              {groupEntryList.map((entry) => (
-                <Tooltip key={entry.id} content={entry.label} side="right">
-                  <Link
-                    to={entry.path}
-                    className={clsx(
-                      styles.railEntry,
-                      entry.isActive && styles.active,
-                    )}
-                    aria-label={entry.label}
-                    aria-current={entry.isActive ? 'page' : undefined}
+    <Popover.Root modal open={isOverlayOpen} onOpenChange={setIsOverlayOpen}>
+      {/* The drawer slides out from the rail, flush with its top edge. The
+          primitive: Radix Themes' Popover.Anchor drops its children. */}
+      <PopoverPrimitive.Anchor asChild>
+        <Theme asChild accentColor="violet">
+          <nav
+            className={styles.rail}
+            aria-label="Build"
+            data-testid="canvas-build-nav"
+          >
+            {tools && (
+              <>
+                {tools}
+                <hr className={clsx(styles.separator, styles.toolsSeparator)} />
+              </>
+            )}
+            {groupEntries(
+              entries.filter((entry) => entry.id !== PINNED_ENTRY),
+            ).map(({ group, entries: groupEntryList }, index) => (
+              <div
+                key={group || 'none'}
+                className={styles.railGroup}
+                role={group ? 'group' : undefined}
+                aria-label={group || undefined}
+              >
+                {index > 0 && <hr className={styles.separator} />}
+                {groupEntryList.map((entry) => (
+                  <RailEntry key={entry.id} entry={entry} />
+                ))}
+              </div>
+            ))}
+            <div className={styles.railFoot}>
+              {pinned.length > 0 && (
+                <>
+                  <hr className={styles.separator} />
+                  {pinned.map((entry) => (
+                    <RailEntry key={entry.id} entry={entry} />
+                  ))}
+                </>
+              )}
+              <Tooltip
+                content={
+                  isOverlayOpen
+                    ? 'Hide Build navigation'
+                    : 'Show Build navigation'
+                }
+                side="right"
+              >
+                <Popover.Trigger>
+                  <IconButton
+                    size="2"
+                    variant="ghost"
+                    color="gray"
+                    className={styles.railEntry}
+                    aria-label="Show Build navigation"
                   >
-                    {entry.icon}
-                  </Link>
-                </Tooltip>
-              ))}
+                    {isOverlayOpen ? (
+                      <DoubleArrowLeftIcon />
+                    ) : (
+                      <DoubleArrowRightIcon />
+                    )}
+                  </IconButton>
+                </Popover.Trigger>
+              </Tooltip>
             </div>
-          ),
-        )}
-        <Popover.Root
-          modal
-          open={isOverlayOpen}
-          onOpenChange={setIsOverlayOpen}
+          </nav>
+        </Theme>
+      </PopoverPrimitive.Anchor>
+      {/* The drawer is portaled: it takes Build's accent here. */}
+      <Theme asChild accentColor="violet">
+        <Popover.Content
+          side="right"
+          align="start"
+          sideOffset={0}
+          avoidCollisions={false}
+          className={styles.overlay}
+          aria-label="Build navigation"
+          // Escape closes the navigation only, not the editor's selection.
+          onEscapeKeyDown={(event) => event.stopPropagation()}
         >
-          <Tooltip content="Show Build navigation" side="right">
-            <Popover.Trigger>
+          <Flex
+            align="center"
+            justify="between"
+            className={styles.overlayHeader}
+          >
+            <Text size="2" weight="medium">
+              Build
+            </Text>
+            <Popover.Close>
               <IconButton
+                size="1"
                 variant="ghost"
                 color="gray"
-                className={styles.expandButton}
-                aria-label="Show Build navigation"
+                aria-label="Hide Build navigation"
               >
-                <DoubleArrowRightIcon />
+                <DoubleArrowLeftIcon />
               </IconButton>
-            </Popover.Trigger>
-          </Tooltip>
-          <Popover.Content
-            side="right"
-            align="end"
-            sideOffset={8}
-            className={styles.overlay}
-            aria-label="Build navigation"
-            // Escape closes the navigation only, not the editor's selection.
-            onEscapeKeyDown={(event) => event.stopPropagation()}
-          >
+            </Popover.Close>
+          </Flex>
+          <div className={styles.navBody}>
             <ExpandedNav
               entries={entries}
               onNavigate={() => setIsOverlayOpen(false)}
             />
-          </Popover.Content>
-        </Popover.Root>
-      </nav>
-    </Theme>
+          </div>
+        </Popover.Content>
+      </Theme>
+    </Popover.Root>
   );
 };
 
