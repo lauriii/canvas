@@ -21,7 +21,7 @@ Module: `canvas`. Defaults: `config/install/canvas.settings.yml`.
 | Key | Purpose | How to change it | Experimental |
 |-----|---------|------------------|--------------|
 | `default_page_variant` | The page variant that renders every page without its own selection. `null` means core block layout renders pages. | The "Set as default" action in the Page variants panel of the Canvas UI, or `PATCH /canvas/api/v0/settings/default-page-variant` (permission: `administer page template`), which the CLI uses on push. Canvas also sets it when it migrates the default theme's regions, and clears it when Canvas is disabled for that theme. See [Page variants](page-variants.md). | No |
-| `experimental.styles` | Turns on component styles on the core Style API. Omitted when not set. | No UI or API: `drush config:set canvas.settings experimental.styles true`. See [ADR 0027](adr/0027-component-styles-on-the-core-style-api.md) and the [Styles user guide](user/src/content/docs/code-components/styles.mdx). | Yes |
+| `experimental.styles` | Turns on component styles on the core Style API. Has no effect unless the core Style API or the `canvas_style_polyfill` module provides a style source. Omitted when not set. | No UI or API: `drush config:set canvas.settings experimental.styles true`. See [ADR 0027](adr/0027-component-styles-on-the-core-style-api.md) and the [Styles user guide](user/src/content/docs/code-components/styles.mdx). | Yes |
 
 ## `canvas_ai.settings`
 
