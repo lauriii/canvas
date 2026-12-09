@@ -121,14 +121,19 @@ describe('PrimaryPanel', () => {
     expect(screen.getByText('Library of every item')).toBeInTheDocument();
   });
 
-  it('labels its panels "Build" in Build only', () => {
+  it("takes Build's accent in Build only", () => {
     renderPanel('layers', '/pattern/hero');
-    expect(screen.getByTestId('canvas-build-label')).toHaveTextContent('Build');
+    expect(screen.getByTestId('canvas-primary-panel')).toHaveAttribute(
+      'data-accent-color',
+      'violet',
+    );
   });
 
-  it('shows no "Build" label in Edit', () => {
+  it("keeps Edit's accent in Edit", () => {
     renderPanel('layers', '/editor/canvas_page/1');
-    expect(screen.queryByTestId('canvas-build-label')).not.toBeInTheDocument();
+    expect(screen.getByTestId('canvas-primary-panel')).not.toHaveAttribute(
+      'data-accent-color',
+    );
   });
 
   it('closes a panel it is not limited to', () => {

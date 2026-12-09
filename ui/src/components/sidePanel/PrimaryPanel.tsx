@@ -2,12 +2,12 @@ import { useEffect } from 'react';
 import clsx from 'clsx';
 import { Cross2Icon } from '@radix-ui/react-icons';
 import {
-  Badge,
   Box,
   Button,
   Flex,
   Heading,
   ScrollArea,
+  Theme,
 } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -89,7 +89,7 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
 
   const showSeeAsEditors = activePanel === 'library' && mode === 'build';
 
-  return (
+  const panel = (
     <Flex
       className={clsx(styles.primaryPanel, ...offLeftClasses)}
       data-testid="canvas-primary-panel"
@@ -107,12 +107,6 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
             <Heading as="h4" size="2" trim="both">
               {PANEL_TITLES[activePanel]}
             </Heading>
-            {/* In Build, so an open template does not read as a page. */}
-            {mode === 'build' && (
-              <Badge size="1" color="violet" data-testid="canvas-build-label">
-                Build
-              </Badge>
-            )}
             {/* What Edit's Add offers editors, chosen in Build. */}
             {showSeeAsEditors && (
               <Box ml="auto" mr="3">
@@ -176,6 +170,14 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
         </>
       )}
     </Flex>
+  );
+  // In Build, it takes Build's accent, like the rail it opens from.
+  return mode === 'build' ? (
+    <Theme asChild accentColor="violet">
+      {panel}
+    </Theme>
+  ) : (
+    panel
   );
 };
 
