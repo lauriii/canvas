@@ -172,7 +172,7 @@ describe('postPreview stylesRestored', () => {
         setComponentStyles({ changes: [{ uuid: C, styles: value }] }),
       );
     // Sends the current layout. The server keeps `spacing: large`.
-    const render = async () => {
+    const render = async (reason = 'permission') => {
       const request = store.dispatch(
         previewApi.endpoints.postPreview.initiate({
           entityType: 'node',
@@ -189,7 +189,7 @@ describe('postPreview stylesRestored', () => {
           html: '<p></p>',
           autoSaves: {},
           stylesRestored: {
-            [C]: { styles: { spacing: 'large' }, reason: 'permission' },
+            [C]: { styles: { spacing: 'large' }, reason },
           },
         });
         await request;
@@ -214,6 +214,20 @@ describe('postPreview stylesRestored', () => {
     expect(toast).toHaveBeenCalledOnce();
     expect(vi.mocked(toast).mock.calls[0][0]).toBe(
       'Styles were not saved: you do not have permission to change styles.',
+    );
+  });
+
+  it('shows a general notice for a reason it does not know', async () => {
+    const { styles, setStyles, render } = setup();
+    setStyles({ spacing: 'small' });
+    vi.mocked(toast).mockClear();
+    await (
+      await render('unavailable_choice')
+    )();
+    expect(styles()).toEqual({ spacing: 'large' });
+    expect(toast).toHaveBeenCalledOnce();
+    expect(vi.mocked(toast).mock.calls[0][0]).toBe(
+      'Some styles were not saved.',
     );
   });
 

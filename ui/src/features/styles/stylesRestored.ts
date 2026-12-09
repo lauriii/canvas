@@ -26,7 +26,10 @@ export type StylesRestored = Record<
   { styles: StyleSelection; reason: StylesRestoredReason }
 >;
 
-/** One notice per response: the first of these reasons that it reports. */
+/**
+ * One notice per response: the first of these reasons that it reports, or
+ * FALLBACK_NOTICE when it reports none of them.
+ */
 const NOTICES: Record<StylesRestoredReason, string> = {
   permission:
     'Styles were not saved: you do not have permission to change styles.',
@@ -37,6 +40,9 @@ const NOTICES: Record<StylesRestoredReason, string> = {
   custom_permission:
     'Custom style values were not saved: you do not have permission to use them.',
 };
+
+/** The notice for a reason this UI does not know yet. */
+const FALLBACK_NOTICE = 'Some styles were not saved.';
 
 /**
  * Puts the styles the server kept back into the layout, and says why.
@@ -73,5 +79,5 @@ export const applyStylesRestored =
     const reason = (Object.keys(NOTICES) as StylesRestoredReason[]).find((r) =>
       reasons.has(r),
     );
-    toast(NOTICES[reason!], { style: NOTICE_STYLE });
+    toast(reason ? NOTICES[reason] : FALLBACK_NOTICE, { style: NOTICE_STYLE });
   };
