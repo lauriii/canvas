@@ -342,6 +342,13 @@ describe('BuildShell', () => {
     expect(
       within(nav()).getByRole('group', { name: 'Layouts' }),
     ).toHaveTextContent('LayoutsPatterns2Content templates');
+    // Every group is named by its label, words and all.
+    within(nav())
+      .getAllByRole('group')
+      .forEach((group) => expect(group).toHaveAccessibleName());
+    expect(
+      within(nav()).getByRole('group', { name: 'What editors see' }),
+    ).toHaveTextContent("Editors' library");
     expect(
       within(nav()).getByRole('link', { current: 'page' }),
     ).toHaveTextContent('Patterns');

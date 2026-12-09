@@ -277,8 +277,9 @@ const ExpandedNav = ({ entries, onNavigate }: ExpandedNavProps) => {
   return (
     <>
       {groupEntries(entries.filter((entry) => entry.id !== PINNED_ENTRY)).map(
-        ({ group, entries: groupEntryList }) => {
-          const labelId = `${idPrefix}-${group}`;
+        ({ group, entries: groupEntryList }, index) => {
+          // By position: a label's words would read as several IDs.
+          const labelId = `${idPrefix}-group-${index}`;
           return (
             <div
               key={group || 'none'}
