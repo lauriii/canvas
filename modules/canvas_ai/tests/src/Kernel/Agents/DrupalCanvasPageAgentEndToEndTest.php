@@ -230,12 +230,14 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
     $this->config('canvas_ai.settings')->set('keep_tool_calls_in_history', $keep_tool_calls_in_history)->save();
 
     // Record what the model is sent, so each turn can be asserted on the
-    // request that opened it.
+    // request that opened it, and the tags each request carries.
     $inputs = [];
+    $tags = [];
     $this->container->get(EventDispatcherInterface::class)->addListener(
       PreGenerateResponseEvent::EVENT_NAME,
-      static function (PreGenerateResponseEvent $event) use (&$inputs): void {
+      static function (PreGenerateResponseEvent $event) use (&$inputs, &$tags): void {
         $inputs[] = $event->getInput();
+        $tags[] = $event->getTags();
       },
     );
 
@@ -460,6 +462,13 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
       // transcript, and nothing was kept for the conversation.
       self::assertSame(['user', 'assistant', 'user', 'assistant', 'user'], $roles);
       self::assertNull($conversation);
+    }
+
+    // Every request, on the first hop of a turn and on the hops that resume
+    // it, is tagged with the conversation, so AI logs can add up its usage.
+    self::assertCount(9, $tags);
+    foreach ($tags as $request_tags) {
+      self::assertContains('canvas_ai_conversation_conversation-1', $request_tags);
     }
   }
 

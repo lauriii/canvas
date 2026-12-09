@@ -192,3 +192,8 @@ at `Configuration -> AI -> Canvas AI Component Description Settings`.
 ![Available-components](../../../assets/images/available-components.webp)
 
 - 💡 Choose a model from an AI provider with low per-token input costs.
+
+To see what one chat session costs, use the AI logs. Every request a chat
+session sends to the AI provider carries the tag `canvas_ai_conversation_<ID>`,
+where `<ID>` identifies that session. AI logs record these tags, so you can
+filter the requests of one session and add up their token usage.

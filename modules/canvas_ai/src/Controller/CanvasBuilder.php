@@ -78,6 +78,11 @@ final class CanvasBuilder extends ControllerBase {
   private const CONVERSATION_ID_PATTERN = '/^[A-Za-z0-9_-]{1,64}$/';
 
   /**
+   * Prefixes the conversation ID in the tag every provider call carries.
+   */
+  private const CONVERSATION_TAG_PREFIX = 'canvas_ai_conversation_';
+
+  /**
    * Constructs a new CanvasBuilder object.
    */
   public function __construct(
@@ -168,6 +173,15 @@ final class CanvasBuilder extends ControllerBase {
     $agent = $this->agentManager->createInstance($agent_to_call);
     \assert($agent instanceof AiAgentEntityWrapper);
     $this->prepareAgent($agent, $prompt, $image_files, $stored === NULL ? NULL : $stored['state'], $agent_to_call);
+    // Tag every provider call with the conversation, so AI logs can add up
+    // the requests of one chat session. Set after ::prepareAgent(), because
+    // its ::fromArray() restores the tags of the state it resumes, which a
+    // checkpoint stored without them would clear. Agents called as tools
+    // inherit the tags.
+    $conversation_id = self::getConversationId($prompt);
+    if ($conversation_id !== '') {
+      $agent->setProviderTags([self::CONVERSATION_TAG_PREFIX . $conversation_id]);
+    }
 
     $default = $this->providerService->getDefaultProviderForOperationType('chat');
     if (!\is_array($default) || empty($default['provider_id']) || empty($default['model_id'])) {
@@ -310,7 +324,8 @@ final class CanvasBuilder extends ControllerBase {
    * Asserts that the client sent every key the agent configuration reads.
    *
    * The optional conversation ID is checked as well: it forms a private
-   * tempstore key, whose column holds 128 characters with the owner prefix.
+   * tempstore key, whose column holds 128 characters with the owner prefix,
+   * and a provider tag.
    *
    * @param array $prompt
    *   The decoded prompt.
@@ -635,7 +650,9 @@ final class CanvasBuilder extends ControllerBase {
    *
    * The chat sends the same value with every turn of one chat session
    * and a new one when the chat is cleared. A request without one runs its
-   * turn on its own: nothing is resumed and nothing is kept.
+   * turn on its own: nothing is resumed and nothing is kept. Every provider
+   * call of a request with one is tagged with CONVERSATION_TAG_PREFIX and the
+   * ID.
    *
    * @param array $prompt
    *   The decoded prompt.

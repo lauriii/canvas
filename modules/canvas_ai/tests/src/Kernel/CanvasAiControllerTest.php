@@ -137,8 +137,8 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
   /**
    * A malformed conversation_id is refused before any agent runs.
    *
-   * The ID forms a private tempstore key, so it is limited to 64 letters,
-   * digits, underscores and hyphens.
+   * The ID forms a private tempstore key and a provider tag, so it is limited
+   * to 64 letters, digits, underscores and hyphens.
    *
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::assertRequiredPromptKeys()
    */
@@ -322,6 +322,7 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
   /**
    * A request that sends no conversation_id keeps nothing for a next turn.
    *
+   * @see \Drupal\Tests\canvas_ai\Kernel\Agents\DrupalCanvasPageAgentEndToEndTest::testPageBuilding()
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::getConversationId()
    */
   public function testTurnWithoutConversationIdKeepsNothing(): void {
@@ -329,6 +330,8 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     $this->keepToolCallsInHistory();
 
     $agent = $this->createMock(AiAgentEntityWrapper::class);
+    // Nor are its provider calls tagged with a conversation.
+    $agent->expects(self::never())->method('setProviderTags');
     $agent->method('determineSolvability')->willReturn(AiAgentInterface::JOB_SOLVABLE);
     $agent->method('isFinished')->willReturn(TRUE);
     $agent->method('toArray')->willReturn(['looped' => 1, 'context_tools' => []]);
@@ -430,6 +433,7 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
    * holds only turn 1's answer, which the checkpoint already holds, so no
    * message is added to it. The checkpoint stays beside the one this turn
    * writes, which records the number of messages this turn was sent with.
+   * The resumed agent's provider calls are tagged with the conversation.
    *
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::prepareAgent()
    */
@@ -444,12 +448,21 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
       'provider_id' => 'echoai',
     ], 1);
 
+    $calls = [];
     $agent = $this->createMock(AiAgentEntityWrapper::class);
     $agent->expects(self::once())->method('fromArray')
-      ->with(self::callback(static fn (array $state): bool => $state['looped'] === 0 && $state['provider_id'] === 'echoai' && \count($state['chat_history']) === 1));
+      ->with(self::callback(static fn (array $state): bool => $state['looped'] === 0 && $state['provider_id'] === 'echoai' && \count($state['chat_history']) === 1))
+      ->willReturnCallback(static function () use (&$calls): void {
+        $calls[] = 'fromArray';
+      });
     $agent->expects(self::once())->method('setChatInput')
       ->with(self::callback(static fn (ChatInput $input): bool => str_contains($input->getMessages()[0]->getText(), 'Make it blue')));
     $agent->expects(self::never())->method('setChatHistory');
+    $agent->expects(self::once())->method('setProviderTags')
+      ->with(['canvas_ai_conversation_test-conversation'])
+      ->willReturnCallback(static function () use (&$calls): void {
+        $calls[] = 'setProviderTags';
+      });
     $agent->method('determineSolvability')->willReturn(AiAgentInterface::JOB_SOLVABLE);
     $agent->method('isFinished')->willReturn(TRUE);
     $agent->method('toArray')->willReturn(['looped' => 1, 'context_tools' => []]);
@@ -467,6 +480,9 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     ]);
     self::assertTrue($response['status']);
     self::assertSame('It is blue.', $response['message']);
+    // The conversation tag is set after the checkpoint is restored, whose own
+    // provider tags would otherwise replace it.
+    self::assertSame(['fromArray', 'setProviderTags'], $calls);
     self::assertNotNull($temp_store->getStoredConversationState('test-conversation', 'turn-1'));
     self::assertSame(
       ['agent_id' => 'canvas_agent', 'state' => ['looped' => 1, 'context_tools' => []], 'message_count' => 3],
