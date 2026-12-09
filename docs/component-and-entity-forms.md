@@ -219,7 +219,7 @@ The base UI components (e.g., `Checkbox`, `TextField`, `Select`) contain ref-bas
 - **`useUndoRedoSync`**: Watches `latestUndoRedoActionId` in Redux; when undo/redo occurs, syncs RHF state back from Redux
 - **`useComponentFormInputInfo`**: Gathers contextual data (component type, transforms, prop name, whether it's a scalar prop, etc.)
 - **`useDebouncedFormState`**: Debounces the store write. Undo and redo call `flushPendingFormEdits()` first, which sends text typed in the last 400 ms at once. A PATCH that waits for `POLLED_BACKGROUND_TIMEOUT` after a real-time preview update is sent at once too.
-- **Undo and redo**: The store write sends a PATCH, and its response sets the layout model. While a layout request is in progress, undo and redo wait for the `canvasLayoutRequestComplete` event and the response, so they revert or restore the edit the response applied. Presses made while waiting are applied in order.
+- **Undo and redo**: The store write sends a PATCH, and its response sets the layout model. While such a PATCH is in flight, undo and redo wait until its response is applied (`UPDATE_COMPONENT_COMPLETE_EVENT` in `services/preview.ts`), so they revert or restore the edit the response applied. They do not wait for other layout requests, such as the preview update that undo starts. Presses made while waiting are applied in order.
 
 ### Rendering
 

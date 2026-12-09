@@ -17,7 +17,11 @@ import {
   selectPreviewHtmlEditsAtRequest,
 } from '@/features/pagePreview/previewSlice';
 import { EditorFrameContext } from '@/features/ui/uiSlice';
-import { previewApi } from '@/services/preview';
+import {
+  isUpdateComponentInProgress,
+  previewApi,
+  UPDATE_COMPONENT_COMPLETE_EVENT,
+} from '@/services/preview';
 
 const C = '11111111-1111-4111-8111-111111111111';
 const layout = [
@@ -147,6 +151,32 @@ describe('updateComponent', () => {
     expect(isStale()).toBe(false);
     await settleA();
     expect(isStale()).toBe(true);
+  });
+
+  it('tracks the PATCH until its response sets the layout model', async () => {
+    const { store, patch, render } = setup();
+    const modelsAtComplete: unknown[] = [];
+    const onComplete = () =>
+      modelsAtComplete.push(store.getState().layoutModel.present.model);
+    document.addEventListener(UPDATE_COMPONENT_COMPLETE_EVENT, onComplete);
+    try {
+      // A preview render is not tracked.
+      const settleRender = await render('old');
+      expect(isUpdateComponentInProgress()).toBe(false);
+      const settlePatch = await patch('new');
+      expect(isUpdateComponentInProgress()).toBe(true);
+      await settleRender();
+      expect(isUpdateComponentInProgress()).toBe(true);
+      expect(modelsAtComplete).toHaveLength(0);
+      await settlePatch();
+      expect(isUpdateComponentInProgress()).toBe(false);
+      // The event fires once the response is in the store.
+      expect(modelsAtComplete).toEqual([
+        { [C]: { resolved: { text: 'new' } } },
+      ]);
+    } finally {
+      document.removeEventListener(UPDATE_COMPONENT_COMPLETE_EVENT, onComplete);
+    }
   });
 });
 

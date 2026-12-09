@@ -50,6 +50,49 @@ export type UpdateComponentQueryArg = {
   model: Omit<ComponentModel, 'name'> | Omit<EvaluatedComponentModel, 'name'>;
 };
 
+/**
+ * The number of updateComponent requests whose response is not yet applied.
+ */
+let updateComponentRequests = 0;
+
+/**
+ * Fired when no updateComponent request is in flight any more.
+ *
+ * It fires after the last response set the layout model, or after the request
+ * failed.
+ */
+export const UPDATE_COMPONENT_COMPLETE_EVENT = 'canvasUpdateComponentComplete';
+
+/**
+ * Whether an updateComponent request is in flight.
+ *
+ * Its response sets the layout model and adds an undo entry, so undo and redo
+ * wait for UPDATE_COMPONENT_COMPLETE_EVENT while this is true. Other layout
+ * requests, such as postPreview, do not change the undo and redo stacks.
+ *
+ * @see useUndoRedo
+ */
+export const isUpdateComponentInProgress = () => updateComponentRequests > 0;
+
+/**
+ * Tracks an updateComponent request as started.
+ */
+export const startUpdateComponentRequest = () => {
+  updateComponentRequests++;
+};
+
+/**
+ * Tracks an updateComponent request as finished.
+ *
+ * Fires UPDATE_COMPONENT_COMPLETE_EVENT when it was the last one.
+ */
+export const endUpdateComponentRequest = () => {
+  updateComponentRequests = Math.max(0, updateComponentRequests - 1);
+  if (updateComponentRequests === 0) {
+    document.dispatchEvent(new CustomEvent(UPDATE_COMPONENT_COMPLETE_EVENT));
+  }
+};
+
 export const previewApi = createApi({
   reducerPath: 'previewApi',
   baseQuery: baseQueryWithAutoSaves,
@@ -175,6 +218,7 @@ export const previewApi = createApi({
         const editsAtRequest = previewEditCount();
         // Force any ajax calls to wait.
         pushCanvasLayoutRequest();
+        startUpdateComponentRequest();
         let data: any;
         let meta: any;
         try {
@@ -184,34 +228,41 @@ export const previewApi = createApi({
           // value), we must still release the lock so that subsequent Drupal
           // AJAX calls are not permanently blocked.
           // @see https://www.drupal.org/project/canvas/issues/3579026
+          endUpdateComponentRequest();
           return;
         } finally {
           // Tell ajax calls they're good to go regardless of success/failure.
           popCanvasLayoutRequest();
         }
-        const { html, layout, model, autoSaves } = data;
-        dispatch(
-          pendingChangesApi.util.invalidateTags([
-            { type: 'PendingChanges', id: 'LIST' },
-          ]),
-        );
-        // Clear any stale snapshot (e.g. from a prior language/template preview)
-        // so selectPreviewHtml returns this fresh editor html instead of the
-        // preview snapshot, which selectPreviewHtml prefers while set.
-        dispatch(setSnapshotHTML(''));
-        dispatch(setSnapshotTitle(''));
-        // A render requested while this one was in flight, e.g. for a move,
-        // was built from a model without its prop value, so no later render
-        // may show it. Once a render built from the store and requested after
-        // the edits made since this request has been received, those edits
-        // no longer make this html stale. It matches the layout and model set
-        // below.
-        const { renderedEdits } = (getState() as RootState).preview;
-        dispatch(setHtml(html, Math.max(editsAtRequest, renderedEdits), true));
-        handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
-        // Pass update preview false to prevent a subsequent preview update,
-        // we have the data here.
-        dispatch(setLayoutModel({ layout, model, updatePreview: false }));
+        try {
+          const { html, layout, model, autoSaves } = data;
+          dispatch(
+            pendingChangesApi.util.invalidateTags([
+              { type: 'PendingChanges', id: 'LIST' },
+            ]),
+          );
+          // Clear any stale snapshot (e.g. from a prior language/template
+          // preview) so selectPreviewHtml returns this fresh editor html instead
+          // of the preview snapshot, which selectPreviewHtml prefers while set.
+          dispatch(setSnapshotHTML(''));
+          dispatch(setSnapshotTitle(''));
+          // A render requested while this one was in flight, e.g. for a move,
+          // was built from a model without its prop value, so no later render
+          // may show it. Once a render built from the store and requested after
+          // the edits made since this request has been received, those edits
+          // no longer make this html stale. It matches the layout and model set
+          // below.
+          const { renderedEdits } = (getState() as RootState).preview;
+          dispatch(
+            setHtml(html, Math.max(editsAtRequest, renderedEdits), true),
+          );
+          handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
+          // Pass update preview false to prevent a subsequent preview update,
+          // we have the data here.
+          dispatch(setLayoutModel({ layout, model, updatePreview: false }));
+        } finally {
+          endUpdateComponentRequest();
+        }
       },
     }),
   }),

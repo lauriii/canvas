@@ -34,6 +34,10 @@ import {
   popCanvasLayoutRequest,
   pushCanvasLayoutRequest,
 } from '@/services/baseQuery';
+import {
+  endUpdateComponentRequest,
+  startUpdateComponentRequest,
+} from '@/services/preview';
 import { isAjaxing } from '@/utils/isAjaxing';
 
 vi.mock('@/utils/isAjaxing', () => ({ isAjaxing: vi.fn() }));
@@ -872,22 +876,22 @@ describe('Undo/redo with a pending edit', () => {
     expect(store.getState().ui.redoStack).to.have.lengthOf(1);
   });
 
-  it('waits for an in-flight layout request and its response before it undoes', async () => {
+  it('waits for an in-flight component prop PATCH and its response before it undoes', () => {
     // A component prop PATCH is in flight, as in updateComponent's
     // onQueryStarted().
     pushCanvasLayoutRequest();
+    startUpdateComponentRequest();
     act(() => result.current.undoRedo.dispatchUndo());
     // Nothing happens while the request runs.
     expect(selectLayoutHistory(store.getState()).past).to.have.lengthOf(0);
 
-    // onQueryStarted() pops the request, which fires
-    // canvasLayoutRequestComplete, and then sets the layout model from the
-    // response in the same task.
+    // onQueryStarted() pops the layout request, sets the layout model from the
+    // response, and then ends the updateComponent request.
     act(() => {
       popCanvasLayoutRequest();
       store.dispatch(setLayoutModel(typedLayout));
+      endUpdateComponentRequest();
     });
-    await act(async () => {});
 
     // Undo reverts the prop edit from the response.
     const layoutState = selectLayoutHistory(store.getState());
@@ -897,7 +901,7 @@ describe('Undo/redo with a pending edit', () => {
     expect(selectRedoItem(store.getState())?.targetSlice).to.eq('layoutModel');
   });
 
-  it('applies undo and redo pressed during a layout request in order', async () => {
+  it('does not wait for a preview update before it undoes', () => {
     const earlierLayout = {
       ...layout,
       model: {
@@ -908,15 +912,41 @@ describe('Undo/redo with a pending edit', () => {
       },
     };
     store.dispatch(setLayoutModel(earlierLayout));
+    store.dispatch(setLayoutModel(typedLayout));
+    act(() => result.current.undoRedo.dispatchUndo());
+    // The preview update the undo starts is in flight, as in postPreview's
+    // onQueryStarted().
     pushCanvasLayoutRequest();
+    try {
+      // The second press applies at once.
+      act(() => result.current.undoRedo.dispatchUndo());
+      const layoutState = selectLayoutHistory(store.getState());
+      expect(layoutState.present.model).to.deep.equal(layout.model);
+      expect(layoutState.future).to.have.lengthOf(2);
+    } finally {
+      popCanvasLayoutRequest();
+    }
+  });
+
+  it('applies undo and redo pressed during a component prop PATCH in order', () => {
+    const earlierLayout = {
+      ...layout,
+      model: {
+        'static-static-card1ab': {
+          ...layout.model['static-static-card1ab'],
+          text: 'Earlier text',
+        },
+      },
+    };
+    store.dispatch(setLayoutModel(earlierLayout));
+    startUpdateComponentRequest();
     act(() => result.current.undoRedo.dispatchUndo());
     act(() => result.current.undoRedo.dispatchUndo());
     act(() => result.current.undoRedo.dispatchRedo());
     act(() => {
-      popCanvasLayoutRequest();
       store.dispatch(setLayoutModel(typedLayout));
+      endUpdateComponentRequest();
     });
-    await act(async () => {});
 
     // Both undo presses reverted the edits from the latest, and the redo then
     // restored the earlier one.
@@ -928,15 +958,14 @@ describe('Undo/redo with a pending edit', () => {
     expect(store.getState().ui.redoStack).to.have.lengthOf(1);
   });
 
-  it('sends a pending background preview update before it undoes', async () => {
+  it('sends a pending background preview update before it undoes', () => {
     const uuid = 'static-static-card1ab';
     // A listener updates the preview in real time, so the PATCH waits for
     // POLLED_BACKGROUND_TIMEOUT.
     const realTimePreview = (event) => event.setPreviewBackgroundUpdate(true);
     document.addEventListener(COMPONENT_PREVIEW_UPDATE_EVENT, realTimePreview);
-    // The PATCH starts a layout request, as in updateComponent's
-    // onQueryStarted().
-    const patchComponent = vi.fn(() => pushCanvasLayoutRequest());
+    // The PATCH starts an updateComponent request, as in its onQueryStarted().
+    const patchComponent = vi.fn(() => startUpdateComponentRequest());
     const writeProp = createComponentFormStateHandler({
       dispatch: store.dispatch,
       transforms: { href: {} },
@@ -972,10 +1001,9 @@ describe('Undo/redo with a pending edit', () => {
     expect(patchComponent).toHaveBeenCalledTimes(1);
     expect(selectLayoutHistory(store.getState()).past).to.have.lengthOf(0);
     act(() => {
-      popCanvasLayoutRequest();
       store.dispatch(setLayoutModel(typedLayout));
+      endUpdateComponentRequest();
     });
-    await act(async () => {});
 
     const layoutState = selectLayoutHistory(store.getState());
     expect(layoutState.present.model).to.deep.equal(layout.model);

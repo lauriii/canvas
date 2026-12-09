@@ -7,7 +7,10 @@ import {
   selectUndoItem,
   UndoRedoActionCreators,
 } from '@/features/ui/uiSlice';
-import { getCanvasSettings } from '@/utils/drupal-globals';
+import {
+  isUpdateComponentInProgress,
+  UPDATE_COMPONENT_COMPLETE_EVENT,
+} from '@/services/preview';
 import { isAjaxing } from '@/utils/isAjaxing';
 
 interface UndoRedoState {
@@ -28,13 +31,14 @@ const queuedCallbacks: Array<() => void> = [];
  *
  * While Drupal AJAX runs, createEnhancedOnChange() holds form edits back until
  * the drupalAjaxStop event, so this waits for that event first. It then
- * flushes pending form edits. Component prop edits are written by a PATCH
- * whose response sets the layout model, so while a layout request is in
- * progress this waits for the canvasLayoutRequestComplete event. That event
- * fires before the response is dispatched, so this also waits one microtask.
+ * flushes pending form edits. Component prop edits are written by an
+ * updateComponent PATCH whose response sets the layout model, so while such a
+ * PATCH is in flight this waits for UPDATE_COMPONENT_COMPLETE_EVENT, which
+ * fires once the response is applied. It does not wait for other layout
+ * requests, such as the preview update that undo itself starts.
  *
  * @see createEnhancedOnChange
- * @see popCanvasLayoutRequest
+ * @see endUpdateComponentRequest
  */
 const runQueuedCallbacks = () => {
   if (isAjaxing()) {
@@ -44,10 +48,10 @@ const runQueuedCallbacks = () => {
     return;
   }
   flushPendingFormEdits();
-  if (getCanvasSettings()?.canvasLayoutRequestInProgress?.length) {
+  if (isUpdateComponentInProgress()) {
     document.addEventListener(
-      'canvasLayoutRequestComplete',
-      () => queueMicrotask(runQueuedCallbacks),
+      UPDATE_COMPONENT_COMPLETE_EVENT,
+      runQueuedCallbacks,
       { once: true },
     );
     return;
@@ -81,9 +85,9 @@ export function useUndoRedo(): UndoRedoState {
   const undoItem = useAppSelector(selectUndoItem);
   const redoItem = useAppSelector(selectRedoItem);
 
-  // Undo and redo first write pending edits and wait for in-flight layout
-  // requests, then read the stacks from the store: the edits can add an undo
-  // entry or clear the redo stack.
+  // Undo and redo first write pending edits and wait for in-flight component
+  // prop PATCHes, then read the stacks from the store: the edits can add an
+  // undo entry or clear the redo stack.
   const dispatchUndo = useCallback(() => {
     afterPendingEdits(() => {
       const item = selectUndoItem(store.getState());
