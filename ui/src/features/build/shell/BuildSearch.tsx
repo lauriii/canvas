@@ -7,7 +7,6 @@ import {
   Badge,
   Button,
   Dialog,
-  Flex,
   Kbd,
   Text,
   VisuallyHidden,
@@ -44,6 +43,15 @@ interface SearchResult extends BuildItem {
   kind: string;
 }
 
+// The kinds of items, and what a group of each is called.
+const KINDS: Record<string, string> = {
+  'Code component': 'Code components',
+  Pattern: 'Patterns',
+  'Content template': 'Content templates',
+  'Page template': 'Page templates',
+  Color: 'Colors',
+};
+
 /**
  * Returns every item Build can open, labeled with its kind, and whether
  * they are still loading or failed to.
@@ -79,7 +87,13 @@ const useSearchResults = () => {
   const results = useMemo(
     (): SearchResult[] => [
       ...lists.flatMap(([kind, list]) =>
-        (list?.items ?? []).map((item) => ({ ...item, kind })),
+        (list?.items ?? []).map((item): SearchResult => ({
+          ...item,
+          kind,
+          // Listed by kind, under their full names.
+          group: KINDS[kind],
+          groupLabel: undefined,
+        })),
       ),
       ...(isPermitted('brand-kit') ? (brandKitData?.colors ?? []) : []).map(
         (color) => ({
@@ -88,6 +102,7 @@ const useSearchResults = () => {
           icon: <BrandKitIcon />,
           path: `${BUILD_PATH}/brand-kit`,
           kind: 'Color',
+          group: KINDS.Color,
         }),
       ),
     ],
@@ -144,21 +159,24 @@ const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
         emptyText="Nothing to open yet."
         limit={MAX_RESULTS}
         maxHeight="50vh"
+        grouped
         renderMeta={(result) => (
           <Badge size="1" color="gray" variant="soft">
             {result.kind}
           </Badge>
         )}
+        hints={
+          <>
+            <Text size="1" color="gray">
+              <Kbd>Enter</Kbd> opens the editor
+            </Text>
+            <Text size="1" color="gray">
+              <Kbd>⌥ Enter</Kbd> opens its page
+            </Text>
+          </>
+        }
         onOpen={open}
       />
-      <Flex gap="3" mt="3" wrap="wrap">
-        <Text size="1" color="gray">
-          <Kbd>Enter</Kbd> opens the editor
-        </Text>
-        <Text size="1" color="gray">
-          <Kbd>⌥ Enter</Kbd> opens its page
-        </Text>
-      </Flex>
     </>
   );
 };
@@ -166,8 +184,9 @@ const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
 /**
  * "Search Build ⌘K": finds any item of Build and opens it.
  *
- * A popover over every kind of Build item: code components, patterns,
- * content templates, page templates and colors, each labeled with its kind.
+ * A dialog over every kind of Build item: code components, patterns,
+ * content templates, page templates and colors, listed by kind. Search
+ * results are one list, each labeled with its kind.
  * Enter opens the item's editor, ⌥Enter its item page where it has one. It
  * searches the lists Build has already loaded: there is no search request.
  * ⌘K (Ctrl+K) opens it anywhere in Build, also in an editor, where the

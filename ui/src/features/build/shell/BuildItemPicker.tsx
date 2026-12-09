@@ -31,8 +31,11 @@ interface BuildItemPickerProps<T extends BuildItem> {
   emptyText: string;
   // Whether to group the items under their `group`, until a search.
   grouped?: boolean;
-  // Shown on the right of each item, e.g. its kind.
+  // Shown on the right of each item in a flat list of items of several
+  // groups, e.g. its kind in search results.
   renderMeta?: (item: T) => ReactNode;
+  // Shown under the list, e.g. what Enter does.
+  hints?: ReactNode;
   // The most items listed at a time.
   limit?: number;
   // The list's height before it scrolls.
@@ -101,14 +104,18 @@ const scrollToOption = (
   if (!list || !option) {
     return;
   }
-  const top = option.offsetTop;
-  const bottom = top + option.offsetHeight;
-  // Room for a group header above the first option of a group.
-  const margin = 28;
+  const bottom = option.offsetTop + option.offsetHeight;
+  // The first option of a group shows with its group's header.
+  const group = option.parentElement;
+  const top =
+    group?.getAttribute('role') === 'group' &&
+    group.firstChild === option.previousSibling
+      ? group.offsetTop
+      : option.offsetTop;
   if (center) {
     list.scrollTop = top - (list.clientHeight - option.offsetHeight) / 2;
-  } else if (top - margin < list.scrollTop) {
-    list.scrollTop = Math.max(0, top - margin);
+  } else if (top - 4 < list.scrollTop) {
+    list.scrollTop = Math.max(0, top - 4);
   } else if (bottom + 4 > list.scrollTop + list.clientHeight) {
     list.scrollTop = bottom + 4 - list.clientHeight;
   }
@@ -121,13 +128,14 @@ const scrollToOption = (
  * A combobox and its listbox: focus stays in the field, and the arrow keys
  * move the active item (wrapping around), Home and End go to the first and
  * last, PageUp and PageDown move by 8. Enter opens the active item, ⌥Enter
- * its other place (see onOpen). Tab leaves the picker: items aren't
- * tabbable. Items show their kind's icon. The open item is checked and
- * active at first, scrolled into view.
+ * its other place (see onOpen). Items aren't tabbable: the breadcrumb's
+ * switcher closes on Tab. Items show their kind's icon. The open item is
+ * checked and active at first, scrolled into view.
  *
- * Without a search, grouped items list under their group, e.g. their folder.
- * A search lists matches flat, names that start with it first, and matches
- * machine names too.
+ * Without a search, grouped items list under their group, e.g. their folder,
+ * groups after the first set off by a rule. A search lists matches flat,
+ * names that start with it first, and matches machine names too. A flat
+ * list of items of several groups shows each item's meta, e.g. its kind.
  */
 const BuildItemPicker = <T extends BuildItem>({
   items,
@@ -143,6 +151,7 @@ const BuildItemPicker = <T extends BuildItem>({
   emptyText,
   grouped = false,
   renderMeta,
+  hints,
   limit,
   maxHeight,
   onOpen,
@@ -162,6 +171,10 @@ const BuildItemPicker = <T extends BuildItem>({
     () => groups.flatMap((group) => group.items),
     [groups],
   );
+  const showsMeta =
+    !!renderMeta &&
+    groups[0]?.label === null &&
+    new Set(options.map((item) => item.group)).size > 1;
 
   const currentIndex = options.findIndex((item) => item.id === currentId);
   const [active, setActive] = useState(Math.max(0, currentIndex));
@@ -212,15 +225,26 @@ const BuildItemPicker = <T extends BuildItem>({
   let body: ReactNode;
   if (isLoading && items.length === 0) {
     body = (
-      <Flex direction="column" gap="1" aria-busy="true">
-        {[0, 1, 2, 3].map((index) => (
-          <Skeleton key={index} className={styles.skeleton} />
+      <div aria-busy="true" aria-label="Loading">
+        {['60%', '45%', '70%', '50%'].map((width) => (
+          <div
+            key={width}
+            className={clsx(
+              styles.option,
+              styles.skeletonRow,
+              size === '3' && styles.large,
+            )}
+            aria-hidden
+          >
+            <Skeleton className={styles.skeletonIcon} />
+            <Skeleton className={styles.skeletonLabel} width={width} />
+          </div>
         ))}
-      </Flex>
+      </div>
     );
   } else if (isError && items.length === 0) {
     body = (
-      <Flex align="center" justify="between" gap="2" className={styles.note}>
+      <Flex direction="column" align="start" gap="2" className={styles.note}>
         <Text size="2" color="gray">
           {errorText}
         </Text>
@@ -275,8 +299,8 @@ const BuildItemPicker = <T extends BuildItem>({
             >
               {optionLabel}
             </Text>
-            {renderMeta && (
-              <span className={styles.meta}>{renderMeta(item)}</span>
+            {showsMeta && (
+              <span className={styles.meta}>{renderMeta!(item)}</span>
             )}
             {isCurrent && <CheckIcon className={styles.check} aria-hidden />}
           </div>
@@ -288,6 +312,7 @@ const BuildItemPicker = <T extends BuildItem>({
         <div
           key={group.label}
           role="group"
+          className={styles.group}
           aria-labelledby={`${id}-group-${groupIndex}`}
         >
           <div
@@ -339,6 +364,11 @@ const BuildItemPicker = <T extends BuildItem>({
       >
         {body}
       </div>
+      {hints && (
+        <Flex gap="3" wrap="wrap" className={styles.hints}>
+          {hints}
+        </Flex>
+      )}
     </>
   );
 };

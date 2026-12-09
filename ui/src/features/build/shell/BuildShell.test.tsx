@@ -404,9 +404,10 @@ describe('BuildShell', () => {
       name: 'Search Build',
     });
     fireEvent.change(search, { target: { value: 'her' } });
+    // Results of one kind need no kind badge.
     expect(
       screen.getAllByRole('option').map((option) => option.textContent),
-    ).toEqual(['HeroPattern']);
+    ).toEqual(['Hero']);
 
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(location()).toBe('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
@@ -422,6 +423,13 @@ describe('BuildShell', () => {
     const search = await screen.findByRole('combobox', {
       name: 'Search Build',
     });
+    // Without a search, items list under their kind, without badges.
+    expect(
+      within(screen.getByRole('group', { name: 'Code components' }))
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Card']);
+    expect(screen.getByRole('group', { name: 'Patterns' })).toBeInTheDocument();
     fireEvent.change(search, { target: { value: 'card' } });
     expect(
       screen.getAllByRole('option').map((option) => option.textContent),
