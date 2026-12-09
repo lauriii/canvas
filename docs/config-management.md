@@ -314,6 +314,9 @@ as the sole root of the field is an empty override: the slot renders nothing. Th
 that ships disabled in Canvas's install configuration. Existing sites get it from a post-update, so sites deploying with
 config sync must export config after running database updates, or the next import removes the marker again.
 
+⚠️ Still to be built:
+- A UI to create content templates, and manage existing templates: https://www.drupal.org/i/3518248
+
 #### 3.5.1 Preview entity
 
 The template editor previews a template with a _preview entity_: an entity of the template's bundle, passed as the last
@@ -336,9 +339,6 @@ value `sample`. It selects an unsaved _sample entity_, so a template can be buil
 - It has no URL: a `host-entity-url` prop source links to the front page instead.
 - The `/canvas/api/v0/layout-content-template-draft/{entity type}/{entity}` route does not accept it.
 - A headless front end cannot preview it: it loads the preview entity by ID, and the sample entity is not stored.
-
-⚠️ Still to be built:
-- A UI to create content templates, and manage existing templates: https://www.drupal.org/i/3518248
 
 ### 3.6 `StagedConfigUpdate` config entity
 
