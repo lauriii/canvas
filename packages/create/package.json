@@ -28,14 +28,14 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.0.0",
-    "@sindresorhus/slugify": "^3.0.0",
+    "@sindresorhus/slugify": "^4.0.0",
     "chalk": "^6.0.0",
     "commander": "^15.0.0",
     "cross-spawn": "^7.1.2",
     "picocolors": "^1.1.1",
     "rimraf": "^6.1.2",
     "simple-git": "^4.0.2",
-    "string-width": "^8.3.0",
+    "string-width": "^9.0.0",
     "validate-npm-package-name": "^7.0.0"
   },
   "devDependencies": {
