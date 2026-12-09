@@ -1,4 +1,12 @@
+import { createElement } from 'react';
+import { Provider } from 'react-redux';
+import { afterEach, beforeEach, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+
 import { makeStore } from '@/app/store';
+import { DEBOUNCE_TIMEOUT } from '@/components/form/react-hook-form/fields/componentFormData';
+import { createPageDataFormStateHandler } from '@/components/form/react-hook-form/fields/pageDataFormHandlers';
+import { useDebouncedFormState } from '@/components/form/react-hook-form/hooks/useDebouncedFormState';
 import {
   deleteNode,
   initialState,
@@ -16,6 +24,10 @@ import {
   initialState as uiInitialState,
   UndoRedoActionCreators,
 } from '@/features/ui/uiSlice';
+import { useUndoRedo } from '@/hooks/useUndoRedo';
+import { isAjaxing } from '@/utils/isAjaxing';
+
+vi.mock('@/utils/isAjaxing', () => ({ isAjaxing: vi.fn() }));
 
 let pageData = {
   title: [{ value: 'Some title' }],
@@ -739,6 +751,76 @@ describe('Undo/redo timeline works across slices', () => {
     expect(layoutState.present.model).to.deep.equal({});
     expect(layoutState.present.layout[0].components).to.have.lengthOf(0);
     expect(store.getState().ui.undoStack).to.have.lengthOf(0);
+    expect(store.getState().ui.redoStack).to.have.lengthOf(1);
+  });
+});
+
+describe('Undo/redo with a pending page data edit', () => {
+  const typedPageData = { title: [{ value: 'Typed title' }] };
+  let store;
+  let result;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(isAjaxing).mockReturnValue(false);
+    store = makeStore({
+      pageData: { present: pageData, past: [], future: [] },
+    });
+    // A page data field's debounced store write, as in PageDataFormField.
+    ({ result } = renderHook(
+      () => ({
+        writePageData: useDebouncedFormState(
+          createPageDataFormStateHandler(store.dispatch),
+        ),
+        undoRedo: useUndoRedo(),
+      }),
+      {
+        wrapper: ({ children }) => createElement(Provider, { store }, children),
+      },
+    ));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('applies the pending edit and then reverts it', () => {
+    result.current.writePageData(typedPageData);
+    // Undo before the debounce timeout.
+    act(() => result.current.undoRedo.dispatchUndo());
+
+    let pageState = selectPageDataHistory(store.getState());
+    expect(pageState.present).to.deep.equal(pageData);
+    expect(pageState.future).to.have.lengthOf(1);
+    expect(pageState.future[0]).to.deep.include(typedPageData);
+    expect(store.getState().ui.redoStack).to.have.lengthOf(1);
+
+    // No late write lands after the undo, so redo is still available.
+    act(() => vi.advanceTimersByTime(DEBOUNCE_TIMEOUT * 2));
+    expect(selectPageDataHistory(store.getState()).present).to.deep.equal(
+      pageData,
+    );
+    expect(selectRedoItem(store.getState())?.targetSlice).to.eq('pageData');
+
+    act(() => result.current.undoRedo.dispatchRedo());
+    pageState = selectPageDataHistory(store.getState());
+    expect(pageState.present).to.deep.include(typedPageData);
+    expect(store.getState().ui.redoStack).to.have.lengthOf(0);
+  });
+
+  it('waits for Drupal AJAX to stop before it undoes', () => {
+    vi.mocked(isAjaxing).mockReturnValue(true);
+    result.current.writePageData(typedPageData);
+    act(() => result.current.undoRedo.dispatchUndo());
+    // Nothing happens while AJAX runs.
+    expect(selectPageDataHistory(store.getState()).past).to.have.lengthOf(0);
+    expect(selectUndoItem(store.getState())).to.eq(undefined);
+
+    vi.mocked(isAjaxing).mockReturnValue(false);
+    act(() => document.dispatchEvent(new CustomEvent('drupalAjaxStop')));
+    const pageState = selectPageDataHistory(store.getState());
+    expect(pageState.present).to.deep.equal(pageData);
+    expect(pageState.future).to.have.lengthOf(1);
     expect(store.getState().ui.redoStack).to.have.lengthOf(1);
   });
 });
