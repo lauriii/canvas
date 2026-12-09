@@ -928,3 +928,13 @@ function canvas_post_update_0034_create_missing_required_config(): void {
   // @phpstan-ignore canvas.noConfigCreatingHelpersInUpdateFunctions (RequiredConfig::ensureExists() is the definition of this config for sites that a recipe installed. It only creates missing config, with the values that fresh installs and RecipeSubscriber also create.)
   RequiredConfig::ensureExists();
 }
+
+/**
+ * Rebuilds the container after services gained a new argument.
+ *
+ * @see \Drupal\canvas\Hook\ContentTemplateHooks
+ * @see \Drupal\canvas\Routing\ContentTemplatePreviewEntityConverter
+ */
+function canvas_post_update_0035_add_sample_entity_generator_argument(): void {
+  // Empty update to trigger container rebuild.
+}
