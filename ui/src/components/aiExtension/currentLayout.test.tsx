@@ -149,7 +149,7 @@ describe('buildCurrentLayout', () => {
 
   // \Drupal\canvas_ai\CanvasAiPageBuilderHelper::printLayoutForAgent() leaves
   // read-only props out and prints the media ID instead of the image object.
-  it('lists linked props and the media ID behind a media image', () => {
+  it('lists linked props and the media IDs behind media images', () => {
     const layout = [
       {
         nodeType: 'region',
@@ -166,6 +166,12 @@ describe('buildCurrentLayout', () => {
             nodeType: 'component',
             uuid: 'picked-image',
             type: 'sdc.canvas_test_sdc.image@def',
+            slots: [],
+          },
+          {
+            nodeType: 'component',
+            uuid: 'gallery',
+            type: 'sdc.canvas_test_sdc.image-gallery@jkl',
             slots: [],
           },
           {
@@ -206,6 +212,26 @@ describe('buildCurrentLayout', () => {
           },
         },
       },
+      // A multi-value media prop stores a list of references.
+      gallery: {
+        resolved: {
+          images: [
+            { src: '/one.jpg', alt: 'One', width: 100, height: 100 },
+            { src: '/two.jpg', alt: 'Two', width: 100, height: 100 },
+          ],
+        },
+        source: {
+          images: {
+            sourceType: 'static:field_item:entity_reference',
+            value: [{ target_id: '4' }, { target_id: 5 }],
+            expression: 'ℹ︎entity_reference␟…',
+            sourceTypeSettings: {
+              storage: { target_type: 'media' },
+              cardinality: -1,
+            },
+          },
+        },
+      },
       // Block settings have no prop sources.
       block: { resolved: { label: 'Site branding' } },
     } as ComponentModels;
@@ -237,6 +263,32 @@ describe('buildCurrentLayout', () => {
               },
             },
             "uuid": "picked-image",
+          },
+          {
+            "media_ids": {
+              "images": [
+                4,
+                5,
+              ],
+            },
+            "name": "sdc.canvas_test_sdc.image-gallery",
+            "props": {
+              "images": [
+                {
+                  "alt": "One",
+                  "height": 100,
+                  "src": "/one.jpg",
+                  "width": 100,
+                },
+                {
+                  "alt": "Two",
+                  "height": 100,
+                  "src": "/two.jpg",
+                  "width": 100,
+                },
+              ],
+            },
+            "uuid": "gallery",
           },
           {
             "name": "block.system_branding_block",

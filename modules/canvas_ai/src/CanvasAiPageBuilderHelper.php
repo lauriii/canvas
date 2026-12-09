@@ -1762,7 +1762,7 @@ class CanvasAiPageBuilderHelper {
    * each region and slot is a list of `<component_id>: {uuid, props, slots}`
    * mappings. Slots are keyed by slot name, and an empty slot prints `[]`, so
    * the agent can see where `inside` placement is valid. A media-backed prop
-   * prints the bare media ID. A prop whose value comes from elsewhere, such as
+   * prints the bare media ID, or a list of them for a multi-value prop. A prop whose value comes from elsewhere, such as
    * an entity field, is left out of `props` and named under `linked`.
    *
    * The page agent gets this from the per-turn context, not a tool, and

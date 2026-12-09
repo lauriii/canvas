@@ -742,6 +742,27 @@ XML;
                       ],
                       'media_ids' => ['image' => 3],
                     ],
+                    [
+                      'name' => 'sdc.canvas_test_sdc.image-gallery',
+                      'uuid' => '0b2c4f4e-6a3d-4b8e-9d1f-6c0f5e7a8b9c',
+                      'props' => [
+                        'images' => [
+                          [
+                            'src' => 'public://2024-07/one.png',
+                            'alt' => 'One',
+                            'width' => 100,
+                            'height' => 100,
+                          ],
+                          [
+                            'src' => 'public://2024-07/two.png',
+                            'alt' => 'Two',
+                            'width' => 100,
+                            'height' => 100,
+                          ],
+                        ],
+                      ],
+                      'media_ids' => ['images' => [4, 5]],
+                    ],
                   ],
                 ],
               ],
@@ -762,7 +783,8 @@ XML;
     // Regions and slots are lists of component ID mappings; slot names drop
     // the parent UUID; an empty region or slot prints `[]`; a linked prop is
     // left out of `props` and named under `linked`; a media image prints its
-    // media ID; a date-like string is quoted, so it parses back as a string.
+    // media ID, and a gallery the list of them; a date-like string is quoted,
+    // so it parses back as a string.
     $expected = <<<YAML
       # `uuid` and `linked` are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.
       header: []
@@ -791,6 +813,12 @@ XML;
                     uuid: d280666e-b608-46e0-81e0-1919542195ad
                     props:
                       image: 3
+                - sdc.canvas_test_sdc.image-gallery:
+                    uuid: 0b2c4f4e-6a3d-4b8e-9d1f-6c0f5e7a8b9c
+                    props:
+                      images:
+                        - 4
+                        - 5
         - sdc.canvas_test_sdc.my-cta:
             uuid: 72384115-a8ee-44bc-9a13-de1c7a4d9b96
             props:

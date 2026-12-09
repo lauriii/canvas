@@ -22,9 +22,9 @@ interface CurrentLayoutComponent {
   // Props whose value comes from elsewhere, such as an entity field, which
   // the AI tools cannot write.
   readonly_props?: string[];
-  // The media ID behind each media-backed prop, which the AI tools accept in
-  // place of the resolved value.
-  media_ids?: Record<string, number>;
+  // The media ID behind each media-backed prop, or the list of them for a
+  // multi-value prop, which the AI tools accept in place of the resolved value.
+  media_ids?: Record<string, number | number[]>;
   slots?: Record<string, { components: CurrentLayoutComponent[] }>;
 }
 
@@ -69,8 +69,16 @@ const describePropSources = (
         ?.target_type === 'media'
     ) {
       // The source holds the reference, while `resolved` holds the evaluated
-      // image object.
-      const mediaId = toMediaId(source.value);
+      // image object. A multi-value prop holds a list of references.
+      const { value } = source;
+      if (Array.isArray(value)) {
+        const ids = value.map(toMediaId);
+        if (ids.length > 0 && ids.every((id) => id !== undefined)) {
+          mediaIds[propName] = ids as number[];
+        }
+        return;
+      }
+      const mediaId = toMediaId(value);
       if (mediaId !== undefined) {
         mediaIds[propName] = mediaId;
       }
