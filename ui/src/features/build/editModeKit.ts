@@ -244,7 +244,8 @@ export interface FolderInEditMode {
   // because each item that can be offered is hidden by default.
   hidden: boolean;
   // The setting that flips the folder. Null when its items' defaults alone
-  // give each of them what the flip asks for: nothing is stored then.
+  // give each of them what the flip asks for, or when the flip shows a folder
+  // with no item Edit can offer: nothing is stored then.
   next: boolean | null;
 }
 
@@ -270,8 +271,13 @@ export const describeFolderInEditMode = (
     total: offerable.length,
     hidden,
     // A folder whose items' defaults differ stores the flip, so that it shows
-    // or hides each of them.
-    next: offerable.every((item) => isHiddenByDefault(item) === flipped)
+    // or hides each of them. A folder with no item Edit can offer, such as a
+    // new one, stores a hide, so that the items put in it later follow it.
+    next: (
+      offerable.length > 0
+        ? offerable.every((item) => isHiddenByDefault(item) === flipped)
+        : !flipped
+    )
       ? null
       : flipped,
   };

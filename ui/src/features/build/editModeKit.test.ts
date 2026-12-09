@@ -245,7 +245,23 @@ describe('Edit-mode kit resolution', () => {
         describeFolderInEditMode({ hiddenInEditMode: null }, [
           item('a', null, 'never'),
         ]),
-      ).toMatchObject({ shown: 0, total: 0, hidden: false });
+      ).toEqual({ shown: 0, total: 0, hidden: false, next: true });
+    });
+
+    it('hides a folder with no items, so that items put in it follow it', () => {
+      expect(describeFolderInEditMode({ hiddenInEditMode: null }, [])).toEqual({
+        shown: 0,
+        total: 0,
+        hidden: false,
+        next: true,
+      });
+      // Showing it again goes back to the defaults.
+      expect(describeFolderInEditMode({ hiddenInEditMode: true }, [])).toEqual({
+        shown: 0,
+        total: 0,
+        hidden: true,
+        next: null,
+      });
     });
   });
 });

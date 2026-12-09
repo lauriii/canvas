@@ -202,16 +202,19 @@ describe('LibraryItemList', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('counts nothing in an empty folder, which can still be toggled', () => {
+    it('counts nothing in an empty folder, which can still be hidden', () => {
       mocks.permissions.add('folders');
       renderList(items, false, '', 'pattern');
 
       expect(
         screen.getByRole('region', { name: 'Empty' }),
       ).not.toHaveTextContent('in Edit');
-      expect(
+      fireEvent.click(
         screen.getByRole('button', { name: 'Hide Empty folder in Edit' }),
-      ).toBeInTheDocument();
+      );
+      expect(mocks.setFolderHidden).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'empty', hidden: true }),
+      );
     });
 
     it('counts nothing where the kit is not chosen', () => {
