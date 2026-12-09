@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Flex, Tabs } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import ComponentList from '@/components/list/ComponentList';
-import PatternList from '@/components/list/PatternList';
+import PatternList, { useListedPatterns } from '@/components/list/PatternList';
 import { ViewingAsEditorNotice } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import LibraryToolbar from '@/components/sidePanel/LibraryToolbar';
 import {
@@ -24,6 +24,13 @@ interface LibraryProps {
    * component, "Change for new uses" for a pattern. Users who may administer
    * components but can't reach Build also choose here what editors can add.
    *
+   * It opens on Patterns when Edit offers any, as starting from a pattern is
+   * quicker than assembling components. Hidden patterns listed for users who
+   * choose what editors can add don't count. That is decided once the patterns
+   * are listed, and kept while the listing changes, so the tab doesn't move.
+   * A tab chosen in Build stays chosen in Edit, and the other way around, while
+   * the Library stays open, for example after "See as editors".
+   *
    * @see choosesEditModeKitInEdit()
    */
   insertOnly?: boolean;
@@ -32,22 +39,48 @@ interface LibraryProps {
 /**
  * The components and patterns that can be added to a layout.
  *
- * In Build it also manages them: New, Rename, Delete and folders.
+ * In Build it also manages them: New, Rename, Delete and folders, and
+ * chooses which of them Edit's Library offers: the Edit-mode kit.
+ *
+ * @see ui/src/features/build/editModeKit.ts
  */
 const Library = ({ insertOnly = false }: LibraryProps) => {
   const dispatch = useAppDispatch();
-  // Other places, such as the Build home, can open a tab.
-  const tab = useAppSelector(selectLibraryTab) ?? 'components';
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const { visibility: componentVisibility, externalComponentsOnly } =
     useLibraryComponentVisibility();
+  const { offeredCount: offeredPatternCount, isLoading: patternsLoading } =
+    useListedPatterns({
+      frontendComponentsOnly: externalComponentsOnly,
+      insertOnly,
+    });
+  // Other places, such as the Build home, can open a tab, through the store.
+  // Opening the Library forgets the tab chosen last time.
+  // @see setActivePanel()
+  const chosenTab = useAppSelector(selectLibraryTab);
+  // Edit's default waits for the patterns: no tab shows until then.
+  const defaultTab = !insertOnly
+    ? 'components'
+    : patternsLoading
+      ? null
+      : offeredPatternCount > 0
+        ? 'patterns'
+        : 'components';
+  const tab = chosenTab ?? defaultTab;
+  // Keep the default once chosen, so later listing changes don't move it,
+  // and switching between Build and Edit keeps the tab.
+  useEffect(() => {
+    if (chosenTab === null && defaultTab !== null) {
+      dispatch(setLibraryTab(defaultTab));
+    }
+  }, [chosenTab, defaultTab, dispatch]);
 
   return (
     <>
       {insertOnly && <ViewingAsEditorNotice />}
       <Tabs.Root
-        value={tab}
+        value={tab ?? ''}
         onValueChange={(value) => dispatch(setLibraryTab(value))}
       >
         <Tabs.List justify="start" mt="-2" size="1">

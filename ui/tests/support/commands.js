@@ -700,6 +700,8 @@ Cypress.Commands.add('openLibraryPanel', () => {
   });
 
   cy.findByTestId('canvas-components-library-loading').should('not.exist');
+  // Edit's Add opens on Patterns when Edit offers any.
+  cy.findByTestId('canvas-library-components-tab-select').click();
 });
 
 Cypress.Commands.add('openLayersPanel', () => {

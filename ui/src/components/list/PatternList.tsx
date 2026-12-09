@@ -52,7 +52,8 @@ export const usesOnlyComponents = (
  * Edit shows exactly what editors get. Users who choose that in Edit's Library
  * keep hidden patterns listed, to show them again.
  *
- * Also tells Edit's Library which tab to open on.
+ * Also tells Edit's Library which tab to open on: how many patterns Edit
+ * offers, hidden ones left out whoever lists them.
  *
  * @see Library
  */
@@ -85,22 +86,33 @@ export const useListedPatterns = ({
   } = useGetFoldersQuery();
   const choosesInEdit =
     insertOnly && choosesEditModeKitInEdit() && canChooseEditModeKit('pattern');
-  const patterns = useMemo(() => {
+  const { patterns, offeredCount } = useMemo(() => {
     if (!allPatterns) {
-      return allPatterns;
+      return { patterns: allPatterns, offeredCount: 0 };
     }
-    const offeredPatterns =
-      insertOnly && !choosesInEdit
+    const forFrontend = (list: PatternsList): PatternsList =>
+      !frontendComponentsOnly || !frontendComponentIds
+        ? list
+        : Object.fromEntries(
+            Object.entries(list).filter(([, pattern]) =>
+              usesOnlyComponents(
+                pattern.layoutModel.layout,
+                frontendComponentIds,
+              ),
+            ),
+          );
+    const offeredPatterns = forFrontend(
+      insertOnly
         ? offeredInEditMode('pattern', allPatterns, folders)
-        : allPatterns;
-    if (!frontendComponentsOnly || !frontendComponentIds) {
-      return offeredPatterns;
-    }
-    return Object.fromEntries(
-      Object.entries(offeredPatterns).filter(([, pattern]) =>
-        usesOnlyComponents(pattern.layoutModel.layout, frontendComponentIds),
-      ),
+        : allPatterns,
     );
+    return {
+      patterns:
+        insertOnly && !choosesInEdit
+          ? offeredPatterns
+          : forFrontend(allPatterns),
+      offeredCount: Object.keys(offeredPatterns).length,
+    };
   }, [
     allPatterns,
     choosesInEdit,
@@ -112,6 +124,10 @@ export const useListedPatterns = ({
 
   return {
     patterns,
+    // How many of the listed patterns Edit offers. Edit's Library opens on
+    // Patterns by this, even when it also lists hidden patterns to choose
+    // from.
+    offeredCount,
     folders,
     // Build's Library chooses the Edit-mode kit, and so does Edit's for users
     // who choose it there.

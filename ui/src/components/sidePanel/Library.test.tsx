@@ -5,7 +5,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import { makeStore } from '@/app/store';
 import Library from '@/components/sidePanel/Library';
-import { setLibraryTab } from '@/features/ui/primaryPanelSlice';
+import { setActivePanel, setLibraryTab } from '@/features/ui/primaryPanelSlice';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 
 vi.mock('@/components/list/ComponentList', () => ({
@@ -22,12 +22,21 @@ vi.mock('@/components/list/ComponentList', () => ({
   ),
 }));
 
+const mocks = vi.hoisted(() => ({
+  offeredPatternCount: 0,
+  patternsLoading: false,
+}));
+
 // Covered by LibraryPreviewAsEditor.test.tsx.
 vi.mock('@/components/sidePanel/LibraryPreviewAsEditor', () => ({
   ViewingAsEditorNotice: () => null,
 }));
 
 vi.mock('@/components/list/PatternList', () => ({
+  useListedPatterns: () => ({
+    offeredCount: mocks.offeredPatternCount,
+    isLoading: mocks.patternsLoading,
+  }),
   default: ({
     frontendComponentsOnly,
   }: {
@@ -60,6 +69,8 @@ const renderLibrary = (store = makeStore(), insertOnly = false) =>
 
 describe('Library', () => {
   afterEach(() => {
+    mocks.offeredPatternCount = 0;
+    mocks.patternsLoading = false;
     delete getCanvasSettings().canAccessHeadlessPreview;
     delete getCanvasSettings().canAdministerHeadlessFrontends;
     delete getCanvasSettings().headless;
@@ -69,6 +80,81 @@ describe('Library', () => {
     const store = makeStore();
     store.dispatch(setLibraryTab('patterns'));
     renderLibrary(store);
+
+    expect(screen.getByTestId('pattern-list')).toBeVisible();
+  });
+
+  it('opens on Patterns in Edit when Edit offers any', () => {
+    mocks.offeredPatternCount = 1;
+    renderLibrary(makeStore(), true);
+
+    expect(screen.getByTestId('pattern-list')).toBeVisible();
+  });
+
+  it('opens on Components in Edit when Edit offers no patterns, even if it lists hidden ones', () => {
+    renderLibrary(makeStore(), true);
+
+    expect(screen.getByTestId('component-list')).toBeVisible();
+  });
+
+  it('opens in Edit once the patterns are listed, and keeps that tab', () => {
+    mocks.patternsLoading = true;
+    mocks.offeredPatternCount = 0;
+    const store = makeStore();
+    const { rerender } = renderLibrary(store, true);
+
+    expect(screen.queryByTestId('component-list')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pattern-list')).not.toBeInTheDocument();
+
+    mocks.patternsLoading = false;
+    mocks.offeredPatternCount = 1;
+    rerender(
+      <Provider store={store}>
+        <Theme>
+          <Library insertOnly />
+        </Theme>
+      </Provider>,
+    );
+    expect(screen.getByTestId('pattern-list')).toBeVisible();
+
+    // Such as once a folder setting leaves every pattern out.
+    mocks.offeredPatternCount = 0;
+    rerender(
+      <Provider store={store}>
+        <Theme>
+          <Library insertOnly />
+        </Theme>
+      </Provider>,
+    );
+    expect(screen.getByTestId('pattern-list')).toBeVisible();
+  });
+
+  it('opens on Components in Build, and keeps that tab in Edit', () => {
+    mocks.offeredPatternCount = 1;
+    const store = makeStore();
+    const { rerender } = renderLibrary(store);
+
+    expect(screen.getByTestId('component-list')).toBeVisible();
+
+    // Such as after "See as editors", where the Library stays open.
+    rerender(
+      <Provider store={store}>
+        <Theme>
+          <Library insertOnly />
+        </Theme>
+      </Provider>,
+    );
+    expect(screen.getByTestId('component-list')).toBeVisible();
+  });
+
+  it('forgets the chosen tab when the Library opens again', () => {
+    mocks.offeredPatternCount = 1;
+    const store = makeStore();
+    store.dispatch(setActivePanel('library'));
+    store.dispatch(setLibraryTab('components'));
+    store.dispatch(setActivePanel('layers'));
+    store.dispatch(setActivePanel('library'));
+    renderLibrary(store, true);
 
     expect(screen.getByTestId('pattern-list')).toBeVisible();
   });

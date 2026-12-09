@@ -83,6 +83,12 @@ export const primaryPanelSlice = createAppSlice({
   // The `reducers` field lets us define reducers and generate associated actions
   reducers: (create) => ({
     setActivePanel: create.reducer((state, action: PayloadAction<string>) => {
+      // Opening the Library opens its default tab, unless a tab is chosen
+      // after this.
+      // @see Library
+      if (action.payload === 'library' && state.activePanel !== 'library') {
+        state.manageLibraryTab = null;
+      }
       state.activePanel = action.payload;
       saveToLocalStorage(state);
     }),

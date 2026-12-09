@@ -286,8 +286,9 @@ const BuildHome: React.FC = () => {
       description: 'Groups of components that people add to pages.',
       action: 'Open patterns',
       onClick: () => {
-        dispatch(setLibraryTab('patterns'));
+        // Opening the Library forgets its tab, so choose it afterwards.
         dispatch(setActivePanel('library'));
+        dispatch(setLibraryTab('patterns'));
       },
     });
   }

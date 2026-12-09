@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 
-import PatternList from '@/components/list/PatternList';
+import PatternList, { useListedPatterns } from '@/components/list/PatternList';
 import { NodeType } from '@/features/layout/layoutModelSlice';
 
 import type { ComponentNode } from '@/features/layout/layoutModelSlice';
@@ -240,5 +240,27 @@ describe('PatternList', () => {
     queryMocks.permissions.add('patterns');
     render(<PatternList searchTerm="" insertOnly />);
     expect(screen.getByText('Cards with a block')).toBeInTheDocument();
+  });
+
+  it('counts only the patterns Edit offers, also where it lists hidden ones', () => {
+    queryMocks.patterns.mockReturnValue({
+      data: Object.fromEntries(
+        Object.entries(patterns).map(([id, item]) => [
+          id,
+          { ...item, hiddenInEditMode: true },
+        ]),
+      ),
+      error: undefined,
+      isLoading: false,
+    });
+    queryMocks.permissions.add('components');
+    queryMocks.permissions.add('patterns');
+
+    const { result } = renderHook(() =>
+      useListedPatterns({ insertOnly: true }),
+    );
+    // Listed to show them again, but Edit offers none of them.
+    expect(Object.keys(result.current.patterns ?? {})).toHaveLength(3);
+    expect(result.current.offeredCount).toBe(0);
   });
 });
