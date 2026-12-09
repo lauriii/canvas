@@ -590,7 +590,7 @@ final class ApiLayoutController {
         $this->buildPreviewRenderable($entity, $per_content_template, $preview_entity),
         additionalData: [
           'autoSaves' => $this->getAutoSaveHashes(self::getAutoSaveScope($entity, $saved_template)),
-        ] + self::stylesRestoredForClient($styles_restored),
+        ] + ComponentStyles::restoredForClient($styles_restored),
       );
     }
 
@@ -647,7 +647,7 @@ final class ApiLayoutController {
 
     $data = [
       'autoSaves' => $this->getAutoSaveHashes(self::getAutoSaveScope($entity, $saved_template)),
-    ] + self::stylesRestoredForClient($styles_restored);
+    ] + ComponentStyles::restoredForClient($styles_restored);
     // Mirror get(): exposing or detaching a slot changes which of the preview
     // entity's slot overrides the preview shows.
     if ($entity instanceof ContentTemplate) {
@@ -1109,28 +1109,6 @@ final class ApiLayoutController {
       }
       return $restored;
     }
-  }
-
-  /**
-   * Builds the `stylesRestored` key of a layout POST response.
-   *
-   * @param array<string, array{styles: array<string, mixed>, reason: string}> $restored
-   *   The styles restored, from ComponentStyles::restoreUnchangeable().
-   *
-   * @return array{stylesRestored?: array<string, array{styles: object, reason: string}>}
-   *   Empty when nothing was restored. Each selection is an object, so an
-   *   empty one encodes as `{}` rather than `[]`.
-   */
-  private static function stylesRestoredForClient(array $restored): array {
-    if ($restored === []) {
-      return [];
-    }
-    return [
-      'stylesRestored' => \array_map(
-        static fn (array $entry): array => ['styles' => (object) $entry['styles'], 'reason' => $entry['reason']],
-        $restored,
-      ),
-    ];
   }
 
   /**

@@ -730,6 +730,28 @@ final class ComponentStyles {
   }
 
   /**
+   * Builds the `stylesRestored` key of a response from restored styles.
+   *
+   * @param array<string, array{styles: array<string, mixed>, reason: string}> $restored
+   *   The styles restored, from ::restoreUnchangeable().
+   *
+   * @return array{stylesRestored?: array<string, array{styles: object, reason: string}>}
+   *   Empty when nothing was restored. Each selection is an object, so an
+   *   empty one encodes as `{}` rather than `[]`.
+   */
+  public static function restoredForClient(array $restored): array {
+    if ($restored === []) {
+      return [];
+    }
+    return [
+      'stylesRestored' => \array_map(
+        static fn (array $entry): array => ['styles' => (object) $entry['styles'], 'reason' => $entry['reason']],
+        $restored,
+      ),
+    ];
+  }
+
+  /**
    * Validates the shape of a stored selection.
    *
    * Only shape errors are rejected: unavailable or unaccepted entries are
