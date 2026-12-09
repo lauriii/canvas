@@ -64,8 +64,9 @@ interface ComponentContextMenuProps {
  * In Edit it lists content actions, then, for users who may change them, the
  * shared parts the component uses under "Change for all pages", e.g. "Edit
  * code component", which opens Build's code editor with ?from= set to the
- * page and this component, so "Back to <page>" selects it again. In Build (templates, patterns and page templates) it is the full
- * menu, with "Edit code" first and each slot's actions.
+ * page and this component, so "Back to <page>" selects it again. In Build
+ * (templates, patterns and page templates) it is the full menu, with "Edit
+ * code" first and each slot's actions.
  */
 export const ComponentContextMenuContent: React.FC<
   Pick<ComponentContextMenuProps, 'component'> & {

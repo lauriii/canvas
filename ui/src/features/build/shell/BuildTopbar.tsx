@@ -123,9 +123,9 @@ export const BuildBreadcrumb = () => {
  * Build's top bar.
  *
  * On list and item pages: the Drupal logo, the Edit | Build switch, the
- * breadcrumb, "Search Build ⌘K", notifications and the review button. While an item's editor is
- * open, it adds undo/redo, the preview eye (canvas editors), the content
- * template's preview entity, and "Done" last. "Done" goes to the item's page,
+ * breadcrumb, "Search Build ⌘K", notifications and the review button. While
+ * an item's editor is open, it adds undo/redo, the preview eye (canvas
+ * editors), the content template's preview entity, and "Done" last. "Done" goes to the item's page,
  * or to its section for sections without item pages, unless the editor was
  * opened from a page.
  *
