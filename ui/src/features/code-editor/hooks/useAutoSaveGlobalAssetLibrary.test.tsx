@@ -24,6 +24,15 @@ vi.mock('@/services/assetLibrary', async (importOriginal) => ({
 }));
 
 const updateAutoSave = vi.fn();
+const buildTailwindCss = vi.fn(async (candidates: string[], css: string) => ({
+  css: `/* ${css} compiled for ${candidates.length} */`,
+}));
+
+vi.mock('@/features/code-editor/hooks/useCompileCss', () => ({
+  default: () => ({
+    buildTailwindCssFromClassNameCandidates: buildTailwindCss,
+  }),
+}));
 
 const cachedAutoSave = (store: AppStore) =>
   assetLibraryApi.endpoints.getAutoSave.select('global')(store.getState()).data
@@ -85,16 +94,66 @@ describe('useAutoSaveGlobalAssetLibrary', () => {
     });
   });
 
-  it('saves a waiting change right away when the view closes', () => {
+  it('saves a waiting change right away when the view closes, with its CSS compiled again', async () => {
     const { unmount } = render();
     editCss('a { color: red; }');
+    // Compiled before the change.
+    act(() => {
+      store.dispatch(
+        setGlobalAssetLibraryProperty(['css', 'compiled', '/* old */']),
+      );
+    });
     unmount();
-    expect(updateAutoSave).toHaveBeenCalledOnce();
-    expect(updateAutoSave.mock.calls[0][0].data.css.original).toBe(
-      'a { color: red; }',
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(updateAutoSave).toHaveBeenCalledExactlyOnceWith({
+      id: 'global',
+      data: expect.objectContaining({
+        css: {
+          original: 'a { color: red; }',
+          compiled: '/* a { color: red; } compiled for 0 */',
+        },
+      }),
+    });
+    // The view opened next starts from it.
+    expect(cachedAutoSave(store)?.css.compiled).toBe(
+      '/* a { color: red; } compiled for 0 */',
     );
-    act(() => vi.advanceTimersByTime(2000));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
     expect(updateAutoSave).toHaveBeenCalledOnce();
+  });
+
+  it('sends a save only once the one before it has finished', async () => {
+    let finishFirstSave = () => {};
+    updateAutoSave.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishFirstSave = resolve;
+        }),
+    );
+    const { result, unmount } = render();
+    editCss('a { color: red; }');
+    act(() => vi.advanceTimersByTime(1000));
+    expect(updateAutoSave).toHaveBeenCalledOnce();
+    expect(result.current).toBe(true);
+    editCss('a { color: blue; }');
+    unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(updateAutoSave).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      finishFirstSave();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(updateAutoSave).toHaveBeenCalledTimes(2);
+    expect(updateAutoSave.mock.calls[1][0].data.css.original).toBe(
+      'a { color: blue; }',
+    );
   });
 
   it('saves nothing that is not a change, or while disabled', () => {

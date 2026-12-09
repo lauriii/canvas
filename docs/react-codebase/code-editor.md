@@ -51,6 +51,7 @@ class compiledJs,compiledCss,globalAssetCompiledJs,globalAssetCompiledCss compil
 class indexTailwindCssClasses,compileJavaScript,compileCss,compileTailwindCss mainProcesses
 class extractClassNames,swcCompiler,lightningCss,tailwindCssCompiler steps
 ```
+
 ## Global CSS in Build
 
 Build's **Global CSS** section edits the global asset library without a code
@@ -62,7 +63,10 @@ component. It shares the code editor's state and saving:
   `useAutoSaveGlobalAssetLibrary()`, to the library's one auto-save entry.
 - Each change is written at once to the query cache entry of that auto-save,
   and saved a second after the last change. Saving does not refetch the entry.
-  A change still waiting when the view closes is saved right away.
+  A change still waiting when the view closes is saved right away, after its
+  CSS is compiled again: the view compiles a second after a change, so its
+  compiled CSS may still be the old one.
+- Saves are sent one at a time, in the order they were made, from every view.
 
 So going from the section to the code editor's **Global CSS** tab, or back,
 opens the latest change, even before it is saved, and an earlier save can't
