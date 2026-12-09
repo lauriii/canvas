@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import clsx from 'clsx';
 import { useParams } from 'react-router';
 import { useDraggable } from '@dnd-kit/core';
@@ -15,6 +15,7 @@ import {
   ItemInEditModeStatus,
 } from '@/components/list/EditModeVisibility';
 import PatternItem from '@/components/list/PatternItem';
+import SidebarNode from '@/components/sidePanel/SidebarNode';
 import UnifiedMenu from '@/components/UnifiedMenu';
 import {
   findExposedSlotEntry,
@@ -33,6 +34,7 @@ import { selectActivePanel } from '@/features/ui/primaryPanelSlice';
 import { selectSelection } from '@/features/ui/uiSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useComponentSelection from '@/hooks/useComponentSelection';
+import { PreviewAsEditorScope } from '@/hooks/usePreviewAsEditor';
 
 import type React from 'react';
 import type { ItemInEditMode } from '@/features/build/editModeKit';
@@ -116,8 +118,14 @@ const ListItem: React.FC<{
     },
   });
 
+  // Build's "See as editors" only shows what editors get: there is no layout
+  // to add to, so rows can't be dragged and have no menu.
+  // @see PreviewAsEditorScope
+  const isPreviewOnly = useContext(PreviewAsEditorScope);
+
   // Disable drag for broken components
-  const isDraggable = () => ('broken' in item ? !item.broken : true);
+  const isDraggable = () =>
+    !isPreviewOnly && ('broken' in item ? !item.broken : true);
 
   // Resolves where Insert places the item: relative to the current selection,
   // or into the content region. Returns `inherited` when the target is an
@@ -262,6 +270,23 @@ const ListItem: React.FC<{
   );
 
   const renderItem = () => {
+    if (isPreviewOnly) {
+      return (
+        <SidebarNode
+          title={item.name}
+          variant={
+            type === 'pattern'
+              ? 'pattern'
+              : type === 'dynamicComponent' ||
+                  (item as CanvasComponent).source === 'Blocks'
+                ? 'dynamicComponent'
+                : 'component'
+          }
+          broken={'broken' in item && item.broken}
+          trailingContent={trailingContent}
+        />
+      );
+    }
     if (type === 'pattern') {
       return (
         <PatternItem

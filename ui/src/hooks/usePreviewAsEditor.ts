@@ -30,7 +30,9 @@ export const SHARED_PART_PERMISSIONS = [
  * Previews what it wraps as an editor, wherever it is rendered.
  *
  * Build's Editors' library shows Edit's Add panel in a sheet with it, so the
- * panel leaves out what editors don't get, though the route is Build's.
+ * panel leaves out what editors don't get, though the route is Build's. It
+ * only shows: Library rows in it can't be inserted or dragged, and have no
+ * menu.
  *
  * @see SeeAsEditorsSheet
  */

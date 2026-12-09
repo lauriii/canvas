@@ -4,6 +4,7 @@ import { screen } from '@testing-library/react';
 
 import ListItem from '@/components/list/ListItem';
 import { LayoutItemType } from '@/features/ui/primaryPanelSlice';
+import { PreviewAsEditorScope } from '@/hooks/usePreviewAsEditor';
 import { renderWithProviders } from '@/utils/test-utils';
 
 import type { JSComponent } from '@/types/Component';
@@ -20,7 +21,7 @@ vi.mock('@/components/HeadlessComponentPreview', () => ({
 
 vi.mock('@/components/list/CodeComponentItem', () => ({
   default: ({ component }: { component: JSComponent }) => (
-    <div>{component.name}</div>
+    <div data-testid="code-component-item">{component.name}</div>
   ),
 }));
 
@@ -72,5 +73,38 @@ describe('ListItem', () => {
     await user.hover(screen.getByText('Example'));
 
     expect(await screen.findByText('Example app preview')).toBeInTheDocument();
+  });
+
+  it('can be dragged, with its menu', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/editor/canvas_page/7']}>
+        <ListItem item={component} type={LayoutItemType.COMPONENT} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('listitem')).toHaveAttribute(
+      'aria-roledescription',
+      'draggable',
+    );
+    expect(screen.getByTestId('code-component-item')).toBeInTheDocument();
+  });
+
+  it('only shows the item in Build\'s "See as editors": no drag, no menu', () => {
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/build/library']}>
+        <PreviewAsEditorScope.Provider value={true}>
+          <ListItem item={component} type={LayoutItemType.COMPONENT} />
+        </PreviewAsEditorScope.Provider>
+      </MemoryRouter>,
+    );
+
+    const row = screen.getByRole('listitem');
+    expect(row).toHaveTextContent('Example');
+    expect(row).not.toHaveAttribute('aria-roledescription');
+    expect(row).not.toHaveAttribute('tabindex');
+    expect(screen.queryByTestId('code-component-item')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /contextual menu/i }),
+    ).toBeNull();
   });
 });
