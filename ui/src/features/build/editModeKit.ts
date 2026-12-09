@@ -11,7 +11,11 @@ import { useSetPatternHiddenInEditModeMutation } from '@/services/patterns';
 import { hasPermission } from '@/utils/permissions';
 
 import type { FolderData } from '@/components/list/FolderList';
-import type { EditModeVisibility, FolderInList } from '@/types/Component';
+import type {
+  EditModeVisibility,
+  FolderInList,
+  FolderType,
+} from '@/types/Component';
 
 /**
  * The Edit-mode kit: which components and patterns editors can add.
@@ -129,10 +133,14 @@ export const resolveEditModeVisibility = (
 };
 
 /**
- * Returns the folder of a kind that holds an item, if any.
+ * Returns the folder of a type that holds an item, if any.
+ *
+ * @param kind
+ *   The folder type, e.g. "component", or "js_component" for code components
+ *   that are not in the Library.
  */
 export const getItemFolder = (
-  kind: EditModeKitKind,
+  kind: EditModeKitKind | FolderType,
   itemId: string,
   folders: FolderData | undefined,
 ): (FolderData['folders'][string] & { id: string }) | null => {

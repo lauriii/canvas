@@ -123,9 +123,40 @@ export function useDropOnFolderHandler() {
 
     // Handle component/code being dropped into folder or uncategorized.
     const componentId = String(active.id);
-    const priorFolderId = folders.componentIndexedFolders?.[componentId];
-    const priorFolder = folders.folders[priorFolderId];
     const newFolderId = destination === 'folder' ? String(over?.id) : null;
+    await moveToFolder(
+      componentId,
+      folders.componentIndexedFolders?.[componentId] ?? null,
+      newFolderId,
+    );
+  };
+
+  /**
+   * Moves an item from one folder to another, or out of its folder.
+   *
+   * The folders listing updates at once, and is restored if the server
+   * rejects the change.
+   *
+   * @param componentId
+   *   The item's id in its folder, e.g. "js.card" or a pattern id.
+   * @param priorFolderId
+   *   The folder that holds the item, if any. Folder item ids are only unique
+   *   per folder type: callers that know the item's type pass its folder.
+   *   @see getItemFolder()
+   * @param newFolderId
+   *   The folder to move it to, or null to take it out of its folder.
+   */
+  const moveToFolder = async (
+    componentId: string,
+    priorFolderId: string | null,
+    newFolderId: string | null,
+  ) => {
+    if (!folders) {
+      throw new Error(
+        'Folders data is not available, please wait and try again.',
+      );
+    }
+    const priorFolder = priorFolderId ? folders.folders[priorFolderId] : null;
     const newFolder = newFolderId ? folders.folders[newFolderId] : null;
 
     if (priorFolderId === newFolderId) {
@@ -213,5 +244,5 @@ export function useDropOnFolderHandler() {
     }
   };
 
-  return { handleFolderDrop };
+  return { handleFolderDrop, moveToFolder };
 }
