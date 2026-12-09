@@ -4,18 +4,19 @@
 request:
   messages:
   - role: user
-    text: '<context>
-
+    text: |-
+      <context>
       The user is currently working on a canvas_page entity. User has not selected any particular component from the page. Page title is empty. Page description is empty.
 
+      <current_layout>
+      # `uuid` and `linked` are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.
+      content: []
+      </current_layout>
       </context>
 
-
       <user_message>
-
       Create me a landing page for a university site
-
-      </user_message>'
+      </user_message>
     images: {}
     remote_files: {}
     tools: null
