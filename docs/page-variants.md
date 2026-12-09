@@ -120,11 +120,16 @@ Running database updates on a site that used page regions:
 
 - Installs the `page_variant` entity type, the `page_variant` selection field on
   `canvas_page`, the marker component, and `canvas.settings`.
-- Enables `canvas_page_template_component` and converts each theme's page
-  regions into one page variant: the theme page template component with the
-  marker in its `content` slot and each region's components in the matching
-  slot, so the upgraded site renders markup identical to before. The default
-  theme's variant becomes the site default.
+- Enables `canvas_page_template_component` and converts the default theme's
+  enabled page regions into one page variant, `theme_{theme}`: the theme page
+  template component with the marker in its `content` slot and each region's
+  components in the matching slot, so the upgraded site renders markup
+  identical to before. That variant becomes the site default.
+- Converts no other theme's regions and no disabled regions. If the default
+  theme has no enabled regions, it creates no variant and sets no site default,
+  so core block layout keeps rendering the page.
+- Deletes each enabled region that the default theme no longer declares. Such a
+  stale region cannot render.
 
 Review the generated variant afterward: the conversion preserves content and the
 theme's markup, but restructuring it into plain Canvas components (dropping the
@@ -141,3 +146,52 @@ variant uses one, the module can be uninstalled.
 Consumers updated for page variants: `canvas_translate` (config translation),
 `canvas_oauth` (a `canvas_page_variant` OAuth scope), and `canvas_ai` (agents
 place components only in the `content` region).
+
+### Deploying to more than one environment
+
+A site that deploys configuration with config sync updates one environment
+first:
+
+1. Deploy the new code and run the database updates (`drush updatedb`).
+2. Export the configuration (`drush config:export`) and commit it with the code.
+
+On every other environment, deploy that code and configuration, then run
+`drush deploy`. It runs the database updates, then imports the exported
+configuration.
+
+The database updates convert the regions again on each environment, with the
+same identifiers as on the first one. When the sync directory holds the
+exported variant, the conversion reuses its UUIDs. Otherwise it derives them
+from the variant ID. So the import does not recreate the variant, and each
+environment keeps:
+
+- the site default variant (`canvas.settings:default_page_variant`);
+- the translations of region components, which become translations of the
+  variant;
+- the pending region drafts, which become one draft of the variant. The draft
+  survives the import only when the environment's region configuration matches
+  the exported one. Otherwise the import replaces the variant's tree with the
+  exported one and discards the draft, as for any other configuration change.
+
+### Environments updated with Canvas 1.12.0
+
+Canvas 1.12.0 converted the regions with random identifiers. A site that ran
+that update on more than one environment has a different variant UUID on each
+of them. Importing one environment's export on another environment recreates
+the variant there:
+
+- the variant's draft on that environment is discarded;
+- each page's explicit selection of the variant is cleared, also in pages'
+  drafts. Those pages render with the site default variant.
+
+Before that import, on each environment that receives it:
+
+- Note the variant's pending changes. Make them on the environment you export
+  from and publish them there before you export, or redo them after the import.
+- List the pages that select the variant, and select it again on those pages
+  after the import. Replace `theme_olivero` with the variant ID. The command
+  does not list selections that exist only in pages' drafts.
+
+```bash
+drush php:eval "print implode(PHP_EOL, \Drupal::entityTypeManager()->getStorage('canvas_page')->getQuery()->accessCheck(FALSE)->condition('page_variant', 'theme_olivero')->execute()) . PHP_EOL;"
+```

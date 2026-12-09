@@ -393,3 +393,9 @@ contains exactly one "Page content" marker. The site default variant is stored i
 - Config import blocks a created, updated or renamed variant without exactly one "Page content" marker, and a site
   default variant that is absent from or disabled in the imported configuration. See
   `\Drupal\canvas\EventSubscriber\PageVariantConfigImportValidator`.
+- The label, the description and the component inputs are translatable through config translation. Component input overrides are keyed by
+  component instance UUID, as for other component trees.
+- The database update that converts legacy `PageRegion config entities` into a variant generates the same UUIDs on every
+  environment. It reuses the UUIDs of the variant in the sync directory when present, and otherwise derives them from the
+  variant ID, so importing another environment's export does not recreate the variant. See
+  `\Drupal\canvas\PageVariantMigration` and [`page-variants.md`](page-variants.md#deploying-to-more-than-one-environment).
