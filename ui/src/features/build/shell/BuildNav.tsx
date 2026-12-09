@@ -309,11 +309,7 @@ const RailEntry = ({ entry }: { entry: NavEntry }) => {
   const description = describeCount(entry.count);
   return (
     <Tooltip
-      content={
-        typeof entry.count === 'object'
-          ? `${entry.label} · ${entry.count.shown} of ${entry.count.total} shown`
-          : entry.label
-      }
+      content={description ? `${entry.label} · ${description}` : entry.label}
       side="right"
     >
       <IconButton
