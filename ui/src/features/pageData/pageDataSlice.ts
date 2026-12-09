@@ -30,11 +30,17 @@ export const pageDataSlice = createSlice({
   initialState,
   reducers: (create) => ({
     resetPageData: create.reducer(() => initialState),
+    // Merges the given values into the page data. A key whose value is
+    // undefined is removed, such as the index of a multi-select value that is
+    // no longer selected.
     setPageData: create.reducer((state, action: PayloadAction<Values>) => {
-      return {
-        ...state,
-        ...action.payload,
-      };
+      const values: Values = { ...state, ...action.payload };
+      Object.keys(action.payload).forEach((key) => {
+        if (action.payload[key] === undefined) {
+          delete values[key];
+        }
+      });
+      return values;
     }),
     // Initial Page data is a complete snapshot. Replace the current state
     // without creating an undo/redo action.

@@ -231,10 +231,10 @@ const canvasPageDataHandler = {
     if (Object.keys(updates).length > 0) {
       // Keep the formState slice in sync, mirroring what enhancedOnChange does
       // for a real keystroke (see docs/component-and-entity-forms.md). Without
-      // this the formState slice retains the stale value, and the next field
-      // change or AJAX event rebuilds pageData from it
-      // (createPageDataFormStateHandler / PageDataForm's AJAX listener),
-      // clobbering the AI value before it is auto-saved or published.
+      // this the formState slice retains the stale value, and the next AJAX
+      // event rebuilds pageData from it (PageDataForm's AJAX listener),
+      // clobbering the AI value before it is auto-saved or published. Field
+      // changes write only the changed field, so they keep the AI value.
       // @todo Multi-value fields are written as raw arrays here, bypassing the
       //   multi-select normalization in createPageDataFormStateHandler. Only
       //   single-value fields (title, description) are set today. Normalize

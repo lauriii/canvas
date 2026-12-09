@@ -16,7 +16,7 @@ interface UsePageDataFieldHandlersParams {
   formState: PropsValues;
   dispatch: ReturnType<typeof useAppDispatch>;
   formContext: { formId: string } | null;
-  updatePageDataStore: (newFormState: PropsValues) => void;
+  updatePageDataStore: (newFormState: PropsValues, fieldName?: string) => void;
 }
 
 type UsePageDataFieldHandlersResult = UseFieldHandlersResult;

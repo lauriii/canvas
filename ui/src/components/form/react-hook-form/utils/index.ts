@@ -140,7 +140,8 @@ type CreateEnhancedOnChangeParams = {
   formId: string | null | undefined;
   fieldName: string;
   formState: Record<string, any>;
-  updateStore: (newFormState: Record<string, any>) => void;
+  // Writes the form state. fieldName names the field that changed.
+  updateStore: (newFormState: Record<string, any>, fieldName?: string) => void;
   extractNewValue: (e: any) => any;
   validateNewValue?: (e: any, value: any) => ValidationResult;
   errorsText?: ErrorsText;
@@ -215,13 +216,13 @@ export const createEnhancedOnChange = ({
 
     // Validation passed or no validation - proceed with auto-save
     if (!isAjaxing()) {
-      updateStore({ ...formState, [fieldName]: newValue });
+      updateStore({ ...formState, [fieldName]: newValue }, fieldName);
       return;
     }
 
     // AJAX in progress - queue auto-save for after AJAX completion
     const stopListener = () => {
-      updateStore({ ...formState, [fieldName]: newValue });
+      updateStore({ ...formState, [fieldName]: newValue }, fieldName);
     };
     document.addEventListener('drupalAjaxStop', stopListener, {
       once: true,

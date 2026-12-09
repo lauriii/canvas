@@ -68,13 +68,13 @@ export const PageDataFormField = <P extends Record<string, any>>({
     const debounceFormStateToPageDataStore = useDebouncedFormState(
       formStateToPageDataStore,
     );
-    return (newFormState: PropsValues) => {
+    return (newFormState: PropsValues, changedFieldName?: string) => {
       const elementType =
         props.attributes?.type || props.attributes?.['data-canvas-type'];
       if (['checkbox', 'radio'].includes(elementType as string)) {
-        formStateToPageDataStore(newFormState);
+        formStateToPageDataStore(newFormState, changedFieldName);
       } else {
-        debounceFormStateToPageDataStore(newFormState);
+        debounceFormStateToPageDataStore(newFormState, changedFieldName);
       }
     };
   })();

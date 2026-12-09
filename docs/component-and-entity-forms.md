@@ -312,10 +312,17 @@ enhancedOnChange()
   │
   └─► createPageDataFormStateHandler() [debounced]
         │
+        ├─► Keeps only the changed field
         ├─► Filters internal fields (form_build_id, etc.)
         └─► dispatch(setPageData())
               Updates Redux pageData slice
 ```
+
+A page data write holds only the field that changed. A write that waits for
+its debounce timeout does not overwrite other fields, such as a title that the
+AI assistant set in the meantime. A multi-select is written as one key per
+selected value (`field_name[0]`, `field_name[1]` …); the write removes the keys
+of values that are no longer selected.
 
 ---
 

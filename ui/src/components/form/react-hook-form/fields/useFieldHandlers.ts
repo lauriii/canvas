@@ -26,7 +26,7 @@ interface BaseLatestPropsRef {
   formState: PropsValues;
   dispatch: ReturnType<typeof useAppDispatch>;
   formContext: { formId: string } | null;
-  updateStore: (newFormState: PropsValues) => void;
+  updateStore: (newFormState: PropsValues, fieldName?: string) => void;
   field: any;
 }
 
@@ -38,7 +38,7 @@ export interface UseFieldHandlersParams<
   formState: PropsValues;
   dispatch: ReturnType<typeof useAppDispatch>;
   formContext: { formId: string } | null;
-  updateStore: (newFormState: PropsValues) => void;
+  updateStore: (newFormState: PropsValues, fieldName?: string) => void;
   /** Domain-specific values that should be kept fresh in the stable ref. */
   extraRefData?: TExtraRef;
   /**

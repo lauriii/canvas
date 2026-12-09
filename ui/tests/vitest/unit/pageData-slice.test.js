@@ -1,4 +1,5 @@
 import { makeStore } from '@/app/store';
+import { createPageDataFormStateHandler } from '@/components/form/react-hook-form/fields/pageDataFormHandlers';
 import {
   pageDataOwnerSlice,
   pageDataSlice,
@@ -6,6 +7,7 @@ import {
   selectPageDataHistory,
   setInitialPageData,
   setPageData,
+  updatePageDataExternally,
 } from '@/features/pageData/pageDataSlice';
 import {
   initialState,
@@ -49,6 +51,75 @@ describe('Set page state', () => {
     const owner = { entityType: 'canvas_page', entityId: '123' };
 
     expect(pageDataOwnerSlice.reducer(owner, resetPageData())).to.equal(null);
+  });
+});
+
+describe('Page data form writes', () => {
+  const pageDataPresent = (store) =>
+    selectPageDataHistory(store.getState()).present;
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('Should remove keys whose value is undefined', () => {
+    const state = pageDataSlice.reducer(
+      { 'field_tags[0]': 'a', 'field_tags[1]': 'b' },
+      setPageData({ 'field_tags[0]': 'a', 'field_tags[1]': undefined }),
+    );
+    expect(state).to.deep.equal({ 'field_tags[0]': 'a' });
+  });
+
+  it('Should write only the changed field', () => {
+    const store = makeStore({
+      pageData: {
+        present: { 'title[0][value]': 'Old', 'body[0][value]': 'Body' },
+        past: [],
+        future: [],
+      },
+      ui: initialState,
+    });
+    const writePageData = createPageDataFormStateHandler(store.dispatch);
+    // The AI assistant sets the title while a body write waits for its
+    // debounce timeout. The body write holds the form state with the old title.
+    store.dispatch(updatePageDataExternally({ 'title[0][value]': 'AI' }));
+    writePageData(
+      { 'title[0][value]': 'Old', 'body[0][value]': 'Typed' },
+      'body[0][value]',
+    );
+    expect(pageDataPresent(store)).to.deep.include({
+      'title[0][value]': 'AI',
+      'body[0][value]': 'Typed',
+    });
+  });
+
+  it('Should remove the indexes of deselected multi-select values', () => {
+    document.body.innerHTML = `
+      <select multiple data-is-multiselect="true" name="field_tags[]">
+        <option value="a">A</option>
+        <option value="b">B</option>
+        <option value="c">C</option>
+      </select>`;
+    const store = makeStore({
+      pageData: {
+        present: {
+          'title[0][value]': 'Title',
+          'field_tags[0]': 'a',
+          'field_tags[1]': 'b',
+        },
+        past: [],
+        future: [],
+      },
+      ui: initialState,
+    });
+    createPageDataFormStateHandler(store.dispatch)(
+      { 'title[0][value]': 'Title', 'field_tags[]': ['b'] },
+      'field_tags[]',
+    );
+    expect(pageDataPresent(store)).to.deep.equal({
+      'title[0][value]': 'Title',
+      'field_tags[0]': 'b',
+    });
   });
 });
 

@@ -34,26 +34,44 @@ export const extractPageDataValue = (e: any): any => {
 /**
  * Creates a form state handler for page data forms.
  * Handles field filtering and Redux state updates for entity/page forms.
+ *
+ * Pass the name of the changed field to write only that field. A write that
+ * waits for its debounce timeout then does not carry stale values of other
+ * fields, such as a title that the AI assistant set in the meantime. Without
+ * it, the whole form state is written.
  */
 export const createPageDataFormStateHandler = (dispatch: Dispatch) => {
-  return (newFormState: PropsValues) => {
-    const values = Object.keys(newFormState).reduce(
+  return (newFormState: PropsValues, fieldName?: string) => {
+    const changedState =
+      fieldName === undefined
+        ? newFormState
+        : { [fieldName]: newFormState[fieldName] };
+    const values = Object.keys(changedState).reduce(
       (acc: Record<string, any>, key) => {
         if (
           !['changed', 'formId', 'formType', 'externalUpdates'].includes(key)
         ) {
-          const value = newFormState[key];
-          if (
+          const value = changedState[key];
+          const multiselect =
             Array.isArray(value) &&
             // @todo replace this with a better solution in https://www.drupal.org/i/3587609.
-            document.querySelector(
+            document.querySelector<HTMLSelectElement>(
               `select[data-is-multiselect="true"][name="${key}"]`,
-            )
-          ) {
+            );
+          if (multiselect) {
             const baseKey = key.slice(0, -2);
             (value as any[]).forEach((item, index) => {
               acc[`${baseKey}[${index}]`] = item;
             });
+            // Remove the indexes of values that are no longer selected.
+            // setPageData() removes keys whose value is undefined.
+            for (
+              let index = value.length;
+              index < multiselect.options.length;
+              index++
+            ) {
+              acc[`${baseKey}[${index}]`] = undefined;
+            }
             return acc;
           }
           return { ...acc, [key]: value };

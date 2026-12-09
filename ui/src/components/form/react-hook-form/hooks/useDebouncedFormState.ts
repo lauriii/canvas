@@ -46,9 +46,9 @@ export const forgetPendingFormEdit = (edit: PendingFormEdit): void => {
  * @see useUndoRedo
  */
 export const flushPendingFormEdits = (): void => {
-  // Each pending page data write holds a snapshot of the whole form, so the
-  // most recent call must be written last. An edit tracked while flushing,
-  // such as a component's background preview update, is flushed too.
+  // Edits are written in the order they were made, so their undo steps keep
+  // that order. An edit tracked while flushing, such as a component's
+  // background preview update, is flushed too.
   pendingFormEdits.forEach((edit) => edit.flush());
 };
 
