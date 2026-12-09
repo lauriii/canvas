@@ -22,6 +22,11 @@ vi.mock('@/components/list/ComponentList', () => ({
   ),
 }));
 
+// Covered by LibraryPreviewAsEditor.test.tsx.
+vi.mock('@/components/sidePanel/LibraryPreviewAsEditor', () => ({
+  ViewingAsEditorNotice: () => null,
+}));
+
 vi.mock('@/components/list/PatternList', () => ({
   default: ({
     frontendComponentsOnly,

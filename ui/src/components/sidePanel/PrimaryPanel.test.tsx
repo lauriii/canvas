@@ -7,6 +7,7 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 import { makeStore } from '@/app/store';
 import PrimaryPanel from '@/components/sidePanel/PrimaryPanel';
 import { setActivePanel } from '@/features/ui/primaryPanelSlice';
+import { selectPreviewAsEditor, setReturnTo } from '@/features/ui/uiSlice';
 
 import type { useGetExtensionsQuery } from '@/services/extensions';
 import type { Extension } from '@/types/Extensions';
@@ -203,6 +204,50 @@ describe('PrimaryPanel', () => {
       screen.getByRole('heading', { name: 'Library' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Full library')).toBeInTheDocument();
+  });
+
+  it("shows Edit's Library of the page as editors see it from Build's", () => {
+    const store = makeStore({
+      primaryPanel: {
+        activePanel: 'library',
+        isHidden: false,
+        aiPanelOpen: false,
+        manageLibraryTab: null,
+      },
+    });
+    store.dispatch(
+      setReturnTo({ path: '/editor/canvas_page/7', label: 'Services' }),
+    );
+    render(
+      <AppWrapper store={store} location="/pattern/hero" path="*">
+        <PrimaryPanel />
+        <Location />
+      </AppWrapper>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'See as editors' }));
+
+    expect(selectPreviewAsEditor(store.getState())).toBe(true);
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/canvas_page\/7$/,
+    );
+    // The Library stays open: Edit's now.
+    expect(screen.getByText('Insert-only library')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'See as editors' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('offers no "See as editors" to users who cannot build', () => {
+    hasPermissionMock.mockImplementation(
+      (permission: string) => permission === 'patterns',
+    );
+    renderPanel('library', '/pattern/hero');
+
+    expect(screen.getByText('Full library')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'See as editors' }),
+    ).not.toBeInTheDocument();
   });
 
   it('returns to the Build route the brand kit was opened from when another panel opens', () => {

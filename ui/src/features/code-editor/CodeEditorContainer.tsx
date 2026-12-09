@@ -1,9 +1,12 @@
-import { useEffect } from 'react';
-import { Navigate, useParams } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { Navigate, useLocation, useParams } from 'react-router';
 
 import { useAppDispatch } from '@/app/hooks';
 import CodeEditorUi from '@/features/code-editor/CodeEditorUi';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
+import {
+  keepsActivePanel,
+  setActivePanel,
+} from '@/features/ui/primaryPanelSlice';
 import WelcomeCodeEditor from '@/features/welcome/WelcomeCodeEditor';
 import { useGetCodeComponentsQuery } from '@/services/componentAndLayout';
 import { hasPermission } from '@/utils/permissions';
@@ -19,11 +22,19 @@ const CodeEditorContainer = () => {
     },
   );
 
+  // Read once: the panel is chosen when the code editor loads.
+  const keepPanel = useRef(keepsActivePanel(useLocation().state));
+
   /**
-   * Set the active panel to "code" when the code editor loads
+   * Set the active panel to "code" when the code editor loads, unless the
+   * navigation keeps the open panel, such as the Library.
+   *
+   * @see keepsActivePanel()
    */
   useEffect(() => {
-    dispatch(setActivePanel('code'));
+    if (!keepPanel.current) {
+      dispatch(setActivePanel('code'));
+    }
   }, [dispatch]);
 
   if (!codeComponentId || !canEditCodeComponents) {

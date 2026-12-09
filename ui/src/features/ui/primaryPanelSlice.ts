@@ -58,6 +58,24 @@ const saveToLocalStorage = (state: PrimaryPanelState) => {
   }
 };
 
+/**
+ * Navigation state that keeps the open side panel on the route it leads to.
+ *
+ * Routes that open their own panel when they load, such as the code editor's
+ * Code panel, leave it open instead.
+ */
+export interface KeepPanelNavigationState {
+  canvasKeepPanel: true;
+}
+
+/**
+ * Whether navigation state keeps the open side panel.
+ */
+export const keepsActivePanel = (state: unknown): boolean =>
+  !!state &&
+  typeof state === 'object' &&
+  (state as Partial<KeepPanelNavigationState>).canvasKeepPanel === true;
+
 export const primaryPanelSlice = createAppSlice({
   name: 'primaryPanel',
   // `createSlice` will infer the state type from the `initialState` argument

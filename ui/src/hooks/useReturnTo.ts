@@ -51,24 +51,36 @@ const useReturnTo = () => {
   const { pathname, search } = useLocation();
   const returnTo = useAppSelector(selectReturnTo);
 
-  const returnToPage = useCallback(() => {
-    // The page data form was unmounted (or read-only) while away, so its
-    // cached version won't reflect AJAX updates. Fetch it again.
-    dispatch(
-      pageDataFormApi.util.invalidateTags([
-        { type: 'PageDataForm', id: 'FORM' },
-      ]),
-    );
-    const target = returnTo?.path ?? EDIT_HOME_PATH;
-    if (target === `${pathname}${search}`) {
-      return;
-    }
-    navigate(target, {
-      state: { canvasReturn: true } satisfies ReturnNavigationState,
-    });
-  }, [dispatch, navigate, pathname, search, returnTo]);
+  // Extra navigation state can say where the user came from, for a way back.
+  const returnToPageWithState = useCallback(
+    (state: Record<string, unknown>) => {
+      // The page data form was unmounted (or read-only) while away, so its
+      // cached version won't reflect AJAX updates. Fetch it again.
+      dispatch(
+        pageDataFormApi.util.invalidateTags([
+          { type: 'PageDataForm', id: 'FORM' },
+        ]),
+      );
+      const target = returnTo?.path ?? EDIT_HOME_PATH;
+      if (target === `${pathname}${search}`) {
+        return;
+      }
+      navigate(target, {
+        state: {
+          ...state,
+          canvasReturn: true,
+        } satisfies ReturnNavigationState,
+      });
+    },
+    [dispatch, navigate, pathname, search, returnTo],
+  );
 
-  return { returnTo, returnToPage };
+  const returnToPage = useCallback(
+    () => returnToPageWithState({}),
+    [returnToPageWithState],
+  );
+
+  return { returnTo, returnToPage, returnToPageWithState };
 };
 
 export default useReturnTo;

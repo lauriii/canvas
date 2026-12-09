@@ -5,6 +5,7 @@ import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import ComponentList from '@/components/list/ComponentList';
 import PatternList from '@/components/list/PatternList';
+import { ViewingAsEditorNotice } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import LibraryToolbar from '@/components/sidePanel/LibraryToolbar';
 import {
   selectLibraryTab,
@@ -44,6 +45,7 @@ const Library = ({ insertOnly = false }: LibraryProps) => {
 
   return (
     <>
+      {insertOnly && <ViewingAsEditorNotice />}
       <Tabs.Root
         value={tab}
         onValueChange={(value) => dispatch(setLibraryTab(value))}

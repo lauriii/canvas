@@ -9,6 +9,7 @@ import ExtensionsList from '@/components/extensions/ExtensionsList';
 import Code from '@/components/sidePanel/Code';
 import Content from '@/components/sidePanel/Content';
 import Library from '@/components/sidePanel/Library';
+import { SeeAsEditorsButton } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import Pages from '@/components/sidePanel/Pages';
 import Templates from '@/components/sidePanel/Templates';
 import BrandKitPanel from '@/features/brandKit/BrandKitPanel';
@@ -93,6 +94,8 @@ export const PrimaryPanel = () => {
     isLoadingExtensions,
   ]);
 
+  const showSeeAsEditors = activePanel === 'library' && routeMode === 'build';
+
   const panelMap: Record<string, string> = {
     // Edit's Library only adds to the page; Build's manages the catalog.
     library: routeMode === 'edit' ? 'Add' : 'Library',
@@ -118,7 +121,13 @@ export const PrimaryPanel = () => {
             <Heading as="h4" size="2" trim="both">
               {panelMap[activePanel]}
             </Heading>
-            <Box ml="auto">
+            {/* Build's Library chooses what Edit's offers: this shows it. */}
+            {showSeeAsEditors && (
+              <Box ml="auto" mr="3">
+                <SeeAsEditorsButton />
+              </Box>
+            )}
+            <Box ml={showSeeAsEditors ? undefined : 'auto'}>
               <Button
                 ml="auto"
                 mr="0"
