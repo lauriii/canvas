@@ -75,7 +75,7 @@ final class CanvasBuilder extends ControllerBase {
   /**
    * The conversation IDs a request may send.
    */
-  private const CONVERSATION_ID_PATTERN = '/^[A-Za-z0-9_-]{1,64}$/';
+  private const CONVERSATION_ID_PATTERN = '/^[A-Za-z0-9_-]{1,64}\z/';
 
   /**
    * Prefixes the conversation ID in the tag every provider call carries.

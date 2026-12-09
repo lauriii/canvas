@@ -169,6 +169,7 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     return [
       'a character outside the allowed set' => ['conv/1'],
       '65 characters' => [str_repeat('a', 65)],
+      'a trailing newline' => ["conv_1\n"],
       'not a string' => [5],
     ];
   }
