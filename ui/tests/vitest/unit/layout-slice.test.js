@@ -12,13 +12,18 @@ import {
   setLayoutModel,
   shiftNode,
   sortNode,
+  updateExistingComponentValues,
 } from '@/features/layout/layoutModelSlice';
 import { setPageData } from '@/features/pageData/pageDataSlice';
 import {
+  selectSelection,
   selectUndoItem,
+  setSelection,
   initialState as uiInitialState,
   UndoRedoActionCreators,
 } from '@/features/ui/uiSlice';
+import { componentAndLayoutApi } from '@/services/componentAndLayout';
+import { previewApi } from '@/services/preview';
 
 import layoutFixture from '../../fixtures/layout-default.json';
 
@@ -398,5 +403,45 @@ describe('Add new component to layout', () => {
     expect(selectLayout(store.getState())).to.deep.equal(layoutBefore);
 
     consoleErrorSpy.mockRestore();
+  });
+});
+
+describe('Update existing component values', () => {
+  it('Should re-select a selected component through Redux only', async () => {
+    const store = makeStore();
+    const uuid = 'static-static-card2df';
+    store.dispatch(setLayoutModel(layout));
+    await store.dispatch(
+      componentAndLayoutApi.util.upsertQueryData('getComponents', undefined, {
+        'sdc.canvas_test_sdc.my-cta': { propSources: { text: {}, href: {} } },
+      }),
+    );
+    store.dispatch(setSelection({ items: [uuid] }));
+    const updateComponent = vi
+      .spyOn(previewApi.endpoints.updateComponent, 'initiate')
+      .mockReturnValue(() => Promise.resolve({ data: {} }));
+    const selections = [];
+    store.subscribe(() => {
+      const { items } = selectSelection(store.getState());
+      if (items !== selections.at(-1)) {
+        selections.push(items);
+      }
+    });
+
+    // Fails if the thunk reads drupalSettings.canvas.componentSelectionUtils,
+    // which is not set here.
+    await store.dispatch(
+      updateExistingComponentValues({
+        componentToUpdateId: uuid,
+        values: { text: 'Updated' },
+      }),
+    );
+
+    expect(updateComponent).toHaveBeenCalledOnce();
+    expect(updateComponent.mock.calls[0][0].model.resolved.text).toBe(
+      'Updated',
+    );
+    // Deselected while the form re-renders, then the same component again.
+    expect(selections).toEqual([[], [uuid]]);
   });
 });
