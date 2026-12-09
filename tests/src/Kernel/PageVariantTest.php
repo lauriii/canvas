@@ -19,6 +19,7 @@ use Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\canvas\Plugin\Validation\Constraint\PageVariantHasContentMarkerConstraintValidator;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\ConfigException;
@@ -264,6 +265,16 @@ final class PageVariantTest extends CanvasKernelTestBase {
       'A page variant must contain only one "Page content" placement, but found 2.',
       self::markerViolations($two),
     );
+
+    // The count used outside constraints, such as by config import, accepts a
+    // list and a config sequence keyed by component instance UUID.
+    $marker = self::markerInstance();
+    self::assertSame(1, PageVariantHasContentMarkerConstraintValidator::countPageContentMarkers([$marker]));
+    self::assertSame(2, PageVariantHasContentMarkerConstraintValidator::countPageContentMarkers([
+      $marker['uuid'] => $marker,
+      'aaaaaaaa-0000-4000-8000-000000000000' => self::markerInstance(),
+    ]));
+    self::assertSame(0, PageVariantHasContentMarkerConstraintValidator::countPageContentMarkers([]));
   }
 
   /**

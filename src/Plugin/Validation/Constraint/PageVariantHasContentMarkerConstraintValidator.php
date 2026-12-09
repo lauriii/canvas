@@ -24,14 +24,11 @@ final class PageVariantHasContentMarkerConstraintValidator extends ConstraintVal
     // null (an empty tree, which has zero markers).
     $items = match (TRUE) {
       $value instanceof ComponentTreeItemList => $value->getValue(),
-      \is_array($value) => \array_values($value),
+      \is_array($value) => $value,
       default => [],
     };
 
-    $marker_count = \count(\array_filter(
-      \array_column($items, 'component_id'),
-      static fn (string $component_id): bool => $component_id === Marker::PAGE_CONTENT_COMPONENT_ID,
-    ));
+    $marker_count = self::countPageContentMarkers($items);
 
     if ($marker_count === 0) {
       $this->context->buildViolation($constraint->missingMessage)->addViolation();
@@ -41,6 +38,25 @@ final class PageVariantHasContentMarkerConstraintValidator extends ConstraintVal
         ->setParameter('@count', (string) $marker_count)
         ->addViolation();
     }
+  }
+
+  /**
+   * Counts the "Page content" markers in a component tree.
+   *
+   * Also used where constraints do not run, such as config import.
+   *
+   * @param array $items
+   *   The component tree items: a list, or a config sequence keyed by
+   *   component instance UUID.
+   *
+   * @return int
+   *   The number of items whose component is the "Page content" marker.
+   */
+  public static function countPageContentMarkers(array $items): int {
+    return \count(\array_filter(
+      \array_column(\array_values($items), 'component_id'),
+      static fn (mixed $component_id): bool => $component_id === Marker::PAGE_CONTENT_COMPONENT_ID,
+    ));
   }
 
 }
