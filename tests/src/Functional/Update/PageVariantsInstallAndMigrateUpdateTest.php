@@ -167,41 +167,61 @@ final class PageVariantsInstallAndMigrateUpdateTest extends CanvasUpdatePathTest
    * next.
    */
   public function testAdoptsSyncDirectoryUuids(): void {
-    // The first environment ran the migration with random UUIDs. Only its
-    // identifiers matter here, so its tree is reduced to the template and the
-    // marker.
+    // The first environment ran the migration with random UUIDs, then exported
+    // its config. Its export holds the same tree as this environment's
+    // migration builds, under the first environment's identifiers. The
+    // component versions are filled in once the updates have created the
+    // components: the migration reads only the identifiers.
     $first_environment = [
       'uuid' => 'a3c9d7e2-4f1b-4c8a-9e6d-2b7f0c1a5d34',
       'template' => 'b1e8f4a6-3c2d-4e7f-8a9b-0c1d2e3f4a5b',
       'marker' => 'c7d6e5f4-a3b2-4c1d-9e0f-1a2b3c4d5e6f',
     ];
-    $sync_storage = \Drupal::service('config.storage.sync');
-    \assert($sync_storage instanceof StorageInterface);
-    $sync_storage->write('canvas.page_variant.theme_stark', [
+    $export = [
       'uuid' => $first_environment['uuid'],
       'langcode' => 'en',
       'status' => TRUE,
-      'dependencies' => [],
+      'dependencies' => [
+        'config' => [
+          'canvas.component.block.system_powered_by_block',
+          'canvas.component.' . Marker::PAGE_CONTENT_COMPONENT_ID,
+          'canvas.component.theme_page_template.stark',
+        ],
+      ],
       'id' => 'theme_stark',
       'label' => 'Stark theme',
-      'description' => '',
+      'description' => NULL,
       'component_tree' => [
         $first_environment['template'] => [
           'uuid' => $first_environment['template'],
           'component_id' => 'theme_page_template.stark',
-          'component_version' => 'ffffffffffffffff',
+          'component_version' => '',
           'inputs' => [],
         ],
         $first_environment['marker'] => [
-          'uuid' => $first_environment['marker'],
-          'component_id' => Marker::PAGE_CONTENT_COMPONENT_ID,
-          'component_version' => 'ffffffffffffffff',
           'parent_uuid' => $first_environment['template'],
           'slot' => 'content',
+          'uuid' => $first_environment['marker'],
+          'component_id' => Marker::PAGE_CONTENT_COMPONENT_ID,
+          'component_version' => '',
           'inputs' => [],
         ],
+        '5d306ef8-0778-4bd2-adcf-59e764ee73d5' => [
+          'parent_uuid' => $first_environment['template'],
+          'slot' => 'sidebar_first',
+          'uuid' => '5d306ef8-0778-4bd2-adcf-59e764ee73d5',
+          'component_id' => 'block.system_powered_by_block',
+          'component_version' => '',
+          'inputs' => [
+            'label' => '',
+            'label_display' => '0',
+          ],
+        ],
       ],
-    ]);
+    ];
+    $sync_storage = \Drupal::service('config.storage.sync');
+    \assert($sync_storage instanceof StorageInterface);
+    $sync_storage->write('canvas.page_variant.theme_stark', $export);
 
     $this->runUpdates();
 
@@ -214,11 +234,28 @@ final class PageVariantsInstallAndMigrateUpdateTest extends CanvasUpdatePathTest
     $this->assertSame($first_environment['template'], $by_component[Marker::PAGE_CONTENT_COMPONENT_ID]['parent_uuid']);
     $this->assertSame($first_environment['template'], $by_component['block.system_powered_by_block']['parent_uuid']);
 
-    // The deploy then imports the export. With matching UUIDs the variant is
-    // not recreated, so the draft built from the pending `stark.sidebar_first`
-    // region draft survives, and the variant stays the site default.
-    $this->copyConfig(\Drupal::service(StorageCacheInterface::class), $sync_storage);
+    // Both environments run the same code, so the export's component versions
+    // are this environment's. With them, the migration built exactly the first
+    // environment's export.
+    $active_storage = \Drupal::service(StorageCacheInterface::class);
+    \assert($active_storage instanceof StorageInterface);
+    $versions = \array_column($variant->getComponentTree()->getValue(), 'component_version', 'component_id');
+    foreach ($export['component_tree'] as &$item) {
+      $item['component_version'] = $versions[$item['component_id']];
+    }
+    unset($item);
+    $this->assertSame($export, $active_storage->read('canvas.page_variant.theme_stark'));
+
+    // The deploy then imports the export. The rest of the sync directory equals
+    // the active config, so the variant is the only config the import may
+    // change. With matching UUIDs it is left in place. A UUID mismatch would
+    // recreate it, which discards its auto-saved draft.
+    $this->copyConfig($active_storage, $sync_storage);
+    $sync_storage->write('canvas.page_variant.theme_stark', $export);
+    $this->assertNotContains('canvas.page_variant.theme_stark', $this->configImporter()->getUnprocessedConfiguration('create'));
     $this->configImporter()->import();
+    // The draft built from the pending `stark.sidebar_first` region draft
+    // survives, and the variant stays the site default.
     $auto_save_manager = \Drupal::service(AutoSaveManager::class);
     \assert($auto_save_manager instanceof AutoSaveManager);
     $variant = PageVariant::load('theme_stark');
