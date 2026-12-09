@@ -502,11 +502,13 @@ export const ContentTemplatesSection = () => {
             id: 'page-template',
             header: 'Page template',
             cell: (row) => {
-              const name = row.template.status
-                ? pageTemplateName(row.template)
-                : null;
+              // Kept while disabled: it is used again once enabled.
+              const name = pageTemplateName(row.template);
               return (
-                <Text size="2" color={name ? undefined : 'gray'}>
+                <Text
+                  size="2"
+                  color={name && row.template.status ? undefined : 'gray'}
+                >
                   {name ?? '—'}
                 </Text>
               );
@@ -558,7 +560,8 @@ export const ContentTemplateItemPage = () => {
       entityTypeId: row?.template.entityType ?? '',
       bundle: row?.template.bundle ?? '',
     },
-    { skip: !row },
+    // A disabled template shows nothing, as in the list.
+    { skip: !row || !row.template.status },
   );
 
   if (!row) {
@@ -650,17 +653,24 @@ export const ContentTemplateItemPage = () => {
       >
         <ItemCard
           title="Applies to"
-          aside={usage && summarizeTemplateUsage(usage)}
+          aside={template.status && usage && summarizeTemplateUsage(usage)}
           testId="canvas-build-item-applies-to"
         >
-          <Text as="p" size="2">
-            {describeTemplateUsage(
-              row.bundleLabel,
-              template.viewModeLabel,
-              usage,
-            )}
-            .
-          </Text>
+          {template.status ? (
+            <Text as="p" size="2">
+              {describeTemplateUsage(
+                row.bundleLabel,
+                template.viewModeLabel,
+                usage,
+              )}
+              .
+            </Text>
+          ) : (
+            <Text as="p" size="2" color="gray">
+              Not shown while disabled. Once enabled, it lays out every{' '}
+              {row.bundleLabel} shown as {template.viewModeLabel}.
+            </Text>
+          )}
         </ItemCard>
         <ItemCard
           title="Page template"

@@ -104,6 +104,15 @@ vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
               }),
             },
           },
+          video: {
+            label: 'Video',
+            viewModes: {
+              full: template('media', 'video', 'full', 'Full content', {
+                status: false,
+                pageVariant: 'landing',
+              }),
+            },
+          },
         },
       },
     },
@@ -226,12 +235,20 @@ describe('ContentTemplatesSection', () => {
     );
     expect(teaser.getByText('Disabled')).toBeInTheDocument();
     expect(teaser.getByText('Not shown while disabled')).toBeInTheDocument();
+    // Not full content, so no page template.
+    expect(teaser.getByText('—')).toBeInTheDocument();
 
     const image = within(
       screen.getByRole('row', { name: 'Image · Full content' }),
     );
     expect(image.getByText('Landing')).toBeInTheDocument();
     expect(image.getByText('No Image media items yet')).toBeInTheDocument();
+
+    // A disabled template keeps its page template: it is used once enabled.
+    const video = within(
+      screen.getByRole('row', { name: 'Video · Full content' }),
+    );
+    expect(video.getByText('Landing')).toBeInTheDocument();
   });
 
   it('filters by type and status in the query string', () => {
@@ -333,8 +350,13 @@ describe('ContentTemplateItemPage', () => {
     expect(pageTemplate.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('has no page template for other view modes', () => {
+  it('has no page template for other view modes, and applies to nothing while disabled', () => {
     renderAt('/build/content-templates/node.article.teaser');
+    expect(
+      within(screen.getByTestId('canvas-build-item-applies-to')).getByText(
+        /^Not shown while disabled\. Once enabled, it lays out every Article/,
+      ),
+    ).toBeInTheDocument();
     expect(
       screen.getByText('None. Only full content is shown as a page.'),
     ).toBeInTheDocument();
