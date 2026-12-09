@@ -25,6 +25,10 @@ import {
   UndoRedoActionCreators,
 } from '@/features/ui/uiSlice';
 import { useUndoRedo } from '@/hooks/useUndoRedo';
+import {
+  popCanvasLayoutRequest,
+  pushCanvasLayoutRequest,
+} from '@/services/baseQuery';
 import { isAjaxing } from '@/utils/isAjaxing';
 
 vi.mock('@/utils/isAjaxing', () => ({ isAjaxing: vi.fn() }));
@@ -755,8 +759,17 @@ describe('Undo/redo timeline works across slices', () => {
   });
 });
 
-describe('Undo/redo with a pending page data edit', () => {
+describe('Undo/redo with a pending edit', () => {
   const typedPageData = { title: [{ value: 'Typed title' }] };
+  const typedLayout = {
+    ...layout,
+    model: {
+      'static-static-card1ab': {
+        ...layout.model['static-static-card1ab'],
+        text: 'Typed text',
+      },
+    },
+  };
   let store;
   let result;
 
@@ -765,6 +778,7 @@ describe('Undo/redo with a pending page data edit', () => {
     vi.mocked(isAjaxing).mockReturnValue(false);
     store = makeStore({
       pageData: { present: pageData, past: [], future: [] },
+      layoutModel: { present: layout, past: [], future: [] },
     });
     // Two page data fields' debounced store writes, as in PageDataFormField.
     ({ result } = renderHook(
@@ -852,6 +866,62 @@ describe('Undo/redo with a pending page data edit', () => {
     const pageState = selectPageDataHistory(store.getState());
     expect(pageState.present).to.deep.equal(pageData);
     expect(pageState.future).to.have.lengthOf(1);
+    expect(store.getState().ui.redoStack).to.have.lengthOf(1);
+  });
+
+  it('waits for an in-flight layout request and its response before it undoes', async () => {
+    // A component prop PATCH is in flight, as in updateComponent's
+    // onQueryStarted().
+    pushCanvasLayoutRequest();
+    act(() => result.current.undoRedo.dispatchUndo());
+    // Nothing happens while the request runs.
+    expect(selectLayoutHistory(store.getState()).past).to.have.lengthOf(0);
+
+    // onQueryStarted() pops the request, which fires
+    // canvasLayoutRequestComplete, and then sets the layout model from the
+    // response in the same task.
+    act(() => {
+      popCanvasLayoutRequest();
+      store.dispatch(setLayoutModel(typedLayout));
+    });
+    await act(async () => {});
+
+    // Undo reverts the prop edit from the response.
+    const layoutState = selectLayoutHistory(store.getState());
+    expect(layoutState.present.model).to.deep.equal(layout.model);
+    expect(layoutState.future).to.have.lengthOf(1);
+    expect(layoutState.future[0].model).to.deep.equal(typedLayout.model);
+    expect(selectRedoItem(store.getState())?.targetSlice).to.eq('layoutModel');
+  });
+
+  it('applies undo and redo pressed during a layout request in order', async () => {
+    const earlierLayout = {
+      ...layout,
+      model: {
+        'static-static-card1ab': {
+          ...layout.model['static-static-card1ab'],
+          text: 'Earlier text',
+        },
+      },
+    };
+    store.dispatch(setLayoutModel(earlierLayout));
+    pushCanvasLayoutRequest();
+    act(() => result.current.undoRedo.dispatchUndo());
+    act(() => result.current.undoRedo.dispatchUndo());
+    act(() => result.current.undoRedo.dispatchRedo());
+    act(() => {
+      popCanvasLayoutRequest();
+      store.dispatch(setLayoutModel(typedLayout));
+    });
+    await act(async () => {});
+
+    // Both undo presses reverted the edits from the latest, and the redo then
+    // restored the earlier one.
+    const layoutState = selectLayoutHistory(store.getState());
+    expect(layoutState.present.model).to.deep.equal(earlierLayout.model);
+    expect(layoutState.future).to.have.lengthOf(1);
+    expect(layoutState.future[0].model).to.deep.equal(typedLayout.model);
+    expect(store.getState().ui.undoStack).to.have.lengthOf(1);
     expect(store.getState().ui.redoStack).to.have.lengthOf(1);
   });
 });
