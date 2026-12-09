@@ -1,16 +1,14 @@
 import { useEffect } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog from '@/components/Dialog';
-import { getSectionListPath } from '@/features/build/BuildSectionPage';
-import { PATTERNS_PATH } from '@/features/build/sections/patterns';
-import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
+import { useLeaveDeletedItem } from '@/features/build/BuildSectionPage';
+import { getBuildSectionPath } from '@/features/build/shell/buildSections';
 import {
   selectDialogOpen,
   setDialogWithDataClosed,
 } from '@/features/ui/dialogSlice';
-import useReturnTo from '@/hooks/useReturnTo';
 import { useDeletePatternMutation } from '@/services/patterns';
 
 const DeletePatternDialog = () => {
@@ -22,11 +20,11 @@ const DeletePatternDialog = () => {
   const { name, id } = data;
   const { patternId, itemId } = useParams();
   const { pathname } = useLocation();
-  const navigate = useNavigate();
-  const { from } = useWorkspaceReturn();
-  const { returnToPage } = useReturnTo();
   // The open item page or editor, if the deleted pattern is shown in one.
-  const openId = pathname.startsWith(`${PATTERNS_PATH}/`) ? itemId : patternId;
+  const openId = pathname.startsWith(`${getBuildSectionPath('patterns')}/`)
+    ? itemId
+    : patternId;
+  const leaveDeleted = useLeaveDeletedItem('patterns', !!patternId);
 
   const handleDelete = async () => {
     if (!id) {
@@ -47,31 +45,13 @@ const DeletePatternDialog = () => {
       dispatch(setDialogWithDataClosed('deletePatternConfirm'));
       reset();
       if (openId && openId === id) {
-        // The open pattern is gone: go back to the page Build was opened
-        // from, else to Build's list. Its item page is gone too.
-        if (from && patternId) {
-          returnToPage();
-        } else {
-          navigate(getSectionListPath(PATTERNS_PATH, from));
-        }
+        leaveDeleted();
       }
     }
     if (isError) {
       console.error('Failed to delete pattern:', error);
     }
-  }, [
-    isSuccess,
-    isError,
-    dispatch,
-    error,
-    reset,
-    openId,
-    id,
-    from,
-    patternId,
-    returnToPage,
-    navigate,
-  ]);
+  }, [isSuccess, isError, dispatch, error, reset, openId, id, leaveDeleted]);
 
   return (
     <Dialog

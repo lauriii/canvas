@@ -53,12 +53,18 @@ export interface BuildSection {
  */
 export const BUILD_PATH = '/build';
 
+/**
+ * Returns a Build section's path, e.g. "/build/patterns".
+ */
+export const getBuildSectionPath = (id: BuildSectionId) =>
+  `${BUILD_PATH}/${id}`;
+
 const section = (
   id: BuildSectionId,
   label: string,
   group: BuildNavGroup,
   icon: ReactNode,
-): BuildSection => ({ id, path: `${BUILD_PATH}/${id}`, label, group, icon });
+): BuildSection => ({ id, path: getBuildSectionPath(id), label, group, icon });
 
 /**
  * Build's sections, in the order of its navigation.

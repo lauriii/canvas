@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Provider } from 'react-redux';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { makeStore } from '@/app/store';
@@ -12,7 +13,11 @@ import {
   PatternItemPage,
   PatternsSection,
 } from '@/features/build/sections/patterns';
-import { selectDialogOpen } from '@/features/ui/dialogSlice';
+import DeletePatternDialog from '@/features/pattern/DeletePatternDialog';
+import {
+  selectDialogOpen,
+  setDialogWithDataOpen,
+} from '@/features/ui/dialogSlice';
 
 import type { ComponentNode } from '@/features/layout/layoutModelSlice';
 
@@ -21,6 +26,7 @@ import type { ComponentNode } from '@/features/layout/layoutModelSlice';
 
 const mocks = vi.hoisted(() => ({
   setHidden: vi.fn(),
+  deletePattern: vi.fn(),
   changes: {} as Record<string, unknown>,
 }));
 
@@ -94,6 +100,22 @@ vi.mock('@/services/patterns', async (importOriginal) => ({
       return { unwrap: () => Promise.resolve() };
     },
   ],
+  // Deleting succeeds at once.
+  useDeletePatternMutation: () => {
+    const [isSuccess, setIsSuccess] = useState(false);
+    return [
+      (id: string) => {
+        mocks.deletePattern(id);
+        setIsSuccess(true);
+      },
+      {
+        isLoading: false,
+        isSuccess,
+        isError: false,
+        reset: () => setIsSuccess(false),
+      },
+    ];
+  },
 }));
 
 vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
@@ -143,6 +165,7 @@ const renderAt = (location: string) => {
   const withLocation = (element: React.ReactNode) => (
     <>
       {element}
+      <DeletePatternDialog />
       <Location />
     </>
   );
@@ -327,5 +350,60 @@ describe('PatternCrumb', () => {
     fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
     fireEvent.click(screen.getByRole('button', { name: 'Hero banner' }));
     expect(location()).toBe('/build/patterns/hero');
+  });
+});
+
+describe('DeletePatternDialog', () => {
+  const confirmDelete = async (
+    store: ReturnType<typeof renderAt>,
+    id: keyof typeof patterns,
+  ) => {
+    act(() => {
+      store.dispatch(
+        setDialogWithDataOpen({
+          operation: 'deletePatternConfirm',
+          data: patterns[id],
+        } as never),
+      );
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(mocks.deletePattern).toHaveBeenCalledWith(id);
+  };
+
+  // The list keeps the filters it last had, from the tests before.
+  const listLocation = () => {
+    const [pathname, search = ''] = location().split('?');
+    return { pathname, from: new URLSearchParams(search).get('from') };
+  };
+
+  beforeEach(() => {
+    mocks.deletePattern.mockClear();
+  });
+
+  it("goes to the list when the open item page's pattern is deleted", async () => {
+    const store = renderAt('/build/patterns/about?from=/editor/canvas_page/6');
+    await confirmDelete(store, 'about');
+    expect(listLocation()).toEqual({
+      pathname: '/build/patterns',
+      from: '/editor/canvas_page/6',
+    });
+  });
+
+  it("goes back to the page when the open editor's pattern is deleted", async () => {
+    const store = renderAt('/pattern/about?from=/editor/canvas_page/6');
+    await confirmDelete(store, 'about');
+    expect(location()).toBe('/editor/canvas_page/6');
+  });
+
+  it('goes to the list from the editor when not opened from a page', async () => {
+    const store = renderAt('/pattern/about');
+    await confirmDelete(store, 'about');
+    expect(listLocation()).toEqual({ pathname: '/build/patterns', from: null });
+  });
+
+  it('stays put when another pattern is deleted', async () => {
+    const store = renderAt('/pattern/about?from=/editor/canvas_page/6');
+    await confirmDelete(store, 'hero');
+    expect(location()).toBe('/pattern/about?from=/editor/canvas_page/6');
   });
 });

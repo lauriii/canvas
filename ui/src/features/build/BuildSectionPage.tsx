@@ -31,12 +31,16 @@ import {
 } from '@radix-ui/themes';
 
 import { getTimeAgo } from '@/components/review/utils';
-import { getBuildSection } from '@/features/build/shell/buildSections';
+import {
+  getBuildSection,
+  getBuildSectionPath,
+} from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
   withoutFrom,
 } from '@/features/build/shell/workspaceReturn';
+import useReturnTo from '@/hooks/useReturnTo';
 import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
 import { getCurrentUserId } from '@/utils/drupal-globals';
 
@@ -78,6 +82,33 @@ const listScrollTops = new Map<string, number>();
  */
 export const getSectionListPath = (path: string, from: string | null) =>
   withFrom(`${path}${listSearches.get(path) ?? ''}`, from);
+
+/**
+ * Returns a function that leaves a deleted item's item page or editor.
+ *
+ * From an editor opened from an Edit page (?from=), it goes back to that
+ * page. Otherwise it goes to the section's list: the item page is gone too.
+ *
+ * @param section
+ *   The item's section.
+ * @param isEditor
+ *   Whether the item's editor is open, rather than its item page.
+ */
+export const useLeaveDeletedItem = (
+  section: BuildSectionId,
+  isEditor: boolean,
+) => {
+  const navigate = useNavigate();
+  const { from } = useWorkspaceReturn();
+  const { returnToPage } = useReturnTo();
+  return useCallback(() => {
+    if (from && isEditor) {
+      returnToPage();
+    } else {
+      navigate(getSectionListPath(getBuildSectionPath(section), from));
+    }
+  }, [navigate, from, isEditor, returnToPage, section]);
+};
 
 // The query parameter of the "On <page>" chip: "page" when turned on, "all"
 // when turned off. Without it, the chip is on when the list was opened from

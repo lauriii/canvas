@@ -29,7 +29,7 @@ import {
   ItemCrumb,
   usePatternItems,
 } from '@/features/build/shell/BuildItemCrumbs';
-import { BUILD_PATH } from '@/features/build/shell/buildSections';
+import { getBuildSectionPath } from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -63,7 +63,7 @@ import styles from '../BuildSection.module.css';
  * @see build-workspace spec section 3, "Patterns"
  */
 
-export const PATTERNS_PATH = `${BUILD_PATH}/patterns`;
+export const PATTERNS_PATH = getBuildSectionPath('patterns');
 
 /**
  * Returns a pattern's item page.

@@ -11,10 +11,10 @@ import BuildItemPage, {
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
-  getSectionListPath,
   RowName,
   ToolbarToggle,
   useBuildListParams,
+  useLeaveDeletedItem,
   usePendingChanges,
 } from '@/features/build/BuildSectionPage';
 import {
@@ -38,7 +38,6 @@ import { count } from '@/features/build/usage';
 import usePageTemplateActions, {
   SET_ANOTHER_DEFAULT_FIRST,
 } from '@/hooks/usePageTemplateActions';
-import useReturnTo from '@/hooks/useReturnTo';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import {
   isMarkerComponentType,
@@ -463,24 +462,6 @@ export const getPageTemplateRegions = (
 };
 
 /**
- * Returns a function that leaves a page template's item page or editor once
- * it is deleted: for the page Build was opened from, if the editor was opened
- * from one, else for the list.
- */
-const useLeaveDeletedPageTemplate = (isEditor: boolean) => {
-  const navigate = useNavigate();
-  const { from } = useWorkspaceReturn();
-  const { returnToPage } = useReturnTo();
-  return useCallback(() => {
-    if (from && isEditor) {
-      returnToPage();
-    } else {
-      navigate(getSectionListPath(PAGE_TEMPLATES_PATH, from));
-    }
-  }, [navigate, from, isEditor, returnToPage]);
-};
-
-/**
  * A page template's item page, /build/page-templates/:itemId.
  *
  * Whether it is the default, what uses it, its regions and the facts.
@@ -490,7 +471,7 @@ export const PageTemplateItemPage = () => {
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
   const { rows, isLoading, actions } = usePageTemplateRows({
-    onDeleted: useLeaveDeletedPageTemplate(false),
+    onDeleted: useLeaveDeletedItem('page-templates', false),
   });
   const rowActions = usePageTemplateRowActions(actions);
   const { data: components } = useGetComponentsQuery();
@@ -666,7 +647,7 @@ export const PageTemplateCrumb = () => {
   const id = (isEditor ? entityId : itemId) ?? '';
   const items = usePageTemplateItems();
   const { rows, actions } = usePageTemplateRows({
-    onDeleted: useLeaveDeletedPageTemplate(isEditor),
+    onDeleted: useLeaveDeletedItem('page-templates', isEditor),
   });
   const rowActions = usePageTemplateRowActions(actions);
   const row = rows.find((candidate) => candidate.id === id);

@@ -20,9 +20,9 @@ import BuildItemPage, {
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
   ChangeCell,
-  getSectionListPath,
   ToolbarToggle,
   useBuildListParams,
+  useLeaveDeletedItem,
   usePendingChanges,
   useSeenRows,
 } from '@/features/build/BuildSectionPage';
@@ -47,7 +47,6 @@ import {
 } from '@/features/build/usage';
 import useContentTemplateActions from '@/hooks/useContentTemplateActions';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
-import useReturnTo from '@/hooks/useReturnTo';
 import {
   useGetContentTemplatesQuery,
   useGetContentTemplateUsageQuery,
@@ -539,24 +538,6 @@ export const ContentTemplatesSection = () => {
 };
 
 /**
- * Returns a function that leaves a content template's item page or editor
- * once the template is deleted: for the page Build was opened from, if the
- * editor was opened from one, else for the list.
- */
-const useLeaveDeletedTemplate = (isEditor: boolean) => {
-  const navigate = useNavigate();
-  const { from } = useWorkspaceReturn();
-  const { returnToPage } = useReturnTo();
-  return useCallback(() => {
-    if (from && isEditor) {
-      returnToPage();
-    } else {
-      navigate(getSectionListPath(CONTENT_TEMPLATES_PATH, from));
-    }
-  }, [navigate, from, isEditor, returnToPage]);
-};
-
-/**
  * A content template's item page, /build/content-templates/:itemId.
  *
  * What it applies to, its page template, the slots editors fill per item,
@@ -568,7 +549,7 @@ export const ContentTemplateItemPage = () => {
   const { from } = useWorkspaceReturn();
   const { rows, isLoading } = useContentTemplateRows();
   const actions = useContentTemplateActions({
-    onDeleted: useLeaveDeletedTemplate(false),
+    onDeleted: useLeaveDeletedItem('content-templates', false),
   });
   const rowActions = useTemplateRowActions(actions);
   const pageTemplateName = usePageTemplateName();
@@ -759,7 +740,7 @@ export const ContentTemplateCrumb = () => {
   const items = useContentTemplateItems();
   const { rows } = useContentTemplateRows();
   const actions = useContentTemplateActions({
-    onDeleted: useLeaveDeletedTemplate(isEditor),
+    onDeleted: useLeaveDeletedItem('content-templates', isEditor),
   });
   const rowActions = useTemplateRowActions(actions);
   const row = rows.find((candidate) => candidate.id === id);
