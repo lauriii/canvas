@@ -225,6 +225,24 @@ renovate:
   script:
     - renovate $CI_PROJECT_PATH
 
+# Asks an OpenCode agent, with a model from OpenRouter, what each open
+# Renovate update could break, and posts the answer as a merge request comment.
+renovate review:
+  stage: .post
+  interruptible: false
+  allow_failure: true
+  cache: []
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_SCHEDULE_TYPE == "renovate" && $CI_PROJECT_ROOT_NAMESPACE == "project"
+      when: always
+    - if: $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual
+  before_script:
+    # OpenCode downloads its binary in a postinstall script.
+    - npm_config_ignore_scripts=false npm install --global @opencode/cli@2
+  script:
+    - node scripts/renovate-review.js
+
 phpstan-is-up-to-date:
   stage: validate
   rules:

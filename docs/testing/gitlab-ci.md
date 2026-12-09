@@ -112,3 +112,32 @@ To preview locally:
 CI_API_V4_URL=https://git.drupalcode.org/api/v4 CI_PROJECT_ID=19391 \
   node scripts/close-stale-merge-requests.js --dry-run
 ```
+
+## Renovate review
+
+The `renovate review` job runs
+[`renovate-review.js`](../../scripts/renovate-review.js) in the scheduled
+Renovate pipeline (`CI_SCHEDULE_TYPE`: `renovate`). It reviews each open merge
+request from a `renovate/` branch that has no review comment yet, and whose
+pipeline for its latest commit has finished. A merge request with a running
+pipeline is reviewed by a later scheduled pipeline. The job is allowed to
+fail.
+
+The job uses these CI/CD variables:
+
+- `OPENROUTER_CANVAS_RENOVATE`: an OpenRouter API key.
+- `GITLAB_CI_RENOVATE_TOKEN`: the token the `renovate` job uses, to post the
+  comments.
+
+A manual pipeline on `1.x` can also run the job.
+
+To preview locally, with `opencode` installed:
+
+```shell
+CI_API_V4_URL=https://git.drupalcode.org/api/v4 CI_PROJECT_ID=19391 \
+  CI_PROJECT_URL=https://git.drupalcode.org/project/canvas \
+  OPENROUTER_CANVAS_RENOVATE=<key> \
+  node scripts/renovate-review.js --dry-run --merge-request <iid>
+```
+
+With `--dry-run`, the script prints the reviews instead of posting them.
