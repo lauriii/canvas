@@ -134,3 +134,25 @@ It lets you set up a layout, but also _omit_ `Component` versions where you need
 Two rules: use it _last_ (after anything else in the recipe that could change a version), and use it _sparingly_ (if you control every component in the tree, ship plain config with explicit versions instead).
 
 And if Canvas isn't happy with it, you'll know. Config actions use validation too, so if you try set up an invalid layout that uses bad versions or inputs, you're going to get an exception. But rightfully so!
+
+## What Canvas creates when a recipe installs it
+A recipe that installs Canvas (or Canvas Personalization) without `import` gets none of their config entities. At the end of every recipe, and before a recipe imports default content, Canvas creates only what it cannot work without:
+
+- `Components`, generated as described above.
+- The two marker `Components`: `marker.page_content` and `marker.empty_slot`.
+- Config that Canvas references by ID and that nobody may customize, but only if it does not exist yet. `\Drupal\canvas\RequiredConfig` lists it:
+  - the `canvas_html_block` and `canvas_html_inline` text formats and their editors, which are access-locked;
+  - the `canvas_avatar` and `canvas_parametrized_width` image styles;
+  - with Canvas Personalization: the `default` Segment and the `p13n.case` and `p13n.switch` `Components`.
+
+A post-update creates the same config on sites that an earlier recipe left without it.
+
+Nested recipes are applied before their parent imports config. So if a site template applies a recipe that installs Canvas, Canvas's copy of the config above already exists when the site template's own `config` directory is imported, and the site template's copy is skipped. This matters only for the image styles: Canvas builds image URLs from those style IDs, so a site template should not ship its own versions of them.
+
+Everything else must be imported:
+
+- Optional config, such as the `views.view.canvas_pages` view: `import: { canvas: [views.view.canvas_pages] }`.
+- The global asset library and brand kit (`canvas.asset_library.global`, `canvas.brand_kit.global`). These are editable, so Canvas does not create them on a recipe's behalf: a parent recipe may ship its own.
+- The config of `canvas_ai`, `canvas_headless` and `canvas_oauth`. Canvas code does not reference it by ID, and a site template may customize it.
+
+Config actions run before Canvas creates anything. A recipe that installs Canvas without `import` and also has config actions on Canvas config must import that config in the same recipe, for example `import: { canvas: [canvas.brand_kit.global] }`.
