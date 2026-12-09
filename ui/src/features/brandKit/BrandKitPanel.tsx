@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Flex, Tabs } from '@radix-ui/themes';
+import { Flex, Tabs, Text } from '@radix-ui/themes';
 
 import BrandKitColorsSection from '@/features/brandKit/BrandKitColorsSection';
 import BrandKitFontsSection from '@/features/brandKit/BrandKitFontsSection';
@@ -46,6 +46,10 @@ const BrandKitPanel = () => {
           className={styles.tabContent}
           data-testid="canvas-brand-kit-colors-tab-content"
         >
+          {/* Colors are config entities saved as they change, not drafts. */}
+          <Text as="p" size="1" color="gray" mb="2">
+            Color changes are published right away.
+          </Text>
           <BrandKitColorsSection />
         </Tabs.Content>
         <Tabs.Content

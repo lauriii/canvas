@@ -35,4 +35,11 @@ describe('BrandKitPanel', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(screen.getByRole('textbox', { name: 'Elsewhere' })).toHaveFocus();
   });
+
+  it('says color changes are not drafts', () => {
+    renderPanel();
+    expect(
+      screen.getByText('Color changes are published right away.'),
+    ).toBeVisible();
+  });
 });
