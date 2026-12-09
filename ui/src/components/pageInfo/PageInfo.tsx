@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useErrorBoundary } from 'react-error-boundary';
-import { useLocation, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   CodeIcon,
-  ComponentInstanceIcon,
   FileTextIcon,
   GlobeIcon,
   HomeIcon,
@@ -36,7 +35,7 @@ import { usePaginatedContentList } from '@/hooks/usePaginatedContentList';
 import { useSmartRedirect } from '@/hooks/useSmartRedirect';
 import { useTemplateCaption } from '@/hooks/useTemplateCaption';
 import { useTemplateRef } from '@/hooks/useTemplateRef';
-import useWorkspaceMode, { BUILD_HOME_PATH } from '@/hooks/useWorkspaceMode';
+import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import {
   useCreateContentMutation,
@@ -81,7 +80,6 @@ const PageInfo = () => {
   const { navigateToEditor } = useEditorNavigation();
   const { redirectToNextBestPage } = useSmartRedirect();
   const { entityType, entityId, patternId } = useParams();
-  const { pathname: routerPathname } = useLocation();
   const codeComponentName = useAppSelector(selectCodeComponentProperty('name'));
   const isCodeEditor = codeComponentName !== '';
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
@@ -285,7 +283,6 @@ const PageInfo = () => {
   }, [updateContentError, showBoundary]);
 
   const isHeadlessFrontends = location.pathname.startsWith('/headless');
-  const isBuildHome = routerPathname === BUILD_HOME_PATH;
   // Build's navigator lists templates, code components and patterns instead
   // of pages. The
   // brand kit opened over a page keeps the navigator of the mode it was
@@ -304,14 +301,7 @@ const PageInfo = () => {
             data-testid="canvas-navigation-button"
           >
             <Flex gap="2" align="center">
-              {isBuildHome ? (
-                <>
-                  <ComponentInstanceIcon />
-                  <span className={styles.pageTitle} title="Build home">
-                    Build home
-                  </span>
-                </>
-              ) : isHeadlessFrontends ? (
+              {isHeadlessFrontends ? (
                 <>
                   <GlobeIcon />
                   <span className={styles.pageTitle} title="Headless frontends">

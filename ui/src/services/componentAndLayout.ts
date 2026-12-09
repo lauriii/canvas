@@ -656,7 +656,7 @@ export const componentAndLayoutApi = createApi({
         );
         try {
           await queryFulfilled;
-          // "Continue" on the Build home must not lead to it.
+          // The Edit | Build switch must not lead back to it.
           dispatch(forgetPath(`/code-editor/component/${id}`));
         } catch (error) {
           deleteCacheEntry.undo();
@@ -942,7 +942,7 @@ export const componentAndLayoutApi = createApi({
       async onQueryStarted(id, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
-          // "Continue" on the Build home must not lead to it. The ID is
+          // The Edit | Build switch must not lead back to it. The ID is
           // "<entity type>.<bundle>.<view mode>".
           dispatch(forgetPath(`/template/${id.split('.').join('/')}`));
         } catch {

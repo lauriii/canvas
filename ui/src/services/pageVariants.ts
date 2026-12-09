@@ -288,7 +288,7 @@ export const pageVariantsApi = createApi({
       async onQueryStarted(id, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
-          // "Continue" on the Build home must not lead to it.
+          // The Edit | Build switch must not lead back to it.
           dispatch(forgetPath(`/editor/${PAGE_VARIANT_ENTITY_TYPE}/${id}`));
           refreshPageDataForms(dispatch);
           dispatch(

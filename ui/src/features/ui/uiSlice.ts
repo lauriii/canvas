@@ -29,29 +29,14 @@ export interface LabeledLocation {
 }
 
 /**
- * The shared parts a page uses, as recorded while it was open in Edit.
- */
-export interface PageParts {
-  // The content template that renders the page, if it is a templated entity.
-  contentTemplate?: { entityType: string; bundle: string; viewMode: string };
-  // The page template (page variant) ID.
-  pageVariant?: string;
-  // Machine names of the code components on the page.
-  codeComponents: string[];
-}
-
-/**
  * The page to return to from Build: the last Edit page opened.
  *
  * Kept one level deep: opening another page replaces it, and moving between
- * shared parts in Build keeps it.
+ * Build's sections and items keeps it.
  */
-export interface ReturnTo extends LabeledLocation {
-  parts?: PageParts;
-}
+export type ReturnTo = LabeledLocation;
 
 const RETURN_TO_STORAGE_KEY = 'Canvas.returnTo';
-const LAST_BUILD_PART_STORAGE_KEY = 'Canvas.lastBuildPart';
 const LAST_BUILD_PATH_STORAGE_KEY = 'Canvas.lastBuildPath';
 const LAST_BUILD_SECTION_STORAGE_KEY = 'Canvas.lastBuildSection';
 const PREVIEW_AS_EDITOR_STORAGE_KEY = 'Canvas.previewAsEditor';
@@ -157,8 +142,6 @@ export interface uiSliceState {
   redoStack: Array<UndoRedoStackItem>;
   currentRoute: RouteSnapshot;
   returnTo: ReturnTo | null;
-  // The shared part last opened in Build, for the Build home's "Continue".
-  lastBuildPart: LabeledLocation | null;
   // The last Build location (path and query string, without "from"), where
   // the Edit | Build switch goes back to.
   // @see features/build/shell/workspaceReturn.ts
@@ -220,7 +203,6 @@ export const initialState: uiSliceState = {
   },
   collapsedLayers: [],
   returnTo: loadFromSession<ReturnTo>(RETURN_TO_STORAGE_KEY),
-  lastBuildPart: loadFromSession<LabeledLocation>(LAST_BUILD_PART_STORAGE_KEY),
   lastBuildPath: loadFromSession<string>(LAST_BUILD_PATH_STORAGE_KEY),
   lastBuildSection: loadFromSession<string>(LAST_BUILD_SECTION_STORAGE_KEY),
   previewAsEditor: !!loadFromSession<boolean>(PREVIEW_AS_EDITOR_STORAGE_KEY),
@@ -469,18 +451,12 @@ export const uiSlice = createAppSlice({
       state.returnTo = null;
       saveToSession(RETURN_TO_STORAGE_KEY, null);
     }),
-    // Forgets the page to return to and the part to continue with when they
-    // lead to a path, e.g. because that page or part was deleted. The brand
-    // kit is remembered as the page it was open over, so deleting that page
-    // forgets it too.
+    // Forgets the page to return to and the last Build location when they
+    // lead to a path, e.g. because that page or item was deleted.
     forgetPath: create.reducer((state, action: PayloadAction<string>) => {
       if (leadsTo(state.returnTo?.path, action.payload)) {
         state.returnTo = null;
         saveToSession(RETURN_TO_STORAGE_KEY, null);
-      }
-      if (leadsTo(state.lastBuildPart?.path, action.payload)) {
-        state.lastBuildPart = null;
-        saveToSession(LAST_BUILD_PART_STORAGE_KEY, null);
       }
       if (leadsTo(state.lastBuildPath, action.payload)) {
         state.lastBuildPath = null;
@@ -503,12 +479,6 @@ export const uiSlice = createAppSlice({
           state.lastBuildSection = section;
           saveToSession(LAST_BUILD_SECTION_STORAGE_KEY, section);
         }
-      },
-    ),
-    setLastBuildPart: create.reducer(
-      (state, action: PayloadAction<LabeledLocation>) => {
-        state.lastBuildPart = action.payload;
-        saveToSession(LAST_BUILD_PART_STORAGE_KEY, action.payload);
       },
     ),
     setPreviewAsEditor: create.reducer(
@@ -622,9 +592,6 @@ export const uiSlice = createAppSlice({
     selectReturnTo: (ui): ReturnTo | null => {
       return ui.returnTo;
     },
-    selectLastBuildPart: (ui): LabeledLocation | null => {
-      return ui.lastBuildPart;
-    },
     selectLastBuildPath: (ui): string | null => {
       return ui.lastBuildPath;
     },
@@ -675,7 +642,6 @@ export const {
   setReturnTo,
   forgetReturnTo,
   forgetPath,
-  setLastBuildPart,
   setLastBuildLocation,
   setPreviewAsEditor,
   setCollapsedLayers,
@@ -707,7 +673,6 @@ export const {
   selectIsMultiSelect,
   selectCollapsedLayers,
   selectReturnTo,
-  selectLastBuildPart,
   selectLastBuildPath,
   selectLastBuildSection,
   selectPreviewAsEditor,

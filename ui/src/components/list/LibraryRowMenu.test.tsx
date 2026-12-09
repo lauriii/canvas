@@ -314,7 +314,7 @@ describe('Library row menus', () => {
 
       it('ignores a layout left over from another route', async () => {
         permissions.add('codeComponents');
-        // E.g. the page just left for the Build home.
+        // E.g. the page just left for a Build section.
         const store = renderRow(
           <CodeComponentItem
             component={card}

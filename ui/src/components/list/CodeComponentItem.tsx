@@ -78,7 +78,7 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
   } = useParams();
   // "Component in use" checks the layout open on this route: a page template,
   // a content template with preview content, or a pattern. Other routes, such
-  // as the Build home and the code editor, open no layout: the store can still
+  // as Build's sections and the code editor, open no layout: the store can still
   // hold the layout of a route left earlier, which says nothing about where
   // the component is used. There, Delete relies on the server's usage check.
   const routeHasLayout = !!(entityId || previewEntityId || patternId);

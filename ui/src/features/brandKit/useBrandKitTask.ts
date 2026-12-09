@@ -70,7 +70,7 @@ export const brandKitTaskLocation = (
  * Returns the page to preview the brand kit on from a route that shows none.
  *
  * That is the page to return to or, when there is none (e.g. for a builder who
- * started at the Build home), the most recently changed page the user may
+ * opened Build directly), the most recently changed page the user may
  * edit. Null when there is no such page: the brand kit then opens in place.
  * While the page list loads, isLoading is true and the page is not known yet.
  */

@@ -54,7 +54,7 @@ export const patternApi = createApi({
         try {
           await queryFulfilled;
           dispatch(brandKitApi.util.invalidateTags(['ColorUsageDetails']));
-          // "Continue" on the Build home must not lead to it.
+          // The Edit | Build switch must not lead back to it.
           dispatch(forgetPath(`/pattern/${id}`));
         } catch {
           // The mutation error is surfaced by its caller.

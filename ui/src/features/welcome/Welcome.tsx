@@ -48,7 +48,7 @@ const setupLinkDismissedKey = (): string => {
 };
 
 /**
- * A quiet link to the Build home, for builders, that they can dismiss.
+ * A quiet link to Build, for builders, that they can dismiss.
  *
  * It asks for no choice: the Edit home works the same without it. Dismissing
  * it is remembered in this browser, if storage is available.
@@ -94,9 +94,9 @@ const SetupLink: React.FC = () => {
  * open a recently edited page. When the user can do none of these, it says
  * whom to ask.
  *
- * Builders also get a quiet, dismissible link to the Build home. Builders who
+ * Builders also get a quiet, dismissible link to Build. Builders who
  * have nothing to do in Edit (e.g. those who may not create or edit pages) are
- * offered the Build home instead of whom to ask. Previewing Edit as an editor
+ * offered Build instead of whom to ask. Previewing Edit as an editor
  * shows neither.
  *
  * @see useHomePath()

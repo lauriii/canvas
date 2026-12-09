@@ -32,7 +32,7 @@ export const PREVIEW_AS_EDITOR_TOOLTIP =
  * Switches between Edit and Build, for users who may build.
  *
  * The URL decides the mode, so switching navigates: Edit goes back to the
- * page, and Build goes to the Build home.
+ * page, and Build goes to the last Build location, or else a Build section.
  *
  * In Edit, builders can also preview Edit as an editor. While they do, the
  * switch makes way for a "Previewing as editor" label and a button to stop,
