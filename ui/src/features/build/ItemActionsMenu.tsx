@@ -16,6 +16,14 @@ import styles from './ItemActionsMenu.module.css';
 
 type Trigger = 'row' | 'header' | 'crumb';
 
+// A quiet button in a row, a bordered one in a header, and a soft gray chip
+// joined to the breadcrumb's item.
+const TRIGGER_VARIANTS = {
+  row: 'ghost',
+  header: 'surface',
+  crumb: 'soft',
+} as const;
+
 /**
  * A disabled action: it can be reached with the keyboard and the pointer,
  * does nothing, and says why in a tooltip.
@@ -163,7 +171,7 @@ const ItemActionsMenu = ({
       <DropdownMenu.Trigger disabled={disabled}>
         <IconButton
           size={trigger === 'header' ? '2' : '1'}
-          variant={trigger === 'header' ? 'surface' : 'ghost'}
+          variant={TRIGGER_VARIANTS[trigger]}
           color="gray"
           aria-label={`More for ${label}`}
           className={clsx(trigger === 'crumb' && styles.crumbTrigger)}

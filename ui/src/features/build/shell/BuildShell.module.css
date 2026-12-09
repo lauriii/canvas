@@ -110,14 +110,13 @@
 }
 
 .crumbSeparator {
+  flex-shrink: 0;
   color: var(--gray-8);
 }
 
-/* The section gives way before the open item does. */
+/* The section keeps its name: short of room, it goes (see useTopbarFit). */
 .sectionCrumb {
-  overflow: hidden;
-  flex-shrink: 2;
-  min-width: 2em;
+  flex-shrink: 0;
   white-space: nowrap;
   text-decoration: none;
   text-overflow: ellipsis;
@@ -128,28 +127,37 @@
   text-decoration: underline;
 }
 
-/* In a narrow editor, the rail shows the section: the breadcrumb leaves it
-   out, to keep room for the open item. */
-@media (max-width: 1180px) {
-  .crumbs[data-editor] .sectionPart {
-    display: none;
-  }
+/* Short of room for the open item's name, the top bar gives way in steps
+   (see useTopbarFit): the section crumb goes, which the rail shows; then the
+   way back shows only its arrow; then "Back to <page>" reads "Back". */
+.topbar[data-fit~="section"] .sectionPart,
+.topbar[data-fit~="back"] .backCrumb .crumbLabel {
+  display: none;
+}
+
+.topbar[data-fit~="done"] .doneTarget {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  white-space: nowrap;
+  clip-path: inset(50%);
 }
 
 /* The open item, as Edit's page switcher shows the open page: soft gray,
-   with its kind's icon. Short of room, its name shortens to nothing before
-   its icon and chevron do: the tooltip names it. */
+   with its kind's icon. Its name shortens only once the top bar has given
+   way, and never below a few letters: the tooltip names it. */
 .itemCrumb.itemCrumb {
   flex-shrink: 1;
-  min-width: 56px;
-  max-width: 240px;
+  min-width: 0;
+  max-width: 360px;
   font-size: var(--font-size-2);
   font-weight: 500;
   gap: var(--space-1);
 }
 
 .itemCrumb.itemCrumb .crumbLabel {
-  max-width: 200px;
+  min-width: 8ch;
 }
 
 .itemCrumb.itemCrumb[data-state="open"] {

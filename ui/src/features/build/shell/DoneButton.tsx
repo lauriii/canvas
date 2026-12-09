@@ -13,6 +13,8 @@ import {
 } from '@/services/componentAndLayout';
 import { useQueuedPostPreviewMutation } from '@/services/preview';
 
+import styles from './BuildShell.module.css';
+
 /**
  * Whether an editor's change is still being saved.
  *
@@ -46,7 +48,8 @@ interface DoneButtonProps {
  * Leaves the item open in Build's editor: the last button of the top bar.
  *
  * Opened from a page (?from=), it reads "Back to <page>" and returns there,
- * with the same component selected. Otherwise it reads "Done" and goes to
+ * with the same component selected: "Back" when the top bar is short of
+ * room. Otherwise it reads "Done" and goes to
  * the fallback path. Every change is auto-saved, so it never asks to
  * confirm: clicked while a change is still saving, it reads "Saving…", and
  * leaves once the save is done. Its label stays put otherwise, as the code
@@ -77,7 +80,16 @@ const DoneButton = ({ fallbackPath }: DoneButtonProps) => {
     }
   }, [isLeaving, isAutoSaving, leave]);
 
-  const label = from ? `Back to ${editReturnLabel ?? 'page'}` : 'Done';
+  // Short of room, "Back to <page>" reads "Back": the page's name stays
+  // for screen readers.
+  const label = from ? (
+    <span>
+      Back
+      <span className={styles.doneTarget}> to {editReturnLabel ?? 'page'}</span>
+    </span>
+  ) : (
+    'Done'
+  );
   return (
     <Button
       size="2"
