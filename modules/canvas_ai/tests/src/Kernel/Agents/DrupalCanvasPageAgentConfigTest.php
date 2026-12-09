@@ -65,8 +65,8 @@ final class DrupalCanvasPageAgentConfigTest extends CanvasKernelTestBase {
     $this->assertSame('Drupal Canvas Page Agent', (string) $agent->label());
     $this->assertSame(50, $agent->get('max_loops'));
     // The system prompt holds no per-turn tokens: the selection, title and
-    // description reach the agent in each user message's context block, so the
-    // prompt stays the same between turns and providers can cache it.
+    // description reach the agent in the latest user message's context block,
+    // so the prompt stays the same between turns and providers can cache it.
     // @see \Drupal\canvas_ai\Controller\CanvasBuilder::getAgentExtraContext()
     $this->assertStringNotContainsString('[canvas_ai:', $agent->get('system_prompt'));
     $this->assertFalse($agent->get('orchestration_agent'));
