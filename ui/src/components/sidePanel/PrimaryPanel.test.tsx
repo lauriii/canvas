@@ -99,18 +99,15 @@ describe('PrimaryPanel', () => {
     hasPermissionMock.mockReturnValue(true);
   });
 
-  it('closes a Build panel on an Edit route', () => {
-    // The Templates panel is restored from local storage.
-    const store = renderPanel('templates', '/editor/canvas_page/1');
+  it.each(['templates', 'code', 'brandKit'])(
+    'closes the former %s panel, restored from local storage',
+    (panel) => {
+      const store = renderPanel(panel, '/editor/canvas_page/1');
 
-    expect(store.getState().primaryPanel.activePanel).toBe('');
-  });
-
-  it('closes an Edit panel on a Build route', () => {
-    const store = renderPanel('pages', '/template/node/article/full/1');
-
-    expect(store.getState().primaryPanel.activePanel).toBe('');
-  });
+      expect(store.getState().primaryPanel.activePanel).toBe('');
+      expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    },
+  );
 
   it('titles the Library "Add" in Edit, where it only inserts', () => {
     renderPanel('library', '/editor/canvas_page/1');
@@ -119,7 +116,7 @@ describe('PrimaryPanel', () => {
   });
 
   it('titles the Library "Add" in Build too, where it also manages items', () => {
-    renderPanel('library', '/build');
+    renderPanel('library', '/pattern/hero');
     expect(screen.getByRole('heading', { name: 'Add' })).toBeInTheDocument();
     expect(screen.getByText('Full library')).toBeInTheDocument();
   });
@@ -137,7 +134,7 @@ describe('PrimaryPanel', () => {
   it('closes a panel it is not limited to', () => {
     const store = makeStore({
       primaryPanel: {
-        activePanel: 'code',
+        activePanel: 'pages',
         isHidden: false,
         aiPanelOpen: false,
         manageLibraryTab: null,
@@ -235,13 +232,5 @@ describe('PrimaryPanel', () => {
       expect(store.getState().primaryPanel.activePanel).toBe('extensions');
       expect(screen.getByText('Extensions list')).toBeInTheDocument();
     });
-  });
-
-  it('keeps a Build panel on a Build route, without changing the route', () => {
-    const store = renderPanel('templates', '/build');
-
-    expect(store.getState().primaryPanel.activePanel).toBe('templates');
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
-    expect(screen.getByTestId('big-add-template-button')).toBeInTheDocument();
   });
 });

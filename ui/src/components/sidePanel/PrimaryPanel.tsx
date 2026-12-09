@@ -13,12 +13,10 @@ import {
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import ExtensionsList from '@/components/extensions/ExtensionsList';
-import Code from '@/components/sidePanel/Code';
 import Content from '@/components/sidePanel/Content';
 import Library from '@/components/sidePanel/Library';
 import { SeeAsEditorsButton } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import Pages from '@/components/sidePanel/Pages';
-import Templates from '@/components/sidePanel/Templates';
 import Layers from '@/features/layout/layers/Layers';
 import {
   selectActivePanel,
@@ -29,25 +27,20 @@ import useWorkspaceMode, {
   useHasModeExtensions,
 } from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
-import { hasPermission } from '@/utils/permissions';
 
 import AiWizard from '../aiExtension/AiWizard';
 import AiWizardLegacy from '../aiExtension/AiWizardLegacy';
 
-import type { WorkspaceMode } from '@/hooks/useWorkspaceMode';
-
 import styles from '@/components/sidePanel/PrimaryPanel.module.css';
 
-/**
- * Side panels that only show on routes of one mode.
- *
- * The Extensions panel closes when the mode has no extensions.
- *
- * @see SideMenu
- */
-const MODE_PANELS: Record<WorkspaceMode, string[]> = {
-  edit: ['pages', 'content'],
-  build: ['code', 'templates'],
+// The side panels and their titles. The Library is "Add" in both workspaces.
+const PANEL_TITLES: Record<string, string> = {
+  library: 'Add',
+  layers: 'Layers',
+  extensions: 'Extensions',
+  aiWizard: 'AI',
+  pages: 'Pages',
+  content: 'Content',
 };
 
 interface PrimaryPanelProps {
@@ -67,23 +60,14 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
   const { routeMode } = useWorkspaceMode();
   const { hasModeExtensions, isLoading: isLoadingExtensions } =
     useHasModeExtensions(routeMode);
-  const isAllowed = !panels || panels.includes(activePanel);
+  // A panel can be restored from local storage that no longer exists, such
+  // as Build's former Code and Templates panels: their lists are Build's
+  // sections now.
+  const isAllowed =
+    activePanel in PANEL_TITLES && (!panels || panels.includes(activePanel));
 
   useEffect(() => {
-    if (
-      activePanel === 'templates' &&
-      !hasPermission('contentTemplates') &&
-      !hasPermission('pageVariants')
-    ) {
-      dispatch(unsetActivePanel());
-    }
     if (activePanel && !isAllowed) {
-      dispatch(unsetActivePanel());
-    }
-    // A panel can be remembered from a route of the other mode, e.g. the
-    // Templates panel restored from local storage.
-    const otherMode = routeMode === 'edit' ? 'build' : 'edit';
-    if (MODE_PANELS[otherMode].includes(activePanel)) {
       dispatch(unsetActivePanel());
     }
     // Each mode lists its own extensions. Like the side menu's Extensions
@@ -98,25 +82,12 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
   }, [
     activePanel,
     dispatch,
-    routeMode,
     hasModeExtensions,
     isLoadingExtensions,
     isAllowed,
   ]);
 
   const showSeeAsEditors = activePanel === 'library' && routeMode === 'build';
-
-  const panelMap: Record<string, string> = {
-    // Edit's Library only adds to the page; Build's also manages the catalog.
-    library: 'Add',
-    layers: 'Layers',
-    code: 'Code',
-    extensions: 'Extensions',
-    aiWizard: 'AI',
-    templates: 'Templates',
-    pages: 'Pages',
-    content: 'Content',
-  };
 
   return (
     <Flex
@@ -134,7 +105,7 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
             flexShrink="0"
           >
             <Heading as="h4" size="2" trim="both">
-              {panelMap[activePanel]}
+              {PANEL_TITLES[activePanel]}
             </Heading>
             {/* In Build, so an open template does not read as a page. */}
             {routeMode === 'build' && (
@@ -174,11 +145,6 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
                     <Layers />
                   </ErrorBoundary>
                 )}
-                {activePanel === 'code' && (
-                  <ErrorBoundary>
-                    <Code />
-                  </ErrorBoundary>
-                )}
                 {activePanel === 'pages' && (
                   <ErrorBoundary>
                     <Pages />
@@ -204,13 +170,6 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
                     )}
                   </ErrorBoundary>
                 )}
-                {activePanel === 'templates' &&
-                  (hasPermission('contentTemplates') ||
-                    hasPermission('pageVariants')) && (
-                    <ErrorBoundary>
-                      <Templates />
-                    </ErrorBoundary>
-                  )}
               </Box>
             </ScrollArea>
           </Box>

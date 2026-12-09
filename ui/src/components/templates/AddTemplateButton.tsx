@@ -2,18 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import parse from 'html-react-parser';
 import { useLocation, useNavigate } from 'react-router';
 import { PlusIcon } from '@radix-ui/react-icons';
-import { Box, Button, Flex, Select, Skeleton, Text } from '@radix-ui/themes';
+import { Box, Button, Flex, Select, Text } from '@radix-ui/themes';
 
 import Dialog, { DialogFieldLabel } from '@/components/Dialog';
-import ErrorBoundary from '@/components/error/ErrorBoundary';
-import ErrorCard from '@/components/error/ErrorCard';
-import {
-  AccordionDetails,
-  AccordionRoot,
-} from '@/components/form/components/Accordion';
-import TemplateList from '@/components/list/TemplateList';
-import PermissionCheck from '@/components/PermissionCheck';
-import PageVariants from '@/components/sidePanel/PageVariants';
 import {
   getEditReturnFrom,
   withFrom,
@@ -22,7 +13,6 @@ import { extractErrorMessageFromApiResponse } from '@/features/error-handling/er
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import {
   useCreateContentTemplateMutation,
-  useGetContentTemplatesQuery,
   useGetViewModesQuery,
 } from '@/services/componentAndLayout';
 import { getCanvasSettings } from '@/utils/drupal-globals';
@@ -34,99 +24,6 @@ const canvasSettings = getCanvasSettings();
 const supportedEntityTypes: DrupalSettings['canvas']['contentTemplateEntityTypes'] =
   canvasSettings?.contentTemplateEntityTypes ?? {};
 const entityTypeIds = Object.keys(supportedEntityTypes);
-
-interface TemplatesProps {
-  // Whether to list page templates after the content templates. Build lists
-  // them in a section of their own.
-  includePageTemplates?: boolean;
-}
-
-/**
- * Lists content templates by entity type, then page templates.
- */
-const Templates = ({ includePageTemplates = true }: TemplatesProps) => {
-  const [openEntityTypes, setOpenEntityTypes] = useState<string[]>([
-    ...entityTypeIds,
-    'page-templates',
-  ]);
-  const { data, error } = useGetContentTemplatesQuery();
-
-  // Only entity types that actually have at least one template are listed.
-  // Until the templates have loaded nothing is known, so render a skeleton
-  // rather than every entity type: otherwise every empty accordion flashes on
-  // screen and then disappears once the response arrives.
-  const visibleEntityTypeIds = data
-    ? entityTypeIds.filter((entityTypeId) =>
-        Object.values(data[entityTypeId]?.bundles ?? {}).some(
-          (bundle) => Object.keys(bundle.viewModes).length > 0,
-        ),
-      )
-    : [];
-
-  const onClickHandler = (categoryName: string) => {
-    setOpenEntityTypes((state) => {
-      if (!state.includes(categoryName)) {
-        return [...state, categoryName];
-      }
-      return state.filter((stateName) => stateName !== categoryName);
-    });
-  };
-
-  return (
-    <>
-      <PermissionCheck hasPermission="contentTemplates">
-        <Flex direction="column" mb="4">
-          <AddTemplateButton />
-        </Flex>
-      </PermissionCheck>
-      <AccordionRoot value={openEntityTypes}>
-        <PermissionCheck hasPermission="contentTemplates">
-          <Skeleton
-            height="1.2rem"
-            loading={!data && !error}
-            width="100%"
-            my="3"
-          >
-            {error && (
-              <ErrorCard
-                title="An unexpected error has occurred while fetching templates."
-                error={String(extractErrorMessageFromApiResponse(error))}
-              />
-            )}
-          </Skeleton>
-          {visibleEntityTypeIds.map((entityTypeId) => (
-            <AccordionDetails
-              key={entityTypeId}
-              value={entityTypeId}
-              title={supportedEntityTypes[entityTypeId].bundleCollectionLabel}
-              onTriggerClick={() => onClickHandler(entityTypeId)}
-            >
-              <ErrorBoundary title="An unexpected error has occurred while fetching templates.">
-                <TemplateList
-                  entityTypeId={entityTypeId}
-                  bundles={data?.[entityTypeId]?.bundles ?? {}}
-                />
-              </ErrorBoundary>
-            </AccordionDetails>
-          ))}
-        </PermissionCheck>
-        {includePageTemplates && (
-          <PermissionCheck hasPermission="pageVariants">
-            <AccordionDetails
-              value="page-templates"
-              title="Page templates"
-              onTriggerClick={() => onClickHandler('page-templates')}
-            >
-              <ErrorBoundary title="An unexpected error has occurred while fetching page templates.">
-                <PageVariants />
-              </ErrorBoundary>
-            </AccordionDetails>
-          </PermissionCheck>
-        )}
-      </AccordionRoot>
-    </>
-  );
-};
 
 /**
  * The content template that the add-template dialog starts with.
@@ -466,5 +363,3 @@ const AddTemplateDialog = ({
     </Dialog>
   );
 };
-
-export default Templates;

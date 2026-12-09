@@ -12,7 +12,7 @@ import {
   Text,
 } from '@radix-ui/themes';
 
-import { AddTemplateButton } from '@/components/sidePanel/Templates';
+import { AddTemplateButton } from '@/components/templates/AddTemplateButton';
 import BuildItemPage, {
   Fact,
   ItemCard,

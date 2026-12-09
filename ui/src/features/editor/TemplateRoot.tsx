@@ -4,7 +4,7 @@ import { ExclamationTriangleIcon, PlusIcon } from '@radix-ui/react-icons';
 import { Button, Flex, Text } from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
-import { AddTemplateButton } from '@/components/sidePanel/Templates';
+import { AddTemplateButton } from '@/components/templates/AddTemplateButton';
 import {
   EditorFrameContext,
   setEditorFrameContext,
