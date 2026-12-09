@@ -206,6 +206,18 @@ describe('BuildShell', () => {
     expect(location()).toBe('/build/patterns?from=%2Feditor%2Fcanvas_page%2F7');
   });
 
+  it("skips Editors' library at /build for users who may only see it", () => {
+    mocks.permissions = ['brandKit'];
+    renderBuild('/build');
+    expect(location()).toBe('/build/brand-kit');
+  });
+
+  it("opens Editors' library at /build for users who may change it", () => {
+    mocks.permissions = ['brandKit', 'folders'];
+    renderBuild('/build');
+    expect(location()).toBe('/build/library');
+  });
+
   it('opens the last section at /build while the user may still use it', () => {
     const store = makeStore();
     store.dispatch(

@@ -6,6 +6,10 @@ import { Theme } from '@radix-ui/themes';
 import Dialogs from '@/app/Dialogs';
 import SideMenu from '@/components/sideMenu/SideMenu';
 import PrimaryPanel from '@/components/sidePanel/PrimaryPanel';
+import {
+  canChooseEditModeKit,
+  canChooseFolderInEditMode,
+} from '@/features/build/editModeKit';
 import BuildNav from '@/features/build/shell/BuildNav';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
 import {
@@ -24,7 +28,6 @@ import { canBuild, useHasModeExtensions } from '@/hooks/useWorkspaceMode';
 import { hasPermission } from '@/utils/permissions';
 
 import type { CSSProperties } from 'react';
-import type { BuildSectionId } from '@/features/build/shell/buildSections';
 
 import styles from './BuildShell.module.css';
 
@@ -45,20 +48,31 @@ export const canOpenBuild = (): boolean =>
   canBuild() || hasPermission('patterns');
 
 /**
+ * Whether the current user may change anything in Editors' library.
+ *
+ * Others only see it.
+ */
+const canChangeEditorsLibrary = (): boolean =>
+  canChooseEditModeKit('component') ||
+  canChooseEditModeKit('pattern') ||
+  canChooseFolderInEditMode();
+
+/**
  * /build: goes to the last section, or else the first one the user may use.
  *
- * A user who may use no section goes to the Edit home, with a message, and
- * never back to /build.
+ * Editors' library is skipped as a first section for users who may only see
+ * it, unless it is the only one. A user who may use no section goes to the
+ * Edit home, with a message, and never back to /build.
  */
 export const BuildIndexRedirect = () => {
   const { search } = useLocation();
   const { lastBuildSection } = useWorkspaceReturn();
   const isPermitted = useBuildSectionAccess();
-  const target = [lastBuildSection, ...BUILD_FALLBACK_ORDER].find(
-    (id): id is BuildSectionId =>
-      BUILD_FALLBACK_ORDER.includes(id as BuildSectionId) &&
-      isPermitted(id as BuildSectionId),
-  );
+  const permitted = BUILD_FALLBACK_ORDER.filter(isPermitted);
+  const target =
+    permitted.find((id) => id === lastBuildSection) ??
+    permitted.find((id) => id !== 'library' || canChangeEditorsLibrary()) ??
+    permitted[0];
 
   useEffect(() => {
     if (!target) {
