@@ -9,7 +9,6 @@ import { isBuildChange } from '@/features/build/sections/changes';
 import { useEditorsLibraryNavCount } from '@/features/build/sections/library';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
 import {
-  BUILD_PATH,
   BUILD_SECTIONS,
   useBuildSectionAccess,
 } from '@/features/build/shell/buildSections';
@@ -18,6 +17,7 @@ import {
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
 import {
+  BUILD_PATH,
   getBuildOrigin,
   isExtensionInMode,
   TASK_FROM_PARAM,

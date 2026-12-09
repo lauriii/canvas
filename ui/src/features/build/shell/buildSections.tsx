@@ -12,7 +12,7 @@ import {
 } from '@radix-ui/react-icons';
 
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
-import { canBuild } from '@/hooks/useWorkspaceMode';
+import { BUILD_PATH, canBuild } from '@/hooks/useWorkspaceMode';
 import { getCanvasSettings } from '@/utils/drupal-globals';
 import { hasPermission } from '@/utils/permissions';
 
@@ -47,13 +47,6 @@ export interface BuildSection {
   group: BuildNavGroup;
   icon: ReactNode;
 }
-
-/**
- * The route of the Build workspace. It redirects to a section.
- *
- * @see BuildIndexRedirect
- */
-export const BUILD_PATH = '/build';
 
 /**
  * Returns a Build section's path, e.g. "/build/patterns".

@@ -30,7 +30,6 @@ import {
   ItemCrumb,
   usePageTemplateItems,
 } from '@/features/build/shell/BuildItemCrumbs';
-import { BUILD_PATH } from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -39,6 +38,7 @@ import { count } from '@/features/build/usage';
 import usePageTemplateActions, {
   SET_ANOTHER_DEFAULT_FIRST,
 } from '@/hooks/usePageTemplateActions';
+import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
 import { useGetComponentsQuery } from '@/services/componentAndLayout';
 import {
   isMarkerComponentType,

@@ -25,7 +25,7 @@ import { resolveInEditMode } from '@/features/build/editModeKit';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
-import { BUILD_HOME_PATH, canBuild } from '@/hooks/useWorkspaceMode';
+import { BUILD_PATH, canBuild } from '@/hooks/useWorkspaceMode';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import {
   useCreateContentMutation,
@@ -65,7 +65,7 @@ const SetupLink: React.FC = () => {
       <Text size="1" color="gray">
         Setting up the site?{' '}
         <Link size="1" asChild>
-          <RouterLink to={BUILD_HOME_PATH}>
+          <RouterLink to={BUILD_PATH}>
             Templates, components, brand kit →
           </RouterLink>
         </Link>
@@ -294,7 +294,7 @@ const Welcome: React.FC = () => {
                 templates, components and brand kit that pages use.
               </Callout.Text>
             </Callout.Root>
-            <Button onClick={() => navigate(BUILD_HOME_PATH)}>
+            <Button onClick={() => navigate(BUILD_PATH)}>
               Set up the site
             </Button>
           </Flex>

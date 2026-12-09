@@ -73,11 +73,11 @@ export const BRAND_KIT_TASK = 'brand-kit';
 export const TASK_FROM_PARAM = 'from';
 
 /**
- * The Build route, which goes to a Build section.
+ * The route of the Build workspace, which goes to a Build section.
  *
  * @see BuildIndexRedirect
  */
-export const BUILD_HOME_PATH = '/build';
+export const BUILD_PATH = '/build';
 
 /**
  * Whether the current user may use any Build tool.
@@ -301,7 +301,7 @@ export const useHasModeExtensions = (
  * the Edit home.
  */
 export const useHomePath = (): string =>
-  canBuild() && !canCreateContent() ? BUILD_HOME_PATH : EDIT_HOME_PATH;
+  canBuild() && !canCreateContent() ? BUILD_PATH : EDIT_HOME_PATH;
 
 /**
  * Returns the active workspace mode, and a function to switch it.
@@ -351,14 +351,14 @@ const useWorkspaceMode = () => {
           ),
         );
       }
-      const target = withFrom(lastBuildPath ?? BUILD_HOME_PATH, from);
+      const target = withFrom(lastBuildPath ?? BUILD_PATH, from);
       const [targetPath, targetQuery = ''] = target.split('?');
       // The page of an extension in both modes keeps the Build route it was
       // opened from in ?from=: the page to return to is stored instead.
       navigate(
         isBuildLocation(targetPath, `?${targetQuery}`)
           ? target
-          : (lastBuildPath ?? BUILD_HOME_PATH),
+          : (lastBuildPath ?? BUILD_PATH),
       );
     },
     [mode, navigate, returnToPage, pathname, returnTo, lastBuildPath, dispatch],

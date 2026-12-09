@@ -20,14 +20,12 @@ import {
   usePageTemplateItems,
   usePatternItems,
 } from '@/features/build/shell/BuildItemCrumbs';
-import {
-  BUILD_PATH,
-  useBuildSectionAccess,
-} from '@/features/build/shell/buildSections';
+import { useBuildSectionAccess } from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
+import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
 import { useGetBrandKitQuery } from '@/services/brandKit';
 
 import type { KeyboardEvent } from 'react';

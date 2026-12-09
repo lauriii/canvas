@@ -15,10 +15,7 @@ import UndoRedo from '@/components/UndoRedo';
 import { getSectionListPath } from '@/features/build/BuildSectionPage';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
 import BuildSearch from '@/features/build/shell/BuildSearch';
-import {
-  BUILD_PATH,
-  getBuildSection,
-} from '@/features/build/shell/buildSections';
+import { getBuildSection } from '@/features/build/shell/buildSections';
 import DoneButton from '@/features/build/shell/DoneButton';
 import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
 import NotificationBell from '@/features/notifications/NotificationBell';
@@ -28,6 +25,7 @@ import {
 } from '@/features/ui/uiSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useReturnTo from '@/hooks/useReturnTo';
+import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
 
 import type { ReturnNavigationState } from '@/hooks/useReturnTo';
 

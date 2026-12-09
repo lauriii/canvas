@@ -37,10 +37,7 @@ import {
   ItemCrumb,
   useContentTemplateItems,
 } from '@/features/build/shell/BuildItemCrumbs';
-import {
-  BUILD_PATH,
-  useBuildSectionAccess,
-} from '@/features/build/shell/buildSections';
+import { useBuildSectionAccess } from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -51,6 +48,7 @@ import {
 } from '@/features/build/usage';
 import useContentTemplateActions from '@/hooks/useContentTemplateActions';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
+import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
 import {
   useGetContentTemplatesQuery,
   useGetContentTemplateUsageQuery,

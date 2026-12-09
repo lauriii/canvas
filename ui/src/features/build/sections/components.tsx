@@ -49,7 +49,6 @@ import {
   ItemCrumb,
   useCodeComponentItems,
 } from '@/features/build/shell/BuildItemCrumbs';
-import { BUILD_PATH } from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
   withFrom,
@@ -68,6 +67,7 @@ import {
   openRemoveFromComponentsDialog,
   openRenameDialog,
 } from '@/features/ui/codeComponentDialogSlice';
+import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
 import {
   useGetCodeComponentsQuery,
   useGetComponentsQuery,

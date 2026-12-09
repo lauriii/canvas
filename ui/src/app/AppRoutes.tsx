@@ -45,10 +45,7 @@ import {
 } from '@/features/build/sections/patterns';
 import { ExtensionCrumb } from '@/features/build/shell/BuildItemCrumbs';
 import { BUILD_SECTION_PAGES } from '@/features/build/shell/buildSectionPages';
-import {
-  BUILD_PATH,
-  BUILD_SECTIONS,
-} from '@/features/build/shell/buildSections';
+import { BUILD_SECTIONS } from '@/features/build/shell/buildSections';
 import BuildShell, {
   BuildIndexRedirect,
 } from '@/features/build/shell/BuildShell';
@@ -64,6 +61,7 @@ import { EditorFrameContext } from '@/features/ui/uiSlice';
 import VersionPreview from '@/features/versionComparison/VersionPreview';
 import Welcome from '@/features/welcome/Welcome';
 import {
+  BUILD_PATH,
   isBrandKitTask,
   isBuildLocation,
   useHomePath,
