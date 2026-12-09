@@ -48,9 +48,9 @@ test.describe('Expose slot dialog', () => {
     await drupal.login({ username: 'editor', password: 'editor' });
     await canvas.openCanvasRoot();
     await canvas.openTemplatesPanel();
+    // Adding the template opens it.
     await canvas.addTemplate('Article', 'Full content');
-    await page.getByTestId('template-list-item-article-Full content').click();
-    expect(page.url()).toContain('canvas/template/node/article/full');
+    await expect(page).toHaveURL(/canvas\/template\/node\/article\/full/);
     await canvas.openLibraryPanel();
     await canvas.addComponent({ id: 'sdc.canvas_test_sdc.two_column' });
     await canvas.openLayersPanel();

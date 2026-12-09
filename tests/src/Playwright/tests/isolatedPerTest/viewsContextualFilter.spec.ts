@@ -52,12 +52,9 @@ test.describe('Views contextual filter in Canvas preview', () => {
     await canvas.openCanvasRoot();
     await canvas.openTemplatesPanel();
 
-    // Add article template.
+    // Add article template, which opens it.
     await canvas.addTemplate('Article', 'Full content');
-
-    // Navigate to the article template.
-    await page.getByTestId('template-list-item-article-Full content').click();
-    expect(page.url()).toContain('canvas/template/node/article/full');
+    await expect(page).toHaveURL(/canvas\/template\/node\/article\/full/);
 
     // Open the library panel and add the Author Display block.
     await canvas.openLibraryPanel();
