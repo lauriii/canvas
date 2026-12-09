@@ -1,4 +1,4 @@
-import { createElement } from 'react';
+import { createElement, useCallback } from 'react';
 import { Provider } from 'react-redux';
 import { afterEach, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
@@ -10,6 +10,7 @@ import {
   createPageDataFormStateHandler,
   useRespondToPageDataStoreUpdates,
 } from '@/components/form/react-hook-form/fields/pageDataFormHandlers';
+import { usePageDataFieldHandlers } from '@/components/form/react-hook-form/fields/usePageDataFieldHandlers';
 import { useDebouncedFormState } from '@/components/form/react-hook-form/hooks/useDebouncedFormState';
 import {
   pageDataOwnerSlice,
@@ -27,6 +28,9 @@ import {
   selectUndoItem,
   UndoRedoActionCreators,
 } from '@/features/ui/uiSlice';
+import { isAjaxing } from '@/utils/isAjaxing';
+
+vi.mock('@/utils/isAjaxing', () => ({ isAjaxing: vi.fn() }));
 
 let pageData = {
   title: [{ value: 'Some title' }],
@@ -72,6 +76,7 @@ describe('Page data form writes', () => {
 
   afterEach(() => {
     document.body.innerHTML = '';
+    document.body.removeAttribute('data-canvas-layout-request-in-progress');
   });
 
   it('Should remove keys whose value is undefined', () => {
@@ -173,6 +178,83 @@ describe('Page data form writes', () => {
       'title[0][value]',
       'AI',
     ]);
+  });
+
+  it('Should cancel only the write of an externally updated field that waits for Drupal AJAX', () => {
+    vi.useFakeTimers();
+    const store = makeStore({
+      pageData: {
+        present: { 'title[0][value]': 'Old', 'body[0][value]': 'Body' },
+        past: [],
+        future: [],
+      },
+      ui: initialState,
+    });
+    const rhfContext = { setValue: vi.fn() };
+    // Wires a page data field as PageDataFormField does.
+    const usePageDataField = (fieldName, pageData) => {
+      const write = useDebouncedFormState(
+        createPageDataFormStateHandler(store.dispatch),
+      );
+      const { stableOnChange, latestPropsRef, cancelQueuedWrites } =
+        usePageDataFieldHandlers({
+          fieldName,
+          props: {},
+          formState: pageData,
+          dispatch: store.dispatch,
+          formContext: null,
+          updatePageDataStore: write,
+        });
+      latestPropsRef.current.field = { onChange: () => {} };
+      const cancelPendingWrites = useCallback(() => {
+        cancelQueuedWrites();
+        write.cancel();
+      }, [cancelQueuedWrites, write]);
+      useRespondToPageDataStoreUpdates(
+        fieldName,
+        pageData,
+        rhfContext,
+        store.dispatch,
+        cancelPendingWrites,
+      );
+      return stableOnChange;
+    };
+    const { result } = renderHook(
+      () => {
+        const pageData = useAppSelector(selectPageData);
+        return {
+          changeTitle: usePageDataField('title[0][value]', pageData),
+          changeBody: usePageDataField('body[0][value]', pageData),
+        };
+      },
+      {
+        wrapper: ({ children }) => createElement(Provider, { store }, children),
+      },
+    );
+    const typeIn = (onChange, value) => {
+      const input = document.createElement('input');
+      input.value = value;
+      onChange({ target: input });
+    };
+
+    // The user types in both fields while Drupal AJAX runs, so the writes
+    // wait for drupalAjaxStop. Then the AI assistant sets the title.
+    vi.mocked(isAjaxing).mockReturnValue(true);
+    typeIn(result.current.changeTitle, 'Typed');
+    typeIn(result.current.changeBody, 'Typed body');
+    act(() =>
+      store.dispatch(updatePageDataExternally({ 'title[0][value]': 'AI' })),
+    );
+    vi.mocked(isAjaxing).mockReturnValue(false);
+    act(() => document.dispatchEvent(new CustomEvent('drupalAjaxStop')));
+    act(() => vi.advanceTimersByTime(DEBOUNCE_TIMEOUT * 2));
+    vi.useRealTimers();
+
+    expect(pageDataPresent(store)).to.deep.include({
+      'title[0][value]': 'AI',
+      'body[0][value]': 'Typed body',
+      externalUpdates: [],
+    });
   });
 
   it('Should remove the indexes of deselected multi-select values', () => {

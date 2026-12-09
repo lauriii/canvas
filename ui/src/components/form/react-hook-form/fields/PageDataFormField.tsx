@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { Controller } from 'react-hook-form';
 
 import { useAppSelector } from '@/app/hooks';
@@ -81,15 +81,27 @@ export const PageDataFormField = <P extends Record<string, any>>({
   };
 
   // Create event handlers.
-  const { stableOnChange, stableOnBlur, fieldContextValue, latestPropsRef } =
-    usePageDataFieldHandlers({
-      fieldName,
-      props,
-      formState,
-      dispatch,
-      formContext,
-      updatePageDataStore,
-    });
+  const {
+    stableOnChange,
+    stableOnBlur,
+    fieldContextValue,
+    latestPropsRef,
+    cancelQueuedWrites,
+  } = usePageDataFieldHandlers({
+    fieldName,
+    props,
+    formState,
+    dispatch,
+    formContext,
+    updatePageDataStore,
+  });
+
+  // Drops this field's writes that wait for Drupal AJAX to stop or for the
+  // debounce timeout.
+  const cancelPendingWrites = useCallback(() => {
+    cancelQueuedWrites();
+    debounceFormStateToPageDataStore.cancel();
+  }, [cancelQueuedWrites, debounceFormStateToPageDataStore]);
 
   // Integrate with undo/redo system.
   useUndoRedoSync(fieldName, getCurrentValueFromRedux, rhfContext, 'pageData');
@@ -111,7 +123,7 @@ export const PageDataFormField = <P extends Record<string, any>>({
     pageData,
     rhfContext,
     dispatch,
-    debounceFormStateToPageDataStore.cancel,
+    cancelPendingWrites,
   );
 
   if (!rhfContext) {

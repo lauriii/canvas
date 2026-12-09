@@ -91,9 +91,9 @@ export const createPageDataFormStateHandler = (dispatch: Dispatch) => {
  * When a field is marked for external update, this hook updates RHF and clears the flag.
  *
  * The external value wins over the field's own pending write: pass
- * cancelPendingWrite to drop a write that waits for its debounce timeout, so
- * it does not overwrite the external value. Pending writes of other fields
- * are kept.
+ * cancelPendingWrite to drop a write that waits for its debounce timeout or
+ * for Drupal AJAX to stop, so it does not overwrite the external value.
+ * Pending writes of other fields are kept.
  */
 export const useRespondToPageDataStoreUpdates = (
   fieldName: string,

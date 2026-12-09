@@ -145,6 +145,8 @@ type CreateEnhancedOnChangeParams = {
   extractNewValue: (e: any) => any;
   validateNewValue?: (e: any, value: any) => ValidationResult;
   errorsText?: ErrorsText;
+  // Aborting it drops a write that waits for Drupal AJAX to stop.
+  queuedWriteSignal?: AbortSignal;
 };
 
 export const createEnhancedOnChange = ({
@@ -158,6 +160,7 @@ export const createEnhancedOnChange = ({
   extractNewValue,
   validateNewValue,
   errorsText,
+  queuedWriteSignal,
 }: CreateEnhancedOnChangeParams) => {
   return (e: ChangeEvent) => {
     // Set this attribute immediately instead of waiting for the preview API to
@@ -226,6 +229,7 @@ export const createEnhancedOnChange = ({
     };
     document.addEventListener('drupalAjaxStop', stopListener, {
       once: true,
+      signal: queuedWriteSignal,
     });
   };
 };

@@ -64,6 +64,8 @@ export interface UseFieldHandlersResult<
   stableOnBlur: (e: any) => void;
   fieldContextValue: FieldContextValue;
   latestPropsRef: MutableRefObject<BaseLatestPropsRef & TExtraRef>;
+  // Drops the field's writes that wait for Drupal AJAX to stop.
+  cancelQueuedWrites: () => void;
 }
 
 /**
@@ -107,6 +109,18 @@ export function useFieldHandlers<
     ...(extraRefData as TExtraRef),
   };
 
+  // Aborted by cancelQueuedWrites(), which then starts a new controller for
+  // later writes.
+  const queuedWritesRef = useRef<AbortController | null>(null);
+  const getQueuedWriteSignal = () => {
+    queuedWritesRef.current ??= new AbortController();
+    return queuedWritesRef.current.signal;
+  };
+  const cancelQueuedWrites = useCallback(() => {
+    queuedWritesRef.current?.abort();
+    queuedWritesRef.current = null;
+  }, []);
+
   // Stable onChange — created once, reads latest values through the ref.
   const stableOnChange = useCallback(
     (e: any) => {
@@ -133,6 +147,7 @@ export function useFieldHandlers<
         validateNewValue: (e: ReactType.ChangeEvent, newValue: any) =>
           validateNewValue(e, newValue, latest),
         errorsText,
+        queuedWriteSignal: getQueuedWriteSignal(),
       });
       handler(e);
     },
@@ -193,5 +208,6 @@ export function useFieldHandlers<
     stableOnBlur,
     fieldContextValue,
     latestPropsRef,
+    cancelQueuedWrites,
   };
 }
