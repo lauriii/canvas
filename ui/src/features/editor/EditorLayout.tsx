@@ -44,10 +44,12 @@ const EditorLayout: React.FC<EditorLayoutProps> = ({ context }) => {
   // @see BrandKitSection
   const isReadOnly = isBrandKitTask(useLocation().search);
   const isTemplateContext = editorFrameContext === EditorFrameContext.TEMPLATE;
-  // Like templates, page variants have no "Page data" tab, so the right panel
-  // only appears when a component is selected.
+  // Like templates, patterns and page variants have no "Page data" tab, so the
+  // right panel only appears when a component is selected.
   const isSettingsOnlyContext =
-    isTemplateContext || entityType === PAGE_VARIANT_ENTITY_TYPE;
+    isTemplateContext ||
+    context === EditorFrameContext.PATTERN ||
+    entityType === PAGE_VARIANT_ENTITY_TYPE;
   const isPanelHidden =
     isReadOnly ||
     editorFrameMode === EditorFrameMode.INTERACTIVE ||

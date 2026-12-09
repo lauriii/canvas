@@ -59,11 +59,13 @@ const ContextualPanel: React.FC = () => {
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
   const { entityId, entityType, bundle, viewMode } = useParams();
   const isTemplateContext = editorFrameContext === EditorFrameContext.TEMPLATE;
-  // Page variants are config entities without entity form fields, so like
-  // templates they have no "Page data" tab: the panel only shows component
-  // settings.
+  // Patterns and page variants are config entities without entity form
+  // fields, so like templates they have no "Page data" tab: the panel only
+  // shows component settings.
   const hasPageDataTab =
-    !isTemplateContext && entityType !== PAGE_VARIANT_ENTITY_TYPE;
+    !isTemplateContext &&
+    editorFrameContext !== EditorFrameContext.PATTERN &&
+    entityType !== PAGE_VARIANT_ENTITY_TYPE;
   const mainTabText = isTemplateContext ? 'Template data' : 'Page data';
 
   // For a templated entity the panel gets a Content tab, which links to
