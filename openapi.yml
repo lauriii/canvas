@@ -851,7 +851,11 @@ paths:
                       js_header: ""
                       js_footer: ""
                       broken: false
-                      hiddenInEditMode: false
+                      hiddenInEditMode: null
+                      editModeVisibility:
+                        hidden: false
+                        from: default
+                        default: shown
               schema:
                 type: object
                 minProperties: 0
@@ -1646,7 +1650,11 @@ paths:
                             expectations and continuously improve our offerings.
                     name: Pattern
                     id: pattern
-                    hiddenInEditMode: false
+                    hiddenInEditMode: null
+                    editModeVisibility:
+                      hidden: false
+                      from: default
+                      default: shown
                     default_markup: >-
                       <!-- canvas-start-0b755464-281c-4487-82a0-ece34a9b1121 --><div
                       class="my-section__wrapper">
@@ -4817,6 +4825,7 @@ components:
         - js_footer
         - broken
         - hiddenInEditMode
+        - editModeVisibility
       additionalProperties: false
       properties:
         name:
@@ -4824,6 +4833,8 @@ components:
           description: The component name
         hiddenInEditMode:
           $ref: '#/components/schemas/HiddenInEditMode'
+        editModeVisibility:
+          $ref: '#/components/schemas/EditModeVisibility'
         id:
           type: string
           description: The component id
@@ -5936,6 +5947,7 @@ components:
         - name
         - id
         - hiddenInEditMode
+        - editModeVisibility
         - default_markup
         - css
         - js_header
@@ -5961,6 +5973,8 @@ components:
           description: The ID (possibly auto-generated from the given name).
         hiddenInEditMode:
           $ref: '#/components/schemas/HiddenInEditMode'
+        editModeVisibility:
+          $ref: '#/components/schemas/EditModeVisibility'
         default_markup:
           type: string
         css:
@@ -5991,11 +6005,43 @@ components:
           $ref: '#/components/schemas/Model'
       additionalProperties: false
     HiddenInEditMode:
-      type: boolean
+      type: [boolean, "null"]
       description: >-
-        Whether site builders chose not to offer this item to page editors in the UI's Edit mode.
+        Whether site builders chose to hide this item (true) from page editors in the UI's Edit mode, or to show it
+        (false). Null: a Library item follows its Folder, and a Folder's items follow their source's default.
         It only guides the UI; it is not access control.
         @see \Drupal\canvas\Entity\EditModeVisibilityInterface
+    EditModeVisibility:
+      type: object
+      description: >-
+        Whether this item is offered to page editors in the UI's Edit mode, resolved from the item's own setting, then
+        its Folder's, then its source's default.
+        @see \Drupal\canvas\Entity\EditModeVisibility
+      required:
+        - hidden
+        - from
+        - default
+      additionalProperties: false
+      properties:
+        hidden:
+          type: boolean
+          description: Whether the item is hidden in Edit mode.
+        from:
+          type: string
+          description: What it was resolved from.
+          enum:
+            - item
+            - folder
+            - default
+        default:
+          type: string
+          description: >-
+            The default of the item's source: "never" items are never offered in Edit mode, whatever the item or its
+            Folder says.
+          enum:
+            - shown
+            - hidden
+            - never
     ComponentUpdate:
       title: Component update
       description: '@see \Drupal\canvas\Entity\Component::updateFromClientSide()'
@@ -6034,6 +6080,8 @@ components:
           items:
             type: string
             description: Singular Folder item id.
+        hiddenInEditMode:
+          $ref: '#/components/schemas/HiddenInEditMode'
       additionalProperties: false
     FolderType:
       type: string
@@ -6052,6 +6100,7 @@ components:
         - type
         - weight
         - items
+        - hiddenInEditMode
     NewFolder:
       type: object
       allOf:

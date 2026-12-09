@@ -117,15 +117,23 @@ final class Pattern extends ComponentTreeConfigEntityBase implements CanvasHttpA
    */
   public function normalizeForClientSide(): ClientSideRepresentation {
     $items = $this->getComponentTree();
-    return ClientSideRepresentation::create(
+    return $this->withEditModeVisibility(ClientSideRepresentation::create(
       values: [
         'layoutModel' => $items->getClientSideRepresentation(),
         'name' => $this->label(),
         'id' => $this->id(),
-        EditModeVisibilityInterface::CLIENT_SIDE_KEY => $this->isHiddenInEditMode(),
       ],
       preview: $items->toRenderable($this, TRUE),
-    )->addCacheableDependency($this);
+    )->addCacheableDependency($this));
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * Patterns are offered in Edit mode unless someone chose otherwise.
+   */
+  public function getDefaultEditModeVisibility(): EditModeDefaultEnum {
+    return EditModeDefaultEnum::Shown;
   }
 
   /**
@@ -161,7 +169,8 @@ final class Pattern extends ComponentTreeConfigEntityBase implements CanvasHttpA
     }
 
     if (\array_key_exists(EditModeVisibilityInterface::CLIENT_SIDE_KEY, $data)) {
-      $this->setHiddenInEditMode((bool) $data[EditModeVisibilityInterface::CLIENT_SIDE_KEY]);
+      $hidden = $data[EditModeVisibilityInterface::CLIENT_SIDE_KEY];
+      $this->setHiddenInEditMode($hidden === NULL ? NULL : (bool) $hidden);
     }
 
     foreach (array_diff_key($data, array_flip(['layout', 'model', EditModeVisibilityInterface::CLIENT_SIDE_KEY])) as $key => $value) {
@@ -176,7 +185,7 @@ final class Pattern extends ComponentTreeConfigEntityBase implements CanvasHttpA
    * {@inheritdoc}
    */
   public function toArray(): array {
-    return self::omitDefaultEditModeVisibility(parent::toArray());
+    return self::omitUnsetEditModeVisibility(parent::toArray());
   }
 
   /**

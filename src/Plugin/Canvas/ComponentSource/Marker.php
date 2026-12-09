@@ -7,6 +7,7 @@ namespace Drupal\canvas\Plugin\Canvas\ComponentSource;
 use Drupal\canvas\Attribute\ComponentSource;
 use Drupal\canvas\ComponentSource\ComponentSourceBase;
 use Drupal\canvas\Entity\Component;
+use Drupal\canvas\Entity\EditModeDefaultEnum;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\Core\Config\FileStorage;
@@ -122,6 +123,16 @@ final class Marker extends ComponentSourceBase {
   protected function getLocalId(): string {
     \assert(\is_string($this->configuration['local_source_id']));
     return $this->configuration['local_source_id'];
+  }
+
+  /**
+   * {@inheritdoc}
+   *
+   * Markers stand in for content that Canvas injects at render time, such as a
+   * page template's page content: Edit mode never offers them.
+   */
+  public function getDefaultEditModeVisibility(): EditModeDefaultEnum {
+    return EditModeDefaultEnum::Never;
   }
 
   /**

@@ -135,7 +135,8 @@ The `Component` config entity contains:
   existing `component tree`s continue to work (see [`Canvas Components` doc, section 3.4](components.md#3.4))
 - `config entity dependencies` on the modules providing the `field type` and `field widget`
 - the optional, unversioned `hidden_in_edit_mode`: `true` conveys the Site Builder chose not to offer it to Content
-  Creators in the Canvas UI's Edit mode (see [section 3.4.1](#3.4.1)). It is only stored when `true`.
+  Creators in the Canvas UI's Edit mode, `false` that they chose to offer it (see [section 3.4.1](#3.4.1)). It is only
+  stored when set.
 
 These config entities are therefore the foundations that enable Canvas to work reliably, and allow:
 - auditing (listing which components are available to Canvas and reasons why components are unavailable, tracking changes in
@@ -271,18 +272,34 @@ only be visible in any subsequent uses of it. (Similar to how Drupal Recipes beh
 
 See:
 - `\Drupal\canvas\Entity\EditModeVisibilityInterface`
+- `\Drupal\canvas\Entity\EditModeVisibility`
 
-`Component` and `Pattern config entities` have an optional `hidden_in_edit_mode` key. Site Builders use it to choose
-what Content Creators are offered in the Canvas UI's Edit mode: its Library ("Add") and the "Start from a pattern" list.
-The Canvas UI's Build mode lists every item, and lets users who may administer components or patterns toggle it.
+`Component`, `Pattern` and `Folder` config entities have an optional `hidden_in_edit_mode` key. Site Builders use it to
+choose what Content Creators are offered in the Canvas UI's Edit mode: its Library and the "Start from a pattern" list.
+The Canvas UI's Build mode lists every item, and lets users who may administer components, patterns or folders change
+it.
 
-- It is only stored when `true`, so existing config needs no update.
+Whether an item is offered resolves in this order:
+1. the item's own `hidden_in_edit_mode`, if set (`true` hides it, `false` shows it);
+2. the `hidden_in_edit_mode` of the `Folder` that holds it, if set;
+3. the default of its source (`ComponentSourceInterface::getDefaultEditModeVisibility()`): blocks in core's "System"
+   category (such as Messages, Breadcrumbs and Powered by Drupal) are hidden, everything else is shown. Components that
+   only make sense in page templates (the `theme_page_template` and `marker` sources) are never offered in Edit mode,
+   whatever the item or its `Folder` says. The page template editor still offers them.
+
+New items placed in a `Folder` therefore follow it. An item can be shown in a hidden `Folder`, or against its source's
+default.
+
+- It is only stored when set, so existing config needs no update.
 - It is not versioned: changing it never creates a new `Component` version.
 - Changing it keeps a `Pattern`'s pending auto-save draft (see `AutoSaveManager::onCanvasConfigEntitySave()`).
 - It only guides the UI. It is not access control: the HTTP API keeps listing hidden items, and component trees may
   keep or gain instances of them.
-- The internal HTTP API exposes it as `hiddenInEditMode`. `PATCH /canvas/api/v0/config/component/{id}` can change only
-  this key of a `Component`.
+- The internal HTTP API exposes it as `hiddenInEditMode` (`true`, `false` or `null`), and the resolved visibility as
+  `editModeVisibility`: whether the item is `hidden`, what that was resolved `from` (`item`, `folder` or `default`), and
+  its source's `default` (`shown`, `hidden` or `never`). `PATCH /canvas/api/v0/config/component/{id}` can change only
+  `hiddenInEditMode` of a `Component`. `PATCH /canvas/api/v0/config/folder/{id}` changes a `Folder`'s, behind the
+  "administer folders" permission.
 
 ### 3.5 `ContentTemplate` config entity
 
@@ -364,6 +381,8 @@ A `Folder` config entity allows organizing certain Canvas config entities in `Fo
 config entity type, must have a unique name (per config entity type), and can list >=0 entities of that config entity
 type. Each such config config entity can only exist  in a single `Folder`.
 `Folder` config entities use the (configuration system-provided) UUID as their identifier.
+A `Folder` of components or patterns can also choose whether its items are offered in the Canvas UI's Edit mode (see
+[section 3.4.1](#3.4.1)).
 
 ⚠️ Still to be built:
 - A UI to create `Folder`s: https://www.drupal.org/project/canvas/issues/3540577

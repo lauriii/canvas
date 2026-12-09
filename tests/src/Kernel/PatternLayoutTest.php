@@ -233,8 +233,8 @@ final class PatternLayoutTest extends ApiLayoutControllerTestBase {
   public function testHideInEditModeWithPendingDraft(): void {
     $this->setUpCurrentUser([], [Pattern::ADMIN_PERMISSION, AutoSaveManager::PUBLISH_PERMISSION]);
     $pattern = self::createPattern();
-    self::assertFalse($pattern->isHiddenInEditMode());
-    // Only stored when TRUE.
+    self::assertNull($pattern->getHiddenInEditMode());
+    // Only stored when set.
     self::assertArrayNotHasKey('hidden_in_edit_mode', $pattern->toArray());
     $this->createEmptyTreeDraft();
 
@@ -249,19 +249,19 @@ final class PatternLayoutTest extends ApiLayoutControllerTestBase {
     // Stored right away, and the draft survives with the new setting.
     $hidden = Pattern::load(self::PATTERN_ID);
     self::assertInstanceOf(Pattern::class, $hidden);
-    self::assertTrue($hidden->isHiddenInEditMode());
+    self::assertTrue($hidden->getHiddenInEditMode());
     self::assertTrue($hidden->toArray()['hidden_in_edit_mode']);
     self::assertCount(0, $hidden->getTypedData()->validate());
     $autoSave = $this->container->get(AutoSaveManager::class);
     $draft = $autoSave->getAutoSaveEntity($pattern, TRUE)->entity;
     self::assertInstanceOf(Pattern::class, $draft);
-    self::assertTrue($draft->isHiddenInEditMode());
+    self::assertTrue($draft->getHiddenInEditMode());
 
     // Publishing the draft applies the layout change and keeps the setting.
     self::assertSame(Response::HTTP_OK, $this->makePublishAllRequest()->getStatusCode());
     $published = Pattern::load(self::PATTERN_ID);
     self::assertInstanceOf(Pattern::class, $published);
-    self::assertTrue($published->isHiddenInEditMode());
+    self::assertTrue($published->getHiddenInEditMode());
     self::assertNull($published->getComponentTree()->getComponentTreeItemByUuid(self::COMPONENT_UUID));
   }
 

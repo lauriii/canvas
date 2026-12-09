@@ -87,7 +87,8 @@ canvas.component.*:
       label: 'Hidden in Edit mode'
       # Not versioned: site builders choose which Library items page editors are
       # offered in the UI's Edit mode, without creating a new version. Only
-      # stored when TRUE, so existing config needs no update.
+      # stored when set: without it, the item follows its Folder, then its
+      # source's default. Existing config needs no update.
       # @see \Drupal\canvas\Entity\EditModeVisibilityInterface
       requiredKey: false
     versioned_properties:
@@ -958,7 +959,8 @@ canvas.pattern.*:
       type: boolean
       label: 'Hidden in Edit mode'
       # Site builders choose which Library items page editors are offered in the
-      # UI's Edit mode. Only stored when TRUE, so existing config needs no update.
+      # UI's Edit mode. Only stored when set: without it, the pattern follows its
+      # Folder. Existing config needs no update.
       # @see \Drupal\canvas\Entity\EditModeVisibilityInterface
       requiredKey: false
     # A single component tree.
@@ -1470,6 +1472,15 @@ canvas.folder.*:
             configEntityTypeId: '%parent.%parent.configEntityTypeId'
       constraints:
         Unique: ~
+    hidden_in_edit_mode:
+      type: boolean
+      label: 'Hidden in Edit mode'
+      # Not versioned: site builders choose which Library items page editors are
+      # offered in the UI's Edit mode, folder by folder. Items with a setting of
+      # their own keep it. Only stored when set, so existing config needs no
+      # update.
+      # @see \Drupal\canvas\Entity\Folder::getHiddenInEditMode()
+      requiredKey: false
 
 canvas.color.*:
   type: config_entity
