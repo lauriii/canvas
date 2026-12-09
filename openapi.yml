@@ -2482,7 +2482,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/configEntityId'
       # The preview entity to use. (Used for verifying all EntityFieldPropSources can be evaluated.)
-      - $ref: '#/components/parameters/entityId'
+      - $ref: '#/components/parameters/contentTemplatePreviewEntityId'
     patch:
       summary: Generates a component instance form for a content template.
       responses:
@@ -2642,7 +2642,10 @@ paths:
     description: >
       Resolves a content template draft (provided in the request body) against
       a preview entity, returning evaluated input values, for use in consumers
-      that provide their own renderer.
+      that provide their own renderer. The preview entity must be a saved
+      entity: the reserved `sample` preview entity ID of the
+      `/canvas/api/v0/layout-content-template/{configEntityId}/{entityId}`
+      route is not accepted here.
     parameters:
       - $ref: '#/components/parameters/entityTypeId'
       - $ref: '#/components/parameters/entityId'
@@ -2699,7 +2702,7 @@ paths:
     description: Layout content template endpoints for managing layout components with preview entity context
     parameters:
       - $ref: '#/components/parameters/configEntityId'
-      - $ref: '#/components/parameters/entityId'
+      - $ref: '#/components/parameters/contentTemplatePreviewEntityId'
     get:
       summary: Gets the layout for a content template with preview entity context
       responses:
@@ -7320,6 +7323,24 @@ components:
       examples:
         arbitraryEntityId:
           value: 42
+    contentTemplatePreviewEntityId:
+      name: entityId
+      in: path
+      required: true
+      description: >
+        The ID of the content entity to preview the content template with, or
+        `sample`: an unsaved entity of the template's bundle, with sample field
+        values. The sample entity is generated once per bundle and kept until a
+        field is added to or removed from the bundle. Previewing with a saved
+        entity requires view access to it; previewing with the sample entity
+        requires the `administer content templates` permission.
+      schema:
+        type: string
+      examples:
+        contentEntityId:
+          value: '42'
+        sampleEntity:
+          value: sample
     layoutEntityId:
       name: entityId
       in: path

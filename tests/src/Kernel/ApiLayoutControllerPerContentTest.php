@@ -19,6 +19,7 @@ use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Plugin\Menu\ContentTemplateLayoutTask;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\SampleEntityGenerator;
 use Drupal\content_translation\BundleTranslationSettingsInterface;
 use Drupal\Core\Access\AccessManagerInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
@@ -32,6 +33,7 @@ use Drupal\Core\Routing\RouteBuilderInterface;
 use Drupal\Core\Routing\RouteMatch;
 use Drupal\Core\Session\AccountInterface;
 use Drupal\Core\Session\AccountProxyInterface;
+use Drupal\Core\Url;
 use Drupal\entity_test\Entity\EntityTest;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\language\ConfigurableLanguageManagerInterface;
@@ -311,6 +313,18 @@ final class ApiLayoutControllerPerContentTest extends ApiLayoutControllerTestBas
     $this->setUpCurrentUser([], ['edit any ' . self::BUNDLE . ' content', 'access content', ContentTemplate::ADMIN_PERMISSION]);
     $template = ContentTemplate::load('node.' . self::BUNDLE . '.full');
     self::assertInstanceOf(ContentTemplate::class, $template);
+
+    // The bundle has no content yet: the unsaved sample entity has no slot
+    // content, so the template default shows.
+    $sample_url = Url::fromRoute('canvas.api.layout.get.content_template', [
+      'entity' => $template->id(),
+      'preview_entity' => SampleEntityGenerator::PREVIEW_ENTITY_ID,
+    ])->toString();
+    $json = self::decodeResponse($this->request(Request::create($sample_url)));
+    self::assertSame([
+      self::SLOT_FIELD => ['overridden' => FALSE, 'empty' => FALSE],
+    ], $json['previewSlotOverrides']);
+    self::assertTrue($this->container->get(SampleEntityGenerator::class)->get('node', self::BUNDLE)->get(self::SLOT_FIELD)->isEmpty());
 
     // A preview entity that inherits the template default.
     $this->previewEntity = self::createTemplatedNode();

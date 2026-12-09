@@ -7,12 +7,14 @@ namespace Drupal\Tests\canvas\Kernel;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasUriDefinitions;
 use Drupal\canvas\Controller\ApiLayoutController;
+use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
 use Drupal\canvas\PropSource\PropSource;
+use Drupal\canvas\SampleEntityGenerator;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
@@ -764,6 +766,72 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
     $this->container->get(EntityTypeManagerInterface::class)->getAccessControlHandler('node')->resetCache();
     $response = $this->request(Request::create($url->toString()));
     $this->assertEquals(200, $response->getStatusCode(), 'Response status code is 200 OK');
+  }
+
+  /**
+   * Tests previewing a content template with the unsaved sample entity.
+   *
+   * @legacy-covers \Drupal\canvas\Routing\ContentTemplatePreviewEntityConverter
+   * @legacy-covers \Drupal\canvas\Access\PreviewEntityViewAccessCheck
+   * @legacy-covers \Drupal\canvas\SampleEntityGenerator
+   * @legacy-covers \Drupal\canvas\PropSource\HostEntityUrlPropSource::evaluate
+   */
+  public function testSamplePreviewEntity(): void {
+    $template = $this->getTestEntity(ContentTemplate::ENTITY_TYPE_ID);
+    \assert($template instanceof ContentTemplate);
+    $hero = Component::load('sdc.canvas_test_sdc.my-hero');
+    \assert($hero instanceof Component);
+    $hero_uuid = '0f3c9e52-8e0c-4a77-9d2a-4c1e8a35b8f1';
+    $template->setComponentTree([
+      [
+        'uuid' => $hero_uuid,
+        'component_id' => $hero->id(),
+        'component_version' => $hero->getActiveVersion(),
+        'inputs' => [
+          'heading' => [
+            'sourceType' => PropSource::EntityField->value,
+            'expression' => 'ℹ︎␜entity:node:article␝title␞␟value',
+          ],
+          // The sample entity is unsaved, so it has no URL of its own.
+          'cta1href' => [
+            'sourceType' => PropSource::HostEntityUrl->value,
+          ],
+        ],
+      ],
+    ])->save();
+    $url = Url::fromRoute('canvas.api.layout.get.content_template', [
+      'entity' => $template->id(),
+      'preview_entity' => SampleEntityGenerator::PREVIEW_ENTITY_ID,
+    ])->toString();
+
+    $this->setUpCurrentUser([], [ContentTemplate::ADMIN_PERMISSION]);
+    $json = static::decodeResponse($this->request(Request::create($url)));
+    $sample = $this->container->get(SampleEntityGenerator::class)->get('node', 'article');
+    self::assertTrue($sample->isNew());
+    $sample_title = $sample->label();
+    self::assertIsString($sample_title);
+    self::assertNotSame('', $sample_title);
+    $resolved = $json['model'][$hero_uuid]['resolved'];
+    self::assertSame($sample_title, $resolved['heading']);
+    // An unsaved host links to the front page.
+    $front_url = Url::fromRoute('<front>')->setAbsolute()->toString();
+    self::assertSame($front_url, $resolved['cta1href']);
+    self::assertCount(1, $this->cssSelect(\sprintf('[data-component-id="canvas_test_sdc:my-hero"] a[href="%s"]', $front_url)));
+
+    // The sample entity is generated once: the next preview shows the same
+    // values.
+    $json = static::decodeResponse($this->request(Request::create($url)));
+    self::assertSame($sample_title, $json['model'][$hero_uuid]['resolved']['heading']);
+
+    // The sample entity is not content anyone may view: only users who may
+    // administer content templates may preview with it.
+    $this->setUpCurrentUser([], ['access content', 'edit any article content']);
+    try {
+      $this->request(Request::create($url));
+      $this->fail('Expected exception not thrown');
+    }
+    catch (CacheableAccessDeniedHttpException) {
+    }
   }
 
   /**

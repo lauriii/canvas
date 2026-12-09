@@ -13,6 +13,7 @@ use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\EntityHandlers\ContentTemplateAwareViewBuilder;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
 use Drupal\canvas\Plugin\Validation\Constraint\ExposedSlotContentIsMergeableConstraint;
+use Drupal\canvas\SampleEntityGenerator;
 use Drupal\canvas\Storage\ComponentTreeLoader;
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Cache\RefinableCacheableDependencyInterface;
@@ -34,6 +35,7 @@ use Drupal\Core\Render\Element;
 use Drupal\Core\Routing\RouteMatchInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\Url;
+use Drupal\field\FieldConfigInterface;
 use Drupal\layout_builder\Plugin\Block\InlineBlock;
 
 /**
@@ -47,6 +49,7 @@ final class ContentTemplateHooks {
     private readonly EntityTypeManagerInterface $entityTypeManager,
     private readonly EntityFieldManagerInterface $entityFieldManager,
     private readonly ComponentTreeLoader $componentTreeLoader,
+    private readonly SampleEntityGenerator $sampleEntityGenerator,
   ) {
   }
 
@@ -223,6 +226,26 @@ final class ContentTemplateHooks {
   #[Hook('content_template_delete')]
   public function resetExposedSlotBundles(): void {
     $this->componentTreeLoader->resetExposedSlotBundles();
+  }
+
+  /**
+   * Implements hook_ENTITY_TYPE_insert() and _delete() for field_config.
+   *
+   * A bundle's sample entity has a value for each field the bundle had when it
+   * was generated: regenerate it when the bundle's fields change.
+   */
+  #[Hook('field_config_insert')]
+  #[Hook('field_config_delete')]
+  public function deleteSampleEntityForField(FieldConfigInterface $field_config): void {
+    $this->sampleEntityGenerator->delete($field_config->getTargetEntityTypeId(), $field_config->getTargetBundle());
+  }
+
+  /**
+   * Implements hook_entity_bundle_delete().
+   */
+  #[Hook('entity_bundle_delete')]
+  public function deleteSampleEntityForBundle(string $entity_type_id, string $bundle): void {
+    $this->sampleEntityGenerator->delete($entity_type_id, $bundle);
   }
 
   /**

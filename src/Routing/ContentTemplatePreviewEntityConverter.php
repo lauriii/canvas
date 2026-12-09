@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Drupal\canvas\Routing;
 
 use Drupal\canvas\Entity\ContentTemplate;
+use Drupal\canvas\SampleEntityGenerator;
 use Drupal\Core\Entity\EntityRepositoryInterface;
 use Drupal\Core\ParamConverter\ParamConverterInterface;
 use Drupal\Core\ParamConverter\ParamNotConvertedException;
@@ -12,6 +13,12 @@ use Symfony\Component\Routing\Route;
 
 /**
  * Provides upcasting for a preview entity in ContentTemplate layout API routes.
+ *
+ * The reserved value `sample` upcasts to an unsaved sample entity of the
+ * template's bundle, so a template can be previewed before its bundle has any
+ * content.
+ *
+ * @see \Drupal\canvas\SampleEntityGenerator
  */
 final class ContentTemplatePreviewEntityConverter implements ParamConverterInterface {
 
@@ -19,6 +26,7 @@ final class ContentTemplatePreviewEntityConverter implements ParamConverterInter
 
   public function __construct(
     private readonly EntityRepositoryInterface $entityRepository,
+    private readonly SampleEntityGenerator $sampleEntityGenerator,
   ) {}
 
   /**
@@ -29,6 +37,10 @@ final class ContentTemplatePreviewEntityConverter implements ParamConverterInter
     \assert(\array_key_exists('entity', $defaults));
     $content_template = $defaults['entity'];
     \assert($content_template instanceof ContentTemplate);
+
+    if ($value === SampleEntityGenerator::PREVIEW_ENTITY_ID) {
+      return $this->sampleEntityGenerator->get($content_template->getTargetEntityTypeId(), $content_template->getTargetBundle());
+    }
 
     // Use the ContentTemplate's target entity type to load the requested
     // preview entity; load the entity revision that would typically be
