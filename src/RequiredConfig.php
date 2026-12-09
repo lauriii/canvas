@@ -10,13 +10,15 @@ use Drupal\Core\Config\InstallStorage;
 use Drupal\Core\Config\MemoryStorage;
 
 /**
- * Creates config that Canvas references by ID and that nobody may customize.
+ * Creates config that Canvas references by ID, if it is missing.
  *
  * A recipe that installs Canvas or Canvas Personalization without importing
  * their config gets none of their config entities. Canvas code references the
- * config listed here by ID, and it is either access-locked or cannot be
- * updated or deleted, so creating it when it is missing cannot override a
- * site's choices.
+ * config listed here by ID. The text formats, their editors and the default
+ * Segment are access-locked, so creating them cannot override a site's
+ * choices. The image styles and the Personalization Components are editable:
+ * if a parent recipe ships its own copy of them, a nested recipe that installs
+ * Canvas creates Canvas's copy first, and the parent's copy is skipped.
  *
  * The global AssetLibrary and BrandKit are deliberately not listed: they are
  * editable, and a parent recipe may ship its own. Optional config (such as
@@ -40,8 +42,9 @@ final class RequiredConfig {
       'filter.format.canvas_html_inline',
       'editor.editor.canvas_html_block',
       'editor.editor.canvas_html_inline',
-      // @see \Drupal\canvas\Entity\ParametrizedImageStyle
+      // @see \Drupal\canvas\Controller\ApiAutoSaveController::AVATAR_IMAGE_STYLE
       'image.style.canvas_avatar',
+      // @see \Drupal\canvas\Entity\ParametrizedImageStyle
       'image.style.canvas_parametrized_width',
     ],
     'canvas_personalization' => [
