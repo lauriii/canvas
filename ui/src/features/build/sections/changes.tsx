@@ -198,21 +198,25 @@ const COLUMNS: BuildSectionColumn<ChangeRow>[] = [
   {
     id: 'item',
     header: 'Item',
+    width: '40%',
     cell: (row) => <RowName icon={row.icon} name={row.name} />,
   },
   {
     id: 'kind',
     header: 'Kind',
+    width: '20%',
     cell: (row) => <Text size="2">{row.kind}</Text>,
   },
   {
     id: 'by',
     header: 'Edited by',
+    width: '20%',
     cell: (row) => <Text size="2">{editedBy(row.change)}</Text>,
   },
   {
     id: 'when',
     header: 'When',
+    width: '20%',
     cell: (row) => (
       <Text size="2" color="gray">
         {getTimeAgo(row.change.updated)}

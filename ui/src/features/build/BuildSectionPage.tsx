@@ -214,7 +214,7 @@ export const BuildSectionHeader = ({
   description: ReactNode;
   action?: ReactNode;
 }) => (
-  <Flex justify="between" align="start" gap="4" mb="5">
+  <Flex justify="between" align="center" gap="4" mb="5">
     <Box>
       <Heading as="h1" size="6" mb="1">
         {getBuildSection(section)?.label}
@@ -281,7 +281,13 @@ export interface BuildSectionColumn<T> {
   id: string;
   header: string;
   cell: (row: T) => ReactNode;
-  width?: string;
+  // A share of the table's width, e.g. "26%". The table's layout is fixed:
+  // columns keep their widths whatever the rows hold, or while they load.
+  width: string;
+  // Hides the column when the list is narrower than this, in pixels. Only
+  // the widths in BuildSection.module.css's container queries work: 820 and
+  // 860.
+  hideBelow?: 820 | 860;
 }
 
 interface BuildSectionPageProps<T> {
@@ -431,6 +437,15 @@ const BuildSectionPage = <T,>({
     }
   };
 
+  // Rows are grouped only when they span two groups or more.
+  const groupCounts = new Map<string, number>();
+  rows.forEach((row) => {
+    const group = getRowGroup?.(row);
+    if (group) {
+      groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1);
+    }
+  });
+
   let body: ReactNode;
   if (isLoading) {
     body = (
@@ -455,15 +470,23 @@ const BuildSectionPage = <T,>({
     );
   } else {
     body = (
-      <Table.Root size="1" variant="surface" className={styles.table}>
+      <Table.Root
+        size="1"
+        variant="surface"
+        className={clsx(styles.table, styles.fixedTable)}
+      >
         <Table.Header>
           <Table.Row>
             {columns.map((column) => (
-              <Table.ColumnHeaderCell key={column.id} width={column.width}>
+              <Table.ColumnHeaderCell
+                key={column.id}
+                width={column.width}
+                data-hide-below={column.hideBelow}
+              >
                 {column.header}
               </Table.ColumnHeaderCell>
             ))}
-            <Table.ColumnHeaderCell width="1%" className={styles.actionsCell}>
+            <Table.ColumnHeaderCell className={styles.actionsCell}>
               <VisuallyHidden>Actions</VisuallyHidden>
             </Table.ColumnHeaderCell>
           </Table.Row>
@@ -481,12 +504,16 @@ const BuildSectionPage = <T,>({
               (index === 0 || getRowGroup?.(rows[index - 1]) !== group);
             return (
               <Fragment key={id}>
-                {isNewGroup && (
+                {isNewGroup && groupCounts.size > 1 && (
                   <Table.Row className={styles.groupRow}>
                     {/* A header, so the group is announced as one. */}
                     <Table.RowHeaderCell colSpan={columns.length + 1}>
-                      <Text size="1" weight="medium" color="gray">
+                      <Text size="1" weight="medium">
                         {group}
+                        <span className={styles.groupCount}>
+                          {' · '}
+                          {groupCounts.get(group)}
+                        </span>
                       </Text>
                     </Table.RowHeaderCell>
                   </Table.Row>
@@ -495,7 +522,7 @@ const BuildSectionPage = <T,>({
                   data-row-id={id}
                   tabIndex={opens ? 0 : undefined}
                   align="center"
-                  className={clsx(opens && styles.row)}
+                  className={clsx(styles.dataRow, opens && styles.row)}
                   aria-label={label}
                   onClick={
                     opens ? (event) => handleClick(event, row) : undefined
@@ -505,7 +532,12 @@ const BuildSectionPage = <T,>({
                   }
                 >
                   {columns.map((column) => (
-                    <Table.Cell key={column.id}>{column.cell(row)}</Table.Cell>
+                    <Table.Cell
+                      key={column.id}
+                      data-hide-below={column.hideBelow}
+                    >
+                      {column.cell(row)}
+                    </Table.Cell>
                   ))}
                   <Table.Cell className={styles.actionsCell}>
                     <Flex align="center" justify="end" gap="2">

@@ -324,7 +324,7 @@ export const PatternsSection = () => {
         {
           id: 'name',
           header: 'Name',
-          width: '26%',
+          width: '32%',
           cell: (row) => (
             <RowName
               icon={<SectionIcon />}
@@ -336,6 +336,7 @@ export const PatternsSection = () => {
         {
           id: 'folder',
           header: 'Folder',
+          width: '16%',
           cell: (row) => (
             <Text
               size="2"
@@ -351,6 +352,7 @@ export const PatternsSection = () => {
         {
           id: 'contains',
           header: 'Contains',
+          width: '14%',
           cell: (row) => (
             <Text size="2">
               {count(row.components, 'component', 'components')}
@@ -360,11 +362,13 @@ export const PatternsSection = () => {
         {
           id: 'edit',
           header: 'Shown in Edit',
+          width: '18%',
           cell: (row) => <PatternShownInEdit row={row} />,
         },
         {
           id: 'changes',
           header: 'Changes',
+          width: '20%',
           cell: (row) => <ChangeCell change={row.change} />,
         },
       ]}

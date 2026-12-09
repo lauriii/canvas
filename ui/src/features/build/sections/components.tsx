@@ -642,7 +642,7 @@ export const CodeComponentsSection = () => {
           {
             id: 'name',
             header: 'Name',
-            width: '22%',
+            width: '26%',
             cell: (row) => (
               <RowName
                 icon={row.inLibrary ? <ComponentInstanceIcon /> : <CodeIcon />}
@@ -654,6 +654,8 @@ export const CodeComponentsSection = () => {
           {
             id: 'folder',
             header: 'Folder',
+            width: '12%',
+            hideBelow: 860,
             cell: (row) => (
               <Text
                 size="2"
@@ -669,6 +671,7 @@ export const CodeComponentsSection = () => {
           {
             id: 'library',
             header: 'Library',
+            width: '12%',
             cell: (row) =>
               row.inLibrary ? (
                 <Badge size="1">In Library</Badge>
@@ -681,16 +684,19 @@ export const CodeComponentsSection = () => {
           {
             id: 'usage',
             header: 'Used on',
+            width: '18%',
             cell: (row) => <UsageCell row={row} result={usageOf(row)} />,
           },
           {
             id: 'edit',
             header: 'Shown in Edit',
+            width: '16%',
             cell: (row) => <InEditCell inEdit={row.inEdit} />,
           },
           {
             id: 'changes',
             header: 'Changes',
+            width: '16%',
             cell: (row) => <ChangeCell change={row.change} />,
           },
         ]}

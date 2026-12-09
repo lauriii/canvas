@@ -547,17 +547,20 @@ export const ContentTemplatesSection = () => {
           {
             id: 'name',
             header: 'Template',
-            width: '28%',
+            width: '30%',
             cell: (row) => <TemplateName row={row} />,
           },
           {
             id: 'status',
             header: 'Status',
+            width: '12%',
             cell: (row) => <StatusBadge enabled={row.template.status} />,
           },
           {
             id: 'page-template',
             header: 'Page template',
+            width: '20%',
+            hideBelow: 820,
             cell: (row) => {
               // Kept while disabled: it is used again once enabled.
               const name = pageTemplateName(row.template);
@@ -574,11 +577,13 @@ export const ContentTemplatesSection = () => {
           {
             id: 'used-by',
             header: 'Used by',
+            width: '18%',
             cell: (row) => <UsedByCell row={row} isSeen={seen.has(row.id)} />,
           },
           {
             id: 'changes',
             header: 'Changes',
+            width: '20%',
             cell: (row) => <ChangeCell change={row.change} />,
           },
         ]}

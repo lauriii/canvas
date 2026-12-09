@@ -391,7 +391,7 @@ export const PageTemplatesSection = () => {
           {
             id: 'name',
             header: 'Name',
-            width: '24%',
+            width: '30%',
             cell: (row) => (
               <Flex align="center" gap="2">
                 <RowName
@@ -410,6 +410,7 @@ export const PageTemplatesSection = () => {
           {
             id: 'description',
             header: 'Description',
+            width: '16%',
             cell: (row) => (
               <Text size="2" color="gray" truncate>
                 {row.variant.description || '—'}
@@ -419,16 +420,19 @@ export const PageTemplatesSection = () => {
           {
             id: 'status',
             header: 'Status',
+            width: '12%',
             cell: (row) => <StatusBadge enabled={row.variant.status} />,
           },
           {
             id: 'used-by',
             header: 'Used by',
+            width: '24%',
             cell: (row) => <Text size="2">{describeUsedBy(row)}</Text>,
           },
           {
             id: 'changes',
             header: 'Changes',
+            width: '18%',
             cell: (row) => <ChangeCell change={row.change} />,
           },
         ]}

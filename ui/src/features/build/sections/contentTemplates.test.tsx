@@ -230,11 +230,12 @@ describe('ContentTemplatesSection', () => {
     renderAt('/build/content-templates');
 
     const rows = screen.getAllByRole('row').map((row) => row.textContent);
-    expect(rows[1]).toBe('Content');
+    // Grouped by entity type, each group named with its count.
+    expect(rows[1]).toBe('Content · 2');
     expect(
-      screen.getByRole('rowheader', { name: 'Content' }),
+      screen.getByRole('rowheader', { name: 'Content · 2' }),
     ).toBeInTheDocument();
-    expect(rows[4]).toBe('Media');
+    expect(rows[4]).toBe('Media · 2');
 
     const full = within(
       screen.getByRole('row', { name: 'Article · Full content' }),
