@@ -28,7 +28,6 @@ export enum LayoutItemType {
   PATTERN = 'pattern',
   COMPONENT = 'component',
   DYNAMIC = 'dynamicComponent',
-  CODE = 'code',
   COLOR = 'color',
   UNDEFINED = 'undefined',
 }

@@ -8,7 +8,6 @@ import {
 
 import { useAppDispatch } from '@/app/hooks';
 import {
-  setCodeDragging,
   setListDragging,
   setPreviewDragging,
   setTargetSlot,
@@ -145,8 +144,6 @@ const DragEventsHandler: React.FC = () => {
       dispatch(setListDragging(true));
     } else if (origin === 'layers') {
       dispatch(setTreeDragging(true));
-    } else if (origin === 'code') {
-      dispatch(setCodeDragging(true));
     }
   }
 
@@ -173,7 +170,6 @@ const DragEventsHandler: React.FC = () => {
     dispatch(setPreviewDragging(false));
     dispatch(setListDragging(false));
     dispatch(setTreeDragging(false));
-    dispatch(setCodeDragging(false));
     dispatch(unsetTargetSlot());
     setIsDraggingFolder(false);
     setIsFolderAtBoundary(false);
@@ -199,7 +195,7 @@ const DragEventsHandler: React.FC = () => {
       ['folder', 'uncategorized'].includes(
         over.data?.current?.destination || '',
       ) &&
-      ['library', 'code', 'folder'].includes(origin)
+      ['library', 'folder'].includes(origin)
     ) {
       // Handle drop into folder from library or folder reordering.
       handleFolderDrop(event);

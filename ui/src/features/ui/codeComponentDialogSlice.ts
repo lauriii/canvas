@@ -13,7 +13,6 @@ interface CodeComponentDialogState {
   isDeleteDialogOpen: boolean;
   isAddToComponentsDialogOpen: boolean;
   isRemoveFromComponentsDialogOpen: boolean;
-  isInLayoutDialogOpen: boolean;
 }
 
 const initialState: CodeComponentDialogState = {
@@ -23,7 +22,6 @@ const initialState: CodeComponentDialogState = {
   isDeleteDialogOpen: false,
   isAddToComponentsDialogOpen: false,
   isRemoveFromComponentsDialogOpen: false,
-  isInLayoutDialogOpen: false,
 };
 
 export const codeComponentDialogSlice = createAppSlice({
@@ -37,7 +35,6 @@ export const codeComponentDialogSlice = createAppSlice({
       state.isDeleteDialogOpen = false;
       state.isAddToComponentsDialogOpen = false;
       state.isRemoveFromComponentsDialogOpen = false;
-      state.isInLayoutDialogOpen = false;
     };
 
     return {
@@ -76,11 +73,6 @@ export const codeComponentDialogSlice = createAppSlice({
           state.selectedCodeComponent = action.payload;
         },
       ),
-      // Only for exposed components.
-      openInLayoutDialog: create.reducer((state) => {
-        resetDialogOpenStates(state);
-        state.isInLayoutDialogOpen = true;
-      }),
       closeAllDialogs: create.reducer((state) => {
         resetDialogOpenStates(state);
         state.selectedCodeComponent = null;
@@ -95,7 +87,6 @@ export const codeComponentDialogSlice = createAppSlice({
       (state) => state.isDeleteDialogOpen,
       (state) => state.isAddToComponentsDialogOpen,
       (state) => state.isRemoveFromComponentsDialogOpen,
-      (state) => state.isInLayoutDialogOpen,
       (
         selectedCodeComponent,
         isAddDialogOpen,
@@ -103,7 +94,6 @@ export const codeComponentDialogSlice = createAppSlice({
         isDeleteDialogOpen,
         isAddToComponentsDialogOpen,
         isRemoveFromComponentsDialogOpen,
-        isInLayoutDialogOpen,
       ): CodeComponentDialogState => ({
         selectedCodeComponent,
         isAddDialogOpen,
@@ -111,7 +101,6 @@ export const codeComponentDialogSlice = createAppSlice({
         isDeleteDialogOpen,
         isAddToComponentsDialogOpen,
         isRemoveFromComponentsDialogOpen,
-        isInLayoutDialogOpen,
       }),
     ),
     selectSelectedCodeComponent: (
@@ -128,7 +117,6 @@ export const {
   openDeleteDialog,
   openAddToComponentsDialog,
   openRemoveFromComponentsDialog,
-  openInLayoutDialog,
   closeAllDialogs,
 } = codeComponentDialogSlice.actions;
 

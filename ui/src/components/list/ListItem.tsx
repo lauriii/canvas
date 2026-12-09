@@ -39,13 +39,12 @@ import { PreviewAsEditorScope } from '@/hooks/usePreviewAsEditor';
 import type React from 'react';
 import type { ItemInEditMode } from '@/features/build/editModeKit';
 import type { LayoutItemType } from '@/features/ui/primaryPanelSlice';
-import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { CanvasComponent, JSComponent } from '@/types/Component';
 import type { Pattern } from '@/types/Pattern';
 
 import styles from '@/components/list/List.module.css';
 
-export type LibraryItem = CanvasComponent | Pattern | CodeComponentSerialized;
+export type LibraryItem = CanvasComponent | Pattern;
 
 // Does this item support preview thumbnail rendering? (requires default_markup)
 function supportsPreview(item: LibraryItem): item is CanvasComponent | Pattern {
@@ -74,10 +73,7 @@ function isJSComponent(item: LibraryItem): item is JSComponent {
 const ListItem: React.FC<{
   item: LibraryItem;
   type:
-    | LayoutItemType.COMPONENT
-    | LayoutItemType.PATTERN
-    | LayoutItemType.DYNAMIC
-    | LayoutItemType.CODE;
+    LayoutItemType.COMPONENT | LayoutItemType.PATTERN | LayoutItemType.DYNAMIC;
   // Where the Edit-mode kit is chosen (Edit's Library, for users who choose it
   // there): whether Edit offers the item, which the row shows and its menu
   // changes.
@@ -85,7 +81,7 @@ const ListItem: React.FC<{
   inEditMode?: ItemInEditMode;
 }> = (props) => {
   const { item, type, inEditMode } = props;
-  const itemId = 'id' in item ? item.id : item.machineName;
+  const itemId = item.id;
   const dispatch = useAppDispatch();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const layout = useAppSelector(selectLayout);
@@ -245,18 +241,16 @@ const ListItem: React.FC<{
 
   // Build's Editors' library section chooses what Edit's Library offers: the
   // Edit-mode kit. Users who can't reach Build choose it in Edit's.
-  const editModeMenuItem =
-    inEditMode && type !== 'code' && 'id' in item ? (
-      <EditModeVisibilityMenuItem
-        kind={type === 'pattern' ? 'pattern' : 'component'}
-        id={item.id}
-        inEditMode={inEditMode}
-      />
-    ) : null;
-  const trailingContent =
-    inEditMode && type !== 'code' ? (
-      <ItemInEditModeStatus inEditMode={inEditMode} />
-    ) : undefined;
+  const editModeMenuItem = inEditMode ? (
+    <EditModeVisibilityMenuItem
+      kind={type === 'pattern' ? 'pattern' : 'component'}
+      id={item.id}
+      inEditMode={inEditMode}
+    />
+  ) : null;
+  const trailingContent = inEditMode ? (
+    <ItemInEditModeStatus inEditMode={inEditMode} />
+  ) : undefined;
 
   const menuTitleItems = () => (
     <>
@@ -336,8 +330,7 @@ const ListItem: React.FC<{
       'data-canvas-type':
         | LayoutItemType.PATTERN
         | LayoutItemType.COMPONENT
-        | LayoutItemType.DYNAMIC
-        | LayoutItemType.CODE;
+        | LayoutItemType.DYNAMIC;
     } = {
     role: 'listitem',
     'data-canvas-component-id': itemId,

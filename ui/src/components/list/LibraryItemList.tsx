@@ -12,16 +12,13 @@ import type {
   EditModeKitKind,
 } from '@/features/build/editModeKit';
 import type { LayoutItemType } from '@/features/ui/primaryPanelSlice';
-import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { ComponentsList } from '@/types/Component';
 import type { PatternsList } from '@/types/Pattern';
 import type { FolderData } from './FolderList';
 
-type AllowedItemTypes =
-  ComponentsList | PatternsList | Record<string, CodeComponentSerialized>;
+type AllowedItemTypes = ComponentsList | PatternsList;
 
-type AllowedLayoutType =
-  LayoutItemType.PATTERN | LayoutItemType.COMPONENT | LayoutItemType.CODE;
+type AllowedLayoutType = LayoutItemType.PATTERN | LayoutItemType.COMPONENT;
 
 interface LibraryItemListProps<T extends { id: string; name: string }> {
   items: AllowedItemTypes | undefined;

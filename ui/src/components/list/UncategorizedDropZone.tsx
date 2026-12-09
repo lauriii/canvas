@@ -31,14 +31,14 @@ const UncategorizedDropZone: React.FC<UncategorizedDropZoneProps> = ({
     id: `uncategorized-${itemType}`,
     data: {
       destination: 'uncategorized',
-      accepts: ['library', 'code'],
+      accepts: ['library'],
     },
     disabled: disabled || !administerFolders || previewDragging,
   });
 
   const isValidDrag =
     active?.data?.current &&
-    ['library', 'code'].includes(active.data.current.origin) &&
+    active.data.current.origin === 'library' &&
     active.data.current.type !== 'folder';
 
   return (
