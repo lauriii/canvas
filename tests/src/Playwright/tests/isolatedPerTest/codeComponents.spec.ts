@@ -68,7 +68,7 @@ test.describe('Code Components', () => {
     await canvas.publishAllChanges();
 
     // Remove the instance on the page, and demote the component back to
-    // internal in Build's Library. The Build home opens no layout, so its
+    // internal in Build's Library. Build's sections open no layout, so its
     // "Component in use" check does not apply there.
     await canvas.deleteComponent('js.deletegate');
     await canvas.openBuildLibraryPanel();
