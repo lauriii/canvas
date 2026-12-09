@@ -66,7 +66,14 @@ tone:
 ```
 
 Options set `class` by default. Use `attribute: style` for inline values, for
-example `value: '--gap: var(--space-7)'`. An option with `value: ''` adds
+example `value: '--gap: var(--space-7)'`. A custom property an option reads,
+such as `--space-7`, must be defined in the global CSS (on `:root`, or in
+`@theme static`: Tailwind leaves out `@theme` variables that no class uses), by
+a brand kit color, or by an option (`--gap: 2rem`, or a `[--gap:2rem]` class).
+Otherwise the value does nothing. The `canvas:doctor`
+command lists options that read an undefined property under its component
+styles check (`--checks=component_styles`). It can't see theme or module CSS.
+An option with `value: ''` adds
 nothing to markup and only drives component logic. Site libraries may only set
 `class`, `style`, `data-*`, or `aria-*`, cannot attach a `library`, and cannot
 reuse a style ID a theme or module provides. A style ID needs at least one

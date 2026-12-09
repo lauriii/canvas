@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas\Kernel\Style;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Controller\ApiStyleUsageController;
+use Drupal\canvas\Entity\AssetLibrary;
 use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\Component;
@@ -660,6 +661,55 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame('animate-pulse', $previewed['shimmer']['options']['on']['value']);
     self::assertArrayNotHasKey('shimmer', $this->styles->availableDefinitions());
     $auto_save->delete($library);
+
+    // Options reading a custom property nothing defines are reported, in
+    // inline values and classes. One with a fallback, one set by a style's
+    // tokens or by a Tailwind arbitrary property, and a brand kit color are
+    // fine.
+    $brand = Color::create([
+      'name' => 'Brand',
+      'cssVariable' => '--color-brand',
+      'value' => ['colorSpace' => 'srgb', 'components' => [0.1, 0.4, 0.5], 'hex' => '#1a6680'],
+      'weight' => 0,
+    ]);
+    $brand->save();
+    $library->set('styles', $styles + [
+      'rhythm' => ['label' => 'Rhythm', 'attribute' => 'style', 'options' => ['wide' => ['label' => 'Wide', 'value' => '--gap: var(--space-7); margin: var(--unset, 0)']]],
+      'tint' => [
+        'label' => 'Tint',
+        'tokens' => ['type' => 'color', 'value' => 'bg-(--style-surface)', 'property' => '--style-surface'],
+        'options' => [
+          'soft' => ['label' => 'Soft', 'value' => 'bg-(--style-surface)/50 md:bg-(--style-surface-md)'],
+          'brand' => ['label' => 'Brand', 'value' => 'bg-(--color-brand) p-[var(--nope)]'],
+          'stack' => ['label' => 'Stack', 'value' => '[--stack:1rem] gap-(--stack) m-(--spacing-1\\.5)'],
+        ],
+      ],
+    ])->save();
+    $undefined_problems = fn (): array => \array_values(\array_filter(
+      $this->container->get(Doctor::class)->runSystemCheck(HealthCheck::ComponentStyles)['problems'],
+      static fn (array $problem): bool => str_contains($problem['description'], 'neither the global CSS'),
+    ));
+    $nope_problem = [
+      'label' => 'Style library brand: tint',
+      'description' => 'option brand reads --nope, which neither the global CSS nor a brand kit color defines',
+    ];
+    self::assertSame([
+      [
+        'label' => 'Style library brand: rhythm',
+        'description' => 'option wide reads --space-7, which neither the global CSS nor a brand kit color defines',
+      ],
+      $nope_problem,
+      [
+        'label' => 'Style library brand: tint',
+        'description' => 'option stack reads --spacing-1\\.5, which neither the global CSS nor a brand kit color defines',
+      ],
+    ], $undefined_problems());
+    $global = AssetLibrary::load(AssetLibrary::GLOBAL_ID);
+    self::assertInstanceOf(AssetLibrary::class, $global);
+    $global->set('css', ['original' => '@theme static { --space-7: 2rem; --spacing-1\\.5: .375rem; }', 'compiled' => ':root,:host{--space-7:2rem;--spacing-1\\.5:.375rem}'])->save();
+    self::assertSame([$nope_problem], $undefined_problems());
+    $library->set('styles', $styles)->save();
+    $brand->delete();
 
     // Content using an option keeps the library from removing it.
     $page = Page::create([

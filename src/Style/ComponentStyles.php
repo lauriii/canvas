@@ -1157,6 +1157,31 @@ final class ComponentStyles {
   }
 
   /**
+   * The custom properties a fixed option reads without a fallback.
+   *
+   * For `attribute: style`, the `var(--name)` references in its declaration
+   * values. For classes, Tailwind's `(--name)` and `(type:--name)` shorthands
+   * and `var(--name)` inside arbitrary values. A reference with a fallback,
+   * such as `var(--name, 1rem)`, is skipped: it renders without the property.
+   * Names may hold escaped characters, such as `--spacing-1\.5`; a reference
+   * with any other character in its name is skipped. Other attributes read
+   * none.
+   *
+   * @param StyleOptionArray $option
+   *
+   * @return list<string>
+   */
+  public static function customPropertiesRead(array $option): array {
+    $text = match ($option['attribute']) {
+      'style' => implode(';', self::parseDeclarations($option['value'])),
+      'class' => $option['value'],
+      default => '',
+    };
+    preg_match_all('/\((?:[a-z-]+:)?\s*+(--(?:[A-Za-z0-9_-]|\\\\.)++)\s*+\)/', $text, $matches);
+    return \array_values(\array_unique($matches[1]));
+  }
+
+  /**
    * Parses an inline style declaration list, keeping CSS property names.
    *
    * @return array<string, string>

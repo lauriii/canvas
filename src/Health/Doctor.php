@@ -6,6 +6,8 @@ namespace Drupal\canvas\Health;
 
 use Drupal\canvas\CanvasConfigUpdater;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
+use Drupal\canvas\Entity\AssetLibrary;
+use Drupal\canvas\Entity\Color;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\StyleLibrary;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Fallback;
@@ -437,6 +439,64 @@ final class Doctor {
           'label' => \sprintf('Component %s', $component->id()),
           'description' => \sprintf('accepts styles no installed extension provides: %s', implode(', ', $unknown)),
         ];
+      }
+    }
+
+    // 7. Site style library options reading a custom property nothing
+    // defines, such as `--gap: var(--space-7)` without `--space-7`: the value
+    // is dead. Tailwind leaves `@theme` variables that no class uses out of
+    // the compiled global CSS. Inline declarations and Tailwind arbitrary
+    // properties of any option count as definitions, since the option
+    // setting one may be selected alongside the one reading it. Best effort:
+    // theme and module CSS is not visible here, so their styles are skipped,
+    // and a site style reading a property only a theme defines is reported
+    // too.
+    $defined = [];
+    foreach ($this->entityTypeManager->getStorage(Color::ENTITY_TYPE_ID)->loadMultiple() as $color) {
+      \assert($color instanceof Color);
+      $defined[$color->getCssVariable()] = TRUE;
+    }
+    // Names may hold escaped characters, such as `--spacing-1\.5`.
+    preg_match_all('/(?<![\w-])(--(?:[A-Za-z0-9_-]|\\\\.)+)\s*:/', AssetLibrary::load(AssetLibrary::GLOBAL_ID)?->getCss() ?? '', $matches);
+    $defined += \array_fill_keys($matches[1], TRUE);
+    foreach ($available as $definition) {
+      foreach ($definition['options'] as $option) {
+        if ($option['attribute'] === 'style') {
+          $defined += \array_fill_keys(\array_keys(ComponentStyles::parseInlineStyle($option['value'])), TRUE);
+        }
+        elseif ($option['attribute'] === 'class') {
+          // Tailwind arbitrary properties, such as `[--gap:2rem]`.
+          preg_match_all('/\[(--(?:[A-Za-z0-9_-]|\\\\.)+):/', $option['value'], $matches);
+          $defined += \array_fill_keys($matches[1], TRUE);
+        }
+      }
+      foreach ([$definition['tokens']['property'] ?? NULL, $definition['custom']['property'] ?? NULL] as $property) {
+        if ($property !== NULL) {
+          $defined[$property] = TRUE;
+          // @see \Drupal\canvas\Style\ComponentStyles::atBreakpoint()
+          foreach (\array_keys(ComponentStyles::BREAKPOINTS) as $breakpoint) {
+            $defined["$property-$breakpoint"] = TRUE;
+          }
+        }
+      }
+    }
+    foreach ($available as $style_id => $definition) {
+      if ($definition['providerType'] !== 'site') {
+        continue;
+      }
+      foreach ($definition['options'] as $option_id => $option) {
+        if ($option['kind'] !== 'option') {
+          continue;
+        }
+        $total++;
+        foreach (ComponentStyles::customPropertiesRead($option) as $property) {
+          if (!isset($defined[$property])) {
+            $problems[] = [
+              'label' => \sprintf('Style library %s: %s', $source_definitions[$style_id]['canvas_library'] ?? '', $style_id),
+              'description' => \sprintf('option %s reads %s, which neither the global CSS nor a brand kit color defines', $option_id, $property),
+            ];
+          }
+        }
       }
     }
 
