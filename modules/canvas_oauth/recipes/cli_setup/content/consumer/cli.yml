@@ -42,10 +42,8 @@ default:
       scope_id: canvas_content_template
     -
       scope_id: canvas_js_component
-    -
-      scope_id: canvas_media_document_create
-    -
-      scope_id: canvas_media_image_create
+      # Scopes for creating media are added dynamically based on the available media types.
+      # @see \Drupal\canvas_oauth\EventSubscriber\CliSetupRecipeSubscriber::addMediaScopesToDefaultConsumers()
     -
       scope_id: canvas_media_view
     -

@@ -5,14 +5,14 @@ currently covering endpoints for working with JavaScript/code components, brand 
 
 ## 1. Requirements
 
-* [Simple OAuth module](https://www.drupal.org/project/simple_oauth) (>=6.0.0)
+* [Simple OAuth module](https://www.drupal.org/project/simple_oauth) (>=6.1.0)
 
 ## 2. Setup
 
 ### 2.1. Installation
 
-Install the module; make sure [Simple OAuth (>=6.0.0)](https://www.drupal.org/project/simple_oauth) is already
-installed, or is available for installation (i.e., after running `composer require drupal/simple_oauth:^6`).
+Install the module; make sure [Simple OAuth (>=6.1.0)](https://www.drupal.org/project/simple_oauth) is already
+installed, or is available for installation (i.e., after running `composer require drupal/simple_oauth:^6.1.0`).
 
 ### 2.2. Configuration
 
@@ -52,8 +52,7 @@ _Note: The Simple OAuth module uses the terms "client" and "consumer" interchang
 3. If this is a new client, or if you're not aware of the client secret, enter a new one. Be sure to make note of it in
    a secure place.
 4. Enable the [Client Credentials grant type](https://oauth.net/2/grant-types/client-credentials/). Canvas OAuth ships
-   configuration and tests for this grant type. Other grant types can also work, but this module doesn't provide
-   anything in particular for those.
+   configuration and tests for this grant type.
   1. Select scopes that this client will be able to request. (See the section "3. OAuth 2 scopes" below.) For example,
      select `canvas:js_component` to give full access to working with code components, `canvas:asset_library` for global CSS
      and JS asset libraries, and `canvas:brand_kit` for Brand Kit data such as fonts.
@@ -75,18 +74,46 @@ produces a token tied to the Drupal user who logs in through the browser — as 
 `client_credentials`, which uses a service account. This is the recommended flow for site
 administrators who want CLI operations to run through a developer's own Drupal user.
 
+To approve the CLI's authorization request in the browser, your Drupal account needs the
+Simple OAuth permission **Grant OAuth2 codes**.
+
+#### Automatic setup (recommended)
+
+Canvas OAuth includes a recipe that can perform the setup. Apply it at the command line:
+
+```shell
+dr recipe modules/contrib/canvas/modules/canvas_oauth/recipes/cli_setup
+```
+
+The recipe creates the `cli-login` consumer with token refresh and sets the scopes provided by
+`canvas_oauth` as defaults.
+By default, access tokens expire after 5 minutes and refresh tokens after 8 hours.
+To change either lifetime, go to `/admin/config/services/consumer` and edit the `cli-login` consumer.
+
+Pass the client ID when you log in.
+
+```bash
+npx canvas login --site-url https://example.com --client-id cli-login
+```
+
+Use `--scope` with a space-separated list of scopes to choose what the CLI requests.
+Pass `--scope ""` to use the consumer's default Authorization Code scopes.
+
+#### Manual setup for interactive login
+
 You can reuse an existing consumer or create a dedicated one. The key differences from the
 `client_credentials` setup are:
 
 1. Visit `/admin/config/services/consumer`. Create a new client, or edit an existing one.
 2. Note the **Client ID** — you will pass it to `canvas login --client-id`.
-3. Enable the **Authorization Code** grant type.
+3. Enable the **Authorization Code** and **Refresh Token** grant types.
 4. Add `http://localhost:4444/callback` as a **Redirect URI**. This is where the CLI's temporary
    callback server listens after you authorize in the browser. If you use a different port with
    `--port`, register that port instead (e.g. `http://localhost:8888/callback`).
 5. Check **Use PKCE?** and leave **Is Confidential?** unchecked. PKCE public clients do not use a client secret.
 6. The **User** field is not needed — the token is issued for the authenticated browser user, not a
    service account.
+7. Select the consumer's default scopes under **Authorization Code**. See [OAuth 2 scopes](#3-oauth-2-scopes).
 
 After saving, run:
 
@@ -142,9 +169,8 @@ For example, if an `image` media type exists, a `canvas:media:image:create` scop
 `create image media` permission will be created automatically on module installation and via post
 updates.
 
-Each scope is enabled for the [Client Credentials grant type](https://oauth.net/2/grant-types/client-credentials/)
-by default. If you use `canvas login` (Authorization Code + PKCE), also enable the
-**Authorization Code** grant type on each scope you want to request.
+Canvas scopes support Client Credentials, Authorization Code, and Refresh Token by default. If you manage scopes
+manually, enable Authorization Code and Refresh Token on the scopes requested by `canvas login`.
 
 You can change this configuration, e.g., associate user roles instead of permissions, or simplify/merge scopes. Consider
 this set of scopes as an initial batch that aims to balance simplicity with future-proofing for when Canvas ships more
@@ -159,7 +185,8 @@ the resource, for example `administer code components` for code components and g
 With `canvas_headless` enabled, `GET`, `POST`, and `DELETE` on
 `/canvas/api/v0/headless/frontends` also support Canvas OAuth. Mutations require
 `administer canvas headless frontends`; listing permits that permission or
-`access canvas headless preview`. See the
+`access canvas headless preview`. For interactive login, request the `canvas:headless:frontends`
+scope or add it to the consumer's default Authorization Code scopes. See the
 [headless OpenAPI contract](../canvas_headless/openapi.yml) and the
 [CLI authentication instructions](../../packages/cli/README.md#headless-frontend-management).
 

@@ -1,0 +1,78 @@
+_meta:
+  version: '1.0'
+  entity_type: consumer
+  uuid: d19602b1-e2fa-4333-8870-89f99b3cbfb1
+  default_langcode: en
+default:
+  owner_id:
+    -
+      target_id: 1
+  client_id:
+    -
+      value: cli-login
+  label:
+    -
+      value: 'Canvas CLI Login'
+  description:
+    -
+      value: 'API consumer for the Canvas CLI interactive login command.'
+  third_party:
+    -
+      value: true
+  is_default:
+    -
+      value: false
+  status:
+    -
+      value: true
+  grant_types:
+    -
+      value: authorization_code
+    -
+      value: refresh_token
+  confidential:
+    -
+      value: false
+  redirect:
+    -
+      value: 'http://localhost:4444/callback'
+  authorization_code_scopes:
+    -
+      scope_id: canvas_asset_library
+    -
+      scope_id: canvas_brand_kit
+    -
+      scope_id: canvas_content_template
+    -
+      scope_id: canvas_js_component
+      # Scopes for creating media are added dynamically based on the available media types.
+      # @see \Drupal\canvas_oauth\EventSubscriber\CliSetupRecipeSubscriber::addMediaScopesToDefaultConsumers()
+    -
+      scope_id: canvas_media_view
+    -
+      scope_id: canvas_page_create
+    -
+      scope_id: canvas_page_delete
+    -
+      scope_id: canvas_page_edit
+    -
+      scope_id: canvas_page_read
+    -
+      scope_id: canvas_page_region
+    -
+      scope_id: canvas_page_variant
+  access_token_expiration:
+    -
+      value: 300 # 5 minutes
+  refresh_token_expiration:
+    -
+      value: 28800 # 8 hours
+  pkce:
+    -
+      value: true
+  automatic_authorization:
+    -
+      value: false
+  remember_approval:
+    -
+      value: false

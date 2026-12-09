@@ -12,3 +12,6 @@ services:
       # before that. Otherwise `oauth2` would apply itself, because it's a global
       # authentication provider.
       - { name: authentication_provider, provider_id: canvas_oauth, priority: 40 }
+  Drupal\canvas_oauth\EventSubscriber\CliSetupRecipeSubscriber:
+    tags:
+      - { name: event_subscriber }
