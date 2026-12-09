@@ -16,7 +16,7 @@ import {
   setPageData,
 } from '@/features/pageData/pageDataSlice';
 import { useDrupalBehaviors } from '@/hooks/useDrupalBehaviors';
-import { useEditorNavigation } from '@/hooks/useEditorNavigation';
+import useOpenSharedPart from '@/hooks/useOpenSharedPart';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import hyperscriptify from '@/local_packages/hyperscriptify';
 import propsify from '@/local_packages/hyperscriptify/propsify/standard/index.js';
@@ -58,7 +58,8 @@ const PageDataFormRenderer = () => {
   );
 
   const formRef = useRef<HTMLDivElement>(null);
-  const { navigateToEditor } = useEditorNavigation();
+  // Opens the page template with this page as the way back.
+  const openSharedPart = useOpenSharedPart();
   // The server adds an "Edit template" shortcut for users who may edit page
   // templates. Previewing Edit as an editor hides it.
   const { isPreviewingAsEditor } = usePreviewAsEditor();
@@ -95,10 +96,10 @@ const PageDataFormRenderer = () => {
       }
       if (variantId) {
         event.preventDefault();
-        navigateToEditor(PAGE_VARIANT_ENTITY_TYPE, variantId);
+        openSharedPart(`/editor/${PAGE_VARIANT_ENTITY_TYPE}/${variantId}`);
       }
     },
-    [navigateToEditor, defaultVariantId],
+    [openSharedPart, defaultVariantId],
   );
   const loading = isFetching || isFetchingLayout;
   useDrupalBehaviors(formRef, jsxFormContent, loading);
