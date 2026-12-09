@@ -53,6 +53,16 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
  * after that turn, such as those of a turn the user stopped. Otherwise every
  * turn is seeded from the client transcript, which carries text only.
  *
+ * The state that changes from turn to turn reaches the agent in the user
+ * message that opens the turn, inside its <context> block, and not in the
+ * system prompt: the selection, the page title and description, and, for the
+ * page agent, the current layout. The system prompt then stays the same on
+ * every hop of every turn, so providers can cache it. The kept history drops
+ * the layout of every earlier turn, since the next turn's message carries the
+ * layout as it is then.
+ *
+ * @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::formatMessageWithContext()
+ *
  * @internal
  */
 final class CanvasBuilder extends ControllerBase {
@@ -61,6 +71,25 @@ final class CanvasBuilder extends ControllerBase {
    * Asserted alongside every non-canvas_page context.
    */
   private const NOT_PLACEABLE = ' Components cannot be placed or edited here, because this is not a Canvas page.';
+
+  /**
+   * The agent that reads the current layout from the context block.
+   *
+   * Other agents read it through the get_current_layout tool, if at all.
+   *
+   * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout
+   */
+  private const PAGE_AGENT_ID = 'drupal_canvas_page_agent';
+
+  /**
+   * Matches the current layout block at the end of a user message's context.
+   *
+   * The printed layout escapes line breaks inside values, so the block ends at
+   * the first closing tag that starts a line and precedes the context's own.
+   *
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::getCurrentLayoutContext()
+   */
+  private const CURRENT_LAYOUT_PATTERN = '/\n\n<current_layout>\n.*?\n<\/current_layout>(?=\n<\/context>)/s';
 
   /**
    * The prompt keys the client must send on every request.
@@ -473,7 +502,7 @@ final class CanvasBuilder extends ControllerBase {
 
     $messages = $prompt['messages'];
     $task_message = array_pop($messages);
-    $context = self::getAgentExtraContext($prompt);
+    $context = self::getAgentExtraContext($prompt) . $this->getCurrentLayoutContext($prompt, $agent_id);
     $message_xml = $this->canvasAiPageBuilderHelper->formatMessageWithContext($context, $task_message['text']);
     $agent->setChatInput(new ChatInput([
       new ChatMessage($task_message['role'], $message_xml, $image_files),
@@ -531,9 +560,11 @@ final class CanvasBuilder extends ControllerBase {
    * never ran cannot reach here: parking one leaves the agent unfinished, and
    * an unfinished turn stores its own state for the next hop instead. The
    * placement results in the kept history are cut to their success sentence,
-   * as the rest of their text only serves the turn that already ended. The
-   * checkpoint this turn resumed from stays beside the new one: should the
-   * client not accept this turn, the next one still names that checkpoint.
+   * as the rest of their text only serves the turn that already ended, and
+   * the user messages lose their current layout, which the next turn's
+   * message carries as it is then. The checkpoint this turn resumed from
+   * stays beside the new one: should the client not accept this turn, the
+   * next one still names that checkpoint.
    * The checkpoint also records how many transcript messages the turn was
    * sent with, so the turn that resumes it can tell which came after.
    *
@@ -562,7 +593,7 @@ final class CanvasBuilder extends ControllerBase {
       $conversation_id,
       $prompt['request_id'],
       $agent_id,
-      self::trimKeptToolResults($agent->toArray()),
+      self::trimKeptHistory($agent->toArray()),
       \count($prompt['messages']),
       self::getLastSuccessfulRequestId($prompt),
     );
@@ -597,22 +628,29 @@ final class CanvasBuilder extends ControllerBase {
   }
 
   /**
-   * Cuts each kept placement result down to its success sentence.
+   * Trims what only served the turn that ended from the kept history.
    *
    * The place_components and edit_components tools succeed with a verbose
    * message whose details — assigned UUIDs, predicted layout, applied
    * updates — only serve the turn the tool ran in, so the state a later
    * turn resumes keeps the success sentence alone. Failure results are
-   * kept whole.
+   * kept whole. The current layout block is removed from every user message:
+   * the next turn's message carries the layout as it is then, so a resumed
+   * history holds one layout, not one per turn.
    *
    * @param array $state
    *   The agent state, as written by its ::toArray().
    *
    * @return array
-   *   The state, with each trimmed tool message carrying the sentence only.
+   *   The state, with each trimmed tool message carrying the sentence only
+   *   and each user message without its current layout.
    */
-  private static function trimKeptToolResults(array $state): array {
+  private static function trimKeptHistory(array $state): array {
     foreach ($state['chat_history'] ?? [] as $index => $message) {
+      if ($message['role'] === 'user' && \is_string($message['text'] ?? NULL)) {
+        $state['chat_history'][$index]['text'] = preg_replace(self::CURRENT_LAYOUT_PATTERN, '', $message['text'], 1) ?? $message['text'];
+        continue;
+      }
       if ($message['role'] !== 'tool') {
         continue;
       }
@@ -781,6 +819,34 @@ final class CanvasBuilder extends ControllerBase {
       : 'Page description is empty.';
 
     return $base_message;
+  }
+
+  /**
+   * Prints the current layout for the context block of a page agent's turn.
+   *
+   * Only the page agent on a Canvas page gets it. The layout is the one the
+   * turn's first request sent, in the shape place_components accepts; tool
+   * results tell the agent what changed during the turn.
+   *
+   * @param array $prompt
+   *   The decoded prompt.
+   * @param string $agent_id
+   *   The ID of the agent running the turn.
+   *
+   * @return string
+   *   The <current_layout> block, after a blank line, to append to the
+   *   context, or an empty string.
+   *
+   * @see \Drupal\canvas_ai\CanvasAiPageBuilderHelper::printLayoutForAgent()
+   */
+  private function getCurrentLayoutContext(array $prompt, string $agent_id): string {
+    if ($agent_id !== self::PAGE_AGENT_ID
+      || !empty($prompt['selected_component'])
+      || ($prompt['entity_type'] ?? '') !== 'canvas_page') {
+      return '';
+    }
+    $layout = \is_array($prompt['current_layout'] ?? NULL) ? $prompt['current_layout'] : [];
+    return "\n\n<current_layout>\n" . rtrim($this->canvasAiPageBuilderHelper->printLayoutForAgent($layout)) . "\n</current_layout>";
   }
 
   /**

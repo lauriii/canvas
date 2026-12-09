@@ -438,15 +438,18 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
    * message is added to it. The checkpoint stays beside the one this turn
    * writes, which records the number of messages this turn was sent with.
    * The resumed agent's provider calls are tagged with the conversation.
+   * The new message carries the current layout, and the kept history keeps
+   * no layout, so a resumed turn holds the layout in its newest message only.
    *
    * @see \Drupal\canvas_ai\Controller\CanvasBuilder::prepareAgent()
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::trimKeptHistory()
    */
   public function testLaterTurnResumesTheConversationState(): void {
     $this->setUpAiHops();
     $this->keepToolCallsInHistory();
 
     $temp_store = $this->container->get(CanvasAiTempStore::class);
-    $temp_store->setStoredConversationState('test-conversation', 'turn-1', 'canvas_agent', [
+    $temp_store->setStoredConversationState('test-conversation', 'turn-1', 'drupal_canvas_page_agent', [
       'looped' => 3,
       'chat_history' => [['role' => 'user', 'text' => 'Add a hero']],
       'provider_id' => 'echoai',
@@ -459,8 +462,12 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
       ->willReturnCallback(static function () use (&$calls): void {
         $calls[] = 'fromArray';
       });
+    $new_message = '';
     $agent->expects(self::once())->method('setChatInput')
-      ->with(self::callback(static fn (ChatInput $input): bool => str_contains($input->getMessages()[0]->getText(), 'Make it blue')));
+      ->with(self::callback(static function (ChatInput $input) use (&$new_message): bool {
+        $new_message = $input->getMessages()[0]->getText();
+        return TRUE;
+      }));
     $agent->expects(self::never())->method('setChatHistory');
     $agent->expects(self::once())->method('setProviderTags')
       ->with(['canvas_ai_conversation_test-conversation'])
@@ -469,7 +476,18 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
       });
     $agent->method('determineSolvability')->willReturn(AiAgentInterface::JOB_SOLVABLE);
     $agent->method('isFinished')->willReturn(TRUE);
-    $agent->method('toArray')->willReturn(['looped' => 1, 'context_tools' => []]);
+    // The agent ends the turn with the new message in its history.
+    $agent->method('toArray')->willReturnCallback(static function () use (&$new_message): array {
+      return [
+        'looped' => 1,
+        'context_tools' => [],
+        'chat_history' => [
+          ['role' => 'user', 'text' => 'Add a hero'],
+          ['role' => 'user', 'text' => $new_message],
+          ['role' => 'assistant', 'text' => 'It is blue.'],
+        ],
+      ];
+    });
     $agent->method('solve')->willReturn('It is blue.');
     $this->useMockedAgent($agent);
 
@@ -481,15 +499,49 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
       ],
       'request_id' => 'turn-2',
       'last_successful_request_id' => 'turn-1',
+      'selected_tool' => 'drupal_canvas_page_agent',
+      'current_layout' => [
+        'regions' => [
+          'content' => [
+            'nodePathPrefix' => [0],
+            'components' => [
+              [
+                'name' => 'sdc.canvas_test_sdc.my-hero',
+                'uuid' => self::HERO_UUID,
+                'props' => ['heading' => 'Welcome'],
+              ],
+            ],
+          ],
+        ],
+      ],
     ]);
     self::assertTrue($response['status']);
     self::assertSame('It is blue.', $response['message']);
     // The conversation tag is set after the checkpoint is restored, whose own
     // provider tags would otherwise replace it.
     self::assertSame(['fromArray', 'setProviderTags'], $calls);
+    // The new message's context block ends with the layout the request sent.
+    $context = 'The user is currently working on a canvas_page entity. User has not selected any particular component from the page. Page title is empty. Page description is empty.';
+    $layout = "\n\n<current_layout>\n# `uuid` and `linked` are read-only: omit them when you copy a component into place_components, which assigns new UUIDs. `linked` names props whose value comes from elsewhere, such as an entity field.\ncontent:\n  - sdc.canvas_test_sdc.my-hero:\n      uuid: " . self::HERO_UUID . "\n      props:\n        heading: Welcome\n</current_layout>";
+    $helper = $this->container->get('canvas_ai.page_builder_helper');
+    self::assertSame($helper->formatMessageWithContext($context . $layout, 'Make it blue'), $new_message);
     self::assertNotNull($temp_store->getStoredConversationState('test-conversation', 'turn-1'));
+    // The kept history drops that layout, as the next turn's message carries
+    // the layout as it is then.
     self::assertSame(
-      ['agent_id' => 'canvas_agent', 'state' => ['looped' => 1, 'context_tools' => []], 'message_count' => 3],
+      [
+        'agent_id' => 'drupal_canvas_page_agent',
+        'state' => [
+          'looped' => 1,
+          'context_tools' => [],
+          'chat_history' => [
+            ['role' => 'user', 'text' => 'Add a hero'],
+            ['role' => 'user', 'text' => $helper->formatMessageWithContext($context, 'Make it blue')],
+            ['role' => 'assistant', 'text' => 'It is blue.'],
+          ],
+        ],
+        'message_count' => 3,
+      ],
       $temp_store->getStoredConversationState('test-conversation', 'turn-2'),
     );
   }

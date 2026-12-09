@@ -57,7 +57,7 @@ final class PlaceComponents extends FunctionCallBase implements ExecutableFuncti
    * A conversation's next turn keeps only this line of the result: the UUIDs
    * and layout that follow it are scoped to the turn the tool ran in.
    *
-   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::trimKeptToolResults()
+   * @see \Drupal\canvas_ai\Controller\CanvasBuilder::trimKeptHistory()
    */
   public const SUCCESS_MESSAGE = 'Components placed successfully.';
 

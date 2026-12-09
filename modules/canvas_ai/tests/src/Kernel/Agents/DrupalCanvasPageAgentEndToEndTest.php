@@ -452,6 +452,14 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
       self::assertSame(['user', 'assistant', 'user'], $roles);
     }
     self::assertStringContainsString('Yes, build it', (string) \end($messages)->getText());
+    // The context block of the message that opens the turn ends with the
+    // layout the turn started from, printed in the shape place_components
+    // takes.
+    $printed_layout = $this->container->get('canvas_ai.page_builder_helper')->printLayoutForAgent(self::emptyLayout());
+    self::assertStringContainsString(
+      "<current_layout>\n" . \rtrim($printed_layout) . "\n</current_layout>\n</context>",
+      (string) \end($messages)->getText(),
+    );
 
     // The component catalog feeds the system prompt, not the messages.
     self::assertStringContainsString('sdc.canvas_test_sdc.banner', $turn2_first_input->getSystemPrompt());
@@ -510,6 +518,18 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
     $roles = \array_map(static fn (ChatMessage $message): string => $message->getRole(), $messages);
     $conversation = $this->container->get(CanvasAiTempStore::class)
       ->getStoredConversationState('conversation-1', 'turn-3');
+    // Only the message that opens the turn carries a layout, the one the turn
+    // started from. The kept history drops the layout of every earlier turn.
+    $user_texts = \array_values(\array_map(
+      static fn (ChatMessage $message): string => (string) $message->getText(),
+      \array_filter($messages, static fn (ChatMessage $message): bool => $message->getRole() === 'user'),
+    ));
+    self::assertCount(3, $user_texts);
+    self::assertStringContainsString("<current_layout>\n", \array_pop($user_texts));
+    self::assertStringContainsString('uuid: ' . self::HEADING_UUID, (string) \end($messages)->getText());
+    foreach ($user_texts as $user_text) {
+      self::assertStringNotContainsString('<current_layout>', $user_text);
+    }
     if ($keep_tool_calls_in_history) {
       // The request that opened turn 3 carries both earlier turns. The failed
       // placement keeps its error text; the successful ones are cut to their
@@ -523,7 +543,7 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
         'The reference_uuid must be provided for above/below placement.',
         $messages[6]->getText(),
       );
-      // CanvasBuilder::trimKeptToolResults() trims them when turn 2 is
+      // CanvasBuilder::trimKeptHistory() trims them when turn 2 is
       // stored.
       self::assertSame(PlaceComponents::SUCCESS_MESSAGE, $messages[8]->getText());
       self::assertSame(PlaceComponents::SUCCESS_MESSAGE, $messages[10]->getText());
@@ -544,6 +564,11 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
         'was not found on the page.',
         $tool_texts[\count($tool_texts) - 2],
       );
+      // Turn 3's own layout is dropped as well: the next turn's message
+      // carries the layout as it is then.
+      foreach ($conversation['state']['chat_history'] as $message) {
+        self::assertStringNotContainsString('<current_layout>', (string) $message['text']);
+      }
     }
     else {
       // The request that opened turn 3 carries the client's text-only
@@ -559,20 +584,21 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
       self::assertContains('canvas_ai_conversation_conversation-1', $request_tags);
     }
 
-    // The ai_agents loop-count line is stripped from the system prompt of
-    // every hop, so the prompt up to the current layout, which holds the
-    // catalog, is the same on every hop and can be cached.
+    // The system prompt is the instructions plus the catalog only, so it is
+    // the same on every hop of every turn and can be cached, though the layout
+    // changed between turns. The ai_agents loop-count line is stripped from
+    // it, and the layout reaches the agent in the user message instead.
     // @see \Drupal\canvas_ai\EventSubscriber\PageAgentRunCounterSubscriber
-    $prefixes = [];
+    $system_prompts = [];
     foreach ($inputs as $input) {
       self::assertInstanceOf(ChatInput::class, $input);
       $system_prompt = (string) $input->getSystemPrompt();
       self::assertStringNotContainsString('time that this agent has been run', $system_prompt);
       self::assertStringContainsString('The following is the catalog of components available on this site', $system_prompt);
-      self::assertStringContainsString('The page currently contains the components below', $system_prompt);
-      $prefixes[] = \explode('The page currently contains the components below', $system_prompt)[0];
+      self::assertStringNotContainsString(self::HERO_UUID, $system_prompt);
+      $system_prompts[] = $system_prompt;
     }
-    self::assertCount(1, \array_unique($prefixes));
+    self::assertCount(1, \array_unique($system_prompts));
   }
 
 }
