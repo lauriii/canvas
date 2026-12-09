@@ -124,10 +124,11 @@ export const ItemInEditModeStatus: React.FC<{ inEditMode: ItemInEditMode }> = ({
 /**
  * A Library folder row's "N of M in Edit", and its eye toggle.
  *
- * The count says how many of the folder's items Edit offers. The toggle hides
- * or shows the folder's items in Edit, except those with a setting of their
- * own, and is only there for users who may change folders. Items put in the
- * folder later follow it too.
+ * The count says how many of the folder's items Edit offers, out of those it
+ * can offer: items that are only in page templates are not counted. The
+ * toggle hides or shows the folder's items in Edit, except those with a
+ * setting of their own, and is only there for users who may change folders.
+ * Items put in the folder later follow it too.
  *
  * @see describeFolderInEditMode()
  */
@@ -140,7 +141,8 @@ export const FolderInEditModeToggle: React.FC<{
   const label = `${inEditMode.hidden ? 'Show' : 'Hide'} ${folder.name} folder in Edit`;
   return (
     <Flex align="center" gap="1" flexShrink="0">
-      {/* An empty folder has nothing to count, but new items follow it. */}
+      {/* With nothing Edit can offer there is nothing to count, but new items
+          follow the folder. */}
       {inEditMode.total > 0 && (
         <Text
           size="1"

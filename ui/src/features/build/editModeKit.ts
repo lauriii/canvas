@@ -236,14 +236,15 @@ export const describeItemInEditMode = (
  * How a Library folder row shows and changes its items' visibility in Edit.
  */
 export interface FolderInEditMode {
-  // How many of its items Edit offers, out of how many it holds.
+  // How many of its items Edit offers, out of how many it can offer: items
+  // that are never offered are not counted.
   shown: number;
   total: number;
   // Whether the folder hides its items, by its own setting or, without one,
   // because each item that can be offered is hidden by default.
   hidden: boolean;
-  // The setting that flips the folder. Null when flipping it matches its
-  // items' defaults: nothing is stored then.
+  // The setting that flips the folder. Null when its items' defaults alone
+  // give each of them what the flip asks for: nothing is stored then.
   next: boolean | null;
 }
 
@@ -255,19 +256,24 @@ export const describeFolderInEditMode = (
   items: EditModeKitItem[],
 ): FolderInEditMode => {
   const offerable = items.filter((item) => !isNeverInEditMode(item));
-  const hiddenByDefault =
-    offerable.length > 0 &&
-    offerable.every((item) => item.editModeVisibility?.default === 'hidden');
-  const hidden = folder.hiddenInEditMode ?? hiddenByDefault;
+  const isHiddenByDefault = (item: EditModeKitItem) =>
+    item.editModeVisibility?.default === 'hidden';
+  const hidden =
+    folder.hiddenInEditMode ??
+    (offerable.length > 0 && offerable.every(isHiddenByDefault));
   const flipped = !hidden;
   return {
-    shown: items.filter(
+    shown: offerable.filter(
       (item) =>
         !resolveEditModeVisibility(item, folder.hiddenInEditMode).hidden,
     ).length,
-    total: items.length,
+    total: offerable.length,
     hidden,
-    next: flipped === hiddenByDefault ? null : flipped,
+    // A folder whose items' defaults differ stores the flip, so that it shows
+    // or hides each of them.
+    next: offerable.every((item) => isHiddenByDefault(item) === flipped)
+      ? null
+      : flipped,
   };
 };
 

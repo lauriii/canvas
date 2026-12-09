@@ -219,13 +219,33 @@ describe('Edit-mode kit resolution', () => {
       ).toEqual({ shown: 1, total: 2, hidden: true, next: null });
     });
 
-    it('never counts items that are never offered as shown', () => {
+    it('stores the flip of a folder whose items differ by default', () => {
+      const items = [item('a'), item('b', null, 'hidden')];
+      // Without a setting, it shows because one of its items is shown.
+      expect(
+        describeFolderInEditMode({ hiddenInEditMode: null }, items),
+      ).toEqual({ shown: 1, total: 2, hidden: false, next: true });
+      // Showing it again stores that, so it shows its default-hidden items.
+      expect(
+        describeFolderInEditMode({ hiddenInEditMode: true }, items),
+      ).toEqual({ shown: 0, total: 2, hidden: true, next: false });
+      expect(
+        describeFolderInEditMode({ hiddenInEditMode: false }, items),
+      ).toEqual({ shown: 2, total: 2, hidden: false, next: true });
+    });
+
+    it('does not count items that are never offered', () => {
       expect(
         describeFolderInEditMode({ hiddenInEditMode: false }, [
           item('a', null, 'never'),
           item('b'),
         ]),
-      ).toEqual({ shown: 1, total: 2, hidden: false, next: true });
+      ).toEqual({ shown: 1, total: 1, hidden: false, next: true });
+      expect(
+        describeFolderInEditMode({ hiddenInEditMode: null }, [
+          item('a', null, 'never'),
+        ]),
+      ).toMatchObject({ shown: 0, total: 0, hidden: false });
     });
   });
 });
