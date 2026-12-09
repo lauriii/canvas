@@ -18,36 +18,36 @@ import styles from './Library.module.css';
 
 interface LibraryProps {
   /**
-   * Edit's Library, titled "Add": items can only be inserted. There is no New
-   * menu, no Rename or Delete, and folders can't be managed. Users who may
-   * change an item get one link per row: "Change for all pages" for a code
-   * component, "Change for new uses" for a pattern. Users who may administer
-   * components but can't reach Build also choose here what editors can add.
+   * Build's canvas editors: lists every component and pattern, including
+   * those hidden from editors, as page templates may need them (System blocks,
+   * for example). It opens on Components, and doesn't keep that default.
    *
-   * It opens on Patterns when Edit offers any, as starting from a pattern is
-   * quicker than assembling components. Hidden patterns listed for users who
-   * choose what editors can add don't count. That is decided once the patterns
-   * are listed, and kept while the listing changes, so the tab doesn't move.
+   * Otherwise this is Edit's Library: it lists what Edit offers. It opens on
+   * Patterns when Edit offers any, as starting from a pattern is quicker than
+   * assembling components. Hidden patterns listed for users who choose what
+   * editors can add don't count. That is decided once the patterns are
+   * listed, and kept while the listing changes, so the tab doesn't move.
+   *
    * A tab the user chooses in Build stays chosen in Edit, and the other way
    * around, while the Library stays open, for example after "See as editors".
-   * Build's own default, Components, does not.
    *
    * @see choosesEditModeKitInEdit()
    */
-  insertOnly?: boolean;
+  includeHidden?: boolean;
 }
 
 /**
- * The components and patterns that can be added to a layout.
+ * The components and patterns that can be added to a layout: the "Add" panel.
  *
- * In Build's canvas editors it lists them all, and also manages them:
- * Rename, Delete and folders, and which of them Edit's Library offers (the
- * Edit-mode kit). Code components are made in Build's Code components
- * section.
+ * Items can only be inserted. There is no New menu, no Rename or Delete, and
+ * folders can't be managed: Build's sections do that. Users who may change an
+ * item get one link per row: "Change for all pages" for a code component,
+ * "Change for new uses" for a pattern. Users who may administer components
+ * but can't reach Build also choose here what editors can add.
  *
  * @see ui/src/features/build/editModeKit.ts
  */
-const Library = ({ insertOnly = false }: LibraryProps) => {
+const Library = ({ includeHidden = false }: LibraryProps) => {
   const dispatch = useAppDispatch();
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
@@ -56,7 +56,7 @@ const Library = ({ insertOnly = false }: LibraryProps) => {
   const { offeredCount: offeredPatternCount, isLoading: patternsLoading } =
     useListedPatterns({
       frontendComponentsOnly: externalComponentsOnly,
-      insertOnly,
+      includeHidden,
     });
   // The tab is kept in the store, so it stays chosen while the Library moves
   // between Build and Edit. Opening the Library forgets the tab chosen last
@@ -64,7 +64,7 @@ const Library = ({ insertOnly = false }: LibraryProps) => {
   // @see setActivePanel()
   const chosenTab = useAppSelector(selectLibraryTab);
   // Edit's default waits for the patterns: no tab shows until then.
-  const defaultTab = !insertOnly
+  const defaultTab = includeHidden
     ? 'components'
     : patternsLoading
       ? null
@@ -76,14 +76,14 @@ const Library = ({ insertOnly = false }: LibraryProps) => {
   // Build's default is not kept: "See as editors" opens Edit's own default,
   // to show what editors get. A tab the user chooses is kept in both.
   useEffect(() => {
-    if (insertOnly && chosenTab === null && defaultTab !== null) {
+    if (!includeHidden && chosenTab === null && defaultTab !== null) {
       dispatch(setLibraryTab(defaultTab));
     }
-  }, [insertOnly, chosenTab, defaultTab, dispatch]);
+  }, [includeHidden, chosenTab, defaultTab, dispatch]);
 
   return (
     <>
-      {insertOnly && <ViewingAsEditorNotice />}
+      {!includeHidden && <ViewingAsEditorNotice />}
       <Tabs.Root
         value={tab ?? ''}
         onValueChange={(value) => dispatch(setLibraryTab(value))}
@@ -110,15 +110,13 @@ const Library = ({ insertOnly = false }: LibraryProps) => {
           >
             <ErrorBoundary title="An unexpected error has occurred while fetching components.">
               <LibraryToolbar
-                type={'component'}
                 searchTerm={searchTerm}
                 onSearch={setSearchTerm}
-                showNewMenu={!insertOnly && !externalComponentsOnly}
               />
               <ComponentList
                 searchTerm={debouncedSearchTerm}
                 visibility={componentVisibility}
-                insertOnly={insertOnly}
+                includeHidden={includeHidden}
               />
             </ErrorBoundary>
           </Tabs.Content>
@@ -129,15 +127,13 @@ const Library = ({ insertOnly = false }: LibraryProps) => {
           >
             <ErrorBoundary title="An unexpected error has occurred while fetching patterns.">
               <LibraryToolbar
-                type={'pattern'}
                 searchTerm={searchTerm}
                 onSearch={setSearchTerm}
-                showNewMenu={!insertOnly}
               />
               <PatternList
                 searchTerm={debouncedSearchTerm}
                 frontendComponentsOnly={externalComponentsOnly}
-                insertOnly={insertOnly}
+                includeHidden={includeHidden}
               />
             </ErrorBoundary>
           </Tabs.Content>

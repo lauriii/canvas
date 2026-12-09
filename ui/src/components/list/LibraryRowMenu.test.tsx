@@ -9,7 +9,6 @@ import ListItem from '@/components/list/ListItem';
 import PatternItem from '@/components/list/PatternItem';
 import UnifiedMenu from '@/components/UnifiedMenu';
 import { describeItemInEditMode } from '@/features/build/editModeKit';
-import { setInitialLayoutModel } from '@/features/layout/layoutModelSlice';
 import {
   LayoutItemType,
   setActivePanel,
@@ -18,7 +17,6 @@ import { setPreviewAsEditor } from '@/features/ui/uiSlice';
 
 import type { ReactElement } from 'react';
 import type { AppStore } from '@/app/store';
-import type { LayoutModelSliceState } from '@/features/layout/layoutModelSlice';
 import type { JSComponent, PropSourceComponent } from '@/types/Component';
 import type { Pattern } from '@/types/Pattern';
 
@@ -110,16 +108,11 @@ describe('Library row menus', () => {
     }
   });
 
-  describe('in Edit (insert only)', () => {
+  describe('in Edit', () => {
     it('offers Insert and "Edit code component" under "Change for all pages"', async () => {
       permissions.add('codeComponents');
       const store = renderRow(
-        <CodeComponentItem
-          component={card}
-          exposed={true}
-          insertMenuItem={insertItem}
-          insertOnly
-        />,
+        <CodeComponentItem component={card} insertMenuItem={insertItem} />,
       );
 
       expect(await screen.findByText('Change for all pages')).toBeVisible();
@@ -137,12 +130,7 @@ describe('Library row menus', () => {
 
     it('offers only Insert to users who may not edit code', async () => {
       renderRow(
-        <CodeComponentItem
-          component={card}
-          exposed={true}
-          insertMenuItem={insertItem}
-          insertOnly
-        />,
+        <CodeComponentItem component={card} insertMenuItem={insertItem} />,
       );
 
       await screen.findByRole('menuitem', { name: 'Insert' });
@@ -163,7 +151,6 @@ describe('Library row menus', () => {
           onMenuOpenChange={() => {}}
           disabled={false}
           insertMenuItem={insertItem}
-          insertOnly
         />,
       );
 
@@ -185,7 +172,6 @@ describe('Library row menus', () => {
           onMenuOpenChange={() => {}}
           disabled={false}
           insertMenuItem={insertItem}
-          insertOnly
         />,
       );
 
@@ -202,12 +188,7 @@ describe('Library row menus', () => {
       const store = makeStore();
       store.dispatch(setPreviewAsEditor(true));
       renderRow(
-        <CodeComponentItem
-          component={card}
-          exposed={true}
-          insertMenuItem={insertItem}
-          insertOnly
-        />,
+        <CodeComponentItem component={card} insertMenuItem={insertItem} />,
         { store },
       );
       await screen.findByRole('menuitem', { name: 'Insert' });
@@ -228,7 +209,6 @@ describe('Library row menus', () => {
           onMenuOpenChange={() => {}}
           disabled={false}
           insertMenuItem={insertItem}
-          insertOnly
         />,
         { store },
       );
@@ -238,120 +218,22 @@ describe('Library row menus', () => {
     });
   });
 
-  describe('in Build', () => {
-    it('manages code components', async () => {
+  describe("in Build's editors", () => {
+    it("offers the same items as in Edit: Build's sections manage items", async () => {
       permissions.add('codeComponents');
       renderRow(
-        <CodeComponentItem
-          component={card}
-          exposed={true}
-          insertMenuItem={insertItem}
-        />,
+        <CodeComponentItem component={card} insertMenuItem={insertItem} />,
+        {
+          location: '/pattern/hero',
+          path: '/pattern/:patternId',
+        },
       );
 
       await screen.findByRole('menuitem', { name: 'Insert' });
-      expect(menuItemNames()).toEqual([
-        'Insert',
-        'Remove from components',
-        'Edit code',
-        'Rename',
-      ]);
-    });
-
-    describe('"Component in use"', () => {
-      // A store whose layout uses the Card component.
-      const storeWithCard = () => {
-        const store = makeStore();
-        store.dispatch(
-          setInitialLayoutModel({
-            layout: [
-              {
-                nodeType: 'region',
-                id: 'content',
-                name: 'Content',
-                components: [
-                  {
-                    nodeType: 'component',
-                    uuid: 'card-1',
-                    type: 'js.card@abc',
-                    slots: [],
-                  },
-                ],
-              },
-            ],
-            model: {},
-            updatePreview: false,
-          } as unknown as LayoutModelSliceState),
-        );
-        return store;
-      };
-      const removeFromComponents = () =>
-        fireEvent.click(
-          screen.getByRole('menuitem', { name: 'Remove from components' }),
-        );
-
-      it('checks the layout open on the route', async () => {
-        permissions.add('codeComponents');
-        const store = renderRow(
-          <CodeComponentItem
-            component={card}
-            exposed={true}
-            insertMenuItem={insertItem}
-          />,
-          {
-            store: storeWithCard(),
-            location: '/pattern/hero',
-            path: '/pattern/:patternId',
-          },
-        );
-
-        await screen.findByRole('menuitem', { name: 'Remove from components' });
-        removeFromComponents();
-        const dialogs = store.getState().codeComponentDialog;
-        expect(dialogs.isInLayoutDialogOpen).toBe(true);
-        expect(dialogs.isRemoveFromComponentsDialogOpen).toBe(false);
-      });
-
-      it('ignores a layout left over from another route', async () => {
-        permissions.add('codeComponents');
-        // E.g. the page just left for a Build section.
-        const store = renderRow(
-          <CodeComponentItem
-            component={card}
-            exposed={true}
-            insertMenuItem={insertItem}
-          />,
-          { store: storeWithCard(), location: '/build', path: '/build' },
-        );
-
-        await screen.findByRole('menuitem', { name: 'Remove from components' });
-        removeFromComponents();
-        const dialogs = store.getState().codeComponentDialog;
-        expect(dialogs.isInLayoutDialogOpen).toBe(false);
-        expect(dialogs.isRemoveFromComponentsDialogOpen).toBe(true);
-      });
-    });
-
-    it('manages patterns', async () => {
-      permissions.add('patterns');
-      renderRow(
-        <PatternItem
-          pattern={hero}
-          onMenuOpenChange={() => {}}
-          disabled={false}
-          insertMenuItem={insertItem}
-        />,
-      );
-
-      await screen.findByRole('menuitem', { name: 'Insert' });
-      expect(menuItemNames()).toEqual([
-        'Insert',
-        'Edit pattern',
-        'Rename',
-        'Delete pattern',
-      ]);
+      expect(menuItemNames()).toEqual(['Insert', 'Edit code component']);
     });
   });
+
   // The lists decide where the kit is chosen, and pass each row whether Edit
   // offers its item (see ComponentList.test.tsx and PatternList.test.tsx).
   describe('Edit-mode kit', () => {
@@ -367,7 +249,7 @@ describe('Library row menus', () => {
       componentIndexedFolders: { 'sdc.theme.heading': 'blocks' },
     });
 
-    it('hides a pattern in Edit mode from Build', async () => {
+    it('hides a pattern in Edit mode where the kit is chosen', async () => {
       permissions.add('patterns');
       renderRow(
         <ListItem
@@ -375,16 +257,13 @@ describe('Library row menus', () => {
           type={LayoutItemType.PATTERN}
           inEditMode={describeItemInEditMode('pattern', hero, undefined)}
         />,
-        { location: '/build' },
       );
 
       await screen.findByRole('menuitem', { name: 'Insert' });
       expect(menuItemNames()).toEqual([
         'Insert',
-        'Edit pattern',
-        'Rename',
-        'Delete pattern',
         'Hide in Edit mode',
+        'Edit pattern',
       ]);
       expect(
         screen.queryByRole('img', {
@@ -416,7 +295,6 @@ describe('Library row menus', () => {
             blocksFolder(null),
           )}
         />,
-        { location: '/build' },
       );
 
       expect(
@@ -451,7 +329,6 @@ describe('Library row menus', () => {
             blocksFolder(true),
           )}
         />,
-        { location: '/build' },
       );
 
       expect(screen.queryByTestId('canvas-overrides-in-edit-mode')).toBeNull();
@@ -480,7 +357,6 @@ describe('Library row menus', () => {
           type={LayoutItemType.COMPONENT}
           inEditMode={describeItemInEditMode('component', marker, undefined)}
         />,
-        { location: '/build' },
       );
 
       expect(screen.getByText('Only in page templates')).toBeVisible();
@@ -497,7 +373,6 @@ describe('Library row menus', () => {
           type={LayoutItemType.COMPONENT}
           inEditMode={describeItemInEditMode('component', heading, undefined)}
         />,
-        { location: '/build' },
       );
 
       await screen.findByRole('menuitem', { name: 'Insert' });
@@ -511,7 +386,6 @@ describe('Library row menus', () => {
         <ListItem
           item={item}
           type={LayoutItemType.COMPONENT}
-          insertOnly
           inEditMode={describeItemInEditMode('component', item, undefined)}
         />,
       );
@@ -538,7 +412,6 @@ describe('Library row menus', () => {
         <ListItem
           item={{ ...hero, hiddenInEditMode: true }}
           type={LayoutItemType.PATTERN}
-          insertOnly
         />,
       );
 

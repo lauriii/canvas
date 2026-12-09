@@ -78,16 +78,13 @@ const ListItem: React.FC<{
     | LayoutItemType.PATTERN
     | LayoutItemType.DYNAMIC
     | LayoutItemType.CODE;
-  // Edit's Library ("Add"): the row menu only inserts, plus one "Change for
-  // all pages" link for users who may change the item.
-  insertOnly?: boolean;
-  // Where the Edit-mode kit is chosen (Build's Library, and Edit's for users
-  // who choose it there): whether Edit offers the item, which the row shows
-  // and its menu changes.
+  // Where the Edit-mode kit is chosen (Edit's Library, for users who choose it
+  // there): whether Edit offers the item, which the row shows and its menu
+  // changes.
   // @see choosesEditModeKitInEdit()
   inEditMode?: ItemInEditMode;
 }> = (props) => {
-  const { item, type, insertOnly = false, inEditMode } = props;
+  const { item, type, inEditMode } = props;
   const itemId = 'id' in item ? item.id : item.machineName;
   const dispatch = useAppDispatch();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -246,9 +243,8 @@ const ListItem: React.FC<{
     );
   };
 
-  // Build's Library chooses what Edit's Library offers: the Edit-mode kit.
-  // Users who can't reach Build choose it in Edit's. Code panel rows are code
-  // components, whose Library item is chosen in the Library.
+  // Build's Editors' library section chooses what Edit's Library offers: the
+  // Edit-mode kit. Users who can't reach Build choose it in Edit's.
   const editModeMenuItem =
     inEditMode && type !== 'code' && 'id' in item ? (
       <EditModeVisibilityMenuItem
@@ -295,39 +291,21 @@ const ListItem: React.FC<{
           disabled={isDragging}
           insertMenuItem={insertMenuItem()}
           menuTitleItems={menuTitleItems()}
-          insertOnly={insertOnly}
           editModeMenuItem={editModeMenuItem}
           trailingContent={trailingContent}
         />
       );
     }
 
-    // Code (exposed or not) being rendered in the code tab.
-    if (type === 'code') {
-      return (
-        <CodeComponentItem
-          component={item as CodeComponentSerialized}
-          exposed={(item as CodeComponentSerialized).status}
-          onMenuOpenChange={setIsMenuOpen}
-          disabled={isDragging}
-          insertMenuItem={insertMenuItem()}
-          menuTitleItems={menuTitleItems()}
-          insertOnly={insertOnly}
-        />
-      );
-    }
-
-    // Exposed JS component being rendered in the Library tab.
+    // Code components.
     if (type === 'component' && isJSComponent(item)) {
       return (
         <CodeComponentItem
           component={item as JSComponent}
-          exposed={true}
           onMenuOpenChange={setIsMenuOpen}
           disabled={isDragging}
           insertMenuItem={insertMenuItem()}
           menuTitleItems={menuTitleItems()}
-          insertOnly={insertOnly}
           editModeMenuItem={editModeMenuItem}
           trailingContent={trailingContent}
         />

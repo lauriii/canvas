@@ -25,16 +25,16 @@ import type { FolderData } from './FolderList';
 interface ComponentListProps {
   searchTerm: string;
   visibility: ComponentVisibility;
-  // Edit's Library ("Add"): components can only be inserted, and those that
-  // are hidden in Edit mode are left out, unless the user chooses them there
-  // (see choosesEditModeKitInEdit()).
-  insertOnly?: boolean;
+  // Build's canvas editors: every component is listed, including those hidden
+  // in Edit mode. Otherwise, as in Edit, those are left out, unless the user
+  // chooses them there (see choosesEditModeKitInEdit()).
+  includeHidden?: boolean;
 }
 
 const ComponentList = ({
   searchTerm,
   visibility,
-  insertOnly = false,
+  includeHidden = false,
 }: ComponentListProps) => {
   const { data: allComponents, error, isLoading } = useGetComponentsQuery();
   const {
@@ -48,7 +48,7 @@ const ComponentList = ({
     isLoading: foldersLoading,
   } = useGetFoldersQuery();
   // Users who choose the Edit-mode kit in Edit's Library.
-  const choosesInEdit = insertOnly && choosesEditModeKitInEdit();
+  const choosesInEdit = !includeHidden && choosesEditModeKitInEdit();
   // Edit's Library leaves out what is hidden in Edit mode, for everyone, so
   // Edit shows exactly what editors get. Users who choose that in Edit's
   // Library keep hidden items listed, to show them again, except those that
@@ -64,7 +64,7 @@ const ComponentList = ({
       visibility,
       activeFrontendComponentIds,
     );
-    if (!insertOnly) {
+    if (includeHidden) {
       return libraryComponents;
     }
     return choosesInEdit
@@ -75,12 +75,11 @@ const ComponentList = ({
     allComponents,
     choosesInEdit,
     folders,
-    insertOnly,
+    includeHidden,
     visibility,
   ]);
-  // Build's Library chooses the Edit-mode kit, and so does Edit's for users
-  // who choose it there.
-  const editModeKind = !insertOnly || choosesInEdit ? 'component' : null;
+  // Edit's Library chooses the Edit-mode kit for users who choose it there.
+  const editModeKind = choosesInEdit ? 'component' : null;
   const { showBoundary } = useErrorBoundary();
 
   useEffect(() => {
@@ -94,7 +93,6 @@ const ComponentList = ({
       <ListItem
         item={item}
         type={LayoutItemType.COMPONENT}
-        insertOnly={insertOnly}
         inEditMode={
           editModeKind
             ? describeItemInEditMode(editModeKind, item, folders)
@@ -114,7 +112,6 @@ const ComponentList = ({
       topLevelLabel="Components"
       itemType="component"
       renderItem={renderItem}
-      readOnlyFolders={insertOnly}
       editModeKind={editModeKind}
     />
   );

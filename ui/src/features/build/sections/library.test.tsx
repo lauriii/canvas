@@ -57,11 +57,11 @@ vi.mock('@/hooks/useDropOnFolderHandler', () => ({
 
 // Edit's Add panel, as the sheet shows it.
 vi.mock('@/components/sidePanel/Library', () => ({
-  default: ({ insertOnly }: { insertOnly?: boolean }) => {
+  default: ({ includeHidden }: { includeHidden?: boolean }) => {
     const { isPreviewingAsEditor } = usePreviewAsEditor();
     return (
       <div data-testid="library">
-        {insertOnly ? 'insert only' : 'manage'},{' '}
+        {includeHidden ? 'every item' : "Edit's items"},{' '}
         {isPreviewingAsEditor ? 'as editor' : 'as builder'}
       </div>
     );
@@ -555,7 +555,7 @@ describe('EditorsLibrarySection', () => {
       screen.getByRole('dialog', { name: 'What editors can add' }),
     ).toBeInTheDocument();
     expect(screen.getByTestId('library')).toHaveTextContent(
-      'insert only, as editor',
+      "Edit's items, as editor",
     );
   });
 });

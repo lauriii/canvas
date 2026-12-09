@@ -161,7 +161,7 @@ describe('ComponentList', () => {
   });
 
   it('shows all component sources by default', () => {
-    render(<ComponentList searchTerm="" visibility="all" />);
+    render(<ComponentList searchTerm="" visibility="all" includeHidden />);
 
     expect(
       screen.getByText('Metadata-only external component'),
@@ -192,7 +192,9 @@ describe('ComponentList', () => {
       error: undefined,
       isLoading: false,
     });
-    render(<ComponentList searchTerm="" visibility="external-only" />);
+    render(
+      <ComponentList searchTerm="" visibility="external-only" includeHidden />,
+    );
 
     expect(
       screen.getByText('Metadata-only external component'),
@@ -219,7 +221,9 @@ describe('ComponentList', () => {
       isLoading: false,
     });
 
-    render(<ComponentList searchTerm="" visibility="external-only" />);
+    render(
+      <ComponentList searchTerm="" visibility="external-only" includeHidden />,
+    );
 
     expect(
       screen.queryByText('Metadata-only external component'),
@@ -230,7 +234,13 @@ describe('ComponentList', () => {
   });
 
   it('shows only standard components without headless preview access', () => {
-    render(<ComponentList searchTerm="" visibility="non-external-only" />);
+    render(
+      <ComponentList
+        searchTerm=""
+        visibility="non-external-only"
+        includeHidden
+      />,
+    );
 
     expect(
       screen.queryByText('Metadata-only external component'),
@@ -249,6 +259,7 @@ describe('ComponentList', () => {
       <ComponentList
         searchTerm=""
         visibility="non-external-and-fallback-external"
+        includeHidden
       />,
     );
 
@@ -278,7 +289,7 @@ describe('ComponentList', () => {
     });
 
     it('leaves out components hidden in Edit mode from Edit', () => {
-      render(<ComponentList searchTerm="" visibility="all" insertOnly />);
+      render(<ComponentList searchTerm="" visibility="all" />);
 
       expect(screen.queryByText('SDC component')).not.toBeInTheDocument();
       expect(screen.getByText('Block component')).toBeInTheDocument();
@@ -288,31 +299,27 @@ describe('ComponentList', () => {
     it('keeps them in Edit for users who choose the kit there', () => {
       // May administer components, but can't reach Build.
       queryMocks.permissions.add('components');
-      render(<ComponentList searchTerm="" visibility="all" insertOnly />);
+      render(<ComponentList searchTerm="" visibility="all" />);
       expect(screen.getByText('SDC component')).toBeInTheDocument();
     });
 
     it('leaves them out in Edit for builders, who choose the kit in Build', () => {
       queryMocks.permissions.add('components');
       queryMocks.permissions.add('codeComponents');
-      render(<ComponentList searchTerm="" visibility="all" insertOnly />);
+      render(<ComponentList searchTerm="" visibility="all" />);
       expect(screen.queryByText('SDC component')).not.toBeInTheDocument();
     });
 
-    it('lists components hidden in Edit mode in Build, marked', () => {
-      render(<ComponentList searchTerm="" visibility="all" />);
+    it("lists components hidden in Edit mode in Build's editors, to insert only", () => {
+      render(<ComponentList searchTerm="" visibility="all" includeHidden />);
 
-      expect(screen.getByText('SDC component')).toHaveAttribute(
+      // Build's Editors' library section chooses the kit, not its editors.
+      expect(screen.getByText('SDC component')).not.toHaveAttribute(
         'data-in-edit-mode',
-        'hidden',
-      );
-      expect(screen.getByText('Block component')).toHaveAttribute(
-        'data-in-edit-mode',
-        'shown',
       );
       expect(screen.getByTestId('library')).toHaveAttribute(
         'data-edit-mode-kind',
-        'component',
+        '',
       );
     });
 
@@ -320,7 +327,7 @@ describe('ComponentList', () => {
       queryMocks.permissions.add('components');
       queryMocks.permissions.add('codeComponents');
       const { unmount } = render(
-        <ComponentList searchTerm="" visibility="all" insertOnly />,
+        <ComponentList searchTerm="" visibility="all" />,
       );
       expect(screen.getByTestId('library')).toHaveAttribute(
         'data-edit-mode-kind',
@@ -332,7 +339,7 @@ describe('ComponentList', () => {
       unmount();
 
       queryMocks.permissions.delete('codeComponents');
-      render(<ComponentList searchTerm="" visibility="all" insertOnly />);
+      render(<ComponentList searchTerm="" visibility="all" />);
       expect(screen.getByTestId('library')).toHaveAttribute(
         'data-edit-mode-kind',
         'component',
@@ -380,7 +387,7 @@ describe('ComponentList', () => {
         error: undefined,
         isLoading: false,
       });
-      render(<ComponentList searchTerm="" visibility="all" insertOnly />);
+      render(<ComponentList searchTerm="" visibility="all" />);
 
       expect(screen.queryByText('Block component')).not.toBeInTheDocument();
       expect(
@@ -409,17 +416,14 @@ describe('ComponentList', () => {
         isLoading: false,
       });
       const { unmount } = render(
-        <ComponentList searchTerm="" visibility="all" insertOnly />,
+        <ComponentList searchTerm="" visibility="all" />,
       );
       expect(screen.queryByText('Block component')).not.toBeInTheDocument();
       unmount();
 
-      // Build's Library lists it, for page templates.
-      render(<ComponentList searchTerm="" visibility="all" />);
-      expect(screen.getByText('Block component')).toHaveAttribute(
-        'data-in-edit-mode',
-        'hidden',
-      );
+      // Build's editors list it, for page templates.
+      render(<ComponentList searchTerm="" visibility="all" includeHidden />);
+      expect(screen.getByText('Block component')).toBeInTheDocument();
     });
   });
 });

@@ -54,10 +54,6 @@ vi.mock('@/components/list/List', () => ({
   ),
 }));
 
-vi.mock('@/components/list/UncategorizedDropZone', () => ({
-  default: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
-
 const pattern = (id: string, name: string) => ({
   id,
   name,
@@ -95,7 +91,6 @@ const folders = vi.hoisted(() => ({
 
 const renderList = (
   items: PatternsList,
-  readOnlyFolders: boolean,
   searchTerm = '',
   editModeKind: 'pattern' | null = null,
 ) =>
@@ -110,7 +105,6 @@ const renderList = (
         topLevelLabel="Patterns"
         itemType="pattern"
         renderItem={() => null}
-        readOnlyFolders={readOnlyFolders}
         editModeKind={editModeKind}
       />
     </Theme>,
@@ -124,18 +118,11 @@ describe('LibraryItemList', () => {
     folders.folders.heroes.hiddenInEditMode = null;
   });
 
-  it('lists empty folders where items can be managed', () => {
-    renderList({ hero: pattern('hero', 'Hero') }, false);
-
-    expect(screen.getByRole('heading', { name: 'Heroes' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Empty' })).toBeInTheDocument();
-  });
-
-  it('leaves out empty folders where items can only be inserted', () => {
-    renderList(
-      { hero: pattern('hero', 'Hero'), promo: pattern('promo', 'Promo') },
-      true,
-    );
+  it('leaves out empty folders', () => {
+    renderList({
+      hero: pattern('hero', 'Hero'),
+      promo: pattern('promo', 'Promo'),
+    });
 
     expect(screen.getByRole('heading', { name: 'Heroes' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Empty' })).toBeNull();
@@ -144,7 +131,7 @@ describe('LibraryItemList', () => {
 
   it('shows the empty state when only empty folders are left', () => {
     // Every pattern was left out, e.g. because it is hidden in Edit mode.
-    renderList({}, true);
+    renderList({});
 
     expect(screen.queryByRole('heading', { name: 'Heroes' })).toBeNull();
     expect(
@@ -159,7 +146,7 @@ describe('LibraryItemList', () => {
     };
 
     it('says how many items of each folder Edit offers, searched or not', () => {
-      renderList(items, false, 'Hero', 'pattern');
+      renderList(items, 'Hero', 'pattern');
 
       const heroes = screen.getByRole('region', { name: 'Heroes' });
       expect(heroes).toHaveTextContent('1 of 2 in Edit');
@@ -168,7 +155,7 @@ describe('LibraryItemList', () => {
 
     it('hides a folder in Edit, saving the whole folder', () => {
       mocks.permissions.add('folders');
-      renderList(items, false, '', 'pattern');
+      renderList(items, '', 'pattern');
 
       fireEvent.click(
         screen.getByRole('button', { name: 'Hide Heroes folder in Edit' }),
@@ -185,7 +172,7 @@ describe('LibraryItemList', () => {
     it('shows a hidden folder again by going back to its defaults', () => {
       mocks.permissions.add('folders');
       folders.folders.heroes.hiddenInEditMode = true;
-      renderList(items, false, '', 'pattern');
+      renderList(items, '', 'pattern');
 
       expect(screen.getByRole('region', { name: 'Heroes' })).toHaveTextContent(
         '0 of 2 in Edit',
@@ -200,7 +187,7 @@ describe('LibraryItemList', () => {
 
     it('offers no folder toggle to users who may not change folders', () => {
       mocks.permissions.add('patterns');
-      renderList(items, false, '', 'pattern');
+      renderList(items, '', 'pattern');
 
       expect(screen.getByRole('region', { name: 'Heroes' })).toHaveTextContent(
         '1 of 2 in Edit',
@@ -210,24 +197,9 @@ describe('LibraryItemList', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('counts nothing in an empty folder, which can still be hidden', () => {
-      mocks.permissions.add('folders');
-      renderList(items, false, '', 'pattern');
-
-      expect(
-        screen.getByRole('region', { name: 'Empty' }),
-      ).not.toHaveTextContent('in Edit');
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Hide Empty folder in Edit' }),
-      );
-      expect(mocks.setFolderHidden).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'empty', hidden: true }),
-      );
-    });
-
     it('lists and counts items in the folder of their own type', () => {
       // A code component with the same id is in a folder listed later.
-      renderList(items, false, '', 'pattern');
+      renderList(items, '', 'pattern');
 
       const heroes = screen.getByRole('region', { name: 'Heroes' });
       expect(within(heroes).getByText('Hero')).toBeInTheDocument();
@@ -236,14 +208,14 @@ describe('LibraryItemList', () => {
     });
 
     it('counts nothing where the kit is not chosen', () => {
-      renderList(items, true);
+      renderList(items);
 
       expect(screen.queryByText(/in Edit/)).not.toBeInTheDocument();
     });
   });
 
   it('leaves out folders with no match for the search', () => {
-    renderList({ hero: pattern('hero', 'Hero') }, false, 'zzz');
+    renderList({ hero: pattern('hero', 'Hero') }, 'zzz');
 
     expect(screen.queryByRole('heading', { name: 'Heroes' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Empty' })).toBeNull();

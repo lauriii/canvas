@@ -528,7 +528,7 @@ export const SeeAsEditorsSheet = ({
         <Theme accentColor="blue">
           <PreviewAsEditorScope.Provider value={true}>
             <ErrorBoundary>
-              <Library insertOnly />
+              <Library />
             </ErrorBoundary>
           </PreviewAsEditorScope.Provider>
         </Theme>

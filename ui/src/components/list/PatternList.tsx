@@ -26,10 +26,10 @@ interface PatternListProps {
    * components, which are the only patterns that frontend can render.
    */
   frontendComponentsOnly?: boolean;
-  // Edit's Library ("Add"): patterns can only be inserted, and those that are
-  // hidden in Edit mode are left out, unless the user chooses them there (see
-  // choosesEditModeKitInEdit()).
-  insertOnly?: boolean;
+  // Build's canvas editors: every pattern is listed, including those hidden in
+  // Edit mode. Otherwise, as in Edit, those are left out, unless the user
+  // chooses them there (see choosesEditModeKitInEdit()).
+  includeHidden?: boolean;
 }
 
 /** Whether every component in the tree is one of the given components. */
@@ -50,7 +50,8 @@ export const usesOnlyComponents = (
  *
  * Edit's Library leaves out patterns hidden in Edit mode, for everyone, so
  * Edit shows exactly what editors get. Users who choose that in Edit's Library
- * keep hidden patterns listed, to show them again.
+ * keep hidden patterns listed, to show them again. Build's canvas editors list
+ * them all.
  *
  * Also tells Edit's Library which tab to open on: how many patterns Edit
  * offers, hidden ones left out whoever lists them.
@@ -59,10 +60,10 @@ export const usesOnlyComponents = (
  */
 export const useListedPatterns = ({
   frontendComponentsOnly = false,
-  insertOnly = false,
+  includeHidden = false,
 }: {
   frontendComponentsOnly?: boolean;
-  insertOnly?: boolean;
+  includeHidden?: boolean;
 }) => {
   // While the listing is fetched again, for example after publishing a
   // pattern, it still holds the previous version. Listing that would let Insert
@@ -85,7 +86,9 @@ export const useListedPatterns = ({
     isLoading: foldersLoading,
   } = useGetFoldersQuery();
   const choosesInEdit =
-    insertOnly && choosesEditModeKitInEdit() && canChooseEditModeKit('pattern');
+    !includeHidden &&
+    choosesEditModeKitInEdit() &&
+    canChooseEditModeKit('pattern');
   const { patterns, offeredCount } = useMemo(() => {
     if (!allPatterns) {
       return { patterns: allPatterns, offeredCount: 0 };
@@ -102,15 +105,13 @@ export const useListedPatterns = ({
             ),
           );
     const offeredPatterns = forFrontend(
-      insertOnly
-        ? offeredInEditMode('pattern', allPatterns, folders)
-        : allPatterns,
+      offeredInEditMode('pattern', allPatterns, folders),
     );
     return {
       patterns:
-        insertOnly && !choosesInEdit
-          ? offeredPatterns
-          : forFrontend(allPatterns),
+        includeHidden || choosesInEdit
+          ? forFrontend(allPatterns)
+          : offeredPatterns,
       offeredCount: Object.keys(offeredPatterns).length,
     };
   }, [
@@ -119,7 +120,7 @@ export const useListedPatterns = ({
     folders,
     frontendComponentIds,
     frontendComponentsOnly,
-    insertOnly,
+    includeHidden,
   ]);
 
   return {
@@ -129,9 +130,8 @@ export const useListedPatterns = ({
     // from.
     offeredCount,
     folders,
-    // Build's Library chooses the Edit-mode kit, and so does Edit's for users
-    // who choose it there.
-    editModeKind: !insertOnly || choosesInEdit ? ('pattern' as const) : null,
+    // Edit's Library chooses the Edit-mode kit for users who choose it there.
+    editModeKind: choosesInEdit ? ('pattern' as const) : null,
     error: error || foldersError || frontendsError,
     isLoading: isLoading || isFetching || foldersLoading || frontendsLoading,
   };
@@ -140,10 +140,10 @@ export const useListedPatterns = ({
 const PatternList = ({
   searchTerm,
   frontendComponentsOnly = false,
-  insertOnly = false,
+  includeHidden = false,
 }: PatternListProps) => {
   const { patterns, folders, editModeKind, error, isLoading } =
-    useListedPatterns({ frontendComponentsOnly, insertOnly });
+    useListedPatterns({ frontendComponentsOnly, includeHidden });
   const { showBoundary } = useErrorBoundary();
 
   useEffect(() => {
@@ -157,7 +157,6 @@ const PatternList = ({
       <ListItem
         item={item}
         type={LayoutItemType.PATTERN}
-        insertOnly={insertOnly}
         inEditMode={
           editModeKind
             ? describeItemInEditMode(editModeKind, item, folders)
@@ -177,7 +176,6 @@ const PatternList = ({
       topLevelLabel="Patterns"
       itemType="pattern"
       renderItem={renderItem}
-      readOnlyFolders={insertOnly}
       editModeKind={editModeKind}
     />
   );

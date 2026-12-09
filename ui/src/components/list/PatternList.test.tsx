@@ -135,7 +135,7 @@ describe('PatternList', () => {
   });
 
   it('shows all patterns by default', () => {
-    render(<PatternList searchTerm="" />);
+    render(<PatternList searchTerm="" includeHidden />);
 
     expect(screen.getByText('Frontend cards')).toBeInTheDocument();
     expect(screen.getByText('Cards with a block')).toBeInTheDocument();
@@ -143,7 +143,9 @@ describe('PatternList', () => {
   });
 
   it('shows only patterns built from the active frontend components', () => {
-    render(<PatternList searchTerm="" frontendComponentsOnly={true} />);
+    render(
+      <PatternList searchTerm="" frontendComponentsOnly={true} includeHidden />,
+    );
 
     expect(screen.getByText('Frontend cards')).toBeInTheDocument();
     expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
@@ -161,7 +163,7 @@ describe('PatternList', () => {
       isFetching: true,
     });
 
-    render(<PatternList searchTerm="" />);
+    render(<PatternList searchTerm="" includeHidden />);
 
     expect(screen.getByText('Loading patterns')).toBeInTheDocument();
     expect(screen.queryByText('Frontend cards')).not.toBeInTheDocument();
@@ -176,7 +178,7 @@ describe('PatternList', () => {
       isFetching: false,
     });
 
-    render(<PatternList searchTerm="" />);
+    render(<PatternList searchTerm="" includeHidden />);
 
     expect(queryMocks.showBoundary).toHaveBeenCalledWith(error);
   });
@@ -190,13 +192,13 @@ describe('PatternList', () => {
       isLoading: false,
     });
 
-    const { unmount } = render(<PatternList searchTerm="" insertOnly />);
+    const { unmount } = render(<PatternList searchTerm="" />);
     expect(screen.getByText('Frontend cards')).toBeInTheDocument();
     expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
     unmount();
 
-    // Build's Library lists it, to show it again.
-    render(<PatternList searchTerm="" />);
+    // Build's editors list it.
+    render(<PatternList searchTerm="" includeHidden />);
     expect(screen.getByText('Cards with a block')).toBeInTheDocument();
   });
 
@@ -217,7 +219,7 @@ describe('PatternList', () => {
       isLoading: false,
     });
 
-    render(<PatternList searchTerm="" insertOnly />);
+    render(<PatternList searchTerm="" />);
     expect(screen.getByText('Frontend cards')).toBeInTheDocument();
     expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
   });
@@ -233,12 +235,12 @@ describe('PatternList', () => {
     });
     // May administer components, but can't reach Build.
     queryMocks.permissions.add('components');
-    const { unmount } = render(<PatternList searchTerm="" insertOnly />);
+    const { unmount } = render(<PatternList searchTerm="" />);
     expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
     unmount();
 
     queryMocks.permissions.add('patterns');
-    render(<PatternList searchTerm="" insertOnly />);
+    render(<PatternList searchTerm="" />);
     expect(screen.getByText('Cards with a block')).toBeInTheDocument();
   });
 
@@ -256,9 +258,7 @@ describe('PatternList', () => {
     queryMocks.permissions.add('components');
     queryMocks.permissions.add('patterns');
 
-    const { result } = renderHook(() =>
-      useListedPatterns({ insertOnly: true }),
-    );
+    const { result } = renderHook(() => useListedPatterns({}));
     // Listed to show them again, but Edit offers none of them.
     expect(Object.keys(result.current.patterns ?? {})).toHaveLength(3);
     expect(result.current.offeredCount).toBe(0);

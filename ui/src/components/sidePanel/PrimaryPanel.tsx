@@ -113,7 +113,7 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
                 Build
               </Badge>
             )}
-            {/* Build's Library chooses what Edit's offers: this shows it. */}
+            {/* What Edit's Add offers editors, chosen in Build. */}
             {showSeeAsEditors && (
               <Box ml="auto" mr="3">
                 <SeeAsEditorsButton />
@@ -137,7 +137,7 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
               <Box p="4" className="primaryPanelContent">
                 {activePanel === 'library' && (
                   <ErrorBoundary>
-                    <Library insertOnly={mode === 'edit'} />
+                    <Library includeHidden={mode === 'build'} />
                   </ErrorBoundary>
                 )}
                 {activePanel === 'layers' && (

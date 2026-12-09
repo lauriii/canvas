@@ -47,8 +47,8 @@ vi.mock(import('@/services/extensions'), async (importOriginal) => ({
 }));
 
 vi.mock('@/components/sidePanel/Library', () => ({
-  default: ({ insertOnly }: { insertOnly?: boolean }) => (
-    <div>{insertOnly ? 'Insert-only library' : 'Full library'}</div>
+  default: ({ includeHidden }: { includeHidden?: boolean }) => (
+    <div>{includeHidden ? 'Library of every item' : "Edit's library"}</div>
   ),
 }));
 
@@ -109,16 +109,16 @@ describe('PrimaryPanel', () => {
     },
   );
 
-  it('titles the Library "Add" in Edit, where it only inserts', () => {
+  it('titles the Library "Add" in Edit, where it lists what Edit offers', () => {
     renderPanel('library', '/editor/canvas_page/1');
     expect(screen.getByRole('heading', { name: 'Add' })).toBeInTheDocument();
-    expect(screen.getByText('Insert-only library')).toBeInTheDocument();
+    expect(screen.getByText("Edit's library")).toBeInTheDocument();
   });
 
-  it('titles the Library "Add" in Build too, where it also manages items', () => {
+  it('titles the Library "Add" in Build too, where it lists every item', () => {
     renderPanel('library', '/pattern/hero');
     expect(screen.getByRole('heading', { name: 'Add' })).toBeInTheDocument();
-    expect(screen.getByText('Full library')).toBeInTheDocument();
+    expect(screen.getByText('Library of every item')).toBeInTheDocument();
   });
 
   it('labels its panels "Build" in Build only', () => {
@@ -176,7 +176,7 @@ describe('PrimaryPanel', () => {
       /^\/editor\/canvas_page\/7$/,
     );
     // The Library stays open: Edit's now.
-    expect(screen.getByText('Insert-only library')).toBeInTheDocument();
+    expect(screen.getByText("Edit's library")).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'See as editors' }),
     ).not.toBeInTheDocument();
@@ -188,7 +188,7 @@ describe('PrimaryPanel', () => {
     );
     renderPanel('library', '/pattern/hero');
 
-    expect(screen.getByText('Full library')).toBeInTheDocument();
+    expect(screen.getByText('Library of every item')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'See as editors' }),
     ).not.toBeInTheDocument();

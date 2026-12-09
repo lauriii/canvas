@@ -46,8 +46,8 @@ interface EditModeVisibilityProps {
 /**
  * A Library row menu item: "Hide in Edit mode" or "Show in Edit mode".
  *
- * Shown in Build's Library, and in Edit's to users who choose the Edit-mode
- * kit there (see choosesEditModeKitInEdit()). Flipping an item back to what
+ * Shown in Edit's Library to users who choose the Edit-mode kit there (see
+ * choosesEditModeKitInEdit()). Flipping an item back to what
  * its folder gives it clears its own setting, so it follows its folder again.
  *
  * Renders nothing for users who may not manage that kind of item, and for

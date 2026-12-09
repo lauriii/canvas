@@ -10,7 +10,7 @@ import type { Pattern } from '@/types/Pattern';
 /**
  * Returns what can be done to a pattern: edit it, rename it, delete it.
  *
- * Edit's Library and Build's Patterns section offer the same actions. Edit
+ * Build's Patterns section offers them all. Edit's Library offers Edit. Edit
  * opens the pattern editor with the page to go back to (?from=). Rename and
  * delete open the pattern dialogs, which both workspaces render.
  *

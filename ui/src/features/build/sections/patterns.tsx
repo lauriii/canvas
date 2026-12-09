@@ -112,6 +112,7 @@ export const usePatternRows = () => {
   const headlessSettings = useCanvasHeadlessSettings();
   const { patterns, folders, error, isLoading } = useListedPatterns({
     frontendComponentsOnly: (headlessSettings?.frontends.length ?? 0) > 0,
+    includeHidden: true,
   });
   const changes = usePendingChanges('pattern');
   const rows = useMemo(

@@ -11,12 +11,12 @@ import { getCanvasSettings } from '@/utils/drupal-globals';
 vi.mock('@/components/list/ComponentList', () => ({
   default: ({
     visibility,
-    insertOnly,
+    includeHidden,
   }: {
     visibility: string;
-    insertOnly?: boolean;
+    includeHidden?: boolean;
   }) => (
-    <div data-testid="component-list" data-insert-only={!!insertOnly}>
+    <div data-testid="component-list" data-include-hidden={!!includeHidden}>
       {visibility}
     </div>
   ),
@@ -49,20 +49,18 @@ vi.mock('@/components/list/PatternList', () => ({
 }));
 
 vi.mock('@/components/sidePanel/LibraryToolbar', () => ({
-  default: ({ showNewMenu }: { showNewMenu?: boolean }) => (
-    <div>{showNewMenu ? 'New menu available' : 'New menu unavailable'}</div>
-  ),
+  default: () => <div>Search</div>,
 }));
 
 vi.mock('@/hooks/useDebounce', () => ({
   default: (value: string) => value,
 }));
 
-const renderLibrary = (store = makeStore(), insertOnly = false) =>
+const renderLibrary = (store = makeStore(), includeHidden = false) =>
   render(
     <Provider store={store}>
       <Theme>
-        <Library insertOnly={insertOnly} />
+        <Library includeHidden={includeHidden} />
       </Theme>
     </Provider>,
   );
@@ -79,20 +77,20 @@ describe('Library', () => {
   it('opens the tab kept in the store', () => {
     const store = makeStore();
     store.dispatch(setLibraryTab('patterns'));
-    renderLibrary(store);
+    renderLibrary(store, true);
 
     expect(screen.getByTestId('pattern-list')).toBeVisible();
   });
 
   it('opens on Patterns in Edit when Edit offers any', () => {
     mocks.offeredPatternCount = 1;
-    renderLibrary(makeStore(), true);
+    renderLibrary(makeStore());
 
     expect(screen.getByTestId('pattern-list')).toBeVisible();
   });
 
   it('opens on Components in Edit when Edit offers no patterns, even if it lists hidden ones', () => {
-    renderLibrary(makeStore(), true);
+    renderLibrary(makeStore());
 
     expect(screen.getByTestId('component-list')).toBeVisible();
   });
@@ -101,7 +99,7 @@ describe('Library', () => {
     mocks.patternsLoading = true;
     mocks.offeredPatternCount = 0;
     const store = makeStore();
-    const { rerender } = renderLibrary(store, true);
+    const { rerender } = renderLibrary(store);
 
     expect(screen.queryByTestId('component-list')).not.toBeInTheDocument();
     expect(screen.queryByTestId('pattern-list')).not.toBeInTheDocument();
@@ -111,7 +109,7 @@ describe('Library', () => {
     rerender(
       <Provider store={store}>
         <Theme>
-          <Library insertOnly />
+          <Library />
         </Theme>
       </Provider>,
     );
@@ -122,7 +120,7 @@ describe('Library', () => {
     rerender(
       <Provider store={store}>
         <Theme>
-          <Library insertOnly />
+          <Library />
         </Theme>
       </Provider>,
     );
@@ -132,7 +130,7 @@ describe('Library', () => {
   it('opens on Components in Build, and on its own default in Edit', () => {
     mocks.offeredPatternCount = 1;
     const store = makeStore();
-    const { rerender } = renderLibrary(store);
+    const { rerender } = renderLibrary(store, true);
 
     expect(screen.getByTestId('component-list')).toBeVisible();
 
@@ -140,7 +138,7 @@ describe('Library', () => {
     rerender(
       <Provider store={store}>
         <Theme>
-          <Library insertOnly />
+          <Library />
         </Theme>
       </Provider>,
     );
@@ -150,7 +148,7 @@ describe('Library', () => {
   it('keeps a tab chosen in Build in Edit', () => {
     mocks.offeredPatternCount = 1;
     const store = makeStore();
-    const { rerender } = renderLibrary(store);
+    const { rerender } = renderLibrary(store, true);
 
     fireEvent.mouseDown(
       screen.getByTestId('canvas-library-patterns-tab-select'),
@@ -161,7 +159,7 @@ describe('Library', () => {
     rerender(
       <Provider store={store}>
         <Theme>
-          <Library insertOnly />
+          <Library />
         </Theme>
       </Provider>,
     );
@@ -175,18 +173,22 @@ describe('Library', () => {
     store.dispatch(setLibraryTab('components'));
     store.dispatch(setActivePanel('layers'));
     store.dispatch(setActivePanel('library'));
-    renderLibrary(store, true);
+    renderLibrary(store);
 
     expect(screen.getByTestId('pattern-list')).toBeVisible();
   });
 
-  it('has no New menu and only inserts in Edit', () => {
-    renderLibrary(makeStore(), true);
-
-    expect(screen.getByText('New menu unavailable')).toBeInTheDocument();
-    expect(screen.queryByText('New menu available')).not.toBeInTheDocument();
+  it("lists only Edit's items in Edit, and every item in Build", () => {
+    const { unmount } = renderLibrary(makeStore());
     expect(screen.getByTestId('component-list')).toHaveAttribute(
-      'data-insert-only',
+      'data-include-hidden',
+      'false',
+    );
+    unmount();
+
+    renderLibrary(makeStore(), true);
+    expect(screen.getByTestId('component-list')).toHaveAttribute(
+      'data-include-hidden',
       'true',
     );
   });
@@ -200,7 +202,6 @@ describe('Library', () => {
     expect(
       screen.getByTestId('canvas-library-patterns-tab-select'),
     ).toBeInTheDocument();
-    expect(screen.getByText('New menu available')).toBeInTheDocument();
   });
 
   it('ignores configured headless settings without headless preview access', () => {
@@ -220,7 +221,6 @@ describe('Library', () => {
     expect(
       screen.getByTestId('canvas-library-patterns-tab-select'),
     ).toBeInTheDocument();
-    expect(screen.getByText('New menu available')).toBeInTheDocument();
   });
 
   it('shows standard and converted components when no frontend is configured', () => {
@@ -234,7 +234,6 @@ describe('Library', () => {
     expect(
       screen.getByTestId('canvas-library-patterns-tab-select'),
     ).toBeInTheDocument();
-    expect(screen.getByText('New menu available')).toBeInTheDocument();
   });
 
   it('only exposes external components and patterns when a headless frontend is configured', () => {
@@ -252,7 +251,6 @@ describe('Library', () => {
     expect(screen.getByTestId('component-list')).toHaveTextContent(
       'external-only',
     );
-    expect(screen.getByText('New menu unavailable')).toBeInTheDocument();
 
     fireEvent.mouseDown(
       screen.getByTestId('canvas-library-patterns-tab-select'),
