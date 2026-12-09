@@ -45,3 +45,9 @@ More difficult or riskier:
 - Every non-admin route flows through the default variant, so variant validation and fallback behavior are load-bearing for the whole site, matching the blast radius regions had.
 - The name "page variant" coexists with Drupal core's display variant concept; documentation must keep the two distinct.
 - Consumers of the region entity (config translation, OAuth scopes, AI region descriptions, the CLI) must migrate to the variant entity in the same release.
+
+## Amendments
+
+### 2026-12-09: Stable identifiers for the migrated variant
+
+A site with more than one environment runs the migration on each of them: `drush deploy` runs the database updates, then imports the configuration exported from the first environment. When the migrated variant's UUID differs from the exported one, that import recreates the variant, which discards the draft built from pending region drafts and clears the page selections of the variant. So the identifiers the migration generates (the variant's UUID, and the UUIDs of the theme page template instance and the "Page content" marker instance) are now stable. When the sync directory holds this variant built around the same theme page template component, the migration reuses its three UUIDs, and never its tree content. Otherwise it derives them from the variant ID, so every environment with the same regions produces the same configuration and the import changes nothing. Drafts survive the import only when the environments' region configuration matches; otherwise the import changes the tree and the draft is discarded, as for any other config change.
