@@ -389,7 +389,11 @@ describe('BuildShell', () => {
     );
     renderBuild('/build/patterns', store);
     const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(crumbs).toHaveTextContent('PricingBuild/Patterns');
+    // The section is the current crumb: there is no "Build" root.
+    expect(crumbs).toHaveTextContent(/^PricingPatterns$/);
+    expect(crumbs.querySelector('[aria-current="page"]')).toHaveTextContent(
+      'Patterns',
+    );
 
     fireEvent.click(
       within(crumbs).getByRole('link', { name: 'Back to Pricing' }),
@@ -520,7 +524,18 @@ describe('BuildShell', () => {
     it('names the item in the breadcrumb, with a switcher to the others', () => {
       renderBuild('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
       const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-      expect(crumbs).toHaveTextContent('Build/Patterns/Hero');
+      // "Back to <page>" at the end of the top bar is the way back, so the
+      // breadcrumb starts at the section.
+      expect(crumbs).toHaveTextContent(/^Patterns\/Hero$/);
+      expect(
+        within(crumbs).queryByRole('link', { name: /^Back to/ }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(crumbs).getByRole('link', { name: 'Patterns' }),
+      ).toHaveAttribute(
+        'href',
+        '/build/patterns?from=%2Feditor%2Fcanvas_page%2F7',
+      );
 
       fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
       fireEvent.click(screen.getByRole('option', { name: 'Card' }));

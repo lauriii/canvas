@@ -1,8 +1,16 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Link, useLocation, useParams } from 'react-router';
-import { ChevronLeftIcon, ComponentInstanceIcon } from '@radix-ui/react-icons';
-import { Box, Button, Flex, Grid, Text, Theme } from '@radix-ui/themes';
+import { ArrowLeftIcon } from '@radix-ui/react-icons';
+import {
+  Box,
+  Button,
+  Flex,
+  Grid,
+  Text,
+  Theme,
+  Tooltip,
+} from '@radix-ui/themes';
 
 import { useAppSelector } from '@/app/hooks';
 import FrontendSelect from '@/components/frontendSelect/FrontendSelect';
@@ -27,18 +35,14 @@ import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useReturnTo from '@/hooks/useReturnTo';
 import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
 
+import type { BuildSection } from '@/features/build/shell/buildSections';
 import type { ReturnNavigationState } from '@/hooks/useReturnTo';
 
 import topbarStyles from '@/components/topbar/Topbar.module.css';
 import styles from './BuildShell.module.css';
 
-const Separator = ({ className }: { className?: string }) => (
-  <Text
-    as="span"
-    color="gray"
-    className={clsx(styles.crumbSeparator, className)}
-    aria-hidden
-  >
+const Separator = () => (
+  <Text as="span" color="gray" className={styles.crumbSeparator} aria-hidden>
     /
   </Text>
 );
@@ -118,80 +122,131 @@ const useTopbarFit = () => {
 };
 
 /**
+ * The section in Build's breadcrumb: a link up to its list, unless the list
+ * is the current page.
+ *
+ * Short of room for the open item's name, it shows only its icon, named by
+ * a tooltip (see useTopbarFit()).
+ */
+const SectionCrumb = ({
+  section,
+  isCurrent,
+  from,
+}: {
+  section: BuildSection;
+  isCurrent: boolean;
+  from: string | null;
+}) => {
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [isTipOpen, setIsTipOpen] = useState(false);
+  const content = (
+    <>
+      <span className={styles.sectionIcon} aria-hidden>
+        {section.icon}
+      </span>
+      <span ref={labelRef} className={styles.sectionLabel}>
+        {section.label}
+      </span>
+    </>
+  );
+  if (isCurrent) {
+    return (
+      <Text
+        as="span"
+        size="2"
+        weight="medium"
+        aria-current="page"
+        className={clsx(styles.sectionCrumb, styles.currentCrumb)}
+      >
+        {content}
+      </Text>
+    );
+  }
+  return (
+    <Tooltip
+      content={section.label}
+      side="bottom"
+      // Only while the label gives way to the icon.
+      open={isTipOpen}
+      onOpenChange={(open) =>
+        setIsTipOpen(open && !labelRef.current?.getClientRects().length)
+      }
+    >
+      <Link
+        to={getSectionListPath(section.path, from)}
+        className={clsx(styles.sectionCrumb, styles.ancestorCrumb)}
+        aria-label={section.label}
+      >
+        {content}
+      </Link>
+    </Tooltip>
+  );
+};
+
+/**
  * Build's breadcrumb, built from the route's Build metadata.
  *
- * "‹ <page>" leads back to the Edit page Build was entered from, while there
- * is one. Then "Build", the section (a link, unless it is the current page),
- * and the open item, whose switcher opens another item of the section. In an
- * editor, the item's "⋯" menu follows the breadcrumb in the top bar. Short of
- * room, the section and the way back's label give way first (see
- * useTopbarFit()).
+ * "← <page>" leads back to the Edit page Build was entered from, while there
+ * is one, set apart by a divider: it leaves Build, it is not a level. In an
+ * editor opened from a page, "Back to <page>" at the end of the top bar
+ * leads there instead. Then the section (a link, unless it is the current
+ * page) and the open item, whose switcher opens another item of the
+ * section. In an editor, the item's "⋯" menu follows the breadcrumb in the
+ * top bar. Short of room, the section shows its icon only, and the way
+ * back's label gives way (see useTopbarFit()).
  *
  * @see useBuildRoute()
  */
 export const BuildBreadcrumb = () => {
   const { pathname } = useLocation();
-  const { section: sectionId, Item } = useBuildRoute();
+  const { section: sectionId, editor: isEditor, Item } = useBuildRoute();
   const section = getBuildSection(sectionId);
   const { from, editReturnPath, editReturnLabel } = useWorkspaceReturn();
   const { returnToPage } = useReturnTo();
   const pageLabel = editReturnLabel ?? 'Page';
+  // In an editor opened from a page, "Back to <page>" is the way back.
+  const hasBackCrumb = !!editReturnPath && !(isEditor && from);
 
   return (
     <nav aria-label="Breadcrumb" className={styles.crumbs}>
-      {editReturnPath && (
-        <Button
-          asChild
-          size="1"
-          variant="soft"
-          color="gray"
-          className={styles.backCrumb}
-        >
-          <Link
-            to={editReturnPath}
-            state={{ canvasReturn: true } satisfies ReturnNavigationState}
-            aria-label={`Back to ${pageLabel}`}
-            title={pageLabel}
-            onClick={(event) => {
-              // Refreshes the page data form on the way back.
-              event.preventDefault();
-              returnToPage();
-            }}
-          >
-            <ChevronLeftIcon />
-            <span className={styles.crumbLabel}>{pageLabel}</span>
-          </Link>
-        </Button>
-      )}
-      <Text as="span" size="2" weight="bold" className={styles.buildCrumb}>
-        <ComponentInstanceIcon aria-hidden />
-        Build
-      </Text>
-      {section && (
+      {hasBackCrumb && (
         <>
-          <Separator className={styles.sectionPart} />
-          {pathname === section.path ? (
-            <Text
-              as="span"
-              size="2"
-              aria-current="page"
-              className={clsx(styles.sectionCrumb, styles.sectionPart)}
+          <Tooltip content={`Back to ${pageLabel}`} side="bottom">
+            <Button
+              asChild
+              size="1"
+              variant="ghost"
+              color="gray"
+              className={styles.backCrumb}
             >
-              {section.label}
-            </Text>
-          ) : (
-            <Link
-              to={getSectionListPath(section.path, from)}
-              className={clsx(styles.sectionCrumb, styles.sectionPart)}
-            >
-              {section.label}
-            </Link>
-          )}
+              <Link
+                to={editReturnPath}
+                state={{ canvasReturn: true } satisfies ReturnNavigationState}
+                aria-label={`Back to ${pageLabel}`}
+                onClick={(event) => {
+                  // Refreshes the page data form on the way back.
+                  event.preventDefault();
+                  returnToPage();
+                }}
+              >
+                <ArrowLeftIcon width="16" height="16" />
+                <span className={styles.crumbLabel}>{pageLabel}</span>
+              </Link>
+            </Button>
+          </Tooltip>
+          <div className={topbarStyles.verticalDivider}></div>
         </>
+      )}
+      {section && (
+        <SectionCrumb
+          section={section}
+          isCurrent={pathname === section.path}
+          from={from}
+        />
       )}
       {Item && (
         <>
-          <Separator />
+          {section && <Separator />}
           <Item />
         </>
       )}

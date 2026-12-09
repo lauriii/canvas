@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import clsx from 'clsx';
 import { useLocation, useNavigate } from 'react-router';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
@@ -379,14 +380,37 @@ export const usePageTemplateItems = ({
 };
 
 /**
- * The page extension open in Build.
+ * The page extension open in Build, as the current crumb.
+ *
+ * A shortened name shows in full in a tooltip.
  */
 export const ExtensionCrumb = () => {
   const { pathname } = useLocation();
   const extension = getPageExtension(pathname);
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const [isTipOpen, setIsTipOpen] = useState(false);
   return extension ? (
-    <Text size="2" weight="medium" className={styles.crumbLabel}>
-      {extension.name}
-    </Text>
+    <Tooltip
+      content={extension.name}
+      side="bottom"
+      open={isTipOpen}
+      onOpenChange={(open) => {
+        const element = labelRef.current;
+        setIsTipOpen(
+          open && !!element && element.scrollWidth > element.clientWidth,
+        );
+      }}
+    >
+      <Text
+        ref={labelRef}
+        as="span"
+        size="2"
+        weight="medium"
+        aria-current="page"
+        className={clsx(styles.crumbLabel, styles.currentCrumb)}
+      >
+        {extension.name}
+      </Text>
+    </Tooltip>
   ) : null;
 };
