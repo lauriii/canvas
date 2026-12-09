@@ -67,6 +67,8 @@ npm run lint
 
 (To see everything that's available: `composer run` and `npm run` will show you.)
 
+When you add a setting to a `config_object` in a config schema, add it to [`docs/settings.md`](docs/settings.md). A unit test fails when one is missing.
+
 # Architectural Decision Records
 When architectural decisions are made, they should be recorded in _ADRs_. To create an ADR:
 

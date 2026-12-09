@@ -14,6 +14,7 @@ use Symfony\Component\Yaml\Yaml;
  *
  * @see canvas.routing.yml
  * @see openapi.yml
+ * @see docs/settings.md
  */
 #[Group('canvas')]
 final class DxRouteConsistencyTest extends UnitTestCase {
@@ -88,6 +89,75 @@ final class DxRouteConsistencyTest extends UnitTestCase {
       }
     }
     $this->assertSame(\array_keys($normalized_route_defined_canvas_api_operations), \array_keys($normalized_openapi_defined_operations), 'OpenAPI path and operation specs exist for every Canvas API route, and appear in alphabetical order.');
+  }
+
+  /**
+   * Tests that docs/settings.md lists every setting in a config schema.
+   *
+   * Each `config_object` has a "## `config name`" heading, and each of its
+   * key paths appears in backticks under that heading. Nested mappings are
+   * listed by their leaf key paths (for example `experimental.styles`);
+   * sequences are listed by their own key path only.
+   */
+  public function testSettingsRoster(): void {
+    $root = __DIR__ . '/../../..';
+    $schema_files = [
+      ...glob($root . '/config/schema/*.schema.yml') ?: [],
+      ...glob($root . '/modules/*/config/schema/*.schema.yml') ?: [],
+    ];
+    $this->assertNotEmpty($schema_files);
+    $expected = [];
+    foreach ($schema_files as $schema_file) {
+      $schema = Yaml::parseFile($schema_file);
+      \assert(\is_array($schema));
+      foreach ($schema as $config_name => $definition) {
+        if (\is_array($definition) && ($definition['type'] ?? NULL) === 'config_object') {
+          $expected[$config_name] = self::collectKeyPaths($definition['mapping'] ?? []);
+        }
+      }
+    }
+    $this->assertNotEmpty($expected);
+
+    // Split the doc into sections, keyed by the config name of each heading.
+    $doc = file_get_contents($root . '/docs/settings.md');
+    \assert(\is_string($doc));
+    $parts = preg_split('/^## `([^`]+)`$/m', $doc, -1, PREG_SPLIT_DELIM_CAPTURE);
+    \assert(\is_array($parts));
+    $sections = [];
+    for ($i = 1; $i < \count($parts); $i += 2) {
+      $sections[$parts[$i]] = $parts[$i + 1];
+    }
+
+    $this->assertEqualsCanonicalizing(\array_keys($expected), \array_keys($sections), 'docs/settings.md has one "## `<config name>`" heading per config_object in a config schema, and no others.');
+    foreach ($expected as $config_name => $key_paths) {
+      foreach ($key_paths as $key_path) {
+        $this->assertStringContainsString("`$key_path`", $sections[$config_name], "docs/settings.md documents `$config_name:$key_path` under the `$config_name` heading.");
+      }
+    }
+  }
+
+  /**
+   * Collects the key paths of a config schema mapping, down to its leaves.
+   *
+   * @param array<string, array<string, mixed>> $mapping
+   *   The `mapping` of a config schema definition.
+   * @param string $prefix
+   *   The key path of the mapping itself, with a trailing period.
+   *
+   * @return list<string>
+   *   The key paths. A nested `mapping` contributes its leaves, not itself.
+   */
+  private static function collectKeyPaths(array $mapping, string $prefix = ''): array {
+    $key_paths = [];
+    foreach ($mapping as $key => $definition) {
+      $key_paths = [
+        ...$key_paths,
+        ...(isset($definition['mapping'])
+          ? self::collectKeyPaths($definition['mapping'], "$prefix$key.")
+          : ["$prefix$key"]),
+      ];
+    }
+    return $key_paths;
   }
 
   private static function resolveRouteDefinitionsToOperations(array $routes_by_name): array {
