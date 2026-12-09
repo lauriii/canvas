@@ -160,6 +160,16 @@ test.describe('Component styles', () => {
     // The editor role lacks "use component styles".
     await drupal.login({ username: 'editor', password: 'editor' });
     await canvas.openCanvas(await canvas.createCanvas());
+    // Every layout POST response body, in the order received.
+    const layoutPosts: Array<Promise<Record<string, unknown>>> = [];
+    page.on('response', (response) => {
+      if (
+        response.request().method() === 'POST' &&
+        response.url().includes('/canvas/api/v0/layout/')
+      ) {
+        layoutPosts.push(response.json());
+      }
+    });
     await canvas.openLibraryPanel();
     // The first insert on an empty page is not undoable, so add another first.
     await canvas.addComponent({ id: DIVIDER });
@@ -182,6 +192,16 @@ test.describe('Component styles', () => {
     await page.getByTestId('canvas-settings-tab-style').click();
     await expect(page.getByTestId('canvas-style-tab')).toBeVisible();
     await expect(page.getByTestId('canvas-style-spacing')).toHaveCount(0);
+    // The reconciled layout is POSTed once more, and that restores nothing.
+    await expect
+      .poll(async () => {
+        const bodies = await Promise.all(layoutPosts);
+        const restoring = bodies.findIndex((body) => 'stylesRestored' in body);
+        return restoring === -1
+          ? null
+          : bodies.slice(restoring + 1).map((body) => 'stylesRestored' in body);
+      })
+      .toEqual([false]);
 
     // Restoring the styles added no undo step: one undo removes the pattern.
     await page.getByRole('button', { name: 'Undo' }).click();

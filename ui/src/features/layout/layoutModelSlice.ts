@@ -526,8 +526,11 @@ export const layoutModelSlice = createSlice({
     /**
      * Replaces styles with the ones the server kept after a layout POST.
      *
-     * Not undoable and needs no preview update: the server already rendered
-     * these styles.
+     * Not undoable. It leaves `updatePreview` as it is, but that flag stays
+     * true after any earlier edit, so the preview effects watching `layout`
+     * POST the reconciled layout once more. That response restores nothing,
+     * so it does not repeat. Clearing the flag here would avoid that request,
+     * but could drop an edit made in the same render.
      *
      * @see app/store.ts
      * @see \Drupal\canvas\Style\ComponentStyles::restoreUnchangeable()
