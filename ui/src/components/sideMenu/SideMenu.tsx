@@ -65,7 +65,15 @@ interface SideMenuSeparator {
   hidden?: boolean;
 }
 type SideMenuItem = SideMenuButton | SideMenuLink | SideMenuSeparator;
-interface SideMenuProps {}
+interface SideMenuProps {
+  /**
+   * Lists only these panel buttons, e.g. Add and Layers at the top of Build's
+   * rail while a canvas editor is open. The whole menu when left out.
+   *
+   * @see BuildNav
+   */
+  panels?: string[];
+}
 
 /**
  * The side menu, split by workspace mode.
@@ -80,10 +88,13 @@ interface SideMenuProps {}
  * task opened over it, so opening the brand kit over a page keeps Edit's. The
  * brand kit opened from a Build route over a page keeps Build's.
  *
+ * With `panels`, it lists only those of Edit's panel buttons, as a column
+ * embedded in Build's rail.
+ *
  * @see getRouteMode()
  * @see useWorkspaceMode()
  */
-export const SideMenu: React.FC<SideMenuProps> = () => {
+export const SideMenu: React.FC<SideMenuProps> = ({ panels }) => {
   const activePanel = useAppSelector(selectActivePanel);
   const pageExtensions: PageExtension[] =
     getCanvasSettings()?.pageExtensions ?? [];
@@ -108,7 +119,8 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
   const segments = pathname.split('/').filter(Boolean); // removes empty strings
   const hasActiveEditorFrame =
     (segments.includes('editor') && params.entityId !== undefined) ||
-    (segments.includes('template') && params.previewEntityId !== undefined);
+    (segments.includes('template') && params.previewEntityId !== undefined) ||
+    (segments[0] === 'pattern' && params.patternId !== undefined);
   const isOnExtensionPage = segments[0] === 'app';
 
   // Page extensions replace the editor, so a modal extension is closed too.
@@ -290,10 +302,20 @@ export const SideMenu: React.FC<SideMenuProps> = () => {
     ...extensionItems,
   ];
 
-  const menuItems = isEditMode ? editItems : buildItems;
+  const menuItems = panels
+    ? editItems.filter(
+        (item) => item.type === 'button' && panels.includes(item.id),
+      )
+    : isEditMode
+      ? editItems
+      : buildItems;
 
   return (
-    <Flex gap="2" className={styles.sideMenu} data-testid="canvas-side-menu">
+    <Flex
+      gap="2"
+      className={clsx(styles.sideMenu, panels && styles.panelsOnly)}
+      data-testid="canvas-side-menu"
+    >
       {menuItems
         .filter((item) => !item.hidden)
         .map((item, index) => {

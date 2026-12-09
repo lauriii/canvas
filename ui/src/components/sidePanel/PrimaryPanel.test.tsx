@@ -198,12 +198,39 @@ describe('PrimaryPanel', () => {
     expect(screen.getByText('Insert-only library')).toBeInTheDocument();
   });
 
-  it('titles the Library "Library" in Build, where it manages items', () => {
+  it('titles the Library "Add" in Build too, where it also manages items', () => {
     renderPanel('library', '/build');
-    expect(
-      screen.getByRole('heading', { name: 'Library' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Add' })).toBeInTheDocument();
     expect(screen.getByText('Full library')).toBeInTheDocument();
+  });
+
+  it('labels its panels "Build" in Build only', () => {
+    renderPanel('layers', '/pattern/hero');
+    expect(screen.getByTestId('canvas-build-label')).toHaveTextContent('Build');
+  });
+
+  it('shows no "Build" label in Edit', () => {
+    renderPanel('layers', '/editor/canvas_page/1');
+    expect(screen.queryByTestId('canvas-build-label')).not.toBeInTheDocument();
+  });
+
+  it('closes a panel it is not limited to', () => {
+    const store = makeStore({
+      primaryPanel: {
+        activePanel: 'code',
+        isHidden: false,
+        aiPanelOpen: false,
+        manageLibraryTab: null,
+      },
+    });
+    render(
+      <AppWrapper store={store} location="/pattern/hero" path="*">
+        <PrimaryPanel panels={['library', 'layers']} />
+      </AppWrapper>,
+    );
+
+    expect(store.getState().primaryPanel.activePanel).toBe('');
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 
   it("shows Edit's Library of the page as editors see it from Build's", () => {

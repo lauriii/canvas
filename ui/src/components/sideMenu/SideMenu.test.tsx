@@ -58,7 +58,7 @@ vi.mock(import('@/services/extensions'), async (importOriginal) => ({
   })) as unknown as typeof useGetExtensionsQuery,
 }));
 
-let SideMenu: ComponentType;
+let SideMenu: ComponentType<{ panels?: string[] }>;
 let originalDrupalSettings: typeof window.drupalSettings;
 
 const Location = () => {
@@ -69,14 +69,21 @@ const Location = () => {
 const renderSideMenu = ({
   location = '/build',
   returnTo = null,
-}: { location?: string; returnTo?: ReturnTo | null } = {}) => {
+  path = '*',
+  panels,
+}: {
+  location?: string;
+  returnTo?: ReturnTo | null;
+  path?: string;
+  panels?: string[];
+} = {}) => {
   const store = makeStore();
   if (returnTo) {
     store.dispatch(setReturnTo(returnTo));
   }
   return render(
-    <AppWrapper store={store} location={location} path="*">
-      <SideMenu />
+    <AppWrapper store={store} location={location} path={path}>
+      <SideMenu panels={panels} />
       <Location />
     </AppWrapper>,
   );
@@ -214,6 +221,18 @@ describe('SideMenu', () => {
     expect(
       screen.queryByRole('button', { name: 'Pages' }),
     ).not.toBeInTheDocument();
+  });
+
+  it("lists only the panels it is limited to, such as in Build's rail", () => {
+    renderSideMenu({
+      location: '/pattern/hero',
+      path: '/pattern/:patternId',
+      panels: ['library', 'layers'],
+    });
+
+    expect(menuLabels()).toEqual(['Add', 'Layers']);
+    // A pattern is open, so its layers can be shown.
+    expect(screen.getByRole('button', { name: 'Layers' })).toBeEnabled();
   });
 
   describe('extensions', () => {

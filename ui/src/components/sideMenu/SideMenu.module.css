@@ -22,13 +22,13 @@
 }
 
 .menuItem:hover {
-  color: var(--blue-9);
+  color: var(--accent-9);
   background: none;
 }
 
 .menuItem.active {
-  color: var(--blue-9);
-  outline: 1px solid var(--blue-8);
+  color: var(--accent-9);
+  outline: 1px solid var(--accent-8);
 }
 
 
@@ -52,4 +52,13 @@
 .menuItem.disabled {
   cursor: default;
   pointer-events: none;
+}
+
+/* Embedded in Build's rail, which has its own width, border and background. */
+.sideMenu.panelsOnly {
+  width: auto;
+  height: auto;
+  padding: 0;
+  border-right: none;
+  background: none;
 }

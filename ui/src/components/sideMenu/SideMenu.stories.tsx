@@ -11,6 +11,7 @@ import type { Meta, StoryObj } from '@storybook/react';
 interface StoryArgs {
   activePanel?: string;
   isDevMode?: boolean;
+  panels?: string[];
 }
 
 // Create a mock store with the required slices
