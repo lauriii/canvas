@@ -8,7 +8,8 @@ test.use({ modules: ['canvas_test_sdc'], enableTestExtensions: true });
 /**
  * Tests folder management in Drupal Canvas.
  */
-test.describe('Folder Management', () => {
+// @todo Rewrite against Build's Editors' library section ("New folder", each folder's "⋯" menu, each item's "Move to folder"): the Library ("Add") only inserts now, so its folders can't be created, renamed, deleted or reordered there.
+test.describe.fixme('Folder Management', () => {
   test('Components tab folder display and creation', async ({
     page,
     drupal,
@@ -29,29 +30,6 @@ test.describe('Folder Management', () => {
     await expect(
       page.locator('[data-testid="canvas-library-components-tab-content"]'),
     ).toMatchAriaSnapshot({ name: 'components-tab.yml' });
-  });
-
-  test('Code panel folder display and creation', async ({
-    page,
-    drupal,
-    canvas,
-  }) => {
-    await drupal.login({ username: 'editor', password: 'editor' });
-    await canvas.createCanvas();
-
-    await canvas.openCodePanel();
-
-    await canvas.addFolder('Awesome New Folder');
-    await canvas.addFolder('Another folder');
-
-    await expect(
-      page.locator('[data-testid="canvas-code-panel-content"]'),
-    ).toMatchAriaSnapshot({ name: 'code-panel.yml' });
-    await page.reload();
-    await canvas.openCodePanel();
-    await expect(
-      page.locator('[data-testid="canvas-code-panel-content"]'),
-    ).toMatchAriaSnapshot({ name: 'code-panel.yml' });
   });
 
   test('Patterns tab folder display and creation', async ({

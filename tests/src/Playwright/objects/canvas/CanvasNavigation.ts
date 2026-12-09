@@ -85,7 +85,7 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
      * Main UI navigation *
      **********************/
     /**
-     * Opens the Library: "Add" in Edit (insert only), "Library" in Build.
+     * Opens the Library, titled "Add" in both Edit and Build's editors.
      */
     async openLibraryPanel() {
       const libraryHeading = this.page.getByRole('heading', {
@@ -177,6 +177,21 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
       return item;
     }
 
+    /**
+     * Opens a Build section's list by its navigation label, such as "Page
+     * templates" or "Patterns".
+     *
+     * Its rows are table rows named by the item's label. Clicking one opens
+     * the item's page; its "Edit <label>" button opens the editor, and its
+     * "More for <label>" button opens its menu.
+     */
+    async openBuildSection(label: string) {
+      await (await this.revealBuildTool(label)).click();
+      await expect(
+        this.page.getByRole('heading', { name: label, level: 1 }),
+      ).toBeVisible();
+    }
+
     async openCodePanel() {
       await (await this.revealBuildTool('Code components')).click();
 
@@ -230,8 +245,8 @@ export function CanvasNavigationMixin<TBase extends Constructor<CanvasBase>>(
     }
 
     /**
-     * Opens Build's Content templates section, which also lists page
-     * templates.
+     * Opens Build's Content templates section. Page templates are in their own
+     * section: see openBuildSection('Page templates').
      */
     async openTemplatesPanel() {
       await (await this.revealBuildTool('Content templates')).click();

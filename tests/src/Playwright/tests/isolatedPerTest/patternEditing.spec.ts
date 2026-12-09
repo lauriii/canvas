@@ -46,30 +46,33 @@ test.describe('Pattern editing', () => {
     await page.getByRole('button', { name: 'Add to library' }).click();
     await expect(page.getByText('Add new pattern')).toBeHidden();
 
-    // Open the Patterns tab in Build's Library, which can rename patterns.
-    await canvas.openBuildLibraryPanel();
-    await page.getByTestId('canvas-library-patterns-tab-select').click();
-    const patternsTab = page.getByTestId('canvas-library-patterns-tab-content');
-    await expect(patternsTab.getByText(patternName)).toBeVisible();
+    // Open Build's Patterns section, which can rename patterns.
+    await canvas.openBuildSection('Patterns');
+    const patternRow = (name: string) =>
+      page.getByRole('row', { name, exact: true });
+    await expect(patternRow(patternName)).toBeVisible();
 
     // Rename the pattern via the modal (immediate; no publish needed).
-    await patternsTab.getByText(patternName).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    await patternRow(patternName)
+      .getByRole('button', { name: `More for ${patternName}` })
+      .click();
+    await page.getByRole('menuitem', { name: 'Rename…' }).click();
     const renameInput = page.locator('#patternRenameInput');
     await expect(renameInput).toBeVisible();
     await expect(renameInput).toHaveValue(patternName);
     await renameInput.fill(renamedPattern);
     await page.getByRole('button', { name: 'Rename' }).click();
-    // The library reflects the new name.
-    await expect(patternsTab.getByText(renamedPattern)).toBeVisible();
-    await expect(patternsTab.getByText(patternName)).toHaveCount(0);
+    // The list reflects the new name.
+    await expect(patternRow(renamedPattern)).toBeVisible();
+    await expect(patternRow(patternName)).toHaveCount(0);
 
     // Open the renamed pattern in the editor.
-    await patternsTab.getByText(renamedPattern).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Edit pattern' }).click();
+    await patternRow(renamedPattern)
+      .getByRole('button', { name: `Edit ${renamedPattern}` })
+      .click();
     await expect(page).toHaveURL(/\/canvas\/pattern\//);
     // The top bar shows the (renamed) pattern name, and the tree is loaded.
-    await expect(page.getByTestId('canvas-navigation-button')).toContainText(
+    await expect(page.getByTestId('canvas-build-item-crumb')).toContainText(
       renamedPattern,
     );
     await expect(
@@ -98,7 +101,7 @@ test.describe('Pattern editing', () => {
     // the pattern is still renamed.
     await canvas.publishAllChanges();
     await page.reload();
-    await expect(page.getByTestId('canvas-navigation-button')).toContainText(
+    await expect(page.getByTestId('canvas-build-item-crumb')).toContainText(
       renamedPattern,
     );
     await canvas.clickPreviewComponent(componentId);
