@@ -498,6 +498,18 @@ describe('BuildShell', () => {
       expect(screen.getByTestId('canvas-build-search')).toHaveAccessibleName(
         'Search Build',
       );
+      // The magnifier opens the search.
+      fireEvent.click(screen.getByTestId('canvas-build-search'));
+      expect(
+        await screen.findByRole('combobox', { name: 'Search Build' }),
+      ).toBeInTheDocument();
+      const search = screen.getByRole('combobox', { name: 'Search Build' });
+      fireEvent.keyDown(search, { key: 'Escape' });
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('combobox', { name: 'Search Build' }),
+        ).not.toBeInTheDocument(),
+      );
       expect(
         within(nav()).getByRole('link', { name: 'Patterns', current: 'page' }),
       ).toBeInTheDocument();

@@ -225,8 +225,10 @@ const BuildSearch = ({ compact = false }: { compact?: boolean }) => {
   return (
     <Dialog.Root open={isOpen} onOpenChange={handleOpenChange}>
       {compact || isNarrow ? (
-        <Dialog.Trigger>
-          <Tooltip content={`Search Build (${shortcut})`} side="bottom">
+        // The tooltip wraps the trigger: Radix Themes' Tooltip passes its
+        // other props, such as the trigger's onClick, to its content.
+        <Tooltip content={`Search Build (${shortcut})`} side="bottom">
+          <Dialog.Trigger>
             <IconButton
               size="2"
               variant="ghost"
@@ -238,8 +240,8 @@ const BuildSearch = ({ compact = false }: { compact?: boolean }) => {
             >
               <MagnifyingGlassIcon width="16" height="16" />
             </IconButton>
-          </Tooltip>
-        </Dialog.Trigger>
+          </Dialog.Trigger>
+        </Tooltip>
       ) : (
         <Dialog.Trigger>
           <Button
