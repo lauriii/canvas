@@ -92,7 +92,12 @@ export const BuildBreadcrumb = () => {
         <>
           <Separator />
           {pathname === section.path ? (
-            <Text as="span" size="2" aria-current="page">
+            <Text
+              as="span"
+              size="2"
+              aria-current="page"
+              className={styles.sectionCrumb}
+            >
               {section.label}
             </Text>
           ) : (
@@ -146,9 +151,10 @@ const BuildTopbar = () => {
           data-workspace="build"
           pr="4"
         >
-          {/* The left column gives way first: the breadcrumb shortens. */}
+          {/* The left column gives way: the breadcrumb shortens. The
+              center keeps room for "Preview with:", which shortens first. */}
           <Grid
-            columns="minmax(0, max-content) minmax(max-content, 1fr) max-content"
+            columns={`minmax(0, max-content) minmax(${isTemplateEditor ? '100px' : '0'}, 1fr) max-content`}
             gap="4"
             width="100%"
             height="100%"
@@ -164,7 +170,12 @@ const BuildTopbar = () => {
                 <FrontendSelect settings={headlessSettings} />
               )}
             </Flex>
-            <Flex align="center" justify="center" gap="2">
+            <Flex
+              align="center"
+              justify="center"
+              gap="2"
+              className={styles.center}
+            >
               {isTemplateEditor && <TemplatePreviewEntitySelector />}
             </Flex>
             <Flex align="center" justify="end" gap="2">

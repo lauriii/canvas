@@ -42,7 +42,34 @@
   flex-shrink: 1;
 }
 
-/* Breadcrumb */
+/* "Preview with:" shortens before the breadcrumb does. */
+.center {
+  overflow: hidden;
+  min-width: 0;
+}
+
+.center button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.center button > * {
+  min-width: 0;
+}
+
+.center svg,
+.itemCrumb svg {
+  flex-shrink: 0;
+}
+
+.center button span {
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Breadcrumb: the item and the section shorten; the way back never does. */
 .crumbs {
   display: flex;
   overflow: hidden;
@@ -54,9 +81,8 @@
 }
 
 .backCrumb.backCrumb {
-  flex-shrink: 1;
-  min-width: 0;
-  max-width: 180px;
+  flex-shrink: 0;
+  max-width: 160px;
   font-weight: 400;
   gap: 2px;
 }
@@ -85,8 +111,12 @@
 }
 
 .sectionCrumb {
-  flex-shrink: 0;
+  overflow: hidden;
+  flex-shrink: 1;
+  min-width: 3em;
+  white-space: nowrap;
   text-decoration: none;
+  text-overflow: ellipsis;
   color: var(--gray-12);
 }
 
@@ -95,7 +125,8 @@
 }
 
 .itemCrumb.itemCrumb {
-  min-width: 0;
+  flex-shrink: 1;
+  min-width: 80px;
   max-width: 220px;
   font-weight: 500;
 }
