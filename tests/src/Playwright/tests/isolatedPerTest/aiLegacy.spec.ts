@@ -180,6 +180,66 @@ test.describe('AI legacy chat', () => {
     );
   });
 
+  test('AI title update keeps a pending edit of another field', async ({
+    page,
+    drupal,
+    canvas,
+    ai,
+  }) => {
+    await drupal.login({ username: 'ai_editor', password: 'ai_editor' });
+    await canvas.createCanvas({ title: 'Canvas AI title' });
+    await ai.openPanel();
+
+    const aiResponse = page.waitForResponse('**/admin/api/canvas/ai-legacy');
+    // Hold the first progress poll that starts after the AI response. Its
+    // response is fetched, and then held until the user has typed in another
+    // field. Once the browser receives it, the AI response is applied.
+    let pollFetched: () => void = () => {};
+    const firstPollFetched = new Promise<void>((resolve) => {
+      pollFetched = resolve;
+    });
+    let releasePoll: () => void = () => {};
+    const pollReleased = new Promise<void>((resolve) => {
+      releasePoll = resolve;
+    });
+    await page.route(
+      '**/admin/api/canvas/ai-progress-legacy**',
+      async (route) => {
+        await aiResponse;
+        const response = await route.fetch();
+        pollFetched();
+        await pollReleased;
+        await route.fulfill({ response });
+      },
+    );
+
+    await ai.submitQuery('Generate title');
+    await firstPollFetched;
+
+    // The meta description write waits for its 400 ms debounce timeout while
+    // the AI sets the title. It must not write the old title back.
+    const metaDescription = page.getByRole('textbox', {
+      name: 'Meta description',
+    });
+    const description = 'Typed while the AI answers';
+    const descriptionSaved = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'POST' &&
+        r.url().includes('/canvas/api/v0/layout/') &&
+        (r.request().postData() ?? '').includes(description),
+    );
+    await metaDescription.fill(description);
+    releasePoll();
+
+    const title = page.getByRole('textbox', { name: 'Title*' });
+    await expect(title).toHaveValue('Welcome to Our Interactive Experience');
+    await descriptionSaved;
+
+    await page.reload();
+    await expect(title).toHaveValue('Welcome to Our Interactive Experience');
+    await expect(metaDescription).toHaveValue(description);
+  });
+
   test('Generate metadata', async ({ page, drupal, canvas, ai }) => {
     await drupal.login({ username: 'ai_editor', password: 'ai_editor' });
     await canvas.createCanvas();
