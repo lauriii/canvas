@@ -30,7 +30,16 @@ const supportedEntityTypes: DrupalSettings['canvas']['contentTemplateEntityTypes
   canvasSettings?.contentTemplateEntityTypes ?? {};
 const entityTypeIds = Object.keys(supportedEntityTypes);
 
-const Templates = () => {
+interface TemplatesProps {
+  // Whether to list page templates after the content templates. Build lists
+  // them in a section of their own.
+  includePageTemplates?: boolean;
+}
+
+/**
+ * Lists content templates by entity type, then page templates.
+ */
+const Templates = ({ includePageTemplates = true }: TemplatesProps) => {
   const [openEntityTypes, setOpenEntityTypes] = useState<string[]>([
     ...entityTypeIds,
     'page-templates',
@@ -96,17 +105,19 @@ const Templates = () => {
             </AccordionDetails>
           ))}
         </PermissionCheck>
-        <PermissionCheck hasPermission="pageVariants">
-          <AccordionDetails
-            value="page-templates"
-            title="Page templates"
-            onTriggerClick={() => onClickHandler('page-templates')}
-          >
-            <ErrorBoundary title="An unexpected error has occurred while fetching page templates.">
-              <PageVariants />
-            </ErrorBoundary>
-          </AccordionDetails>
-        </PermissionCheck>
+        {includePageTemplates && (
+          <PermissionCheck hasPermission="pageVariants">
+            <AccordionDetails
+              value="page-templates"
+              title="Page templates"
+              onTriggerClick={() => onClickHandler('page-templates')}
+            >
+              <ErrorBoundary title="An unexpected error has occurred while fetching page templates.">
+                <PageVariants />
+              </ErrorBoundary>
+            </AccordionDetails>
+          </PermissionCheck>
+        )}
       </AccordionRoot>
     </>
   );

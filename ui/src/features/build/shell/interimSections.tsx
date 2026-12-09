@@ -219,7 +219,7 @@ export const INTERIM_SECTIONS: Record<BuildSectionId, ReactNode> = {
       description="How each type of content is laid out. A change shows on every item of that type."
     >
       <ErrorBoundary>
-        <Templates />
+        <Templates includePageTemplates={false} />
       </ErrorBoundary>
     </BuildSectionFrame>
   ),
