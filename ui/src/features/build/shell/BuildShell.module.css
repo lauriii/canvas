@@ -179,18 +179,21 @@
   clip-path: inset(50%);
 }
 
-/* The open item, as Edit's page switcher shows the open page: soft gray,
-   with its kind's icon. Its name shortens only once the top bar has given
-   way, and never below a few letters: the tooltip names it. Any room the
-   name leaves sits before the chevron. */
+/* The open item, as Edit's page switcher (PageInfo) shows the open page:
+   a soft gray pill with its kind's icon, here at the breadcrumb's text size.
+   The pill's padding hangs into the gap after "/", so its name keeps the
+   crumbs' rhythm. Its name shortens only once the top bar has given way,
+   and never below a few letters: the tooltip names it. Any room the name
+   leaves sits before the chevron. */
 .itemCrumb.itemCrumb {
   flex-shrink: 1;
   justify-content: flex-start;
   min-width: 104px;
   max-width: 360px;
+  margin-inline-start: calc(var(--space-1) * -1);
   font-size: var(--font-size-2);
   font-weight: 500;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
 .itemCrumb.itemCrumb .crumbLabel {
@@ -216,11 +219,12 @@
 }
 
 .itemCrumbIcon svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 
 .itemCrumbChevron {
+  flex-shrink: 0;
   color: var(--gray-11);
 }
 

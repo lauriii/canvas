@@ -180,7 +180,6 @@ export const ItemCrumb = ({
             size="1"
             variant="soft"
             color="gray"
-            highContrast
             className={styles.itemCrumb}
             data-testid="canvas-build-item-crumb"
             aria-label={
@@ -190,7 +189,7 @@ export const ItemCrumb = ({
           >
             {isPending ? (
               <>
-                <Skeleton width="15px" height="15px" />
+                <Skeleton width="16px" height="16px" />
                 <Skeleton width="80px" height="10px" />
               </>
             ) : (
