@@ -108,6 +108,8 @@ const SamplePreview = ({ sample }: { sample: CodeComponentSerialized }) => {
         slotNames: getSlotNamesForPreview(slots),
       }),
     );
+    // The next document gets its own, so this one is no longer needed.
+    return () => URL.revokeObjectURL(compiledJsForSlotsUrl);
   }, [
     isJavaScriptCompilerReady,
     compileJavaScript,
