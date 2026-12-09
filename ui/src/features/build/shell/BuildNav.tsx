@@ -8,10 +8,8 @@ import {
   DoubleArrowRightIcon,
 } from '@radix-ui/react-icons';
 import {
-  Flex,
   IconButton,
   Popover,
-  Text,
   Theme,
   Tooltip,
   VisuallyHidden,
@@ -355,8 +353,10 @@ interface BuildNavProps {
  * item's editor is open, it narrows to a rail of icons with tooltips: the
  * editor's tools first, then the sections, the current one highlighted.
  * "»" at the foot of the rail slides the expanded navigation out over the
- * editor, flush with the rail, as a drawer. The drawer keeps focus until it
- * closes, and then returns it to "»".
+ * editor, flush with the rail, as a drawer that looks like the expanded
+ * navigation. Focus starts on the current section, and stays in the drawer
+ * until it closes: with "«", the same button, a click outside or Escape.
+ * It then returns to the button.
  *
  * @see useBuildSectionAccess()
  */
@@ -440,7 +440,8 @@ const BuildNav = ({ variant, tools }: BuildNavProps) => {
                     variant="ghost"
                     color="gray"
                     className={styles.railEntry}
-                    aria-label="Show Build navigation"
+                    // Named for what it shows; aria-expanded says whether.
+                    aria-label="Build navigation"
                   >
                     {isOverlayOpen ? (
                       <DoubleArrowLeftIcon />
@@ -465,26 +466,18 @@ const BuildNav = ({ variant, tools }: BuildNavProps) => {
           aria-label="Build navigation"
           // Escape closes the navigation only, not the editor's selection.
           onEscapeKeyDown={(event) => event.stopPropagation()}
+          // Focus starts on the current section, as in a menu.
+          onOpenAutoFocus={(event) => {
+            const content = event.currentTarget as HTMLElement | null;
+            const current =
+              content?.querySelector<HTMLElement>('[aria-current="page"]') ??
+              content?.querySelector<HTMLElement>('a[href]');
+            if (current) {
+              event.preventDefault();
+              current.focus();
+            }
+          }}
         >
-          <Flex
-            align="center"
-            justify="between"
-            className={styles.overlayHeader}
-          >
-            <Text size="2" weight="medium">
-              Build
-            </Text>
-            <Popover.Close>
-              <IconButton
-                size="1"
-                variant="ghost"
-                color="gray"
-                aria-label="Hide Build navigation"
-              >
-                <DoubleArrowLeftIcon />
-              </IconButton>
-            </Popover.Close>
-          </Flex>
           <div className={styles.navBody}>
             <ExpandedNav
               entries={entries}

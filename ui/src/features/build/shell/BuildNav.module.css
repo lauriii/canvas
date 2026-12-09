@@ -183,14 +183,6 @@
 
 .overlay .navBody {
   flex: 1;
-  padding-top: var(--space-2);
-}
-
-.overlayHeader {
-  flex-shrink: 0;
-  height: 40px;
-  padding: 0 var(--space-3) 0 var(--space-5);
-  border-bottom: 1px solid var(--gray-a5);
 }
 
 .maskIcon {

@@ -527,30 +527,31 @@ describe('BuildShell', () => {
         'library,layers',
       );
 
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Show Build navigation' }),
-      );
+      const toggle = screen.getByRole('button', {
+        name: 'Build navigation',
+        expanded: false,
+      });
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
       const overlay = screen.getByRole('dialog', { name: 'Build navigation' });
       expect(overlay).toHaveTextContent('Brand kit');
+      // Focus starts on the current section.
+      await waitFor(() =>
+        expect(
+          within(overlay).getByRole('link', { current: 'page' }),
+        ).toHaveFocus(),
+      );
 
       // Escape closes it and gives focus back to "»".
       fireEvent.keyDown(overlay, { key: 'Escape' });
       expect(
         screen.queryByRole('dialog', { name: 'Build navigation' }),
       ).not.toBeInTheDocument();
-      await waitFor(() =>
-        expect(
-          screen.getByRole('button', { name: 'Show Build navigation' }),
-        ).toHaveFocus(),
-      );
+      await waitFor(() => expect(toggle).toHaveFocus());
 
-      // Its header's button closes it too.
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Show Build navigation' }),
-      );
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Hide Build navigation' }),
-      );
+      // The same button closes it too.
+      fireEvent.click(toggle);
+      fireEvent.click(toggle);
       expect(
         screen.queryByRole('dialog', { name: 'Build navigation' }),
       ).not.toBeInTheDocument();
