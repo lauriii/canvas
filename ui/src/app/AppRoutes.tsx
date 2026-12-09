@@ -18,7 +18,7 @@ import ExtensionPage from '@/components/extensions/ExtensionPage';
 import PermissionCheck from '@/components/PermissionCheck';
 import SideMenu from '@/components/sideMenu/SideMenu';
 import PrimaryPanel from '@/components/sidePanel/PrimaryPanel';
-import { brandKitLocation } from '@/features/brandKit/useBrandKitTask';
+import { brandKitTaskLocation } from '@/features/brandKit/useBrandKitTask';
 import {
   CodeComponentCrumb,
   ContentTemplateCrumb,
@@ -83,14 +83,15 @@ const EditShell = () => (
  * editor's route, and a page extension's route (/app/:id) is Build only for
  * extensions that appear in Build, so the shell follows the location rather
  * than the route tree. The brand kit task (?task=brand-kit) is now the brand
- * kit's Build section.
+ * kit's Build section. Users who may not use the brand kit keep the page,
+ * without the task.
  *
  * @see isBuildLocation()
  */
 const WorkspaceShell = () => {
   const { pathname, search } = useLocation();
   if (isBrandKitTask(search)) {
-    return <Navigate to={brandKitLocation(pathname, search)} replace />;
+    return <Navigate to={brandKitTaskLocation(pathname, search)} replace />;
   }
   return isBuildLocation(pathname, search) ? <BuildShell /> : <EditShell />;
 };

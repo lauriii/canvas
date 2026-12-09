@@ -9,6 +9,7 @@ import {
 } from '@/features/build/shell/workspaceReturn';
 import { selectReturnTo } from '@/features/ui/uiSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
+import { withTask } from '@/hooks/useWorkspaceMode';
 import { useGetContentListQuery } from '@/services/content';
 import { hasPermission } from '@/utils/permissions';
 
@@ -45,6 +46,25 @@ export const brandKitLocation = (pathname: string, search: string): string =>
     BRAND_KIT_PATH,
     isEditReturnPath(pathname) ? pathname : getEditReturnFrom(search),
   );
+
+/**
+ * Returns where an old brand kit task link (?task=brand-kit) leads.
+ *
+ * That is the brand kit's Build section. Users who may not use the brand kit
+ * stay on the route, without the task.
+ *
+ * @param pathname
+ *   The current route path.
+ * @param search
+ *   The current query string, with the task.
+ */
+export const brandKitTaskLocation = (
+  pathname: string,
+  search: string,
+): string =>
+  hasPermission('brandKit')
+    ? brandKitLocation(pathname, search)
+    : `${pathname}${withTask(search, null)}`;
 
 /**
  * Returns the page to preview the brand kit on from a route that shows none.
