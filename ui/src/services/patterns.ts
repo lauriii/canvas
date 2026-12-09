@@ -72,13 +72,14 @@ export const patternApi = createApi({
         invalidateColorUsageDetails(dispatch, queryFulfilled),
     }),
     // Hides or shows a pattern in Edit mode's Library and "Start from a
-    // pattern": the Edit-mode kit. It does not change the pattern itself, so
-    // every cached listing is updated in place instead of fetched again, and
-    // restored if the server rejects the change.
+    // pattern", or lets it follow its folder again (null): the Edit-mode kit.
+    // It does not change the pattern itself, so every cached listing is
+    // updated in place instead of fetched again, and restored if the server
+    // rejects the change.
     // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
     setPatternHiddenInEditMode: builder.mutation<
       Pattern,
-      { id: string; hidden: boolean }
+      { id: string; hidden: boolean | null }
     >({
       query: ({ id, hidden }) => ({
         url: `/canvas/api/v0/config/pattern/${id}`,

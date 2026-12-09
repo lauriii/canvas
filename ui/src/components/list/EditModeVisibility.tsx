@@ -1,40 +1,54 @@
-import { EyeNoneIcon } from '@radix-ui/react-icons';
+import { EyeNoneIcon, EyeOpenIcon } from '@radix-ui/react-icons';
+import { Flex, IconButton, Text, Tooltip } from '@radix-ui/themes';
 
 import UnifiedMenu from '@/components/UnifiedMenu';
 import {
   canChooseEditModeKit,
+  canChooseFolderInEditMode,
+  describeFolderInEditMode,
   HIDDEN_IN_EDIT_MODE,
   HIDE_IN_EDIT_MODE,
+  NEVER_IN_EDIT_MODE,
+  OVERRIDES_DEFAULT,
+  OVERRIDES_FOLDER,
   SHOW_IN_EDIT_MODE,
+  useSetFolderHiddenInEditMode,
   useSetHiddenInEditMode,
 } from '@/features/build/editModeKit';
 
 import type React from 'react';
-import type { EditModeKitKind } from '@/features/build/editModeKit';
+import type {
+  EditModeKitItem,
+  EditModeKitKind,
+  ItemInEditMode,
+} from '@/features/build/editModeKit';
+import type { FolderInList } from '@/types/Component';
 
 interface EditModeVisibilityProps {
   kind: EditModeKitKind;
   id: string;
-  hidden: boolean;
+  inEditMode: ItemInEditMode;
 }
 
 /**
  * A Library row menu item: "Hide in Edit mode" or "Show in Edit mode".
  *
  * Shown in Build's Library, and in Edit's to users who choose the Edit-mode
- * kit there (see choosesEditModeKitInEdit()).
+ * kit there (see choosesEditModeKitInEdit()). Flipping an item back to what
+ * its folder gives it clears its own setting, so it follows its folder again.
  *
- * Renders nothing for users who may not manage that kind of item.
+ * Renders nothing for users who may not manage that kind of item, and for
+ * items that are never offered in Edit.
  *
  * @see ui/src/features/build/editModeKit.ts
  */
 export const EditModeVisibilityMenuItem: React.FC<EditModeVisibilityProps> = ({
   kind,
   id,
-  hidden,
+  inEditMode,
 }) => {
   const setHiddenInEditMode = useSetHiddenInEditMode();
-  if (!canChooseEditModeKit(kind)) {
+  if (!canChooseEditModeKit(kind) || inEditMode.never) {
     return null;
   }
   return (
@@ -43,10 +57,10 @@ export const EditModeVisibilityMenuItem: React.FC<EditModeVisibilityProps> = ({
       <UnifiedMenu.Item
         onClick={(e: React.MouseEvent<HTMLDivElement>) => {
           e.stopPropagation();
-          void setHiddenInEditMode(kind, id, !hidden);
+          void setHiddenInEditMode(kind, id, inEditMode.next);
         }}
       >
-        {hidden ? SHOW_IN_EDIT_MODE : HIDE_IN_EDIT_MODE}
+        {inEditMode.hidden ? SHOW_IN_EDIT_MODE : HIDE_IN_EDIT_MODE}
       </UnifiedMenu.Item>
     </>
   );
@@ -57,14 +71,105 @@ export const EditModeVisibilityMenuItem: React.FC<EditModeVisibilityProps> = ({
  *
  * A native title, because the row already has the preview tooltip.
  */
-export const HiddenInEditModeIndicator: React.FC = () => (
-  <span
-    role="img"
-    aria-label={HIDDEN_IN_EDIT_MODE}
-    title={HIDDEN_IN_EDIT_MODE}
-    data-testid="canvas-hidden-in-edit-mode"
-    style={{ display: 'flex', color: 'var(--gray-10)' }}
-  >
-    <EyeNoneIcon aria-hidden="true" />
-  </span>
-);
+export const HiddenInEditModeIndicator: React.FC<{ never?: boolean }> = ({
+  never = false,
+}) => {
+  const label = never ? NEVER_IN_EDIT_MODE : HIDDEN_IN_EDIT_MODE;
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      data-testid="canvas-hidden-in-edit-mode"
+      style={{ display: 'flex', color: 'var(--gray-10)' }}
+    >
+      <EyeNoneIcon aria-hidden="true" />
+    </span>
+  );
+};
+
+/**
+ * The end of a Library row where the Edit-mode kit is chosen.
+ *
+ * Says when the item's own setting overrides its folder (or, outside a folder,
+ * its default), and marks it when Edit doesn't offer it.
+ */
+export const ItemInEditModeStatus: React.FC<{ inEditMode: ItemInEditMode }> = ({
+  inEditMode,
+}) => {
+  if (!inEditMode.hidden && !inEditMode.overrides) {
+    return null;
+  }
+  return (
+    <Flex align="center" gap="1" flexShrink="0">
+      {inEditMode.overrides && (
+        <Text
+          size="1"
+          color="gray"
+          data-testid="canvas-overrides-in-edit-mode"
+          style={{ whiteSpace: 'nowrap' }}
+        >
+          {inEditMode.overrides === 'folder'
+            ? OVERRIDES_FOLDER
+            : OVERRIDES_DEFAULT}
+        </Text>
+      )}
+      {inEditMode.hidden && (
+        <HiddenInEditModeIndicator never={inEditMode.never} />
+      )}
+    </Flex>
+  );
+};
+
+/**
+ * A Library folder row's "N of M in Edit", and its eye toggle.
+ *
+ * The count says how many of the folder's items Edit offers. The toggle hides
+ * or shows the folder's items in Edit, except those with a setting of their
+ * own, and is only there for users who may change folders. Items put in the
+ * folder later follow it too.
+ *
+ * @see describeFolderInEditMode()
+ */
+export const FolderInEditModeToggle: React.FC<{
+  folder: Pick<FolderInList, 'id' | 'name' | 'hiddenInEditMode'>;
+  items: EditModeKitItem[];
+}> = ({ folder, items }) => {
+  const setFolderHiddenInEditMode = useSetFolderHiddenInEditMode();
+  const inEditMode = describeFolderInEditMode(folder, items);
+  const label = `${inEditMode.hidden ? 'Show' : 'Hide'} ${folder.name} folder in Edit`;
+  return (
+    <Flex align="center" gap="1" flexShrink="0">
+      {/* An empty folder has nothing to count, but new items follow it. */}
+      {inEditMode.total > 0 && (
+        <Text
+          size="1"
+          color="gray"
+          data-testid="canvas-folder-in-edit-mode"
+          style={{ whiteSpace: 'nowrap' }}
+        >
+          {inEditMode.shown} of {inEditMode.total} in Edit
+        </Text>
+      )}
+      {canChooseFolderInEditMode() && (
+        <Tooltip content={label}>
+          <IconButton
+            size="1"
+            variant="ghost"
+            color="gray"
+            aria-label={label}
+            // The row is draggable: a press on the toggle must not start a
+            // drag.
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              void setFolderHiddenInEditMode(folder.id, inEditMode.next);
+            }}
+          >
+            {inEditMode.hidden ? <EyeNoneIcon /> : <EyeOpenIcon />}
+          </IconButton>
+        </Tooltip>
+      )}
+    </Flex>
+  );
+};

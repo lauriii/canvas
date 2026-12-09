@@ -231,14 +231,15 @@ export const componentAndLayoutApi = createApi({
         );
       },
     }),
-    // Hides or shows a component in Edit mode's Library: the Edit-mode kit.
-    // The setting is not versioned and does not change the component, so every
-    // cached listing is updated in place instead of fetched again with every
-    // preview, and restored if the server rejects the change.
+    // Hides or shows a component in Edit mode's Library, or lets it follow its
+    // folder again (null): the Edit-mode kit. The setting is not versioned and
+    // does not change the component, so every cached listing is updated in
+    // place instead of fetched again with every preview, and restored if the
+    // server rejects the change.
     // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
     setComponentHiddenInEditMode: builder.mutation<
       CanvasComponent,
-      { id: string; hidden: boolean }
+      { id: string; hidden: boolean | null }
     >({
       query: ({ id, hidden }) => ({
         url: `canvas/api/v0/config/component/${id}`,
@@ -800,6 +801,46 @@ export const componentAndLayoutApi = createApi({
         return [{ type: 'Folders', id: 'LIST' }, { type: 'Layout' }];
       },
     }),
+    // Hides or shows a folder's items in Edit mode's Library, or lets each
+    // follow its source's default (null). Items with a setting of their own
+    // keep it. Like the items' setting, the folders listing is updated in
+    // place, and restored if the server rejects the change. Nothing else is
+    // fetched again: the Library resolves each item with its folder.
+    // @see \Drupal\canvas\Entity\Folder::getHiddenInEditMode()
+    setFolderHiddenInEditMode: builder.mutation<
+      unknown,
+      {
+        id: string;
+        name: string;
+        weight: number;
+        items: string[];
+        hidden: boolean | null;
+      }
+    >({
+      query: ({ id, name, weight, items, hidden }) => ({
+        url: `canvas/api/v0/config/folder/${id}`,
+        method: 'PATCH',
+        body: { name, weight, items, hiddenInEditMode: hidden },
+      }),
+      async onQueryStarted({ id, hidden }, { dispatch, queryFulfilled }) {
+        const patchResult = dispatch(
+          componentAndLayoutApi.util.updateQueryData(
+            'getFolders',
+            undefined,
+            (draft) => {
+              if (draft.folders[id]) {
+                draft.folders[id].hiddenInEditMode = hidden;
+              }
+            },
+          ),
+        );
+        try {
+          await queryFulfilled;
+        } catch {
+          patchResult.undo();
+        }
+      },
+    }),
     deleteFolder: builder.mutation<void, string>({
       query: (id) => ({
         url: `canvas/api/v0/config/folder/${id}`,
@@ -953,6 +994,7 @@ export const componentAndLayoutApi = createApi({
 export const {
   useGetComponentsQuery,
   useSetComponentHiddenInEditModeMutation,
+  useSetFolderHiddenInEditModeMutation,
   useGetComponentUsageDetailsQuery,
   useGetComponentUsageListQuery,
   useGetPageLayoutQuery,

@@ -61,7 +61,13 @@ vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
     data: skip ? undefined : mocks.components,
     isLoading: false,
   }),
+  // No folders: each item follows its own setting, then its default.
+  useGetFoldersQuery: () => ({
+    data: { folders: {}, componentIndexedFolders: {} },
+    isLoading: false,
+  }),
   useSetComponentHiddenInEditModeMutation: () => [mocks.setComponentHidden],
+  useSetFolderHiddenInEditModeMutation: () => [vi.fn()],
 }));
 
 vi.mock('@/services/patterns', async (importOriginal) => ({
@@ -377,10 +383,11 @@ describe('BuildHome', () => {
         id: 'sdc.theme.heading',
         hidden: true,
       });
+      // Shown by default: showing it again clears its own setting.
       click('Show in Edit mode: Promo');
       expect(mocks.setPatternHidden).toHaveBeenCalledWith({
         id: 'promo',
-        hidden: false,
+        hidden: null,
       });
 
       // Search narrows the list.

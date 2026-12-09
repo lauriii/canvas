@@ -1,14 +1,16 @@
 import type { LayoutModelPiece } from '@/features/layout/layoutModelSlice';
+import type { EditModeVisibility } from '@/types/Component';
 
 export interface Pattern {
   layoutModel: LayoutModelPiece;
   name: string;
   id: string;
-  // Whether site builders chose not to offer it in Edit mode's Library and
-  // "Start from a pattern". The server always sends it; test fixtures may omit
-  // it, meaning offered.
+  // Whether site builders chose to hide it in Edit mode's Library and "Start
+  // from a pattern" (true) or to show it (false). Null: it follows its folder.
+  // The server always sends it; test fixtures may omit it.
   // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
-  hiddenInEditMode?: boolean;
+  hiddenInEditMode?: boolean | null;
+  editModeVisibility?: EditModeVisibility;
   default_markup: string;
   css: string;
   js_header: string;

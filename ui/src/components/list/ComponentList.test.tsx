@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 
 import ComponentList from '@/components/list/ComponentList';
 
+import type { ReactNode } from 'react';
 import type { ComponentsList } from '@/types/Component';
 
 const queryMocks = vi.hoisted(() => ({
@@ -35,18 +36,37 @@ vi.mock('react-error-boundary', () => ({
 }));
 
 vi.mock('@/components/list/ListItem', () => ({
-  default: () => null,
+  // Says whether Edit offers the item, where the kit is chosen.
+  default: ({
+    item,
+    inEditMode,
+  }: {
+    item: { name: string };
+    inEditMode?: { hidden: boolean };
+  }) => (
+    <span
+      data-in-edit-mode={
+        inEditMode ? (inEditMode.hidden ? 'hidden' : 'shown') : undefined
+      }
+    >
+      {item.name}
+    </span>
+  ),
 }));
 
 vi.mock('@/components/list/LibraryItemList', () => ({
   default: ({
     items,
+    renderItem,
+    editModeKind,
   }: {
     items?: Record<string, { id: string; name: string }>;
+    renderItem: (item: { id: string; name: string }) => ReactNode;
+    editModeKind?: string | null;
   }) => (
-    <div>
+    <div data-testid="library" data-edit-mode-kind={editModeKind ?? ''}>
       {Object.values(items ?? {}).map((item) => (
-        <span key={item.id}>{item.name}</span>
+        <div key={item.id}>{renderItem(item)}</div>
       ))}
     </div>
   ),
@@ -279,11 +299,127 @@ describe('ComponentList', () => {
       expect(screen.queryByText('SDC component')).not.toBeInTheDocument();
     });
 
-    it('lists components hidden in Edit mode in Build', () => {
+    it('lists components hidden in Edit mode in Build, marked', () => {
       render(<ComponentList searchTerm="" visibility="all" />);
 
+      expect(screen.getByText('SDC component')).toHaveAttribute(
+        'data-in-edit-mode',
+        'hidden',
+      );
+      expect(screen.getByText('Block component')).toHaveAttribute(
+        'data-in-edit-mode',
+        'shown',
+      );
+      expect(screen.getByTestId('library')).toHaveAttribute(
+        'data-edit-mode-kind',
+        'component',
+      );
+    });
+
+    it('chooses the kit in Edit only for users who choose it there', () => {
+      queryMocks.permissions.add('components');
+      queryMocks.permissions.add('codeComponents');
+      const { unmount } = render(
+        <ComponentList searchTerm="" visibility="all" insertOnly />,
+      );
+      expect(screen.getByTestId('library')).toHaveAttribute(
+        'data-edit-mode-kind',
+        '',
+      );
+      expect(screen.getByText('Block component')).not.toHaveAttribute(
+        'data-in-edit-mode',
+      );
+      unmount();
+
+      queryMocks.permissions.delete('codeComponents');
+      render(<ComponentList searchTerm="" visibility="all" insertOnly />);
+      expect(screen.getByTestId('library')).toHaveAttribute(
+        'data-edit-mode-kind',
+        'component',
+      );
+      expect(screen.getByText('SDC component')).toHaveAttribute(
+        'data-in-edit-mode',
+        'hidden',
+      );
+    });
+
+    it('follows folders, then source defaults', () => {
+      queryMocks.components.mockReturnValue({
+        data: {
+          ...components,
+          // Hidden by default, like Drupal's "System" blocks.
+          block: {
+            ...components.block,
+            editModeVisibility: {
+              hidden: true,
+              from: 'default',
+              default: 'hidden',
+            },
+          },
+          // Shown against its folder.
+          react: { ...components.react, hiddenInEditMode: false },
+        },
+        error: undefined,
+        isLoading: false,
+      });
+      queryMocks.folders.mockReturnValue({
+        data: {
+          folders: {
+            code: {
+              name: 'Code',
+              type: 'component',
+              items: ['js.react', 'js.external'],
+              hiddenInEditMode: true,
+            },
+          },
+          componentIndexedFolders: {
+            'js.react': 'code',
+            'js.external': 'code',
+          },
+        },
+        error: undefined,
+        isLoading: false,
+      });
+      render(<ComponentList searchTerm="" visibility="all" insertOnly />);
+
+      expect(screen.queryByText('Block component')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('Metadata-only external component'),
+      ).not.toBeInTheDocument();
+      expect(screen.getByText('React component')).toBeInTheDocument();
       expect(screen.getByText('SDC component')).toBeInTheDocument();
-      expect(screen.getByText('Block component')).toBeInTheDocument();
+    });
+
+    it('never offers page template components in Edit, even to users who choose the kit there', () => {
+      queryMocks.permissions.add('components');
+      queryMocks.components.mockReturnValue({
+        data: {
+          ...components,
+          block: {
+            ...components.block,
+            hiddenInEditMode: false,
+            editModeVisibility: {
+              hidden: true,
+              from: 'default',
+              default: 'never',
+            },
+          },
+        },
+        error: undefined,
+        isLoading: false,
+      });
+      const { unmount } = render(
+        <ComponentList searchTerm="" visibility="all" insertOnly />,
+      );
+      expect(screen.queryByText('Block component')).not.toBeInTheDocument();
+      unmount();
+
+      // Build's Library lists it, for page templates.
+      render(<ComponentList searchTerm="" visibility="all" />);
+      expect(screen.getByText('Block component')).toHaveAttribute(
+        'data-in-edit-mode',
+        'hidden',
+      );
     });
   });
 });

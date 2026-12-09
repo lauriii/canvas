@@ -28,7 +28,15 @@ interface FolderData {
   componentIndexedFolders: Record<string, string>;
   folders: Record<
     string,
-    { name?: string; weight?: number; [key: string]: any }
+    {
+      name?: string;
+      weight?: number;
+      type?: string;
+      items?: string[];
+      // @see \Drupal\canvas\Entity\Folder::getHiddenInEditMode()
+      hiddenInEditMode?: boolean | null;
+      [key: string]: any;
+    }
   >;
 }
 
@@ -42,6 +50,7 @@ const FolderList = ({
   onMenuCloseAutoFocus,
   deleteWarning,
   readOnly = false,
+  trailingSlot,
 }: {
   folder: FolderInList;
   children: ReactNode;
@@ -49,6 +58,8 @@ const FolderList = ({
   onMenuCloseAutoFocus?: (event: Event) => void;
   deleteWarning?: string;
   readOnly?: boolean;
+  // Replaces the item count, for example with how many items Edit offers.
+  trailingSlot?: ReactNode;
 }) => {
   const [isRenaming, setIsRenaming] = useState(false);
   const [folderName, setFolderName] = useState(folder.name);
@@ -299,7 +310,8 @@ const FolderList = ({
       name={folderName}
       nameSlot={nameSlot}
       errorSlot={errorSlot}
-      count={getItemsLength()}
+      count={trailingSlot ? undefined : getItemsLength()}
+      trailingSlot={trailingSlot}
       menuItems={isRenaming || readOnly ? undefined : menuItems}
       onMenuCloseAutoFocus={onMenuCloseAutoFocus}
       isOpen={isFolderOpen}
@@ -350,6 +362,7 @@ export const folderfyComponents = (
           name: folders.folders[folderId]?.name || 'Unknown folder',
           items: {},
           weight: folders.folders[folderId]?.weight || 0,
+          hiddenInEditMode: folders.folders[folderId]?.hiddenInEditMode,
         };
       }
       folderComponents[folderId].items[id] = component;
@@ -366,6 +379,7 @@ export const folderfyComponents = (
         name: folder.name || '',
         items: {} as ComponentsList,
         weight: folder.weight || 0,
+        hiddenInEditMode: folder.hiddenInEditMode,
       };
     }
   });

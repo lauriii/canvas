@@ -13,9 +13,10 @@ import {
 import { usesOnlyComponents } from '@/components/list/PatternList';
 import {
   canChooseEditModeKit,
+  describeItemInEditMode,
   HIDDEN_IN_EDIT_MODE,
   HIDE_IN_EDIT_MODE,
-  isOfferedInEditMode,
+  isNeverInEditMode,
   SHOW_IN_EDIT_MODE,
   useSetHiddenInEditMode,
 } from '@/features/build/editModeKit';
@@ -24,16 +25,22 @@ import {
   filterLibraryComponents,
   useLibraryComponentVisibility,
 } from '@/hooks/useLibraryComponentVisibility';
-import { useGetComponentsQuery } from '@/services/componentAndLayout';
+import {
+  useGetComponentsQuery,
+  useGetFoldersQuery,
+} from '@/services/componentAndLayout';
 import { useGetPatternsQuery } from '@/services/patterns';
 
 import type React from 'react';
-import type { EditModeKitKind } from '@/features/build/editModeKit';
+import type { FolderData } from '@/components/list/FolderList';
+import type {
+  EditModeKitItem,
+  EditModeKitKind,
+  ItemInEditMode,
+} from '@/features/build/editModeKit';
 
-interface KitItem {
-  id: string;
+interface KitItem extends EditModeKitItem {
   name: string;
-  hiddenInEditMode?: boolean;
   // Where a component comes from, e.g. "Blocks".
   source?: string;
 }
@@ -41,6 +48,8 @@ interface KitItem {
 interface LabeledKitItem extends KitItem {
   // The name, plus the source when another item shares the name.
   label: string;
+  // Resolved with the item's folder and its source's default.
+  inEditMode: ItemInEditMode;
 }
 
 interface KitGroup {
@@ -61,9 +70,15 @@ const HIDDEN_NAMES_LIMIT = 5;
  * Sorts items by name, and labels them so that each one can be told apart.
  *
  * An item that shares its name with another one of its group is labeled with
- * its source too, e.g. "Footer (Blocks)".
+ * its source too, e.g. "Footer (Blocks)". Items that are never offered on a
+ * page are left out: there is nothing to choose.
  */
-const labelItems = (items: KitItem[]): LabeledKitItem[] => {
+const labelItems = (
+  kind: EditModeKitKind,
+  allItems: KitItem[],
+  folders: FolderData | undefined,
+): LabeledKitItem[] => {
+  const items = allItems.filter((item) => !isNeverInEditMode(item));
   const counts = new Map<string, number>();
   items.forEach((item) =>
     counts.set(item.name, (counts.get(item.name) ?? 0) + 1),
@@ -76,6 +91,7 @@ const labelItems = (items: KitItem[]): LabeledKitItem[] => {
         (counts.get(item.name) ?? 0) > 1 && item.source
           ? `${item.name} (${item.source})`
           : item.name,
+      inEditMode: describeItemInEditMode(kind, item, folders),
     }));
 };
 
@@ -92,7 +108,7 @@ const listLabels = (labels: string[]): string =>
  */
 const summarize = ({ singular, noun, items }: KitGroup): string => {
   const total = items.length;
-  const offered = items.filter(isOfferedInEditMode).length;
+  const offered = items.filter((item) => !item.inEditMode.hidden).length;
   if (total === 0) {
     return `no ${noun}`;
   }
@@ -110,7 +126,7 @@ const KitRow: React.FC<{
   item: LabeledKitItem;
 }> = ({ kind, item }) => {
   const setHiddenInEditMode = useSetHiddenInEditMode();
-  const offered = isOfferedInEditMode(item);
+  const offered = !item.inEditMode.hidden;
   const { label } = item;
   const action = offered ? HIDE_IN_EDIT_MODE : SHOW_IN_EDIT_MODE;
   return (
@@ -143,7 +159,11 @@ const KitRow: React.FC<{
           variant="ghost"
           // Starts with the visible text, so voice control can match it.
           aria-label={`${action}: ${label}`}
-          onClick={() => void setHiddenInEditMode(kind, item.id, offered)}
+          // Flipping an item back to what its folder gives it clears its own
+          // setting.
+          onClick={() =>
+            void setHiddenInEditMode(kind, item.id, item.inEditMode.next)
+          }
         >
           {action}
         </Button>
@@ -177,6 +197,7 @@ const EditModeKitCard: React.FC = () => {
     undefined,
     { skip: !canChoosePatterns },
   );
+  const { data: folders, isLoading: isFoldersLoading } = useGetFoldersQuery();
 
   // The same items the Library lists.
   const groups = useMemo(() => {
@@ -188,6 +209,7 @@ const EditModeKitCard: React.FC = () => {
         noun: 'components',
         heading: 'Components',
         items: labelItems(
+          'component',
           Object.values(
             filterLibraryComponents(
               components ?? {},
@@ -195,8 +217,9 @@ const EditModeKitCard: React.FC = () => {
               frontendComponentIds,
             ),
           ),
+          folders,
         ),
-        isLoading: isComponentsLoading,
+        isLoading: isComponentsLoading || isFoldersLoading,
       });
     }
     if (canChoosePatterns) {
@@ -206,6 +229,7 @@ const EditModeKitCard: React.FC = () => {
         noun: 'patterns',
         heading: 'Patterns',
         items: labelItems(
+          'pattern',
           Object.values(patterns ?? {}).filter(
             (pattern) =>
               !externalComponentsOnly ||
@@ -215,8 +239,9 @@ const EditModeKitCard: React.FC = () => {
                 frontendComponentIds,
               ),
           ),
+          folders,
         ),
-        isLoading: isPatternsLoading,
+        isLoading: isPatternsLoading || isFoldersLoading,
       });
     }
     return result;
@@ -225,8 +250,10 @@ const EditModeKitCard: React.FC = () => {
     canChoosePatterns,
     components,
     externalComponentsOnly,
+    folders,
     frontendComponentIds,
     isComponentsLoading,
+    isFoldersLoading,
     isPatternsLoading,
     patterns,
     visibility,
@@ -238,7 +265,7 @@ const EditModeKitCard: React.FC = () => {
 
   const isLoading = groups.some((group) => group.isLoading);
   const hidden = groups.flatMap((group) =>
-    group.items.filter((item) => !isOfferedInEditMode(item)),
+    group.items.filter((item) => item.inEditMode.hidden),
   );
   const term = search.trim().toLowerCase();
 

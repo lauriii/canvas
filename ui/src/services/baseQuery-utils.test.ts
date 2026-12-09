@@ -312,13 +312,12 @@ describe('withAutoSavesInjection', () => {
     });
   });
 
-  it('sends the Edit-mode kit toggle as is: it is not auto-saved', () => {
-    const inner = vi.fn();
-    withAutoSavesInjection(inner)(
-      args,
-      api('setComponentHiddenInEditMode'),
-      {},
-    );
-    expect(inner.mock.calls[0][0]).toBe(args);
-  });
+  it.each(['setComponentHiddenInEditMode', 'setFolderHiddenInEditMode'])(
+    'sends the Edit-mode kit toggle %s as is: it is not auto-saved',
+    (endpoint) => {
+      const inner = vi.fn();
+      withAutoSavesInjection(inner)(args, api(endpoint), {});
+      expect(inner.mock.calls[0][0]).toBe(args);
+    },
+  );
 });

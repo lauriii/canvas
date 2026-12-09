@@ -37,6 +37,8 @@ test.describe('Block form', () => {
   }) => {
     await drupal.login({ username: 'editor', password: 'editor' });
     await canvas.createCanvas();
+    // Drupal's "System" blocks are hidden in Edit by default.
+    await canvas.showFolderInEdit('System');
     await canvas.openLibraryPanel();
     // Don't wait for the preview as there won't be anything to see initially.
     await canvas.addComponent(

@@ -24,6 +24,9 @@ interface SidebarFolderProps {
   // Optional slot for error messages if any
   errorSlot?: React.ReactNode;
   count?: number;
+  // Shown before the count, outside the folder's menu: for example how many
+  // of its items Edit offers, and a toggle.
+  trailingSlot?: React.ReactNode;
   // If menuItems are provided, wrap in ContextMenu and DropdownMenu
   menuItems?: React.ReactNode;
   // Called when either menu closes; prevent default to keep focus elsewhere
@@ -48,6 +51,7 @@ const SidebarFolder: React.FC<SidebarFolderProps> = ({
   nameSlot,
   errorSlot,
   count,
+  trailingSlot,
   menuItems,
   onMenuCloseAutoFocus,
   className,
@@ -188,6 +192,11 @@ const SidebarFolder: React.FC<SidebarFolderProps> = ({
               {menuItems}
             </UnifiedMenu.Content>
           </DropdownMenu.Root>
+        </Flex>
+      )}
+      {trailingSlot && (
+        <Flex px="1" align="center" flexShrink="0">
+          {trailingSlot}
         </Flex>
       )}
       {typeof count === 'number' && (

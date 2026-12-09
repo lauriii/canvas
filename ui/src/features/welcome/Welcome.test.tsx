@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
   pages: [] as Array<Record<string, unknown>>,
   patterns: {} as Record<string, unknown>,
+  folders: undefined as undefined | Record<string, unknown>,
   pagesError: null as null | { status: number },
   frontendComponentIds: null as Set<string> | null,
   createContent: vi.fn(),
@@ -44,6 +45,11 @@ vi.mock('@/services/patterns', async (importOriginal) => ({
   useGetPatternsQuery: (_: unknown, { skip }: { skip: boolean }) => ({
     data: skip ? undefined : mocks.patterns,
   }),
+}));
+
+vi.mock('@/services/componentAndLayout', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useGetFoldersQuery: () => ({ data: mocks.folders, isLoading: false }),
 }));
 
 vi.mock('@/hooks/useActiveFrontendComponentIds', () => ({
@@ -101,6 +107,7 @@ describe('Welcome', () => {
     mocks.permissions = [];
     mocks.pages = [];
     mocks.patterns = {};
+    mocks.folders = undefined;
     mocks.pagesError = null;
     mocks.frontendComponentIds = null;
     vi.clearAllMocks();
@@ -197,6 +204,33 @@ describe('Welcome', () => {
     expect(
       screen.getByRole('button', { name: 'Hero section' }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Promo' })).toBeNull();
+  });
+
+  it('leaves out patterns in a folder hidden in Edit mode', () => {
+    mocks.patterns = {
+      hero: { id: 'hero', name: 'Hero section' },
+      promo: { id: 'promo', name: 'Promo' },
+      // Its own setting wins over its folder's.
+      banner: { id: 'banner', name: 'Banner', hiddenInEditMode: false },
+    };
+    mocks.folders = {
+      folders: {
+        drafts: {
+          name: 'Drafts',
+          type: 'pattern',
+          items: ['promo', 'banner'],
+          hiddenInEditMode: true,
+        },
+      },
+      componentIndexedFolders: { promo: 'drafts', banner: 'drafts' },
+    };
+    renderWelcome();
+
+    expect(
+      screen.getByRole('button', { name: 'Hero section' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Banner' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Promo' })).toBeNull();
   });
 

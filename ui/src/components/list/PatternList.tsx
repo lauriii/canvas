@@ -3,7 +3,9 @@ import { useErrorBoundary } from 'react-error-boundary';
 
 import ListItem from '@/components/list/ListItem';
 import {
+  canChooseEditModeKit,
   choosesEditModeKitInEdit,
+  describeItemInEditMode,
   offeredInEditMode,
 } from '@/features/build/editModeKit';
 import { LayoutItemType } from '@/features/ui/primaryPanelSlice';
@@ -24,9 +26,9 @@ interface PatternListProps {
    * components, which are the only patterns that frontend can render.
    */
   frontendComponentsOnly?: boolean;
-  // Edit's Library ("Add"): patterns can only be inserted, and those that
-  // site builders hid in Edit mode are left out, unless the user chooses
-  // them there (see choosesEditModeKitInEdit()).
+  // Edit's Library ("Add"): patterns can only be inserted, and those that are
+  // hidden in Edit mode are left out, unless the user chooses them there (see
+  // choosesEditModeKitInEdit()).
   insertOnly?: boolean;
 }
 
@@ -43,11 +45,24 @@ export const usesOnlyComponents = (
       ),
   );
 
-const PatternList = ({
-  searchTerm,
+/**
+ * Returns the patterns a Library lists, and whether it chooses the kit.
+ *
+ * Edit's Library leaves out patterns hidden in Edit mode, for everyone, so
+ * Edit shows exactly what editors get. Users who choose that in Edit's Library
+ * keep hidden patterns listed, to show them again.
+ *
+ * Also tells Edit's Library which tab to open on.
+ *
+ * @see Library
+ */
+export const useListedPatterns = ({
   frontendComponentsOnly = false,
   insertOnly = false,
-}: PatternListProps) => {
+}: {
+  frontendComponentsOnly?: boolean;
+  insertOnly?: boolean;
+}) => {
   // While the listing is fetched again, for example after publishing a
   // pattern, it still holds the previous version. Listing that would let Insert
   // copy it while the frontend thumbnail shows the published version, so show
@@ -63,16 +78,20 @@ const PatternList = ({
     error: frontendsError,
     isLoading: frontendsLoading,
   } = useActiveFrontendComponentIds();
-  // Edit's Library leaves out what site builders hid in Edit mode, for
-  // everyone, so Edit shows exactly what editors get. Users who choose that in
-  // Edit's Library keep hidden items listed, to show them again.
+  const {
+    data: folders,
+    error: foldersError,
+    isLoading: foldersLoading,
+  } = useGetFoldersQuery();
+  const choosesInEdit =
+    insertOnly && choosesEditModeKitInEdit() && canChooseEditModeKit('pattern');
   const patterns = useMemo(() => {
     if (!allPatterns) {
       return allPatterns;
     }
     const offeredPatterns =
-      insertOnly && !choosesEditModeKitInEdit()
-        ? offeredInEditMode(allPatterns)
+      insertOnly && !choosesInEdit
+        ? offeredInEditMode('pattern', allPatterns, folders)
         : allPatterns;
     if (!frontendComponentsOnly || !frontendComponentIds) {
       return offeredPatterns;
@@ -82,19 +101,40 @@ const PatternList = ({
         usesOnlyComponents(pattern.layoutModel.layout, frontendComponentIds),
       ),
     );
-  }, [allPatterns, frontendComponentIds, frontendComponentsOnly, insertOnly]);
-  const {
-    data: folders,
-    error: foldersError,
-    isLoading: foldersLoading,
-  } = useGetFoldersQuery();
+  }, [
+    allPatterns,
+    choosesInEdit,
+    folders,
+    frontendComponentIds,
+    frontendComponentsOnly,
+    insertOnly,
+  ]);
+
+  return {
+    patterns,
+    folders,
+    // Build's Library chooses the Edit-mode kit, and so does Edit's for users
+    // who choose it there.
+    editModeKind: !insertOnly || choosesInEdit ? ('pattern' as const) : null,
+    error: error || foldersError || frontendsError,
+    isLoading: isLoading || isFetching || foldersLoading || frontendsLoading,
+  };
+};
+
+const PatternList = ({
+  searchTerm,
+  frontendComponentsOnly = false,
+  insertOnly = false,
+}: PatternListProps) => {
+  const { patterns, folders, editModeKind, error, isLoading } =
+    useListedPatterns({ frontendComponentsOnly, insertOnly });
   const { showBoundary } = useErrorBoundary();
 
   useEffect(() => {
-    if (error || foldersError || frontendsError) {
-      showBoundary(error || foldersError || frontendsError);
+    if (error) {
+      showBoundary(error);
     }
-  }, [error, showBoundary, foldersError, frontendsError]);
+  }, [error, showBoundary]);
 
   const renderItem = (item: Pattern) => {
     return (
@@ -102,6 +142,11 @@ const PatternList = ({
         item={item}
         type={LayoutItemType.PATTERN}
         insertOnly={insertOnly}
+        inEditMode={
+          editModeKind
+            ? describeItemInEditMode(editModeKind, item, folders)
+            : undefined
+        }
       />
     );
   };
@@ -110,13 +155,14 @@ const PatternList = ({
     <LibraryItemList<Pattern>
       items={patterns as PatternsList}
       folders={folders as FolderData}
-      isLoading={isLoading || isFetching || foldersLoading || frontendsLoading}
+      isLoading={isLoading}
       searchTerm={searchTerm}
       layoutType={LayoutItemType.PATTERN}
       topLevelLabel="Patterns"
       itemType="pattern"
       renderItem={renderItem}
       readOnlyFolders={insertOnly}
+      editModeKind={editModeKind}
     />
   );
 };

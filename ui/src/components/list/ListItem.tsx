@@ -12,11 +12,10 @@ import CodeComponentItem from '@/components/list/CodeComponentItem';
 import ComponentItem from '@/components/list/ComponentItem';
 import {
   EditModeVisibilityMenuItem,
-  HiddenInEditModeIndicator,
+  ItemInEditModeStatus,
 } from '@/components/list/EditModeVisibility';
 import PatternItem from '@/components/list/PatternItem';
 import UnifiedMenu from '@/components/UnifiedMenu';
-import { choosesEditModeKitInEdit } from '@/features/build/editModeKit';
 import {
   findExposedSlotEntry,
   isInheritedSlotRegion,
@@ -36,7 +35,7 @@ import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useComponentSelection from '@/hooks/useComponentSelection';
 
 import type React from 'react';
-import type { EditModeKitKind } from '@/features/build/editModeKit';
+import type { ItemInEditMode } from '@/features/build/editModeKit';
 import type { LayoutItemType } from '@/features/ui/primaryPanelSlice';
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { CanvasComponent, JSComponent } from '@/types/Component';
@@ -78,12 +77,15 @@ const ListItem: React.FC<{
     | LayoutItemType.DYNAMIC
     | LayoutItemType.CODE;
   // Edit's Library ("Add"): the row menu only inserts, plus one "Change for
-  // all pages" link for users who may change the item, and the Edit-mode kit
-  // toggle for users who choose it in Edit.
-  // @see choosesEditModeKitInEdit()
+  // all pages" link for users who may change the item.
   insertOnly?: boolean;
+  // Where the Edit-mode kit is chosen (Build's Library, and Edit's for users
+  // who choose it there): whether Edit offers the item, which the row shows
+  // and its menu changes.
+  // @see choosesEditModeKitInEdit()
+  inEditMode?: ItemInEditMode;
 }> = (props) => {
-  const { item, type, insertOnly = false } = props;
+  const { item, type, insertOnly = false, inEditMode } = props;
   const itemId = 'id' in item ? item.id : item.machineName;
   const dispatch = useAppDispatch();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -239,25 +241,17 @@ const ListItem: React.FC<{
   // Build's Library chooses what Edit's Library offers: the Edit-mode kit.
   // Users who can't reach Build choose it in Edit's. Code panel rows are code
   // components, whose Library item is chosen in the Library.
-  const editModeKind: EditModeKitKind | null =
-    type === 'code' || (insertOnly && !choosesEditModeKitInEdit())
-      ? null
-      : type === 'pattern'
-        ? 'pattern'
-        : 'component';
-  const isHiddenInEditMode =
-    'hiddenInEditMode' in item && !!item.hiddenInEditMode;
   const editModeMenuItem =
-    editModeKind && 'id' in item ? (
+    inEditMode && type !== 'code' && 'id' in item ? (
       <EditModeVisibilityMenuItem
-        kind={editModeKind}
+        kind={type === 'pattern' ? 'pattern' : 'component'}
         id={item.id}
-        hidden={isHiddenInEditMode}
+        inEditMode={inEditMode}
       />
     ) : null;
   const trailingContent =
-    editModeKind && isHiddenInEditMode ? (
-      <HiddenInEditModeIndicator />
+    inEditMode && type !== 'code' ? (
+      <ItemInEditModeStatus inEditMode={inEditMode} />
     ) : undefined;
 
   const menuTitleItems = () => (

@@ -8,11 +8,16 @@ import type { ComponentNode } from '@/features/layout/layoutModelSlice';
 import type { PatternsList } from '@/types/Pattern';
 
 const queryMocks = vi.hoisted(() => ({
+  permissions: new Set<string>(),
   patterns: vi.fn(),
   folders: vi.fn(),
   frontends: vi.fn(),
   headlessSettings: vi.fn(),
   showBoundary: vi.fn(),
+}));
+
+vi.mock('@/utils/permissions', () => ({
+  hasPermission: (permission: string) => queryMocks.permissions.has(permission),
 }));
 
 vi.mock('@/services/patterns', () => ({
@@ -96,6 +101,7 @@ const patterns: PatternsList = {
 
 describe('PatternList', () => {
   beforeEach(() => {
+    queryMocks.permissions.clear();
     queryMocks.patterns.mockReturnValue({
       data: patterns,
       error: undefined,
@@ -191,6 +197,48 @@ describe('PatternList', () => {
 
     // Build's Library lists it, to show it again.
     render(<PatternList searchTerm="" />);
+    expect(screen.getByText('Cards with a block')).toBeInTheDocument();
+  });
+
+  it('leaves out patterns in a folder hidden in Edit mode', () => {
+    queryMocks.folders.mockReturnValue({
+      data: {
+        folders: {
+          blocks: {
+            name: 'Blocks',
+            type: 'pattern',
+            items: ['nested_block'],
+            hiddenInEditMode: true,
+          },
+        },
+        componentIndexedFolders: { nested_block: 'blocks' },
+      },
+      error: undefined,
+      isLoading: false,
+    });
+
+    render(<PatternList searchTerm="" insertOnly />);
+    expect(screen.getByText('Frontend cards')).toBeInTheDocument();
+    expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
+  });
+
+  it('keeps hidden patterns in Edit for users who choose the kit there and may manage patterns', () => {
+    queryMocks.patterns.mockReturnValue({
+      data: {
+        ...patterns,
+        nestedBlock: { ...patterns.nestedBlock, hiddenInEditMode: true },
+      },
+      error: undefined,
+      isLoading: false,
+    });
+    // May administer components, but can't reach Build.
+    queryMocks.permissions.add('components');
+    const { unmount } = render(<PatternList searchTerm="" insertOnly />);
+    expect(screen.queryByText('Cards with a block')).not.toBeInTheDocument();
+    unmount();
+
+    queryMocks.permissions.add('patterns');
+    render(<PatternList searchTerm="" insertOnly />);
     expect(screen.getByText('Cards with a block')).toBeInTheDocument();
   });
 });

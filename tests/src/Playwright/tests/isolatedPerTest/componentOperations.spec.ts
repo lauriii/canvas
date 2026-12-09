@@ -21,6 +21,9 @@ test.describe('Perform CRUD operations on components', () => {
           - img
       `);
     await canvas.openLibraryPanel();
+    // Edit's Library leaves out Drupal's "System" blocks, which are hidden in
+    // Edit by default.
+    // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\BlockComponent::getDefaultEditModeVisibility()
 
     const collapsedFolderButtonsSelector =
       '[data-testid="canvas-primary-panel"] button[aria-label^="Expand"][aria-label$="folder"]';

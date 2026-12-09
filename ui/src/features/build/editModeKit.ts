@@ -2,21 +2,35 @@ import { useCallback } from 'react';
 import { toast } from 'sonner';
 
 import { canBuild } from '@/hooks/useWorkspaceMode';
-import { useSetComponentHiddenInEditModeMutation } from '@/services/componentAndLayout';
+import {
+  useGetFoldersQuery,
+  useSetComponentHiddenInEditModeMutation,
+  useSetFolderHiddenInEditModeMutation,
+} from '@/services/componentAndLayout';
 import { useSetPatternHiddenInEditModeMutation } from '@/services/patterns';
 import { hasPermission } from '@/utils/permissions';
+
+import type { FolderData } from '@/components/list/FolderList';
+import type { EditModeVisibility, FolderInList } from '@/types/Component';
 
 /**
  * The Edit-mode kit: which components and patterns editors can add.
  *
- * Site builders choose it in Build: on Library rows and on the Build home's
- * "What editors can add" card. Edit's Library ("Add") and the Edit home's
- * "Start from a pattern" leave hidden items out for everyone, builders
- * included, so Edit shows exactly what editors get. Users who may administer
- * components but can't reach Build choose it in Edit's Library instead, where
- * hidden items then stay listed and marked.
+ * Site builders choose it in Build's Library, folder by folder, and item by
+ * item where an item differs from its folder. An item's visibility resolves
+ * from its own setting, then its folder's, then its source's default: Drupal's
+ * "System" blocks are hidden by default, and page template components and the
+ * "Page content" marker are never offered on pages. So a site that was never
+ * set up already offers a sensible kit.
+ *
+ * The Build home's "What editors can add" card names the hidden ones. Edit's
+ * Library ("Add") and the Edit home's "Start from a pattern" leave hidden items
+ * out for everyone, builders included, so Edit shows exactly what editors get.
+ * Users who may administer components but can't reach Build choose the kit in
+ * Edit's Library instead, where hidden items then stay listed and marked.
  *
  * @see choosesEditModeKitInEdit()
+ * @see resolveEditModeVisibility()
  *
  * It only guides the UI: the server keeps listing and accepting hidden items.
  *
@@ -28,6 +42,9 @@ export type EditModeKitKind = 'component' | 'pattern';
 export const HIDE_IN_EDIT_MODE = 'Hide in Edit mode';
 export const SHOW_IN_EDIT_MODE = 'Show in Edit mode';
 export const HIDDEN_IN_EDIT_MODE = 'Hidden in Edit mode';
+export const NEVER_IN_EDIT_MODE = 'Only in page templates';
+export const OVERRIDES_FOLDER = 'Overrides folder';
+export const OVERRIDES_DEFAULT = 'Overrides default';
 
 // The permission that manages each kind of item.
 const PERMISSIONS: Record<EditModeKitKind, string> = {
@@ -35,8 +52,10 @@ const PERMISSIONS: Record<EditModeKitKind, string> = {
   pattern: 'patterns',
 };
 
-interface EditModeKitItem {
-  hiddenInEditMode?: boolean;
+export interface EditModeKitItem {
+  id: string;
+  hiddenInEditMode?: boolean | null;
+  editModeVisibility?: EditModeVisibility;
 }
 
 /**
@@ -46,11 +65,19 @@ export const canChooseEditModeKit = (kind: EditModeKitKind): boolean =>
   hasPermission(PERMISSIONS[kind]);
 
 /**
+ * Whether the current user may choose if a folder's items are offered in Edit.
+ *
+ * Like any other change to a folder, this needs the folders permission.
+ */
+export const canChooseFolderInEditMode = (): boolean =>
+  hasPermission('folders');
+
+/**
  * Whether the current user chooses the Edit-mode kit in Edit's Library.
  *
  * True for users who may administer components but can't reach Build, where
- * the kit is chosen otherwise. Each row's toggle still follows
- * canChooseEditModeKit() for its kind.
+ * the kit is chosen otherwise. Each toggle still follows
+ * canChooseEditModeKit() or canChooseFolderInEditMode().
  *
  * @see canBuild()
  */
@@ -58,23 +85,193 @@ export const choosesEditModeKitInEdit = (): boolean =>
   hasPermission('components') && !canBuild();
 
 /**
- * Whether an item is offered in Edit mode.
+ * Whether an item is never offered in Edit mode, whatever anyone chooses.
  */
-export const isOfferedInEditMode = (item: EditModeKitItem): boolean =>
-  !item.hiddenInEditMode;
+export const isNeverInEditMode = (item: EditModeKitItem): boolean =>
+  item.editModeVisibility?.default === 'never';
+
+/**
+ * Resolves whether an item is offered in Edit mode, and why.
+ *
+ * The same order as the server: the item's own setting, then its folder's,
+ * then its source's default. Items whose default is "never" stay hidden.
+ *
+ * @param item
+ *   The item, as listed.
+ * @param folderHidden
+ *   The setting of the folder that holds the item, if any.
+ *
+ * @see \Drupal\canvas\Entity\EditModeVisibility::resolve()
+ */
+export const resolveEditModeVisibility = (
+  item: EditModeKitItem,
+  folderHidden: boolean | null | undefined,
+): EditModeVisibility => {
+  const sourceDefault = item.editModeVisibility?.default ?? 'shown';
+  if (sourceDefault === 'never') {
+    return { hidden: true, from: 'default', default: sourceDefault };
+  }
+  if (item.hiddenInEditMode != null) {
+    return {
+      hidden: item.hiddenInEditMode,
+      from: 'item',
+      default: sourceDefault,
+    };
+  }
+  if (folderHidden != null) {
+    return { hidden: folderHidden, from: 'folder', default: sourceDefault };
+  }
+  return {
+    hidden: sourceDefault === 'hidden',
+    from: 'default',
+    default: sourceDefault,
+  };
+};
+
+/**
+ * Returns the folder of a kind that holds an item, if any.
+ */
+export const getItemFolder = (
+  kind: EditModeKitKind,
+  itemId: string,
+  folders: FolderData | undefined,
+): (FolderData['folders'][string] & { id: string }) | null => {
+  const folderId = folders?.componentIndexedFolders[itemId];
+  const folder = folderId ? folders?.folders[folderId] : undefined;
+  // Folder item ids are only unique per folder type.
+  return folderId && folder && folder.type === kind
+    ? { ...folder, id: folderId }
+    : null;
+};
+
+/**
+ * Resolves whether a listed item is offered in Edit mode, with its folder.
+ */
+export const resolveInEditMode = (
+  kind: EditModeKitKind,
+  item: EditModeKitItem,
+  folders: FolderData | undefined,
+): EditModeVisibility =>
+  resolveEditModeVisibility(
+    item,
+    getItemFolder(kind, item.id, folders)?.hiddenInEditMode,
+  );
 
 /**
  * Leaves out the items that are hidden in Edit mode.
  */
 export const offeredInEditMode = <T extends EditModeKitItem>(
+  kind: EditModeKitKind,
   items: Record<string, T>,
+  folders: FolderData | undefined,
 ): Record<string, T> =>
   Object.fromEntries(
-    Object.entries(items).filter(([, item]) => isOfferedInEditMode(item)),
+    Object.entries(items).filter(
+      ([, item]) => !resolveInEditMode(kind, item, folders).hidden,
+    ),
   );
 
 /**
- * Returns a function that hides or shows an item in Edit mode.
+ * Leaves out the items that are never offered in Edit mode.
+ *
+ * Users who choose the kit in Edit's Library see hidden items, but not these:
+ * they can't be offered on a page.
+ */
+export const withoutNeverInEditMode = <T extends EditModeKitItem>(
+  items: Record<string, T>,
+): Record<string, T> =>
+  Object.fromEntries(
+    Object.entries(items).filter(([, item]) => !isNeverInEditMode(item)),
+  );
+
+/**
+ * How a Library row shows and changes an item's visibility in Edit mode.
+ */
+export interface ItemInEditMode {
+  hidden: boolean;
+  never: boolean;
+  // Set when the item's own setting differs from what its folder, or its
+  // source's default outside a folder, would give it.
+  overrides: 'folder' | 'default' | null;
+  // The setting that flips whether the item is offered. Null when flipping it
+  // matches what it would get without a setting of its own: it then follows
+  // its folder again, and nothing is stored.
+  next: boolean | null;
+}
+
+/**
+ * Describes an item's visibility in Edit mode for its Library row.
+ */
+export const describeItemInEditMode = (
+  kind: EditModeKitKind,
+  item: EditModeKitItem,
+  folders: FolderData | undefined,
+): ItemInEditMode => {
+  const folder = getItemFolder(kind, item.id, folders);
+  const resolved = resolveEditModeVisibility(item, folder?.hiddenInEditMode);
+  const inherited = resolveEditModeVisibility(
+    { ...item, hiddenInEditMode: null },
+    folder?.hiddenInEditMode,
+  ).hidden;
+  const never = resolved.default === 'never';
+  const overrides =
+    !never &&
+    item.hiddenInEditMode != null &&
+    item.hiddenInEditMode !== inherited
+      ? folder
+        ? 'folder'
+        : 'default'
+      : null;
+  const flipped = !resolved.hidden;
+  return {
+    hidden: resolved.hidden,
+    never,
+    overrides,
+    next: flipped === inherited ? null : flipped,
+  };
+};
+
+/**
+ * How a Library folder row shows and changes its items' visibility in Edit.
+ */
+export interface FolderInEditMode {
+  // How many of its items Edit offers, out of how many it holds.
+  shown: number;
+  total: number;
+  // Whether the folder hides its items, by its own setting or, without one,
+  // because each item that can be offered is hidden by default.
+  hidden: boolean;
+  // The setting that flips the folder. Null when flipping it matches its
+  // items' defaults: nothing is stored then.
+  next: boolean | null;
+}
+
+/**
+ * Describes a folder's visibility in Edit mode for its Library row.
+ */
+export const describeFolderInEditMode = (
+  folder: Pick<FolderInList, 'hiddenInEditMode'>,
+  items: EditModeKitItem[],
+): FolderInEditMode => {
+  const offerable = items.filter((item) => !isNeverInEditMode(item));
+  const hiddenByDefault =
+    offerable.length > 0 &&
+    offerable.every((item) => item.editModeVisibility?.default === 'hidden');
+  const hidden = folder.hiddenInEditMode ?? hiddenByDefault;
+  const flipped = !hidden;
+  return {
+    shown: items.filter(
+      (item) =>
+        !resolveEditModeVisibility(item, folder.hiddenInEditMode).hidden,
+    ).length,
+    total: items.length,
+    hidden,
+    next: flipped === hiddenByDefault ? null : flipped,
+  };
+};
+
+/**
+ * Returns a function that changes an item's own setting.
  *
  * The listing updates at once, and is restored with an error message if the
  * server rejects the change.
@@ -84,17 +281,49 @@ export const useSetHiddenInEditMode = () => {
   const [setPatternHidden] = useSetPatternHiddenInEditModeMutation();
 
   return useCallback(
-    async (kind: EditModeKitKind, id: string, hidden: boolean) => {
+    async (kind: EditModeKitKind, id: string, hidden: boolean | null) => {
       const setHidden =
         kind === 'component' ? setComponentHidden : setPatternHidden;
       try {
         await setHidden({ id, hidden }).unwrap();
       } catch {
-        toast.error(
-          `Could not ${hidden ? 'hide' : 'show'} it in Edit mode. Try again.`,
-        );
+        toast.error('Could not change it in Edit mode. Try again.');
       }
     },
     [setComponentHidden, setPatternHidden],
+  );
+};
+
+/**
+ * Returns a function that changes a folder's setting.
+ *
+ * The folder updates at once, and is restored with an error message if the
+ * server rejects the change.
+ */
+export const useSetFolderHiddenInEditMode = () => {
+  const { data: folders } = useGetFoldersQuery();
+  const [setFolderHidden] = useSetFolderHiddenInEditModeMutation();
+
+  return useCallback(
+    async (id: string, hidden: boolean | null) => {
+      // The listing's folders may show only some of their items, so the
+      // folder's own record says what it holds.
+      const folder = folders?.folders[id];
+      if (!folder) {
+        return;
+      }
+      try {
+        await setFolderHidden({
+          id,
+          name: folder.name,
+          weight: folder.weight ?? 0,
+          items: folder.items ?? [],
+          hidden,
+        }).unwrap();
+      } catch {
+        toast.error('Could not change the folder in Edit mode. Try again.');
+      }
+    },
+    [folders, setFolderHidden],
   );
 };

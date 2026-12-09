@@ -21,11 +21,12 @@ import {
 } from '@radix-ui/themes';
 
 import { usesOnlyComponents } from '@/components/list/PatternList';
-import { isOfferedInEditMode } from '@/features/build/editModeKit';
+import { resolveInEditMode } from '@/features/build/editModeKit';
 import { useActiveFrontendComponentIds } from '@/hooks/useActiveFrontendComponentIds';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import { BUILD_HOME_PATH, canBuild } from '@/hooks/useWorkspaceMode';
+import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import {
   useCreateContentMutation,
   useGetContentListQuery,
@@ -122,6 +123,11 @@ const Welcome: React.FC = () => {
   const { data: patterns } = useGetPatternsQuery(undefined, {
     skip: !canCreatePages,
   });
+  // A pattern follows its folder in Edit, unless it has its own setting.
+  const { data: folders, isLoading: isFoldersLoading } = useGetFoldersQuery(
+    undefined,
+    { skip: !canCreatePages },
+  );
   // Null when no headless frontend restricts which components can render.
   const { componentIds: frontendComponentIds, isLoading: isFrontendsLoading } =
     useActiveFrontendComponentIds();
@@ -145,22 +151,23 @@ const Welcome: React.FC = () => {
   const recentPages = (pageList?.items ?? [])
     .filter((page) => page.links['edit-form'])
     .slice(0, RECENT_PAGES_LIMIT);
-  // Same restrictions as Edit's Library: patterns that site builders hid in
-  // Edit mode are left out, and the active headless frontend can only render
-  // patterns built from its own components.
-  const patternList = isFrontendsLoading
-    ? []
-    : Object.values(patterns ?? {})
-        .filter(
-          (pattern) =>
-            isOfferedInEditMode(pattern) &&
-            (!frontendComponentIds ||
-              usesOnlyComponents(
-                pattern.layoutModel.layout,
-                frontendComponentIds,
-              )),
-        )
-        .slice(0, PATTERNS_LIMIT);
+  // Same restrictions as Edit's Library: patterns hidden in Edit mode are
+  // left out, and the active headless frontend can only render patterns built
+  // from its own components.
+  const patternList =
+    isFrontendsLoading || isFoldersLoading
+      ? []
+      : Object.values(patterns ?? {})
+          .filter(
+            (pattern) =>
+              !resolveInEditMode('pattern', pattern, folders).hidden &&
+              (!frontendComponentIds ||
+                usesOnlyComponents(
+                  pattern.layoutModel.layout,
+                  frontendComponentIds,
+                )),
+          )
+          .slice(0, PATTERNS_LIMIT);
   const hasNothingToDo =
     !canCreatePages &&
     !isPagesLoading &&

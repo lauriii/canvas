@@ -2,11 +2,16 @@ import { useMemo } from 'react';
 import { Skeleton } from '@radix-ui/themes';
 
 import EmptyStateCallout from '@/components/EmptyStateCallout';
+import { FolderInEditModeToggle } from '@/components/list/EditModeVisibility';
 
 import FolderList, { folderfyComponents, sortFolderList } from './FolderList';
 import List from './List';
 import UncategorizedDropZone from './UncategorizedDropZone';
 
+import type {
+  EditModeKitItem,
+  EditModeKitKind,
+} from '@/features/build/editModeKit';
 import type { LayoutItemType } from '@/features/ui/primaryPanelSlice';
 import type { CodeComponentSerialized } from '@/types/CodeComponent';
 import type { ComponentsList } from '@/types/Component';
@@ -31,6 +36,10 @@ interface LibraryItemListProps<T extends { id: string; name: string }> {
   // Folders only group items: they can't be managed, and nothing can be
   // dropped on them. Edit's Library ("Add") is insert only.
   readOnlyFolders?: boolean;
+  // Where the Edit-mode kit is chosen: each folder says how many of its items
+  // Edit offers, with a toggle for the whole folder.
+  // @see FolderInEditModeToggle
+  editModeKind?: EditModeKitKind | null;
 }
 
 function LibraryItemList<T extends { id: string; name: string }>({
@@ -43,6 +52,7 @@ function LibraryItemList<T extends { id: string; name: string }>({
   itemType,
   renderItem,
   readOnlyFolders = false,
+  editModeKind = null,
 }: LibraryItemListProps<T>) {
   const { topLevelComponents, folderComponents } = useMemo(
     () => folderfyComponents(items, folders, isLoading, false, itemType),
@@ -136,6 +146,19 @@ function LibraryItemList<T extends { id: string; name: string }>({
             key={folder.id}
             folder={folder}
             readOnly={readOnlyFolders}
+            trailingSlot={
+              editModeKind ? (
+                <FolderInEditModeToggle
+                  folder={folder}
+                  // Count every item of the folder, not only search matches.
+                  items={
+                    Object.values(
+                      folderComponents[folder.id]?.items ?? {},
+                    ) as EditModeKitItem[]
+                  }
+                />
+              ) : undefined
+            }
           >
             <List
               items={folder.items as ComponentsList | PatternsList}

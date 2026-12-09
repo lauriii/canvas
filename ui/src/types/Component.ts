@@ -44,11 +44,32 @@ interface BaseComponent {
   js_footer: string;
   version: string;
   broken: boolean;
-  // Whether site builders chose not to offer it in Edit mode's Library. The
-  // server always sends it; test fixtures may omit it, meaning offered.
+  // Whether site builders chose to hide it in Edit mode's Library (true) or to
+  // show it (false). Null: it follows its folder, then its source's default.
+  // The server always sends it; test fixtures may omit it.
   // @see \Drupal\canvas\Entity\EditModeVisibilityInterface
-  hiddenInEditMode?: boolean;
+  hiddenInEditMode?: boolean | null;
+  editModeVisibility?: EditModeVisibility;
   metadata?: { [key: string]: any };
+}
+
+/**
+ * Whether a Library item is offered in Edit mode, and why.
+ *
+ * Resolved by the server from the item's own setting, then its folder's, then
+ * its source's default. Folders and item settings change without the listing
+ * being fetched again, so the UI resolves it again and only reads `default`
+ * from here (see resolveEditModeVisibility()). Test fixtures may omit it,
+ * meaning shown by default.
+ *
+ * @see \Drupal\canvas\Entity\EditModeVisibility
+ */
+export interface EditModeVisibility {
+  hidden: boolean;
+  from: 'item' | 'folder' | 'default';
+  // "never": only makes sense in page templates, and is never offered in a
+  // page's Library, whatever the item or its folder says.
+  default: 'shown' | 'hidden' | 'never';
 }
 
 export type libraryTypes =
@@ -109,6 +130,11 @@ export type FolderInList = {
   id: string;
   name: string;
   weight?: number;
+  // Whether the folder's items are hidden in Edit mode (true) or shown
+  // (false), unless they have a setting of their own. Null: each follows its
+  // source's default.
+  // @see \Drupal\canvas\Entity\Folder::getHiddenInEditMode()
+  hiddenInEditMode?: boolean | null;
   items:
     | ComponentsList
     | Record<string, CodeComponentSerialized>

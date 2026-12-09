@@ -8,6 +8,7 @@ import CodeComponentItem from '@/components/list/CodeComponentItem';
 import ListItem from '@/components/list/ListItem';
 import PatternItem from '@/components/list/PatternItem';
 import UnifiedMenu from '@/components/UnifiedMenu';
+import { describeItemInEditMode } from '@/features/build/editModeKit';
 import { setInitialLayoutModel } from '@/features/layout/layoutModelSlice';
 import {
   LayoutItemType,
@@ -349,12 +350,31 @@ describe('Library row menus', () => {
       ]);
     });
   });
+  // The lists decide where the kit is chosen, and pass each row whether Edit
+  // offers its item (see ComponentList.test.tsx and PatternList.test.tsx).
   describe('Edit-mode kit', () => {
+    const blocksFolder = (hiddenInEditMode: boolean | null) => ({
+      folders: {
+        blocks: {
+          name: 'Blocks',
+          type: 'component',
+          items: ['sdc.theme.heading'],
+          hiddenInEditMode,
+        },
+      },
+      componentIndexedFolders: { 'sdc.theme.heading': 'blocks' },
+    });
+
     it('hides a pattern in Edit mode from Build', async () => {
       permissions.add('patterns');
-      renderRow(<ListItem item={hero} type={LayoutItemType.PATTERN} />, {
-        location: '/build',
-      });
+      renderRow(
+        <ListItem
+          item={hero}
+          type={LayoutItemType.PATTERN}
+          inEditMode={describeItemInEditMode('pattern', hero, undefined)}
+        />,
+        { location: '/build' },
+      );
 
       await screen.findByRole('menuitem', { name: 'Insert' });
       expect(menuItemNames()).toEqual([
@@ -381,12 +401,18 @@ describe('Library row menus', () => {
       });
     });
 
-    it('marks a hidden component and shows it again from Build', async () => {
+    it('marks a hidden component, and shows it again by following its folder', async () => {
       permissions.add('components');
+      const item = { ...heading, hiddenInEditMode: true };
       renderRow(
         <ListItem
-          item={{ ...heading, hiddenInEditMode: true }}
+          item={item}
           type={LayoutItemType.COMPONENT}
+          inEditMode={describeItemInEditMode(
+            'component',
+            item,
+            blocksFolder(null),
+          )}
         />,
         { location: '/build' },
       );
@@ -398,6 +424,35 @@ describe('Library row menus', () => {
           hidden: true,
         }),
       ).toBeInTheDocument();
+      // Its folder shows its items: no setting of its own is needed.
+      expect(
+        screen.getByTestId('canvas-overrides-in-edit-mode'),
+      ).toHaveTextContent('Overrides folder');
+      fireEvent.click(
+        await screen.findByRole('menuitem', { name: 'Show in Edit mode' }),
+      );
+      expect(mutations.setComponentHidden).toHaveBeenCalledWith({
+        id: 'sdc.theme.heading',
+        hidden: null,
+      });
+    });
+
+    it('shows a component in a hidden folder with its own setting', async () => {
+      permissions.add('components');
+      renderRow(
+        <ListItem
+          item={heading}
+          type={LayoutItemType.COMPONENT}
+          inEditMode={describeItemInEditMode(
+            'component',
+            heading,
+            blocksFolder(true),
+          )}
+        />,
+        { location: '/build' },
+      );
+
+      expect(screen.queryByTestId('canvas-overrides-in-edit-mode')).toBeNull();
       fireEvent.click(
         await screen.findByRole('menuitem', { name: 'Show in Edit mode' }),
       );
@@ -407,23 +462,59 @@ describe('Library row menus', () => {
       });
     });
 
+    it('marks items that are never offered in Edit, without a toggle', async () => {
+      permissions.add('components');
+      const marker = {
+        ...heading,
+        editModeVisibility: {
+          hidden: true,
+          from: 'default',
+          default: 'never',
+        },
+      } as typeof heading;
+      renderRow(
+        <ListItem
+          item={marker}
+          type={LayoutItemType.COMPONENT}
+          inEditMode={describeItemInEditMode('component', marker, undefined)}
+        />,
+        { location: '/build' },
+      );
+
+      expect(
+        screen.getByRole('img', {
+          name: 'Only in page templates',
+          hidden: true,
+        }),
+      ).toBeInTheDocument();
+      await screen.findByRole('menuitem', { name: 'Insert' });
+      expect(menuItemNames()).toEqual(['Insert']);
+    });
+
     it('offers no toggle to users who may not manage the item', async () => {
       permissions.add('patterns');
-      renderRow(<ListItem item={heading} type={LayoutItemType.COMPONENT} />, {
-        location: '/build',
-      });
+      renderRow(
+        <ListItem
+          item={heading}
+          type={LayoutItemType.COMPONENT}
+          inEditMode={describeItemInEditMode('component', heading, undefined)}
+        />,
+        { location: '/build' },
+      );
 
       await screen.findByRole('menuitem', { name: 'Insert' });
       expect(menuItemNames()).toEqual(['Insert']);
     });
 
-    it('offers the toggle in Edit to users who administer components but cannot reach Build', async () => {
+    it('offers the toggle in Edit where the list says the kit is chosen', async () => {
       permissions.add('components');
+      const item = { ...heading, hiddenInEditMode: true };
       renderRow(
         <ListItem
-          item={{ ...heading, hiddenInEditMode: true }}
+          item={item}
           type={LayoutItemType.COMPONENT}
           insertOnly
+          inEditMode={describeItemInEditMode('component', item, undefined)}
         />,
       );
 
@@ -439,26 +530,11 @@ describe('Library row menus', () => {
       );
       expect(mutations.setComponentHidden).toHaveBeenCalledWith({
         id: 'sdc.theme.heading',
-        hidden: false,
+        hidden: null,
       });
     });
 
-    it('offers builders no toggle in Edit, since they choose in Build', async () => {
-      permissions.add('components');
-      permissions.add('contentTemplates');
-      renderRow(
-        <ListItem
-          item={{ ...heading, hiddenInEditMode: true }}
-          type={LayoutItemType.COMPONENT}
-          insertOnly
-        />,
-      );
-
-      await screen.findByRole('menuitem', { name: 'Insert' });
-      expect(menuItemNames()).toEqual(['Insert']);
-    });
-
-    it('offers no toggle in Edit', async () => {
+    it('offers no toggle in Edit otherwise', async () => {
       permissions.add('patterns');
       renderRow(
         <ListItem
