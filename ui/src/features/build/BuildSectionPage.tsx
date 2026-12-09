@@ -463,7 +463,7 @@ const BuildSectionPage = <T,>({
                 {column.header}
               </Table.ColumnHeaderCell>
             ))}
-            <Table.ColumnHeaderCell width="1%">
+            <Table.ColumnHeaderCell width="1%" className={styles.actionsCell}>
               <VisuallyHidden>Actions</VisuallyHidden>
             </Table.ColumnHeaderCell>
           </Table.Row>
@@ -507,7 +507,7 @@ const BuildSectionPage = <T,>({
                   {columns.map((column) => (
                     <Table.Cell key={column.id}>{column.cell(row)}</Table.Cell>
                   ))}
-                  <Table.Cell>
+                  <Table.Cell className={styles.actionsCell}>
                     <Flex align="center" justify="end" gap="2">
                       {editorPath && (
                         <Button
@@ -592,6 +592,7 @@ const BuildSectionPage = <T,>({
 
 /**
  * A row's name: the item's name, with its machine name in gray monospace.
+ * Long names truncate, and show in full on hover.
  */
 export const RowName = ({
   icon,
@@ -605,11 +606,17 @@ export const RowName = ({
   <Flex align="center" gap="2" className={styles.rowName}>
     {icon && <span className={styles.rowIcon}>{icon}</span>}
     <Flex direction="column" minWidth="0">
-      <Text size="2" weight="medium" truncate>
+      <Text size="2" weight="medium" truncate title={name}>
         {name}
       </Text>
       {machineName && (
-        <Text size="1" color="gray" className={clsx(styles.mono)} truncate>
+        <Text
+          size="1"
+          color="gray"
+          className={clsx(styles.mono)}
+          truncate
+          title={machineName}
+        >
           {machineName}
         </Text>
       )}

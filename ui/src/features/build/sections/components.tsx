@@ -641,7 +641,13 @@ export const CodeComponentsSection = () => {
             id: 'folder',
             header: 'Folder',
             cell: (row) => (
-              <Text size="2" color={row.folder ? undefined : 'gray'}>
+              <Text
+                size="2"
+                color={row.folder ? undefined : 'gray'}
+                truncate
+                title={row.folder?.name}
+                className={styles.truncateCell}
+              >
                 {row.folder?.name || '—'}
               </Text>
             ),

@@ -63,6 +63,40 @@
 
 .rowName {
   min-width: 0;
+  max-width: 240px;
+}
+
+/* Cells stay on one line: long names and folders truncate. */
+.table th,
+.table td {
+  white-space: nowrap;
+}
+
+/* A cell's text that truncates, e.g. a long folder name. */
+.truncateCell {
+  display: block;
+  max-width: 180px;
+}
+
+/* The row's "Edit" and "⋯" stay in view when the table scrolls sideways:
+   the table clips its rounded corners without becoming a scroll container. */
+.table :global(.rt-TableRootTable) {
+  overflow: clip;
+}
+
+.table .actionsCell {
+  position: sticky;
+  right: 0;
+  background-color: var(--color-background);
+}
+
+.table th.actionsCell {
+  background-color: var(--gray-2);
+}
+
+.table .row:hover > .actionsCell,
+.table .row:focus-visible > .actionsCell {
+  background-color: var(--gray-2);
 }
 
 .rowIcon {
