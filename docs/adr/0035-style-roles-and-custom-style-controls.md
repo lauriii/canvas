@@ -72,6 +72,33 @@ Sites that build a complete no-code editor on Canvas need their own controls, fo
 - Should the row decorations extension point move to declared modules, so the Style tab has one extension mechanism?
 - When browsers support scoped custom element registries, should each control get its own registry instead of a generated tag name?
 
+## Amendments
+
+### 2026-12-09: Child layout roles
+
+The first roles describe containers, and their conditions read only the element's own values. So an editor cannot use roles to give one child of a row a larger share of the free space, or make one grid item span two columns. This amendment adds child roles. It extends Decision 1 (the vocabulary and conditions), Decision 4 (`state`), and Decision 7 (built-in controls).
+
+1. **Child roles (extends Decision 1).** The vocabulary gains two child roles:
+   - `layout.grow`: each option maps to a number of 0 or more, the child's share of the free space along the parent's main axis. 0 means the child keeps its content size.
+   - `layout.span`: each option maps to a positive integer, the number of columns the child spans, or to `full`, every column.
+
+   A child role is stored on the child, like every style value, and describes how the child sits in its parent. Rendering still ignores roles: the option classes do the work.
+2. **A child role's condition reads the parent's layout (extends Decision 1).** A container role's condition reads the element's own stored values. A child role's condition reads its parent's layout instead: `layout.grow` applies when the parent's computed display is `flex` or `inline-flex`, along either axis and wrapping or not, so a stack, a row and a wrap all qualify; `layout.span` applies when it is `grid` or `inline-grid`. The parent's layout is the computed layout of the nearest ancestor that generates a box, skipping elements with `display: contents`, at the edited breakpoint's previewed width. It is not the parent component's stored `layout.mode`, because a slot wrapper, the parent's own markup, or a parent without roles may set the layout. A stored value that does not apply stays visible, marked with the condition it needs, as for container roles.
+
+   Conditions never reject a value, in the editor or anywhere else. They only decide what controls show and mark. Without a preview, such as for the AI assistant or server-side validation, a child role's condition cannot be evaluated, and the value is stored as sent.
+3. **`state.parentLayout` (extends Decision 4).** `state` gains `parentLayout`, with the same fields as `layout`, read from the parent defined above. It is null when the element is not rendered at the previewed width, for example when it is hidden at that breakpoint. This adds a field within the major version, as Decision 8 allows. A control that claims child roles for a named part (ADR 0033) gets the parent layout of the part's element.
+4. **Built-in Layout item control (extends Decision 7).** The built-in `canvas.layout_item` control claims `layout.grow` and `layout.span`, and shows each only where its condition holds. When `state.parentLayout` is null, it shows the child roles that have a stored value, marked as unknown, and hides the others. `canvas validate` warns when an option's classes contradict its child role, such as a column span class on a `layout.grow` option.
+
+Consequences:
+
+- Moving a component to another parent can leave values that do not apply there. They stay stored, and the Style tab shows them marked. Moving the component back to a matching parent makes them apply again.
+- A component can be sized or spanned in its parent only if it accepts styles with the child roles. Style libraries and component authors must declare `layout.grow` and `layout.span` styles on every component that can sit in a flex or grid layout.
+- The Style tab reads the parent's computed layout from the preview as well as the element's own, at each breakpoint.
+
+Open questions:
+
+- Should `layout.order`, or the child's own alignment on the cross axis, become child roles?
+
 ## References
 
 - ADR 0024: import map entries for Canvas's own use
