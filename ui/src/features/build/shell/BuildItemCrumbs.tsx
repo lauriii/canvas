@@ -20,7 +20,7 @@ import type { BuildSectionId } from '@/features/build/shell/buildSections';
 
 import styles from './BuildShell.module.css';
 
-// How many other items the menu lists before "+ N more".
+// How many other items the menu lists before "Type to find N more".
 const MAX_SIBLINGS = 8;
 
 interface CrumbItem {
@@ -43,8 +43,9 @@ interface ItemCrumbProps {
  * The open item in Build's breadcrumb: its name, and a menu to switch items.
  *
  * The menu lists the other items of the same section, with a search field,
- * so builders move between them without going back to the list. A link keeps
- * the page Build was opened from (?from=).
+ * so builders move between them without going back to the list. Enter in
+ * the search field opens the first match. A link keeps the page Build was
+ * opened from (?from=).
  */
 const ItemCrumb = ({
   section,
@@ -54,7 +55,7 @@ const ItemCrumb = ({
 }: ItemCrumbProps) => {
   const navigate = useNavigate();
   const { search } = useLocation();
-  const [open, setOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const from = getEditReturnFrom(search);
   const label =
@@ -67,12 +68,16 @@ const ItemCrumb = ({
       .filter((item) => !term || item.label.toLowerCase().includes(term))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [items, currentId, query]);
+  const openItem = (item: CrumbItem) => {
+    setIsOpen(false);
+    navigate(withFrom(item.path, from));
+  };
 
   return (
     <Popover.Root
-      open={open}
-      onOpenChange={(isOpen) => {
-        setOpen(isOpen);
+      open={isOpen}
+      onOpenChange={(nextIsOpen) => {
+        setIsOpen(nextIsOpen);
         setQuery('');
       }}
     >
@@ -104,6 +109,13 @@ const ItemCrumb = ({
           aria-label={`Search ${sectionLabel.toLowerCase()}`}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            // Enter opens the first match.
+            if (event.key === 'Enter' && siblings.length) {
+              event.preventDefault();
+              openItem(siblings[0]);
+            }
+          }}
         >
           <TextField.Slot>
             <MagnifyingGlassIcon />
@@ -118,10 +130,7 @@ const ItemCrumb = ({
                 color="gray"
                 highContrast
                 className={styles.crumbMenuItem}
-                onClick={() => {
-                  setOpen(false);
-                  navigate(withFrom(item.path, from));
-                }}
+                onClick={() => openItem(item)}
               >
                 {item.label}
               </Button>
@@ -129,12 +138,14 @@ const ItemCrumb = ({
           ))}
           {siblings.length === 0 && (
             <Text size="1" color="gray">
-              {query ? 'Nothing matches.' : `No other ${sectionLabel}.`}
+              {query
+                ? 'Nothing matches.'
+                : `No other ${sectionLabel.toLowerCase()}.`}
             </Text>
           )}
           {siblings.length > MAX_SIBLINGS && (
             <Text size="1" color="gray" mt="1">
-              + {siblings.length - MAX_SIBLINGS} more
+              Type to find {siblings.length - MAX_SIBLINGS} more.
             </Text>
           )}
         </Flex>

@@ -356,6 +356,13 @@ describe('BuildShell', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Card' }));
       // The page Build was opened from goes along.
       expect(location()).toBe('/pattern/card?from=%2Feditor%2Fcanvas_page%2F7');
+
+      // Enter in the search field opens the first match.
+      fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
+      const search = screen.getByRole('textbox', { name: 'Search patterns' });
+      fireEvent.change(search, { target: { value: 'her' } });
+      fireEvent.keyDown(search, { key: 'Enter' });
+      expect(location()).toBe('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
     });
 
     it('goes to the section with "Done" when not opened from a page', () => {
