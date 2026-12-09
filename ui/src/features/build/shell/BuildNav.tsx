@@ -6,6 +6,7 @@ import { DoubleArrowRightIcon } from '@radix-ui/react-icons';
 import { IconButton, Popover, Text, Theme, Tooltip } from '@radix-ui/themes';
 
 import { getReviewSection } from '@/components/review/utils';
+import { useEditorsLibraryNavCount } from '@/features/build/sections/library';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
 import {
   BUILD_PATH,
@@ -52,11 +53,12 @@ interface NavEntry {
  * The lists are the ones the sections and editors load, shared through the
  * query cache. The first Build page loads the ones it doesn't show itself,
  * once each. Unpublished changes count changes to Build's items only, from
- * the list the top bar's review button polls.
+ * the list the top bar's review button polls. Editors' library counts what
+ * editors can add, e.g. "14 of 37".
  */
 const useSectionCounts = (
   isPermitted: (id: BuildSectionId) => boolean,
-): Partial<Record<BuildSectionId, number>> => {
+): Partial<Record<BuildSectionId, number | string>> => {
   const { data: changes } = useGetAllPendingChangesQuery(undefined, {
     skip: !isPermitted('changes'),
   });
@@ -72,6 +74,7 @@ const useSectionCounts = (
   const { data: pageTemplates } = useGetPageVariantsQuery(undefined, {
     skip: !isPermitted('page-templates'),
   });
+  const library = useEditorsLibraryNavCount({ skip: !isPermitted('library') });
   return useMemo(
     () => ({
       changes: Object.values(changes ?? {}).filter(
@@ -99,8 +102,16 @@ const useSectionCounts = (
       'page-templates': pageTemplates
         ? Object.keys(pageTemplates).length
         : undefined,
+      library,
     }),
-    [changes, codeComponents, patterns, contentTemplates, pageTemplates],
+    [
+      changes,
+      codeComponents,
+      patterns,
+      contentTemplates,
+      pageTemplates,
+      library,
+    ],
   );
 };
 
@@ -125,7 +136,7 @@ const useNavEntries = (): NavEntry[] => {
   const sectionEntries = BUILD_SECTIONS.filter(
     (section) =>
       isPermitted(section.id) &&
-      (section.id !== 'changes' || (counts.changes ?? 0) > 0),
+      (section.id !== 'changes' || Number(counts.changes ?? 0) > 0),
   ).map((section): NavEntry => ({
     ...section,
     path: withFrom(section.path, from),

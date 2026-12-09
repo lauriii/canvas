@@ -326,7 +326,8 @@ describe('BuildShell', () => {
       'Patterns2',
       'Content templates',
       'Brand kit',
-      "Editors' library",
+      // The patterns editors can add: the user manages patterns only.
+      "Editors' library2 of 2",
     ]);
     expect(
       within(nav()).getByRole('group', { name: 'Layouts' }),
