@@ -78,6 +78,10 @@ final class PageVariantsInstallAndMigrateUpdateTest extends CanvasUpdatePathTest
     $this->assertEntityIsValid($variant);
     $this->assertSame('Stark theme', $variant->label());
     $this->assertSame('theme_stark', \Drupal::config('canvas.settings')->get(PageVariant::DEFAULT_SETTING));
+    // The sync directory is empty, so the generated UUIDs derive from the
+    // variant ID. Hard-coding them proves every environment with the same
+    // regions produces the same config.
+    $this->assertSame('959a2323-7dff-5886-90af-c8c35d0565c2', $variant->uuid());
 
     // The variant tree is: the theme page template at the root, the marker in
     // its `content` slot, and the region's block re-parented into the
@@ -86,6 +90,8 @@ final class PageVariantsInstallAndMigrateUpdateTest extends CanvasUpdatePathTest
     $this->assertCount(3, $items);
     $by_component = \array_column($items, NULL, 'component_id');
     $template_uuid = $by_component['theme_page_template.stark']['uuid'];
+    $this->assertSame('6b6549f5-c259-5b30-ac51-2979e10ca872', $template_uuid);
+    $this->assertSame('a2d65a26-f342-5646-81b4-35ef57689a66', $by_component[Marker::PAGE_CONTENT_COMPONENT_ID]['uuid']);
     $this->assertArrayNotHasKey('parent_uuid', $by_component['theme_page_template.stark']);
     $this->assertSame($template_uuid, $by_component[Marker::PAGE_CONTENT_COMPONENT_ID]['parent_uuid']);
     $this->assertSame('content', $by_component[Marker::PAGE_CONTENT_COMPONENT_ID]['slot']);

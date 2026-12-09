@@ -159,12 +159,13 @@ final class PageVariantMigration {
 
     // Reuse the identifiers of the variant staged in the sync directory, if
     // any, so importing that export afterwards does not recreate the variant.
+    // Otherwise derive them from the variant ID, so every environment with the
+    // same regions produces the same config.
     // @see ::getSyncDirectoryUuids()
-    $uuid = \Drupal::service('uuid');
     [$variant_uuid, $template_uuid, $marker_uuid] = self::getSyncDirectoryUuids($variant_id, $template) ?? [
-      $uuid->generate(),
-      $uuid->generate(),
-      $uuid->generate(),
+      self::nameBasedUuid($variant_id),
+      self::nameBasedUuid($variant_id . ':template'),
+      self::nameBasedUuid($variant_id . ':marker'),
     ];
     // Assembles the variant's full-page tree: the theme page template component
     // wrapping the "Page content" marker, with each region's components
@@ -318,6 +319,32 @@ final class PageVariantMigration {
       }
     }
     return \count(\array_unique($uuids)) === 3 ? $uuids : NULL;
+  }
+
+  /**
+   * Returns a UUID derived from a name, the same on every site.
+   *
+   * Config UUIDs only need to be unique within a site, so a UUID that repeats
+   * across sites is harmless. It is what keeps the migration's output identical
+   * on every environment of one site.
+   *
+   * @param string $name
+   *   The name to derive the UUID from.
+   *
+   * @return string
+   *   A UUID in RFC 4122 version 5 format, from the SHA-1 hash of the name.
+   */
+  private static function nameBasedUuid(string $name): string {
+    $hash = \sha1('canvas.page_variant_migration:' . $name);
+    return \sprintf(
+      '%s-%s-5%s-%x%s-%s',
+      \substr($hash, 0, 8),
+      \substr($hash, 8, 4),
+      \substr($hash, 13, 3),
+      (\hexdec($hash[16]) & 0x3) | 0x8,
+      \substr($hash, 17, 3),
+      \substr($hash, 20, 12),
+    );
   }
 
 }
