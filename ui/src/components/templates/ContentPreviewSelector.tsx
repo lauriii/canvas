@@ -91,12 +91,18 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
   // the edit actions rather than a submenu.
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Tooltip content="Preview content" side="bottom">
+      <Tooltip
+        content={
+          selectedItem
+            ? `Preview with: ${selectedItem.label}`
+            : 'Preview content'
+        }
+        side="bottom"
+      >
         <Popover.Trigger>
           <Button
             variant="soft"
             size="1"
-            color="blue"
             data-testid="select-content-preview-item"
           >
             {triggerContent}
