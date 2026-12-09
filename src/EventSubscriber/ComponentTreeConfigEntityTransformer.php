@@ -7,6 +7,7 @@ namespace Drupal\canvas\EventSubscriber;
 use Drupal\canvas\Entity\ComponentTreeConfigEntityBase;
 use Drupal\canvas\Entity\ContentTemplate;
 use Drupal\canvas\Entity\PageRegion;
+use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Entity\Pattern;
 use Drupal\Component\Graph\Graph;
 use Drupal\Component\Utility\SortArray;
@@ -37,6 +38,7 @@ final readonly class ComponentTreeConfigEntityTransformer implements EventSubscr
   private const array CONFIG_PREFIXES_WITH_COMPONENT_TREES = [
     'canvas.' . ContentTemplate::ENTITY_TYPE_ID . '.',
     'canvas.' . PageRegion::ENTITY_TYPE_ID . '.',
+    'canvas.' . PageVariant::ENTITY_TYPE_ID . '.',
     'canvas.' . Pattern::ENTITY_TYPE_ID . '.',
   ];
 
@@ -83,15 +85,25 @@ final readonly class ComponentTreeConfigEntityTransformer implements EventSubscr
       $raw = $storage->read($name);
       // @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::$component_tree
       \assert(\is_array($raw) && \array_key_exists('component_tree', $raw));
+      // A page variant's tree may be `null`: there is nothing to transform.
+      if (!\is_array($raw['component_tree'])) {
+        continue;
+      }
       // First, rely on the keys' position encoding to be able to recover the
       // correct order if they have been manually reordered (e.g. when a site
       // builder was resolving a merge conflict between exported config).
       // In other words: simulate `orderby: key` for this `type: sequence`, but
       // that cannot be specified in config schema, since to ensure
       // translatability, the sequence keys must be stable.
+      // A sequence keyed by bare UUIDs carries no position information: it was
+      // exported before its config entity type's keys were position-encoded,
+      // or copied from active storage. Keep its order: sorting would order the
+      // component instances by UUID.
       // @see self::computeExportSequenceKeys()
       // @see \Drupal\Core\Config\StorableConfigBase::castValue()
-      \uksort($raw['component_tree'], ComponentTreeConfigEntityBase::comparePositionEncodedSequenceKeys(...));
+      if (ComponentTreeConfigEntityBase::componentTreeSequenceIsPositionEncoded($raw['component_tree'])) {
+        \uksort($raw['component_tree'], ComponentTreeConfigEntityBase::comparePositionEncodedSequenceKeys(...));
+      }
       // Second, strip the position encoding, because the position has been
       // recovered. This leaves just UUIDs as keys, which is how translation
       // configuration can reliably target component instances, even if they are
@@ -139,6 +151,10 @@ final readonly class ComponentTreeConfigEntityTransformer implements EventSubscr
       $raw = $storage->read($name);
       // @see \Drupal\canvas\Entity\ComponentTreeConfigEntityBase::$component_tree
       \assert(\is_array($raw) && \array_key_exists('component_tree', $raw));
+      // A page variant's tree may be `null`: there is nothing to transform.
+      if (!\is_array($raw['component_tree'])) {
+        continue;
+      }
       // @phpcs:disable Drupal.Files.LineLength.TooLong
       // Examples of how the original keys (UUIDs of component instances) are
       // transformed to intelligible and tamper-resistant keys that encode

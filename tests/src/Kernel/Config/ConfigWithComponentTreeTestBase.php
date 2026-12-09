@@ -1397,6 +1397,35 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
   }
 
   /**
+   * An imported tree keyed by bare UUIDs must keep its order.
+   *
+   * Such a sync directory carries no position information: it was exported
+   * before the config entity type's keys were position-encoded, or copied from
+   * active storage.
+   *
+   * @see \Drupal\canvas\EventSubscriber\ComponentTreeConfigEntityTransformer::import()
+   */
+  public function testImportKeepsUuidKeyedTreeOrder(): void {
+    [, $correct] = self::twelveTopLevelSiblings();
+    // Deliberately NOT in UUID-sorted order: reverse it.
+    $reversed = \array_reverse($correct, preserve_keys: TRUE);
+    $this->entity->set('component_tree', $reversed + $this->requiredTreeItems());
+    $this->entity->save();
+    $config_name = $this->entity->getConfigDependencyName();
+    $active_tree = $this->readActiveComponentTree($config_name);
+    self::assertSame(self::componentTreeHeadings($reversed), self::componentTreeHeadings($active_tree), 'precondition: stored in the given order');
+
+    $sync = new MemoryStorage();
+    $this->copyConfig($this->container->get(StorageCacheInterface::class), $sync);
+    $import_storage_transformer = $this->container->get(ImportStorageTransformer::class);
+    self::assertInstanceOf(ImportStorageTransformer::class, $import_storage_transformer);
+    $import_storage = $import_storage_transformer->transform($sync);
+
+    // @phpstan-ignore-next-line offsetAccess.nonOffsetAccessible
+    self::assertSame($active_tree, $import_storage->read($config_name)['component_tree']);
+  }
+
+  /**
    * The raw component_tree in active storage, keyed as stored.
    *
    * @return array<string, array<string, mixed>>

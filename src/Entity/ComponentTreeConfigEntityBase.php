@@ -370,8 +370,12 @@ abstract class ComponentTreeConfigEntityBase extends ConfigEntityBase implements
    * @return bool
    *   TRUE if any key is not its item's UUID — i.e. the sequence is keyed by
    *   position deltas or position-encoded sequence keys, not yet by UUID.
+   *
+   * @internal
+   *
+   * @see \Drupal\canvas\EventSubscriber\ComponentTreeConfigEntityTransformer::import()
    */
-  private static function componentTreeSequenceIsPositionEncoded(array $component_tree_sequence): bool {
+  public static function componentTreeSequenceIsPositionEncoded(array $component_tree_sequence): bool {
     foreach ($component_tree_sequence as $key => $item) {
       if ($key !== ($item['uuid'] ?? NULL)) {
         return TRUE;
