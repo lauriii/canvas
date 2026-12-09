@@ -33,12 +33,22 @@ Each mode remembers where you were.
 Users who may only edit patterns get Build on a pattern, with a way back, but
 no switch.
 
-## Build's navigation
+## Build's sections and item pages
 
-Build has its own top bar and navigation. The top bar shows where you are, such
-as **Build / Code components / _Paragraph_**. The name of the open item is a
-menu that lists the other items of its section, with a search, so you can move
-from one to another.
+Build has its own top bar and navigation. Each section of the navigation opens
+a list, such as the list of code components. Click a row to open the item's
+page: what it is, where it is used and its details, such as its folder. From
+the row or the item's page, **Edit** opens the item's editor. **Done** in the
+editor's top bar returns to the item's page. **Global CSS**, **Brand kit**,
+**Editors' library** and **Headless frontends** open their editor directly,
+with no list and no **Done**.
+
+The top bar shows where you are, such as **Build / Code components /
+_Paragraph_**. Click the section's name to return to its list. The name of the
+open item is a menu that lists the other items of its section, with a search,
+so you can move from one to another. When you opened Build from a page, the
+top bar starts with **‹ _page_**, and **Done** reads **Back to _page_**: both
+return to that page.
 
 The navigation on the left lists Build's sections, as your permissions allow:
 
@@ -135,8 +145,9 @@ adding a pattern copies it into the page, so pages that already use it keep
 their copy. These links open the component or pattern in Build, and **Back to
 _page_** leads back to your page, with the component still selected.
 
-To create, rename or delete components, patterns and folders, use **Editors'
-library** in Build.
+In Build, create code components in **Code components**. Rename, move or
+delete code components and patterns in their sections, and manage folders in
+**Editors' library**.
 
 ## Choosing what editors can add
 
@@ -151,8 +162,8 @@ A site that was never set up already offers a sensible choice:
   **Powered by Drupal**, are hidden in Edit. Other blocks, such as menus,
   lists and forms, are shown.
 - Page template components, such as **Stark page template**, and the **Page
-  content** marker are never offered on a page. They stay in the **Library**
-  while you edit a page template.
+  content** marker are never offered on a page. They stay in **Add** while you
+  edit a page template.
 - Everything else is shown.
 
 Choose in Build's **Editors' library**. A sentence at the top sums it up, for
@@ -177,14 +188,14 @@ editors get it. Once you have opened a page to return to, a button such as
 page. **Back to
 Build** at the top of **Add** stops the preview and returns to choosing.
 
-In the **Library** while you edit a template or a pattern, a row's menu has
+In **Add** while you edit a template or a pattern in Build, a row's menu has
 **Hide in Edit mode** or **Show in Edit mode**, and a row that differs from its
 folder says **Overrides folder**.
 
 Choosing components requires the **Administer components** permission. Choosing
 patterns requires **Administer patterns**. Hiding or showing a folder requires
-**Administer folders**. Users who may only edit patterns choose them in the
-**Library** while they edit a pattern. Users who may administer components but
+**Administer folders**. Users who may only edit patterns choose them in **Add**
+while they edit a pattern. Users who may administer components but
 have no Build tool to open get no **Edit | Build** switch. They choose in
 **Add** instead, where hidden items stay listed with the crossed-out eye, so
 they can show them again. Hiding an item does not create a new version of it,
