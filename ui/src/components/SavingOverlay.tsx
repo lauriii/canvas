@@ -1,19 +1,15 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router';
 import { toast } from 'sonner';
 
 import { useAppSelector } from '@/app/hooks';
-import { selectStatus } from '@/features/code-editor/codeEditorSlice';
+import { selectIsProcessing } from '@/features/code-editor/codeEditorSlice';
 
 import styles from '@/components/SavingOverlay.module.css';
 
 const SavingOverlay = () => {
-  const { isCompiling, isSaving, hasUnsavedChanges } =
-    useAppSelector(selectStatus);
+  const isProcessing = useAppSelector(selectIsProcessing);
   const toastIdRef = useRef<string | number>('');
-  const isProcessing = useMemo(() => {
-    return isCompiling || isSaving || hasUnsavedChanges;
-  }, [isCompiling, isSaving, hasUnsavedChanges]);
 
   const blocker = useBlocker(isProcessing);
 

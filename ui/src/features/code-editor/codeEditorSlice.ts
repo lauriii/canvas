@@ -477,6 +477,19 @@ export const codeEditorSlice = createSlice({
 
 export const selectStatus = (state: RootState) => state.codeEditor.status;
 
+/**
+ * Whether the code editor still has a change to compile or save.
+ *
+ * Leaving the code editor waits for this.
+ *
+ * @see SavingOverlay
+ * @see DoneButton
+ */
+export const selectIsProcessing = (state: RootState): boolean => {
+  const { isCompiling, isSaving, hasUnsavedChanges } = selectStatus(state);
+  return isCompiling || isSaving || hasUnsavedChanges;
+};
+
 // Select the entire code component (deserialized), or a specific property.
 export const selectCodeComponent = <
   K extends keyof CodeComponent | undefined = undefined,

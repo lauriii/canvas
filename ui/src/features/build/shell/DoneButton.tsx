@@ -5,7 +5,7 @@ import { Button } from '@radix-ui/themes';
 
 import { useAppSelector } from '@/app/hooks';
 import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
-import { selectStatus } from '@/features/code-editor/codeEditorSlice';
+import { selectIsProcessing } from '@/features/code-editor/codeEditorSlice';
 import useReturnTo from '@/hooks/useReturnTo';
 import {
   usePostPatternLayoutMutation,
@@ -24,8 +24,7 @@ import { useQueuedPostPreviewMutation } from '@/services/preview';
  * @see Preview
  */
 export const useIsAutoSaving = (): boolean => {
-  const { isCompiling, isSaving, hasUnsavedChanges } =
-    useAppSelector(selectStatus);
+  const isSavingCode = useAppSelector(selectIsProcessing);
   const [, { isLoading: isSavingPage }] = useQueuedPostPreviewMutation({
     fixedCacheKey: 'editorFramePreview',
   });
@@ -35,14 +34,7 @@ export const useIsAutoSaving = (): boolean => {
   const [, { isLoading: isSavingPattern }] = usePostPatternLayoutMutation({
     fixedCacheKey: 'editorFramePatternPreview',
   });
-  return (
-    isCompiling ||
-    isSaving ||
-    hasUnsavedChanges ||
-    isSavingPage ||
-    isSavingTemplate ||
-    isSavingPattern
-  );
+  return isSavingCode || isSavingPage || isSavingTemplate || isSavingPattern;
 };
 
 interface DoneButtonProps {
@@ -56,8 +48,9 @@ interface DoneButtonProps {
  * Opened from a page (?from=), it reads "Back to <page>" and returns there,
  * with the same component selected. Otherwise it reads "Done" and goes to
  * the fallback path. Every change is auto-saved, so it never asks to
- * confirm: while a change is still saving, it reads "Saving…", and leaves
- * once the save is done.
+ * confirm: clicked while a change is still saving, it reads "Saving…", and
+ * leaves once the save is done. Its label stays put otherwise, as the code
+ * editor saves after every pause in typing.
  *
  * @see features/build/shell/workspaceReturn.ts
  */
@@ -93,8 +86,8 @@ const DoneButton = ({ fallbackPath }: DoneButtonProps) => {
       disabled={isLeaving}
       data-testid="canvas-build-done"
     >
-      {from && !isAutoSaving && <ChevronLeftIcon />}
-      {isAutoSaving ? 'Saving…' : label}
+      {from && !isLeaving && <ChevronLeftIcon />}
+      {isLeaving ? 'Saving…' : label}
     </Button>
   );
 };

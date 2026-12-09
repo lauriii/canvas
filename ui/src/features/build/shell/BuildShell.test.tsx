@@ -16,6 +16,7 @@ import { BUILD_SECTIONS } from '@/features/build/shell/buildSections';
 import BuildShell, {
   BuildIndexRedirect,
 } from '@/features/build/shell/BuildShell';
+import { setStatus } from '@/features/code-editor/codeEditorSlice';
 import {
   selectLastBuildPath,
   selectLastBuildSection,
@@ -343,6 +344,24 @@ describe('BuildShell', () => {
       renderBuild('/pattern/hero');
       expect(screen.getByText('Undo and redo')).toBeInTheDocument();
       act(() => screen.getByRole('button', { name: 'Done' }).click());
+      expect(location()).toBe('/build/patterns');
+    });
+
+    it('waits for a save in flight before leaving, without asking', () => {
+      const store = makeStore();
+      store.dispatch(setStatus({ isSaving: true }));
+      renderBuild('/pattern/hero', store);
+      // The label stays put while the editor saves.
+      const done = screen.getByRole('button', { name: 'Done' });
+
+      act(() => done.click());
+      expect(done).toHaveTextContent('Saving…');
+      expect(done).toBeDisabled();
+      expect(location()).toBe('/pattern/hero');
+
+      act(() => {
+        store.dispatch(setStatus({ isSaving: false }));
+      });
       expect(location()).toBe('/build/patterns');
     });
 
