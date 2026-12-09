@@ -92,6 +92,26 @@ stores per-node selections in the same shape: a map of style ID to option ID.
    `*.utilities.yml` file: PHP keeps such array keys as integers, which break
    code that expects string style IDs (2026-12-09).
 
+   **Cascade contract (2026-12-09).** The CSS Canvas builds for option
+   classes, in the browser (`useCompileCss()`, used by `useRebuildGlobalCss()`)
+   and in the CLI (`buildTailwindCss()`), is Tailwind output in
+   `@layer utilities`. The one exception is a class whose full name, variants
+   included, ends with an entry in `UNLAYERED_DISPLAY_UTILITIES`: it stays
+   unlayered, so `hidden`, `md:block`, and `lg:grid` can override Drupal
+   System's unlayered `.hidden`. The match is by suffix, so it also covers
+   classes that are not display utilities, such as `overflow-hidden`,
+   `overflow-x-hidden`, `border-hidden`, `outline-hidden`, and
+   `backface-hidden`. Unlayered classes compete with theme CSS by specificity
+   and source order. For every other option class, unlayered theme and module
+   CSS for the same property wins, whatever its specificity. A theme that wants
+   options to win declares the layer order of Canvas's CSS
+   (`@layer properties, theme, base, components, utilities;`) and puts its
+   rules in `components`, so the order holds wherever its CSS loads.
+   `attribute: style` options are inline and win over both, unless the theme
+   uses `!important`. CSS a theme or module ships for its own styles (their
+   `library`) is outside this contract. Moving option CSS to another layer, or
+   out of one, breaks themes that rely on this order.
+
 ## Consequences
 
 - Canvas shares one design vocabulary with core, UI Styles, and Display

@@ -88,6 +88,35 @@ style libraries_ permission, which is restricted. A library is published as soon
 as it is pushed. A library can't remove a style or option that content or a
 draft uses: Canvas refuses the push or the publish and names the style.
 
+### When an option seems to have no effect
+
+Canvas builds CSS for option classes with Tailwind, in `@layer utilities`.
+CSS outside any layer always wins over a layer, whatever its specificity. So a
+theme or module rule such as `.card { padding: 1rem }` overrides a `p-8` option
+on the same element. Classes ending with a display value, such as `hidden`,
+`block`, `flex`, or `grid`, are the exception. Canvas keeps them outside the
+layer, with or without a variant (`md:block`), so they compete with theme CSS
+by specificity and order as usual. The match is on the end of the class name,
+so `overflow-hidden`, `border-hidden`, and `outline-hidden` are outside the
+layer too. Options with `attribute: style` are inline and win over both, unless
+the theme uses `!important`.
+
+To let options win, put the theme's rules in Tailwind's `components` layer.
+Start the theme's CSS with the layer order of Canvas's CSS, so the order holds
+whether the theme's CSS loads before or after Canvas's:
+
+```css
+@layer properties, theme, base, components, utilities;
+
+@layer components {
+  .card {
+    padding: 1rem;
+  }
+}
+```
+
+CSS a theme or module ships for its own styles follows that theme's own rules.
+
 ## Brand kit colors and custom values
 
 A style can offer more than its fixed options. Style libraries declare these
