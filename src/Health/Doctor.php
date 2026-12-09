@@ -322,6 +322,9 @@ final class Doctor {
                 static fn (string $style_id, string $reason): string => "$style_id: " . match ($reason) {
                   'unavailable' => 'no longer available',
                   'not_offered' => 'not offered on this site, and no fallback',
+                  'not_allowed_here' => 'limited to other choices on this component',
+                  'invalid' => 'custom value outside what the style allows',
+                  'breakpoint' => 'set for a breakpoint the style does not vary by',
                   default => 'no longer accepted',
                 },
                 \array_keys($degraded),

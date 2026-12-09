@@ -275,7 +275,8 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
         'component_version' => $section->getActiveVersion(),
         'inputs' => ['heading' => 'Hello'],
         'styles' => [
-          'spacing' => 'large',
+          // Spacing does not vary by breakpoint: its `md` value never renders.
+          'spacing' => ['base' => 'large', 'md' => 'small'],
           'background_color' => 'primary',
           'highlight' => 'yes',
           'gap' => 'loose',
@@ -287,6 +288,11 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
       ],
     ]);
     self::assertSaveWithoutViolations($page);
+    // Data health names why each entry does not render, in stored order.
+    self::assertContains([
+      'label' => \sprintf('canvas_page %s (en), instance aaaaaaaa-0000-4000-8000-000000000001', $page->id()),
+      'description' => 'alignment: no longer available, page_scheme: no longer available, spacing: set for a breakpoint the style does not vary by',
+    ], $this->container->get(Doctor::class)->runSystemCheck(HealthCheck::ComponentStyles)['problems']);
 
     $item = $page->get('components')->get(0);
     self::assertInstanceOf(ComponentTreeItem::class, $item);
@@ -315,7 +321,7 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertStringContainsString('<section data-component-id="canvas_test_styles:section" class="styled-section">', $html);
     $item = self::tree($page)->get(0);
     self::assertInstanceOf(ComponentTreeItem::class, $item);
-    self::assertSame('large', $item->getStyles()['spacing']);
+    self::assertSame(['base' => 'large', 'md' => 'small'], $item->getStyles()['spacing']);
   }
 
   public function testNamedParts(): void {
