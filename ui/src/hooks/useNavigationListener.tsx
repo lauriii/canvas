@@ -17,6 +17,7 @@ const UNDO_REDO_HISTORY_CLEANUP_TRIGGER_PARAMS = [
   'bundle',
   'viewMode',
   'codeComponentId',
+  'patternId',
 ] as const;
 
 /**
