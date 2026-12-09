@@ -15,7 +15,8 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
 /**
  * Function call plugin to get the current layout.
  *
- * This plugin retrieves the current layout from the tempstore.
+ * This plugin returns the page layout the current request sent, as set by
+ * \Drupal\canvas_ai\CanvasAiTempStore::setCurrentLayout().
  * The layout information can be used by AI agents to understand and manipulate
  * the current page structure.
  *
@@ -67,7 +68,7 @@ final class GetCurrentLayout extends FunctionCallBase implements ExecutableFunct
     if (!$this->currentUser->hasPermission(CanvasAiPermissions::USE_CANVAS_AI)) {
       throw new \Exception('The current user does not have the right permissions to run this tool.');
     }
-    $current_layout = $this->canvasAiTempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY);
+    $current_layout = $this->canvasAiTempStore->getCurrentLayout();
     $this->setOutput($current_layout ? (string) $current_layout : 'No layout currently stored.');
   }
 

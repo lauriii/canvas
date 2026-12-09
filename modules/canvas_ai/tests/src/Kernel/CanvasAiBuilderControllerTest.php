@@ -70,7 +70,7 @@ final class CanvasAiBuilderControllerTest extends CanvasKernelTestBase {
     $this->assertNotSame('Unable to read the page layout. Please reload the page and try again.', static::decodeResponse($response)['message'] ?? NULL);
 
     // Only a layout with regions is stored for the agents.
-    $stored = $this->container->get(CanvasAiTempStore::class)->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY);
+    $stored = $this->container->get(CanvasAiTempStore::class)->getCurrentLayout();
     $this->assertSame($expected_stored_layout === NULL ? NULL : Json::encode($expected_stored_layout), $stored);
   }
 

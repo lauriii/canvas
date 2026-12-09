@@ -6,14 +6,19 @@ use Drupal\Core\TempStore\PrivateTempStore;
 use Drupal\Core\TempStore\PrivateTempStoreFactory;
 
 /**
- * Service for managing auto save functionality for Canvas AI.
+ * Holds the state Canvas AI keeps for the current user.
+ *
+ * The page layout the client sends with a request lives on this service only
+ * for that request: the service is shared per request, so the layout cannot
+ * reach another request, page or browser tab. The agent and conversation
+ * state that later requests resume stays in the private tempstore.
  */
 class CanvasAiTempStore {
 
   /**
-   * Storage key for current layout data of the page.
+   * The current request's page layout as JSON, or NULL when it sent none.
    */
-  public const CURRENT_LAYOUT_KEY = 'current_layout';
+  private ?string $currentLayout = NULL;
 
   /**
    * Key prefix for the serialized agent state, keyed by job ID.
@@ -50,6 +55,28 @@ class CanvasAiTempStore {
     PrivateTempStoreFactory $tempStoreFactory,
   ) {
     $this->tempStore = $tempStoreFactory->get('canvas_ai');
+  }
+
+  /**
+   * Sets the page layout the current request sent.
+   *
+   * @param string|null $json
+   *   The layout as JSON, or NULL when the request sent no layout.
+   *
+   * @see \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout
+   */
+  public function setCurrentLayout(?string $json): void {
+    $this->currentLayout = $json;
+  }
+
+  /**
+   * Gets the page layout the current request sent.
+   *
+   * @return string|null
+   *   The layout as JSON, or NULL when the request sent no layout.
+   */
+  public function getCurrentLayout(): ?string {
+    return $this->currentLayout;
   }
 
   /**

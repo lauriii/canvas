@@ -176,17 +176,10 @@ final class CanvasAiLegacyBuilder extends ControllerBase {
       new ChatMessage($task_message['role'], $message_xml, $image_files),
     ]));
 
-    // Store the current layout in the temp store. This will be later used by
-    // the ai agents.
-    // @see \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout.
-    // Without regions (e.g. code component requests) nothing is stored, so
-    // a layout from an earlier request cannot leak in.
-    if (!empty($prompt['current_layout']['regions'])) {
-      $this->canvasAiTempStore->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, Json::encode($prompt['current_layout']));
-    }
-    else {
-      $this->canvasAiTempStore->deleteData(CanvasAiTempStore::CURRENT_LAYOUT_KEY);
-    }
+    // Hand this request's layout to the agents' tools, for this request only.
+    // @see \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout
+    // Without regions (e.g. code component requests) no layout is set.
+    $this->canvasAiTempStore->setCurrentLayout(empty($prompt['current_layout']['regions']) ? NULL : Json::encode($prompt['current_layout']));
 
     $chat_history = $this->canvasAiChatHelper->getFilteredChatHistory($prompt['messages']);
     $agent->setChatHistory($chat_history);
@@ -272,12 +265,6 @@ final class CanvasAiLegacyBuilder extends ControllerBase {
         foreach ($tools as $tool) {
           if ($tool instanceof BuilderResponseFunctionCallInterface) {
             $response = array_merge($response, $tool->getStructuredOutput());
-          }
-          if (\in_array($tool->getPluginId(), [
-            'ai_agents::ai_agent::canvas_page_builder_agent',
-            'ai_agents::ai_agent::canvas_template_builder_agent',
-          ], TRUE)) {
-            $this->canvasAiTempStore->deleteData(CanvasAiTempStore::CURRENT_LAYOUT_KEY);
           }
         }
       }

@@ -115,7 +115,7 @@ final class SetAIGeneratedComponentStructure extends FunctionCallBase implements
         throw new \Exception('The operations key is missing in the component structure.');
       }
       $allErrors = [];
-      $current_layout = $this->tempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '';
+      $current_layout = $this->tempStore->getCurrentLayout() ?? '';
 
       foreach ($component_structure_array['operations'] as $index => $operation) {
         $allErrors = array_merge($allErrors, $this->validatePlacementParams($operation, $index, $current_layout));

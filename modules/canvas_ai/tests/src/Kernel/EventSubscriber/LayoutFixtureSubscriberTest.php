@@ -103,8 +103,8 @@ final class LayoutFixtureSubscriberTest extends CanvasKernelTestBase {
     $subscriber = $this->getLayoutFixtureSubscriberWithReadFixtureFileMethodReturning(self::EMPTY_CANVAS_PAGE_LAYOUT_FIXTURE);
     $subscriber->onRequest($this->createRequestEventObject($route, $testId));
 
-    // The subscriber stored the fixture in the tempstore during onRequest above.
-    // The get_current_layout tool reads it back from the tempstore when executed.
+    // The subscriber set the fixture as the request's layout in onRequest above.
+    // The get_current_layout tool reads it back when executed.
     $tool = $this->functionCallManager->createInstance('canvas_ai:get_current_layout');
     $this->assertInstanceOf(ExecutableFunctionCallInterface::class, $tool);
     $tool->execute();
@@ -112,7 +112,7 @@ final class LayoutFixtureSubscriberTest extends CanvasKernelTestBase {
 
     // onResponse clears the stored layout once the test request is finished.
     $subscriber->onResponse($this->createResponseEventObject($route));
-    $this->assertNull($this->tempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY));
+    $this->assertNull($this->tempStore->getCurrentLayout());
   }
 
   /**
@@ -204,23 +204,23 @@ final class LayoutFixtureSubscriberTest extends CanvasKernelTestBase {
     $testId = $this->createAiAgentTestEntity($agentId, $tokens);
     $subscriber = $this->getLayoutFixtureSubscriberWithReadFixtureFileMethodReturning($fixtureRead);
 
-    $this->assertNull($this->tempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY));
+    $this->assertNull($this->tempStore->getCurrentLayout());
 
     if ($expectedException !== NULL) {
       $this->expectException($expectedException);
     }
 
     $subscriber->onRequest($this->createRequestEventObject($route, $testId));
-    $this->assertNull($this->tempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY));
+    $this->assertNull($this->tempStore->getCurrentLayout());
   }
 
   /**
    * Tests that the response handler leaves other routes untouched.
    */
   public function testOnResponseIgnoresOtherRoutes(): void {
-    $this->tempStore->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, self::EMPTY_CANVAS_PAGE_LAYOUT_FIXTURE);
+    $this->tempStore->setCurrentLayout(self::EMPTY_CANVAS_PAGE_LAYOUT_FIXTURE);
     $this->getLayoutFixtureSubscriberWithReadFixtureFileMethodReturning(NULL)->onResponse($this->createResponseEventObject('some.other.route'));
-    $this->assertSame(self::EMPTY_CANVAS_PAGE_LAYOUT_FIXTURE, $this->tempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY));
+    $this->assertSame(self::EMPTY_CANVAS_PAGE_LAYOUT_FIXTURE, $this->tempStore->getCurrentLayout());
   }
 
   /**

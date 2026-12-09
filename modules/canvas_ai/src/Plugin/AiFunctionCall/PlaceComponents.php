@@ -125,7 +125,7 @@ final class PlaceComponents extends FunctionCallBase implements ExecutableFuncti
     try {
       $operations = [];
       $all_errors = [];
-      $current_layout = $this->tempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '';
+      $current_layout = $this->tempStore->getCurrentLayout() ?? '';
       $layout_data = Json::decode($current_layout);
       $components_by_uuid = $this->pageBuilderHelper->getComponentsByUuid(
         \is_array($layout_data) ? $layout_data : [],

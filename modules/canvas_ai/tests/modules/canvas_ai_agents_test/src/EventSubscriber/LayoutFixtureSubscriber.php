@@ -19,8 +19,9 @@ use Symfony\Component\HttpKernel\KernelEvents;
  * Both agents need the page's current layout to work. The Canvas UI normally
  * sends it from the client, which is not possible under test, so each test
  * targeting either agent must set a canvas_layout_fixture token naming a JSON
- * file in fixtures/page_layout/. This subscriber loads that file into
- * CanvasAiTempStore for the get_current_layout tool and clears it afterwards.
+ * file in fixtures/page_layout/. This subscriber sets that file as the
+ * request's layout on CanvasAiTempStore for the get_current_layout tool and
+ * clears it afterwards.
  */
 class LayoutFixtureSubscriber implements EventSubscriberInterface {
 
@@ -114,14 +115,11 @@ class LayoutFixtureSubscriber implements EventSubscriberInterface {
     $tokens = Yaml::decode($test->tokens->value ?? '');
     $fixtureName = \is_array($tokens) ? (string) ($tokens[self::FIXTURE_TOKEN] ?? '') : '';
 
-    $this->tempStore->setData(
-      CanvasAiTempStore::CURRENT_LAYOUT_KEY,
-      $this->loadFixture($fixtureName),
-    );
+    $this->tempStore->setCurrentLayout($this->loadFixture($fixtureName));
   }
 
   /**
-   * Clears the layout fixture from tempstore after the test response is built.
+   * Clears the layout fixture after the test response is built.
    */
   public function onResponse(ResponseEvent $event): void {
     if (!$event->isMainRequest()) {
@@ -133,7 +131,7 @@ class LayoutFixtureSubscriber implements EventSubscriberInterface {
       return;
     }
 
-    $this->tempStore->deleteData(CanvasAiTempStore::CURRENT_LAYOUT_KEY);
+    $this->tempStore->setCurrentLayout(NULL);
   }
 
   /**

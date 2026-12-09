@@ -100,7 +100,7 @@ final class EditComponentsTest extends CanvasKernelTestBase {
    */
   public function testEditExistingComponentProps(): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout());
+    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout($this->getCurrentLayout());
 
     $edits = [
       [
@@ -146,7 +146,7 @@ final class EditComponentsTest extends CanvasKernelTestBase {
   #[DataProvider('malformedEditDataProvider')]
   public function testEditComponentsWithMalformedEdits(array $edits, string $expected_error): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout());
+    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout($this->getCurrentLayout());
 
     $result = $this->getToolOutput('canvas_ai:edit_components', ['component_edits' => $edits]);
     $this->assertSame($expected_error, self::normalizeErrorString($result));
@@ -158,7 +158,7 @@ final class EditComponentsTest extends CanvasKernelTestBase {
   #[DataProvider('editValidationErrorProvider')]
   public function testEditComponentsValidationErrors(array $edits, string $expected_error): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getCurrentLayout());
+    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout($this->getCurrentLayout());
 
     $tool = $this->functionCallManager->createInstance('canvas_ai:edit_components');
     $this->assertInstanceOf(EditComponents::class, $tool);
@@ -181,7 +181,7 @@ final class EditComponentsTest extends CanvasKernelTestBase {
    */
   public function testEditComponentInvalidPrimitiveTypeValueReportsError(): void {
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, json_encode([
+    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout(json_encode([
       'regions' => [
         'content' => [
           'nodePathPrefix' => [0],
@@ -248,7 +248,7 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     // checks: the very same media item raises no validation error for it.
     $this->assertSame(1, (int) $this->privilegedUser->id());
     $this->container->get(AccountProxyInterface::class)->setAccount($this->privilegedUser);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getLayoutWithImageComponent());
+    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout($this->getLayoutWithImageComponent());
     $result = $this->getToolOutput('canvas_ai:edit_components', ['component_edits' => $edits]);
     $this->assertStringContainsString('The updates were applied successfully.', $result);
 
@@ -256,7 +256,7 @@ final class EditComponentsTest extends CanvasKernelTestBase {
     $user_a = $this->createUserWithoutMediaAccess();
     $this->assertFalse($media->access('view', $user_a));
     $this->container->get(AccountProxyInterface::class)->setAccount($user_a);
-    $this->container->get(CanvasAiTempStore::class)->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $this->getLayoutWithImageComponent());
+    $this->container->get(CanvasAiTempStore::class)->setCurrentLayout($this->getLayoutWithImageComponent());
     $result = $this->getToolOutput('canvas_ai:edit_components', ['component_edits' => $edits]);
     $this->assertSame(\sprintf('Nothing was applied. Fix every error listed below and call the tool again. ## Edit 0 - %s', self::MEDIA_ACCESS_DENIED_MESSAGE), self::normalizeErrorString($result));
   }

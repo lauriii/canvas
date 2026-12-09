@@ -137,6 +137,13 @@ final class CanvasBuilder extends ControllerBase {
       ], Response::HTTP_BAD_REQUEST);
     }
     $job_id = $prompt['request_id'];
+    // Hand this request's layout to the agents' tools. It is set on every
+    // request, NULL when none was sent, so a request from the code editor or
+    // a node never sees the layout of an earlier request.
+    // @see \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout
+    // Both request branches carry the layout; multipart requests send it as a
+    // JSON string, which normalizePrompt() decodes before this point.
+    $this->canvasAiTempStore->setCurrentLayout(empty($prompt['current_layout']) ? NULL : Json::encode($prompt['current_layout']));
     // The state a previous hop of this turn parked, if any.
     $stored = $this->canvasAiTempStore->getStoredAgentState($job_id);
 
@@ -156,16 +163,6 @@ final class CanvasBuilder extends ControllerBase {
     $agent = $this->agentManager->createInstance($agent_to_call);
     \assert($agent instanceof AiAgentEntityWrapper);
     $this->prepareAgent($agent, $prompt, $image_files, $stored === NULL ? NULL : $stored['state'], $agent_to_call);
-
-    // Store the current layout in the temp store. This will be later used by
-    // the ai agents.
-    // @see \Drupal\canvas_ai\Plugin\AiFunctionCall\GetCurrentLayout.
-    // Both request branches carry the layout; multipart requests send it as a
-    // JSON string, which normalizePrompt() decodes before this point.
-    $current_layout = Json::encode($prompt['current_layout'] ?? '');
-    if (!empty($prompt['current_layout'])) {
-      $this->canvasAiTempStore->setData(CanvasAiTempStore::CURRENT_LAYOUT_KEY, $current_layout);
-    }
 
     $default = $this->providerService->getDefaultProviderForOperationType('chat');
     if (!\is_array($default) || empty($default['provider_id']) || empty($default['model_id'])) {
@@ -1014,7 +1011,7 @@ final class CanvasBuilder extends ControllerBase {
     if (!\is_array($edits)) {
       return NULL;
     }
-    $layout = Json::decode($this->canvasAiTempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '');
+    $layout = Json::decode($this->canvasAiTempStore->getCurrentLayout() ?? '');
     $components_by_uuid = $this->canvasAiPageBuilderHelper->getComponentsByUuid(\is_array($layout) ? $layout : []);
     $component_ids = [];
     foreach ($edits as $edit) {

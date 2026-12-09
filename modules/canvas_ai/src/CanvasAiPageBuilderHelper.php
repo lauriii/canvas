@@ -211,7 +211,7 @@ class CanvasAiPageBuilderHelper {
     // nodePaths can be extracted later from the expected layout.
     $data_to_process = $this->addUuidToAllComponents($data);
 
-    $current_layout = $this->canvasAiTempstore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '';
+    $current_layout = $this->canvasAiTempstore->getCurrentLayout() ?? '';
     $current_layout = Json::decode($current_layout);
     $current_layout = \is_array($current_layout) ? $current_layout : [];
 
@@ -1448,7 +1448,7 @@ class CanvasAiPageBuilderHelper {
    *   TRUE if the target has child components, FALSE otherwise.
    */
   public function hasChildComponents(string $target): bool {
-    $current_layout = $this->canvasAiTempstore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '';
+    $current_layout = $this->canvasAiTempstore->getCurrentLayout() ?? '';
     $current_layout = Json::decode($current_layout);
     $current_layout = \is_array($current_layout) ? $current_layout : [];
 
@@ -1736,8 +1736,8 @@ class CanvasAiPageBuilderHelper {
    * resolved prop values.
    *
    * @param array $current_layout
-   *   The decoded current layout, as stored under
-   *   \Drupal\canvas_ai\CanvasAiTempStore::CURRENT_LAYOUT_KEY.
+   *   The decoded current layout, as returned by
+   *   \Drupal\canvas_ai\CanvasAiTempStore::getCurrentLayout().
    *
    * @return array
    *   An array keyed by component UUID, each value being

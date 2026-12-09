@@ -124,7 +124,7 @@ final class EditComponents extends FunctionCallBase implements ExecutableFunctio
       throw new \Exception('The current user does not have the right permissions to run this tool.');
     }
     try {
-      $current_layout = Json::decode($this->canvasAiTempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '');
+      $current_layout = Json::decode($this->canvasAiTempStore->getCurrentLayout() ?? '');
       $current_layout = \is_array($current_layout) ? $current_layout : [];
       $components_by_uuid = $this->pageBuilderHelper->getComponentsByUuid($current_layout);
 

@@ -111,7 +111,7 @@ final class SetAIGeneratedTemplateData extends FunctionCallBase implements Execu
       }
 
       // Validate if regions are correct.
-      $current_layout = $this->tempStore->getData(CanvasAiTempStore::CURRENT_LAYOUT_KEY) ?? '';
+      $current_layout = $this->tempStore->getCurrentLayout() ?? '';
       foreach (\array_keys($component_structure_array) as $region) {
         $region_error = $this->pageBuilderHelper->validateRegionExists((string) $region, $current_layout);
         if ($region_error !== NULL) {

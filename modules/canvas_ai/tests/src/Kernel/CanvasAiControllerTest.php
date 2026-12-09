@@ -7,6 +7,7 @@ namespace Drupal\Tests\canvas_ai\Kernel;
 use Drupal\ai\OperationType\Chat\ChatInput;
 use Drupal\ai\OperationType\Chat\ChatMessage;
 use Drupal\ai\OperationType\Chat\Tools\ToolsFunctionOutput;
+use Drupal\ai\Service\FunctionCalling\ExecutableFunctionCallInterface;
 use Drupal\ai_agents\Entity\AiAgent;
 use Drupal\ai_agents\PluginBase\AiAgentEntityWrapper;
 use Drupal\ai_agents\PluginInterfaces\AiAgentInterface;
@@ -303,6 +304,46 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     $temp_store = $this->container->get(CanvasAiTempStore::class);
     self::assertNull($temp_store->getStoredConversationState('', 'test-request'));
     self::assertNull($temp_store->getStoredConversationState('test-conversation', 'test-request'));
+  }
+
+  /**
+   * A hop sees only the layout its own request sent.
+   *
+   * The second hop sends no layout, as a hop from the code editor does, so the
+   * get_current_layout tool must not return the layout of the first hop.
+   *
+   * @see \Drupal\canvas_ai\CanvasAiTempStore::getCurrentLayout()
+   */
+  public function testHopWithoutLayoutDoesNotSeeTheLayoutOfAnEarlierHop(): void {
+    $this->setUpAiDevHops();
+
+    $outputs = [];
+    $agent = $this->createMock(AiAgentEntityWrapper::class);
+    $agent->method('determineSolvability')->willReturnCallback(function () use (&$outputs): int {
+      $tool = $this->container->get('plugin.manager.ai.function_calls')->createInstance('canvas_ai:get_current_layout');
+      \assert($tool instanceof ExecutableFunctionCallInterface);
+      $tool->execute();
+      $outputs[] = $tool->getReadableOutput();
+      return AiAgentInterface::JOB_SOLVABLE;
+    });
+    $agent->method('isFinished')->willReturn(TRUE);
+    $agent->method('toArray')->willReturn(['looped' => 1, 'context_tools' => []]);
+    $agent->method('solve')->willReturn('Done.');
+    // Discover the function calls before the agent manager is mocked: their
+    // definitions are altered with the agent manager's definitions.
+    $this->container->get('plugin.manager.ai.function_calls')->getDefinitions();
+    $this->useMockedAgent($agent);
+
+    $layout = ['regions' => ['content' => ['nodePathPrefix' => [0], 'components' => []]]];
+    $this->hop([
+      'messages' => [['role' => 'user', 'text' => 'Add a hero']],
+      'current_layout' => $layout,
+    ]);
+    $this->hop([
+      'messages' => [['role' => 'user', 'text' => 'Create a card component in code']],
+    ]);
+
+    self::assertSame([Json::encode($layout), 'No layout currently stored.'], $outputs);
   }
 
   /**

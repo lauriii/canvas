@@ -93,8 +93,7 @@ final class SetAIGeneratedTemplateDataTest extends CanvasKernelTestBase {
     $layout_json = \json_encode($current_layout);
 
     $this->mockTempStore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
+      ->method('getCurrentLayout')
       ->willReturn($layout_json);
 
     $tool = $this->functionCallManager->createInstance('canvas_ai:set_template_data');
@@ -142,8 +141,7 @@ YAML;
     $layout_json = \json_encode($mock_layout);
 
     $this->mockTempStore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
+      ->method('getCurrentLayout')
       ->willReturn($layout_json);
 
     $result = $this->getTemplateToolOutput($invalid_nested_yaml);
@@ -182,8 +180,7 @@ YAML;
     $layout_json = \json_encode($mock_layout);
 
     $this->mockTempStore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
+      ->method('getCurrentLayout')
       ->willReturn($layout_json);
 
     $result = $this->getTemplateToolOutput($bogus_prop_yaml);
@@ -219,8 +216,7 @@ YAML;
     $layout_json = \json_encode($mock_layout);
 
     $this->mockTempStore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
+      ->method('getCurrentLayout')
       ->willReturn($layout_json);
 
     $result = $this->getTemplateToolOutput($invalid_region_yaml);
@@ -277,8 +273,7 @@ YAML;
     ];
 
     $this->mockTempStore->expects($this->once())
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
+      ->method('getCurrentLayout')
       ->willReturn(\json_encode($mock_layout));
 
     $expected_output = [
@@ -341,8 +336,7 @@ YAML;
       ],
     ]);
     $this->mockTempStore->expects($this->exactly(2))
-      ->method('getData')
-      ->with(CanvasAiTempStore::CURRENT_LAYOUT_KEY)
+      ->method('getCurrentLayout')
       ->willReturn($layout_json);
 
     // The first account ::setUp() creates is user 1, which bypasses access
