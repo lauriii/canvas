@@ -1,10 +1,16 @@
+import { useEffect } from 'react';
 import { Provider } from 'react-redux';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 
+import { useAppDispatch } from '@/app/hooks';
 import { makeStore } from '@/app/store';
-import { setViewportMinHeight, setViewportWidth } from '@/features/ui/uiSlice';
+import {
+  setFirstLoadComplete,
+  setViewportMinHeight,
+  setViewportWidth,
+} from '@/features/ui/uiSlice';
 
 import HeadlessPreview from './HeadlessPreview';
 
@@ -73,6 +79,16 @@ const NavigationBridge = () => {
   return null;
 };
 
+// Resets the first load in a mount effect, as the Editor does when it mounts
+// in the same commit as the preview.
+const ResettingParent = ({ children }: { children: React.ReactNode }) => {
+  const dispatch = useAppDispatch();
+  useEffect(() => {
+    dispatch(setFirstLoadComplete(false));
+  }, [dispatch]);
+  return children;
+};
+
 const SETTINGS: HeadlessSettings = {
   frontendUrl: 'http://localhost:3000',
   frontends: ['http://localhost:3000'],
@@ -85,6 +101,7 @@ function renderPreview(
   viewportMinHeight: number,
   initialEntry = '/node/1',
   routePath = '/:entityType/:entityId',
+  Parent: React.FC<{ children: React.ReactNode }> = ({ children }) => children,
 ) {
   const store = makeStore();
   store.dispatch(setViewportWidth(800));
@@ -97,7 +114,11 @@ function renderPreview(
         <Routes>
           <Route
             path={routePath}
-            element={<HeadlessPreview settings={SETTINGS} autoSavesHash={{}} />}
+            element={
+              <Parent>
+                <HeadlessPreview settings={SETTINGS} autoSavesHash={{}} />
+              </Parent>
+            }
           />
         </Routes>
       </MemoryRouter>
@@ -135,12 +156,13 @@ describe('HeadlessPreview', () => {
     );
   });
 
-  it('shows a notice instead of activating the unsaved sample preview entity', () => {
+  it('shows a notice instead of activating the unsaved sample preview entity', async () => {
     activate.mockClear();
     const store = renderPreview(
       500,
       '/template/node/article/full/sample',
       '/template/:entityType/:bundle/:viewMode/:previewEntityId',
+      ResettingParent,
     );
 
     expect(screen.getByRole('status')).toHaveTextContent(
@@ -148,8 +170,11 @@ describe('HeadlessPreview', () => {
     );
     expect(document.querySelector('iframe')).toBeNull();
     expect(activate).not.toHaveBeenCalled();
-    // The editor frame stays hidden until the first load completes.
-    expect(store.getState().ui.firstLoadComplete).toBe(true);
+    // The editor frame stays hidden until the first load completes, so the
+    // notice must survive a reset by the parent.
+    await waitFor(() =>
+      expect(store.getState().ui.firstLoadComplete).toBe(true),
+    );
   });
 
   it('ignores viewportMinHeight for non-full view modes so the frame is content-sized', async () => {

@@ -18,6 +18,7 @@ import ViewportOverlay from '@/features/layout/previewOverlay/ViewportOverlay';
 import {
   EditorFrameMode,
   selectEditorFrameMode,
+  selectFirstLoadComplete,
   selectViewportMinHeight,
   selectViewportWidth,
   setFirstLoadComplete,
@@ -291,12 +292,18 @@ const HeadlessPreview: React.FC<HeadlessPreviewProps> = ({
   // a content template is not saved.
   const isSample = !entityId && previewEntityId === SAMPLE_PREVIEW_ENTITY_ID;
   const dispatch = useAppDispatch();
+  const firstLoadComplete = useAppSelector(selectFirstLoadComplete);
   useEffect(() => {
-    // No frame loads, so reveal the editor frame for the notice.
-    if (isSample) {
-      dispatch(setFirstLoadComplete(true));
+    if (!isSample || firstLoadComplete) {
+      return;
     }
-  }, [dispatch, isSample]);
+    // No frame loads, so reveal the editor frame for the notice. Like a
+    // frame's load event, this waits for the commit to finish: the Editor
+    // resets the first load in its own effects, which run after this child's
+    // effects when both mount in the same commit.
+    const timeout = setTimeout(() => dispatch(setFirstLoadComplete(true)));
+    return () => clearTimeout(timeout);
+  }, [dispatch, isSample, firstLoadComplete]);
   const autoSavesHashRef = useRef(autoSavesHash);
   autoSavesHashRef.current = autoSavesHash;
   const currentFrame = useMemo<PreviewFrameDescriptor | null>(() => {
