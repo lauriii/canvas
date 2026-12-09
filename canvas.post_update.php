@@ -21,6 +21,7 @@ use Drupal\canvas\PageVariantMigration;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\BlockComponent;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
+use Drupal\canvas\RequiredConfig;
 use Drupal\Component\Serialization\Json;
 use Drupal\Core\Cache\CacheTagsInvalidatorInterface;
 use Drupal\Core\Config\Entity\ConfigEntityUpdater;
@@ -914,4 +915,15 @@ function canvas_post_update_0033_install_style_library_entity_type(): void {
   if ($update_manager->getEntityType(StyleLibrary::ENTITY_TYPE_ID) === NULL) {
     $update_manager->installEntityType(\Drupal::entityTypeManager()->getDefinition(StyleLibrary::ENTITY_TYPE_ID));
   }
+}
+
+/**
+ * Creates required config that recipes skipped on existing sites.
+ *
+ * A recipe that installed Canvas or Canvas Personalization without importing
+ * their config left out the locked text formats, editors, image styles, the
+ * default Segment and the Personalization Components.
+ */
+function canvas_post_update_0034_create_missing_required_config(): void {
+  RequiredConfig::ensureExists();
 }

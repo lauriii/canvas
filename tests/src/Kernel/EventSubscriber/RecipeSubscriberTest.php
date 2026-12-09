@@ -161,6 +161,28 @@ final class RecipeSubscriberTest extends KernelTestBase {
   }
 
   /**
+   * Tests the post-update restores required config on existing sites.
+   *
+   * @legacy-covers \canvas_post_update_0034_create_missing_required_config
+   */
+  public function testPostUpdateCreatesMissingRequiredConfig(): void {
+    $recipe = Recipe::createFromDirectory(self::FIXTURES_DIR . '/component_reason_sync');
+    RecipeRunner::processRecipe($recipe);
+    Editor::load('canvas_html_inline')?->delete();
+    FilterFormat::load('canvas_html_inline')?->delete();
+    ImageStyle::load('canvas_avatar')?->delete();
+    $this->assertNull(FilterFormat::load('canvas_html_inline'));
+    $this->assertNull(ImageStyle::load('canvas_avatar'));
+
+    \Drupal::moduleHandler()->loadInclude('canvas', 'php', 'canvas.post_update');
+    canvas_post_update_0034_create_missing_required_config();
+
+    $this->assertInstanceOf(FilterFormat::class, FilterFormat::load('canvas_html_inline'));
+    $this->assertInstanceOf(Editor::class, Editor::load('canvas_html_inline'));
+    $this->assertInstanceOf(ImageStyle::class, ImageStyle::load('canvas_avatar'));
+  }
+
+  /**
    * Tests config shipped by a parent recipe wins over a nested Canvas install.
    */
   public function testParentRecipeConfigWinsOverNestedCanvasInstall(): void {
