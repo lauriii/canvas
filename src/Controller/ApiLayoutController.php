@@ -293,7 +293,6 @@ final class ApiLayoutController {
       // up its version there.
       // A config import can delete the marker. It is recreated from the
       // module's install config.
-      // @see canvas_post_update_0032_install_empty_slot_marker()
       $empty_slot_marker = Marker::ensureComponent(Marker::EMPTY_SLOT_LOCAL_ID);
       $data['emptySlotMarkerType'] = $empty_slot_marker->id() . '@' . $empty_slot_marker->getActiveVersion();
     }
