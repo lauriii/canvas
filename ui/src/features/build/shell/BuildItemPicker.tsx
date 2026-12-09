@@ -3,6 +3,8 @@ import clsx from 'clsx';
 import { CheckIcon, MagnifyingGlassIcon } from '@radix-ui/react-icons';
 import { Button, Flex, Skeleton, Text, TextField } from '@radix-ui/themes';
 
+import GroupLabel from '@/features/build/shell/GroupLabel';
+
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { BuildItem } from '@/features/build/shell/BuildItemCrumbs';
 
@@ -315,13 +317,13 @@ const BuildItemPicker = <T extends BuildItem>({
           className={styles.group}
           aria-labelledby={`${id}-group-${groupIndex}`}
         >
-          <div
+          <GroupLabel
             id={`${id}-group-${groupIndex}`}
             role="presentation"
             className={styles.groupLabel}
           >
             {group.label}
-          </div>
+          </GroupLabel>
           {groupOptions}
         </div>
       );

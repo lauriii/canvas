@@ -75,9 +75,6 @@
   align-items: center;
   height: 24px;
   padding-inline: var(--space-2);
-  color: var(--gray-11);
-  font-size: var(--font-size-1);
-  font-weight: 500;
 }
 
 /* Groups after the first are set off by a rule, as in a menu. */
