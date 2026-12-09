@@ -357,8 +357,11 @@ export const toastInEditModeChange = (
 ) =>
   toast(`${name} ${hidden ? 'hidden from' : 'shown to'} editors`, {
     action: { label: 'Undo', onClick: undo },
-    // The default toast is sized for a word or two.
+    // The default toast is sized for a word or two, in Edit's blue. Build
+    // changes it, so this one is neutral, as in Build's other chrome.
     style: {
+      background: 'var(--gray-12)',
+      color: 'var(--gray-1)',
       width: 'auto',
       maxWidth: '480px',
       padding: '0 var(--space-2) 0 var(--space-3)',

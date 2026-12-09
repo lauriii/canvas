@@ -235,6 +235,7 @@ export const FolderInEditSwitch: React.FC<{
         weight={inEditMode.total > 0 ? 'medium' : undefined}
         color={inEditMode.total > 0 ? undefined : 'gray'}
         id={countId}
+        wrap="nowrap"
         data-testid="canvas-folder-in-edit-mode"
       >
         {inEditMode.total > 0
@@ -257,6 +258,8 @@ export const FolderInEditSwitch: React.FC<{
  *   The item, as listed.
  * @param name
  *   The item's name, for the toast: "Search form hidden from editors".
+ * @param inEditMode
+ *   Whether Edit offers the item now, which the change turns around.
  */
 const useChangeItemInEditMode = (
   kind: EditModeKitKind,
