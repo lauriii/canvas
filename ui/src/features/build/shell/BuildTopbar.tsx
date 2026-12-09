@@ -325,7 +325,7 @@ const BuildTopbar = () => {
               {isTemplateEditor && <TemplatePreviewEntitySelector />}
             </Flex>
             <Flex align="center" justify="end" gap="2">
-              <BuildSearch showButton={!isEditor} />
+              <BuildSearch compact={isEditor} />
               <NotificationBell />
               {isCanvasEditor && <PreviewControls isPreview={false} />}
               <UnpublishedChanges />

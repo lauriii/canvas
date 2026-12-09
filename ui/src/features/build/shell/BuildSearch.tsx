@@ -7,8 +7,10 @@ import {
   Badge,
   Button,
   Dialog,
+  IconButton,
   Kbd,
   Text,
+  Tooltip,
   VisuallyHidden,
 } from '@radix-ui/themes';
 
@@ -25,8 +27,10 @@ import {
   useWorkspaceReturn,
   withFrom,
 } from '@/features/build/shell/workspaceReturn';
+import useMediaQuery from '@/hooks/useMediaQuery';
 import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
 import { useGetBrandKitQuery } from '@/services/brandKit';
+import { getShortcutLabel, isMacPlatform } from '@/utils/shortcuts';
 
 import type {
   BuildItem,
@@ -189,13 +193,19 @@ const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
  * results are one list, each labeled with its kind.
  * Enter opens the item's editor, ⌥Enter its item page where it has one. It
  * searches the lists Build has already loaded: there is no search request.
- * ⌘K (Ctrl+K) opens it anywhere in Build, also in an editor, where the
- * button isn't shown.
+ * ⌘K (Ctrl K) opens it anywhere in Build.
  *
- * @param showButton
- *   (optional) Whether to show the top bar's button. Defaults to true.
+ * Its top bar button reads "Search Build ⌘K". Compact, in an editor or in a
+ * narrow window, it is a magnifier, named with its shortcut in a tooltip.
+ *
+ * @param compact
+ *   (optional) Whether to show the button as a magnifier only. Defaults to
+ *   false.
  */
-const BuildSearch = ({ showButton = true }: { showButton?: boolean }) => {
+const BuildSearch = ({ compact = false }: { compact?: boolean }) => {
+  const isNarrow = useMediaQuery('(max-width: 1099px)');
+  const shortcut = getShortcutLabel('K');
+  const keyShortcut = isMacPlatform() ? 'Meta+K' : 'Control+K';
   const [isOpen, setIsOpen] = useState(false);
   // Where focus was, to give it back on close: e.g. the code editor, which
   // has no button to give it to.
@@ -214,20 +224,36 @@ const BuildSearch = ({ showButton = true }: { showButton?: boolean }) => {
 
   return (
     <Dialog.Root open={isOpen} onOpenChange={handleOpenChange}>
-      {showButton && (
+      {compact || isNarrow ? (
+        <Dialog.Trigger>
+          <Tooltip content={`Search Build (${shortcut})`} side="bottom">
+            <IconButton
+              size="2"
+              variant="ghost"
+              color="gray"
+              className={styles.searchIconButton}
+              aria-label="Search Build"
+              aria-keyshortcuts={keyShortcut}
+              data-testid="canvas-build-search"
+            >
+              <MagnifyingGlassIcon width="16" height="16" />
+            </IconButton>
+          </Tooltip>
+        </Dialog.Trigger>
+      ) : (
         <Dialog.Trigger>
           <Button
-            size="1"
+            size="2"
             variant="surface"
             color="gray"
             className={styles.searchButton}
-            // Narrow top bars hide the label.
             aria-label="Search Build"
+            aria-keyshortcuts={keyShortcut}
             data-testid="canvas-build-search"
           >
-            <MagnifyingGlassIcon />
+            <MagnifyingGlassIcon width="16" height="16" />
             <span className={styles.searchLabel}>Search Build</span>
-            <Kbd size="1">⌘K</Kbd>
+            <Kbd size="1">{shortcut}</Kbd>
           </Button>
         </Dialog.Trigger>
       )}

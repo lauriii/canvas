@@ -282,26 +282,29 @@
   background: white;
 }
 
-/* Search Build ⌘K */
+/* Search Build ⌘K: as tall as the buttons around it. */
 .searchButton.searchButton {
   justify-content: flex-start;
-  width: 220px;
-  color: var(--gray-11);
+  width: 240px;
+  color: var(--gray-10);
   font-weight: 400;
+}
+
+.searchButton.searchButton svg {
+  color: var(--gray-11);
 }
 
 .searchButton kbd {
   margin-left: auto;
 }
 
-@media (max-width: 1100px) {
-  .searchButton.searchButton {
-    width: auto;
-  }
-
-  .searchLabel {
-    display: none;
-  }
+/* As big as the bell beside it. Ghost buttons pull out by their padding:
+   the top bar's gap stays even. */
+.searchIconButton.searchIconButton {
+  box-sizing: border-box;
+  width: var(--space-6);
+  height: var(--space-6);
+  margin: 0;
 }
 
 .searchDialog {

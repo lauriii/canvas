@@ -493,6 +493,10 @@ describe('BuildShell', () => {
   describe('in an editor', () => {
     it('narrows the navigation to a rail, with Add and Layers', async () => {
       renderBuild('/pattern/hero');
+      // "Search Build" is a magnifier in an editor.
+      expect(screen.getByTestId('canvas-build-search')).toHaveAccessibleName(
+        'Search Build',
+      );
       expect(
         within(nav()).getByRole('link', { name: 'Patterns', current: 'page' }),
       ).toBeInTheDocument();
