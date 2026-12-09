@@ -322,8 +322,9 @@ interface BuildSectionPageProps<T> {
   footer?: ReactNode;
 }
 
-// What a click on these leaves to them, instead of opening the row.
-const INTERACTIVE = 'a, button, input, label, select, [role="menuitem"]';
+// What a click on these leaves to them, instead of opening the row (or, in
+// Editors' library, the folder).
+export const INTERACTIVE = 'a, button, input, label, select, [role="menuitem"]';
 
 /**
  * A Build section's list page.

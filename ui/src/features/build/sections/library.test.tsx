@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   setComponentHidden: vi.fn(),
   setFolderHidden: vi.fn(),
   createFolder: vi.fn(),
+  updateFolder: vi.fn(),
   deleteFolder: vi.fn(),
   toast: vi.fn(),
   // The folders as the server has them, when not `folders` below.
@@ -151,6 +152,15 @@ const folders = {
     items: [],
     hiddenInEditMode: true,
   },
+  // Holds only a block the listing leaves out, such as a disabled one.
+  forms: {
+    id: 'forms',
+    name: 'Forms',
+    type: 'component',
+    weight: 3,
+    items: ['block.disabled_form_block'],
+    hiddenInEditMode: null,
+  },
   layouts: {
     id: 'layouts',
     name: 'Layouts',
@@ -213,7 +223,13 @@ vi.mock(import('@/services/componentAndLayout'), async (importOriginal) => ({
     },
     { isLoading: false },
   ]) as never,
-  useUpdateFolderMutation: (() => [resolved, { isLoading: false }]) as never,
+  useUpdateFolderMutation: (() => [
+    (args: unknown) => {
+      mocks.updateFolder(args);
+      return resolved();
+    },
+    { isLoading: false },
+  ]) as never,
   useDeleteFolderMutation: (() => [
     (id: string) => {
       mocks.deleteFolder(id);
@@ -263,6 +279,7 @@ beforeEach(() => {
   mocks.setComponentHidden.mockClear();
   mocks.setFolderHidden.mockClear();
   mocks.createFolder.mockClear();
+  mocks.updateFolder.mockClear();
   mocks.deleteFolder.mockClear();
   mocks.folders = null;
   mocks.toast.mockClear();
@@ -307,6 +324,8 @@ describe('EditorsLibrarySection', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText('Card')).not.toBeInTheDocument();
     expect(screen.queryByText('Page content')).not.toBeInTheDocument();
+    // Edit's Add leaves it out too, and nothing in it can be moved.
+    expect(screen.queryByText('Forms')).not.toBeInTheDocument();
   });
 
   it('shows a folder to editors, with a toast to undo it', async () => {
@@ -461,10 +480,34 @@ describe('EditorsLibrarySection', () => {
       screen.getByRole('textbox', { name: 'Folder name' }),
       'Forms',
     );
+    // jsdom submits the dialog's form on a dispatched click only.
     fireEvent.click(screen.getByRole('button', { name: 'Create folder' }));
     expect(mocks.createFolder).toHaveBeenCalledWith({
       name: 'Forms',
       type: 'component',
+    });
+  });
+
+  it('renames a folder', async () => {
+    renderAt('/build/library');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for Other' }),
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rename…' }));
+    const field = screen.getByRole('textbox', { name: 'Folder name' });
+    expect(field).toHaveValue('Other');
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Misc');
+    // jsdom submits the dialog's form on a dispatched click only.
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    expect(mocks.updateFolder).toHaveBeenCalledWith({
+      id: 'other',
+      changes: {
+        name: 'Misc',
+        weight: 0,
+        items: ['js.card', 'sdc.theme.heading'],
+      },
     });
   });
 

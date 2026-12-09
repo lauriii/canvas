@@ -48,6 +48,7 @@ import Library from '@/components/sidePanel/Library';
 import { useSeeAsEditors } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import {
   BuildSectionHeader,
+  INTERACTIVE,
   useBuildListParams,
 } from '@/features/build/BuildSectionPage';
 import {
@@ -327,6 +328,11 @@ type FolderDialogState =
 
 /**
  * Names a new folder, or renames one.
+ *
+ * A dialog, as a table row has no room for the side panel's inline field
+ * (FolderNameInput). It validates the name the same way.
+ *
+ * @see validateFolderNameClientSide()
  */
 const FolderNameDialog = ({
   state,
@@ -531,9 +537,6 @@ export const SeeAsEditorsSheet = ({
   );
 };
 
-// What a click on these leaves to them, instead of opening the folder.
-const INTERACTIVE = 'a, button, input, label, select, [role="menuitem"]';
-
 const FolderRow = ({
   folder,
   items,
@@ -695,8 +698,11 @@ const NO_FOLDER = '';
  * One kind of item, components or patterns, as a tree: each folder, then its
  * items when it is open.
  *
- * Folders start closed. While searching or filtering, folders with a match
- * start open, and those with none are left out.
+ * Folders start closed, unless there is only one group. While searching or
+ * filtering, folders with a match start open, and those with none are left
+ * out. So are folders that hold only items the listing leaves out, such as
+ * disabled blocks: Edit's Add leaves them out too, and nothing in them can be
+ * moved. Empty folders, such as a new one, are listed.
  */
 const KindTree = ({
   kind,
@@ -716,17 +722,6 @@ const KindTree = ({
   onDeleteFolder: (folder: FolderInList) => void;
 }) => {
   const isFiltering = !!query || show !== 'all';
-  // The folders toggled from how they start.
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => setToggled(new Set()), [isFiltering]);
-  const toggle = (id: string) =>
-    setToggled((current) => {
-      const next = new Set(current);
-      if (!next.delete(id)) {
-        next.add(id);
-      }
-      return next;
-    });
 
   const { folderEntries, topLevel } = useMemo(() => {
     const { folderComponents, topLevelComponents } = folderfyComponents(
@@ -764,11 +759,16 @@ const KindTree = ({
     a.name.localeCompare(b.name);
 
   const groups = [
-    ...folderEntries.map((folder) => ({
-      id: folder.id,
-      folder,
-      all: Object.values(folder.items) as LibraryItem[],
-    })),
+    ...folderEntries
+      .map((folder) => ({
+        id: folder.id,
+        folder,
+        all: Object.values(folder.items) as LibraryItem[],
+      }))
+      .filter(
+        ({ id, all }) =>
+          all.length > 0 || (folders?.folders[id]?.items ?? []).length === 0,
+      ),
     ...(topLevel.length
       ? [{ id: NO_FOLDER, folder: null, all: topLevel }]
       : []),
@@ -778,6 +778,19 @@ const KindTree = ({
       shown: group.all.filter(matches).sort(byName),
     }))
     .filter((group) => !isFiltering || group.shown.length > 0);
+
+  const startOpen = isFiltering || groups.length === 1;
+  // The folders toggled from how they start.
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => setToggled(new Set()), [startOpen]);
+  const toggle = (id: string) =>
+    setToggled((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) {
+        next.add(id);
+      }
+      return next;
+    });
 
   if (groups.length === 0) {
     return (
@@ -804,7 +817,7 @@ const KindTree = ({
       </Table.Header>
       <Table.Body>
         {groups.map((group) => {
-          const isOpen = isFiltering !== toggled.has(group.id);
+          const isOpen = startOpen !== toggled.has(group.id);
           return (
             <Fragment key={group.id || 'none'}>
               {group.folder ? (
