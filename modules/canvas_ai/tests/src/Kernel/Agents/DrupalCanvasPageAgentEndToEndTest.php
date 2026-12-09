@@ -196,16 +196,17 @@ final class DrupalCanvasPageAgentEndToEndTest extends CanvasKernelTestBase {
   }
 
   /**
-   * A selection from an earlier turn does not reach the next turn's prompt.
+   * The system prompt is the same across turns with a different selection.
    *
    * The selection, page title and page description reach the agent in the
-   * context block of each user message, not in the system prompt, so the
+   * context block of the latest user message, not in the system prompt, so the
    * system prompt stays the same from turn to turn. With tool calls kept in
    * history, the next turn still carries the earlier turn's context block,
    * which names the old selection; the prompt tells the agent to read the
-   * selection from the latest user message only.
+   * selection from the latest user message only. A replay cannot show which
+   * component the model scopes to, so this pins the requests it receives.
    */
-  public function testSelectionFromAnEarlierTurnDoesNotScopeTheNextTurn(): void {
+  public function testSystemPromptIsStableAcrossTurnsWithDifferentSelection(): void {
     $this->config('canvas_ai.settings')->set('keep_tool_calls_in_history', TRUE)->save();
     $inputs = [];
     $this->container->get(EventDispatcherInterface::class)->addListener(
