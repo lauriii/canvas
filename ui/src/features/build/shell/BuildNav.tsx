@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { Link, useLocation } from 'react-router';
 import ExtensionIcon from '@assets/icons/extension-sm.svg?react';
 import { DoubleArrowRightIcon } from '@radix-ui/react-icons';
-import { IconButton, Text, Theme, Tooltip } from '@radix-ui/themes';
+import { IconButton, Popover, Text, Theme, Tooltip } from '@radix-ui/themes';
 
 import { getReviewSection } from '@/components/review/utils';
 import { useBuildRoute } from '@/features/build/shell/buildRoute';
@@ -166,42 +166,76 @@ const useNavEntries = (): NavEntry[] => {
   return [...sectionEntries, ...extensionEntries];
 };
 
+/**
+ * Splits navigation entries into runs of the same group, in order.
+ */
+const groupEntries = (entries: NavEntry[]) =>
+  entries.reduce<{ group: string; entries: NavEntry[] }[]>((groups, entry) => {
+    const last = groups[groups.length - 1];
+    if (last && last.group === entry.group) {
+      last.entries.push(entry);
+    } else {
+      groups.push({ group: entry.group, entries: [entry] });
+    }
+    return groups;
+  }, []);
+
 interface ExpandedNavProps {
   entries: NavEntry[];
   onNavigate?: () => void;
 }
 
-const ExpandedNav = ({ entries, onNavigate }: ExpandedNavProps) => (
-  <>
-    {entries.map((entry, index) => {
-      const startsGroup =
-        entry.group && entry.group !== entries[index - 1]?.group;
-      return (
-        <div key={entry.id} className={styles.entryWrapper}>
-          {startsGroup && (
-            <Text as="div" size="1" className={styles.groupLabel}>
-              {entry.group}
-            </Text>
-          )}
-          <Link
-            to={entry.path}
-            className={clsx(styles.entry, entry.isActive && styles.active)}
-            aria-current={entry.isActive ? 'page' : undefined}
-            onClick={onNavigate}
+/**
+ * The expanded navigation's entries, under their group labels.
+ *
+ * Each labeled group is a group for assistive technology too.
+ */
+const ExpandedNav = ({ entries, onNavigate }: ExpandedNavProps) => {
+  const idPrefix = useId();
+  return (
+    <>
+      {groupEntries(entries).map(({ group, entries: groupEntryList }) => {
+        const labelId = `${idPrefix}-${group}`;
+        return (
+          <div
+            key={group || 'none'}
+            className={styles.group}
+            role={group ? 'group' : undefined}
+            aria-labelledby={group ? labelId : undefined}
           >
-            <span className={styles.icon} aria-hidden="true">
-              {entry.icon}
-            </span>
-            <span className={styles.label}>{entry.label}</span>
-            {entry.count !== undefined && (
-              <span className={styles.count}>{entry.count}</span>
+            {group && (
+              <Text
+                as="div"
+                size="1"
+                id={labelId}
+                className={styles.groupLabel}
+              >
+                {group}
+              </Text>
             )}
-          </Link>
-        </div>
-      );
-    })}
-  </>
-);
+            {groupEntryList.map((entry) => (
+              <Link
+                key={entry.id}
+                to={entry.path}
+                className={clsx(styles.entry, entry.isActive && styles.active)}
+                aria-current={entry.isActive ? 'page' : undefined}
+                onClick={onNavigate}
+              >
+                <span className={styles.icon} aria-hidden="true">
+                  {entry.icon}
+                </span>
+                <span className={styles.label}>{entry.label}</span>
+                {entry.count !== undefined && (
+                  <span className={styles.count}>{entry.count}</span>
+                )}
+              </Link>
+            ))}
+          </div>
+        );
+      })}
+    </>
+  );
+};
 
 interface BuildNavProps {
   // "expanded" on list and item pages, "rail" while an item's editor is open.
@@ -216,7 +250,8 @@ interface BuildNavProps {
  * Expanded, it lists Build's sections in labeled groups, with counts. While
  * an item's editor is open, it narrows to a rail of icons with tooltips: the
  * current section stays highlighted, and "»" opens the expanded navigation
- * over the editor.
+ * in a popover over the editor. The popover keeps focus until it closes, and
+ * then returns it to "»".
  *
  * @see useBuildSectionAccess()
  */
@@ -224,26 +259,11 @@ const BuildNav = ({ variant, tools }: BuildNavProps) => {
   const entries = useNavEntries();
   const { pathname } = useLocation();
   const [isOverlayOpen, setIsOverlayOpen] = useState(false);
-  const overlayRef = useRef<HTMLDivElement>(null);
 
   // Close the overlay when the route changes, or the rail goes.
   useEffect(() => {
     setIsOverlayOpen(false);
   }, [pathname, variant]);
-
-  useEffect(() => {
-    if (!isOverlayOpen) {
-      return;
-    }
-    overlayRef.current?.querySelector<HTMLElement>('a')?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsOverlayOpen(false);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [isOverlayOpen]);
 
   if (variant === 'expanded') {
     return (
@@ -272,58 +292,65 @@ const BuildNav = ({ variant, tools }: BuildNavProps) => {
             <hr className={styles.separator} />
           </>
         )}
-        {entries.map((entry, index) => (
-          <div key={entry.id} className={styles.railEntryWrapper}>
-            {index > 0 && entry.group !== entries[index - 1].group && (
-              <hr className={styles.separator} />
-            )}
-            <Tooltip content={entry.label} side="right">
-              <Link
-                to={entry.path}
-                className={clsx(
-                  styles.railEntry,
-                  entry.isActive && styles.active,
-                )}
-                aria-label={entry.label}
-                aria-current={entry.isActive ? 'page' : undefined}
-              >
-                {entry.icon}
-              </Link>
-            </Tooltip>
-          </div>
-        ))}
-        <Tooltip content="Show Build navigation" side="right">
-          <IconButton
-            variant="ghost"
-            color="gray"
-            className={styles.expandButton}
-            aria-label="Show Build navigation"
-            aria-expanded={isOverlayOpen}
-            onClick={() => setIsOverlayOpen(true)}
-          >
-            <DoubleArrowRightIcon />
-          </IconButton>
-        </Tooltip>
-        {isOverlayOpen && (
-          <>
+        {groupEntries(entries).map(
+          ({ group, entries: groupEntryList }, index) => (
             <div
-              className={styles.backdrop}
-              onClick={() => setIsOverlayOpen(false)}
-              aria-hidden="true"
-            />
-            <div
-              ref={overlayRef}
-              className={clsx(styles.expanded, styles.overlay)}
-              role="dialog"
-              aria-label="Build navigation"
+              key={group || 'none'}
+              className={styles.railGroup}
+              role={group ? 'group' : undefined}
+              aria-label={group || undefined}
             >
-              <ExpandedNav
-                entries={entries}
-                onNavigate={() => setIsOverlayOpen(false)}
-              />
+              {index > 0 && <hr className={styles.separator} />}
+              {groupEntryList.map((entry) => (
+                <Tooltip key={entry.id} content={entry.label} side="right">
+                  <Link
+                    to={entry.path}
+                    className={clsx(
+                      styles.railEntry,
+                      entry.isActive && styles.active,
+                    )}
+                    aria-label={entry.label}
+                    aria-current={entry.isActive ? 'page' : undefined}
+                  >
+                    {entry.icon}
+                  </Link>
+                </Tooltip>
+              ))}
             </div>
-          </>
+          ),
         )}
+        <Popover.Root
+          modal
+          open={isOverlayOpen}
+          onOpenChange={setIsOverlayOpen}
+        >
+          <Tooltip content="Show Build navigation" side="right">
+            <Popover.Trigger>
+              <IconButton
+                variant="ghost"
+                color="gray"
+                className={styles.expandButton}
+                aria-label="Show Build navigation"
+              >
+                <DoubleArrowRightIcon />
+              </IconButton>
+            </Popover.Trigger>
+          </Tooltip>
+          <Popover.Content
+            side="right"
+            align="end"
+            sideOffset={8}
+            className={styles.overlay}
+            aria-label="Build navigation"
+            // Escape closes the navigation only, not the editor's selection.
+            onEscapeKeyDown={(event) => event.stopPropagation()}
+          >
+            <ExpandedNav
+              entries={entries}
+              onNavigate={() => setIsOverlayOpen(false)}
+            />
+          </Popover.Content>
+        </Popover.Root>
       </nav>
     </Theme>
   );

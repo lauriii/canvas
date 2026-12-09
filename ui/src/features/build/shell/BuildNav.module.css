@@ -91,10 +91,17 @@
   gap: var(--space-1);
 }
 
-.railEntryWrapper {
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.railGroup {
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: var(--space-1);
 }
 
 .railEntry {
@@ -128,18 +135,12 @@
   margin: auto 0 0;
 }
 
-.backdrop {
-  position: fixed;
-  z-index: 2;
-  inset: var(--topbar-height) 0 0 0;
-}
-
-.overlay {
-  position: absolute;
-  z-index: 3;
-  top: 0;
-  left: 0;
-  box-shadow: var(--shadow-5);
+.overlay.overlay {
+  overflow-y: auto;
+  width: var(--build-nav-width);
+  max-height: calc(100vh - var(--topbar-height) - var(--space-4));
+  padding: var(--space-2) 10px;
+  background: var(--gray-2);
 }
 
 .maskIcon {

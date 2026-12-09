@@ -8,7 +8,13 @@ import {
 } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 
 import { makeStore } from '@/app/store';
 import { PatternCrumb } from '@/features/build/shell/BuildItemCrumbs';
@@ -251,7 +257,9 @@ describe('BuildShell', () => {
       'Brand kit',
       "Editors' library",
     ]);
-    expect(within(nav()).getByText('Layouts')).toBeInTheDocument();
+    expect(
+      within(nav()).getByRole('group', { name: 'Layouts' }),
+    ).toHaveTextContent('LayoutsPatterns2Content templates');
     expect(
       within(nav()).getByRole('link', { current: 'page' }),
     ).toHaveTextContent('Patterns');
@@ -309,7 +317,7 @@ describe('BuildShell', () => {
   });
 
   describe('in an editor', () => {
-    it('narrows the navigation to a rail, with Add and Layers', () => {
+    it('narrows the navigation to a rail, with Add and Layers', async () => {
       renderBuild('/pattern/hero');
       expect(
         within(nav()).getByRole('link', { name: 'Patterns', current: 'page' }),
@@ -324,9 +332,19 @@ describe('BuildShell', () => {
       fireEvent.click(
         screen.getByRole('button', { name: 'Show Build navigation' }),
       );
+      const overlay = screen.getByRole('dialog', { name: 'Build navigation' });
+      expect(overlay).toHaveTextContent('Brand kit');
+
+      // Escape closes it and gives focus back to "»".
+      fireEvent.keyDown(overlay, { key: 'Escape' });
       expect(
-        screen.getByRole('dialog', { name: 'Build navigation' }),
-      ).toHaveTextContent('Brand kit');
+        screen.queryByRole('dialog', { name: 'Build navigation' }),
+      ).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: 'Show Build navigation' }),
+        ).toHaveFocus(),
+      );
     });
 
     it('names the item in the breadcrumb, with a menu of the others', () => {
