@@ -240,6 +240,14 @@ describe('BuildShell', () => {
     expect(selectLastBuildSection(store.getState())).toBe('patterns');
   });
 
+  it('keeps the page Build was entered from on its navigation links', () => {
+    renderBuild('/build/patterns?from=%2Feditor%2Fcanvas_page%2F7');
+    fireEvent.click(within(nav()).getByRole('link', { name: 'Brand kit' }));
+    expect(location()).toBe(
+      '/build/brand-kit?from=%2Feditor%2Fcanvas_page%2F7',
+    );
+  });
+
   it("says so in a section the user can't use, and keeps the navigation", () => {
     renderBuild('/build/page-templates');
     expect(

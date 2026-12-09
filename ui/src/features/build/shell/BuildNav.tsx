@@ -13,6 +13,10 @@ import {
   useBuildSectionAccess,
 } from '@/features/build/shell/buildSections';
 import {
+  useWorkspaceReturn,
+  withFrom,
+} from '@/features/build/shell/workspaceReturn';
+import {
   getBuildOrigin,
   isExtensionInMode,
   TASK_FROM_PARAM,
@@ -105,11 +109,14 @@ const useSectionCounts = (
  *
  * Each section is listed when the user may use it. Unpublished changes is
  * listed only while there are some. Page extensions that appear in Build are
- * listed last, under "Extensions".
+ * listed last, under "Extensions". Links keep the page Build was entered from
+ * (?from=).
  */
 const useNavEntries = (): NavEntry[] => {
   const { pathname, search } = useLocation();
   const { section: currentSection } = useBuildRoute();
+  // The page Build was entered from goes along, for "Back to <page>".
+  const { from } = useWorkspaceReturn();
   const isPermitted = useBuildSectionAccess();
   const counts = useSectionCounts(isPermitted);
   const pageExtensions: PageExtension[] =
@@ -121,6 +128,7 @@ const useNavEntries = (): NavEntry[] => {
       (section.id !== 'changes' || (counts.changes ?? 0) > 0),
   ).map((section): NavEntry => ({
     ...section,
+    path: withFrom(section.path, from),
     count: counts[section.id],
     isActive: section.id === currentSection,
   }));
@@ -131,13 +139,14 @@ const useNavEntries = (): NavEntry[] => {
       return {
         id: `page-ext-${extension.id}`,
         // An extension in both modes is opened with the Build route it was
-        // opened from, so its page stays in Build.
+        // opened from, so its page stays in Build. That takes the place of
+        // the page Build was entered from.
         // @see getExtensionOrigin()
         path: isExtensionInMode(extension, 'edit')
           ? `${path}?${new URLSearchParams({
               [TASK_FROM_PARAM]: getBuildOrigin(pathname, search) ?? BUILD_PATH,
             })}`
-          : path,
+          : withFrom(path, from),
         label: extension.name,
         group: 'Extensions',
         icon: extension.icon ? (
