@@ -212,7 +212,9 @@ final class StyleLibrary extends ConfigEntityBase implements CanvasHttpApiEligib
   public static function libraryDefinitions(string $library_id, array $styles): array {
     $definitions = [];
     foreach ($styles as $style_id => $style) {
-      if (!\is_array($style) || !preg_match(ComponentStyles::STYLE_ID_PATTERN, (string) $style_id)) {
+      // Config validation rejects these too. PHP keeps all-digit array keys
+      // as integers, which break code that expects string style IDs.
+      if (!\is_array($style) || !preg_match(ComponentStyles::STYLE_ID_PATTERN, (string) $style_id) || ctype_digit((string) $style_id)) {
         continue;
       }
       // Defensive: config validation already rejects these.
@@ -259,6 +261,13 @@ final class StyleLibrary extends ConfigEntityBase implements CanvasHttpApiEligib
       $style_id = (string) $style_id;
       if (!preg_match(ComponentStyles::STYLE_ID_PATTERN, $style_id)) {
         $context->buildViolation('"%id" is not a valid style ID. Style IDs contain only lowercase letters, numbers, and underscores.', ['%id' => $style_id])
+          ->atPath($style_id)
+          ->addViolation();
+        continue;
+      }
+      // PHP keeps all-digit array keys as integers.
+      if (ctype_digit($style_id)) {
+        $context->buildViolation('"%id" is not a valid style ID. Style IDs need at least one letter or underscore.', ['%id' => $style_id])
           ->atPath($style_id)
           ->addViolation();
         continue;

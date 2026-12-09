@@ -94,8 +94,10 @@ final class PolyfillStyleSource implements StyleSourceInterface {
     $definitions = [];
     foreach ((new YamlDiscovery('utilities', $directories))->findAll() as $provider => $styles) {
       foreach ((array) $styles as $id => $definition) {
-        // Core rejects these IDs; skip them rather than break every page.
-        if (!\is_array($definition) || !preg_match(ComponentStyles::STYLE_ID_PATTERN, (string) $id)) {
+        // Core rejects IDs outside its pattern. PHP keeps all-digit IDs as
+        // integer keys, which break code that expects string style IDs. Skip
+        // both rather than break every page.
+        if (!\is_array($definition) || !preg_match(ComponentStyles::STYLE_ID_PATTERN, (string) $id) || ctype_digit((string) $id)) {
           continue;
         }
         $definitions[(string) $id] = ['provider' => (string) $provider] + $definition;

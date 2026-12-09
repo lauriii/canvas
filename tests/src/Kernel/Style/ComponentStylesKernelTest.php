@@ -20,6 +20,7 @@ use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
 use Drupal\canvas\Style\ComponentStyles;
 use Drupal\canvas\Style\StyleSourceInterface;
 use Drupal\Component\Serialization\Json;
+use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Tests\canvas\Kernel\CanvasKernelTestBase;
 use Drupal\Tests\canvas\Kernel\Traits\PageTrait;
@@ -560,6 +561,26 @@ final class ComponentStylesKernelTest extends CanvasKernelTestBase {
     self::assertSame([], $messages($create(['surface' => ['label' => 'Surface', 'attribute' => 'style', 'options' => ['dark' => ['label' => 'Dark', 'value' => '--gap: var(--space-7); padding-block: 3rem']]]])));
     self::assertSame(["styles.surface.library: 'library' is not a supported key."], $messages($create(['surface' => ['label' => 'Surface', 'library' => 'core/drupal', 'options' => ['dark' => ['label' => 'Dark']]]])));
     self::assertSame(['styles.spacing: The style "spacing" is already provided by canvas_test_styles.'], $messages($create(['spacing' => ['label' => 'Spacing', 'options' => ['x' => ['label' => 'X']]]])));
+    // PHP keeps all-digit style IDs as integer keys. One saved without
+    // validation is skipped, so the library's other styles still render.
+    self::assertSame(['styles.0: "0" is not a valid style ID. Style IDs need at least one letter or underscore.'], $messages($create(['0' => ['label' => 'Zero', 'options' => ['x' => ['label' => 'X']]]])));
+    $config_storage = $this->container->get(StorageCacheInterface::class);
+    $config_storage->write('canvas.style_library.digits', [
+      'id' => 'digits',
+      'label' => 'Digits',
+      'styles' => [
+        '0' => ['label' => 'Zero', 'options' => ['zero' => ['label' => 'Zero']]],
+        'warmth' => ['label' => 'Warmth', 'options' => ['warm' => ['label' => 'Warm']]],
+      ],
+    ]);
+    $this->styles->reset();
+    $section = self::component('sdc.canvas_test_styles.section');
+    $accepted = $this->styles->forComponent($section);
+    self::assertContains('warmth', $accepted);
+    self::assertNotContains(0, $accepted);
+    self::assertSame('warm', $this->styles->resolve($this->styles->filter(['0' => 'zero', 'warmth' => 'warm'], $section))['className']);
+    $config_storage->delete('canvas.style_library.digits');
+    $this->styles->reset();
 
     $library = $create(['surface' => ['label' => 'Surface', 'options' => ['dark' => ['label' => 'Dark', 'value' => 'bg-slate-900']]]]);
     self::assertSame([], $messages($library));

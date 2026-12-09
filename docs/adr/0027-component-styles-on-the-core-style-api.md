@@ -87,7 +87,10 @@ stores per-node selections in the same shape: a map of style ID to option ID.
    saves drafts (auto-saves): Canvas resolves styles itself (§5), so previews
    apply draft libraries without core seeing them, and publishing a library
    also publishes the global CSS that builds its classes. Removing a style or
-   option that content or a draft uses fails validation.
+   option that content or a draft uses fails validation. A style ID made only
+   of digits fails validation too, and the polyfill skips one from a
+   `*.utilities.yml` file: PHP keeps such array keys as integers, which break
+   code that expects string style IDs (2026-12-09).
 
 ## Consequences
 
