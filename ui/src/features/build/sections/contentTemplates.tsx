@@ -16,6 +16,7 @@ import { AddTemplateButton } from '@/components/sidePanel/Templates';
 import BuildItemPage, {
   Fact,
   ItemCard,
+  StatusBadge,
   StatusFact,
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
@@ -314,20 +315,6 @@ const useTemplateRowActions = (
     ],
   );
 };
-
-/**
- * "Enabled" or "Disabled", as a badge.
- */
-const StatusBadge = ({ enabled }: { enabled: boolean }) =>
-  enabled ? (
-    <Badge color="green" size="1">
-      Enabled
-    </Badge>
-  ) : (
-    <Badge color="gray" size="1">
-      Disabled
-    </Badge>
-  );
 
 /**
  * What a content template applies to, e.g. "12 Article content items".

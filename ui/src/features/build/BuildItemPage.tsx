@@ -114,6 +114,20 @@ export const StatusFact = ({ change }: { change: PendingChange | null }) => {
   );
 };
 
+/**
+ * "Enabled" or "Disabled", as a badge: whether a template can be used.
+ */
+export const StatusBadge = ({ enabled }: { enabled: boolean }) =>
+  enabled ? (
+    <Badge color="green" size="1">
+      Enabled
+    </Badge>
+  ) : (
+    <Badge color="gray" size="1">
+      Disabled
+    </Badge>
+  );
+
 interface BuildItemPageProps {
   section: BuildSectionId;
   icon: ReactNode;

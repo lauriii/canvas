@@ -7,6 +7,7 @@ import { Badge, Button, Flex, Switch, Text } from '@radix-ui/themes';
 import BuildItemPage, {
   Fact,
   ItemCard,
+  StatusBadge,
   StatusFact,
 } from '@/features/build/BuildItemPage';
 import BuildSectionPage, {
@@ -240,20 +241,6 @@ const usePageTemplateRowActions = (
     [actions, navigate, from],
   );
 };
-
-/**
- * "Enabled" or "Disabled", as a badge.
- */
-const StatusBadge = ({ enabled }: { enabled: boolean }) =>
-  enabled ? (
-    <Badge color="green" size="1">
-      Enabled
-    </Badge>
-  ) : (
-    <Badge color="gray" size="1">
-      Disabled
-    </Badge>
-  );
 
 const getRowId = (row: PageTemplateRow) => row.id;
 const getRowLabel = (row: PageTemplateRow) => row.name;
