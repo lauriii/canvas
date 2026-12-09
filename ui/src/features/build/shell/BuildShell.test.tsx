@@ -6,6 +6,7 @@ import {
   RouterProvider,
   useLocation,
 } from 'react-router';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
 import {
@@ -374,6 +375,19 @@ describe('BuildShell', () => {
     );
   });
 
+  it('sends a link to Code components to Headless frontends while a headless frontend is set', () => {
+    const info = vi.spyOn(toast, 'info');
+    mocks.permissions.push('codeComponents');
+    mocks.settings = { canAdministerHeadlessFrontends: true };
+    mocks.headless = { frontends: [{ id: 'next' }] };
+    renderBuild('/build/components');
+    expect(location()).toBe('/build/headless');
+    expect(info).toHaveBeenCalledWith(
+      'Code components are off while a headless frontend is set.',
+      expect.anything(),
+    );
+  });
+
   it('gives focus back to where it was when "Search Build" closes', async () => {
     renderBuild('/pattern/hero');
     const field = document.createElement('textarea');
@@ -443,6 +457,13 @@ describe('BuildShell', () => {
       expect(screen.getByText('Undo and redo')).toBeInTheDocument();
       act(() => screen.getByRole('button', { name: 'Done' }).click());
       expect(location()).toBe('/build/patterns');
+    });
+
+    it('goes to the code component\'s item page with "Done" when not opened from a page', () => {
+      mocks.permissions.push('codeComponents');
+      renderBuild('/code-editor/component/card');
+      act(() => screen.getByRole('button', { name: 'Done' }).click());
+      expect(location()).toBe('/build/components/card');
     });
 
     it('waits for a save in flight before leaving, without asking', () => {
