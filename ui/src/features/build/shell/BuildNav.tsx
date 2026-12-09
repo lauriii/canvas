@@ -50,9 +50,9 @@ interface NavEntry {
  * Returns the number of items in each Build section that lists them.
  *
  * The lists are the ones the sections and editors load, shared through the
- * query cache, so the counts add no requests of their own once those are
- * loaded. Unpublished changes count changes to Build's items only, from the
- * list the top bar's review button polls.
+ * query cache. The first Build page loads the ones it doesn't show itself,
+ * once each. Unpublished changes count changes to Build's items only, from
+ * the list the top bar's review button polls.
  */
 const useSectionCounts = (
   isPermitted: (id: BuildSectionId) => boolean,
