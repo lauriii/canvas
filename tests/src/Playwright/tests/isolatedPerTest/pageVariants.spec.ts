@@ -17,18 +17,21 @@ import type { Page } from '@playwright/test';
 test.use({ modules: ['canvas_test_sdc'], enableTestExtensions: true });
 
 /**
- * Opens the Templates panel, switching to Build first when on a page.
- *
- * Templates are a Build tool: the side menu only has them on Build routes.
+ * Opens Build's Page templates section, switching to Build first when on a
+ * page.
  */
 async function openTemplatesPanel(page: Page) {
-  const sideMenu = page.getByTestId('canvas-side-menu');
-  await expect(sideMenu).toBeVisible();
-  const templates = sideMenu.getByRole('button', { name: 'Templates' });
-  if (!(await templates.isVisible())) {
+  const nav = page.getByTestId('canvas-build-nav');
+  if (!(await nav.isVisible())) {
     await page.getByRole('radio', { name: 'Build' }).click();
   }
-  await templates.click();
+  await nav
+    .getByRole('link', { name: /^Page templates/ })
+    .first()
+    .click();
+  await expect(
+    page.getByRole('heading', { name: 'Page templates' }),
+  ).toBeVisible();
 }
 
 /**
@@ -250,7 +253,7 @@ test.describe('Page variants', () => {
         (await response.text()).includes('Campaign'),
     );
     await page
-      .getByTestId('canvas-build-bar')
+      .getByTestId('canvas-topbar')
       .getByRole('button', { name: 'Back to Form refresh host' })
       .click();
     await expect(page).toHaveURL(
@@ -694,7 +697,7 @@ test.describe('Page variants', () => {
         response.request().method() === 'GET',
     );
     await page
-      .getByTestId('canvas-build-bar')
+      .getByTestId('canvas-topbar')
       .getByRole('button', { name: 'Back to Site default preview host' })
       .click();
     const layoutResponse = await layoutRefreshed;
@@ -793,11 +796,13 @@ test.describe('Page variants', () => {
 
     // Two variants: one is saved on the page, another is selected but unsaved.
     await createMarketingVariant(page);
-    // Remount the Templates panel (toggle to Pages and back) before creating a
-    // second variant: the list can get stuck with an already-fulfilled cache.
+    // Remount the Page templates list (go to another section and back)
+    // before creating a second variant: the list can get stuck with an
+    // already-fulfilled cache.
     await page
-      .getByTestId('canvas-side-menu')
-      .getByRole('button', { name: 'Pages' })
+      .getByTestId('canvas-build-nav')
+      .getByRole('link', { name: /^Content templates/ })
+      .first()
       .click();
     await openTemplatesPanel(page);
     await page.getByTestId('canvas-page-variant-new-button').click();
