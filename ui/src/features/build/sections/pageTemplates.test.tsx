@@ -284,7 +284,11 @@ describe('PageTemplatesSection', () => {
     const menu = within(screen.getByRole('menu'));
     expect(
       menu.getAllByRole('menuitem').map((menuItem) => menuItem.textContent),
-    ).toEqual(['Edit', 'Duplicate', 'Disable', 'Delete…']);
+    ).toEqual(['Edit', 'Set as default', 'Duplicate', 'Disable', 'Delete…']);
+    expect(
+      menu.getByRole('menuitem', { name: 'Set as default' }),
+    ).toHaveAttribute('data-disabled');
+    expect(menu.getByText('Already the default.')).toBeInTheDocument();
     expect(menu.getByRole('menuitem', { name: 'Disable' })).toHaveAttribute(
       'data-disabled',
     );
@@ -303,6 +307,8 @@ describe('PageTemplatesSection', () => {
     expect(
       menu.getByRole('menuitem', { name: 'Set as default' }),
     ).toHaveAttribute('data-disabled');
+    // Why, under it.
+    expect(menu.getByText('Enable it first.')).toBeInTheDocument();
     await userEvent.click(menu.getByRole('menuitem', { name: 'Enable' }));
     expect(mocks.update).toHaveBeenCalledWith({ id: 'landing', status: true });
   });
@@ -365,7 +371,14 @@ describe('PageTemplateCrumb', () => {
     const menu = within(screen.getByRole('group', { name: 'Stark theme' }));
     expect(
       menu.getAllByRole('button').map((button) => button.textContent),
-    ).toEqual(['Overview', 'Rename…', 'Duplicate', 'Disable', 'Delete…']);
+    ).toEqual([
+      'Overview',
+      'Rename…',
+      'Set as default',
+      'Duplicate',
+      'Disable',
+      'Delete…',
+    ]);
 
     fireEvent.click(menu.getByRole('button', { name: 'Overview' }));
     expect(location()).toBe(

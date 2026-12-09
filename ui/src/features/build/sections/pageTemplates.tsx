@@ -200,17 +200,17 @@ const usePageTemplateRowActions = (
               },
             ]
           : []),
-        ...(row.isDefault
-          ? []
-          : [
-              {
-                id: 'default',
-                label: 'Set as default',
-                disabled: !variant.status,
-                hint: variant.status ? undefined : 'Enable it first.',
-                onSelect: () => void actions.setDefault(variant),
-              },
-            ]),
+        {
+          id: 'default',
+          label: 'Set as default',
+          disabled: row.isDefault || !variant.status,
+          hint: row.isDefault
+            ? 'Already the default.'
+            : variant.status
+              ? undefined
+              : 'Enable it first.',
+          onSelect: () => void actions.setDefault(variant),
+        },
         {
           id: 'duplicate',
           label: 'Duplicate',
@@ -224,8 +224,8 @@ const usePageTemplateRowActions = (
         {
           id: 'status',
           label: variant.status ? 'Disable' : 'Enable',
+          // Why is said once, under Delete….
           disabled: row.isDefault,
-          hint: row.isDefault ? SET_ANOTHER_DEFAULT_FIRST : undefined,
           onSelect: () => void actions.setEnabled(variant, !variant.status),
         },
         {

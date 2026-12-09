@@ -82,14 +82,12 @@ export const ActionDropdownItems = ({
           <ActionLabel action={action} />
         </DropdownMenu.Item>
       );
-      return action.color === 'red' ? (
+      return (
         <Fragment key={action.id}>
-          <DropdownMenu.Separator />
+          {action.color === 'red' && <DropdownMenu.Separator />}
           {item}
           <ActionHint action={action} />
         </Fragment>
-      ) : (
-        <Fragment key={action.id}>{item}</Fragment>
       );
     })}
   </>
