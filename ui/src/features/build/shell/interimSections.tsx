@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Route, Routes } from 'react-router';
-import { Box, Flex, Heading, Spinner, Text } from '@radix-ui/themes';
+import { Box, Flex, Heading, Spinner, Text, Theme } from '@radix-ui/themes';
 
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import PatternList from '@/components/list/PatternList';
@@ -177,9 +177,12 @@ const BrandKitSection = () => (
         <BrandKitPanel />
       </ErrorBoundary>
     </Box>
-    <Box flexGrow="1" minWidth="0" className={styles.brandKitPreview}>
-      <BrandKitPreview />
-    </Box>
+    {/* The page keeps the editor's accent, as in Edit (see main.tsx). */}
+    <Theme asChild accentColor="blue">
+      <Box flexGrow="1" minWidth="0" className={styles.brandKitPreview}>
+        <BrandKitPreview />
+      </Box>
+    </Theme>
   </Flex>
 );
 
