@@ -21,6 +21,7 @@ import PrimaryPanel from '@/components/sidePanel/PrimaryPanel';
 import { brandKitTaskLocation } from '@/features/brandKit/useBrandKitTask';
 import {
   CodeComponentCrumb,
+  CodeComponentEditorActions,
   CodeComponentItemPage,
   COMPONENTS_PATH,
   getCodeComponentItemPath,
@@ -28,6 +29,7 @@ import {
 import {
   CONTENT_TEMPLATES_PATH,
   ContentTemplateCrumb,
+  ContentTemplateEditorActions,
   ContentTemplateItemPage,
   getContentTemplateOverviewPath,
 } from '@/features/build/sections/contentTemplates';
@@ -35,11 +37,13 @@ import {
   getPageTemplateOverviewPath,
   PAGE_TEMPLATES_PATH,
   PageTemplateCrumb,
+  PageTemplateEditorActions,
   PageTemplateItemPage,
 } from '@/features/build/sections/pageTemplates';
 import {
   getPatternItemPath,
   PatternCrumb,
+  PatternEditorActions,
   PatternItemPage,
   PATTERNS_PATH,
 } from '@/features/build/sections/patterns';
@@ -155,6 +159,7 @@ const codeEditorHandle = buildHandle({
   section: 'components',
   editor: true,
   Item: CodeComponentCrumb,
+  ItemActions: CodeComponentEditorActions,
   overview: ({ codeComponentId }) =>
     codeComponentId ? getCodeComponentItemPath(codeComponentId) : null,
 });
@@ -163,6 +168,7 @@ const contentTemplateEditorHandle = buildHandle({
   section: 'content-templates',
   editor: true,
   Item: ContentTemplateCrumb,
+  ItemActions: ContentTemplateEditorActions,
   overview: getContentTemplateOverviewPath,
 });
 
@@ -250,6 +256,7 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
                   section: 'page-templates',
                   editor: true,
                   Item: PageTemplateCrumb,
+                  ItemActions: PageTemplateEditorActions,
                   overview: getPageTemplateOverviewPath,
                 }),
                 children: [
@@ -282,6 +289,7 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
                   section: 'patterns',
                   editor: true,
                   Item: PatternCrumb,
+                  ItemActions: PatternEditorActions,
                   overview: ({ patternId }) =>
                     patternId ? getPatternItemPath(patternId) : null,
                 }),

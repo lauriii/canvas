@@ -10,6 +10,7 @@ import { makeStore } from '@/app/store';
 import {
   countComponents,
   PatternCrumb,
+  PatternEditorActions,
   PatternItemPage,
   PatternsSection,
 } from '@/features/build/sections/patterns';
@@ -30,6 +31,10 @@ const mocks = vi.hoisted(() => ({
   denied: [] as string[],
   deletePattern: vi.fn(),
   changes: {} as Record<string, unknown>,
+}));
+
+vi.mock('@assets/icons/folder.svg?react', () => ({
+  default: () => <svg />,
 }));
 
 vi.mock('@/utils/permissions', () => ({
@@ -188,7 +193,12 @@ const renderAt = (location: string) => {
       },
       {
         path: '/pattern/:patternId',
-        element: withLocation(<PatternCrumb />),
+        element: withLocation(
+          <>
+            <PatternCrumb />
+            <PatternEditorActions />
+          </>,
+        ),
       },
       { path: '*', element: <Location /> },
     ],
@@ -283,7 +293,25 @@ describe('PatternsSection', () => {
     const menu = within(screen.getByRole('menu'));
     expect(
       menu.getAllByRole('menuitem').map((item) => item.textContent),
-    ).toEqual(['Edit', 'Rename…', 'Move to folder…', 'Delete…']);
+    ).toEqual([
+      'Overview',
+      'Edit layout',
+      'Rename…',
+      'Move to folderLayouts',
+      'Delete…',
+    ]);
+
+    // Move to folder is a submenu of the folders, the current one checked.
+    await userEvent.click(
+      menu.getByRole('menuitem', { name: /Move to folder/ }),
+    );
+    expect(
+      screen.getByRole('menuitemradio', { name: 'Layouts', checked: true }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('menuitemradio', { name: 'Heroes', checked: false }),
+    ).toBeInTheDocument();
+    await userEvent.keyboard('{ArrowLeft}');
 
     await userEvent.click(menu.getByRole('menuitem', { name: 'Delete…' }));
     expect(selectDialogOpen(store.getState()).deletePatternConfirm.open).toBe(
@@ -346,27 +374,64 @@ describe('PatternItemPage', () => {
 });
 
 describe('PatternCrumb', () => {
-  it('leads to the item page from the editor, with the actions and the other patterns', () => {
+  it('offers the actions next to its name in the editor, Overview first', async () => {
     renderAt('/pattern/about?from=/editor/canvas_page/6');
 
-    fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
-    const menu = within(screen.getByRole('group', { name: 'About layout' }));
-    expect(
-      menu.getAllByRole('button').map((button) => button.textContent),
-    ).toEqual(['Overview', 'Rename…', 'Delete…']);
-    expect(menu.getByRole('combobox', { name: 'Folder' })).toHaveTextContent(
-      'Layouts',
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for About layout' }),
     );
+    const menu = within(screen.getByRole('menu'));
+    expect(
+      menu.getAllByRole('menuitem').map((item) => item.textContent),
+    ).toEqual(['Overview', 'Rename…', 'Move to folderLayouts', 'Delete…']);
 
-    fireEvent.click(menu.getByRole('button', { name: 'Overview' }));
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Overview' }));
     expect(location()).toBe('/build/patterns/about?from=/editor/canvas_page/6');
   });
 
-  it('switches to the other item pages from an item page', () => {
+  it('switches to the other item pages from an item page, by folder', () => {
+    renderAt('/build/patterns/about');
+    // The item page offers the actions in its header, not next to the crumb.
+    expect(
+      screen.getAllByRole('button', { name: 'More for About layout' }),
+    ).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
+    const list = within(screen.getByRole('listbox', { name: 'Patterns' }));
+    expect(
+      within(list.getByRole('group', { name: 'Layouts' })).getByRole('option', {
+        name: 'About layout',
+        current: true,
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(list.getByRole('group', { name: 'No folder' })).getByRole(
+        'option',
+        { name: 'Hero banner' },
+      ),
+    );
+    expect(location()).toBe('/build/patterns/hero');
+  });
+
+  it('finds patterns by name or machine name, flat, and says when none match', () => {
     renderAt('/build/patterns/about');
     fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
-    fireEvent.click(screen.getByRole('button', { name: 'Hero banner' }));
+    const search = screen.getByRole('combobox', { name: 'Search patterns' });
+    fireEvent.change(search, { target: { value: 'hero' } });
+    expect(
+      screen.getAllByRole('option').map((option) => option.textContent),
+    ).toEqual(['Hero banner']);
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: 'he' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
     expect(location()).toBe('/build/patterns/hero');
+
+    fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
+    fireEvent.change(
+      screen.getByRole('combobox', { name: 'Search patterns' }),
+      { target: { value: 'zzz' } },
+    );
+    expect(screen.getByText('No matches for “zzz”.')).toBeInTheDocument();
   });
 });
 

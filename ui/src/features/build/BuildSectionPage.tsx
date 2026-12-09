@@ -10,7 +10,6 @@ import {
 import clsx from 'clsx';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
-  DotsHorizontalIcon,
   FileTextIcon,
   MagnifyingGlassIcon,
   Pencil1Icon,
@@ -19,10 +18,8 @@ import {
   Badge,
   Box,
   Button,
-  DropdownMenu,
   Flex,
   Heading,
-  IconButton,
   Spinner,
   Table,
   Text,
@@ -31,6 +28,7 @@ import {
 } from '@radix-ui/themes';
 
 import { getTimeAgo } from '@/components/review/utils';
+import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import {
   getBuildSection,
   getBuildSectionPath,
@@ -45,6 +43,7 @@ import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
 import { getCurrentUserId } from '@/utils/drupal-globals';
 
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { BuildItemAction } from '@/features/build/itemActions';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
 import type { PendingChange } from '@/services/pendingChangesApi';
 
@@ -312,8 +311,8 @@ interface BuildSectionPageProps<T> {
   getEditorPath: (row: T) => string | null;
   // The icon of the row's "Edit" button, e.g. code for code components.
   editorIcon?: ReactNode;
-  // The items of the row's "⋯" menu. Rows without any have no menu.
-  rowMenu?: (row: T) => ReactNode;
+  // The actions of the row's "⋯" menu. Rows without any have no menu.
+  rowActions?: (row: T) => BuildItemAction[];
   // Called with the ids of rows as they scroll into view.
   onRowSeen?: (ids: string[]) => void;
   // Shown when the section has no items: one sentence that says what they
@@ -347,7 +346,7 @@ const BuildSectionPage = <T,>({
   getItemPath,
   getEditorPath,
   editorIcon = <Pencil1Icon />,
-  rowMenu,
+  rowActions,
   onRowSeen,
   empty,
   footer,
@@ -476,7 +475,6 @@ const BuildSectionPage = <T,>({
             const editorPath = getEditorPath(row);
             // A row that leads nowhere is not a control.
             const opens = !!(editorPath || getItemPath(row));
-            const menu = rowMenu?.(row);
             const group = getRowGroup?.(row);
             const isNewGroup =
               !!group &&
@@ -522,22 +520,12 @@ const BuildSectionPage = <T,>({
                           Edit
                         </Button>
                       )}
-                      {menu && (
-                        <DropdownMenu.Root>
-                          <DropdownMenu.Trigger>
-                            <IconButton
-                              size="1"
-                              variant="ghost"
-                              color="gray"
-                              aria-label={`More for ${label}`}
-                            >
-                              <DotsHorizontalIcon />
-                            </IconButton>
-                          </DropdownMenu.Trigger>
-                          <DropdownMenu.Content size="1" align="end">
-                            {menu}
-                          </DropdownMenu.Content>
-                        </DropdownMenu.Root>
+                      {rowActions && (
+                        <ItemActionsMenu
+                          trigger="row"
+                          label={label}
+                          actions={rowActions(row)}
+                        />
                       )}
                     </Flex>
                   </Table.Cell>

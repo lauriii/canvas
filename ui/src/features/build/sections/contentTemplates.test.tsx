@@ -14,6 +14,7 @@ import userEvent from '@testing-library/user-event';
 import { makeStore } from '@/app/store';
 import {
   ContentTemplateCrumb,
+  ContentTemplateEditorActions,
   ContentTemplateItemPage,
   ContentTemplatesSection,
 } from '@/features/build/sections/contentTemplates';
@@ -23,6 +24,10 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   // Permissions the user lacks.
   denied: [] as string[],
+}));
+
+vi.mock('@assets/icons/folder.svg?react', () => ({
+  default: () => <svg />,
 }));
 
 vi.mock('@/utils/permissions', () => ({
@@ -188,7 +193,12 @@ const renderAt = (location: string) => {
       },
       {
         path: '/template/:entityType/:bundle/:viewMode/:previewEntityId?',
-        element: withLocation(<ContentTemplateCrumb />),
+        element: withLocation(
+          <>
+            <ContentTemplateCrumb />
+            <ContentTemplateEditorActions />
+          </>,
+        ),
       },
       { path: '*', element: <Location /> },
     ],
@@ -283,12 +293,25 @@ describe('ContentTemplatesSection', () => {
     expect(
       menu.getAllByRole('menuitem').map((item) => item.textContent),
     ).toEqual([
-      'Edit',
+      'Overview',
+      'Edit layout',
+      'Page templateSite default',
       'Disable',
-      'Change page template…',
-      'Edit fields',
+      'Edit fields (opens in a new tab)',
       'Delete…',
     ]);
+
+    // The page template is a submenu, the current one checked.
+    await userEvent.click(
+      menu.getByRole('menuitem', { name: /Page template/ }),
+    );
+    expect(
+      screen.getByRole('menuitemradio', {
+        name: 'Site default',
+        checked: true,
+      }),
+    ).toBeInTheDocument();
+    await userEvent.keyboard('{ArrowLeft}');
 
     await userEvent.click(menu.getByRole('menuitem', { name: 'Disable' }));
     expect(mocks.update).toHaveBeenCalledWith({
@@ -391,23 +414,38 @@ describe('ContentTemplateItemPage', () => {
 });
 
 describe('ContentTemplateCrumb', () => {
-  it('leads to the item page from the editor, with the actions', () => {
+  it('offers the actions next to its name in the editor, Overview first', async () => {
     renderAt('/template/node/article/full/3?from=/editor/node/3');
 
-    fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
-    const menu = within(
-      screen.getByRole('group', { name: 'Article · Full content' }),
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for Article · Full content' }),
     );
+    const menu = within(screen.getByRole('menu'));
     expect(
-      menu.getAllByRole('button').map((button) => button.textContent),
-    ).toEqual(['Overview', 'Disable', 'Edit fields', 'Delete…']);
-    expect(
-      menu.getByRole('combobox', { name: 'Page template' }),
-    ).toBeInTheDocument();
+      menu.getAllByRole('menuitem').map((item) => item.textContent),
+    ).toEqual([
+      'Overview',
+      'Page templateSite default',
+      'Disable',
+      'Edit fields (opens in a new tab)',
+      'Delete…',
+    ]);
 
-    fireEvent.click(menu.getByRole('button', { name: 'Overview' }));
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Overview' }));
     expect(location()).toBe(
       '/build/content-templates/node.article.full?from=/editor/node/3',
     );
+  });
+
+  it('lists the other templates by bundle, by view mode', () => {
+    renderAt('/template/node/article/full/3');
+
+    fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
+    const article = within(screen.getByRole('group', { name: 'Article' }));
+    expect(
+      article.getAllByRole('option').map((option) => option.textContent),
+    ).toEqual(['Full content', 'Teaser']);
+    fireEvent.click(article.getByRole('option', { name: 'Teaser' }));
+    expect(location()).toBe('/template/node/article/teaser');
   });
 });

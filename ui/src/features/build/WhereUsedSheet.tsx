@@ -199,8 +199,8 @@ const Sheet = ({
 /**
  * Where an item is used, in a sheet over the right side of the page.
  *
- * Opened from places that have no room for the list, such as the
- * breadcrumb's item menu.
+ * Opened from places that have no room for the list, such as a code
+ * component's "⋯" menu.
  */
 const WhereUsedSheet = ({
   usage,

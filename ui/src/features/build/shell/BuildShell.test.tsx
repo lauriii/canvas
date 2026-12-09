@@ -24,6 +24,7 @@ import { getPageTemplateOverviewPath } from '@/features/build/sections/pageTempl
 import {
   getPatternItemPath,
   PatternCrumb,
+  PatternEditorActions,
 } from '@/features/build/sections/patterns';
 import { BUILD_SECTIONS } from '@/features/build/shell/buildSections';
 import BuildShell, {
@@ -49,6 +50,10 @@ const mocks = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   headless: undefined as unknown,
   codeComponents: undefined as unknown,
+}));
+
+vi.mock('@assets/icons/folder.svg?react', () => ({
+  default: () => <svg />,
 }));
 
 vi.mock('@/utils/permissions', () => ({
@@ -234,6 +239,7 @@ const renderBuild = (location: string, store: AppStore = makeStore()) => {
                   section: 'patterns',
                   editor: true,
                   Item: PatternCrumb,
+                  ItemActions: PatternEditorActions,
                   overview: ({ patternId }) =>
                     patternId ? getPatternItemPath(patternId) : null,
                 }),
@@ -503,22 +509,56 @@ describe('BuildShell', () => {
       );
     });
 
-    it('names the item in the breadcrumb, with a menu of the others', () => {
+    it('names the item in the breadcrumb, with a switcher to the others', () => {
       renderBuild('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
       const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
       expect(crumbs).toHaveTextContent('Build/Patterns/Hero');
 
       fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
-      fireEvent.click(screen.getByRole('button', { name: 'Card' }));
+      fireEvent.click(screen.getByRole('option', { name: 'Card' }));
       // The page Build was opened from goes along.
       expect(location()).toBe('/pattern/card?from=%2Feditor%2Fcanvas_page%2F7');
 
-      // Enter in the search field opens the first match.
+      // Enter in the search field opens the active match.
       fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
-      const search = screen.getByRole('textbox', { name: 'Search patterns' });
+      const search = screen.getByRole('combobox', { name: 'Search patterns' });
       fireEvent.change(search, { target: { value: 'her' } });
       fireEvent.keyDown(search, { key: 'Enter' });
       expect(location()).toBe('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7');
+    });
+
+    it('moves through the switcher with the keyboard, from the open item', () => {
+      renderBuild('/pattern/card');
+      fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
+      const search = screen.getByRole('combobox', { name: 'Search patterns' });
+      // The open item is checked and active at first.
+      const card = screen.getByRole('option', { name: 'Card' });
+      expect(card).toHaveAttribute('aria-current', 'true');
+      expect(card).toHaveAttribute('aria-selected', 'true');
+      expect(search).toHaveAttribute('aria-activedescendant', card.id);
+
+      // Arrow keys wrap around; ⌥Enter opens the item page instead.
+      fireEvent.keyDown(search, { key: 'ArrowDown' });
+      const hero = screen.getByRole('option', { name: 'Hero' });
+      expect(search).toHaveAttribute('aria-activedescendant', hero.id);
+      fireEvent.keyDown(search, { key: 'ArrowDown' });
+      expect(search).toHaveAttribute('aria-activedescendant', card.id);
+      fireEvent.keyDown(search, { key: 'End' });
+      fireEvent.keyDown(search, { key: 'Enter', altKey: true });
+      expect(location()).toBe('/build/patterns/hero');
+    });
+
+    it("offers the item's actions next to the breadcrumb", () => {
+      renderBuild('/pattern/hero');
+      // Radix opens menus on pointer down, or with Enter.
+      fireEvent.keyDown(screen.getByTestId('canvas-build-item-actions'), {
+        key: 'Enter',
+      });
+      expect(
+        screen.getAllByRole('menuitem').map((item) => item.textContent),
+      ).toEqual(['Overview', 'Rename…', 'Delete…']);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Overview' }));
+      expect(location()).toBe('/build/patterns/hero');
     });
 
     it('goes to the item page with "Done" when not opened from a page', () => {

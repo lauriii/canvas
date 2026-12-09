@@ -1,15 +1,18 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
 import GlobalCssIcon from '@assets/icons/global-css.svg?react';
 import TemplateIcon from '@assets/icons/template.svg?react';
 import {
+  ArrowRightIcon,
   CodeIcon,
   Component1Icon,
+  InfoCircledIcon,
   LayoutIcon,
+  Pencil1Icon,
   SectionIcon,
 } from '@radix-ui/react-icons';
-import { DropdownMenu, Text } from '@radix-ui/themes';
+import { Text } from '@radix-ui/themes';
 
 import {
   getChangeLabel,
@@ -45,6 +48,7 @@ import { getCurrentUserId } from '@/utils/drupal-globals';
 
 import type { ReactNode } from 'react';
 import type { BuildSectionColumn } from '@/features/build/BuildSectionPage';
+import type { BuildItemAction } from '@/features/build/itemActions';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
 import type { PendingChange } from '@/services/pendingChangesApi';
 
@@ -218,28 +222,49 @@ const COLUMNS: BuildSectionColumn<ChangeRow>[] = [
 ];
 
 /**
- * A change's "⋯" menu: its editor and its item page.
+ * Returns a function that lists a change's "⋯" actions: its item page
+ * (Overview) and its editor (Edit code, or Edit layout). A change whose
+ * section is its own editor, such as Global CSS, has Open only.
  */
-const ChangeRowMenu = ({ row }: { row: ChangeRow }) => {
+const useChangeRowActions = () => {
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
-  return (
-    <>
-      {row.editorPath && (
-        <DropdownMenu.Item
-          onSelect={() => navigate(withFrom(row.editorPath!, from))}
-        >
-          Open editor
-        </DropdownMenu.Item>
-      )}
-      {row.itemPath && (
-        <DropdownMenu.Item
-          onSelect={() => navigate(withFrom(row.itemPath!, from))}
-        >
-          {row.editorPath ? 'Overview' : 'Open'}
-        </DropdownMenu.Item>
-      )}
-    </>
+  return useCallback(
+    (row: ChangeRow): BuildItemAction[] => {
+      const go = (path: string) => () => navigate(withFrom(path, from));
+      const actions: BuildItemAction[] = [];
+      if (row.itemPath) {
+        actions.push(
+          row.editorPath
+            ? {
+                id: 'overview',
+                label: 'Overview',
+                icon: <InfoCircledIcon />,
+                group: 'go',
+                onSelect: go(row.itemPath),
+              }
+            : {
+                id: 'open',
+                label: 'Open',
+                icon: <ArrowRightIcon />,
+                group: 'go',
+                onSelect: go(row.itemPath),
+              },
+        );
+      }
+      if (row.editorPath) {
+        const isCode = row.change.entity_type === 'js_component';
+        actions.push({
+          id: 'edit',
+          label: isCode ? 'Edit code' : 'Edit layout',
+          icon: isCode ? <CodeIcon /> : <Pencil1Icon />,
+          group: 'go',
+          onSelect: go(row.editorPath),
+        });
+      }
+      return actions;
+    },
+    [navigate, from],
   );
 };
 
@@ -248,6 +273,7 @@ const ChangeRowMenu = ({ row }: { row: ChangeRow }) => {
  */
 export const UnpublishedChangesSection = () => {
   const { rows, isLoading } = useBuildChanges();
+  const rowActions = useChangeRowActions();
   // The review button counts every change, pages included.
   const { data: changes } = useGetAllPendingChangesQuery();
   const changeCount = Object.keys(changes ?? {}).length;
@@ -284,9 +310,7 @@ export const UnpublishedChangesSection = () => {
       getRowLabel={(row) => `${row.name} · ${row.kind}`}
       getItemPath={(row) => row.itemPath}
       getEditorPath={(row) => row.editorPath}
-      rowMenu={(row) =>
-        row.itemPath || row.editorPath ? <ChangeRowMenu row={row} /> : null
-      }
+      rowActions={rowActions}
       empty="Nothing to publish. Changes to code components, Global CSS, layouts and the brand kit show here until they are published."
     />
   );

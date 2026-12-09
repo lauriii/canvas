@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { useNavigate } from 'react-router';
+import BrandKitIcon from '@assets/icons/brand-kit.svg?react';
 import { MagnifyingGlassIcon } from '@radix-ui/react-icons';
 import {
   Badge,
@@ -9,7 +10,6 @@ import {
   Flex,
   Kbd,
   Text,
-  TextField,
   VisuallyHidden,
 } from '@radix-ui/themes';
 
@@ -20,6 +20,7 @@ import {
   usePageTemplateItems,
   usePatternItems,
 } from '@/features/build/shell/BuildItemCrumbs';
+import BuildItemPicker from '@/features/build/shell/BuildItemPicker';
 import { useBuildSectionAccess } from '@/features/build/shell/buildSections';
 import {
   useWorkspaceReturn,
@@ -28,8 +29,10 @@ import {
 import { BUILD_PATH } from '@/hooks/useWorkspaceMode';
 import { useGetBrandKitQuery } from '@/services/brandKit';
 
-import type { KeyboardEvent } from 'react';
-import type { BuildItem } from '@/features/build/shell/BuildItemCrumbs';
+import type {
+  BuildItem,
+  BuildItems,
+} from '@/features/build/shell/BuildItemCrumbs';
 
 import styles from './BuildShell.module.css';
 
@@ -42,12 +45,13 @@ interface SearchResult extends BuildItem {
 }
 
 /**
- * Returns every item Build can open, labeled with its kind.
+ * Returns every item Build can open, labeled with its kind, and whether
+ * they are still loading or failed to.
  *
  * Only the kinds the user may use are listed. The lists are those Build's
  * navigation counts and its sections show, from the query cache.
  */
-const useSearchResults = (): SearchResult[] => {
+const useSearchResults = () => {
   const isPermitted = useBuildSectionAccess();
   const codeComponents = useCodeComponentItems({
     skip: !isPermitted('components'),
@@ -59,45 +63,52 @@ const useSearchResults = (): SearchResult[] => {
   const pageTemplates = usePageTemplateItems({
     skip: !isPermitted('page-templates'),
   });
-  const { data: brandKit } = useGetBrandKitQuery(BRAND_KIT_ID, {
+  const brandKit = useGetBrandKitQuery(BRAND_KIT_ID, {
     skip: !isPermitted('brand-kit'),
   });
-  return useMemo(() => {
-    const ofKind = (kind: string, items: BuildItem[]) =>
-      items.map((item) => ({ ...item, kind }));
-    return [
-      ...ofKind(
-        'Code component',
-        isPermitted('components') ? codeComponents : [],
+  const lists: [string, BuildItems | null][] = [
+    ['Code component', isPermitted('components') ? codeComponents : null],
+    ['Pattern', isPermitted('patterns') ? patterns : null],
+    [
+      'Content template',
+      isPermitted('content-templates') ? contentTemplates : null,
+    ],
+    ['Page template', isPermitted('page-templates') ? pageTemplates : null],
+  ];
+  const { data: brandKitData } = brandKit;
+  const results = useMemo(
+    (): SearchResult[] => [
+      ...lists.flatMap(([kind, list]) =>
+        (list?.items ?? []).map((item) => ({ ...item, kind })),
       ),
-      ...ofKind('Pattern', isPermitted('patterns') ? patterns : []),
-      ...ofKind(
-        'Content template',
-        isPermitted('content-templates') ? contentTemplates : [],
+      ...(isPermitted('brand-kit') ? (brandKitData?.colors ?? []) : []).map(
+        (color) => ({
+          id: color.id,
+          label: color.name,
+          icon: <BrandKitIcon />,
+          path: `${BUILD_PATH}/brand-kit`,
+          kind: 'Color',
+        }),
       ),
-      ...ofKind(
-        'Page template',
-        isPermitted('page-templates') ? pageTemplates : [],
-      ),
-      ...ofKind(
-        'Color',
-        isPermitted('brand-kit')
-          ? (brandKit?.colors ?? []).map((color) => ({
-              id: color.id,
-              label: color.name,
-              path: `${BUILD_PATH}/brand-kit`,
-            }))
-          : [],
-      ),
-    ];
-  }, [
-    isPermitted,
-    codeComponents,
-    patterns,
-    contentTemplates,
-    pageTemplates,
-    brandKit,
-  ]);
+    ],
+    // The lists are memoized by their hooks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      isPermitted,
+      codeComponents.items,
+      patterns.items,
+      contentTemplates.items,
+      pageTemplates.items,
+      brandKitData,
+    ],
+  );
+  const permitted = lists.flatMap(([, list]) => (list ? [list] : []));
+  return {
+    results,
+    isLoading: permitted.some((list) => list.isLoading) || brandKit.isLoading,
+    isError: permitted.some((list) => list.isError) || brandKit.isError,
+    refetch: () => permitted.forEach((list) => list.refetch()),
+  };
 };
 
 /**
@@ -106,34 +117,7 @@ const useSearchResults = (): SearchResult[] => {
 const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
-  const results = useSearchResults();
-  const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
-  const listRef = useRef<HTMLDivElement>(null);
-  const matches = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    return results
-      .filter(
-        (result) =>
-          !term ||
-          result.label.toLowerCase().includes(term) ||
-          result.id.toLowerCase().includes(term),
-      )
-      .sort((a, b) => {
-        // Names that start with the term first.
-        const aStarts = a.label.toLowerCase().startsWith(term);
-        const bStarts = b.label.toLowerCase().startsWith(term);
-        return Number(bStarts) - Number(aStarts);
-      })
-      .slice(0, MAX_RESULTS);
-  }, [results, query]);
-
-  useEffect(() => setActive(0), [query]);
-  useEffect(() => {
-    listRef.current
-      ?.querySelector(`[data-index="${active}"]`)
-      ?.scrollIntoView({ block: 'nearest' });
-  }, [active]);
+  const { results, isLoading, isError, refetch } = useSearchResults();
 
   const open = (result: SearchResult, toItemPage: boolean) => {
     onClose();
@@ -145,73 +129,29 @@ const BuildSearchResults = ({ onClose }: { onClose: () => void }) => {
     );
   };
 
-  const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      setActive((index) => Math.min(index + 1, matches.length - 1));
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      setActive((index) => Math.max(index - 1, 0));
-    } else if (event.key === 'Enter' && matches[active]) {
-      event.preventDefault();
-      open(matches[active], event.altKey);
-    }
-  };
-
   return (
     <>
-      <TextField.Root
+      <BuildItemPicker
+        items={results}
         size="3"
-        autoFocus
+        label="Search Build"
         placeholder="Search code components, patterns, templates and colors…"
-        aria-label="Search Build"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={handleKeyDown}
-        role="combobox"
-        aria-expanded
-        aria-controls="canvas-build-search-results"
-        aria-activedescendant={
-          matches[active] ? `canvas-build-search-${active}` : undefined
-        }
-      >
-        <TextField.Slot>
-          <MagnifyingGlassIcon />
-        </TextField.Slot>
-      </TextField.Root>
-      <div
-        ref={listRef}
-        id="canvas-build-search-results"
-        role="listbox"
-        aria-label="Results"
-        className={styles.searchResults}
-      >
-        {matches.map((result, index) => (
-          <div
-            key={`${result.kind}:${result.id}`}
-            id={`canvas-build-search-${index}`}
-            data-index={index}
-            role="option"
-            aria-selected={index === active}
-            className={styles.searchResult}
-            onMouseMove={() => setActive(index)}
-            onClick={(event) => open(result, event.altKey)}
-          >
-            <Text size="2" truncate>
-              {result.label}
-            </Text>
-            <Badge size="1" color="gray" variant="soft">
-              {result.kind}
-            </Badge>
-          </div>
-        ))}
-        {matches.length === 0 && (
-          <Text as="p" size="2" color="gray" m="3">
-            {query ? 'Nothing matches.' : 'Nothing to open yet.'}
-          </Text>
+        listLabel="Results"
+        isLoading={isLoading}
+        isError={isError}
+        errorText="Couldn't load Build's items."
+        onRetry={refetch}
+        emptyText="Nothing to open yet."
+        limit={MAX_RESULTS}
+        maxHeight="50vh"
+        renderMeta={(result) => (
+          <Badge size="1" color="gray" variant="soft">
+            {result.kind}
+          </Badge>
         )}
-      </div>
-      <Flex gap="3" mt="2" wrap="wrap">
+        onOpen={open}
+      />
+      <Flex gap="3" mt="3" wrap="wrap">
         <Text size="1" color="gray">
           <Kbd>Enter</Kbd> opens the editor
         </Text>

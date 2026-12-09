@@ -32,8 +32,13 @@ import type { ReturnNavigationState } from '@/hooks/useReturnTo';
 import topbarStyles from '@/components/topbar/Topbar.module.css';
 import styles from './BuildShell.module.css';
 
-const Separator = () => (
-  <Text as="span" color="gray" className={styles.crumbSeparator} aria-hidden>
+const Separator = ({ className }: { className?: string }) => (
+  <Text
+    as="span"
+    color="gray"
+    className={clsx(styles.crumbSeparator, className)}
+    aria-hidden
+  >
     /
   </Text>
 );
@@ -42,21 +47,27 @@ const Separator = () => (
  * Build's breadcrumb, built from the route's Build metadata.
  *
  * "‹ <page>" leads back to the Edit page Build was entered from, while there
- * is one. Then "Build", the section (a link, unless it is the current page),
- * and the open item, whose menu switches to another item of the section.
+ * is one. Then "Build", the section (a link, unless it is the current page;
+ * a narrow editor leaves it out, as its rail shows it), and the open item,
+ * whose switcher opens another item of the section. In an editor, the item's
+ * "⋯" menu follows the breadcrumb in the top bar.
  *
  * @see useBuildRoute()
  */
 export const BuildBreadcrumb = () => {
   const { pathname } = useLocation();
-  const { section: sectionId, Item } = useBuildRoute();
+  const { section: sectionId, editor: isEditor, Item } = useBuildRoute();
   const section = getBuildSection(sectionId);
   const { from, editReturnPath, editReturnLabel } = useWorkspaceReturn();
   const { returnToPage } = useReturnTo();
   const pageLabel = editReturnLabel ?? 'Page';
 
   return (
-    <nav aria-label="Breadcrumb" className={styles.crumbs}>
+    <nav
+      aria-label="Breadcrumb"
+      className={styles.crumbs}
+      data-editor={isEditor || undefined}
+    >
       {editReturnPath && (
         <Button
           asChild
@@ -87,7 +98,7 @@ export const BuildBreadcrumb = () => {
       </Text>
       {section && (
         <>
-          <Separator />
+          <Separator className={styles.sectionPart} />
           {pathname === section.path ? (
             <Text
               as="span"
@@ -100,7 +111,7 @@ export const BuildBreadcrumb = () => {
           ) : (
             <Link
               to={getSectionListPath(section.path, from)}
-              className={styles.sectionCrumb}
+              className={clsx(styles.sectionCrumb, styles.sectionPart)}
             >
               {section.label}
             </Link>
@@ -122,7 +133,7 @@ export const BuildBreadcrumb = () => {
  *
  * On list and item pages: the Drupal logo, the Edit | Build switch, the
  * breadcrumb, "Search Build ⌘K", notifications and the review button. While
- * an item's editor is open, it adds undo/redo, the preview eye (canvas
+ * an item's editor is open, it adds the item's "⋯" menu, undo/redo, the preview eye (canvas
  * editors), the content template's preview entity, and "Done" last. "Done"
  * goes to the item's page, or to its section for sections without item pages,
  * unless the editor was opened from a page.
@@ -133,7 +144,12 @@ export const BuildBreadcrumb = () => {
  * @see Topbar
  */
 const BuildTopbar = () => {
-  const { section: sectionId, editor: isEditor, overview } = useBuildRoute();
+  const {
+    section: sectionId,
+    editor: isEditor,
+    overview,
+    ItemActions,
+  } = useBuildRoute();
   const params = useParams();
   const { entityType } = params;
   const { from } = useWorkspaceReturn();
@@ -166,6 +182,7 @@ const BuildTopbar = () => {
               <ModeSwitch />
               <div className={topbarStyles.verticalDivider}></div>
               <BuildBreadcrumb />
+              {isEditor && ItemActions && <ItemActions />}
               {isEditor && <UndoRedo />}
               {isCanvasEditor && headlessSettings && entityType && (
                 <FrontendSelect settings={headlessSettings} />

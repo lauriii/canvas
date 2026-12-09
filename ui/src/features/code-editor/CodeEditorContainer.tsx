@@ -27,8 +27,8 @@ const CodeEditorContainer = () => {
     return <WelcomeCodeEditor />;
   }
 
-  // Code components are picked in Build's list, its breadcrumb's item menu
-  // and its search (⌘K): the code editor has no list of its own.
+  // Code components are picked in Build's list, its breadcrumb's item
+  // switcher and its search (⌘K): the code editor has no list of its own.
   if (!codeComponentId) {
     return <Navigate to={listPath} replace />;
   }

@@ -1,6 +1,13 @@
 import { useCallback, useMemo } from 'react';
-import { Link, useParams } from 'react-router';
-import { ComponentInstanceIcon, SectionIcon } from '@radix-ui/react-icons';
+import { Link, useNavigate, useParams } from 'react-router';
+import {
+  ComponentInstanceIcon,
+  CursorTextIcon,
+  InfoCircledIcon,
+  Pencil1Icon,
+  SectionIcon,
+  TrashIcon,
+} from '@radix-ui/react-icons';
 import { Badge, Box, Button, Flex, Select, Text } from '@radix-ui/themes';
 
 import { ShownInEditSwitch } from '@/components/list/EditModeVisibility';
@@ -19,11 +26,10 @@ import BuildSectionPage, {
 } from '@/features/build/BuildSectionPage';
 import { getItemFolder } from '@/features/build/editModeKit';
 import {
-  ActionCrumbItems,
-  ActionDropdownItems,
   FolderSelect,
   useMoveToFolderAction,
 } from '@/features/build/itemActions';
+import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getCodeComponentItemPath } from '@/features/build/sections/components';
 import {
   ItemCrumb,
@@ -57,7 +63,7 @@ import styles from '../BuildSection.module.css';
 
 /**
  * Build's Patterns section: the list, the item page, the breadcrumb's item
- * menu, and the actions they share.
+ * switcher, and the actions their "⋯" menus share.
  *
  * A pattern is copied into a page when an editor adds it, so a change to it
  * reaches the places it is added next, never the pages that already use it.
@@ -140,22 +146,42 @@ const asMovable = (row: PatternRow): MovableItem => ({
 });
 
 /**
- * Returns a function that lists a pattern's actions: Edit · Rename… · Move
- * to folder… · Delete….
+ * Returns a function that lists a pattern's actions: Overview · Edit layout,
+ * then Rename… · Move to folder, then Delete….
  *
- * The row menu, the item page's "⋯" and the breadcrumb's item menu offer
- * them. A pattern can always be deleted: pages keep their own copy.
+ * The row's "⋯", the item page's "⋯" and the editor's breadcrumb "⋯" offer
+ * them, without the place the user is in. A pattern can always be deleted:
+ * pages keep their own copy.
  */
 const usePatternRowActions = () => {
   const actions = usePatternActions();
   const moveToFolder = useMoveToFolderAction();
+  const navigate = useNavigate();
+  const { from } = useWorkspaceReturn();
   return useCallback(
-    (row: PatternRow, { edit = true } = {}): BuildItemAction[] => [
+    (
+      row: PatternRow,
+      { overview = true, edit = true } = {},
+    ): BuildItemAction[] => [
+      ...(overview
+        ? [
+            {
+              id: 'overview',
+              label: 'Overview',
+              icon: <InfoCircledIcon />,
+              group: 'go' as const,
+              onSelect: () =>
+                navigate(withFrom(getPatternItemPath(row.id), from)),
+            },
+          ]
+        : []),
       ...(edit
         ? [
             {
               id: 'edit',
-              label: 'Edit',
+              label: 'Edit layout',
+              icon: <Pencil1Icon />,
+              group: 'go' as const,
               onSelect: () => actions.edit(row.pattern),
             },
           ]
@@ -163,32 +189,22 @@ const usePatternRowActions = () => {
       {
         id: 'rename',
         label: 'Rename…',
+        icon: <CursorTextIcon />,
+        group: 'manage',
         onSelect: () => actions.rename(row.pattern),
       },
       ...moveToFolder(asMovable(row)),
       {
         id: 'delete',
         label: 'Delete…',
-        color: 'red',
+        icon: <TrashIcon />,
+        group: 'danger',
         onSelect: () => actions.remove(row.pattern),
       },
     ],
-    [actions, moveToFolder],
+    [actions, moveToFolder, navigate, from],
   );
 };
-
-const PatternRowMenu = ({
-  row,
-  isItemPage = false,
-}: {
-  row: PatternRow;
-  // On the item page, "Edit layout" is its primary action.
-  isItemPage?: boolean;
-}) => (
-  <ActionDropdownItems
-    actions={usePatternRowActions()(row, { edit: !isItemPage })}
-  />
-);
 
 const PatternShownInEdit = ({
   row,
@@ -220,6 +236,7 @@ const getEditorPath = (row: PatternRow) => `/pattern/${row.id}`;
  */
 export const PatternsSection = () => {
   const { rows, isLoading, isError } = usePatternRows();
+  const rowActions = usePatternRowActions();
   const { searchParams, setParam } = useBuildListParams();
   const query = (searchParams.get('q') ?? '').trim().toLowerCase();
   const folderId = searchParams.get('folder');
@@ -294,7 +311,7 @@ export const PatternsSection = () => {
       getRowLabel={getRowLabel}
       getItemPath={getItemPath}
       getEditorPath={getEditorPath}
-      rowMenu={(row) => <PatternRowMenu row={row} />}
+      rowActions={rowActions}
       empty="Patterns are groups of components editors add as a starting point. To make one, select components on a page and choose Save as pattern."
       columns={[
         {
@@ -403,6 +420,7 @@ export const PatternItemPage = () => {
   const { itemId = '' } = useParams();
   const { rows, isLoading } = usePatternRows();
   const actions = usePatternActions();
+  const rowActions = usePatternRowActions();
   const row = rows.find((candidate) => candidate.id === itemId);
 
   if (!row) {
@@ -428,9 +446,12 @@ export const PatternItemPage = () => {
       machineName={row.id}
       badges={row.change && <Badge color="amber">Draft</Badge>}
       action={
-        <Button onClick={() => actions.edit(row.pattern)}>Edit layout</Button>
+        <Button onClick={() => actions.edit(row.pattern)}>
+          <Pencil1Icon />
+          Edit layout
+        </Button>
       }
-      menu={<PatternRowMenu row={row} isItemPage />}
+      actions={rowActions(row, { overview: false, edit: false })}
       facts={
         <>
           <StatusFact change={row.change} />
@@ -470,35 +491,40 @@ export const PatternItemPage = () => {
  * The pattern in Build's breadcrumb, on its item page and in the pattern
  * editor.
  *
- * Its menu leads to the item page ("Overview") from the editor, offers its
- * actions, then lists the other patterns.
+ * Its switcher lists the patterns by folder: to their editors from the
+ * editor, to their item pages from an item page.
  */
 export const PatternCrumb = () => {
   const { patternId, itemId } = useParams();
-  const isEditor = !!patternId;
-  const id = patternId ?? itemId ?? '';
-  const items = usePatternItems();
-  const { rows } = usePatternRows();
-  const actions = usePatternRowActions();
-  const row = rows.find((candidate) => candidate.id === id);
+  const list = usePatternItems();
   return (
     <ItemCrumb
       section="patterns"
-      currentId={id}
+      currentId={patternId ?? itemId ?? ''}
       fallbackLabel="Pattern"
-      items={items}
-      overviewPath={isEditor ? getPatternItemPath(id) : null}
-      toItemPages={!isEditor}
-      menu={
-        row
-          ? (close) => (
-              <ActionCrumbItems
-                actions={actions(row, { edit: !isEditor })}
-                close={close}
-              />
-            )
-          : undefined
-      }
+      list={list}
+      toItemPages={!patternId}
+      grouped
+    />
+  );
+};
+
+/**
+ * The pattern's "⋯" in the pattern editor's top bar: Overview and its
+ * actions.
+ */
+export const PatternEditorActions = () => {
+  const { patternId = '' } = useParams();
+  const { rows } = usePatternRows();
+  const rowActions = usePatternRowActions();
+  const row = rows.find((candidate) => candidate.id === patternId);
+  return (
+    <ItemActionsMenu
+      trigger="crumb"
+      label={row?.name ?? 'Pattern'}
+      disabled={!row}
+      testId="canvas-build-item-actions"
+      actions={row ? rowActions(row, { edit: false }) : []}
     />
   );
 };

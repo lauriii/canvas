@@ -465,9 +465,9 @@ test.describe('Templates - General', () => {
       .click();
     const templateMenu = page.getByRole('menu');
     await expect(templateMenu).toBeVisible();
-    await expect(templateMenu.getByText('Change page template…')).toHaveCount(
-      0,
-    );
+    await expect(
+      templateMenu.getByRole('menuitem', { name: /^Page template/ }),
+    ).toHaveCount(0);
     // An Escape pressed while the menu is still opening can be missed, and the
     // open menu then blocks clicks on the rest of the page.
     await expect(async () => {

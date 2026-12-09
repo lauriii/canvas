@@ -1,16 +1,17 @@
 import { useCallback, useMemo } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import TemplateIcon from '@assets/icons/template.svg?react';
-import { ExternalLinkIcon } from '@radix-ui/react-icons';
 import {
-  Badge,
-  Button,
-  DropdownMenu,
-  Flex,
-  Select,
-  Switch,
-  Text,
-} from '@radix-ui/themes';
+  CheckCircledIcon,
+  CircleBackslashIcon,
+  ExternalLinkIcon,
+  InfoCircledIcon,
+  LayoutIcon,
+  MixerHorizontalIcon,
+  Pencil1Icon,
+  TrashIcon,
+} from '@radix-ui/react-icons';
+import { Badge, Button, Flex, Select, Switch, Text } from '@radix-ui/themes';
 
 import { AddTemplateButton } from '@/components/templates/AddTemplateButton';
 import BuildItemPage, {
@@ -27,11 +28,7 @@ import BuildSectionPage, {
   usePendingChanges,
   useSeenRows,
 } from '@/features/build/BuildSectionPage';
-import {
-  ActionCrumbItems,
-  ActionDropdownItems,
-  CrumbSelectRow,
-} from '@/features/build/itemActions';
+import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getPageTemplateItemPath } from '@/features/build/sections/pageTemplates';
 import {
   ItemCrumb,
@@ -68,7 +65,7 @@ import styles from '../BuildSection.module.css';
 
 /**
  * Build's Content templates section: the list, the item page, the
- * breadcrumb's item menu, and the actions they share.
+ * breadcrumb's item switcher, and the actions their "⋯" menus share.
  *
  * A content template lays out every item of a bundle shown in a view mode,
  * e.g. every Article shown as Full content. Full content is shown as a page,
@@ -225,11 +222,13 @@ const PageTemplateSelect = ({
 };
 
 /**
- * Returns a function that lists a content template's actions: Edit ·
- * Enable/Disable · Change page template… · Edit fields ↗ · Delete….
+ * Returns a function that lists a content template's actions: Overview ·
+ * Edit layout, then Page template · Enable or Disable · Edit fields ↗, then
+ * Delete….
  *
- * The row menu, the item page's "⋯" and the breadcrumb's item menu offer
- * them, with the dialog that `actions` renders.
+ * The row's "⋯", the item page's "⋯" and the editor's breadcrumb "⋯" offer
+ * them, without the place the user is in, with the dialog that `actions`
+ * renders. Only full content templates choose a page template.
  */
 const useTemplateRowActions = (
   actions: ReturnType<typeof useContentTemplateActions>,
@@ -237,77 +236,90 @@ const useTemplateRowActions = (
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
   const { urlForTemplateEditor } = useEditorNavigation();
+  const pageTemplateName = usePageTemplateName();
   const { canChoosePageTemplate, pageTemplateOptions, setPageTemplate } =
     actions;
   return useCallback(
-    (row: ContentTemplateRow, { edit = true } = {}): BuildItemAction[] => {
+    (
+      row: ContentTemplateRow,
+      { overview = true, edit = true } = {},
+    ): BuildItemAction[] => {
       const { template } = row;
       return [
+        ...(overview
+          ? [
+              {
+                id: 'overview',
+                label: 'Overview',
+                icon: <InfoCircledIcon />,
+                group: 'go' as const,
+                onSelect: () =>
+                  navigate(withFrom(getContentTemplateItemPath(row.id), from)),
+              },
+            ]
+          : []),
         ...(edit
           ? [
               {
                 id: 'edit',
-                label: 'Edit',
+                label: 'Edit layout',
+                icon: <Pencil1Icon />,
+                group: 'go' as const,
                 onSelect: () =>
                   navigate(withFrom(urlForTemplateEditor(template), from)),
               },
             ]
           : []),
-        {
-          id: 'status',
-          label: template.status ? 'Disable' : 'Enable',
-          onSelect: () => void actions.setEnabled(template, !template.status),
-        },
         ...(canChoosePageTemplate(template)
           ? [
               {
                 id: 'page-template',
-                label: 'Change page template…',
-                render: {
-                  dropdown: (
-                    <DropdownMenu.Sub>
-                      <DropdownMenu.SubTrigger>
-                        Change page template…
-                      </DropdownMenu.SubTrigger>
-                      <DropdownMenu.SubContent>
-                        <DropdownMenu.RadioGroup
-                          value={template.pageVariant || SITE_DEFAULT}
-                          onValueChange={(value) =>
-                            void setPageTemplate(
-                              template,
-                              value === SITE_DEFAULT ? null : value,
-                            )
-                          }
-                        >
-                          <DropdownMenu.RadioItem value={SITE_DEFAULT}>
-                            Site default
-                          </DropdownMenu.RadioItem>
-                          {pageTemplateOptions(template).map((variant) => (
-                            <DropdownMenu.RadioItem
-                              key={variant.id}
-                              value={variant.id}
-                            >
-                              {variant.label || variant.id}
-                            </DropdownMenu.RadioItem>
-                          ))}
-                        </DropdownMenu.RadioGroup>
-                      </DropdownMenu.SubContent>
-                    </DropdownMenu.Sub>
-                  ),
-                  crumb: (
-                    <CrumbSelectRow label="Page template">
-                      <PageTemplateSelect template={template} />
-                    </CrumbSelectRow>
-                  ),
+                label: 'Page template',
+                icon: <LayoutIcon />,
+                group: 'manage' as const,
+                choice: {
+                  label: template.pageVariant
+                    ? (pageTemplateName(template) ?? template.pageVariant)
+                    : 'Site default',
+                  value: template.pageVariant || SITE_DEFAULT,
+                  options: [
+                    { value: SITE_DEFAULT, label: 'Site default' },
+                    ...pageTemplateOptions(template).map((variant) => ({
+                      value: variant.id,
+                      label: variant.label || variant.id,
+                    })),
+                  ],
+                  onChange: (value: string) =>
+                    void setPageTemplate(
+                      template,
+                      value === SITE_DEFAULT ? null : value,
+                    ),
                 },
               },
             ]
           : []),
+        template.status
+          ? {
+              id: 'status',
+              label: 'Disable',
+              icon: <CircleBackslashIcon />,
+              group: 'manage',
+              onSelect: () => void actions.setEnabled(template, false),
+            }
+          : {
+              id: 'status',
+              label: 'Enable',
+              icon: <CheckCircledIcon />,
+              group: 'manage',
+              onSelect: () => void actions.setEnabled(template, true),
+            },
         ...(row.editFieldsUrl
           ? [
               {
                 id: 'fields',
                 label: 'Edit fields',
+                icon: <MixerHorizontalIcon />,
+                group: 'manage' as const,
                 external: true,
                 onSelect: () =>
                   window.open(row.editFieldsUrl!, '_blank', 'noopener'),
@@ -317,7 +329,8 @@ const useTemplateRowActions = (
         {
           id: 'delete',
           label: 'Delete…',
-          color: 'red' as const,
+          icon: <TrashIcon />,
+          group: 'danger',
           onSelect: () => actions.confirmDelete(template, row.name),
         },
       ];
@@ -327,6 +340,7 @@ const useTemplateRowActions = (
       canChoosePageTemplate,
       pageTemplateOptions,
       setPageTemplate,
+      pageTemplateName,
       navigate,
       urlForTemplateEditor,
       from,
@@ -500,7 +514,7 @@ export const ContentTemplatesSection = () => {
         getItemPath={getItemPath}
         getEditorPath={(row) => urlForTemplateEditor(row.template)}
         onRowSeen={markSeen}
-        rowMenu={(row) => <ActionDropdownItems actions={rowActions(row)} />}
+        rowActions={rowActions}
         empty="Content templates lay out each type of content, such as every Article. Make one to choose how its items look."
         columns={[
           {
@@ -618,12 +632,11 @@ export const ContentTemplateItemPage = () => {
               navigate(withFrom(urlForTemplateEditor(template), from))
             }
           >
+            <Pencil1Icon />
             Edit layout
           </Button>
         }
-        menu={
-          <ActionDropdownItems actions={rowActions(row, { edit: false })} />
-        }
+        actions={rowActions(row, { overview: false, edit: false })}
         facts={
           <>
             <StatusFact change={row.change} />
@@ -752,39 +765,48 @@ export const ContentTemplateItemPage = () => {
  * The content template in Build's breadcrumb, on its item page and in the
  * template editor.
  *
- * Its menu leads to the item page ("Overview") from the editor, offers its
- * actions, then lists the other content templates.
+ * Its switcher lists the content templates by bundle: to their editors from
+ * the editor, to their item pages from an item page.
  */
 export const ContentTemplateCrumb = () => {
   const { entityType, bundle, viewMode, itemId } = useParams();
   const isEditor = !!(entityType && bundle && viewMode);
-  const id = isEditor ? `${entityType}.${bundle}.${viewMode}` : (itemId ?? '');
-  const items = useContentTemplateItems();
+  const list = useContentTemplateItems();
+  return (
+    <ItemCrumb
+      section="content-templates"
+      currentId={
+        isEditor ? `${entityType}.${bundle}.${viewMode}` : (itemId ?? '')
+      }
+      fallbackLabel={bundle ?? itemId ?? ''}
+      list={list}
+      toItemPages={!isEditor}
+      grouped
+    />
+  );
+};
+
+/**
+ * The content template's "⋯" in the template editor's top bar: Overview and
+ * its actions, with the dialogs they open.
+ */
+export const ContentTemplateEditorActions = () => {
+  const { entityType, bundle, viewMode } = useParams();
+  const id = `${entityType}.${bundle}.${viewMode}`;
   const { rows } = useContentTemplateRows();
   const actions = useContentTemplateActions({
-    onDeleted: useLeaveDeletedItem('content-templates', isEditor),
+    onDeleted: useLeaveDeletedItem('content-templates', true),
   });
   const rowActions = useTemplateRowActions(actions);
   const row = rows.find((candidate) => candidate.id === id);
   return (
     <>
-      <ItemCrumb
-        section="content-templates"
-        currentId={id}
-        fallbackLabel={bundle ?? id}
-        items={items}
-        overviewPath={isEditor ? getContentTemplateItemPath(id) : null}
-        toItemPages={!isEditor}
-        menu={
-          row
-            ? (close) => (
-                <ActionCrumbItems
-                  actions={rowActions(row, { edit: !isEditor })}
-                  close={close}
-                />
-              )
-            : undefined
-        }
+      <ItemActionsMenu
+        trigger="crumb"
+        label={row?.name ?? bundle ?? id}
+        disabled={!row}
+        testId="canvas-build-item-actions"
+        actions={row ? rowActions(row, { edit: false }) : []}
       />
       {actions.dialogs}
     </>

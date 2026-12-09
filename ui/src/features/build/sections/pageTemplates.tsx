@@ -1,7 +1,18 @@
 import { useCallback, useMemo } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
-import { LayoutIcon, PlusIcon } from '@radix-ui/react-icons';
+import {
+  CheckCircledIcon,
+  CircleBackslashIcon,
+  CopyIcon,
+  CursorTextIcon,
+  InfoCircledIcon,
+  LayoutIcon,
+  Pencil1Icon,
+  PlusIcon,
+  StarIcon,
+  TrashIcon,
+} from '@radix-ui/react-icons';
 import { Badge, Button, Flex, Switch, Text } from '@radix-ui/themes';
 
 import BuildItemPage, {
@@ -18,10 +29,7 @@ import BuildSectionPage, {
   useLeaveDeletedItem,
   usePendingChanges,
 } from '@/features/build/BuildSectionPage';
-import {
-  ActionCrumbItems,
-  ActionDropdownItems,
-} from '@/features/build/itemActions';
+import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import {
   getContentTemplateItemPath,
   useContentTemplateRows,
@@ -61,7 +69,7 @@ import styles from '../BuildSection.module.css';
 
 /**
  * Build's Page templates section: the list, the item page, the breadcrumb's
- * item menu, and the actions they share.
+ * item switcher, and the actions their "⋯" menus share.
  *
  * A page template is the header, footer and sidebars around a page. Pages
  * either choose one or get the site default, and so do full content
@@ -72,6 +80,9 @@ import styles from '../BuildSection.module.css';
  */
 
 export const PAGE_TEMPLATES_PATH = `${BUILD_PATH}/page-templates`;
+
+// Why the default can be neither disabled nor deleted.
+const IS_DEFAULT = `This is the default. ${SET_ANOTHER_DEFAULT_FIRST}`;
 
 /**
  * Returns a page template's item page.
@@ -178,10 +189,13 @@ const describeUsedBy = (row: PageTemplateRow): string =>
     .join(' · ');
 
 /**
- * Returns a function that lists a page template's actions: Edit · (Rename…)
- * · Set as default · Duplicate · Enable/Disable · Delete….
+ * Returns a function that lists a page template's actions: Overview · Edit
+ * layout, then Rename… · Duplicate · Set as default · Enable or Disable,
+ * then Delete….
  *
- * The default can be neither disabled nor deleted, and only an enabled page
+ * The row's "⋯", the item page's "⋯" and the editor's breadcrumb "⋯" offer
+ * them, without the place the user is in. The default can be neither
+ * disabled nor deleted, and needs no "Set as default". Only an enabled page
  * template can become the default.
  */
 const usePageTemplateRowActions = (
@@ -192,43 +206,47 @@ const usePageTemplateRowActions = (
   return useCallback(
     (
       row: PageTemplateRow,
-      { edit = true, rename = false } = {},
+      { overview = true, edit = true } = {},
     ): BuildItemAction[] => {
       const { variant } = row;
+      const isDefaultReason = row.isDefault ? IS_DEFAULT : undefined;
       return [
+        ...(overview
+          ? [
+              {
+                id: 'overview',
+                label: 'Overview',
+                icon: <InfoCircledIcon />,
+                group: 'go' as const,
+                onSelect: () =>
+                  navigate(withFrom(getPageTemplateItemPath(row.id), from)),
+              },
+            ]
+          : []),
         ...(edit
           ? [
               {
                 id: 'edit',
-                label: 'Edit',
+                label: 'Edit layout',
+                icon: <Pencil1Icon />,
+                group: 'go' as const,
                 onSelect: () =>
                   navigate(withFrom(getPageTemplateEditorPath(row.id), from)),
               },
             ]
           : []),
-        ...(rename
-          ? [
-              {
-                id: 'rename',
-                label: 'Rename…',
-                onSelect: () => actions.openRename(variant),
-              },
-            ]
-          : []),
         {
-          id: 'default',
-          label: 'Set as default',
-          disabled: row.isDefault || !variant.status,
-          hint: row.isDefault
-            ? 'Already the default.'
-            : variant.status
-              ? undefined
-              : 'Enable it first.',
-          onSelect: () => void actions.setDefault(variant),
+          id: 'rename',
+          label: 'Rename…',
+          icon: <CursorTextIcon />,
+          group: 'manage',
+          onSelect: () => actions.openRename(variant),
         },
         {
           id: 'duplicate',
           label: 'Duplicate',
+          icon: <CopyIcon />,
+          group: 'manage',
           onSelect: async () => {
             const error = await actions.duplicate(variant);
             if (error) {
@@ -236,19 +254,43 @@ const usePageTemplateRowActions = (
             }
           },
         },
-        {
-          id: 'status',
-          label: variant.status ? 'Disable' : 'Enable',
-          // Why is said once, under Delete….
-          disabled: row.isDefault,
-          onSelect: () => void actions.setEnabled(variant, !variant.status),
-        },
+        ...(row.isDefault
+          ? []
+          : [
+              {
+                id: 'default',
+                label: 'Set as default',
+                icon: <StarIcon />,
+                group: 'manage' as const,
+                disabled: !variant.status,
+                reason: variant.status ? undefined : 'Enable it first.',
+                onSelect: () => void actions.setDefault(variant),
+              },
+            ]),
+        variant.status
+          ? {
+              id: 'status',
+              label: 'Disable',
+              icon: <CircleBackslashIcon />,
+              group: 'manage',
+              disabled: row.isDefault,
+              reason: isDefaultReason,
+              onSelect: () => void actions.setEnabled(variant, false),
+            }
+          : {
+              id: 'status',
+              label: 'Enable',
+              icon: <CheckCircledIcon />,
+              group: 'manage',
+              onSelect: () => void actions.setEnabled(variant, true),
+            },
         {
           id: 'delete',
           label: 'Delete…',
-          color: 'red',
+          icon: <TrashIcon />,
+          group: 'danger',
           disabled: row.isDefault,
-          hint: row.isDefault ? SET_ANOTHER_DEFAULT_FIRST : undefined,
+          reason: isDefaultReason,
           onSelect: () => actions.confirmDelete(variant),
         },
       ];
@@ -337,7 +379,7 @@ export const PageTemplatesSection = () => {
         getRowLabel={getRowLabel}
         getItemPath={getItemPath}
         getEditorPath={getEditorPath}
-        rowMenu={(row) => <ActionDropdownItems actions={rowActions(row)} />}
+        rowActions={rowActions}
         empty="Page templates hold the header, footer and sidebars around each page. Make one to give pages a frame."
         columns={[
           {
@@ -517,14 +559,11 @@ export const PageTemplateItemPage = () => {
               navigate(withFrom(getPageTemplateEditorPath(row.id), from))
             }
           >
+            <Pencil1Icon />
             Edit layout
           </Button>
         }
-        menu={
-          <ActionDropdownItems
-            actions={rowActions(row, { edit: false, rename: true })}
-          />
-        }
+        actions={rowActions(row, { overview: false, edit: false })}
         facts={
           <>
             <StatusFact change={row.change} />
@@ -641,38 +680,46 @@ export const PageTemplateItemPage = () => {
  * The page template in Build's breadcrumb, on its item page and in the page
  * template editor.
  *
- * Its menu leads to the item page ("Overview") from the editor, offers its
- * actions, then lists the other page templates.
+ * Its switcher lists the page templates: to their editors from the editor,
+ * to their item pages from an item page.
  */
 export const PageTemplateCrumb = () => {
   const { entityType, entityId, itemId } = useParams();
   const isEditor = entityType === PAGE_VARIANT_ENTITY_TYPE && !!entityId;
-  const id = (isEditor ? entityId : itemId) ?? '';
-  const items = usePageTemplateItems();
+  const list = usePageTemplateItems();
+  return (
+    <ItemCrumb
+      section="page-templates"
+      currentId={(isEditor ? entityId : itemId) ?? ''}
+      fallbackLabel="Page template"
+      list={list}
+      toItemPages={!isEditor}
+    />
+  );
+};
+
+/**
+ * The page template's "⋯" in the page template editor's top bar: Overview
+ * and its actions, with the dialogs they open.
+ */
+export const PageTemplateEditorActions = () => {
+  const { entityType, entityId = '' } = useParams();
   const { rows, actions } = usePageTemplateRows({
-    onDeleted: useLeaveDeletedItem('page-templates', isEditor),
+    onDeleted: useLeaveDeletedItem('page-templates', true),
   });
   const rowActions = usePageTemplateRowActions(actions);
-  const row = rows.find((candidate) => candidate.id === id);
+  if (entityType !== PAGE_VARIANT_ENTITY_TYPE) {
+    return null;
+  }
+  const row = rows.find((candidate) => candidate.id === entityId);
   return (
     <>
-      <ItemCrumb
-        section="page-templates"
-        currentId={id}
-        fallbackLabel="Page template"
-        items={items}
-        overviewPath={isEditor ? getPageTemplateItemPath(id) : null}
-        toItemPages={!isEditor}
-        menu={
-          row
-            ? (close) => (
-                <ActionCrumbItems
-                  actions={rowActions(row, { edit: !isEditor, rename: true })}
-                  close={close}
-                />
-              )
-            : undefined
-        }
+      <ItemActionsMenu
+        trigger="crumb"
+        label={row?.name ?? 'Page template'}
+        disabled={!row}
+        testId="canvas-build-item-actions"
+        actions={row ? rowActions(row, { edit: false }) : []}
       />
       {actions.dialogs}
     </>

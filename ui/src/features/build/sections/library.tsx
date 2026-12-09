@@ -9,11 +9,12 @@ import {
   CodeIcon,
   Component1Icon,
   Cross2Icon,
-  DotsHorizontalIcon,
+  CursorTextIcon,
   EyeOpenIcon,
   LockClosedIcon,
   MagnifyingGlassIcon,
   SectionIcon,
+  TrashIcon,
 } from '@radix-ui/react-icons';
 import {
   AlertDialog,
@@ -21,7 +22,6 @@ import {
   Box,
   Button,
   Dialog,
-  DropdownMenu,
   Flex,
   IconButton,
   Select,
@@ -60,6 +60,7 @@ import {
   summarizeEditorsLibrary,
 } from '@/features/build/editModeKit';
 import { FolderSelect } from '@/features/build/itemActions';
+import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getCodeComponentItemPath } from '@/features/build/sections/components';
 import { getPatternItemPath } from '@/features/build/sections/patterns';
 import { useBuildSectionAccess } from '@/features/build/shell/buildSections';
@@ -611,36 +612,30 @@ const FolderRow = ({
       <Table.Cell>
         {hasPermission('folders') && (
           <Flex justify="end">
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger>
-                <IconButton
-                  size="1"
-                  variant="ghost"
-                  color="gray"
-                  aria-label={`More for ${folder.name}`}
-                >
-                  <DotsHorizontalIcon />
-                </IconButton>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Content size="1" align="end">
-                <DropdownMenu.Item onSelect={onRename}>
-                  Rename…
-                </DropdownMenu.Item>
-                <DropdownMenu.Separator />
-                <DropdownMenu.Item
-                  color="red"
-                  disabled={!isEmpty}
-                  onSelect={onDelete}
-                >
-                  Delete…
-                </DropdownMenu.Item>
-                {!isEmpty && (
-                  <Text as="p" size="1" color="gray" mx="3" mb="1">
-                    Move its items to another folder first.
-                  </Text>
-                )}
-              </DropdownMenu.Content>
-            </DropdownMenu.Root>
+            <ItemActionsMenu
+              trigger="row"
+              label={folder.name}
+              actions={[
+                {
+                  id: 'rename',
+                  label: 'Rename…',
+                  icon: <CursorTextIcon />,
+                  group: 'manage',
+                  onSelect: onRename,
+                },
+                {
+                  id: 'delete',
+                  label: 'Delete…',
+                  icon: <TrashIcon />,
+                  group: 'danger',
+                  disabled: !isEmpty,
+                  reason: isEmpty
+                    ? undefined
+                    : 'Move its items to another folder first.',
+                  onSelect: onDelete,
+                },
+              ]}
+            />
           </Flex>
         )}
       </Table.Cell>

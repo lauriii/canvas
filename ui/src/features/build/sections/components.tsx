@@ -4,17 +4,14 @@ import { toast } from 'sonner';
 import {
   CodeIcon,
   ComponentInstanceIcon,
-  FileTextIcon,
+  CursorTextIcon,
+  InfoCircledIcon,
+  Link2Icon,
+  MinusCircledIcon,
+  PlusCircledIcon,
+  TrashIcon,
 } from '@radix-ui/react-icons';
-import {
-  Badge,
-  Button,
-  Flex,
-  Select,
-  Spinner,
-  Table,
-  Text,
-} from '@radix-ui/themes';
+import { Badge, Button, Flex, Select, Table, Text } from '@radix-ui/themes';
 
 import { useAppDispatch } from '@/app/hooks';
 import { ShownInEditSwitch } from '@/components/list/EditModeVisibility';
@@ -39,13 +36,11 @@ import {
   resolveInEditMode,
 } from '@/features/build/editModeKit';
 import {
-  ActionCrumbItems,
-  ActionDropdownItems,
   FolderSelect,
   useMoveToFolderAction,
 } from '@/features/build/itemActions';
+import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import {
-  CrumbMenuItem,
   ItemCrumb,
   useCodeComponentItems,
 } from '@/features/build/shell/BuildItemCrumbs';
@@ -93,7 +88,7 @@ import styles from '../BuildSection.module.css';
 
 /**
  * Build's Code components section: the list, the item page, the breadcrumb's
- * item menu, and the actions they share.
+ * item switcher, and the actions their "⋯" menus share.
  *
  * A code component is "In Library" once it is exposed: it then has a
  * component entity ("js.<machine name>") that editors can add, sits in a
@@ -119,7 +114,8 @@ export const getCodeComponentItemPath = (machineName: string) =>
 export const getCodeComponentEditorPath = (machineName: string) =>
   `/code-editor/component/${machineName}`;
 
-const DELETE_DISABLED = 'Used on pages. Remove it from them first.';
+const DELETE_IN_USE =
+  "It's in use. Remove it from those pages and patterns first.";
 
 export interface CodeComponentRow {
   id: string;
@@ -220,14 +216,45 @@ const asMovable = (row: CodeComponentRow): MovableItem => ({
   folder: row.folder,
 });
 
+interface CodeComponentActionOptions {
+  // Whether to lead to the item page: not on the item page itself.
+  overview?: boolean;
+  // Whether to lead to the editor: not in the editor, nor on the item page,
+  // where "Edit code" is the primary action.
+  edit?: boolean;
+  // "Where it's used": what it shows on the right, and what it opens. Not on
+  // the item page, which shows it.
+  whereUsed?: { detail: ReactNode; onSelect: () => void } | null;
+}
+
+/**
+ * Says where a code component is used, on the right of "Where it's used":
+ * "…" while it is checked, nothing when it can't be.
+ */
+const describeUsageDetail = (
+  row: CodeComponentRow,
+  result: ComponentUsageResult | undefined,
+): ReactNode => {
+  if (!row.hasUsage) {
+    return summarizeComponentUsage(null);
+  }
+  if (!result || result.status === 'loading') {
+    return '…';
+  }
+  return result.status === 'error'
+    ? null
+    : summarizeComponentUsage(result.usage);
+};
+
 /**
  * Returns a function that lists a code component's actions.
  *
- * The row menu, the item page's "⋯" and the breadcrumb's item menu offer the
- * same actions: Edit code · Overview · Rename… · Move to folder… · Add to or
- * Remove from Library… · Delete…. Delete is enabled only when the server
- * says the component may be deleted (links['delete-form']): it isn't used
- * anywhere. Menus show why it is disabled under it.
+ * The row's "⋯", the item page's "⋯" and the editor's breadcrumb "⋯" offer
+ * the same actions: Overview · Edit code · Where it's used, then Rename… ·
+ * Move to folder · Add to or Remove from Library…, then Delete…. Delete is
+ * available only when the server says the component may be deleted
+ * (links['delete-form']): it isn't used anywhere. Otherwise its tooltip says
+ * why.
  *
  * @see features/build/itemActions.tsx
  */
@@ -240,34 +267,56 @@ const useCodeComponentActions = () => {
   return useCallback(
     (
       row: CodeComponentRow,
-      { edit = true, overview = true } = {},
+      {
+        overview = true,
+        edit = true,
+        whereUsed = null,
+      }: CodeComponentActionOptions = {},
     ): BuildItemAction[] => {
       const { component } = row;
       const canDelete = !!component.links?.['delete-form'];
       return [
-        ...(edit
-          ? [
-              {
-                id: 'edit',
-                label: 'Edit code',
-                onSelect: () =>
-                  navigate(withFrom(getCodeComponentEditorPath(row.id), from)),
-              },
-            ]
-          : []),
         ...(overview
           ? [
               {
                 id: 'overview',
                 label: 'Overview',
+                icon: <InfoCircledIcon />,
+                group: 'go' as const,
                 onSelect: () =>
                   navigate(withFrom(getCodeComponentItemPath(row.id), from)),
+              },
+            ]
+          : []),
+        ...(edit
+          ? [
+              {
+                id: 'edit',
+                label: 'Edit code',
+                icon: <CodeIcon />,
+                group: 'go' as const,
+                onSelect: () =>
+                  navigate(withFrom(getCodeComponentEditorPath(row.id), from)),
+              },
+            ]
+          : []),
+        ...(whereUsed
+          ? [
+              {
+                id: 'usage',
+                label: "Where it's used",
+                icon: <Link2Icon />,
+                group: 'go' as const,
+                detail: whereUsed.detail,
+                onSelect: whereUsed.onSelect,
               },
             ]
           : []),
         {
           id: 'rename',
           label: 'Rename…',
+          icon: <CursorTextIcon />,
+          group: 'manage',
           onSelect: () => dispatch(openRenameDialog(component)),
         },
         ...moveToFolder(asMovable(row)),
@@ -275,20 +324,25 @@ const useCodeComponentActions = () => {
           ? {
               id: 'library',
               label: 'Remove from Library…',
+              icon: <MinusCircledIcon />,
+              group: 'manage',
               onSelect: () =>
                 dispatch(openRemoveFromComponentsDialog(component)),
             }
           : {
               id: 'library',
               label: 'Add to Library…',
+              icon: <PlusCircledIcon />,
+              group: 'manage',
               onSelect: () => dispatch(openAddToComponentsDialog(component)),
             },
         {
           id: 'delete',
           label: 'Delete…',
-          color: 'red',
+          icon: <TrashIcon />,
+          group: 'danger',
           disabled: !canDelete,
-          hint: canDelete ? undefined : DELETE_DISABLED,
+          reason: canDelete ? undefined : DELETE_IN_USE,
           onSelect: () => dispatch(openDeleteDialog(component)),
         },
       ];
@@ -298,24 +352,36 @@ const useCodeComponentActions = () => {
 };
 
 /**
- * A code component's row menu.
+ * "Where it's used" for a code component, in a sheet. Its usage is fetched
+ * once it opens.
  */
-const CodeComponentRowMenu = ({
+const CodeComponentUsageSheet = ({
   row,
-  isItemPage = false,
+  open,
+  onOpenChange,
 }: {
-  row: CodeComponentRow;
-  // On the item page, "Edit code" is its primary action and "Overview" is
-  // the page itself.
-  isItemPage?: boolean;
-}) => (
-  <ActionDropdownItems
-    actions={useCodeComponentActions()(row, {
-      edit: !isItemPage,
-      overview: !isItemPage,
-    })}
-  />
-);
+  row: CodeComponentRow | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) => {
+  const {
+    data: usage,
+    isFetching,
+    isError,
+  } = useGetComponentUsageDetailsQuery(`js.${row?.id ?? ''}`, {
+    skip: !row?.hasUsage || !open,
+  });
+  return row ? (
+    <WhereUsedSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      name={row.name}
+      usage={row.hasUsage ? usage : null}
+      isLoading={row.hasUsage && isFetching}
+      isError={row.hasUsage && isError}
+    />
+  ) : null;
+};
 
 /**
  * "Shown" or "Hidden" in Edit, with where that comes from.
@@ -391,6 +457,9 @@ type ShowFilter = 'library' | 'code';
  */
 export const CodeComponentsSection = () => {
   const { rows, isLoading, isError } = useCodeComponentRows();
+  const actions = useCodeComponentActions();
+  const [usageRow, setUsageRow] = useState<CodeComponentRow | null>(null);
+  const [isUsageOpen, setIsUsageOpen] = useState(false);
   const { searchParams, setParam } = useBuildListParams();
   const onPage = useOnPageFilter();
   const [seen, markSeen] = useSeenRows();
@@ -459,141 +528,158 @@ export const CodeComponentsSection = () => {
   }
 
   return (
-    <BuildSectionPage<CodeComponentRow>
-      section="components"
-      description="React components written in Canvas. Add one to the Library so editors can use it on pages."
-      action={<AddCodeComponentButton />}
-      searchLabel="Search components"
-      filters={
-        <>
-          <Select.Root
-            size="2"
-            value={folderId ?? 'all'}
-            onValueChange={(value) =>
-              setParam('folder', value === 'all' ? null : value)
-            }
-          >
-            <Select.Trigger aria-label="Folder" />
-            <Select.Content>
-              <Select.Item value="all">Folder: All</Select.Item>
-              {folders.map((folder) => (
-                <Select.Item key={folder.id} value={folder.id}>
-                  Folder: {folder.name}
-                </Select.Item>
-              ))}
-            </Select.Content>
-          </Select.Root>
-          <Select.Root
-            size="2"
-            value={show ?? 'all'}
-            onValueChange={(value) =>
-              setParam('show', value === 'all' ? null : value)
-            }
-          >
-            <Select.Trigger aria-label="Show" />
-            <Select.Content>
-              <Select.Item value="all">Show: All</Select.Item>
-              <Select.Item value="library">Show: In Library</Select.Item>
-              <Select.Item value="code">Show: Code only</Select.Item>
-            </Select.Content>
-          </Select.Root>
-          <ToolbarToggle
-            label="Unpublished only"
-            isOn={unpublishedOnly}
-            onChange={(isOn) => setParam('unpublished', isOn ? '1' : null)}
-          />
-          {onPage && (
-            <OnPageChip
-              filter={onPage}
-              count={onPageCount}
-              isCounting={isCounting}
+    <>
+      <BuildSectionPage<CodeComponentRow>
+        section="components"
+        description="React components written in Canvas. Add one to the Library so editors can use it on pages."
+        action={<AddCodeComponentButton />}
+        searchLabel="Search components"
+        filters={
+          <>
+            <Select.Root
+              size="2"
+              value={folderId ?? 'all'}
+              onValueChange={(value) =>
+                setParam('folder', value === 'all' ? null : value)
+              }
+            >
+              <Select.Trigger aria-label="Folder" />
+              <Select.Content>
+                <Select.Item value="all">Folder: All</Select.Item>
+                {folders.map((folder) => (
+                  <Select.Item key={folder.id} value={folder.id}>
+                    Folder: {folder.name}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select.Root>
+            <Select.Root
+              size="2"
+              value={show ?? 'all'}
+              onValueChange={(value) =>
+                setParam('show', value === 'all' ? null : value)
+              }
+            >
+              <Select.Trigger aria-label="Show" />
+              <Select.Content>
+                <Select.Item value="all">Show: All</Select.Item>
+                <Select.Item value="library">Show: In Library</Select.Item>
+                <Select.Item value="code">Show: Code only</Select.Item>
+              </Select.Content>
+            </Select.Root>
+            <ToolbarToggle
+              label="Unpublished only"
+              isOn={unpublishedOnly}
+              onChange={(isOn) => setParam('unpublished', isOn ? '1' : null)}
             />
-          )}
-        </>
-      }
-      rows={shown}
-      total={rows.length}
-      isLoading={isLoading}
-      getRowId={getRowId}
-      getRowLabel={getRowLabel}
-      getItemPath={getItemPath}
-      getEditorPath={getEditorPath}
-      editorIcon={<CodeIcon />}
-      isSettling={!!onPage?.isSelected && isCounting}
-      onRowSeen={markSeen}
-      rowMenu={(row) => <CodeComponentRowMenu row={row} />}
-      empty="Code components are React components written in Canvas. Make one, then add it to the Library so editors can use it."
-      footer={
-        onPage?.isSelected && (notShown > 0 || isCounting) ? (
-          <Flex gap="1" align="center">
-            <Text size="2" color="gray">
-              {isCounting
-                ? `Checking which components ${onPage.label} uses…`
-                : `Not on ${onPage.label} · ${notShown} more ·`}
-            </Text>
-            {!isCounting && (
-              <button
-                type="button"
-                className={styles.linkButton}
-                onClick={() => onPage.setSelected(false)}
-              >
-                Show all
-              </button>
+            {onPage && (
+              <OnPageChip
+                filter={onPage}
+                count={onPageCount}
+                isCounting={isCounting}
+              />
             )}
-          </Flex>
-        ) : undefined
-      }
-      columns={[
-        {
-          id: 'name',
-          header: 'Name',
-          width: '22%',
-          cell: (row) => (
-            <RowName
-              icon={row.inLibrary ? <ComponentInstanceIcon /> : <CodeIcon />}
-              name={row.name}
-              machineName={row.id}
-            />
-          ),
-        },
-        {
-          id: 'folder',
-          header: 'Folder',
-          cell: (row) => (
-            <Text size="2" color={row.folder ? undefined : 'gray'}>
-              {row.folder?.name || '—'}
-            </Text>
-          ),
-        },
-        {
-          id: 'library',
-          header: 'Library',
-          cell: (row) =>
-            row.inLibrary ? (
-              <Badge size="1">In Library</Badge>
-            ) : (
-              <Badge size="1" color="gray">
-                Code only
-              </Badge>
+          </>
+        }
+        rows={shown}
+        total={rows.length}
+        isLoading={isLoading}
+        getRowId={getRowId}
+        getRowLabel={getRowLabel}
+        getItemPath={getItemPath}
+        getEditorPath={getEditorPath}
+        editorIcon={<CodeIcon />}
+        isSettling={!!onPage?.isSelected && isCounting}
+        onRowSeen={markSeen}
+        rowActions={(row) =>
+          actions(row, {
+            whereUsed: {
+              detail: describeUsageDetail(row, usageOf(row)),
+              onSelect: () => {
+                setUsageRow(row);
+                setIsUsageOpen(true);
+              },
+            },
+          })
+        }
+        empty="Code components are React components written in Canvas. Make one, then add it to the Library so editors can use it."
+        footer={
+          onPage?.isSelected && (notShown > 0 || isCounting) ? (
+            <Flex gap="1" align="center">
+              <Text size="2" color="gray">
+                {isCounting
+                  ? `Checking which components ${onPage.label} uses…`
+                  : `Not on ${onPage.label} · ${notShown} more ·`}
+              </Text>
+              {!isCounting && (
+                <button
+                  type="button"
+                  className={styles.linkButton}
+                  onClick={() => onPage.setSelected(false)}
+                >
+                  Show all
+                </button>
+              )}
+            </Flex>
+          ) : undefined
+        }
+        columns={[
+          {
+            id: 'name',
+            header: 'Name',
+            width: '22%',
+            cell: (row) => (
+              <RowName
+                icon={row.inLibrary ? <ComponentInstanceIcon /> : <CodeIcon />}
+                name={row.name}
+                machineName={row.id}
+              />
             ),
-        },
-        {
-          id: 'usage',
-          header: 'Used on',
-          cell: (row) => <UsageCell row={row} result={usageOf(row)} />,
-        },
-        {
-          id: 'edit',
-          header: 'Shown in Edit',
-          cell: (row) => <InEditCell inEdit={row.inEdit} />,
-        },
-        {
-          id: 'changes',
-          header: 'Changes',
-          cell: (row) => <ChangeCell change={row.change} />,
-        },
-      ]}
-    />
+          },
+          {
+            id: 'folder',
+            header: 'Folder',
+            cell: (row) => (
+              <Text size="2" color={row.folder ? undefined : 'gray'}>
+                {row.folder?.name || '—'}
+              </Text>
+            ),
+          },
+          {
+            id: 'library',
+            header: 'Library',
+            cell: (row) =>
+              row.inLibrary ? (
+                <Badge size="1">In Library</Badge>
+              ) : (
+                <Badge size="1" color="gray">
+                  Code only
+                </Badge>
+              ),
+          },
+          {
+            id: 'usage',
+            header: 'Used on',
+            cell: (row) => <UsageCell row={row} result={usageOf(row)} />,
+          },
+          {
+            id: 'edit',
+            header: 'Shown in Edit',
+            cell: (row) => <InEditCell inEdit={row.inEdit} />,
+          },
+          {
+            id: 'changes',
+            header: 'Changes',
+            cell: (row) => <ChangeCell change={row.change} />,
+          },
+        ]}
+      />
+      <CodeComponentUsageSheet
+        row={usageRow}
+        open={isUsageOpen}
+        onOpenChange={setIsUsageOpen}
+      />
+    </>
   );
 };
 
@@ -679,6 +765,7 @@ export const CodeComponentItemPage = () => {
   const navigate = useNavigate();
   const { from } = useWorkspaceReturn();
   const { rows, isLoading } = useCodeComponentRows();
+  const actions = useCodeComponentActions();
   const row = rows.find((candidate) => candidate.id === itemId);
   const {
     data: usage,
@@ -734,7 +821,7 @@ export const CodeComponentItemPage = () => {
           Edit code
         </Button>
       }
-      menu={<CodeComponentRowMenu row={row} isItemPage />}
+      actions={actions(row, { overview: false, edit: false })}
       facts={
         <>
           <StatusFact change={row.change} />
@@ -843,81 +930,72 @@ export const CodeComponentItemPage = () => {
  * The code component in Build's breadcrumb, on its item page and in the code
  * editor.
  *
- * Its menu leads to the item page ("Overview"), shows where it is used in a
- * sheet, offers its actions, then lists the other code components: to their
- * editors from the editor, to their item pages from an item page.
+ * Its switcher lists the code components by folder: to their editors from
+ * the editor, to their item pages from an item page.
  */
 export const CodeComponentCrumb = () => {
   const { codeComponentId, itemId } = useParams();
-  const isEditor = !!codeComponentId;
   const id = codeComponentId ?? itemId ?? '';
-  const items = useCodeComponentItems();
+  const list = useCodeComponentItems();
+  return id ? (
+    <ItemCrumb
+      section="components"
+      currentId={id}
+      fallbackLabel={id}
+      list={list}
+      toItemPages={!codeComponentId}
+      grouped
+    />
+  ) : null;
+};
+
+/**
+ * The code component's "⋯" in the code editor's top bar: Overview, where it
+ * is used (in a sheet) and its actions.
+ */
+export const CodeComponentEditorActions = () => {
+  const { codeComponentId: id = '' } = useParams();
   const { rows } = useCodeComponentRows();
   const actions = useCodeComponentActions();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const row = rows.find((candidate) => candidate.id === id);
-  const {
-    data: usage,
-    isFetching,
-    isError,
-  } = useGetComponentUsageDetailsQuery(`js.${id}`, {
-    skip: !row?.hasUsage,
-  });
+  const { data, isFetching, isError } = useGetComponentUsageDetailsQuery(
+    `js.${id}`,
+    { skip: !row?.hasUsage },
+  );
+  const usage: ComponentUsageResult = isFetching
+    ? { status: 'loading' }
+    : isError
+      ? { status: 'error' }
+      : { status: 'done', usage: data ?? null };
   if (!id) {
     return null;
   }
 
-  const menu = (close: () => void): ReactNode =>
-    row && (
-      <>
-        {row.hasUsage && (
-          <CrumbMenuItem
-            onClick={() => {
-              close();
-              setIsSheetOpen(true);
-            }}
-          >
-            <FileTextIcon />
-            Where it&apos;s used
-            <Text size="1" color="gray" ml="auto">
-              {isFetching ? (
-                <Spinner size="1" />
-              ) : isError ? (
-                ''
-              ) : (
-                summarizeComponentUsage(usage)
-              )}
-            </Text>
-          </CrumbMenuItem>
-        )}
-        <ActionCrumbItems
-          actions={actions(row, { edit: !isEditor, overview: false })}
-          close={close}
-        />
-      </>
-    );
-
   return (
     <>
-      <ItemCrumb
-        section="components"
-        currentId={id}
-        fallbackLabel={id}
-        items={items}
-        overviewPath={isEditor ? getCodeComponentItemPath(id) : null}
-        toItemPages={!isEditor}
-        menu={menu}
+      <ItemActionsMenu
+        trigger="crumb"
+        label={row?.name ?? id}
+        disabled={!row}
+        testId="canvas-build-item-actions"
+        actions={
+          row
+            ? actions(row, {
+                edit: false,
+                whereUsed: {
+                  detail: describeUsageDetail(row, usage),
+                  onSelect: () => setIsSheetOpen(true),
+                },
+              })
+            : []
+        }
       />
-      {row && (
-        <WhereUsedSheet
-          open={isSheetOpen}
-          onOpenChange={setIsSheetOpen}
-          name={row.name}
-          usage={usage}
-          isLoading={isFetching}
-          isError={isError}
-        />
-      )}
+      <CodeComponentUsageSheet
+        row={row ?? null}
+        open={isSheetOpen}
+        onOpenChange={setIsSheetOpen}
+      />
     </>
   );
 };

@@ -517,13 +517,11 @@ describe('EditorsLibrarySection', () => {
     await userEvent.click(
       screen.getByRole('button', { name: 'More for Other' }),
     );
-    expect(screen.getByRole('menuitem', { name: 'Delete…' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
+    const remove = screen.getByRole('menuitem', { name: 'Delete…' });
+    expect(remove).toHaveAttribute('aria-disabled', 'true');
+    expect(remove).toHaveAccessibleDescription(
+      'Move its items to another folder first.',
     );
-    expect(
-      screen.getByText('Move its items to another folder first.'),
-    ).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
 
     await userEvent.click(

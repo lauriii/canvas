@@ -1,0 +1,116 @@
+/* Build's item picker: the breadcrumb's item switcher and Search Build. The
+   options' icons line up with the search field's magnifier. */
+
+.list {
+  overflow-y: auto;
+  margin-top: var(--space-2);
+  scroll-padding-block: var(--space-1);
+  overscroll-behavior: contain;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  height: var(--space-6);
+  padding-inline: var(--space-2);
+  cursor: pointer;
+  user-select: none;
+  color: var(--gray-12);
+  border-radius: var(--radius-2);
+  font-size: var(--font-size-2);
+  gap: var(--space-2);
+}
+
+/* Search Build: a size 3 field, taller rows. */
+.large {
+  height: var(--space-7);
+  padding-inline: var(--space-3);
+}
+
+.option[aria-selected="true"] {
+  color: var(--accent-contrast);
+  background: var(--accent-9);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--gray-11);
+}
+
+.icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+}
+
+.check {
+  flex: none;
+  color: var(--gray-11);
+}
+
+.option[aria-selected="true"] .icon,
+.option[aria-selected="true"] .check {
+  color: inherit;
+}
+
+.meta {
+  display: inline-flex;
+  flex: none;
+}
+
+/* A gray badge would be lost on the active option. */
+.option[aria-selected="true"] .meta > * {
+  color: var(--accent-contrast);
+  background-color: var(--white-a4);
+}
+
+.groupLabel {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  margin-top: var(--space-1);
+  padding-inline: var(--space-2);
+  color: var(--gray-11);
+  font-size: var(--font-size-1);
+  font-weight: 500;
+}
+
+.largeList .groupLabel,
+.largeList .note {
+  padding-inline: var(--space-3);
+}
+
+.groupLabel:first-child {
+  margin-top: 0;
+}
+
+[role="group"]:first-child .meta {
+  display: inline-flex;
+  flex: none;
+}
+
+/* A gray badge would be lost on the active option. */
+.option[aria-selected="true"] .meta > * {
+  color: var(--accent-contrast);
+  background-color: var(--white-a4);
+}
+
+.groupLabel {
+  margin-top: 0;
+}
+
+.note {
+  margin: 0;
+  padding: var(--space-2);
+}
+
+.skeleton {
+  width: 100%;
+  height: var(--space-6);
+  border-radius: var(--radius-2);
+}

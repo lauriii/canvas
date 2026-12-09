@@ -1,16 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { ChevronDownIcon, MagnifyingGlassIcon } from '@radix-ui/react-icons';
+import TemplateIcon from '@assets/icons/template.svg?react';
 import {
-  Box,
-  Button,
-  Flex,
-  Popover,
-  Separator,
-  Text,
-  TextField,
-} from '@radix-ui/themes';
+  ChevronDownIcon,
+  CodeIcon,
+  ComponentInstanceIcon,
+  LayoutIcon,
+  SectionIcon,
+} from '@radix-ui/react-icons';
+import { Button, Popover, Text, Tooltip } from '@radix-ui/themes';
 
+import { getItemFolder } from '@/features/build/editModeKit';
+import BuildItemPicker from '@/features/build/shell/BuildItemPicker';
 import { getBuildSection } from '@/features/build/shell/buildSections';
 import {
   getEditReturnFrom,
@@ -20,6 +21,7 @@ import { getPageExtension } from '@/hooks/useWorkspaceMode';
 import {
   useGetCodeComponentsQuery,
   useGetContentTemplatesQuery,
+  useGetFoldersQuery,
 } from '@/services/componentAndLayout';
 import { useGetPageVariantsQuery } from '@/services/pageVariants';
 import { useGetPatternsQuery } from '@/services/patterns';
@@ -29,20 +31,42 @@ import type { BuildSectionId } from '@/features/build/shell/buildSections';
 
 import styles from './BuildShell.module.css';
 
-// How many other items the menu lists before "Type to find N more".
-const MAX_SIBLINGS = 8;
-
 /**
  * An item of a Build section, as the breadcrumb and Build's search list it.
  */
 export interface BuildItem {
   id: string;
   label: string;
+  // Its kind, or its state within its kind, e.g. a code component in the
+  // Library or code only.
+  icon: ReactNode;
   // The item's editor.
   path: string;
   // The item's page, for sections that have item pages.
   itemPath?: string;
+  // What the breadcrumb's switcher groups it under, e.g. its folder.
+  group?: string;
+  // Its name under its group, e.g. "Full content" under "Article".
+  groupLabel?: string;
 }
+
+/**
+ * The items of a Build section, while they load.
+ */
+export interface BuildItems {
+  items: BuildItem[];
+  isLoading: boolean;
+  isError: boolean;
+  refetch: () => void;
+}
+
+// What one item of each section is called, e.g. "Switch code component".
+const ITEM_NOUNS: Partial<Record<BuildSectionId, string>> = {
+  components: 'code component',
+  patterns: 'pattern',
+  'content-templates': 'content template',
+  'page-templates': 'page template',
+};
 
 interface ItemCrumbProps {
   section: BuildSectionId;
@@ -50,190 +74,135 @@ interface ItemCrumbProps {
   currentId: string;
   // The open item's name, until the items load.
   fallbackLabel: string;
-  items: BuildItem[];
-  // The item's page, when an editor is open: the menu leads to it first, as
-  // "Overview".
-  overviewPath?: string | null;
-  // Whether the other items open on their item pages rather than in their
-  // editors, as they do from an item page.
+  list: BuildItems;
+  // Whether items open on their item pages rather than in their editors,
+  // as they do from an item page.
   toItemPages?: boolean;
-  // The item's own entries, above the other items: e.g. "Where it's used"
-  // and the item's actions. Given a function that closes the menu.
-  menu?: (close: () => void) => ReactNode;
+  // Whether to group the items under their `group`, until a search.
+  grouped?: boolean;
 }
 
 /**
- * An entry of the breadcrumb's item menu.
- */
-export const CrumbMenuItem = ({
-  children,
-  onClick,
-  disabled = false,
-  title,
-  color,
-}: {
-  children: ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  // Why it is disabled.
-  title?: string;
-  color?: 'red';
-}) => (
-  <Button
-    size="1"
-    variant="ghost"
-    color={color ?? 'gray'}
-    highContrast={!color}
-    className={styles.crumbMenuItem}
-    onClick={onClick}
-    disabled={disabled}
-    title={title}
-  >
-    {children}
-  </Button>
-);
-
-/**
- * The open item in Build's breadcrumb: its name, and a menu to switch items.
+ * The open item in Build's breadcrumb: its icon, its name, and a switcher to
+ * open another item of the same section.
  *
- * The menu lists the other items of the same section, with a search field,
- * so builders move between them without going back to the list. Enter in
- * the search field opens the first match. A link keeps the page Build was
- * opened from (?from=).
+ * The switcher is a search field over every item of the section, the open
+ * one checked: builders move between items without going back to the list.
+ * It is keyboard driven (see BuildItemPicker). Enter or a click opens an
+ * item where the user is: in its editor from an editor, on its item page
+ * from an item page. ⌥Enter or ⌥click opens the other one, as in "Search
+ * Build". A link keeps the page Build was opened from (?from=).
  *
- * From an editor, the menu first leads to the item's page ("Overview"), and
- * the other items open in their editors. From an item page, they open on
- * their item pages.
+ * The item's actions are in its "⋯" menu: next to the crumb in an editor,
+ * in the header on an item page.
+ *
+ * @see ItemActionsMenu
  */
 export const ItemCrumb = ({
   section,
   currentId,
   fallbackLabel,
-  items,
-  overviewPath,
+  list,
   toItemPages = false,
-  menu,
+  grouped = false,
 }: ItemCrumbProps) => {
   const navigate = useNavigate();
   const { search } = useLocation();
   const [isOpen, setIsOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const [isTipOpen, setIsTipOpen] = useState(false);
+  const [isTruncated, setIsTruncated] = useState(false);
+  const labelRef = useRef<HTMLSpanElement>(null);
   const from = getEditReturnFrom(search);
-  const label =
-    items.find((item) => item.id === currentId)?.label || fallbackLabel;
+  const current = list.items.find((item) => item.id === currentId);
+  const label = current?.label || fallbackLabel;
   const buildSection = getBuildSection(section);
-  const sectionLabel = buildSection?.label ?? '';
-  const siblings = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    return items
-      .filter((item) => item.id !== currentId)
-      .filter((item) => !term || item.label.toLowerCase().includes(term))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [items, currentId, query]);
-  const close = () => setIsOpen(false);
-  const openItem = (item: BuildItem) => {
+  const sectionLabel = (buildSection?.label ?? '').toLowerCase();
+  const items = useMemo(
+    () => [...list.items].sort((a, b) => a.label.localeCompare(b.label)),
+    [list.items],
+  );
+
+  // A shortened name shows in full in a tooltip.
+  useLayoutEffect(() => {
+    const element = labelRef.current;
+    if (!element) {
+      return;
+    }
+    const measure = () =>
+      setIsTruncated(element.scrollWidth > element.clientWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [label]);
+
+  const openItem = (item: BuildItem, alt: boolean) => {
     setIsOpen(false);
+    const toItemPage = alt ? !toItemPages : toItemPages;
     navigate(
-      withFrom(toItemPages ? (item.itemPath ?? item.path) : item.path, from),
+      withFrom(toItemPage ? (item.itemPath ?? item.path) : item.path, from),
     );
   };
-  const hasMenu = !!menu || !!overviewPath;
 
   return (
     <Popover.Root
       open={isOpen}
       onOpenChange={(nextIsOpen) => {
         setIsOpen(nextIsOpen);
-        setQuery('');
+        setIsTipOpen(false);
       }}
     >
-      <Popover.Trigger>
-        <Button
-          size="1"
-          variant="soft"
-          color="gray"
-          highContrast
-          className={styles.itemCrumb}
-          data-testid="canvas-build-item-crumb"
-        >
-          <span className={styles.crumbLabel}>{label}</span>
-          <ChevronDownIcon />
-        </Button>
-      </Popover.Trigger>
+      <Tooltip
+        content={label}
+        open={isTipOpen && isTruncated && !isOpen}
+        onOpenChange={setIsTipOpen}
+      >
+        <Popover.Trigger>
+          <Button
+            size="1"
+            variant="soft"
+            color="gray"
+            highContrast
+            className={styles.itemCrumb}
+            data-testid="canvas-build-item-crumb"
+          >
+            <span className={styles.itemCrumbIcon} aria-hidden>
+              {current?.icon ?? buildSection?.icon}
+            </span>
+            <span ref={labelRef} className={styles.crumbLabel}>
+              {label}
+            </span>
+            <ChevronDownIcon className={styles.itemCrumbChevron} />
+          </Button>
+        </Popover.Trigger>
+      </Tooltip>
       <Popover.Content
         size="1"
-        width={hasMenu ? '300px' : '260px'}
+        width="280px"
         align="start"
-        aria-label={hasMenu ? label : `Other ${sectionLabel.toLowerCase()}`}
+        sideOffset={4}
+        className={styles.switcher}
+        aria-label={`Switch ${ITEM_NOUNS[section] ?? 'item'}`}
       >
-        {hasMenu && (
-          <>
-            <Flex direction="column" role="group" aria-label={label}>
-              {overviewPath && (
-                <CrumbMenuItem
-                  onClick={() => {
-                    close();
-                    navigate(withFrom(overviewPath, from));
-                  }}
-                >
-                  {buildSection?.icon}
-                  Overview
-                </CrumbMenuItem>
-              )}
-              {menu?.(close)}
-            </Flex>
-            <Separator size="4" my="2" />
-          </>
-        )}
-        <Text as="p" size="1" color="gray" weight="medium" mb="2">
-          {sectionLabel}
-        </Text>
-        <TextField.Root
-          size="1"
-          placeholder="Jump to…"
-          aria-label={`Search ${sectionLabel.toLowerCase()}`}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            // Enter opens the first match.
-            if (event.key === 'Enter' && siblings.length) {
-              event.preventDefault();
-              openItem(siblings[0]);
-            }
-          }}
-        >
-          <TextField.Slot>
-            <MagnifyingGlassIcon />
-          </TextField.Slot>
-        </TextField.Root>
-        <Flex direction="column" mt="2" role="list">
-          {siblings.slice(0, MAX_SIBLINGS).map((item) => (
-            <Box key={item.id} role="listitem">
-              <Button
-                size="1"
-                variant="ghost"
-                color="gray"
-                highContrast
-                className={styles.crumbMenuItem}
-                onClick={() => openItem(item)}
-              >
-                {item.label}
-              </Button>
-            </Box>
-          ))}
-          {siblings.length === 0 && (
-            <Text size="1" color="gray">
-              {query
-                ? 'Nothing matches.'
-                : `No other ${sectionLabel.toLowerCase()}.`}
-            </Text>
-          )}
-          {siblings.length > MAX_SIBLINGS && (
-            <Text size="1" color="gray" mt="1">
-              Type to find {siblings.length - MAX_SIBLINGS} more.
-            </Text>
-          )}
-        </Flex>
+        <BuildItemPicker
+          items={items}
+          currentId={currentId}
+          size="2"
+          label={`Search ${sectionLabel}`}
+          placeholder={`Search ${sectionLabel}…`}
+          listLabel={buildSection?.label ?? ''}
+          isLoading={list.isLoading}
+          isError={list.isError}
+          errorText={`Couldn't load ${sectionLabel}.`}
+          onRetry={list.refetch}
+          emptyText={`No ${sectionLabel} yet.`}
+          grouped={grouped}
+          maxHeight="320px"
+          onOpen={openItem}
+        />
       </Popover.Content>
     </Popover.Root>
   );
@@ -244,51 +213,83 @@ interface ItemsOptions {
   skip?: boolean;
 }
 
+// The group of items that are in no folder.
+const NO_FOLDER = 'No folder';
+
 /**
- * Returns the code components, with their editors and item pages.
+ * Returns the code components, with their editors and item pages, grouped by
+ * folder.
  *
  * Components from a headless frontend are left out: Build can't change them.
  */
-export const useCodeComponentItems = ({ skip }: ItemsOptions = {}) => {
-  const { data } = useGetCodeComponentsQuery(undefined, { skip });
-  return useMemo(
+export const useCodeComponentItems = ({
+  skip,
+}: ItemsOptions = {}): BuildItems => {
+  const { data, isLoading, isError, refetch } = useGetCodeComponentsQuery(
+    undefined,
+    { skip },
+  );
+  const { data: folders } = useGetFoldersQuery(undefined, { skip });
+  const items = useMemo(
     () =>
       Object.values(data ?? {})
         .filter((component) => component.type !== 'external')
-        .map((component): BuildItem => ({
-          id: component.machineName,
-          label: component.name,
-          path: `/code-editor/component/${component.machineName}`,
-          itemPath: `/build/components/${component.machineName}`,
-        })),
-    [data],
+        .map((component): BuildItem => {
+          const id = component.machineName;
+          const inLibrary = !!component.status;
+          const folder = inLibrary
+            ? getItemFolder('component', `js.${id}`, folders)
+            : getItemFolder('js_component', id, folders);
+          return {
+            id,
+            label: component.name,
+            icon: inLibrary ? <ComponentInstanceIcon /> : <CodeIcon />,
+            path: `/code-editor/component/${id}`,
+            itemPath: `/build/components/${id}`,
+            group: folder?.name || NO_FOLDER,
+          };
+        }),
+    [data, folders],
   );
+  return { items, isLoading, isError, refetch };
 };
 
 /**
- * Returns the patterns, with their editors and item pages.
+ * Returns the patterns, with their editors and item pages, grouped by
+ * folder.
  */
-export const usePatternItems = ({ skip }: ItemsOptions = {}) => {
-  const { data } = useGetPatternsQuery(undefined, { skip });
-  return useMemo(
+export const usePatternItems = ({ skip }: ItemsOptions = {}): BuildItems => {
+  const { data, isLoading, isError, refetch } = useGetPatternsQuery(undefined, {
+    skip,
+  });
+  const { data: folders } = useGetFoldersQuery(undefined, { skip });
+  const items = useMemo(
     () =>
       Object.values(data ?? {}).map((pattern): BuildItem => ({
         id: pattern.id,
         label: pattern.name,
+        icon: <SectionIcon />,
         path: `/pattern/${pattern.id}`,
         itemPath: `/build/patterns/${pattern.id}`,
+        group: getItemFolder('pattern', pattern.id, folders)?.name || NO_FOLDER,
       })),
-    [data],
+    [data, folders],
   );
+  return { items, isLoading, isError, refetch };
 };
 
 /**
  * Returns the content templates, e.g. "Article · Full content", with their
- * editors and item pages.
+ * editors and item pages, grouped by bundle.
  */
-export const useContentTemplateItems = ({ skip }: ItemsOptions = {}) => {
-  const { data } = useGetContentTemplatesQuery(undefined, { skip });
-  return useMemo(
+export const useContentTemplateItems = ({
+  skip,
+}: ItemsOptions = {}): BuildItems => {
+  const { data, isLoading, isError, refetch } = useGetContentTemplatesQuery(
+    undefined,
+    { skip },
+  );
+  const items = useMemo(
     () =>
       Object.entries(data ?? {}).flatMap(([entityTypeId, entityTypeData]) =>
         Object.entries(entityTypeData.bundles).flatMap(
@@ -297,31 +298,42 @@ export const useContentTemplateItems = ({ skip }: ItemsOptions = {}) => {
               ([viewModeId, tpl]): BuildItem => ({
                 id: `${entityTypeId}.${bundleId}.${viewModeId}`,
                 label: `${bundleData.label} · ${tpl.viewModeLabel}`,
+                icon: <TemplateIcon />,
                 path: `/template/${entityTypeId}/${bundleId}/${viewModeId}`,
                 itemPath: `/build/content-templates/${entityTypeId}.${bundleId}.${viewModeId}`,
+                group: bundleData.label,
+                groupLabel: tpl.viewModeLabel,
               }),
             ),
         ),
       ),
     [data],
   );
+  return { items, isLoading, isError, refetch };
 };
 
 /**
  * Returns the page templates, with their editors and item pages.
  */
-export const usePageTemplateItems = ({ skip }: ItemsOptions = {}) => {
-  const { data } = useGetPageVariantsQuery(undefined, { skip });
-  return useMemo(
+export const usePageTemplateItems = ({
+  skip,
+}: ItemsOptions = {}): BuildItems => {
+  const { data, isLoading, isError, refetch } = useGetPageVariantsQuery(
+    undefined,
+    { skip },
+  );
+  const items = useMemo(
     () =>
       Object.values(data ?? {}).map((variant): BuildItem => ({
         id: variant.id,
         label: variant.label || variant.id,
+        icon: <LayoutIcon />,
         path: `/editor/page_variant/${variant.id}`,
         itemPath: `/build/page-templates/${variant.id}`,
       })),
     [data],
   );
+  return { items, isLoading, isError, refetch };
 };
 
 /**

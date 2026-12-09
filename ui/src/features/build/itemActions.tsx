@@ -1,9 +1,8 @@
-import { Fragment, useCallback } from 'react';
+import { useCallback } from 'react';
 import { toast } from 'sonner';
-import { ExternalLinkIcon } from '@radix-ui/react-icons';
-import { DropdownMenu, Flex, Select, Text } from '@radix-ui/themes';
+import FolderIcon from '@assets/icons/folder.svg?react';
+import { Select, Text } from '@radix-ui/themes';
 
-import { CrumbMenuItem } from '@/features/build/shell/BuildItemCrumbs';
 import { useDropOnFolderHandler } from '@/hooks/useDropOnFolderHandler';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
 import { hasPermission } from '@/utils/permissions';
@@ -12,140 +11,62 @@ import type { ReactNode } from 'react';
 import type { FolderType } from '@/types/Component';
 
 /**
- * The actions of a Build item, as its menus offer them.
+ * The actions of a Build item, as its "⋯" menus offer them.
  *
- * A section lists an item's actions once. The row's "⋯" menu, the item
- * page's "⋯" and the breadcrumb's item menu each render that list: menu items
- * in the dropdowns, buttons in the breadcrumb's popover. A red action, such
- * as Delete…, comes after a separator, with why it is disabled under it.
+ * A section lists an item's actions once. The row's "⋯", the item page's
+ * "⋯" and the editor's breadcrumb "⋯" render that list with ItemActionsMenu,
+ * so they are the same everywhere.
  *
- * Actions that choose a value, such as Move to folder… or Change page
- * template…, render their own: a submenu in the dropdowns, a select in the
- * breadcrumb's popover.
+ * Every action has a 15px icon. The menu renders the groups in order ("go",
+ * "manage", "danger") with a separator between them. Within a group, actions
+ * keep the order they are listed in:
+ * - go: Overview · Edit code / Edit layout · Where it's used
+ * - manage: Rename… · Move to folder · Page template · Add to / Remove from
+ *   Library… · Duplicate · Set as default · Enable / Disable · Edit fields
+ * - danger: Delete…
+ *
+ * A label ends in "…" only when a dialog follows. Leave out the action for
+ * the place the user is already in, e.g. Overview on the item page.
+ *
+ * @see ItemActionsMenu
  */
 export interface BuildItemAction {
   id: string;
   label: string;
+  // A 15px icon, e.g. a Radix icon.
+  icon: ReactNode;
+  group: 'go' | 'manage' | 'danger';
   onSelect?: () => void;
   disabled?: boolean;
-  // Why it is disabled.
-  hint?: string;
-  color?: 'red';
+  // Why it is disabled: shown in a tooltip. A disabled action always says
+  // why.
+  reason?: string;
+  // Quiet text on the right, e.g. "2 pages · 1 pattern".
+  detail?: ReactNode;
   // Whether it opens a page outside Canvas, in a new tab.
   external?: boolean;
-  // Rendered in place of a plain action: in a dropdown menu, and in the
-  // breadcrumb's popover.
-  render?: { dropdown: ReactNode; crumb: ReactNode };
+  // Chooses one of a few values, as a submenu, e.g. the folder.
+  choice?: BuildItemChoice;
 }
 
 /**
- * Why an action is disabled, under it in a menu.
+ * The values an action chooses from, e.g. the folders of Move to folder.
  */
-const ActionHint = ({ action }: { action: BuildItemAction }) =>
-  action.disabled && action.hint ? (
-    <Text as="p" size="1" color="gray" mx="3" mb="1">
-      {action.hint}
-    </Text>
-  ) : null;
-
-const ActionLabel = ({ action }: { action: BuildItemAction }) => (
-  <>
-    {action.label}
-    {action.external && (
-      <Flex ml="auto" align="center">
-        <ExternalLinkIcon aria-label="Opens in a new tab" />
-      </Flex>
-    )}
-  </>
-);
-
-/**
- * An item's actions as the items of a dropdown menu.
- */
-export const ActionDropdownItems = ({
-  actions,
-}: {
-  actions: BuildItemAction[];
-}) => (
-  <>
-    {actions.map((action) => {
-      if (action.render) {
-        return <Fragment key={action.id}>{action.render.dropdown}</Fragment>;
-      }
-      const item = (
-        <DropdownMenu.Item
-          color={action.color}
-          disabled={action.disabled}
-          onSelect={action.onSelect}
-          title={action.hint}
-        >
-          <ActionLabel action={action} />
-        </DropdownMenu.Item>
-      );
-      return (
-        <Fragment key={action.id}>
-          {action.color === 'red' && <DropdownMenu.Separator />}
-          {item}
-          <ActionHint action={action} />
-        </Fragment>
-      );
-    })}
-  </>
-);
-
-/**
- * An item's actions as the entries of the breadcrumb's item menu.
- *
- * @param props.close
- *   Closes the menu, before an action runs.
- */
-export const ActionCrumbItems = ({
-  actions,
-  close,
-}: {
-  actions: BuildItemAction[];
-  close: () => void;
-}) => (
-  <>
-    {actions.map((action) =>
-      action.render ? (
-        <Fragment key={action.id}>{action.render.crumb}</Fragment>
-      ) : (
-        <Fragment key={action.id}>
-          <CrumbMenuItem
-            color={action.color}
-            disabled={action.disabled}
-            title={action.hint}
-            onClick={() => {
-              close();
-              action.onSelect?.();
-            }}
-          >
-            <ActionLabel action={action} />
-          </CrumbMenuItem>
-          <ActionHint action={action} />
-        </Fragment>
-      ),
-    )}
-  </>
-);
-
-/**
- * An action that chooses a value in the breadcrumb's item menu: its label,
- * and a select.
- */
-export const CrumbSelectRow = ({
-  label,
-  children,
-}: {
+export interface BuildItemChoice {
+  // The current value's label, e.g. "Forms".
   label: string;
-  children: ReactNode;
-}) => (
-  <Flex align="center" justify="between" gap="2" px="2" py="1">
-    <Text size="1">{label}</Text>
-    {children}
-  </Flex>
-);
+  // The current value, or null when there is none.
+  value: string | null;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+}
+
+// The order of the groups in a menu.
+export const ACTION_GROUPS: BuildItemAction['group'][] = [
+  'go',
+  'manage',
+  'danger',
+];
 
 /**
  * A folder that holds an item.
@@ -173,7 +94,8 @@ export interface MovableItem {
  * Returns the folders of a type, by name, and a function that moves an item
  * to one of them.
  *
- * A failed move restores the folders, with a message.
+ * A move says so in a message. A failed move restores the folders, with a
+ * message.
  */
 export const useMoveToFolder = () => {
   const { data: folders } = useGetFoldersQuery();
@@ -188,19 +110,26 @@ export const useMoveToFolder = () => {
   );
   const move = useCallback(
     async (item: MovableItem, folderId: string) => {
+      if (folderId === item.folder?.id) {
+        return;
+      }
       try {
         await moveToFolder(item.itemId, item.folder?.id ?? null, folderId);
+        const name = folders?.folders[folderId]?.name;
+        toast.success(
+          name ? `Moved ${item.name} to ${name}.` : `Moved ${item.name}.`,
+        );
       } catch {
         toast.error(`Could not move ${item.name}. Try again.`);
       }
     },
-    [moveToFolder],
+    [moveToFolder, folders],
   );
   return { foldersOf, move };
 };
 
 /**
- * An item's folder, with a select to move it.
+ * An item's folder, with a select to move it: the item page's Folder fact.
  *
  * Users who may not change folders see the folder's name only.
  */
@@ -229,52 +158,35 @@ export const FolderSelect = ({ item }: { item: MovableItem }) => {
 };
 
 /**
- * "Move to folder…" in a dropdown menu: a submenu of the folders.
- */
-const MoveToFolderSub = ({ item }: { item: MovableItem }) => {
-  const { foldersOf, move } = useMoveToFolder();
-  return (
-    <DropdownMenu.Sub>
-      <DropdownMenu.SubTrigger>Move to folder…</DropdownMenu.SubTrigger>
-      <DropdownMenu.SubContent>
-        {foldersOf(item.type).map((folder) => (
-          <DropdownMenu.Item
-            key={folder.id}
-            disabled={folder.id === item.folder?.id}
-            onSelect={() => void move(item, folder.id)}
-          >
-            {folder.name}
-          </DropdownMenu.Item>
-        ))}
-      </DropdownMenu.SubContent>
-    </DropdownMenu.Sub>
-  );
-};
-
-/**
- * Returns a function that gives an item's "Move to folder…" action, or none
- * when the user may not change folders or there is no folder of its type.
+ * Returns a function that gives an item's "Move to folder" action, a submenu
+ * of its type's folders, or none when the user may not change folders or
+ * there is no folder of its type.
  */
 export const useMoveToFolderAction = () => {
-  const { foldersOf } = useMoveToFolder();
+  const { foldersOf, move } = useMoveToFolder();
   return useCallback(
-    (item: MovableItem): BuildItemAction[] =>
-      hasPermission('folders') && foldersOf(item.type).length > 0
+    (item: MovableItem): BuildItemAction[] => {
+      const folders = foldersOf(item.type);
+      return hasPermission('folders') && folders.length > 0
         ? [
             {
               id: 'move',
-              label: 'Move to folder…',
-              render: {
-                dropdown: <MoveToFolderSub item={item} />,
-                crumb: (
-                  <CrumbSelectRow label="Move to folder">
-                    <FolderSelect item={item} />
-                  </CrumbSelectRow>
-                ),
+              label: 'Move to folder',
+              icon: <FolderIcon width="15" height="15" />,
+              group: 'manage',
+              choice: {
+                label: item.folder?.name || 'None',
+                value: item.folder?.id ?? null,
+                options: folders.map((folder) => ({
+                  value: folder.id,
+                  label: folder.name,
+                })),
+                onChange: (folderId) => void move(item, folderId),
               },
             },
           ]
-        : [],
-    [foldersOf],
+        : [];
+    },
+    [foldersOf, move],
   );
 };

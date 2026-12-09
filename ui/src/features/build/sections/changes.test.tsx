@@ -11,6 +11,10 @@ import { UnpublishedChangesSection } from '@/features/build/sections/changes';
 // URL-encoded slashes, as in ?from=%2Feditor.
 // @cspell:ignore Feditor Fcanvas
 
+vi.mock('@assets/icons/folder.svg?react', () => ({
+  default: () => <svg />,
+}));
+
 vi.mock('@assets/icons/brand-kit.svg?react', () => ({
   default: () => <svg />,
 }));
@@ -172,8 +176,8 @@ describe('UnpublishedChangesSection', () => {
     );
     expect(
       screen.getAllByRole('menuitem').map((item) => item.textContent),
-    ).toEqual(['Open editor', 'Overview']);
-    await user.click(screen.getByRole('menuitem', { name: 'Open editor' }));
+    ).toEqual(['Overview', 'Edit layout']);
+    await user.click(screen.getByRole('menuitem', { name: 'Edit layout' }));
     expect(location()).toBe('/template/node/article/full');
   });
 

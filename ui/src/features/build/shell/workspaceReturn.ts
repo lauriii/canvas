@@ -33,7 +33,7 @@ import type { ContentListResult } from '@/services/content';
  * always wins over the stored state: it is in the URL, so it survives
  * reloads and is exact for the tab that opened it. Only an Edit path counts,
  * so the parameter can't lead anywhere else. Build's links (navigation,
- * breadcrumb, item menu) keep it.
+ * breadcrumb, item switcher, "⋯" menus) keep it.
  *
  * The page of an extension in both modes uses ?from= for the Build route it
  * was opened from instead: see TASK_FROM_PARAM.

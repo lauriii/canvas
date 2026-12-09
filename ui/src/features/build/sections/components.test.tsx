@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { makeStore } from '@/app/store';
 import {
   CodeComponentCrumb,
+  CodeComponentEditorActions,
   CodeComponentItemPage,
   CodeComponentsSection,
 } from '@/features/build/sections/components';
@@ -22,6 +23,10 @@ const mocks = vi.hoisted(() => ({
   usages: {} as Record<string, unknown>,
   usageRequests: [] as string[][],
   changes: {} as Record<string, unknown>,
+}));
+
+vi.mock('@assets/icons/folder.svg?react', () => ({
+  default: () => <svg />,
 }));
 
 vi.mock('@/utils/permissions', () => ({
@@ -152,7 +157,12 @@ const renderAt = (location: string) => {
       },
       {
         path: '/code-editor/component/:codeComponentId',
-        element: withLocation(<CodeComponentCrumb />),
+        element: withLocation(
+          <>
+            <CodeComponentCrumb />
+            <CodeComponentEditorActions />
+          </>,
+        ),
       },
       { path: '*', element: <Location /> },
     ],
@@ -288,10 +298,7 @@ describe('CodeComponentsSection', () => {
     );
     let menu = within(screen.getByRole('menu'));
     expect(menu.getByRole('menuitem', { name: 'Delete…' })).not.toHaveAttribute(
-      'data-disabled',
-    );
-    expect(menu.queryByText('Used on pages. Remove it from them first.')).toBe(
-      null,
+      'aria-disabled',
     );
     await userEvent.keyboard('{Escape}');
 
@@ -302,20 +309,35 @@ describe('CodeComponentsSection', () => {
     expect(
       menu.getAllByRole('menuitem').map((item) => item.textContent),
     ).toEqual([
-      'Edit code',
       'Overview',
+      'Edit code',
+      "Where it's used2 pages · 1 pattern",
       'Rename…',
-      'Move to folder…',
+      'Move to folderOther',
       'Remove from Library…',
       'Delete…',
     ]);
-    expect(menu.getByRole('menuitem', { name: 'Delete…' })).toHaveAttribute(
-      'data-disabled',
+    // Delete stays reachable, to say why it is unavailable.
+    const remove = menu.getByRole('menuitem', { name: 'Delete…' });
+    expect(remove).toHaveAttribute('aria-disabled', 'true');
+    expect(remove).toHaveAccessibleDescription(
+      "It's in use. Remove it from those pages and patterns first.",
     );
-    // Clicking the reason leaves the row closed.
+    // Choosing it does nothing.
+    await userEvent.click(remove);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(location()).toBe('/build/components');
+  });
+
+  it("shows where a component is used from its row's menu", async () => {
+    renderAt('/build/components');
     await userEvent.click(
-      menu.getByText('Used on pages. Remove it from them first.'),
+      screen.getByRole('button', { name: 'More for Paragraph' }),
     );
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: /Where it's used/ }),
+    );
+    expect(screen.getByRole('dialog')).toHaveTextContent('Paragraph');
     expect(location()).toBe('/build/components');
   });
 
@@ -335,27 +357,43 @@ describe('CodeComponentsSection', () => {
 });
 
 describe('CodeComponentCrumb', () => {
-  it("offers the component's actions in the code editor, with a folder select and why Delete is disabled", () => {
+  it("offers the component's actions next to its name in the code editor", async () => {
     renderAt('/code-editor/component/paragraph');
 
-    fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
-    const menu = within(screen.getByRole('group', { name: 'Paragraph' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for Paragraph' }),
+    );
+    const menu = within(screen.getByRole('menu'));
     expect(
-      menu.getAllByRole('button').map((button) => button.textContent),
+      menu.getAllByRole('menuitem').map((item) => item.textContent),
     ).toEqual([
       'Overview',
       "Where it's used2 pages · 1 pattern",
       'Rename…',
+      'Move to folderOther',
       'Remove from Library…',
       'Delete…',
     ]);
-    expect(menu.getByRole('combobox', { name: 'Folder' })).toHaveTextContent(
-      'Other',
+    expect(menu.getByRole('menuitem', { name: 'Delete…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
     );
-    expect(menu.getByRole('button', { name: 'Delete…' })).toBeDisabled();
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Overview' }));
+    expect(location()).toBe('/build/components/paragraph');
+  });
+
+  it('switches to the other code components in their editors', () => {
+    renderAt('/code-editor/component/paragraph');
+
+    fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
+    const list = within(
+      screen.getByRole('listbox', { name: 'Code components' }),
+    );
     expect(
-      menu.getByText('Used on pages. Remove it from them first.'),
+      list.getByRole('option', { name: 'Paragraph', current: true }),
     ).toBeInTheDocument();
+    fireEvent.click(list.getByRole('option', { name: 'Card' }));
+    expect(location()).toBe('/code-editor/component/card');
   });
 });
 

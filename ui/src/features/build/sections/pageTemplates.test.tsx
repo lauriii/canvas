@@ -15,6 +15,7 @@ import { makeStore } from '@/app/store';
 import {
   getPageTemplateRegions,
   PageTemplateCrumb,
+  PageTemplateEditorActions,
   PageTemplateItemPage,
   PageTemplatesSection,
 } from '@/features/build/sections/pageTemplates';
@@ -27,6 +28,10 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   setDefault: vi.fn(),
   create: vi.fn(),
+}));
+
+vi.mock('@assets/icons/folder.svg?react', () => ({
+  default: () => <svg />,
 }));
 
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
@@ -204,7 +209,12 @@ const renderAt = (location: string) => {
       },
       {
         path: '/editor/:entityType/:entityId',
-        element: withLocation(<PageTemplateCrumb />),
+        element: withLocation(
+          <>
+            <PageTemplateCrumb />
+            <PageTemplateEditorActions />
+          </>,
+        ),
       },
       { path: '*', element: <Location /> },
     ],
@@ -289,20 +299,26 @@ describe('PageTemplatesSection', () => {
       screen.getByRole('button', { name: 'More for Stark theme' }),
     );
     const menu = within(screen.getByRole('menu'));
+    // It is already the default: no "Set as default".
     expect(
       menu.getAllByRole('menuitem').map((menuItem) => menuItem.textContent),
-    ).toEqual(['Edit', 'Set as default', 'Duplicate', 'Disable', 'Delete…']);
-    expect(
-      menu.getByRole('menuitem', { name: 'Set as default' }),
-    ).toHaveAttribute('data-disabled');
-    expect(menu.getByText('Already the default.')).toBeInTheDocument();
-    expect(menu.getByRole('menuitem', { name: 'Disable' })).toHaveAttribute(
-      'data-disabled',
-    );
-    expect(menu.getByRole('menuitem', { name: 'Delete…' })).toHaveAttribute(
-      'data-disabled',
-    );
-    expect(menu.getByText('Set another default first.')).toBeInTheDocument();
+    ).toEqual([
+      'Overview',
+      'Edit layout',
+      'Rename…',
+      'Duplicate',
+      'Disable',
+      'Delete…',
+    ]);
+    for (const name of ['Disable', 'Delete…']) {
+      const item = menu.getByRole('menuitem', { name });
+      expect(item).toHaveAttribute('aria-disabled', 'true');
+      expect(item).toHaveAccessibleDescription(
+        'This is the default. Set another default first.',
+      );
+    }
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Disable' }));
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 
   it('enables a disabled page template before it can be the default', async () => {
@@ -311,11 +327,9 @@ describe('PageTemplatesSection', () => {
       screen.getByRole('button', { name: 'More for Landing' }),
     );
     const menu = within(screen.getByRole('menu'));
-    expect(
-      menu.getByRole('menuitem', { name: 'Set as default' }),
-    ).toHaveAttribute('data-disabled');
-    // Why, under it.
-    expect(menu.getByText('Enable it first.')).toBeInTheDocument();
+    const setDefault = menu.getByRole('menuitem', { name: 'Set as default' });
+    expect(setDefault).toHaveAttribute('aria-disabled', 'true');
+    expect(setDefault).toHaveAccessibleDescription('Enable it first.');
     await userEvent.click(menu.getByRole('menuitem', { name: 'Enable' }));
     expect(mocks.update).toHaveBeenCalledWith({ id: 'landing', status: true });
   });
@@ -385,23 +399,18 @@ describe('PageTemplateItemPage', () => {
 });
 
 describe('PageTemplateCrumb', () => {
-  it('leads to the item page from the editor, with the actions', () => {
+  it('offers the actions next to its name in the editor, Overview first', async () => {
     renderAt('/editor/page_variant/theme_stark?from=/editor/canvas_page/6');
 
-    fireEvent.click(screen.getByTestId('canvas-build-item-crumb'));
-    const menu = within(screen.getByRole('group', { name: 'Stark theme' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'More for Stark theme' }),
+    );
+    const menu = within(screen.getByRole('menu'));
     expect(
-      menu.getAllByRole('button').map((button) => button.textContent),
-    ).toEqual([
-      'Overview',
-      'Rename…',
-      'Set as default',
-      'Duplicate',
-      'Disable',
-      'Delete…',
-    ]);
+      menu.getAllByRole('menuitem').map((menuItem) => menuItem.textContent),
+    ).toEqual(['Overview', 'Rename…', 'Duplicate', 'Disable', 'Delete…']);
 
-    fireEvent.click(menu.getByRole('button', { name: 'Overview' }));
+    await userEvent.click(menu.getByRole('menuitem', { name: 'Overview' }));
     expect(location()).toBe(
       '/build/page-templates/theme_stark?from=/editor/canvas_page/6',
     );

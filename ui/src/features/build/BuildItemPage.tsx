@@ -1,25 +1,17 @@
 import { Link } from 'react-router';
-import { DotsHorizontalIcon } from '@radix-ui/react-icons';
-import {
-  Badge,
-  Box,
-  DropdownMenu,
-  Flex,
-  Heading,
-  IconButton,
-  Spinner,
-  Text,
-} from '@radix-ui/themes';
+import { Badge, Box, Flex, Heading, Spinner, Text } from '@radix-ui/themes';
 
 import {
   describeChange,
   getSectionListPath,
 } from '@/features/build/BuildSectionPage';
+import ItemActionsMenu from '@/features/build/ItemActionsMenu';
 import { getBuildSection } from '@/features/build/shell/buildSections';
 import { useWorkspaceReturn } from '@/features/build/shell/workspaceReturn';
 import { useGetAllPendingChangesQuery } from '@/services/pendingChangesApi';
 
 import type { ReactNode } from 'react';
+import type { BuildItemAction } from '@/features/build/itemActions';
 import type { BuildSectionId } from '@/features/build/shell/buildSections';
 import type { PendingChange } from '@/services/pendingChangesApi';
 
@@ -137,8 +129,9 @@ interface BuildItemPageProps {
   badges?: ReactNode;
   // E.g. "Edit code".
   action?: ReactNode;
-  // The items of the "⋯" menu.
-  menu?: ReactNode;
+  // The actions of the "⋯" menu, without the page's own: no Overview, and
+  // no Edit, which is the primary action.
+  actions?: BuildItemAction[];
   isLoading?: boolean;
   // Set when the item doesn't exist, e.g. it was deleted.
   isMissing?: boolean;
@@ -158,7 +151,7 @@ const BuildItemPage = ({
   machineName,
   badges,
   action,
-  menu,
+  actions = [],
   isLoading = false,
   isMissing = false,
   children,
@@ -209,23 +202,7 @@ const BuildItemPage = ({
             )}
           </Box>
           <Flex gap="2" flexShrink="0">
-            {menu && (
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger>
-                  <IconButton
-                    size="2"
-                    variant="surface"
-                    color="gray"
-                    aria-label={`More for ${name}`}
-                  >
-                    <DotsHorizontalIcon />
-                  </IconButton>
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content size="1" align="end">
-                  {menu}
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
-            )}
+            <ItemActionsMenu trigger="header" label={name} actions={actions} />
             {action}
           </Flex>
         </Flex>

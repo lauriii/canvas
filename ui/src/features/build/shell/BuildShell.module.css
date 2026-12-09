@@ -69,12 +69,15 @@
   text-overflow: ellipsis;
 }
 
-/* Breadcrumb: the item and the section shorten; the way back never does. */
+/* Breadcrumb: the item and the section shorten; the way back never does.
+   The padding keeps focus rings inside what it clips. */
 .crumbs {
   display: flex;
   overflow: hidden;
   align-items: center;
   min-width: 0;
+  margin: -4px;
+  padding: 4px;
   color: var(--gray-11);
   font-size: var(--font-size-2);
   gap: var(--space-2);
@@ -110,10 +113,11 @@
   color: var(--gray-8);
 }
 
+/* The section gives way before the open item does. */
 .sectionCrumb {
   overflow: hidden;
-  flex-shrink: 1;
-  min-width: 3em;
+  flex-shrink: 2;
+  min-width: 2em;
   white-space: nowrap;
   text-decoration: none;
   text-overflow: ellipsis;
@@ -124,18 +128,59 @@
   text-decoration: underline;
 }
 
-.itemCrumb.itemCrumb {
-  flex-shrink: 1;
-  min-width: 80px;
-  max-width: 220px;
-  font-weight: 500;
+/* In a narrow editor, the rail shows the section: the breadcrumb leaves it
+   out, to keep room for the open item. */
+@media (max-width: 1180px) {
+  .crumbs[data-editor] .sectionPart {
+    display: none;
+  }
 }
 
-.crumbMenuItem.crumbMenuItem {
-  justify-content: flex-start;
-  width: 100%;
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
+/* The open item, as Edit's page switcher shows the open page: soft gray,
+   with its kind's icon. Short of room, its name shortens to nothing before
+   its icon and chevron do: the tooltip names it. */
+.itemCrumb.itemCrumb {
+  flex-shrink: 1;
+  min-width: 56px;
+  max-width: 240px;
+  font-size: var(--font-size-2);
+  font-weight: 500;
+  gap: var(--space-1);
+}
+
+.itemCrumb.itemCrumb .crumbLabel {
+  max-width: 200px;
+}
+
+.itemCrumb.itemCrumb[data-state="open"] {
+  background-color: var(--gray-a5);
+}
+
+.itemCrumb.itemCrumb:focus-visible {
+  border-radius: var(--radius-2);
+  outline: 2px solid var(--focus-8);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+.itemCrumbIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--gray-11);
+}
+
+.itemCrumbIcon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.itemCrumbChevron {
+  color: var(--gray-11);
+}
+
+/* The breadcrumb's item switcher. */
+.switcher.switcher {
+  padding: var(--space-2);
 }
 
 /* Brand kit */
@@ -212,25 +257,4 @@
 .searchDialog {
   align-self: flex-start;
   margin-top: 10vh;
-}
-
-.searchResults {
-  overflow-y: auto;
-  max-height: 50vh;
-  margin-top: var(--space-2);
-}
-
-.searchResult {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 34px;
-  padding: 0 var(--space-2);
-  cursor: pointer;
-  border-radius: var(--radius-2);
-  gap: var(--space-3);
-}
-
-.searchResult[aria-selected="true"] {
-  background: var(--accent-3);
 }

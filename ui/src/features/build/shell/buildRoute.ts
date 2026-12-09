@@ -20,6 +20,9 @@ export interface BuildRouteInfo {
   editor?: boolean;
   // Renders the item's name in the breadcrumb, e.g. "Paragraph ▾".
   Item?: ComponentType;
+  // Renders an editor's "⋯" menu of the item's actions, after the
+  // breadcrumb. It never shortens: the breadcrumb does.
+  ItemActions?: ComponentType;
   // An editor's item page, where "Done" goes without a page to return to.
   // Sections without item pages leave it out: "Done" goes to the section.
   overview?: (params: Params) => string | null;
