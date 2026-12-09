@@ -1,9 +1,10 @@
 /**
  * @file
- * Loads the code component and global asset library data.
+ * Loads the code component, global asset library and brand kit data.
  *
- * If there is an auto-save entry for either, it will be preferred over the
- * canonical entity source.
+ * If there is an auto-save entry for any of them, it will be preferred over the
+ * canonical entity source. The global asset library is loaded with
+ * useGetGlobalCss(), which needs no code component.
  */
 
 import { useEffect, useState } from 'react';
@@ -14,10 +15,9 @@ import {
   selectForceRefresh,
   setForceRefresh,
 } from '@/features/code-editor/codeEditorSlice';
-import {
-  useGetAssetLibraryQuery,
-  useGetAutoSaveQuery as useGetAutoSaveQueryAssetLibrary,
-} from '@/services/assetLibrary';
+import useGetGlobalCss, {
+  GLOBAL_ASSET_LIBRARY_ID,
+} from '@/features/code-editor/hooks/useGetGlobalCss';
 import {
   useGetAutoSaveQuery as useGetAutoSaveQueryBrandKit,
   useGetBrandKitQuery,
@@ -34,8 +34,6 @@ import type {
   BrandKit,
   CodeComponentSerialized,
 } from '@/types/CodeComponent';
-
-const ASSET_LIBRARY_ID = 'global';
 
 type CodeEditorData = {
   dataCodeComponent: CodeComponentSerialized | undefined;
@@ -55,9 +53,6 @@ const useGetCodeEditorData = (
   // Returned values are tracked in local states.
   const [dataCodeComponent, setDataCodeComponent] = useState<
     CodeEditorData['dataCodeComponent'] | undefined
-  >(undefined);
-  const [dataGlobalAssetLibrary, setDataGlobalAssetLibrary] = useState<
-    CodeEditorData['dataGlobalAssetLibrary'] | undefined
   >(undefined);
   const [dataBrandKit, setDataBrandKit] = useState<
     CodeEditorData['dataBrandKit'] | undefined
@@ -105,48 +100,21 @@ const useGetCodeEditorData = (
     setDataCodeComponent(autoSaveData || dataGetCodeComponent);
   }, [dataGetAutoSaveCodeComponent, dataGetCodeComponent]);
 
-  // Get the auto-saved data of the global asset library if it exists.
+  // Get the global asset library data: its auto-save, if any, or else the
+  // published library.
   const {
-    currentData: dataGetAutoSaveAssetLibrary,
-    error: errorGetAutoSaveAssetLibrary,
-    isFetching: isLoadingGetAutoSaveAssetLibrary,
-    isSuccess: isSuccessGetAutoSaveAssetLibrary,
-  } = useGetAutoSaveQueryAssetLibrary(ASSET_LIBRARY_ID, {
-    skip,
-  });
-
-  // Get the global asset library data, but skip if auto-saved data exists.
-  const {
-    currentData: dataGetAssetLibrary,
-    error: errorGetAssetLibrary,
-    isFetching: isLoadingGetAssetLibrary,
-    isSuccess: isSuccessGetAssetLibrary,
-  } = useGetAssetLibraryQuery(ASSET_LIBRARY_ID, {
-    skip:
-      skip ||
-      isLoadingGetAutoSaveAssetLibrary ||
-      (isSuccessGetAutoSaveAssetLibrary &&
-        dataGetAutoSaveAssetLibrary &&
-        ('data' in dataGetAutoSaveAssetLibrary
-          ? !!dataGetAutoSaveAssetLibrary.data
-          : !!dataGetAutoSaveAssetLibrary)),
-  });
-
-  // Set the global asset library data in a local state.
-  useEffect(() => {
-    const autoSaveData =
-      dataGetAutoSaveAssetLibrary && 'data' in dataGetAutoSaveAssetLibrary
-        ? dataGetAutoSaveAssetLibrary.data
-        : dataGetAutoSaveAssetLibrary;
-    setDataGlobalAssetLibrary(autoSaveData || dataGetAssetLibrary);
-  }, [dataGetAutoSaveAssetLibrary, dataGetAssetLibrary]);
+    data: dataGlobalAssetLibrary,
+    error: errorGetGlobalCss,
+    isLoading: isLoadingGetGlobalCss,
+    isSuccess: isSuccessGetGlobalCss,
+  } = useGetGlobalCss({ skip });
 
   const {
     currentData: dataGetAutoSaveBrandKit,
     error: errorGetAutoSaveBrandKit,
     isFetching: isLoadingGetAutoSaveBrandKit,
     isSuccess: isSuccessGetAutoSaveBrandKit,
-  } = useGetAutoSaveQueryBrandKit(ASSET_LIBRARY_ID, {
+  } = useGetAutoSaveQueryBrandKit(GLOBAL_ASSET_LIBRARY_ID, {
     skip: skip || !hasPermission('brandKit') || !getCanvasSettings()?.devMode,
   });
 
@@ -155,7 +123,7 @@ const useGetCodeEditorData = (
     error: errorGetBrandKit,
     isFetching: isLoadingGetBrandKit,
     isSuccess: isSuccessGetBrandKit,
-  } = useGetBrandKitQuery(ASSET_LIBRARY_ID, {
+  } = useGetBrandKitQuery(GLOBAL_ASSET_LIBRARY_ID, {
     skip:
       skip ||
       isLoadingGetAutoSaveBrandKit ||
@@ -179,16 +147,14 @@ const useGetCodeEditorData = (
     setIsLoading(
       isLoadingGetAutoSaveCodeComponent ||
         isLoadingGetCodeComponent ||
-        isLoadingGetAutoSaveAssetLibrary ||
-        isLoadingGetAssetLibrary ||
+        isLoadingGetGlobalCss ||
         isLoadingGetAutoSaveBrandKit ||
         isLoadingGetBrandKit,
     );
   }, [
     isLoadingGetAutoSaveCodeComponent,
     isLoadingGetCodeComponent,
-    isLoadingGetAutoSaveAssetLibrary,
-    isLoadingGetAssetLibrary,
+    isLoadingGetGlobalCss,
     isLoadingGetAutoSaveBrandKit,
     isLoadingGetBrandKit,
   ]);
@@ -197,14 +163,13 @@ const useGetCodeEditorData = (
   useEffect(() => {
     setIsSuccess(
       (isSuccessGetAutoSaveCodeComponent || isSuccessGetCodeComponent) &&
-        (isSuccessGetAutoSaveAssetLibrary || isSuccessGetAssetLibrary) &&
+        isSuccessGetGlobalCss &&
         (isSuccessGetAutoSaveBrandKit || isSuccessGetBrandKit),
     );
   }, [
     isSuccessGetAutoSaveCodeComponent,
     isSuccessGetCodeComponent,
-    isSuccessGetAutoSaveAssetLibrary,
-    isSuccessGetAssetLibrary,
+    isSuccessGetGlobalCss,
     isSuccessGetAutoSaveBrandKit,
     isSuccessGetBrandKit,
   ]);
@@ -214,20 +179,18 @@ const useGetCodeEditorData = (
     if (
       errorGetAutoSaveCodeComponent ||
       errorGetCodeComponent ||
-      errorGetAutoSaveAssetLibrary ||
-      errorGetAssetLibrary ||
+      errorGetGlobalCss ||
       errorGetAutoSaveBrandKit ||
       errorGetBrandKit
     ) {
       showBoundary(
-        errorGetCodeComponent || errorGetAssetLibrary || errorGetBrandKit,
+        errorGetCodeComponent || errorGetGlobalCss || errorGetBrandKit,
       );
     }
   }, [
     errorGetAutoSaveCodeComponent,
     errorGetCodeComponent,
-    errorGetAutoSaveAssetLibrary,
-    errorGetAssetLibrary,
+    errorGetGlobalCss,
     errorGetAutoSaveBrandKit,
     errorGetBrandKit,
     showBoundary,

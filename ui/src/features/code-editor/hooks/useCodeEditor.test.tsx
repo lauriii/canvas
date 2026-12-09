@@ -237,6 +237,42 @@ describe('useCodeEditor hook', () => {
     });
   });
 
+  it('initializes global CSS from its auto-save, without loading the published library', async () => {
+    (
+      useGetAutoSaveQueryAssetLibrary as ReturnType<typeof vi.fn>
+    ).mockReturnValue({
+      currentData: {
+        data: {
+          ...codeEditorInitialState.globalAssetLibrary,
+          css: { original: '/* draft CSS global */', compiled: '' },
+        },
+        autoSaves: {},
+      },
+      error: null,
+      isFetching: false,
+      isSuccess: true,
+    });
+    await act(async () => {
+      renderHook(() => useCodeEditor(), {
+        wrapper: ({ children }) => (
+          <AppWrapper
+            store={store}
+            location="/code-editor/component/test_component"
+            path="/code-editor/component/:codeComponentId"
+          >
+            {children}
+          </AppWrapper>
+        ),
+      });
+    });
+    expect(store.getState().codeEditor.globalAssetLibrary.css.original).toBe(
+      '/* draft CSS global */',
+    );
+    expect(useGetAssetLibraryQuery).toHaveBeenLastCalledWith('global', {
+      skip: true,
+    });
+  });
+
   it('compiles once on mount', async () => {
     await act(async () => {
       renderHook(() => useCodeEditor(), {
