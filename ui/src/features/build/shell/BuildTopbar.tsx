@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef } from 'react';
 import clsx from 'clsx';
 import { Link, useLocation, useParams } from 'react-router';
 import { ChevronLeftIcon, ComponentInstanceIcon } from '@radix-ui/react-icons';
-import * as Menubar from '@radix-ui/react-menubar';
 import { Box, Button, Flex, Grid, Text, Theme } from '@radix-ui/themes';
 
 import { useAppSelector } from '@/app/hooks';
@@ -79,7 +78,7 @@ const isItemShortened = (root: HTMLElement): boolean => {
  * rendered, so measuring never renders again.
  */
 const useTopbarFit = () => {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
 
   useLayoutEffect(() => {
@@ -204,15 +203,15 @@ export const BuildBreadcrumb = () => {
  * Build's top bar.
  *
  * On list and item pages: the Drupal logo, the Edit | Build switch, the
- * breadcrumb, "Search Build ⌘K", notifications and the review button. While
- * an item's editor is open, it adds the item's "⋯" menu, joined to the
- * breadcrumb, then undo/redo after a divider, the preview eye (canvas
- * editors), the content template's preview entity, and "Done" last. "Done"
- * goes to the item's page, or to its section for sections without item pages,
- * unless the editor was opened from a page.
+ * breadcrumb, "Search Build", notifications and the review button. While an
+ * item's editor is open, undo/redo follow the switch, as in Edit's top bar,
+ * and the item's "⋯" menu follows the breadcrumb. Then the preview eye
+ * (canvas editors), the content template's preview entity, and "Done" last.
+ * "Done" goes to the item's page, or to its section for sections without
+ * item pages, unless the editor was opened from a page.
  *
  * Edit's tools (AI, Personalize, page info, languages) are not part of
- * Build.
+ * Build. It is a plain banner, not a menu bar: it holds links and buttons.
  *
  * @see Topbar
  */
@@ -236,21 +235,16 @@ const BuildTopbar = () => {
 
   return (
     <Theme asChild accentColor="violet">
-      <Menubar.Root data-testid="canvas-topbar" asChild>
-        <Box
-          ref={ref}
-          className={clsx(
-            topbarStyles.root,
-            topbarStyles.topBar,
-            styles.topbar,
-          )}
-          data-workspace="build"
-          pr="4"
-        >
+      <Box
+        asChild
+        className={clsx(topbarStyles.root, topbarStyles.topBar, styles.topbar)}
+        pr="4"
+      >
+        <header ref={ref} data-testid="canvas-topbar" data-workspace="build">
           {/* The left column gives way: the breadcrumb shortens. The
               center keeps room for "Preview with:", which shortens first. */}
           <Grid
-            columns={`minmax(0, max-content) minmax(${isTemplateEditor ? '100px' : '0'}, 1fr) max-content`}
+            columns={`minmax(0, max-content) minmax(${isTemplateEditor ? '160px' : '0'}, 1fr) max-content`}
             gap="4"
             width="100%"
             height="100%"
@@ -259,15 +253,10 @@ const BuildTopbar = () => {
               <ExitButton />
               <div className={topbarStyles.verticalDivider}></div>
               <ModeSwitch />
+              {isEditor && <UndoRedo />}
               <div className={topbarStyles.verticalDivider}></div>
               <BuildBreadcrumb />
               {isEditor && ItemActions && <ItemActions />}
-              {isEditor && (
-                <>
-                  <div className={topbarStyles.verticalDivider}></div>
-                  <UndoRedo />
-                </>
-              )}
               {isCanvasEditor && headlessSettings && entityType && (
                 <FrontendSelect settings={headlessSettings} />
               )}
@@ -295,8 +284,8 @@ const BuildTopbar = () => {
               )}
             </Flex>
           </Grid>
-        </Box>
-      </Menubar.Root>
+        </header>
+      </Box>
     </Theme>
   );
 };
