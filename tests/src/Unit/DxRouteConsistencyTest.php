@@ -95,15 +95,18 @@ final class DxRouteConsistencyTest extends UnitTestCase {
    * Tests that docs/settings.md lists every setting in a config schema.
    *
    * Each `config_object` has a "## `config name`" heading, and each of its
-   * key paths appears in backticks under that heading. Nested mappings are
-   * listed by their leaf key paths (for example `experimental.styles`);
-   * sequences are listed by their own key path only.
+   * key paths is the first cell of a table row under that heading, in
+   * backticks. A key path named elsewhere in the section does not count.
+   * Nested mappings are listed by their leaf key paths (for example
+   * `experimental.styles`); sequences are listed by their own key path only.
+   * Schemas are read from Canvas, its submodules, and their submodules.
    */
   public function testSettingsRoster(): void {
     $root = __DIR__ . '/../../..';
     $schema_files = [
       ...glob($root . '/config/schema/*.schema.yml') ?: [],
       ...glob($root . '/modules/*/config/schema/*.schema.yml') ?: [],
+      ...glob($root . '/modules/*/modules/*/config/schema/*.schema.yml') ?: [],
     ];
     $this->assertNotEmpty($schema_files);
     $expected = [];
@@ -131,7 +134,7 @@ final class DxRouteConsistencyTest extends UnitTestCase {
     $this->assertEqualsCanonicalizing(\array_keys($expected), \array_keys($sections), 'docs/settings.md has one "## `<config name>`" heading per config_object in a config schema, and no others.');
     foreach ($expected as $config_name => $key_paths) {
       foreach ($key_paths as $key_path) {
-        $this->assertStringContainsString("`$key_path`", $sections[$config_name], "docs/settings.md documents `$config_name:$key_path` under the `$config_name` heading.");
+        $this->assertMatchesRegularExpression('/^\| `' . preg_quote($key_path, '/') . '` \|/m', $sections[$config_name], "docs/settings.md has a table row for `$config_name:$key_path` under the `$config_name` heading.");
       }
     }
   }

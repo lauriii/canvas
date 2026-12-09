@@ -5,8 +5,9 @@ configuration (`config_object` in config schema), and how each one is changed.
 Config entities (page variants, components, …) are not listed here: see
 [`Canvas Config Management`](config-management.md).
 
-Every key path in a config schema must appear in this file, under the heading of
-its config object. `\Drupal\Tests\canvas\Unit\DxRouteConsistencyTest::testSettingsRoster()`
+Every key path in a config schema must have a table row in this file, under the
+heading of its config object, with the key path as the first cell.
+`\Drupal\Tests\canvas\Unit\DxRouteConsistencyTest::testSettingsRoster()`
 fails when one is missing. When you add a setting, add a row here.
 
 Any setting can also be changed with Drush, for example
