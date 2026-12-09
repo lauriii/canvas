@@ -95,7 +95,7 @@ final class CanvasAiAgentsUpdateTest extends CanvasKernelTestBase {
   }
 
   /**
-   * Tests that an existing site gets the chat agents and their settings.
+   * Tests that an existing site gets the chat agents, their settings and prompts.
    */
   public function testChatAgentsAreInstalled(): void {
     // Remove the chat agents and setting that installConfig() created.
@@ -118,6 +118,15 @@ final class CanvasAiAgentsUpdateTest extends CanvasKernelTestBase {
     self::assertSame('canvas_agent', $settings->get('main_agent'));
     self::assertSame(['canvas_component_agent', 'drupal_canvas_page_agent'], $settings->get('tools'));
     self::assertFalse($settings->get('keep_tool_calls_in_history'));
+
+    // A later update re-imports the Canvas agent's system prompt only.
+    $agent = $this->config('ai_agents.ai_agent.canvas_agent');
+    $uuid = $agent->get('uuid');
+    $agent->set('system_prompt', 'outdated prompt')->save();
+    canvas_ai_post_update_0018_reimport_canvas_agent_sample_content();
+    $agent = $this->config('ai_agents.ai_agent.canvas_agent');
+    self::assertStringContainsString('"Sample content"', $agent->get('system_prompt'));
+    self::assertSame($uuid, $agent->get('uuid'));
   }
 
 }

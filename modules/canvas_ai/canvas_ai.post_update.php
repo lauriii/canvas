@@ -62,7 +62,7 @@ function canvas_ai_post_update_0003_reimport_orchestrator_agent(): void {
   if ($data && !$config->isNew()) {
     // Only the system prompt changed. Set just that key so the per-site uuid,
     // _core hash, and any other fields stay intact.
-    $config->set('system_prompt', $data['system_prompt'])->save(TRUE);
+    $config->set('system_prompt', $data['system_prompt'])->save();
 
     $message = 'The Canvas AI orchestrator agent system prompt has been updated. If you had customized it directly, those changes have been overwritten. The recommended way to extend or alter agent behavior is through the Context Control Center or custom event subscribers.';
     \Drupal::logger('canvas_ai')->warning($message);
@@ -463,4 +463,24 @@ function canvas_ai_post_update_0017_component_agent_color_props(): void {
     $message = 'The Canvas component agent system prompt has been updated. If you had customized it directly, those changes have been overwritten. The recommended way to extend or alter agent behavior is through the Context Control Center or custom event subscribers.';
     \Drupal::logger('canvas_ai')->warning($message);
   }
+}
+
+/**
+ * Re-import the Canvas agent's system prompt.
+ *
+ * The prompt now says that a content template can be built for a content type
+ * without content, on generated sample content.
+ */
+function canvas_ai_post_update_0018_reimport_canvas_agent_sample_content(): void {
+  $module_path = \Drupal::service(ModuleExtensionList::class)->getPath('canvas_ai');
+  $source = new FileStorage($module_path . '/config/install');
+  $data = $source->read('ai_agents.ai_agent.canvas_agent');
+  $config = \Drupal::configFactory()->getEditable('ai_agents.ai_agent.canvas_agent');
+  if (!$data || $config->isNew() || $config->get('system_prompt') === $data['system_prompt']) {
+    return;
+  }
+  // Set only the system prompt so the per-site uuid, _core hash, and any other
+  // fields stay intact.
+  $config->set('system_prompt', $data['system_prompt'])->save();
+  \Drupal::logger('canvas_ai')->warning('The Drupal Canvas Agent system prompt has been updated. If you had customized it directly, those changes have been overwritten. The recommended way to extend or alter agent behavior is through the Context Control Center or custom event subscribers.');
 }

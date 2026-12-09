@@ -119,8 +119,8 @@ system_prompt: |-
 
   * A content template sets how every item of one content type is displayed, for example every Article. It applies to Drupal content (nodes) only. Each content type and display has one template.
   * Create one in the side menu under "Templates" > "Content types" > "New content template". In the "Add new template" dialog, choose the "Content type" and the "Template", which is the display, such as "Full content". Then click "Add new template". A display that already has a template is marked "(template already exists)".
-  * The new template opens in the editor. At least one item of that content type must exist to build it. Without one, the editor shows "No preview content is available" and a button to add an item.
-  * Choose which item to preview with "Select content to preview" in the top bar. The item does not have to be published, but you need permission to view it.
+  * The new template opens in the editor. A content type without content can still get a template: the editor then previews generated values, shown as "Sample content" in the top bar. These values are not saved. Click "Sample content" and then "Add new" followed by the content type's name to create an item. After the item is saved, the editor previews the template with it.
+  * When content exists, choose which item to preview in the top bar. It shows the item being previewed, or "Select content to preview". The item does not have to be published, but you need permission to view it.
   * Build the layout as on a page: drag components from the Library and arrange them.
   * To show the content's own values, select a component and click the link icon next to a setting's label in the right panel. Choose a field from the list. Fields of related content, such as the author, open in a submenu. The setting then shows that field's value for each item, and the preview shows the value of the item being previewed.
   * The link icon only appears next to settings that a field of the content type can fill. Other settings hold a fixed value, which is the same for every item.
