@@ -7,6 +7,7 @@ namespace Drupal\canvas\EventSubscriber;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
 use Drupal\canvas\PageVariantMigration;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
+use Drupal\canvas\RequiredConfig;
 use Drupal\Core\Config\Action\ConfigActionManager;
 use Drupal\Core\DefaultContent\PreImportEvent;
 use Drupal\Core\Recipe\RecipeAppliedEvent;
@@ -15,6 +16,11 @@ use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 /**
  * Ensures components are generated during and after recipe application.
+ *
+ * It also creates the locked config Canvas references by ID, which a recipe
+ * that installs Canvas without importing its config does not create.
+ *
+ * @see \Drupal\canvas\RequiredConfig
  */
 final class RecipeSubscriber implements EventSubscriberInterface {
 
@@ -41,6 +47,9 @@ final class RecipeSubscriber implements EventSubscriberInterface {
    * Generates Component config entities, during and after recipe application.
    */
   public function ensureComponentsExist(): void {
+    // Generated Components and imported default content need the text formats
+    // and image styles that Canvas references by ID.
+    RequiredConfig::ensureExists();
     // A recipe routinely changes config that storable prop shapes depend on:
     // creating the first image MediaType changes the storable prop shape of
     // every image prop. Generation re-resolves those queued prop shapes, to
