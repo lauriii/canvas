@@ -161,6 +161,7 @@ services:
   Drupal\canvas\EventSubscriber\ComponentConfigImportValidator: ~
   Drupal\canvas\EventSubscriber\ComponentTreeConfigEntityTransformer: ~
   Drupal\canvas\EventSubscriber\DefaultContentSubscriber: ~
+  Drupal\canvas\EventSubscriber\PageVariantConfigImportValidator: ~
   # @todo Remove in https://git.drupalcode.org/project/canvas/-/work_items/3571130
   Drupal\canvas\EventSubscriber\SymmetricalTranslationsConfigImportValidator: ~
   canvas.image_style.route_alter:

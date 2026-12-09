@@ -51,6 +51,8 @@ final class PageVariantHasContentMarkerConstraintValidator extends ConstraintVal
    *
    * @return int
    *   The number of items whose component is the "Page content" marker.
+   *
+   * @see \Drupal\canvas\EventSubscriber\PageVariantConfigImportValidator
    */
   public static function countPageContentMarkers(array $items): int {
     return \count(\array_filter(
