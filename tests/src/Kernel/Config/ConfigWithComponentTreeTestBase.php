@@ -1129,6 +1129,17 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
       ],
   ], 'Numeric sequence keys must sort numerically, not lexicographically: a level with 10 or more instances (deltas 10, 11, …) must keep 10 after 9, both at the top level and within a slot')]
   public function testTreeKeyOrderingDx(array $tree_input, array $expected_sorted_output, array $expected_component_tree_keys_in_export_storage): void {
+    // Append the component instances the config entity type requires, as the
+    // last top-level ones.
+    $top_level_count = \count(\array_filter(
+      $tree_input,
+      static fn (array $item): bool => ($item['parent_uuid'] ?? NULL) === NULL,
+    ));
+    foreach ($this->requiredTreeItems() as $uuid => $item) {
+      $tree_input[] = $item;
+      $expected_sorted_output[$uuid] = $item;
+      $expected_component_tree_keys_in_export_storage[] = $top_level_count++ . ':' . $uuid;
+    }
     $tree_input = self::populateActiveComponentVersionPlaceholders($tree_input);
     $expected_sorted_output = self::populateActiveComponentVersionPlaceholders($expected_sorted_output);
 
@@ -1210,6 +1221,22 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
   }
 
   /**
+   * The component instances the config entity type requires in every tree.
+   *
+   * Each test appends these as the last top-level component instances, so that
+   * every tree is valid for the config entity type: config schema checking
+   * validates each save. In trees with position-encoded sequence keys, they
+   * are keyed by UUID: start each UUID with a letter, so that it sorts after
+   * the position-encoded keys, which start with a digit.
+   *
+   * @return array<string, array<string, mixed>>
+   *   Top-level component tree items, keyed by UUID.
+   */
+  protected function requiredTreeItems(): array {
+    return [];
+  }
+
+  /**
    * Recovers tree order for config saved outside config sync.
    *
    * `drush config:import` re-derives component tree order via the storage
@@ -1232,7 +1259,7 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
     // ConfigInstaller creates the entity from the raw record and saves it; mimic
     // that by setting the raw property directly (not ::setComponentTree(), which
     // expects integer deltas).
-    $this->entity->set('component_tree', $scrambled);
+    $this->entity->set('component_tree', $scrambled + $this->requiredTreeItems());
     $this->entity->save();
 
     $tree = $this->readActiveComponentTree($this->entity->getConfigDependencyName());
@@ -1255,7 +1282,7 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
       $uuid = \sprintf('00000000-0000-4000-8000-0000000000%02d', $i);
       $scrambled[(string) $i] = $correct[$uuid];
     }
-    $this->entity->set('component_tree', $scrambled);
+    $this->entity->set('component_tree', $scrambled + $this->requiredTreeItems());
     $this->entity->save();
 
     $tree = $this->readActiveComponentTree($this->entity->getConfigDependencyName());
@@ -1280,7 +1307,7 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
       $scrambled["0:the_body:$i"] = $correct[$uuid];
     }
     self::assertNotSame($correct_headings, self::componentTreeHeadings($scrambled), 'precondition: scrambled');
-    $this->entity->set('component_tree', $scrambled);
+    $this->entity->set('component_tree', $scrambled + $this->requiredTreeItems());
     $this->entity->save();
 
     $tree = $this->readActiveComponentTree($this->entity->getConfigDependencyName());
@@ -1300,7 +1327,7 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
       $scrambled["0:the_body:$i:$uuid"] = $correct[$uuid];
     }
     self::assertNotSame($correct_headings, self::componentTreeHeadings($scrambled), 'precondition: scrambled');
-    $this->entity->set('component_tree', $scrambled);
+    $this->entity->set('component_tree', $scrambled + $this->requiredTreeItems());
     $this->entity->save();
 
     $tree = $this->readActiveComponentTree($this->entity->getConfigDependencyName());
@@ -1316,7 +1343,7 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
     // Deliberately NOT in UUID-sorted order: reverse it. The keys equal each
     // item's UUID, so ::preSave() must leave the order exactly as given.
     $reversed = \array_reverse($correct, preserve_keys: TRUE);
-    $this->entity->set('component_tree', $reversed);
+    $this->entity->set('component_tree', $reversed + $this->requiredTreeItems());
     $this->entity->save();
 
     $tree = $this->readActiveComponentTree($this->entity->getConfigDependencyName());
@@ -1339,6 +1366,9 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
   /**
    * Extracts each component tree item's heading input, in array order.
    *
+   * Items without a heading, such as those from ::requiredTreeItems(), are
+   * skipped.
+   *
    * @param array<int|string, array<string, mixed>> $tree
    *   A component tree.
    *
@@ -1346,13 +1376,14 @@ abstract class ConfigWithComponentTreeTestBase extends CanvasKernelTestBase {
    *   The heading of each item.
    */
   private static function componentTreeHeadings(array $tree): array {
-    return \array_values(\array_map(
-      static function (array $item): string {
-        \assert(\is_array($item['inputs']));
-        return (string) $item['inputs']['heading'];
-      },
-      $tree,
-    ));
+    $headings = [];
+    foreach ($tree as $item) {
+      \assert(\is_array($item['inputs']));
+      if (\array_key_exists('heading', $item['inputs'])) {
+        $headings[] = (string) $item['inputs']['heading'];
+      }
+    }
+    return $headings;
   }
 
   /**
