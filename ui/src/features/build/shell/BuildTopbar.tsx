@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import clsx from 'clsx';
 import { Link, useLocation, useParams } from 'react-router';
 import { ChevronLeftIcon, ComponentInstanceIcon } from '@radix-ui/react-icons';
@@ -53,66 +53,69 @@ const FIT_STEPS = ['section', 'back', 'done'];
 const ITEM_COMFORT_WIDTH = 240;
 
 /**
- * Returns a ref for the top bar and the ways it gives way: the steps of
- * FIT_STEPS it takes, as a space-separated list.
+ * Whether the open item's name is shortened in a crumb narrower than
+ * ITEM_COMFORT_WIDTH.
+ */
+const isItemShortened = (root: HTMLElement): boolean => {
+  const label = root.querySelector<HTMLElement>('[data-crumb-label]');
+  const crumb = label?.closest('button');
+  return (
+    !!label &&
+    !!crumb &&
+    label.scrollWidth > label.clientWidth &&
+    crumb.offsetWidth < ITEM_COMFORT_WIDTH
+  );
+};
+
+/**
+ * Returns a ref for the top bar, which gives way to keep room for the open
+ * item's name.
  *
- * Once the open item's name is shortened and its crumb is narrower than
- * ITEM_COMFORT_WIDTH, the top bar takes the next step, remembering its width
- * at the time. It takes the step
- * back once it is wider than that again. So the top bar gives way only when
- * room runs out, the same on an item page and in its editor.
+ * The top bar takes the steps of FIT_STEPS one by one, in its data-fit
+ * attribute, until the name has room or there is no step left. It measures
+ * again from no step whenever its width or its breadcrumb changes, before
+ * the browser paints: so it gives way only when room runs out, the same on an
+ * item page and in its editor. The attribute is set on the element, not
+ * rendered, so measuring never renders again.
  */
 const useTopbarFit = () => {
   const ref = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
-  // The top bar's width at each step taken.
-  const [steps, setSteps] = useState<number[]>([]);
-  const [stepsPath, setStepsPath] = useState(pathname);
-  if (stepsPath !== pathname) {
-    setStepsPath(pathname);
-    setSteps([]);
-  }
 
-  const check = useCallback(() => {
+  useLayoutEffect(() => {
     const root = ref.current;
     if (!root) {
       return;
     }
-    const width = root.clientWidth;
-    const label = root.querySelector<HTMLElement>('[data-crumb-label]');
-    const crumb = label?.closest('button');
-    const isShortened =
-      !!label &&
-      !!crumb &&
-      label.scrollWidth > label.clientWidth &&
-      crumb.offsetWidth < ITEM_COMFORT_WIDTH;
-    setSteps((previous) => {
-      if (previous.length > 0 && width > previous[previous.length - 1]) {
-        // Measured again once the step back is laid out.
-        return previous.slice(0, -1);
+    const setSteps = (count: number) => {
+      const fit = FIT_STEPS.slice(0, count).join(' ');
+      if ((root.dataset.fit ?? '') !== fit) {
+        if (fit) {
+          root.dataset.fit = fit;
+        } else {
+          delete root.dataset.fit;
+        }
       }
-      return isShortened && previous.length < FIT_STEPS.length
-        ? [...previous, width]
-        : previous;
-    });
-  }, []);
-
-  useLayoutEffect(check, [check, steps, pathname]);
-  useLayoutEffect(() => {
-    const root = ref.current;
-    if (!root || typeof ResizeObserver === 'undefined') {
+    };
+    const fit = () => {
+      let count = 0;
+      setSteps(count);
+      while (count < FIT_STEPS.length && isItemShortened(root)) {
+        count += 1;
+        setSteps(count);
+      }
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') {
       return;
     }
-    const observer = new ResizeObserver(check);
+    const observer = new ResizeObserver(fit);
     observer.observe(root);
     root.querySelectorAll('nav').forEach((nav) => observer.observe(nav));
     return () => observer.disconnect();
-  }, [check, pathname]);
+  }, [pathname]);
 
-  return {
-    ref,
-    fit: FIT_STEPS.slice(0, steps.length).join(' ') || undefined,
-  };
+  return ref;
 };
 
 /**
@@ -229,7 +232,7 @@ const BuildTopbar = () => {
   const isTemplateEditor =
     isCanvasEditor && editorFrameContext === EditorFrameContext.TEMPLATE;
   const section = getBuildSection(sectionId);
-  const { ref, fit } = useTopbarFit();
+  const ref = useTopbarFit();
 
   return (
     <Theme asChild accentColor="violet">
@@ -242,7 +245,6 @@ const BuildTopbar = () => {
             styles.topbar,
           )}
           data-workspace="build"
-          data-fit={fit}
           pr="4"
         >
           {/* The left column gives way: the breadcrumb shortens. The
