@@ -87,6 +87,23 @@ trait CanvasAiHopTrait {
    *   The decoded JSON response.
    */
   protected function hop(array $prompt): array {
+    $content = $this->request($this->hopRequest($prompt))->getContent();
+    self::assertIsString($content);
+    return Json::decode($content);
+  }
+
+  /**
+   * Builds the request one hop sends, with a session and a valid CSRF token.
+   *
+   * @param array $prompt
+   *   The prompt values this hop sends, merged over the required keys.
+   *
+   * @return \Symfony\Component\HttpFoundation\Request
+   *   The request.
+   *
+   * @see ::hop()
+   */
+  protected function hopRequest(array $prompt): Request {
     $request = Request::create(
       self::AI_PATH,
       'POST',
@@ -107,10 +124,7 @@ trait CanvasAiHopTrait {
       'X-CSRF-Token',
       $this->container->get(CsrfTokenGenerator::class)->get('canvas_ai.canvas_builder'),
     );
-
-    $content = $this->request($request)->getContent();
-    self::assertIsString($content);
-    return Json::decode($content);
+    return $request;
   }
 
 }

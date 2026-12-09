@@ -149,17 +149,20 @@ final class CanvasAiControllerTest extends CanvasKernelTestBase {
     $agent_manager->expects(self::never())->method('createInstance');
     $this->container->set('plugin.manager.ai_agents', $agent_manager);
 
-    $response = $this->hop([
+    $response = $this->request($this->hopRequest([
       'messages' => [['role' => 'user', 'text' => 'Add a hero']],
       'conversation_id' => $conversation_id,
-    ]);
+    ]));
 
+    self::assertSame(400, $response->getStatusCode());
+    $content = $response->getContent();
+    self::assertIsString($content);
     self::assertSame([
       'status' => FALSE,
       'message' => 'The "conversation_id" value must be 1 to 64 letters, digits, underscores or hyphens.',
       'should_continue' => FALSE,
       'progress' => '',
-    ], $response);
+    ], Json::decode($content));
   }
 
   /**
