@@ -340,10 +340,9 @@ describe('PageTemplateItemPage', () => {
     ).toBeInTheDocument();
     const usedBy = within(screen.getByTestId('canvas-build-item-used-by'));
     expect(usedBy.getByText('Article · Full content')).toBeInTheDocument();
-    expect(usedBy.getByRole('link', { name: 'Open' })).toHaveAttribute(
-      'href',
-      '/build/content-templates/node.article.full',
-    );
+    expect(
+      usedBy.getByRole('link', { name: 'Open Article · Full content' }),
+    ).toHaveAttribute('href', '/build/content-templates/node.article.full');
     const regions = within(screen.getByTestId('canvas-build-item-regions'));
     expect(regions.getByText('2 components')).toBeInTheDocument();
     expect(regions.getByText('Page content')).toBeInTheDocument();

@@ -221,6 +221,9 @@ describe('ContentTemplatesSection', () => {
 
     const rows = screen.getAllByRole('row').map((row) => row.textContent);
     expect(rows[1]).toBe('Content');
+    expect(
+      screen.getByRole('rowheader', { name: 'Content' }),
+    ).toBeInTheDocument();
     expect(rows[4]).toBe('Media');
 
     const full = within(

@@ -478,11 +478,12 @@ const BuildSectionPage = <T,>({
               <Fragment key={id}>
                 {isNewGroup && (
                   <Table.Row className={styles.groupRow}>
-                    <Table.Cell colSpan={columns.length + 1}>
+                    {/* A header, so the group is announced as one. */}
+                    <Table.RowHeaderCell colSpan={columns.length + 1}>
                       <Text size="1" weight="medium" color="gray">
                         {group}
                       </Text>
-                    </Table.Cell>
+                    </Table.RowHeaderCell>
                   </Table.Row>
                 )}
                 <Table.Row

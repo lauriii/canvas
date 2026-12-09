@@ -577,6 +577,7 @@ export const PageTemplateItemPage = () => {
               <Link
                 to={withFrom(getContentTemplateItemPath(template.id), from)}
                 className={styles.usageGo}
+                aria-label={`Open ${template.name}`}
               >
                 Open
               </Link>
