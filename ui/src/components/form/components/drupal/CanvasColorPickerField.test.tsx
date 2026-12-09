@@ -50,8 +50,10 @@ describe('CanvasColorPickerField', () => {
     fireEvent.click(
       within(group).getByRole('button', { name: 'Edit brand kit' }),
     );
+    // The brand kit is a Build section, which leads back to the page.
+    // @cspell:ignore Feditor Fcanvas
     expect(screen.getByTestId('location')).toHaveTextContent(
-      /^\/editor\/canvas_page\/3\?task=brand-kit$/,
+      /^\/build\/brand-kit\?from=%2Feditor%2Fcanvas_page%2F3$/,
     );
   });
 

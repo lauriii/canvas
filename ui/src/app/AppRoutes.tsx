@@ -18,6 +18,7 @@ import ExtensionPage from '@/components/extensions/ExtensionPage';
 import PermissionCheck from '@/components/PermissionCheck';
 import SideMenu from '@/components/sideMenu/SideMenu';
 import PrimaryPanel from '@/components/sidePanel/PrimaryPanel';
+import { brandKitLocation } from '@/features/brandKit/useBrandKitTask';
 import {
   CodeComponentCrumb,
   ContentTemplateCrumb,
@@ -44,7 +45,11 @@ import ReviewChangesPage from '@/features/review/ReviewChangesPage';
 import { EditorFrameContext } from '@/features/ui/uiSlice';
 import VersionPreview from '@/features/versionComparison/VersionPreview';
 import Welcome from '@/features/welcome/Welcome';
-import { isBuildLocation, useHomePath } from '@/hooks/useWorkspaceMode';
+import {
+  isBrandKitTask,
+  isBuildLocation,
+  useHomePath,
+} from '@/hooks/useWorkspaceMode';
 
 import type React from 'react';
 import type {
@@ -77,12 +82,16 @@ const EditShell = () => (
  * A page template (/editor/page_variant/:id) shares the content entity
  * editor's route, and a page extension's route (/app/:id) is Build only for
  * extensions that appear in Build, so the shell follows the location rather
- * than the route tree.
+ * than the route tree. The brand kit task (?task=brand-kit) is now the brand
+ * kit's Build section.
  *
  * @see isBuildLocation()
  */
 const WorkspaceShell = () => {
   const { pathname, search } = useLocation();
+  if (isBrandKitTask(search)) {
+    return <Navigate to={brandKitLocation(pathname, search)} replace />;
+  }
   return isBuildLocation(pathname, search) ? <BuildShell /> : <EditShell />;
 };
 

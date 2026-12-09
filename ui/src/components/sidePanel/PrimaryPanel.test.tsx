@@ -1,4 +1,3 @@
-import { act } from 'react';
 import { useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -6,14 +5,10 @@ import AppWrapper from '@tests/vitest/components/AppWrapper';
 
 import { makeStore } from '@/app/store';
 import PrimaryPanel from '@/components/sidePanel/PrimaryPanel';
-import { setActivePanel } from '@/features/ui/primaryPanelSlice';
 import { selectPreviewAsEditor, setReturnTo } from '@/features/ui/uiSlice';
 
 import type { useGetExtensionsQuery } from '@/services/extensions';
 import type { Extension } from '@/types/Extensions';
-
-// URL-encoded slashes, as in ?from=%2Fbuild.
-// @cspell:ignore Fbuild
 
 const hasPermissionMock = vi.fn<(permission: string) => boolean>(() => true);
 
@@ -32,10 +27,6 @@ vi.mock('@/utils/permissions', () => ({
     permissions.every((permission) => hasPermissionMock(permission)),
   hasAnyPermission: (permissions: string[]) =>
     permissions.some((permission) => hasPermissionMock(permission)),
-}));
-
-vi.mock('@/features/brandKit/BrandKitPanel', () => ({
-  default: () => <div>Brand kit panel content</div>,
 }));
 
 vi.mock('@/features/layout/preview/useHeadlessDraftSession', () => ({
@@ -106,77 +97,6 @@ describe('PrimaryPanel', () => {
   beforeEach(() => {
     hasPermissionMock.mockReset();
     hasPermissionMock.mockReturnValue(true);
-  });
-
-  it('opens the Brand kit panel for ?task=brand-kit', () => {
-    const store = renderPanel('', '/editor/canvas_page/1?task=brand-kit');
-
-    expect(
-      screen.getByRole('heading', { name: 'Brand kit' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Brand kit panel content')).toBeInTheDocument();
-    expect(store.getState().primaryPanel.activePanel).toBe('brandKit');
-  });
-
-  it('does not render the Brand kit panel without permission', () => {
-    hasPermissionMock.mockImplementation((permission: string) => {
-      return permission !== 'brandKit';
-    });
-    renderPanel('', '/editor/canvas_page/1?task=brand-kit');
-
-    expect(
-      screen.queryByText('Brand kit panel content'),
-    ).not.toBeInTheDocument();
-    expect(screen.getByTestId('location')).toHaveTextContent(
-      /^\/editor\/canvas_page\/1$/,
-    );
-  });
-
-  it('adds ?task=brand-kit when the Brand kit panel is opened', () => {
-    // As code that opens the panel directly does.
-    const store = renderPanel('', '/template/node/article/full/1');
-    act(() => {
-      store.dispatch(setActivePanel('brandKit'));
-    });
-
-    expect(screen.getByTestId('location')).toHaveTextContent(
-      '/template/node/article/full/1?task=brand-kit',
-    );
-    expect(screen.getByText('Brand kit panel content')).toBeInTheDocument();
-  });
-
-  it('removes ?task=brand-kit when the Brand kit panel is closed', () => {
-    const store = renderPanel('', '/editor/canvas_page/1?task=brand-kit');
-    fireEvent.click(
-      screen
-        .getByRole('heading', { name: 'Brand kit' })
-        .parentElement!.querySelector('button')!,
-    );
-
-    expect(store.getState().primaryPanel.activePanel).toBe('');
-    expect(screen.getByTestId('location')).toHaveTextContent(
-      /^\/editor\/canvas_page\/1$/,
-    );
-  });
-
-  it('removes ?task=brand-kit when another panel opens', () => {
-    const store = renderPanel('', '/editor/canvas_page/1?task=brand-kit');
-    act(() => {
-      store.dispatch(setActivePanel('layers'));
-    });
-
-    expect(store.getState().primaryPanel.activePanel).toBe('layers');
-    expect(screen.getByTestId('location')).toHaveTextContent(
-      /^\/editor\/canvas_page\/1$/,
-    );
-  });
-
-  it('closes a Brand kit panel left open without ?task=brand-kit', () => {
-    // E.g. after the Build segment moved from a page to the Build home.
-    const store = renderPanel('brandKit', '/build');
-
-    expect(store.getState().primaryPanel.activePanel).toBe('');
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
   });
 
   it('closes a Build panel on an Edit route', () => {
@@ -275,20 +195,6 @@ describe('PrimaryPanel', () => {
     expect(
       screen.queryByRole('button', { name: 'See as editors' }),
     ).not.toBeInTheDocument();
-  });
-
-  it('returns to the Build route the brand kit was opened from when another panel opens', () => {
-    const store = renderPanel(
-      '',
-      '/editor/canvas_page/1?task=brand-kit&from=%2Fbuild',
-    );
-    act(() => {
-      store.dispatch(setActivePanel('code'));
-    });
-
-    expect(store.getState().primaryPanel.activePanel).toBe('code');
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
-    expect(screen.getByTestId('canvas-code-panel-content')).toBeInTheDocument();
   });
 
   describe('extensions', () => {

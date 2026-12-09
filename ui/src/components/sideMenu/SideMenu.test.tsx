@@ -197,30 +197,13 @@ describe('SideMenu', () => {
     ).toBeInTheDocument();
   });
 
-  it('opens the brand kit over the current route', () => {
+  it("opens the brand kit's Build section", () => {
     renderSideMenu({ location: '/template/node/article/full/1' });
     fireEvent.click(screen.getByRole('button', { name: 'Brand kit' }));
 
     expect(screen.getByTestId('location')).toHaveTextContent(
-      '/template/node/article/full/1?task=brand-kit',
+      /^\/build\/brand-kit$/,
     );
-  });
-
-  it('opens the brand kit from the Build home over the page to return to', () => {
-    renderSideMenu({
-      returnTo: { path: '/editor/canvas_page/7', label: 'Pricing' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Brand kit' }));
-
-    expect(screen.getByTestId('location')).toHaveTextContent(
-      /^\/editor\/canvas_page\/7\?task=brand-kit&from=%2Fbuild$/,
-    );
-    // Opened from Build, the brand kit keeps Build's items over the page.
-    expect(screen.getByRole('link', { name: 'Overview' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Library' })).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Pages' }),
-    ).not.toBeInTheDocument();
   });
 
   it("lists only the panels it is limited to, such as in Build's rail", () => {

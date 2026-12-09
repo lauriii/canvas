@@ -19,8 +19,6 @@ import Library from '@/components/sidePanel/Library';
 import { SeeAsEditorsButton } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import Pages from '@/components/sidePanel/Pages';
 import Templates from '@/components/sidePanel/Templates';
-import BrandKitPanel from '@/features/brandKit/BrandKitPanel';
-import useBrandKitTask from '@/features/brandKit/useBrandKitTask';
 import Layers from '@/features/layout/layers/Layers';
 import {
   selectActivePanel,
@@ -43,12 +41,9 @@ import styles from '@/components/sidePanel/PrimaryPanel.module.css';
 /**
  * Side panels that only show on routes of one mode.
  *
- * The brand kit panel is not listed: it follows ?task=brand-kit, which can
- * open it over any route. The Extensions panel closes when the mode has no
- * extensions.
+ * The Extensions panel closes when the mode has no extensions.
  *
  * @see SideMenu
- * @see useBrandKitTask()
  */
 const MODE_PANELS: Record<WorkspaceMode, string[]> = {
   edit: ['pages', 'content'],
@@ -69,13 +64,9 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
   const activePanel = useAppSelector(selectActivePanel);
   const dispatch = useAppDispatch();
   const offLeftClasses = useHidePanelClasses('left');
-  // The route's mode. The brand kit opened over a page keeps the panels of
-  // the mode it was opened from.
-  // @see getRouteMode()
   const { routeMode } = useWorkspaceMode();
   const { hasModeExtensions, isLoading: isLoadingExtensions } =
     useHasModeExtensions(routeMode);
-  useBrandKitTask();
   const isAllowed = !panels || panels.includes(activePanel);
 
   useEffect(() => {
@@ -84,9 +75,6 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
       !hasPermission('contentTemplates') &&
       !hasPermission('pageVariants')
     ) {
-      dispatch(unsetActivePanel());
-    }
-    if (activePanel === 'brandKit' && !hasPermission('brandKit')) {
       dispatch(unsetActivePanel());
     }
     if (activePanel && !isAllowed) {
@@ -122,7 +110,6 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
     // Edit's Library only adds to the page; Build's also manages the catalog.
     library: 'Add',
     layers: 'Layers',
-    brandKit: 'Brand kit',
     code: 'Code',
     extensions: 'Extensions',
     aiWizard: 'AI',
@@ -190,11 +177,6 @@ export const PrimaryPanel = ({ panels }: PrimaryPanelProps) => {
                 {activePanel === 'code' && (
                   <ErrorBoundary>
                     <Code />
-                  </ErrorBoundary>
-                )}
-                {activePanel === 'brandKit' && hasPermission('brandKit') && (
-                  <ErrorBoundary>
-                    <BrandKitPanel />
                   </ErrorBoundary>
                 )}
                 {activePanel === 'pages' && (

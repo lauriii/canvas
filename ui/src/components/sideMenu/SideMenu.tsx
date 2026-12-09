@@ -17,10 +17,7 @@ import {
 import { Button, Flex, Tooltip } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import {
-  brandKitLocation,
-  useBrandKitPreviewPage,
-} from '@/features/brandKit/useBrandKitTask';
+import { brandKitLocation } from '@/features/brandKit/useBrandKitTask';
 import { unsetActiveExtension } from '@/features/extensions/extensionsSlice';
 import { setDialogClosed } from '@/features/ui/dialogSlice';
 import {
@@ -112,7 +109,6 @@ export const SideMenu: React.FC<SideMenuProps> = ({ panels }) => {
   const modePageExtensions = pageExtensions.filter((extension) =>
     isExtensionInMode(extension, routeMode),
   );
-  const { previewPage: brandKitPreviewPage } = useBrandKitPreviewPage();
 
   const { pathname, search } = useLocation();
   const params = useParams();
@@ -132,10 +128,10 @@ export const SideMenu: React.FC<SideMenuProps> = ({ panels }) => {
 
   const handleMenuClick = useCallback(
     (panelId: string) => {
-      // The brand kit opens with ?task=brand-kit, over the current route.
-      // @see useBrandKitTask()
+      // The brand kit is a Build section.
+      // @see brandKitLocation()
       if (panelId === 'brandKit' && activePanel !== 'brandKit') {
-        navigate(brandKitLocation(pathname, search, brandKitPreviewPage));
+        navigate(brandKitLocation(pathname, search));
         return;
       }
       // An extension page has no panels: open the panel on the home of the
@@ -159,7 +155,6 @@ export const SideMenu: React.FC<SideMenuProps> = ({ panels }) => {
       navigate,
       pathname,
       search,
-      brandKitPreviewPage,
     ],
   );
 

@@ -8,7 +8,6 @@ import {
 } from '@radix-ui/react-icons';
 import * as Popover from '@radix-ui/react-popover';
 
-import { useAppSelector } from '@/app/hooks';
 import ColorPicker from '@/components/ColorPicker';
 import { useFieldContext } from '@/components/form/contexts/FieldContext';
 import {
@@ -17,7 +16,6 @@ import {
 } from '@/components/list/FolderList';
 import { useBrandKitColors } from '@/features/brandKit/hooks/useBrandKitColors';
 import { brandKitLocation } from '@/features/brandKit/useBrandKitTask';
-import { selectReturnTo } from '@/features/ui/uiSlice';
 import { CHANGE_FOR_ALL_PAGES } from '@/hooks/useOpenSharedPart';
 import usePreviewAsEditor from '@/hooks/usePreviewAsEditor';
 import { useGetFoldersQuery } from '@/services/componentAndLayout';
@@ -206,7 +204,6 @@ const CanvasColorPickerField = ({
   const fieldContext = useFieldContext();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
-  const returnTo = useAppSelector(selectReturnTo);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const changeForAllPagesId = useId();
   const [value, setValue] = useState(initialValue);
@@ -638,12 +635,11 @@ const CanvasColorPickerField = ({
                   type="button"
                   className={styles.editButton}
                   onClick={() => {
-                    // Opens the brand kit over this page, which stays visible
-                    // but read-only until "Done". The page is already
-                    // recorded as the page to return to.
-                    // @see useReturnableLocation()
+                    // Opens the brand kit in Build, from this page: Build
+                    // leads back to it.
+                    // @see brandKitLocation()
                     setPopoverOpen(false);
-                    navigate(brandKitLocation(pathname, search, returnTo));
+                    navigate(brandKitLocation(pathname, search));
                   }}
                 >
                   Edit brand kit

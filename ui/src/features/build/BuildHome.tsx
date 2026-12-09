@@ -176,8 +176,7 @@ const BuildHome: React.FC = () => {
     useEditorNavigation();
   const returnTo = useAppSelector(selectReturnTo);
   const lastBuildPart = useAppSelector(selectLastBuildPart);
-  const { previewPage: brandKitPreviewPage, isLoading: isPreviewPageLoading } =
-    useBrandKitPreviewPage();
+  const { isLoading: isPreviewPageLoading } = useBrandKitPreviewPage();
   const continuePartExists = useContinuePartExists(lastBuildPart?.path ?? null);
   const [showAllCodeComponents, setShowAllCodeComponents] = useState(false);
   const headlessSettings = useCanvasHeadlessSettings();
@@ -252,8 +251,7 @@ const BuildHome: React.FC = () => {
       });
     });
 
-  const openBrandKit = () =>
-    navigate(brandKitLocation(BUILD_HOME_PATH, '', brandKitPreviewPage));
+  const openBrandKit = () => navigate(brandKitLocation(BUILD_HOME_PATH, ''));
   const isContinueBrandKit =
     !!lastBuildPart && isBrandKitTask(lastBuildPart.path.split('?')[1] ?? '');
 

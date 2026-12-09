@@ -215,7 +215,7 @@ describe('BuildHome', () => {
 
     click('Continue: Brand kit');
     expect(screen.getByTestId('location')).toHaveTextContent(
-      /^\/editor\/node\/7\?task=brand-kit&from=%2Fbuild$/,
+      /^\/build\/brand-kit$/,
     );
   });
 
@@ -277,26 +277,12 @@ describe('BuildHome', () => {
     expect(store.getState().primaryPanel.manageLibraryTab).toBe('patterns');
   });
 
-  it('opens the brand kit over the page to return to', () => {
+  it("opens the brand kit's Build section", () => {
     renderHome(news);
 
     click('Open brand kit');
     expect(screen.getByTestId('location')).toHaveTextContent(
-      /^\/editor\/node\/7\?task=brand-kit&from=%2Fbuild$/,
-    );
-  });
-
-  it('opens the brand kit over the most recent page when no page is known', () => {
-    mocks.pages = [
-      // Pages the user may not edit are skipped.
-      { id: 3, title: 'Locked', links: {} },
-      { id: 2, title: 'Pricing', links: { 'edit-form': '/page/2/edit' } },
-    ];
-    renderHome();
-
-    click('Open brand kit');
-    expect(screen.getByTestId('location')).toHaveTextContent(
-      /^\/editor\/canvas_page\/2\?task=brand-kit&from=%2Fbuild$/,
+      /^\/build\/brand-kit$/,
     );
   });
 
@@ -307,15 +293,6 @@ describe('BuildHome', () => {
     expect(
       screen.getByRole('button', { name: 'Open brand kit' }),
     ).toBeDisabled();
-  });
-
-  it('opens the brand kit in place when there is no page at all', () => {
-    renderHome();
-
-    click('Open brand kit');
-    expect(screen.getByTestId('location')).toHaveTextContent(
-      /^\/build\?task=brand-kit$/,
-    );
   });
 
   it('opens the headless frontends', () => {
