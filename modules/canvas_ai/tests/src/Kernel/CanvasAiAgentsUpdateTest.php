@@ -128,15 +128,20 @@ final class CanvasAiAgentsUpdateTest extends CanvasKernelTestBase {
     self::assertStringContainsString('"Sample content"', $agent->get('system_prompt'));
     self::assertSame($uuid, $agent->get('uuid'));
 
-    // Another re-imports the page agent's system prompt only, which no longer
-    // holds per-turn tokens.
+    // Another re-imports the page agent's system prompt and default
+    // information tools only, which no longer hold per-turn state.
     $agent = $this->config('ai_agents.ai_agent.drupal_canvas_page_agent');
     $uuid = $agent->get('uuid');
-    $agent->set('system_prompt', 'outdated prompt [canvas_ai:page_title]')->set('max_loops', 7)->save();
+    $agent->set('system_prompt', 'outdated prompt [canvas_ai:page_title]')
+      ->set('default_information_tools', $agent->get('default_information_tools') . "  current_layout:\n    tool: 'canvas_ai:get_current_layout'\n")
+      ->set('max_loops', 7)
+      ->save();
     canvas_ai_post_update_0019_stable_page_agent_prompt();
     $agent = $this->config('ai_agents.ai_agent.drupal_canvas_page_agent');
     self::assertStringContainsString('the `<context>` block of the latest user message', $agent->get('system_prompt'));
     self::assertStringNotContainsString('[canvas_ai:', $agent->get('system_prompt'));
+    self::assertStringNotContainsString('current_layout', $agent->get('default_information_tools'));
+    self::assertStringContainsString('available_components', $agent->get('default_information_tools'));
     self::assertSame(7, $agent->get('max_loops'));
     self::assertSame($uuid, $agent->get('uuid'));
   }

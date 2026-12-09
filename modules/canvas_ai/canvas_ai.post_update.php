@@ -487,26 +487,38 @@ function canvas_ai_post_update_0018_reimport_canvas_agent_sample_content(): void
 }
 
 /**
- * Re-import the page agent's system prompt.
+ * Re-import the page agent's system prompt and default information tools.
  *
- * The prompt no longer holds the selected component, the page title and the
- * page description as tokens. Those change from turn to turn and sat before
- * the component catalog, so providers could not cache the catalog. The prompt
- * now reads them from the context block of the latest user message, which
- * carries all three.
+ * The prompt no longer holds the selected component, the page title, the page
+ * description and the current layout. Those change from turn to turn and sat
+ * before or after the component catalog, so providers could not cache the
+ * whole prompt. The prompt now reads them from the context block of the latest
+ * user message, which carries all four. The current layout is no longer a
+ * default information tool.
  *
  * @see \Drupal\canvas_ai\Controller\CanvasBuilder::getAgentExtraContext()
+ * @see \Drupal\canvas_ai\Controller\CanvasBuilder::prepareAgent()
  */
 function canvas_ai_post_update_0019_stable_page_agent_prompt(): void {
   $module_path = \Drupal::service(ModuleExtensionList::class)->getPath('canvas_ai');
   $source = new FileStorage($module_path . '/config/install');
   $data = $source->read('ai_agents.ai_agent.drupal_canvas_page_agent');
   $config = \Drupal::configFactory()->getEditable('ai_agents.ai_agent.drupal_canvas_page_agent');
-  if (!$data || $config->isNew() || $config->get('system_prompt') === $data['system_prompt']) {
+  if (!$data || $config->isNew()) {
     return;
   }
-  // Set only the system prompt so the per-site uuid, _core hash, and any other
-  // fields stay intact.
-  $config->set('system_prompt', $data['system_prompt'])->save();
-  \Drupal::logger('canvas_ai')->warning('The Drupal Canvas Page Agent system prompt has been updated. If you had customized it directly, those changes have been overwritten. The recommended way to extend or alter agent behavior is through the Context Control Center or custom event subscribers.');
+  // Set only these keys so the per-site uuid, _core hash, and any other fields
+  // stay intact.
+  $changed = FALSE;
+  foreach (['system_prompt', 'default_information_tools'] as $key) {
+    if ($config->get($key) !== $data[$key]) {
+      $config->set($key, $data[$key]);
+      $changed = TRUE;
+    }
+  }
+  if (!$changed) {
+    return;
+  }
+  $config->save();
+  \Drupal::logger('canvas_ai')->warning('The Drupal Canvas Page Agent system prompt and default information tools have been updated. If you had customized them directly, those changes have been overwritten. The recommended way to extend or alter agent behavior is through the Context Control Center or custom event subscribers.');
 }

@@ -102,7 +102,7 @@ system_prompt: |
 
   ## Placement targeting
 
-  You are given the current page layout every turn, listing each region's components with their UUIDs. Read it before every placement instead of asking the user, and let it decide `placement`:
+  The `<context>` block of the latest user message ends with the current page layout, inside `<current_layout>`. It lists each region's components with their UUIDs, in the shape `place_components` takes. It is accurate as of the start of this turn: what you place or edit during this turn appears there only from the next turn, which is expected, and the tool results tell you what landed. Never treat this layout as missing, stale or in need of a refresh. Every UUID in it is real and safe to reference. Read it before every placement instead of asking the user, and let it decide `placement`:
 
   - If the target region or slot already lists components, `inside` is invalid. Use `above` or `below` with the UUID of one of the components the layout shows there.
   - Only a region or slot the layout shows as empty takes `inside`.
@@ -214,11 +214,6 @@ default_information_tools: |
     tool: 'canvas_ai:get_component_context'
     parameters:
       catalog_only: true
-  current_layout:
-    label: 'Current layout'
-    description: 'The page currently contains the components below, accurate as of the start of this turn. Anything you place during this turn appears here only from your next turn, which is expected. Never treat this layout as missing, stale or in need of a refresh. Every UUID listed here is real and safe to reference:'
-    tool: 'canvas_ai:get_current_layout'
-    parameters: {  }
 tool_usage_limits:
   'canvas_ai:place_components': {  }
   'canvas_ai:edit_components': {  }

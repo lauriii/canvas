@@ -86,17 +86,17 @@ final class DrupalCanvasPageAgentConfigTest extends CanvasKernelTestBase {
       $this->assertEmpty($agent->get('tool_settings')[$tool_id]['restrict_multiple_calls']);
     }
 
-    // Both `get_component_context` and `get_current_layout` tools are marked as
-    // default information tools, and neither has `available_on_loop`
-    // configured.
+    // The catalog is the only default information tool, and it has no
+    // `available_on_loop` configured. The current layout changes from turn to
+    // turn, so it reaches the agent in the latest user message's context block
+    // instead of the system prompt.
+    // @see \Drupal\canvas_ai\Controller\CanvasBuilder::prepareAgent()
     $information_tools = Yaml::decode($agent->get('default_information_tools'));
+    $this->assertSame(['available_components'], \array_keys($information_tools));
     $catalog = $information_tools['available_components'];
     $this->assertSame('canvas_ai:get_component_context', $catalog['tool']);
     $this->assertSame(['catalog_only' => TRUE], $catalog['parameters']);
     $this->assertArrayNotHasKey('available_on_loop', $catalog);
-    $layout = $information_tools['current_layout'];
-    $this->assertSame('canvas_ai:get_current_layout', $layout['tool']);
-    $this->assertArrayNotHasKey('available_on_loop', $layout);
   }
 
   /**
