@@ -6,6 +6,7 @@ namespace Drupal\Tests\canvas_headless\Kernel;
 
 // cspell:ignore unroutable francaise Btag Anglais fichier fichiers rendu Salut brouillon externe
 
+use ColinODell\PsrTestLogger\TestLogger;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\CanvasClientCapabilities;
 use Drupal\canvas\CodeComponentDataProvider;
@@ -29,6 +30,7 @@ use Drupal\consumers\Entity\Consumer;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheableJsonResponse;
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Controller\TitleResolverInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
@@ -39,6 +41,8 @@ use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\Core\Form\FormState;
 use Drupal\Core\Http\Exception\CacheableAccessDeniedHttpException;
 use Drupal\Core\Language\LanguageManagerInterface;
+use Drupal\Core\Logger\LoggerChannelFactoryInterface;
+use Drupal\Core\Logger\RfcLogLevel;
 use Drupal\Core\ParamConverter\ParamNotConvertedException;
 use Drupal\Core\Routing\RouteBuilderInterface;
 use Drupal\Core\Routing\RouteMatchInterface;
@@ -929,6 +933,75 @@ final class CanvasContentControllerTest extends CanvasKernelTestBase {
     self::assertStringContainsString('Draft template content', $preview_content);
     self::assertStringNotContainsString('Published template chrome', $preview_content);
     self::assertStringNotContainsString('Published template content', $preview_content);
+  }
+
+  /**
+   * Tests that routed content renders after a page variant without a marker.
+   *
+   * @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::appendMissedMainContent()
+   */
+  public function testPageVariantWithoutMarkerResponse(): void {
+    $logger = new TestLogger();
+    $this->container->get(LoggerChannelFactoryInterface::class)
+      ->get('canvas')
+      ->addLogger($logger);
+    $variant = $this->createPageVariant(
+      'no_marker',
+      'Before page content',
+      'After page content',
+    );
+    // Remove the marker through raw config storage: a validated save, and the
+    // config schema check in tests, would reject it.
+    $config_storage = $this->container->get(StorageCacheInterface::class);
+    $raw = $config_storage->read('canvas.page_variant.no_marker');
+    self::assertIsArray($raw);
+    $raw['component_tree'] = \array_filter(
+      $raw['component_tree'],
+      static fn (array $item): bool => $item['component_id'] !== Marker::PAGE_CONTENT_COMPONENT_ID,
+    );
+    $config_storage->write('canvas.page_variant.no_marker', $raw);
+    $this->container->get(ConfigFactoryInterface::class)->reset('canvas.page_variant.no_marker');
+    $this->container->get(EntityTypeManagerInterface::class)->getStorage(PageVariant::ENTITY_TYPE_ID)->resetCache();
+    $this->config('canvas.settings')
+      ->set(PageVariant::DEFAULT_SETTING, $variant->id())
+      ->save();
+
+    $page = $this->createPage();
+    $this->setCurrentAccount($this->editor);
+    $response = $this->renderContentPath(
+      '/page/' . $page->id(),
+      capabilities: 'json-render',
+    );
+    $data = self::responseData($response);
+    self::assertTrue($data['route']['managedByCanvas']);
+    $components = \array_filter(
+      $data['content']['elements'],
+      static fn (array $element): bool => $element['type'] === self::COMPONENT_ID,
+    );
+    self::assertSame(
+      ['Before page content', 'After page content', 'Stored component heading'],
+      \array_values(\array_map(static fn (array $element): string => $element['props']['heading'], $components)),
+    );
+    self::assertTrue($logger->hasRecordThatPasses(
+      static fn (array $record): bool => ($record['context']['%variant'] ?? NULL) === 'no_marker',
+      RfcLogLevel::WARNING,
+    ));
+
+    // In preview, the appended content keeps its content region wrapper, so
+    // SDK renderers still find the editable region.
+    $this->setCurrentAccount($this->createTokenAccount(with_preview_scope: TRUE));
+    $preview_content = \json_encode(
+      self::responseData($this->renderPage($page))['content'],
+      JSON_THROW_ON_ERROR,
+    );
+    $after = \strpos($preview_content, 'After page content');
+    $content_region = \strpos($preview_content, 'canvas-preview-content-region');
+    $page_content = \strpos($preview_content, 'Stored component heading');
+    self::assertNotFalse($after);
+    self::assertNotFalse($content_region);
+    self::assertNotFalse($page_content);
+    self::assertTrue($after < $content_region);
+    self::assertTrue($content_region < $page_content);
   }
 
   /**

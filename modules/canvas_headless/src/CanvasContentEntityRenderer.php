@@ -19,6 +19,8 @@ use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Builds content only when Canvas owns the entity's full rendered output.
@@ -33,6 +35,8 @@ final class CanvasContentEntityRenderer {
     private readonly PageVariantResolver $pageVariantResolver,
     private readonly ConfigFactoryInterface $configFactory,
     private readonly ComponentSourceManager $componentSourceManager,
+    #[Autowire(service: 'logger.channel.canvas')]
+    private readonly LoggerInterface $logger,
   ) {}
 
   /**
@@ -110,6 +114,7 @@ final class CanvasContentEntityRenderer {
       ]
       : $build;
     $messages_block_displayed = FALSE;
+    $main_content_injected = FALSE;
     $build = CanvasPageVariant::renderComponentTree(
       $is_preview ? self::previewComponentTree($variant, $preview_language) : $variant->getComponentTree(),
       $variant,
@@ -117,7 +122,14 @@ final class CanvasContentEntityRenderer {
       $messages_block_displayed,
       $main_content,
       (string) $entity->label(),
+      $main_content_injected,
     );
+    // Like the coupled display variant, never drop the entity content when no
+    // "Page content" marker received it. In preview, the appended content
+    // keeps its content region wrapper.
+    if (!$main_content_injected) {
+      $build = CanvasPageVariant::appendMissedMainContent($build, $main_content, $variant, $this->logger);
+    }
     return [
       'build' => $build,
       'cacheability' => $cacheability,

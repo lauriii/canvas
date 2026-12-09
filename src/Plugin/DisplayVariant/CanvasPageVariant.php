@@ -28,6 +28,7 @@ use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\Security\TrustedCallbackInterface;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -35,7 +36,10 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *
  * The page variant's component tree replaces the active theme's
  * `page.html.twig`. Its "Page content" marker is replaced with the result of
- * the matched route's controller.
+ * the matched route's controller. A variant with no "Page content" marker that
+ * receives the main content (for example one written to storage without
+ * validation) still renders the main content, after the variant's own output,
+ * and logs a warning.
  * If the component tree does not contain a messages block, status messages are
  * prepended to the rendered page body.
  * When no page variant resolves, legacy global regions render for backward
@@ -43,6 +47,7 @@ use Symfony\Component\DependencyInjection\ContainerInterface;
  *
  * @see \Drupal\canvas\EventSubscriber\PageVariantSelectorSubscriber::onSelectPageDisplayVariant()
  * @see ::MAIN_CONTENT_REGION
+ * @see ::appendMissedMainContent()
  *
  * All MessagesBlockPluginInterface implementations use the global context; but
  * TitleBlockPluginInterface implementations need to receive the information
@@ -131,7 +136,7 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
    */
   protected $title = '';
 
-  public function __construct(array $configuration, $plugin_id, $plugin_definition, protected AutoSaveManager $autoSaveManager, protected PageVariantResolver $pageVariantResolver, protected ConfigFactoryInterface $configFactory, protected LanguageManagerInterface $languageManager) {
+  public function __construct(array $configuration, $plugin_id, $plugin_definition, protected AutoSaveManager $autoSaveManager, protected PageVariantResolver $pageVariantResolver, protected ConfigFactoryInterface $configFactory, protected LanguageManagerInterface $languageManager, protected LoggerInterface $logger) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
   }
 
@@ -144,6 +149,7 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
       $container->get(PageVariantResolver::class),
       $container->get(ConfigFactoryInterface::class),
       $container->get(LanguageManagerInterface::class),
+      $container->get('logger.channel.canvas'),
     );
   }
 
@@ -240,6 +246,8 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
 
     // Track whether a block showing the messages is displayed.
     $messages_block_displayed = FALSE;
+    // Track whether a "Page content" marker received the main content.
+    $main_content_injected = FALSE;
 
     // Prefix the main content with the #main-content anchor placeholder, which
     // ::resolveMainContentAnchor() resolves once the whole variant has
@@ -258,7 +266,11 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
       $messages_block_displayed,
       $main_content,
       $this->title,
+      $main_content_injected,
     );
+    if (!$main_content_injected) {
+      $content = self::appendMissedMainContent($content, $main_content, $variant, $this->logger);
+    }
 
     // If no block displays status messages, still render them, above the page.
     if (!$messages_block_displayed) {
@@ -347,13 +359,35 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
    * prefix it themselves before calling, so other callers (for example the
    * headless content API) are unaffected.
    *
+   * @param \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList $component_tree
+   *   The component tree to render.
+   * @param \Drupal\canvas\Entity\ComponentTreeEntityInterface $entity
+   *   The entity that owns the component tree.
+   * @param bool $is_preview
+   *   Whether to render auto-saved drafts.
+   * @param bool $messages_block_displayed
+   *   Set to TRUE when the tree contains a messages block.
+   * @param array $main_content
+   *   The render array that replaces the "Page content" marker.
+   * @param mixed $title
+   *   The page title for title blocks.
+   * @param bool $main_content_injected
+   *   Set to TRUE when a "Page content" marker received the main content, and
+   *   to FALSE otherwise. When it is FALSE, callers that must render the main
+   *   content call ::appendMissedMainContent().
+   *
+   * @return array
+   *   The render array of the component tree.
+   *
    * @see ::buildPageVariant()
+   * @see ::appendMissedMainContent()
    * @see \Drupal\Core\Display\PageVariantInterface
    * @see \Drupal\canvas\ComponentSource\ComponentSourceInterface::renderComponent()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\JsComponent::renderComponent()
    * @see \Drupal\canvas\Plugin\Canvas\ComponentSource\Marker::renderComponent()
    */
-  public static function renderComponentTree(ComponentTreeItemList $component_tree, ComponentTreeEntityInterface $entity, bool $is_preview, bool &$messages_block_displayed, array $main_content, mixed $title): array {
+  public static function renderComponentTree(ComponentTreeItemList $component_tree, ComponentTreeEntityInterface $entity, bool $is_preview, bool &$messages_block_displayed, array $main_content, mixed $title, bool &$main_content_injected = FALSE): array {
+    $main_content_injected = FALSE;
     $fiber = new \Fiber(fn() => $component_tree->toRenderable($entity, $is_preview));
     $component_instance = $fiber->start();
     while ($fiber->isSuspended()) {
@@ -368,7 +402,13 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
           return $fiber->resume();
         })(),
         // The "Page content" marker: inject the route's main content in place.
-        $component_instance instanceof Marker => $fiber->resume($main_content),
+        // Only that marker suspends the fiber: the empty slot marker never
+        // does.
+        // @see \Drupal\canvas\Plugin\Canvas\ComponentSource\Marker::renderComponent()
+        $component_instance instanceof Marker => (function () use ($fiber, $main_content, &$main_content_injected) {
+          $main_content_injected = TRUE;
+          return $fiber->resume($main_content);
+        })(),
         // If the fiber was suspended in some other context (e.g. while loading
         // entities) resume it to continue component tree rendering.
         default => $fiber->resume(),
@@ -376,6 +416,45 @@ final class CanvasPageVariant extends VariantBase implements PageVariantInterfac
     }
     \assert($fiber->isTerminated());
     return $fiber->getReturn();
+  }
+
+  /**
+   * Appends main content that no "Page content" marker received.
+   *
+   * Every page variant must contain exactly one "Page content" marker, but
+   * config written to storage without validation, or a marker whose component
+   * is missing, can break that. Rendering the variant without the main content
+   * would silently drop each page's content, so it renders after the variant's
+   * own output instead, and a warning names the variant to fix.
+   *
+   * A marker in a slot that its parent component never prints still received
+   * the main content, so this fallback does not cover it.
+   *
+   * @param array $build
+   *   The rendered variant component tree.
+   * @param array $main_content
+   *   The main content that the "Page content" marker would have received.
+   * @param \Drupal\canvas\Entity\PageVariant $variant
+   *   The rendered page variant.
+   * @param \Psr\Log\LoggerInterface $logger
+   *   The logger that receives the warning.
+   *
+   * @return array
+   *   The rendered variant followed by the main content.
+   *
+   * @see ::renderComponentTree()
+   * @see \Drupal\canvas_headless\CanvasContentEntityRenderer::build()
+   * @see docs/page-variants.md
+   */
+  public static function appendMissedMainContent(array $build, array $main_content, PageVariant $variant, LoggerInterface $logger): array {
+    $logger->warning('The %variant page variant has no "Page content" marker that received the main content, so the main content was rendered after the page variant. Add the marker to the page variant.', [
+      '%variant' => $variant->id(),
+    ]);
+    // A rendered component tree is keyed by its root UUID, so this key cannot
+    // collide with it.
+    // @see \Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList::toRenderable()
+    $build['canvas_missed_main_content'] = ['#weight' => 1000] + $main_content;
+    return $build;
   }
 
   /**

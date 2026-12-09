@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel;
 
+use ColinODell\PsrTestLogger\TestLogger;
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\Controller\ApiSettingsController;
 use Drupal\canvas\Entity\Component;
@@ -32,6 +33,8 @@ use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\Field\BaseFieldDefinition;
+use Drupal\Core\Logger\LoggerChannelFactoryInterface;
+use Drupal\Core\Logger\RfcLogLevel;
 use Drupal\Core\Render\PageDisplayVariantSelectionEvent;
 use Drupal\Core\Render\RendererInterface;
 use Drupal\Core\Routing\RouteMatch;
@@ -801,6 +804,77 @@ final class PageVariantTest extends CanvasKernelTestBase {
     };
     self::assertSame([], $render_in_fiber(FALSE));
     self::assertSame(ComponentTreeItemList::EMPTY_SLOT_PLACEHOLDER, (string) $render_in_fiber(TRUE)['#markup']);
+  }
+
+  /**
+   * Tests that main content renders after a variant without a marker.
+   *
+   * Validation requires the "Page content" marker, but config written to
+   * storage without validation can lack it. The route's main content must
+   * still render, after the variant's own output, and a warning names the
+   * variant.
+   *
+   * @see \Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant::appendMissedMainContent()
+   */
+  public function testDisplayVariantFallsBackWhenMarkerMissing(): void {
+    $logger = new TestLogger();
+    $this->container->get(LoggerChannelFactoryInterface::class)
+      ->get('canvas')
+      ->addLogger($logger);
+
+    $chrome = [
+      'uuid' => \Drupal::service('uuid')->generate(),
+      'component_id' => 'sdc.canvas_test_sdc.props-no-slots',
+      'component_version' => 'd34b93534777207a',
+      'inputs' => ['heading' => 'Variant chrome'],
+    ];
+    PageVariant::create(['id' => 'no_marker', 'label' => 'No marker', 'component_tree' => [$chrome, self::markerInstance()]])->save();
+    // Remove the marker through raw config storage: a validated save, and the
+    // config schema check in tests, would reject it.
+    $config_storage = $this->container->get(StorageCacheInterface::class);
+    $raw = $config_storage->read('canvas.page_variant.no_marker');
+    self::assertIsArray($raw);
+    $raw['component_tree'] = \array_filter(
+      $raw['component_tree'],
+      static fn (array $item): bool => $item['component_id'] !== Marker::PAGE_CONTENT_COMPONENT_ID,
+    );
+    $config_storage->write('canvas.page_variant.no_marker', $raw);
+    $this->container->get(ConfigFactoryInterface::class)->reset('canvas.page_variant.no_marker');
+    $this->container->get(EntityTypeManagerInterface::class)->getStorage(PageVariant::ENTITY_TYPE_ID)->resetCache();
+    $variant = PageVariant::load('no_marker');
+    self::assertInstanceOf(PageVariant::class, $variant);
+    self::assertCount(1, $variant->getComponentTree());
+
+    $variant_manager = $this->container->get('plugin.manager.display_variant');
+    self::assertInstanceOf(VariantManager::class, $variant_manager);
+    $plugin = $variant_manager->createInstance(CanvasPageVariant::PLUGIN_ID, [
+      CanvasPageVariant::PREVIEW_KEY => FALSE,
+      CanvasPageVariant::VARIANT_ID_KEY => 'no_marker',
+    ]);
+    self::assertInstanceOf(CanvasPageVariant::class, $plugin);
+    $sentinel = 'canvas-main-content-7d2a40';
+    $plugin->setMainContent(['#markup' => $sentinel]);
+    $plugin->setTitle('Rendered title');
+    $renderer = $this->container->get(RendererInterface::class);
+    self::assertInstanceOf(RendererInterface::class, $renderer);
+    $build = $plugin->build();
+    $html = (string) $renderer->renderInIsolation($build);
+
+    // The main content and its #main-content anchor render once, after the
+    // variant's own output.
+    $anchor = '<a id="main-content" tabindex="-1"></a>';
+    self::assertSame(1, \substr_count($html, $sentinel));
+    self::assertSame(1, \substr_count($html, $anchor));
+    $chrome_position = \strpos($html, 'Variant chrome');
+    self::assertIsInt($chrome_position);
+    self::assertLessThan(\strpos($html, $anchor), $chrome_position);
+    self::assertLessThan(\strpos($html, $sentinel), \strpos($html, $anchor));
+
+    self::assertCount(1, $logger->recordsByLevel[RfcLogLevel::WARNING] ?? []);
+    self::assertTrue($logger->hasRecordThatPasses(
+      static fn (array $record): bool => ($record['context']['%variant'] ?? NULL) === 'no_marker',
+      RfcLogLevel::WARNING,
+    ));
   }
 
   /**
