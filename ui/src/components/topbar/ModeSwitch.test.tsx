@@ -1,5 +1,6 @@
+import { act } from 'react';
 import { useLocation } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import AppWrapper from '@tests/vitest/components/AppWrapper';
 
@@ -8,10 +9,17 @@ import ModeSwitch, {
   BUILD_TOOLTIP,
   EDIT_TOOLTIP,
 } from '@/components/topbar/ModeSwitch';
-import { setPreviewAsEditor, setReturnTo } from '@/features/ui/uiSlice';
+import {
+  setLastBuildLocation,
+  setPreviewAsEditor,
+  setReturnTo,
+} from '@/features/ui/uiSlice';
 import { pageDataFormApi } from '@/services/pageDataForm';
 
 import type { ReturnTo } from '@/features/ui/uiSlice';
+
+// URL-encoded slashes, as in ?from=%2Feditor.
+// @cspell:ignore Feditor Fcanvas Fnode Fcomponent Fabc
 
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
@@ -48,6 +56,10 @@ const renderSwitch = (location = '/', returnTo: ReturnTo | null = null) => {
 };
 
 describe('ModeSwitch', () => {
+  afterEach(() => {
+    window.sessionStorage.clear();
+  });
+
   beforeEach(() => {
     mocks.permissions = ['contentTemplates'];
     mocks.settings = {
@@ -106,12 +118,48 @@ describe('ModeSwitch', () => {
     ).toHaveAttribute('data-accent-color', 'violet');
   });
 
-  it('goes to the Build home from a page', () => {
-    renderSwitch('/editor/canvas_page/1');
+  it('goes to Build from a page, carrying the page and its selected component', () => {
+    const { store } = renderSwitch('/editor/canvas_page/1/component/abc', {
+      path: '/editor/canvas_page/1',
+      label: 'Pricing',
+    });
     fireEvent.click(screen.getByRole('radio', { name: 'Build' }));
 
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/build$/);
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/build\?from=%2Feditor%2Fcanvas_page%2F1%2Fcomponent%2Fabc$/,
+    );
     expect(screen.getByRole('radio', { name: 'Build' })).toBeChecked();
+    // The page, with its component, is the page to return to.
+    expect(store.getState().ui.returnTo).toEqual({
+      path: '/editor/canvas_page/1/component/abc',
+      label: 'Pricing',
+    });
+  });
+
+  it('goes back to the last Build location', () => {
+    const { store } = renderSwitch('/editor');
+    act(() => {
+      store.dispatch(
+        setLastBuildLocation({ path: '/pattern/hero', section: 'patterns' }),
+      );
+    });
+    fireEvent.click(screen.getByRole('radio', { name: 'Build' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/pattern\/hero$/,
+    );
+  });
+
+  it('goes back to the page Build was opened from (?from=)', () => {
+    renderSwitch(
+      '/code-editor/component/card?from=%2Feditor%2Fnode%2F3%2Fcomponent%2Fabc',
+      { path: '/editor/canvas_page/7', label: 'Pricing' },
+    );
+    fireEvent.click(screen.getByRole('radio', { name: 'Edit' }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/node\/3\/component\/abc$/,
+    );
   });
 
   it('goes back to the page from Build, with a fresh page data form', () => {

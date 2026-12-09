@@ -52,6 +52,8 @@ export interface ReturnTo extends LabeledLocation {
 
 const RETURN_TO_STORAGE_KEY = 'Canvas.returnTo';
 const LAST_BUILD_PART_STORAGE_KEY = 'Canvas.lastBuildPart';
+const LAST_BUILD_PATH_STORAGE_KEY = 'Canvas.lastBuildPath';
+const LAST_BUILD_SECTION_STORAGE_KEY = 'Canvas.lastBuildSection';
 const PREVIEW_AS_EDITOR_STORAGE_KEY = 'Canvas.previewAsEditor';
 
 // Mirrors a value to sessionStorage, so it survives a reload of the tab.
@@ -86,8 +88,11 @@ const saveToSession = (key: string, value: unknown) => {
 };
 
 // Whether a remembered location leads to a path, or to a route below it.
-const leadsTo = (location: LabeledLocation | null, path: string): boolean => {
-  const current = location?.path.split('?')[0];
+const leadsTo = (
+  location: string | null | undefined,
+  path: string,
+): boolean => {
+  const current = location?.split('?')[0];
   return current === path || !!current?.startsWith(`${path}/`);
 };
 
@@ -154,6 +159,12 @@ export interface uiSliceState {
   returnTo: ReturnTo | null;
   // The shared part last opened in Build, for the Build home's "Continue".
   lastBuildPart: LabeledLocation | null;
+  // The last Build location (path and query string, without "from"), where
+  // the Edit | Build switch goes back to.
+  // @see features/build/shell/workspaceReturn.ts
+  lastBuildPath: string | null;
+  // The Build section last open, where /build goes back to.
+  lastBuildSection: string | null;
   // Whether a builder previews Edit as a user who may not change shared parts
   // sees it. Kept for the browser tab's session.
   // @see usePreviewAsEditor()
@@ -210,6 +221,8 @@ export const initialState: uiSliceState = {
   collapsedLayers: [],
   returnTo: loadFromSession<ReturnTo>(RETURN_TO_STORAGE_KEY),
   lastBuildPart: loadFromSession<LabeledLocation>(LAST_BUILD_PART_STORAGE_KEY),
+  lastBuildPath: loadFromSession<string>(LAST_BUILD_PATH_STORAGE_KEY),
+  lastBuildSection: loadFromSession<string>(LAST_BUILD_SECTION_STORAGE_KEY),
   previewAsEditor: !!loadFromSession<boolean>(PREVIEW_AS_EDITOR_STORAGE_KEY),
 };
 
@@ -461,15 +474,37 @@ export const uiSlice = createAppSlice({
     // kit is remembered as the page it was open over, so deleting that page
     // forgets it too.
     forgetPath: create.reducer((state, action: PayloadAction<string>) => {
-      if (leadsTo(state.returnTo, action.payload)) {
+      if (leadsTo(state.returnTo?.path, action.payload)) {
         state.returnTo = null;
         saveToSession(RETURN_TO_STORAGE_KEY, null);
       }
-      if (leadsTo(state.lastBuildPart, action.payload)) {
+      if (leadsTo(state.lastBuildPart?.path, action.payload)) {
         state.lastBuildPart = null;
         saveToSession(LAST_BUILD_PART_STORAGE_KEY, null);
       }
+      if (leadsTo(state.lastBuildPath, action.payload)) {
+        state.lastBuildPath = null;
+        saveToSession(LAST_BUILD_PATH_STORAGE_KEY, null);
+      }
     }),
+    // Remembers the Build location and section last open.
+    // @see useRecordBuildLocation()
+    setLastBuildLocation: create.reducer(
+      (
+        state,
+        action: PayloadAction<{ path: string; section: string | null }>,
+      ) => {
+        const { path, section } = action.payload;
+        if (state.lastBuildPath !== path) {
+          state.lastBuildPath = path;
+          saveToSession(LAST_BUILD_PATH_STORAGE_KEY, path);
+        }
+        if (section && state.lastBuildSection !== section) {
+          state.lastBuildSection = section;
+          saveToSession(LAST_BUILD_SECTION_STORAGE_KEY, section);
+        }
+      },
+    ),
     setLastBuildPart: create.reducer(
       (state, action: PayloadAction<LabeledLocation>) => {
         state.lastBuildPart = action.payload;
@@ -590,6 +625,12 @@ export const uiSlice = createAppSlice({
     selectLastBuildPart: (ui): LabeledLocation | null => {
       return ui.lastBuildPart;
     },
+    selectLastBuildPath: (ui): string | null => {
+      return ui.lastBuildPath;
+    },
+    selectLastBuildSection: (ui): string | null => {
+      return ui.lastBuildSection;
+    },
     selectPreviewAsEditor: (ui): boolean => {
       return ui.previewAsEditor;
     },
@@ -635,6 +676,7 @@ export const {
   forgetReturnTo,
   forgetPath,
   setLastBuildPart,
+  setLastBuildLocation,
   setPreviewAsEditor,
   setCollapsedLayers,
   toggleCollapsedLayer,
@@ -666,6 +708,8 @@ export const {
   selectCollapsedLayers,
   selectReturnTo,
   selectLastBuildPart,
+  selectLastBuildPath,
+  selectLastBuildSection,
   selectPreviewAsEditor,
   selectCurrentRoute,
 } = uiSlice.selectors;

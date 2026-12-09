@@ -45,9 +45,10 @@ export function useEditorNavigation() {
   const setTemplatePreviewEntityId = useCallback(
     (entityId?: string | number) => {
       const newPath = setPreviewEntityIdInPathname(location.pathname, entityId);
-      navigate(newPath);
+      // Keep the query string, such as the page Build was opened from.
+      navigate({ pathname: newPath, search: location.search });
     },
-    [navigate, location.pathname],
+    [navigate, location.pathname, location.search],
   );
 
   /**

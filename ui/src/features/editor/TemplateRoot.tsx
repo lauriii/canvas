@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { ExclamationTriangleIcon, PlusIcon } from '@radix-ui/react-icons';
 import { Button, Flex, Text } from '@radix-ui/themes';
 
@@ -18,7 +18,8 @@ import { hasPermission } from '@/utils/permissions';
 import styles from './TemplateRoot.module.css';
 
 const TemplateRoot = () => {
-  const { navigateToTemplateEditor } = useEditorNavigation();
+  const navigate = useNavigate();
+  const { urlForTemplateEditor } = useEditorNavigation();
   const { entityType, bundle, viewMode } = useParams();
   const dispatch = useAppDispatch();
 
@@ -41,16 +42,18 @@ const TemplateRoot = () => {
       const suggestedEntityId = viewModeData?.suggestedPreviewEntityId;
 
       if (suggestedEntityId) {
-        navigateToTemplateEditor(
+        // Keep the query string, such as the page Build was opened from.
+        navigate(
           {
-            entityType,
-            bundle,
-            viewMode,
-            suggestedPreviewEntityId: suggestedEntityId,
+            pathname: urlForTemplateEditor({
+              entityType,
+              bundle,
+              viewMode,
+              suggestedPreviewEntityId: suggestedEntityId,
+            }),
+            search: location.search,
           },
-          {
-            replace: true,
-          },
+          { replace: true },
         );
       }
     }
@@ -60,7 +63,9 @@ const TemplateRoot = () => {
     entityType,
     bundle,
     viewMode,
-    navigateToTemplateEditor,
+    navigate,
+    urlForTemplateEditor,
+    location.search,
   ]);
 
   useEffect(() => {

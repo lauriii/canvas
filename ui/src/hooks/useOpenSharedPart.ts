@@ -2,6 +2,10 @@ import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import {
+  getEditReturnFrom,
+  withFrom,
+} from '@/features/build/shell/workspaceReturn';
 import { selectReturnTo, setReturnTo } from '@/features/ui/uiSlice';
 import { useEntityTitle } from '@/hooks/useEntityTitle';
 import { isEditEntityPath } from '@/hooks/useWorkspaceMode';
@@ -27,9 +31,10 @@ export const CHANGE_FOR_NEW_USES = 'Change for new uses';
  * Returns a function that opens a shared part from Edit.
  *
  * Every "Change for all pages" and "Change for new uses" link uses it: it
- * records the open page as the page to return to, then navigates to the part.
- * The Build bar's "← Back to <page>" returns there. From a Build route, the
- * page to return to is kept.
+ * records the open page as the page to return to, then navigates to the part
+ * with ?from=<page>, including the selected component. Build's "Back to
+ * <page>" returns there, with the component still selected. From a Build
+ * route, the page it was opened from is kept.
  *
  * useReturnableLocation() records the page as it opens. This makes sure the
  * link leads back to the page it was clicked on even before that has happened.
@@ -39,7 +44,7 @@ export const CHANGE_FOR_NEW_USES = 'Change for new uses';
 const useOpenSharedPart = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const title = useEntityTitle();
   const returnTo = useAppSelector(selectReturnTo);
 
@@ -53,10 +58,12 @@ const useOpenSharedPart = () => {
             setReturnTo({ path: pagePath, label: title || 'Untitled page' }),
           );
         }
+        navigate(withFrom(path, pathname));
+        return;
       }
-      navigate(path);
+      navigate(withFrom(path, getEditReturnFrom(search)));
     },
-    [dispatch, navigate, pathname, returnTo, title],
+    [dispatch, navigate, pathname, search, returnTo, title],
   );
 };
 

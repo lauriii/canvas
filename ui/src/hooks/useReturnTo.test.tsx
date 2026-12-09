@@ -8,7 +8,10 @@ import { makeStore } from '@/app/store';
 import {
   forgetPath,
   forgetReturnTo,
+  selectLastBuildPath,
+  selectLastBuildSection,
   selectReturnTo,
+  setLastBuildLocation,
   setLastBuildPart,
   setReturnTo,
   uiSlice,
@@ -18,6 +21,9 @@ import { pageDataFormApi } from '@/services/pageDataForm';
 
 import type { PropsWithChildren } from 'react';
 import type { AppStore } from '@/app/store';
+
+// URL-encoded slashes, as in ?from=%2Feditor.
+// @cspell:ignore Feditor Fnode Fcomponent Fexample Fabc
 
 const mocks = vi.hoisted(() => ({ uid: undefined as string | undefined }));
 
@@ -79,6 +85,38 @@ describe('useReturnTo', () => {
       pageDataFormApi.util.invalidateTags([
         { type: 'PageDataForm', id: 'FORM' },
       ]),
+    );
+  });
+
+  it('goes back to the page Build was opened from (?from=) first', () => {
+    const store = makeStore();
+    store.dispatch(
+      setReturnTo({ path: '/editor/canvas_page/7', label: 'Pricing' }),
+    );
+    renderBack(
+      store,
+      '/pattern/hero?from=%2Feditor%2Fnode%2F3%2Fcomponent%2Fabc',
+    );
+
+    act(() => screen.getByRole('button', { name: 'Back' }).click());
+
+    // With the same component selected.
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/node\/3\/component\/abc$/,
+    );
+  });
+
+  it('ignores a ?from= that is not an Edit page', () => {
+    const store = makeStore();
+    store.dispatch(
+      setReturnTo({ path: '/editor/canvas_page/7', label: 'Pricing' }),
+    );
+    renderBack(store, '/pattern/hero?from=%2F%2Fexample.com');
+
+    act(() => screen.getByRole('button', { name: 'Back' }).click());
+
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      /^\/editor\/canvas_page\/7$/,
     );
   });
 
@@ -164,6 +202,42 @@ describe('returnTo state', () => {
     expect(
       uiSlice.reducer(state, forgetPath('/editor/canvas_page/7')).returnTo,
     ).toBeNull();
+  });
+
+  it('remembers the last Build location and section for the tab', () => {
+    const store = makeStore();
+    store.dispatch(
+      setLastBuildLocation({ path: '/pattern/hero', section: 'patterns' }),
+    );
+    // A location outside the sections keeps the last section.
+    store.dispatch(setLastBuildLocation({ path: '/app/tool', section: null }));
+    expect(selectLastBuildPath(store.getState())).toBe('/app/tool');
+    expect(selectLastBuildSection(store.getState())).toBe('patterns');
+    expect(
+      JSON.parse(window.sessionStorage.getItem('Canvas.lastBuildPath') ?? ''),
+    ).toBe('/app/tool');
+    expect(
+      JSON.parse(
+        window.sessionStorage.getItem('Canvas.lastBuildSection') ?? '',
+      ),
+    ).toBe('patterns');
+  });
+
+  it('forgets the last Build location when its item is deleted', () => {
+    const state = uiSlice.reducer(
+      undefined,
+      setLastBuildLocation({
+        path: '/pattern/hero/component/abc',
+        section: 'patterns',
+      }),
+    );
+    expect(
+      uiSlice.reducer(state, forgetPath('/pattern/other')).lastBuildPath,
+    ).not.toBeNull();
+    const forgotten = uiSlice.reducer(state, forgetPath('/pattern/hero'));
+    expect(forgotten.lastBuildPath).toBeNull();
+    // The section is still there.
+    expect(forgotten.lastBuildSection).toBe('patterns');
   });
 
   it.each([

@@ -1,6 +1,17 @@
 import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import {
+  getEditPagePath,
+  isEditReturnPath,
+  withFrom,
+} from '@/features/build/shell/workspaceReturn';
+import {
+  selectLastBuildPath,
+  selectReturnTo,
+  setReturnTo,
+} from '@/features/ui/uiSlice';
 import useReturnTo, { EDIT_HOME_PATH } from '@/hooks/useReturnTo';
 import { useGetExtensionsQuery } from '@/services/extensions';
 import { PAGE_VARIANT_ENTITY_TYPE } from '@/services/pageVariants';
@@ -340,16 +351,24 @@ export const useHomePath = (): string =>
 /**
  * Returns the active workspace mode, and a function to switch it.
  *
- * Switching navigates: "edit" goes back to the page to return to (or the Edit
- * home), and "build" goes to the Build home. Opening a panel never changes the
- * mode.
+ * Each workspace remembers where the user was, so switching navigates:
+ * - "build" goes to the last Build location, else /build (which goes to a
+ *   section). From an Edit page, that page (with its selected component)
+ *   becomes the page to return to, and goes along as ?from=.
+ * - "edit" goes back to the page to return to, else the Edit home.
+ *
+ * Opening a panel never changes the mode.
  *
  * @see getWorkspaceMode()
+ * @see features/build/shell/workspaceReturn.ts
  */
 const useWorkspaceMode = () => {
+  const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const { returnToPage } = useReturnTo();
+  const returnTo = useAppSelector(selectReturnTo);
+  const lastBuildPath = useAppSelector(selectLastBuildPath);
 
   const mode = getWorkspaceMode(pathname, search);
   // The side menu and side panels follow this, so opening the brand kit over
@@ -370,9 +389,23 @@ const useWorkspaceMode = () => {
         returnToPage();
         return;
       }
-      navigate(BUILD_HOME_PATH);
+      const from = isEditReturnPath(pathname) ? pathname : null;
+      if (from) {
+        // Keep the page's label: it is the page recorded as it opened.
+        const isSamePage =
+          !!returnTo &&
+          getEditPagePath(returnTo.path) === getEditPagePath(from);
+        dispatch(
+          setReturnTo(
+            isSamePage
+              ? { ...returnTo, path: from }
+              : { path: from, label: 'Untitled page' },
+          ),
+        );
+      }
+      navigate(withFrom(lastBuildPath ?? BUILD_HOME_PATH, from));
     },
-    [mode, navigate, returnToPage],
+    [mode, navigate, returnToPage, pathname, returnTo, lastBuildPath, dispatch],
   );
 
   return {

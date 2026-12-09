@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { resolveEditReturnPath } from '@/features/build/shell/workspaceReturn';
 import { selectReturnTo } from '@/features/ui/uiSlice';
 import { pageDataFormApi } from '@/services/pageDataForm';
 
@@ -33,9 +34,12 @@ export const isReturnNavigation = (state: unknown): boolean =>
 /**
  * The way back from Build to the page being edited.
  *
- * "← Back to <page>", "Done" and the Edit segment all call returnToPage().
- * It goes to the page to return to (the last Edit page opened, recorded by
- * useReturnableLocation()), or to the Edit home when there is none.
+ * "Back to <page>", the "‹ <page>" crumb and the Edit segment all call
+ * returnToPage(). It goes to the page the Build location was opened from
+ * (?from=), else the page to return to (the last Edit page opened, recorded
+ * by useReturnableLocation()), else the Edit home.
+ *
+ * @see features/build/shell/workspaceReturn.ts
  *
  * Undo/redo history does not survive a page › Build › page round trip:
  * useNavigationListener() clears it when the route moves to another entity,
@@ -61,7 +65,7 @@ const useReturnTo = () => {
           { type: 'PageDataForm', id: 'FORM' },
         ]),
       );
-      const target = returnTo?.path ?? EDIT_HOME_PATH;
+      const target = resolveEditReturnPath(search, returnTo) ?? EDIT_HOME_PATH;
       if (target === `${pathname}${search}`) {
         return;
       }
