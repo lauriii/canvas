@@ -1,6 +1,6 @@
 import { css } from '@codemirror/lang-css';
 import { githubLight } from '@uiw/codemirror-theme-github';
-import CodeMirror from '@uiw/react-codemirror';
+import CodeMirror, { EditorView } from '@uiw/react-codemirror';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import {
@@ -9,6 +9,12 @@ import {
 } from '@/features/code-editor/codeEditorSlice';
 
 import styles from '../CanvasCodeMirror.module.css';
+
+// CSS, and an accessible name for the editor's text box.
+const extensions = [
+  css(),
+  EditorView.contentAttributes.of({ 'aria-label': 'Global CSS' }),
+];
 
 const GlobalCssEditor = ({ isLoading }: { isLoading: boolean }) => {
   const dispatch = useAppDispatch();
@@ -28,7 +34,7 @@ const GlobalCssEditor = ({ isLoading }: { isLoading: boolean }) => {
       value={value}
       onChange={onChangeHandler}
       theme={githubLight}
-      extensions={[css()]}
+      extensions={extensions}
       width="100%"
       height="100%"
     />
