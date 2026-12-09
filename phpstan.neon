@@ -103,6 +103,20 @@ parameters:
     - { message: '#^(Unused |Property .+ is never (read|written))#', path: modules/canvas_personalization/** }
     # canvas_ai code is not held to the same standard.
     - { identifier: canvas.requireStaticMethods, path: modules/canvas_ai/** }
+    # These update functions were released before the rule existed. Sites that already ran them cannot run them again, so do not change them.
+    -
+      identifier: canvas.noShippedConfigInUpdateFunctions
+      count: 10
+      path: modules/canvas_ai/canvas_ai.post_update.php
+    -
+      identifier: canvas.noShippedConfigInUpdateFunctions
+      count: 1
+      path: modules/canvas_headless/canvas_headless.post_update.php
+    # @todo Write the values in the update functions in https://git.drupalcode.org/project/canvas/-/work_items/3592513
+    -
+      identifier: canvas.noConfigCreatingHelpersInUpdateFunctions
+      count: 2
+      path: canvas.post_update.php
 # Canvas' custom PHPStan rules.
 rules:
   - Canvas\PHPStan\Rules\NoUndeclaredModuleHardReferenceRule
@@ -121,11 +135,17 @@ rules:
   - Canvas\PHPStan\Rules\RequireTypedDataHelperForInternalCheckRule
   - Canvas\PHPStan\Rules\NeedsDetectorMustNotMutateEntityRule
   - Canvas\PHPStan\Rules\RequireNeverReturnTypeRule
+  - Canvas\PHPStan\Rules\NoShippedConfigInUpdateFunctionsRule
+  - Canvas\PHPStan\Rules\NoConfigCreatingHelpersInUpdateFunctionsRule
   - mglaman\PHPStanDrupal\Rules\Drupal\TodoCommentWithIssueUrlRule
 # Run `composer run phpstan-regenerate-ignores-for-non-min-core-version-features` to update this list of ignores.
 includes:
   - phpstan-ignores-non-min-core-version.neon
 services:
+  -
+    class: Canvas\PHPStan\Collectors\ConfigCreationCallCollector
+    tags:
+      - phpstan.collector
   -
     class: Canvas\PHPStan\Architecture\Layers
     tags:

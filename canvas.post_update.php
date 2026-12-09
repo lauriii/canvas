@@ -30,7 +30,9 @@ use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityStorageInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\RevisionableStorageInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Site\Settings;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Drupal\Core\TempStore\SharedTempStoreFactory;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\image\Entity\ImageStyle;
@@ -833,6 +835,7 @@ function canvas_post_update_0031_canvas_page_canonical_url_metatag_default(array
   $page_storage = \Drupal::entityTypeManager()->getStorage(Page::ENTITY_TYPE_ID);
 
   if (!isset($sandbox['ids'])) {
+    // @phpstan-ignore canvas.noConfigCreatingHelpersInUpdateFunctions (ensureMetatagDefaults() is the only definition of this config. Fresh installs and later metatag installs also get it from there.)
     PageHooks::ensureMetatagDefaults(\Drupal::moduleHandler(), \Drupal::entityTypeManager());
     $sandbox['ids'] = \array_values($page_storage->getQuery()->accessCheck(FALSE)->execute());
     $sandbox['total'] = \count($sandbox['ids']);
@@ -871,5 +874,31 @@ function canvas_post_update_0031_canvas_page_canonical_url_metatag_default(array
 function canvas_post_update_0032_install_empty_slot_marker(): void {
   // config/install is only processed at module install time, but exposed
   // slots need the marker component to represent empty overrides.
-  Marker::ensureComponent(Marker::EMPTY_SLOT_LOCAL_ID);
+  if (Component::load(Marker::EMPTY_SLOT_COMPONENT_ID)) {
+    return;
+  }
+
+  // Do not read these values from config/install. That file can change in a
+  // later release, and a site can skip releases when it updates.
+  $langcode = \Drupal::service(LanguageManagerInterface::class)->getDefaultLanguage()->getId();
+  Component::create([
+    // Use the same language for the label and the langcode. Otherwise, locale
+    // replaces its translation with the English label.
+    // @see \Drupal\locale\LocaleConfigSubscriber::onConfigSave()
+    'langcode' => $langcode,
+    'label' => (string) new TranslatableMarkup('Empty slot', [], ['langcode' => $langcode]),
+    'status' => FALSE,
+    'dependencies' => ['enforced' => ['module' => ['canvas']]],
+    'id' => Marker::EMPTY_SLOT_COMPONENT_ID,
+    'provider' => 'canvas',
+    'source' => Marker::SOURCE_PLUGIN_ID,
+    'source_local_id' => Marker::EMPTY_SLOT_LOCAL_ID,
+    'active_version' => '3b12c0b99a6caecc',
+    'versioned_properties' => [
+      'active' => [
+        'settings' => [],
+        'fallback_metadata' => ['slot_definitions' => []],
+      ],
+    ],
+  ])->save();
 }

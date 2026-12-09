@@ -15,6 +15,7 @@ use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ModuleExtensionList;
 use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
 use Drupal\Core\Render\Markup;
 use Drupal\Core\StringTranslation\TranslatableMarkup;
 use Symfony\Component\Validator\ConstraintViolationList;
@@ -88,9 +89,9 @@ final class Marker extends ComponentSourceBase {
    * Creates (or returns) a marker's Component config entity.
    *
    * Markers ship in Canvas's install configuration. Recipe-based installs can
-   * skip that configuration, and existing sites do not import new install
-   * configuration during updates, so those paths must ensure it exists. The
-   * shipped configuration is imported verbatim.
+   * skip that configuration, and a config import can delete it, so those paths
+   * must ensure it exists. The shipped configuration is imported, but in the
+   * default language of the site.
    *
    * @param string $local_id
    *   The marker's local source id, for example self::EMPTY_SLOT_LOCAL_ID.
@@ -111,6 +112,15 @@ final class Marker extends ComponentSourceBase {
     $install_storage = new FileStorage(\Drupal::service(ModuleExtensionList::class)->getPath('canvas') . '/' . InstallStorage::CONFIG_INSTALL_DIRECTORY);
     $values = $install_storage->read('canvas.component.' . $component_id);
     \assert(\is_array($values));
+
+    // Use the same language for the label and the langcode. Otherwise, locale
+    // replaces its translation with the English label.
+    // @see \Drupal\locale\LocaleConfigSubscriber::onConfigSave()
+    $langcode = \Drupal::service(LanguageManagerInterface::class)->getDefaultLanguage()->getId();
+    $values['langcode'] = $langcode;
+    // phpcs:ignore Drupal.Semantics.FunctionT.NotLiteralString
+    $values['label'] = (string) new TranslatableMarkup($values['label'], [], ['langcode' => $langcode]);
+
     $marker = Component::create($values);
     $marker->save();
     return $marker;

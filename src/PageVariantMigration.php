@@ -13,6 +13,8 @@ use Drupal\canvas\Plugin\DisplayVariant\CanvasPageVariant;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Config\StorageInterface;
 use Drupal\Core\Extension\ModuleInstallerInterface;
+use Drupal\Core\Language\LanguageManagerInterface;
+use Drupal\Core\StringTranslation\TranslatableMarkup;
 
 /**
  * Migrates legacy page regions to a page variant.
@@ -33,9 +35,14 @@ final class PageVariantMigration {
       return $marker;
     }
 
+    // Use the same language for the label and the langcode. Otherwise, locale
+    // replaces its translation with the English label.
+    // @see \Drupal\locale\LocaleConfigSubscriber::onConfigSave()
+    $langcode = \Drupal::service(LanguageManagerInterface::class)->getDefaultLanguage()->getId();
     $marker = Component::create([
       'id' => Marker::PAGE_CONTENT_COMPONENT_ID,
-      'label' => 'Page content',
+      'langcode' => $langcode,
+      'label' => (string) new TranslatableMarkup('Page content', [], ['langcode' => $langcode]),
       'provider' => 'canvas',
       'source' => Marker::SOURCE_PLUGIN_ID,
       'source_local_id' => Marker::PAGE_CONTENT_LOCAL_ID,
