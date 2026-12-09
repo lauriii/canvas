@@ -6,6 +6,7 @@ import {
   groupComponentUsage,
   isUsedOnEntity,
   summarizeComponentUsage,
+  summarizeTemplateUsage,
 } from '@/features/build/usage';
 
 describe('describeTemplateUsage', () => {
@@ -118,6 +119,17 @@ describe('groupComponentUsage', () => {
       'Services',
       'Home',
     ]);
+  });
+});
+
+describe('summarizeTemplateUsage', () => {
+  it('counts what the template applies to', () => {
+    expect(
+      summarizeTemplateUsage({ count: 12, label: 'Article content items' }),
+    ).toBe('12 Article content items');
+    expect(
+      summarizeTemplateUsage({ count: 0, label: 'Article content items' }),
+    ).toBe('No Article content items yet');
   });
 });
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import parse from 'html-react-parser';
+import { useLocation, useNavigate } from 'react-router';
 import { PlusIcon } from '@radix-ui/react-icons';
 import { Box, Button, Flex, Select, Skeleton, Text } from '@radix-ui/themes';
 
@@ -13,6 +14,10 @@ import {
 import TemplateList from '@/components/list/TemplateList';
 import PermissionCheck from '@/components/PermissionCheck';
 import PageVariants from '@/components/sidePanel/PageVariants';
+import {
+  getEditReturnFrom,
+  withFrom,
+} from '@/features/build/shell/workspaceReturn';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import {
@@ -147,13 +152,18 @@ const hasBundleSelectionFor = (entityType: string | null): boolean =>
  *   not found" notice is about.
  * @param props.testId
  *   (optional) The button's test ID.
+ * @param props.isPrimary
+ *   (optional) Whether it is the page's primary action, as in Build's Content
+ *   templates section.
  */
 export const AddTemplateButton = ({
   initial,
   testId = 'big-add-template-button',
+  isPrimary = false,
 }: {
   initial?: TemplateSelection;
   testId?: string;
+  isPrimary?: boolean;
 }) => {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -161,8 +171,8 @@ export const AddTemplateButton = ({
     <>
       <Button
         data-testid={testId}
-        variant="soft"
-        size="1"
+        variant={isPrimary ? 'solid' : 'soft'}
+        size={isPrimary ? '2' : '1'}
         onClick={() => setIsOpen(true)}
       >
         <PlusIcon />
@@ -190,7 +200,9 @@ const AddTemplateDialog = ({
   setIsOpen,
   initial,
 }: TemplateDialogProps) => {
-  const { navigateToTemplateEditor } = useEditorNavigation();
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const { urlForTemplateEditor } = useEditorNavigation();
   const defaultEntityType =
     entityTypeIds.length === 1 ? entityTypeIds[0] : null;
   const initialEntityType =
@@ -242,13 +254,21 @@ const AddTemplateDialog = ({
     if (!selectedContentType || !selectedEntityType || !selectedViewMode) {
       return;
     }
-    navigateToTemplateEditor({
-      entityType: selectedEntityType,
-      bundle: selectedContentType,
-      viewMode: selectedViewMode,
-    });
+    // Keep the page Build was opened from, if any.
+    navigate(
+      withFrom(
+        urlForTemplateEditor({
+          entityType: selectedEntityType,
+          bundle: selectedContentType,
+          viewMode: selectedViewMode,
+        }),
+        getEditReturnFrom(search),
+      ),
+    );
   }, [
-    navigateToTemplateEditor,
+    navigate,
+    search,
+    urlForTemplateEditor,
     selectedContentType,
     selectedEntityType,
     selectedViewMode,

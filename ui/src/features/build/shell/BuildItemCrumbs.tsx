@@ -284,7 +284,7 @@ export const usePatternItems = ({ skip }: ItemsOptions = {}) => {
 
 /**
  * Returns the content templates, e.g. "Article · Full content", with their
- * editors.
+ * editors and item pages.
  */
 export const useContentTemplateItems = ({ skip }: ItemsOptions = {}) => {
   const { data } = useGetContentTemplatesQuery(undefined, { skip });
@@ -298,6 +298,7 @@ export const useContentTemplateItems = ({ skip }: ItemsOptions = {}) => {
                 id: `${entityTypeId}.${bundleId}.${viewModeId}`,
                 label: `${bundleData.label} · ${tpl.viewModeLabel}`,
                 path: `/template/${entityTypeId}/${bundleId}/${viewModeId}`,
+                itemPath: `/build/content-templates/${entityTypeId}.${bundleId}.${viewModeId}`,
               }),
             ),
         ),
@@ -319,23 +320,6 @@ export const usePageTemplateItems = ({ skip }: ItemsOptions = {}) => {
         path: `/editor/page_variant/${variant.id}`,
       })),
     [data],
-  );
-};
-
-/**
- * The content template open in the template editor, e.g. "Article · Full
- * content".
- */
-export const ContentTemplateCrumb = () => {
-  const { entityType = '', bundle = '', viewMode = '' } = useParams();
-  const items = useContentTemplateItems();
-  return (
-    <ItemCrumb
-      section="content-templates"
-      currentId={`${entityType}.${bundle}.${viewMode}`}
-      fallbackLabel={bundle}
-      items={items}
-    />
   );
 };
 

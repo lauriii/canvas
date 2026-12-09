@@ -5,10 +5,10 @@ import ErrorBoundary from '@/components/error/ErrorBoundary';
 import Library from '@/components/sidePanel/Library';
 import { SeeAsEditorsButton } from '@/components/sidePanel/LibraryPreviewAsEditor';
 import PageVariants from '@/components/sidePanel/PageVariants';
-import Templates from '@/components/sidePanel/Templates';
 import BrandKitPanel from '@/features/brandKit/BrandKitPanel';
 import { useBrandKitPreviewPage } from '@/features/brandKit/useBrandKitTask';
 import { CodeComponentsSection } from '@/features/build/sections/components';
+import { ContentTemplatesSection } from '@/features/build/sections/contentTemplates';
 import { PatternsSection } from '@/features/build/sections/patterns';
 import { getBuildSection } from '@/features/build/shell/buildSections';
 import { getEditPagePath } from '@/features/build/shell/workspaceReturn';
@@ -33,7 +33,8 @@ import styles from './BuildShell.module.css';
  * panel used to show, so every section works while the section tables,
  * item pages and inline sections are built.
  *
- * Code components and Patterns already have their section pages.
+ * Code components, Patterns and Content templates already have their
+ * section pages.
  *
  * @todo Replace each with its section page, see build-workspace spec section 3.
  */
@@ -179,16 +180,7 @@ export const INTERIM_SECTIONS: Record<BuildSectionId, ReactNode> = {
   ),
   components: <CodeComponentsSection />,
   patterns: <PatternsSection />,
-  'content-templates': (
-    <BuildSectionFrame
-      section="content-templates"
-      description="How each type of content is laid out. A change shows on every item of that type."
-    >
-      <ErrorBoundary>
-        <Templates includePageTemplates={false} />
-      </ErrorBoundary>
-    </BuildSectionFrame>
-  ),
+  'content-templates': <ContentTemplatesSection />,
   'page-templates': (
     <BuildSectionFrame
       section="page-templates"

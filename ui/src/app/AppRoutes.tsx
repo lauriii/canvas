@@ -26,13 +26,18 @@ import {
   getCodeComponentItemPath,
 } from '@/features/build/sections/components';
 import {
+  CONTENT_TEMPLATES_PATH,
+  ContentTemplateCrumb,
+  ContentTemplateItemPage,
+  getContentTemplateItemPath,
+} from '@/features/build/sections/contentTemplates';
+import {
   getPatternItemPath,
   PatternCrumb,
   PatternItemPage,
   PATTERNS_PATH,
 } from '@/features/build/sections/patterns';
 import {
-  ContentTemplateCrumb,
   ExtensionCrumb,
   PageTemplateCrumb,
 } from '@/features/build/shell/BuildItemCrumbs';
@@ -153,6 +158,16 @@ const codeEditorHandle = buildHandle({
     codeComponentId ? getCodeComponentItemPath(codeComponentId) : null,
 });
 
+const contentTemplateEditorHandle = buildHandle({
+  section: 'content-templates',
+  editor: true,
+  Item: ContentTemplateCrumb,
+  overview: ({ entityType, bundle, viewMode }) =>
+    entityType && bundle && viewMode
+      ? getContentTemplateItemPath(`${entityType}.${bundle}.${viewMode}`)
+      : null,
+});
+
 const LegacyCodeEditorRedirect: React.FC = () => {
   const { codeComponentId } = useParams<{ codeComponentId: string }>();
   return <Navigate to={`/code-editor/component/${codeComponentId}`} replace />;
@@ -204,6 +219,14 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
                 }),
               },
               {
+                path: `${CONTENT_TEMPLATES_PATH}/:itemId`,
+                element: <ContentTemplateItemPage />,
+                handle: buildHandle({
+                  section: 'content-templates',
+                  Item: ContentTemplateCrumb,
+                }),
+              },
+              {
                 // Unknown Build routes go to a section.
                 path: `${BUILD_PATH}/*`,
                 element: <Navigate to={BUILD_PATH} replace />,
@@ -232,20 +255,12 @@ const AppRoutes: React.FC<AppRoutesInterface> = ({ basePath }) => {
               {
                 path: '/template/:entityType/:bundle/:viewMode',
                 element: <TemplateRoot />,
-                handle: buildHandle({
-                  section: 'content-templates',
-                  editor: true,
-                  Item: ContentTemplateCrumb,
-                }),
+                handle: contentTemplateEditorHandle,
               },
               {
                 path: '/template/:entityType/:bundle/:viewMode/:previewEntityId',
                 element: <EditorLayout context={EditorFrameContext.TEMPLATE} />,
-                handle: buildHandle({
-                  section: 'content-templates',
-                  editor: true,
-                  Item: ContentTemplateCrumb,
-                }),
+                handle: contentTemplateEditorHandle,
                 children: [
                   {
                     path: '/template/:entityType/:bundle/:viewMode/:previewEntityId/component/:componentId',

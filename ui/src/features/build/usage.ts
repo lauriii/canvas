@@ -192,6 +192,15 @@ export const describeTemplateUsage = (
 };
 
 /**
+ * Sums up what a content template applies to, e.g. "12 Article content
+ * items", or "No Article content items yet".
+ */
+export const summarizeTemplateUsage = (
+  usage: ContentTemplateUsageResponse,
+): string =>
+  usage.count === 0 ? `No ${usage.label} yet` : `${usage.count} ${usage.label}`;
+
+/**
  * Returns a page template's name, e.g. "Default page template".
  */
 export const pageTemplateName = (label: string): string =>
@@ -200,9 +209,9 @@ export const pageTemplateName = (label: string): string =>
 /**
  * Returns where an entry of a usage group leads, or null.
  *
- * Pages open in Edit. Templates open in their editors, patterns on their
- * item pages in Build. Page regions, which page templates replaced, lead
- * nowhere.
+ * Pages open in Edit. Page templates open in their editors, content
+ * templates and patterns on their item pages in Build. Page regions, which
+ * page templates replaced, lead nowhere.
  *
  * @param groupKey
  *   The usage response's key, e.g. "content".
@@ -218,11 +227,11 @@ export const getUsageItemPath = (
       return item.type ? `/editor/${item.type}/${item.id}` : null;
     case PAGE_VARIANT_ENTITY_TYPE:
       return `/editor/${PAGE_VARIANT_ENTITY_TYPE}/${item.id}`;
-    case 'content_template': {
+    case 'content_template':
       // E.g. "node.article.full".
-      const [entityType, bundle, viewMode] = item.id.split('.');
-      return viewMode ? `/template/${entityType}/${bundle}/${viewMode}` : null;
-    }
+      return item.id.split('.').length === 3
+        ? `/build/content-templates/${item.id}`
+        : null;
     case 'pattern':
       return `/build/patterns/${item.id}`;
   }
