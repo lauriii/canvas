@@ -75,6 +75,17 @@ export type LayoutApiResponse = RootLayoutModel & {
   resolvedPageVariant?: string | null;
 };
 
+/**
+ * The reserved preview entity ID of a content template's sample entity.
+ *
+ * It selects an unsaved entity with generated field values, which the server
+ * suggests when the user can view no content of the template's bundle. It has
+ * no label in the preview content list, no URL and no translations.
+ *
+ * @see \Drupal\canvas\SampleEntityGenerator::PREVIEW_ENTITY_ID
+ */
+export const SAMPLE_PREVIEW_ENTITY_ID = 'sample';
+
 export type TemplateViewMode = {
   entityType: string;
   bundle: string;
@@ -87,6 +98,8 @@ export type TemplateViewMode = {
   exposed_slots?: Record<string, ExposedSlotServerDefinition>;
   status: boolean;
   id: string;
+  // An entity ID, or SAMPLE_PREVIEW_ENTITY_ID when the user can view no
+  // content of the bundle.
   suggestedPreviewEntityId?: number | string | null;
   pageVariant?: string | null;
 };

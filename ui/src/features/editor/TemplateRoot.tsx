@@ -11,7 +11,7 @@ import {
 } from '@/features/ui/uiSlice';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
 import { useGetContentTemplatesQuery } from '@/services/componentAndLayout';
-import { getBaseUrl } from '@/utils/drupal-globals';
+import { getCreateContentUrl } from '@/utils/route-utils';
 
 import styles from './TemplateRoot.module.css';
 
@@ -23,6 +23,9 @@ const TemplateRoot = () => {
   const { data: templatesData, isSuccess } = useGetContentTemplatesQuery();
   const location = useLocation();
   const [showNoTemplateError, setShowNoTemplateError] = useState(false);
+  // The server suggests the `sample` preview entity for a bundle without
+  // content, so this message only shows when it suggests none at all.
+  const [showNoContentError, setShowNoContentError] = useState(false);
 
   useEffect(() => {
     if (isSuccess && templatesData && entityType && bundle && viewMode) {
@@ -37,6 +40,7 @@ const TemplateRoot = () => {
       }
 
       const suggestedEntityId = viewModeData?.suggestedPreviewEntityId;
+      setShowNoContentError(!!viewModeData && !suggestedEntityId);
 
       if (suggestedEntityId) {
         navigateToTemplateEditor(
@@ -84,13 +88,14 @@ const TemplateRoot = () => {
   };
 
   const { bundleLabel } = getEntityInfo();
-  const baseUrl = getBaseUrl();
 
   const handleCreateContent = () => {
-    // Navigate to Drupal's content creation page
-    // Add Drupal destination to return to Canvas UI after creating content.
-    const createUrl = `${baseUrl}${entityType}/add/${bundle}?destination=/canvas${location.pathname}${location.search}`;
-    window.location.href = createUrl;
+    // Return to this route after creating content.
+    window.location.href = getCreateContentUrl(
+      entityType,
+      bundle,
+      `${location.pathname}${location.search}`,
+    );
   };
 
   const NoTemplateMessage = () => {
@@ -125,6 +130,10 @@ const TemplateRoot = () => {
       </>
     );
   };
+
+  if (!showNoTemplateError && !showNoContentError) {
+    return null;
+  }
 
   return (
     <>

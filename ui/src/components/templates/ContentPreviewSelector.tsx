@@ -5,6 +5,7 @@ import {
   DotsVerticalIcon,
   ExternalLinkIcon,
   EyeOpenIcon,
+  PlusIcon,
 } from '@radix-ui/react-icons';
 import {
   Box,
@@ -19,6 +20,7 @@ import {
 
 import { buildContentEditActions } from '@/features/navigator/templatedContent';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
+import { SAMPLE_PREVIEW_ENTITY_ID } from '@/services/componentAndLayout';
 
 import type React from 'react';
 
@@ -35,16 +37,26 @@ interface ContentPreviewSelectorProps {
   items?: { [key: string]: ContentItem };
   selectedItemId?: string;
   onSelectionChange?: (entityId: string) => void;
+  // The bundle's label, named by the sample content notice.
+  bundleLabel?: string;
+  // Opens the form that creates content of the bundle, offered by the sample
+  // content notice.
+  onCreateContent?: () => void;
 }
 
 const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
   items = {},
   selectedItemId,
   onSelectionChange,
+  bundleLabel,
+  onCreateContent,
 }) => {
   const itemsArray = Object.values(items);
   const itemsCount = itemsArray.length;
   const [open, setOpen] = useState(false);
+  // The sample entity is not in the list: the server generates it for a
+  // bundle without content the user can view.
+  const isSample = selectedItemId === SAMPLE_PREVIEW_ENTITY_ID;
 
   // Default to first item if no selection and items are available
   const effectiveSelectedId =
@@ -68,15 +80,17 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
     <Flex gap="2" align="center">
       <EyeOpenIcon />
       <span className={styles.triggerLabel}>
-        {itemsCount === 0
-          ? 'No content available'
-          : (selectedItem?.label ?? 'Select content to preview')}
+        {isSample
+          ? 'Sample content'
+          : itemsCount === 0
+            ? 'No content available'
+            : (selectedItem?.label ?? 'Select content to preview')}
       </span>
-      {itemsCount > 0 && <ChevronDownIcon />}
+      {(itemsCount > 0 || isSample) && <ChevronDownIcon />}
     </Flex>
   );
 
-  if (itemsCount === 0) {
+  if (itemsCount === 0 && !isSample) {
     return (
       <Tooltip content="Preview content" side="bottom">
         <Button variant="soft" size="1" disabled color="blue">
@@ -113,6 +127,34 @@ const ContentPreviewSelector: React.FC<ContentPreviewSelectorProps> = ({
         maxWidth="360px"
         align="center"
       >
+        {isSample && (
+          <Flex
+            direction="column"
+            gap="1"
+            p="2"
+            data-testid="sample-content-notice"
+          >
+            <Text size="1" weight="bold">
+              Previewing sample content
+            </Text>
+            <Text size="1" color="gray">
+              Its values are generated and not saved.
+            </Text>
+            {onCreateContent && (
+              <Button
+                size="1"
+                variant="soft"
+                mt="1"
+                onClick={() => {
+                  setOpen(false);
+                  onCreateContent();
+                }}
+              >
+                <PlusIcon /> Add new {bundleLabel}
+              </Button>
+            )}
+          </Flex>
+        )}
         {/* Plain overflow Box, not Radix ScrollArea: the ScrollArea viewport
             wraps its children in a display:table element that shrink-wraps to
             content width, so a long label widens the row past the popover and

@@ -1,3 +1,5 @@
+import { getBaseUrl } from '@/utils/drupal-globals';
+
 // Utility to remove /component/:componentId from a pathname
 export function removeComponentFromPathname(pathname: string): string {
   // Remove all /component/:componentId segments
@@ -60,4 +62,21 @@ export function setPreviewEntityIdInPathname(
   const trailingSegments = remainingPath || '';
 
   return `${baseRoute}${entitySegment}${trailingSegments}`;
+}
+
+/**
+ * Returns the URL of Drupal's form that creates content of a bundle.
+ *
+ * After saving, Drupal returns to the given Canvas route.
+ *
+ * @param entityType - The entity type ID, such as `node`.
+ * @param bundle - The bundle ID, such as `article`.
+ * @param canvasPath - The Canvas route to return to, such as `/template/node/article/full`.
+ */
+export function getCreateContentUrl(
+  entityType: string | undefined,
+  bundle: string | undefined,
+  canvasPath: string,
+): string {
+  return `${getBaseUrl()}${entityType}/add/${bundle}?destination=/canvas${canvasPath}`;
 }

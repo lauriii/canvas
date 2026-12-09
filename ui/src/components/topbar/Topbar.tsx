@@ -21,8 +21,12 @@ import {
 } from '@/features/ui/uiSlice';
 import { useCanvasHeadlessSettings } from '@/hooks/useCanvasHeadlessSettings';
 import useEditorNavigation from '@/hooks/useEditorNavigation';
-import { useGetPreviewContentEntitiesQuery } from '@/services/componentAndLayout';
+import {
+  useGetContentTemplatesQuery,
+  useGetPreviewContentEntitiesQuery,
+} from '@/services/componentAndLayout';
 import { getCanvasSettings } from '@/utils/drupal-globals';
+import { getCreateContentUrl } from '@/utils/route-utils';
 
 import PageInfo from '../pageInfo/PageInfo';
 import { isPreviewPath } from './topbarPreviewMode';
@@ -34,7 +38,7 @@ const PREVIOUS_URL_STORAGE_KEY = 'CanvasPreviousURL';
 const Topbar = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { entityType, bundle, previewEntityId } = useParams();
+  const { entityType, bundle, viewMode, previewEntityId } = useParams();
   const isPreview = isPreviewPath(location.pathname);
   const isEditor = location.pathname.includes('/editor');
   const isSegments = location.pathname.includes('/segments');
@@ -81,6 +85,26 @@ const Topbar = () => {
       skip: !isTemplateEditorContext || !entityType || !bundle,
     },
   );
+
+  // The bundle label for the sample content notice; the template editor has
+  // already loaded the templates list.
+  const { data: templatesData } = useGetContentTemplatesQuery(undefined, {
+    skip: !isTemplateEditorContext,
+  });
+  const bundleLabel =
+    (entityType && bundle
+      ? templatesData?.[entityType]?.bundles?.[bundle]?.label
+      : undefined) ?? bundle;
+
+  // Creates content of the template's bundle, then returns to the template
+  // editor without a preview entity, which selects the suggested one.
+  const handleCreateContent = () => {
+    window.location.href = getCreateContentUrl(
+      entityType,
+      bundle,
+      `/template/${entityType}/${bundle}/${viewMode}`,
+    );
+  };
 
   // Handle preview entity selection change
   const handlePreviewEntityChange = (selectedEntityId: string) => {
@@ -182,6 +206,8 @@ const Topbar = () => {
                   items={previewEntities}
                   selectedItemId={previewEntityId}
                   onSelectionChange={handlePreviewEntityChange}
+                  bundleLabel={bundleLabel}
+                  onCreateContent={handleCreateContent}
                 />
               )}
             </Flex>

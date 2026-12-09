@@ -1,4 +1,5 @@
 import {
+  getCreateContentUrl,
   removeComponentFromPathname,
   setComponentInPathname,
   setPreviewEntityIdInPathname,
@@ -161,5 +162,18 @@ describe('setPreviewEntityIdInPathname', () => {
       const result = setPreviewEntityIdInPathname(pathname, 10);
       expect(result).to.equal('/template/node/article_type/full_display/10');
     });
+  });
+});
+
+describe('getCreateContentUrl', () => {
+  it('returns to the given Canvas route after creating content', () => {
+    const result = getCreateContentUrl(
+      'node',
+      'article',
+      '/template/node/article/full',
+    );
+    expect(result).to.equal(
+      '/node/add/article?destination=/canvas/template/node/article/full',
+    );
   });
 });

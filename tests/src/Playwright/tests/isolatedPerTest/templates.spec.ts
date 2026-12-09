@@ -78,6 +78,21 @@ test.describe('Templates - General', () => {
     await expect(
       page.locator('span:has-text("No preview content is available")'),
     ).toHaveCount(0);
+    const previewSelector = page.getByTestId('select-content-preview-item');
+    await expect(previewSelector).toHaveText('Sample content');
+    await previewSelector.click();
+    await expect(page.getByTestId('sample-content-notice')).toContainText(
+      'Previewing sample content',
+    );
+    await expect(
+      page.getByRole('button', { name: 'Add new Page' }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    // A template can be built and published on the sample content.
+    await canvas.waitForEditorFrame();
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: 'sdc.canvas_test_sdc.my-hero' });
+    await canvas.publishAllChanges();
 
     await canvas.addTemplate('Article', 'Full content');
     await page.getByTestId('template-list-item-article-Full content').click();
