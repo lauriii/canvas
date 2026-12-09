@@ -398,6 +398,8 @@ final class ApiLayoutControllerPostTest extends ApiLayoutControllerTestBase {
     $content = $get->getContent();
     self::assertIsString($content);
     self::assertSame($selection, self::decodeResponse($get)['layout'][0]['components'][0]['styles'] ?? NULL);
+    // Decoding cannot tell `{"0": …}` from a list, so check the raw JSON.
+    self::assertStringContainsString('"styles":' . Json::encode((object) $selection), $content);
     $response = $this->request(Request::create($url, method: 'POST', content: $this->filterLayoutForPost($content)));
     $this->assertResponseAutoSaves($response, [$entity]);
     self::assertArrayNotHasKey('stylesRestored', self::decodeResponse($response));
