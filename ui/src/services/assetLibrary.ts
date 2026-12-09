@@ -1,6 +1,7 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
+import { pendingChangesApi } from '@/services/pendingChangesApi';
 import { handleAutoSavesHashUpdate } from '@/utils/autoSaves';
 
 import type { AutoSavesHash } from '@/types/AutoSaves';
@@ -78,9 +79,22 @@ export const assetLibraryApi = createApi({
         method: 'PATCH',
         body: { data },
       }),
-      invalidatesTags: (result, error, { id }) => [
-        { type: 'AssetLibrariesAutoSave', id },
-      ],
+      // The auto-save is not refetched: its cache entry already has this
+      // change, and maybe a later one, which a refetch could replace with
+      // this one while that is being saved.
+      // @see useAutoSaveGlobalAssetLibrary()
+      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(
+            pendingChangesApi.util.invalidateTags([
+              { type: 'PendingChanges', id: 'LIST' },
+            ]),
+          );
+        } catch (err) {
+          console.error(err);
+        }
+      },
     }),
   }),
 });

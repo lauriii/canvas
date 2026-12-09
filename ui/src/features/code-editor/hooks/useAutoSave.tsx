@@ -2,6 +2,9 @@
  * @file
  *
  * Auto-saves the code component and global asset library.
+ *
+ * The global asset library is saved by useAutoSaveGlobalAssetLibrary(), which
+ * Build's Global CSS section shares.
  */
 
 import { useEffect, useRef } from 'react';
@@ -9,10 +12,10 @@ import { useEffect, useRef } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import {
   selectCodeComponentProperty,
-  selectGlobalAssetLibraryProperty,
   selectStatus,
   setStatus,
 } from '@/features/code-editor/codeEditorSlice';
+import useAutoSaveGlobalAssetLibrary from '@/features/code-editor/hooks/useAutoSaveGlobalAssetLibrary';
 import {
   getTranslatableStringsPayload,
   serializeDataDependencies,
@@ -20,7 +23,6 @@ import {
   serializeRequired,
   serializeSlots,
 } from '@/features/code-editor/utils/utils';
-import { useUpdateAutoSaveMutation as updateGlobalAssetLibraryMutation } from '@/services/assetLibrary';
 import { useUpdateAutoSaveMutation as updateCodeComponentMutation } from '@/services/componentAndLayout';
 
 const useAutoSave = (requestedComponentId: string): void => {
@@ -28,10 +30,14 @@ const useAutoSave = (requestedComponentId: string): void => {
 
   const [updateCodeComponent, { isLoading: isUpdatingCodeComponent }] =
     updateCodeComponentMutation();
-  const [
-    updateGlobalAssetLibrary,
-    { isLoading: isUpdatingGlobalAssetLibrary },
-  ] = updateGlobalAssetLibraryMutation();
+
+  const componentId = useAppSelector(
+    selectCodeComponentProperty('machineName'),
+  );
+  // Auto-save: global asset library changes.
+  const isUpdatingGlobalAssetLibrary = useAutoSaveGlobalAssetLibrary(
+    !!componentId && requestedComponentId === componentId,
+  );
 
   // Track previous loading state to detect when saving completes
   const prevIsUpdatingCodeComponentRef = useRef(false);
@@ -56,9 +62,6 @@ const useAutoSave = (requestedComponentId: string): void => {
     prevIsUpdatingGlobalAssetLibraryRef.current = isUpdatingGlobalAssetLibrary;
   }, [isUpdatingCodeComponent, isUpdatingGlobalAssetLibrary, dispatch]);
 
-  const componentId = useAppSelector(
-    selectCodeComponentProperty('machineName'),
-  );
   const sourceCodeJs = useAppSelector(
     selectCodeComponentProperty('sourceCodeJs'),
   );
@@ -74,19 +77,6 @@ const useAutoSave = (requestedComponentId: string): void => {
   const required = useAppSelector(selectCodeComponentProperty('required'));
   const dataDependencies = useAppSelector(
     selectCodeComponentProperty('dataDependencies'),
-  );
-
-  const globalSourceCodeCss = useAppSelector(
-    selectGlobalAssetLibraryProperty(['css', 'original']),
-  );
-  const globalCompiledCss = useAppSelector(
-    selectGlobalAssetLibraryProperty(['css', 'compiled']),
-  );
-  const globalSourceCodeJs = useAppSelector(
-    selectGlobalAssetLibraryProperty(['js', 'original']),
-  );
-  const globalCompiledJs = useAppSelector(
-    selectGlobalAssetLibraryProperty(['js', 'compiled']),
   );
 
   // Track the values in refs which we need in the effect that auto-saves the
@@ -117,7 +107,6 @@ const useAutoSave = (requestedComponentId: string): void => {
   const lastInvocationCodeComponentTimeoutRef = useRef<NodeJS.Timeout | null>(
     null,
   );
-  const lastInvocationGlobalCssTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Auto-save: code component changes.
   useEffect(() => {
@@ -170,48 +159,6 @@ const useAutoSave = (requestedComponentId: string): void => {
     sourceCodeJs,
     dataDependencies,
     updateCodeComponent,
-  ]);
-
-  // Auto-save: global asset library changes.
-  useEffect(() => {
-    if (
-      requestedComponentId !== componentId ||
-      !componentId ||
-      !needsAutoSaveRef.current
-    ) {
-      return;
-    }
-    if (lastInvocationGlobalCssTimeoutRef.current) {
-      clearTimeout(lastInvocationGlobalCssTimeoutRef.current);
-    }
-    lastInvocationGlobalCssTimeoutRef.current = setTimeout(() => {
-      updateGlobalAssetLibrary({
-        id: 'global',
-        data: {
-          css: {
-            compiled: globalCompiledCss,
-            original: globalSourceCodeCss,
-          },
-          js: {
-            original: globalSourceCodeJs,
-            compiled: globalCompiledJs,
-          },
-        },
-      });
-    }, 1000);
-    return () => {
-      if (lastInvocationCodeComponentTimeoutRef.current) {
-        clearTimeout(lastInvocationCodeComponentTimeoutRef.current);
-      }
-    };
-  }, [
-    componentId,
-    globalCompiledCss,
-    globalCompiledJs,
-    globalSourceCodeCss,
-    globalSourceCodeJs,
-    requestedComponentId,
-    updateGlobalAssetLibrary,
   ]);
 
   // Reset the hasUnsavedChanges flag when auto-save is not needed.
