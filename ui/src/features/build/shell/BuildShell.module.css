@@ -170,6 +170,24 @@
   height: var(--space-5);
 }
 
+/* "Back to <page>": a long page name shortens (see DoneButton). */
+.doneLabel {
+  overflow: hidden;
+  max-width: 200px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A tooltip's second line, quieter than its first. */
+.tipLines {
+  display: flex;
+  flex-direction: column;
+}
+
+.tipNote {
+  opacity: 0.75;
+}
+
 .topbar[data-fit~="done"] .doneTarget {
   position: absolute;
   overflow: hidden;

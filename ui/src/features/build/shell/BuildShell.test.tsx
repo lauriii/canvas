@@ -676,9 +676,12 @@ describe('BuildShell', () => {
         ),
       );
       renderBuild('/pattern/hero?from=%2Feditor%2Fcanvas_page%2F7', store);
-      expect(
-        screen.getByRole('button', { name: 'Back to Pricing' }),
-      ).toBeInTheDocument();
+      const back = screen.getByRole('button', { name: 'Back to Pricing' });
+      // Its tooltip names the page first, as the label may shorten.
+      fireEvent.focus(back);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'Back to PricingChanges save automatically',
+      );
     });
 
     it('goes back to the page, with its component, when opened from one', () => {

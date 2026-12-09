@@ -38,6 +38,8 @@ export const useIsAutoSaving = (): boolean => {
   return isSavingCode || isSavingPage || isSavingTemplate || isSavingPattern;
 };
 
+const AUTO_SAVE_NOTE = 'Changes save automatically';
+
 interface DoneButtonProps {
   // Where "Done" goes without a page to go back to.
   fallbackPath: string;
@@ -47,8 +49,9 @@ interface DoneButtonProps {
  * Leaves the item open in Build's editor: the last button of the top bar.
  *
  * Opened from a page (?from=), it reads "Back to <page>" and returns there,
- * with the same component selected: "Back" when the top bar is short of
- * room. It is then the only way back: the breadcrumb leaves it out.
+ * with the same component selected. A long page name shortens to 200px, and
+ * it reads "Back" when the top bar is short of room: its tooltip names the
+ * page first. It is then the only way back: the breadcrumb leaves it out.
  * Otherwise it reads "Done" and goes to the fallback path.
  *
  * It is soft, so the review button stays the top bar's one primary action.
@@ -83,18 +86,21 @@ const DoneButton = ({ fallbackPath }: DoneButtonProps) => {
     }
   }, [isLeaving, isAutoSaving, leave]);
 
-  // Short of room, "Back to <page>" reads "Back": the page's name stays
-  // for screen readers.
-  const label = from ? (
-    <span>
-      Back
-      <span className={styles.doneTarget}> to {editReturnLabel ?? 'page'}</span>
-    </span>
-  ) : (
-    'Done'
-  );
+  const target = editReturnLabel ?? 'page';
   return (
-    <Tooltip content="All changes are saved automatically" side="bottom">
+    <Tooltip
+      content={
+        from ? (
+          <span className={styles.tipLines}>
+            <span>Back to {target}</span>
+            <span className={styles.tipNote}>{AUTO_SAVE_NOTE}</span>
+          </span>
+        ) : (
+          AUTO_SAVE_NOTE
+        )
+      }
+      side="bottom"
+    >
       <Button
         size="2"
         variant="soft"
@@ -103,7 +109,17 @@ const DoneButton = ({ fallbackPath }: DoneButtonProps) => {
         aria-busy={isLeaving || undefined}
         data-testid="canvas-build-done"
       >
-        {label}
+        {/* A long page name shortens; short of room, "Back to <page>"
+            reads "Back". The tooltip and screen readers keep the name. */}
+        <span className={styles.doneLabel}>
+          {from ? (
+            <>
+              Back<span className={styles.doneTarget}> to {target}</span>
+            </>
+          ) : (
+            'Done'
+          )}
+        </span>
       </Button>
     </Tooltip>
   );

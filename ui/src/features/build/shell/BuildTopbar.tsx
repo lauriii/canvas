@@ -57,17 +57,25 @@ const ITEM_COMFORT_WIDTH = 240;
 
 /**
  * Whether the open item's name is shortened in a crumb narrower than
- * ITEM_COMFORT_WIDTH.
+ * ITEM_COMFORT_WIDTH, or the crumb is cut off by the breadcrumb's edge.
  */
 const isItemShortened = (root: HTMLElement): boolean => {
   const label = root.querySelector<HTMLElement>('[data-crumb-label]');
   const crumb = label?.closest('button');
-  return (
-    !!label &&
-    !!crumb &&
+  const crumbs = crumb?.closest('nav');
+  if (!label || !crumb || !crumbs) {
+    return false;
+  }
+  const isShortened =
     label.scrollWidth > label.clientWidth &&
-    crumb.offsetWidth < ITEM_COMFORT_WIDTH
-  );
+    crumb.offsetWidth < ITEM_COMFORT_WIDTH;
+  // At its narrowest, the crumb runs past the edge rather than shortening.
+  const isCutOff =
+    crumb.getBoundingClientRect().right >
+    crumbs.getBoundingClientRect().right -
+      (parseFloat(getComputedStyle(crumbs).paddingRight) || 0) +
+      1;
+  return isShortened || isCutOff;
 };
 
 /**
