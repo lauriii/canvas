@@ -14,7 +14,9 @@ import { useGesture } from '@use-gesture/react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ErrorBoundary from '@/components/error/ErrorBoundary';
 import Preview from '@/features/layout/preview/Preview';
-import ViewportToolbar from '@/features/layout/preview/ViewportToolbar';
+import ViewportToolbar, {
+  findClosestScaleValue,
+} from '@/features/layout/preview/ViewportToolbar';
 import PreviewOverlay from '@/features/layout/previewOverlay/PreviewOverlay';
 import {
   editorViewPortZoomIn,
@@ -24,6 +26,7 @@ import {
   selectEditorViewPort,
   selectFirstLoadComplete,
   selectPanning,
+  selectViewportWidth,
   setEditorFrameModeEditing,
   setEditorFrameModeInteractive,
   setEditorFrameViewPort,
@@ -177,6 +180,10 @@ const EditorFrame: React.FC = () => {
   // While the brand kit is open over the page, the page is read-only: its
   // editing shortcuts are off, even with a component still selected.
   const isReadOnly = isBrandKitTask(useLocation().search);
+  // The read-only preview can't be panned or zoomed: it opens scaled to fit.
+  const viewportWidth = useAppSelector(selectViewportWidth);
+  const viewportWidthRef = useRef(viewportWidth);
+  viewportWidthRef.current = viewportWidth;
   useHotkeys(
     ['Backspace', 'Delete'],
     () => {
@@ -429,9 +436,17 @@ const EditorFrame: React.FC = () => {
     }
     const pane = editorPaneRef.current;
     if (scalingContainerRef.current && pane) {
-      // Each entity or template opens at 100%. Apply it to the DOM right away,
-      // so the preview is measured at that scale.
-      applyScale(1);
+      // Each entity or template opens at 100%, and a read-only preview at
+      // the largest zoom level that fits its width. Apply it to the DOM right
+      // away, so the preview is measured at that scale.
+      const scale = isReadOnly
+        ? Math.min(
+            1,
+            findClosestScaleValue(pane.clientWidth / viewportWidthRef.current)
+              .scale,
+          )
+        : 1;
+      applyScale(scale);
 
       // Measure the preview's actual offset in the pane. Deriving it from the
       // pane's scrollHeight is unreliable, because content can briefly
@@ -448,10 +463,10 @@ const EditorFrame: React.FC = () => {
       // so the preview doesn't show at the previous position first.
       pane.scrollLeft = x;
       pane.scrollTop = y;
-      dispatch(setEditorFrameViewPort({ x, y, scale: 1 }));
+      dispatch(setEditorFrameViewPort({ x, y, scale }));
       setIsVisible(true);
     }
-  }, [applyScale, dispatch, firstLoadComplete]);
+  }, [applyScale, dispatch, firstLoadComplete, isReadOnly]);
 
   useEffect(() => {
     // We can't update the scroll position while dragging is happening because DNDKit seems to cancel the drag operation

@@ -22,7 +22,10 @@ interface ViewportToolbarProps {
   scalingContainerRef: RefObject<HTMLElement>;
 }
 
-const findClosestScaleValue = (desiredScale: number): ScaleValue => {
+/**
+ * Returns the largest zoom level that fits a desired scale, with a small gap.
+ */
+export const findClosestScaleValue = (desiredScale: number): ScaleValue => {
   // Filter the list to find all scales less than or equal to desiredScale. Remove an extra 0.01 from the scale to bias
   // towards dropping down a scale in case of an almost exact fit in the viewport (it looks nicer to have a bit of gap).
   const filteredScales = scaleValues.filter(
