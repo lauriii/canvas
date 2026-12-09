@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import parse from 'html-react-parser';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { Flex, Text, TextField } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import Dialog, { DialogFieldLabel } from '@/components/Dialog';
+import {
+  useWorkspaceReturn,
+  withFrom,
+} from '@/features/build/shell/workspaceReturn';
 import { setCodeComponentProperty } from '@/features/code-editor/codeEditorSlice';
 import getStarterComponentTemplate from '@/features/code-editor/starterComponentTemplate';
 import { getTranslatableStringsPayload } from '@/features/code-editor/utils/utils';
@@ -24,7 +28,10 @@ const AddCodeComponentDialog = () => {
     createCodeComponent,
     { isLoading, isSuccess, isError, error, reset, data },
   ] = useCreateCodeComponentMutation();
-  const { navigateToCodeEditor } = useEditorNavigation();
+  const { urlForCodeEditor } = useEditorNavigation();
+  const navigate = useNavigate();
+  // Build's list keeps the page it was opened from; so does the editor.
+  const { from } = useWorkspaceReturn();
   const dispatch = useAppDispatch();
   const { isAddDialogOpen } = useAppSelector(selectDialogStates);
   const { entityId, entityType } = useParams();
@@ -66,14 +73,16 @@ const AddCodeComponentDialog = () => {
       setComponentName('');
       setValidationError('');
       dispatch(closeAllDialogs());
-      navigateToCodeEditor(data.machineName);
+      navigate(withFrom(urlForCodeEditor(data.machineName), from));
       reset();
     }
   }, [
     isSuccess,
     data?.machineName,
     dispatch,
-    navigateToCodeEditor,
+    navigate,
+    urlForCodeEditor,
+    from,
     componentName,
     reset,
     entityType,
