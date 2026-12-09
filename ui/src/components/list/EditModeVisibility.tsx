@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { EyeNoneIcon, EyeOpenIcon } from '@radix-ui/react-icons';
 import { Flex, IconButton, Switch, Text, Tooltip } from '@radix-ui/themes';
 
@@ -192,6 +193,8 @@ export const FolderInEditModeToggle: React.FC<{
  * item does, and is disabled for users who may not manage that kind of item
  * and for items that are never offered in Edit.
  *
+ * @param props.name
+ *   The item's name, for the switch's accessible name: "Show <name> in Edit".
  * @param props.detailed
  *   Whether to name the folder and say what editors get, as an item page
  *   does.
@@ -199,8 +202,10 @@ export const FolderInEditModeToggle: React.FC<{
 export const ShownInEditSwitch: React.FC<{
   kind: EditModeKitKind;
   item: EditModeKitItem;
+  name: string;
   detailed?: boolean;
-}> = ({ kind, item, detailed = false }) => {
+}> = ({ kind, item, name, detailed = false }) => {
+  const provenanceId = useId();
   const { data: folders } = useGetFoldersQuery();
   const setHiddenInEditMode = useSetHiddenInEditMode();
   const inEditMode = describeItemInEditMode(kind, item, folders);
@@ -226,6 +231,8 @@ export const ShownInEditSwitch: React.FC<{
         <Flex gap="2" align="center">
           <Switch
             size="1"
+            aria-label={`Show ${name} in Edit`}
+            aria-describedby={provenanceId}
             checked={!inEditMode.hidden}
             disabled={inEditMode.never || !canChooseEditModeKit(kind)}
             onCheckedChange={() =>
@@ -235,7 +242,7 @@ export const ShownInEditSwitch: React.FC<{
           {inEditMode.hidden ? 'Hidden' : 'Shown'}
         </Flex>
       </Text>
-      <Text size="1" color="gray">
+      <Text size="1" color="gray" id={provenanceId}>
         {provenance}
         {detailed &&
           (inEditMode.hidden

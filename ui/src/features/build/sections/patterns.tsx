@@ -196,7 +196,12 @@ const PatternShownInEdit = ({
   row: PatternRow;
   detailed?: boolean;
 }) => (
-  <ShownInEditSwitch kind="pattern" item={row.pattern} detailed={detailed} />
+  <ShownInEditSwitch
+    kind="pattern"
+    item={row.pattern}
+    name={row.name}
+    detailed={detailed}
+  />
 );
 
 const getRowId = (row: PatternRow) => row.id;

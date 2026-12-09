@@ -237,7 +237,10 @@ describe('PatternsSection', () => {
     const about = within(screen.getByRole('row', { name: 'About layout' }));
     expect(about.getByText('Layouts')).toBeInTheDocument();
     expect(about.getByText('3 components')).toBeInTheDocument();
-    expect(about.getByRole('switch')).toBeChecked();
+    expect(
+      about.getByRole('switch', { name: 'Show About layout in Edit' }),
+    ).toBeChecked();
+    expect(about.getByRole('switch')).toHaveAccessibleDescription('by default');
     expect(about.getByText('by default')).toBeInTheDocument();
     expect(about.getByText('Published')).toBeInTheDocument();
 

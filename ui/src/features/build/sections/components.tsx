@@ -661,6 +661,7 @@ const ShownInEditFact = ({ row }: { row: CodeComponentRow }) => {
         hiddenInEditMode: entity.hiddenInEditMode,
         editModeVisibility: entity.editModeVisibility,
       }}
+      name={row.name}
       detailed
     />
   );
