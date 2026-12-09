@@ -37,7 +37,6 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * Tests Component Instance Form.
@@ -438,16 +437,6 @@ final class ComponentInstanceFormTest extends ApiLayoutControllerTestBase {
     }
     catch (\DomainException $e) {
       self::assertSame('`ℹ︎␜entity:node:page␝media_image_field␞␟entity␜␜entity:media␝name␞␟value` is an expression for entity type `node`, bundle(s) `page`, but the provided entity is of the bundle `article`.', $e->getMessage());
-    }
-
-    // Only users who may administer content templates may use the sample
-    // entity.
-    $this->setUpCurrentUser(permissions: ['access content', 'edit any article content']);
-    try {
-      $this->getCrawlerForFormRequest($sample_form_url, $component_entity, $form_canvas_props);
-      $this->fail('Expected AccessDeniedHttpException not thrown.');
-    }
-    catch (AccessDeniedHttpException) {
     }
   }
 

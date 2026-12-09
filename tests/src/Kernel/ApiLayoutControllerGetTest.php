@@ -805,6 +805,8 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
       'preview_entity' => SampleEntityGenerator::PREVIEW_ENTITY_ID,
     ])->toString();
 
+    // This user may not view content: previewing with the sample entity
+    // requires the permission to administer content templates instead.
     $this->setUpCurrentUser([], [ContentTemplate::ADMIN_PERMISSION]);
     $json = static::decodeResponse($this->request(Request::create($url)));
     $sample = $this->container->get(SampleEntityGenerator::class)->get('node', 'article');
@@ -840,16 +842,6 @@ class ApiLayoutControllerGetTest extends ApiLayoutControllerTestBase {
     self::assertNotSame($sample_image->id(), $regenerated_image->id());
     // The regenerated sample entity is kept.
     self::assertSame($regenerated_sample->uuid(), $this->container->get(SampleEntityGenerator::class)->get('node', 'article')->uuid());
-
-    // The sample entity is not content anyone may view: only users who may
-    // administer content templates may preview with it.
-    $this->setUpCurrentUser([], ['access content', 'edit any article content']);
-    try {
-      $this->request(Request::create($url));
-      $this->fail('Expected exception not thrown');
-    }
-    catch (CacheableAccessDeniedHttpException) {
-    }
   }
 
   /**

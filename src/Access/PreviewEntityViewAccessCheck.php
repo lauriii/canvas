@@ -16,7 +16,8 @@ use Drupal\Core\Session\AccountInterface;
  *
  * A saved preview entity needs view access. The unsaved sample entity is not
  * content anyone wrote: it needs the permission to administer content
- * templates instead.
+ * templates instead. The routes also require update access to the content
+ * template, which requires that same permission.
  *
  * @see \Drupal\canvas\SampleEntityGenerator
  */
