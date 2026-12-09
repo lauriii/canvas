@@ -11,6 +11,7 @@ import { extensionsSlice } from '@/features/extensions/extensionsSlice';
 import { formStateSlice } from '@/features/form/formStateSlice';
 import {
   layoutModelReducer,
+  restoreServerStyles,
   setInitialized,
   setInitialLayoutModel,
   setPreviewSlotOverrides,
@@ -128,6 +129,7 @@ const rootReducer = combineSlices(
           action.type !== setInitialized.type &&
           action.type !== setTranslations.type &&
           action.type !== setPreviewSlotOverrides.type &&
+          action.type !== restoreServerStyles.type &&
           action.type !== setUpdatePreview.type,
         // Rapid changes to the same style merge into one undo step.
         // @see undoRedoActionIdMiddleware
@@ -230,12 +232,15 @@ const undoRedoActionIdMiddleware: Middleware<{}, RootState> =
       type === setInitialLayoutModel.type ||
       type === setTranslations.type ||
       type === setPreviewSlotOverrides.type ||
+      type === restoreServerStyles.type ||
       type === setInitialPageData.type ||
       type === resetPageData.type ||
       type === setInitialized.type
     ) {
       // Ignore actions that initialize or reset editor state outside user
-      // edits. They should not appear in the user-facing undo/redo history.
+      // edits, or reconcile it with the server. They should not appear in the
+      // user-facing undo/redo history. Keep this list in step with the
+      // layoutModel `filter` above.
       return next(action);
     }
     // Style changes carry their undo group; merged ones add no undo entry.

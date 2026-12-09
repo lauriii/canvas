@@ -16,6 +16,7 @@ import type { Page } from '@playwright/test';
 
 const SECTION = 'sdc.canvas_test_styles.section';
 const NARROW_CARD = 'sdc.canvas_test_styles.narrow-card';
+const DIVIDER = 'sdc.canvas_test_styles.divider';
 
 /** Picks an option of Spacing, which also takes custom values. */
 async function pickSpacing(page: Page, option: string): Promise<void> {
@@ -124,6 +125,78 @@ test.describe('Component styles', () => {
     });
   });
 
+  test('A pattern inserted without the style permission loses its styles', async ({
+    page,
+    drupal,
+    canvas,
+  }) => {
+    // An admin saves a styled card as a pattern.
+    await drupal.loginAsAdmin();
+    await installStylePolyfill(page);
+    await canvas.openCanvas(await canvas.createCanvas());
+    await canvas.openLibraryPanel();
+    await canvas.addComponent({ id: NARROW_CARD });
+    await canvas.clickPreviewComponent(NARROW_CARD);
+    await page.getByTestId('canvas-settings-tab-style').click();
+    await addStyle(page, 'Spacing', 'spacing');
+    await pickSpacing(page, 'Large');
+    await canvas.testInPreviewFrame('.narrow-card', async (card) => {
+      await expect(card).toHaveClass(/\bp-8\b/);
+    });
+    await canvas.openLayersPanel();
+    await page
+      .getByTestId('canvas-primary-panel')
+      .getByText('Narrow card')
+      .click({ button: 'right' });
+    await page
+      .getByRole('menu', { name: 'Context menu for Narrow card' })
+      .getByText('Create pattern')
+      .click();
+    await page.locator('#patternName').fill('Styled card');
+    await page.getByRole('button', { name: 'Add to library' }).click();
+    await expect(page.getByText('Add new pattern')).toBeHidden();
+    await drupal.logout();
+
+    // The editor role lacks "use component styles".
+    await drupal.login({ username: 'editor', password: 'editor' });
+    await canvas.openCanvas(await canvas.createCanvas());
+    await canvas.openLibraryPanel();
+    // The first insert on an empty page is not undoable, so add another first.
+    await canvas.addComponent({ id: DIVIDER });
+    await page.getByTestId('canvas-library-patterns-tab-select').click();
+    await page
+      .getByTestId('canvas-library-patterns-tab-content')
+      .getByText('Styled card')
+      .click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Insert' }).click();
+    await expect(
+      page.getByText(
+        'Styles on the added components were not kept: you do not have permission to use component styles.',
+      ),
+    ).toBeVisible();
+    await canvas.testInPreviewFrame('.narrow-card', async (card) => {
+      await expect(card).not.toHaveClass(/\bp-8\b/);
+    });
+    // The Style tab shows what the server stored: nothing.
+    await canvas.clickPreviewComponent(NARROW_CARD);
+    await page.getByTestId('canvas-settings-tab-style').click();
+    await expect(page.getByTestId('canvas-style-tab')).toBeVisible();
+    await expect(page.getByTestId('canvas-style-spacing')).toHaveCount(0);
+
+    // Restoring the styles added no undo step: one undo removes the pattern.
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(
+      page.locator(
+        `#canvasPreviewOverlay [data-canvas-component-id="${NARROW_CARD}"]`,
+      ),
+    ).toHaveCount(0);
+    await expect(
+      page.locator(
+        `#canvasPreviewOverlay [data-canvas-component-id="${DIVIDER}"]`,
+      ),
+    ).toHaveCount(1);
+  });
+
   test('A component that declares no styles shows no style options', async ({
     page,
     drupal,
@@ -133,8 +206,8 @@ test.describe('Component styles', () => {
     await installStylePolyfill(page);
     await canvas.openCanvas(await canvas.createCanvas());
     await canvas.openLibraryPanel();
-    await canvas.addComponent({ id: 'sdc.canvas_test_styles.divider' });
-    await canvas.clickPreviewComponent('sdc.canvas_test_styles.divider');
+    await canvas.addComponent({ id: DIVIDER });
+    await canvas.clickPreviewComponent(DIVIDER);
     await page.getByTestId('canvas-settings-tab-style').click();
     await expect(page.getByTestId('canvas-style-tab-empty')).toHaveText(
       'This component has no style options.',

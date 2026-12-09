@@ -24,7 +24,7 @@ import type { StyleSelection } from '@/types/Styles';
 /** The copied styles, shared by every instance menu for the session. */
 let copied: StyleSelection | null = null;
 
-const NOTICE_STYLE = {
+export const NOTICE_STYLE = {
   width: 'auto',
   maxWidth: '360px',
   height: 'auto',

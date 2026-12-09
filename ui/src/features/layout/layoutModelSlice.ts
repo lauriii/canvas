@@ -488,6 +488,23 @@ function syncOverriddenSlotEmptiness(state: LayoutModelSliceState): void {
   }
 }
 
+/** Sets an instance's styles, omitting the key when the selection is empty. */
+function writeStyles(
+  state: LayoutModelSliceState,
+  uuid: UUID,
+  styles: StyleSelection,
+): void {
+  const node = findComponentByUuid(state.layout, uuid);
+  if (!node || node.nodeType !== NodeType.Component) {
+    return;
+  }
+  if (Object.keys(styles).length === 0) {
+    delete node.styles;
+  } else {
+    node.styles = { ...styles };
+  }
+}
+
 export const layoutModelSlice = createSlice({
   name: 'layoutModel',
   initialState,
@@ -501,17 +518,25 @@ export const layoutModelSlice = createSlice({
     setComponentStyles: create.reducer(
       (state, action: PayloadAction<SetComponentStylesPayload>) => {
         for (const { uuid, styles } of action.payload.changes) {
-          const node = findComponentByUuid(state.layout, uuid);
-          if (!node || node.nodeType !== NodeType.Component) {
-            continue;
-          }
-          if (Object.keys(styles).length === 0) {
-            delete node.styles;
-          } else {
-            node.styles = { ...styles };
-          }
+          writeStyles(state, uuid, styles);
         }
         state.updatePreview = true;
+      },
+    ),
+    /**
+     * Replaces styles with the ones the server kept after a layout POST.
+     *
+     * Not undoable and needs no preview update: the server already rendered
+     * these styles.
+     *
+     * @see app/store.ts
+     * @see \Drupal\canvas\Style\ComponentStyles::restoreUnchangeable()
+     */
+    restoreServerStyles: create.reducer(
+      (state, action: PayloadAction<Record<UUID, StyleSelection>>) => {
+        for (const [uuid, styles] of Object.entries(action.payload)) {
+          writeStyles(state, uuid, styles);
+        }
       },
     ),
     deleteNode: create.reducer((state, action: PayloadAction<string>) => {
@@ -1263,6 +1288,7 @@ export const addNewPatternToLayout =
 // Action creators are generated for each case reducer function.
 export const {
   setComponentStyles,
+  restoreServerStyles,
   deleteNode,
   setLayoutModel,
   setInitialized,

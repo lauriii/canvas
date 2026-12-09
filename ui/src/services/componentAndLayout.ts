@@ -16,6 +16,7 @@ import {
   setSnapshotHTML,
   setSnapshotTitle,
 } from '@/features/pagePreview/previewSlice';
+import { applyStylesRestored } from '@/features/styles/stylesRestored';
 import { baseQueryWithAutoSaves } from '@/services/baseQuery';
 import { brandKitApi } from '@/services/brandKit';
 import { pendingChangesApi } from '@/services/pendingChangesApi';
@@ -29,6 +30,7 @@ import type {
   SlotDefaultContent,
   SlotOverrideState,
 } from '@/features/layout/layoutModelSlice';
+import type { StylesRestored } from '@/features/styles/stylesRestored';
 import type {
   UpdateComponentQueryArg,
   UpdateComponentResultType,
@@ -387,6 +389,7 @@ export const componentAndLayoutApi = createApi({
         html: string;
         autoSaves: AutoSavesHash;
         previewSlotOverrides?: Record<string, SlotOverrideState>;
+        stylesRestored?: StylesRestored;
       },
       {
         layout: any;
@@ -404,7 +407,7 @@ export const componentAndLayoutApi = createApi({
       async onQueryStarted(arg, { dispatch, queryFulfilled }) {
         const editsAtRequest = previewEditCount();
         const { data, meta } = await queryFulfilled;
-        const { html, autoSaves, previewSlotOverrides } = data;
+        const { html, autoSaves, previewSlotOverrides, stylesRestored } = data;
         dispatch(
           pendingChangesApi.util.invalidateTags([
             { type: 'PendingChanges', id: 'LIST' },
@@ -413,6 +416,7 @@ export const componentAndLayoutApi = createApi({
         dispatch(brandKitApi.util.invalidateTags(['ColorUsageDetails']));
         // Update our template preview slice.
         dispatch(setHtml(html, editsAtRequest));
+        dispatch(applyStylesRestored(arg.layout, stylesRestored));
         // Exposing or detaching a slot changes which of the preview entity's
         // overrides the preview shows.
         if (previewSlotOverrides) {
@@ -450,7 +454,11 @@ export const componentAndLayoutApi = createApi({
     }),
 
     postPatternLayout: builder.mutation<
-      { html: string; autoSaves: AutoSavesHash },
+      {
+        html: string;
+        autoSaves: AutoSavesHash;
+        stylesRestored?: StylesRestored;
+      },
       { layout: any; model: any; entity_form_fields: any }
     >({
       query: (body) => ({
@@ -461,7 +469,7 @@ export const componentAndLayoutApi = createApi({
       async onQueryStarted(arg, { dispatch, queryFulfilled }) {
         const editsAtRequest = previewEditCount();
         const { data, meta } = await queryFulfilled;
-        const { html, autoSaves } = data;
+        const { html, autoSaves, stylesRestored } = data;
         dispatch(
           pendingChangesApi.util.invalidateTags([
             { type: 'PendingChanges', id: 'LIST' },
@@ -470,6 +478,7 @@ export const componentAndLayoutApi = createApi({
         dispatch(brandKitApi.util.invalidateTags(['ColorUsageDetails']));
         // Update our pattern preview slice.
         dispatch(setHtml(html, editsAtRequest));
+        dispatch(applyStylesRestored(arg.layout, stylesRestored));
         handleAutoSavesHashUpdate(dispatch, autoSaves, meta);
         dispatch(setPostPreviewCompleted(true));
       },
