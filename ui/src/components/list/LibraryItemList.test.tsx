@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Theme } from '@radix-ui/themes';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import LibraryItemList from '@/components/list/LibraryItemList';
 import { LayoutItemType } from '@/features/ui/primaryPanelSlice';
@@ -69,7 +69,8 @@ const pattern = (id: string, name: string) => ({
 });
 
 const folders = vi.hoisted(() => ({
-  componentIndexedFolders: { hero: 'heroes', promo: 'heroes' } as Record<
+  // It keeps the last folder for an id, whatever the folder's type.
+  componentIndexedFolders: { hero: 'code', promo: 'heroes' } as Record<
     string,
     string
   >,
@@ -82,6 +83,13 @@ const folders = vi.hoisted(() => ({
       hiddenInEditMode: null as boolean | null,
     },
     empty: { name: 'Empty', weight: 1, type: 'pattern' },
+    code: {
+      name: 'Code',
+      weight: 2,
+      type: 'js_component',
+      items: ['hero'],
+      hiddenInEditMode: true,
+    },
   },
 }));
 
@@ -215,6 +223,16 @@ describe('LibraryItemList', () => {
       expect(mocks.setFolderHidden).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'empty', hidden: true }),
       );
+    });
+
+    it('lists and counts items in the folder of their own type', () => {
+      // A code component with the same id is in a folder listed later.
+      renderList(items, false, '', 'pattern');
+
+      const heroes = screen.getByRole('region', { name: 'Heroes' });
+      expect(within(heroes).getByText('Hero')).toBeInTheDocument();
+      expect(heroes).toHaveTextContent('1 of 2 in Edit');
+      expect(screen.queryByRole('region', { name: 'Code' })).toBeNull();
     });
 
     it('counts nothing where the kit is not chosen', () => {

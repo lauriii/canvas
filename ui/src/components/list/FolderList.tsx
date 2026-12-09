@@ -6,6 +6,7 @@ import SidebarFolder from '@/components/sidePanel/SidebarFolder';
 import { extractErrorMessageFromApiResponse } from '@/features/error-handling/error-handling';
 import { validateFolderNameClientSide } from '@/features/validation/validation';
 import {
+  rebuildComponentIndexedFolders,
   useDeleteFolderMutation,
   useUpdateFolderMutation,
 } from '@/services/componentAndLayout';
@@ -353,9 +354,20 @@ export const folderfyComponents = (
   const folderComponents: Record<string, FolderInList> = {};
   const topLevelComponents: Record<string, any> = {};
 
+  // Folder item ids are only unique per folder type, so the listing's
+  // componentIndexedFolders, which spans all types, can't place items.
+  // @see getItemFolder()
+  const typeIndexedFolders = rebuildComponentIndexedFolders(
+    Object.fromEntries(
+      Object.entries(folders?.folders ?? {}).filter(
+        ([, folder]) => folder.type === type,
+      ),
+    ),
+  );
+
   Object.entries(components || {}).forEach(([id, component]) => {
-    if (folders && folders.componentIndexedFolders[id]) {
-      const folderId = folders.componentIndexedFolders[id];
+    const folderId = typeIndexedFolders[id];
+    if (folders && folderId) {
       if (!folderComponents[folderId]) {
         folderComponents[folderId] = {
           id: folderId,
