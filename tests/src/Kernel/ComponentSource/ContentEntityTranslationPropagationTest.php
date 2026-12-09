@@ -8,11 +8,13 @@ namespace Drupal\Tests\canvas\Kernel\ComponentSource;
 
 use Drupal\canvas\AutoSave\AutoSaveManager;
 use Drupal\canvas\ComponentSource\ComponentSourceManager;
+use Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSynchronizer;
 use Drupal\canvas\Controller\ApiAutoSaveController;
 use Drupal\canvas\Controller\ApiLayoutController;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItem;
+use Drupal\content_translation\BundleTranslationSettingsInterface;
 use Drupal\Core\Entity\ContentEntityInterface;
 use Drupal\Core\Url;
 use Drupal\language\Entity\ConfigurableLanguage;
@@ -63,6 +65,26 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
     $this->installEntitySchema('user');
     $this->installEntitySchema('path_alias');
     $this->installEntitySchema(Page::ENTITY_TYPE_ID);
+    // As on every site whose pages have translations: Content Translation is
+    // enabled for pages, with the symmetric `translation_sync` setting. So
+    // saving a page runs core's field translation synchronization and Canvas'
+    // symmetric synchronization.
+    // @see \Drupal\canvas\ContentTranslation\ComponentTreeFieldSymmetricalTranslationSynchronizer::synchronizeFields()
+    $this->installConfig(['content_translation']);
+    $this->container->get(BundleTranslationSettingsInterface::class)->setEnabled(Page::ENTITY_TYPE_ID, Page::ENTITY_TYPE_ID, TRUE);
+    ComponentTreeFieldSymmetricalTranslationSynchronizer::ensureSymmetricalCanvasPageComponents();
+  }
+
+  /**
+   * Adds a translation with the default translation as its source language.
+   *
+   * With Content Translation enabled for pages, a new translation needs a
+   * source language, which core's translation form sets.
+   */
+  private function addTranslation(Page $page, string $langcode): Page {
+    $translation = $page->addTranslation($langcode);
+    $this->container->get(BundleTranslationSettingsInterface::class)->getTranslationMetadata($translation)->setSource($page->getUntranslated()->language()->getId());
+    return $translation;
   }
 
   /**
@@ -87,7 +109,7 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
     ]);
     self::assertSame(SAVED_NEW, $page->save());
 
-    $translation = $page->addTranslation('es');
+    $translation = $this->addTranslation($page, 'es');
     $translation->set('title', 'Página de prueba');
     $translation->set('components', $page->get('components')->getValue());
     $es_tree = $translation->getComponentTree();
@@ -137,7 +159,7 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
     $page = Page::load($page->id());
     \assert($page instanceof Page);
 
-    $fr = $page->addTranslation('fr');
+    $fr = $this->addTranslation($page, 'fr');
     $fr->set('title', 'Page de test');
     $fr->set('components', $page->get('components')->getValue());
     $fr_tree = $fr->getComponentTree();
@@ -317,7 +339,7 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
     ]);
     self::assertSame(SAVED_NEW, $page->save());
 
-    $translation = $page->addTranslation('es');
+    $translation = $this->addTranslation($page, 'es');
     $translation->set('title', 'Página multi');
     $translation->set('components', $page->get('components')->getValue());
     $es_tree = $translation->getComponentTree();
@@ -412,7 +434,7 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
     ]);
     self::assertSame(SAVED_NEW, $page->save());
 
-    $translation = $page->addTranslation('es');
+    $translation = $this->addTranslation($page, 'es');
     $translation->set('title', 'Página de prueba');
     $translation->set('components', $page->get('components')->getValue());
     $es_tree = $translation->getComponentTree();
@@ -436,6 +458,9 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
     // The child is gone from the (shared) default-translation tree.
     self::assertCount(1, $tree);
     self::assertNull($tree->getComponentTreeItemByUuid(self::SECOND_UUID));
+    // The updater itself also removed it from the Spanish translation, before
+    // the synchronization on save.
+    self::assertNull(self::getInputs($page, 'es', self::SECOND_UUID));
 
     // Persist the pruned tree (as the controller does) and reload.
     $page->setComponentTree($tree->getValue());
@@ -620,7 +645,7 @@ final class ContentEntityTranslationPropagationTest extends TranslationPropagati
   protected function createTranslation(string $langcode, array $inputs): void {
     $page = $this->reloadEntity();
     \assert($page instanceof Page);
-    $translation = $page->addTranslation($langcode);
+    $translation = $this->addTranslation($page, $langcode);
     $translation->set('title', 'Página de prueba');
     $translation->set('components', $page->get('components')->getValue());
     $item = $translation->getComponentTree()->getComponentTreeItemByUuid(self::COMPONENT_UUID);
