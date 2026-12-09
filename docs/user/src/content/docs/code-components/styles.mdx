@@ -123,7 +123,9 @@ without styles. The layout save response lists such components in
 `stylesRestored`. The same permissions apply when a pattern, page template, or
 content template is saved through the config API, for example with "Save as
 pattern": a new pattern keeps no styles without "Use component styles", and its
-save response lists the components in `stylesRestored` too.
+save response lists the components in `stylesRestored` too. No OAuth scope
+grants the style permissions, so a config API save made with an OAuth token,
+for example from the CLI, keeps the styles already stored and adds no new ones.
 
 ## Different values per screen size
 
