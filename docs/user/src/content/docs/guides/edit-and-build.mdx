@@ -2,38 +2,41 @@
 title: Edit and Build
 ---
 
-The Canvas editor has two modes. The page or part you open decides the mode.
+The Canvas editor has two modes. What you open decides the mode.
 
 - **Edit** is for making and updating pages and content. Every change stays on
   the page you are editing.
-- **Build** is for changing the parts that pages share: code components,
-  content templates, page templates, patterns and the Brand Kit. A change there
-  reaches every page that uses that part.
+- **Build** is for changing templates, code components, patterns and the
+  Brand Kit. Changes can reach many pages: each one says how far its changes
+  reach.
 
-Users who may change a shared part get an **Edit | Build** switch in the top
-bar. Other users only see Edit. Permissions are still checked by the server:
-the modes only decide which tools the editor shows.
+Users who may change a template, a code component, a pattern or the Brand Kit
+get an **Edit | Build** switch in the top bar. Other users only see Edit.
+Permissions are still checked by the server: the modes only decide which tools
+the editor shows.
 
 ## Moving between modes
 
-- **Build** opens the Build home. It offers **Continue** (the part you opened
-  last, unless it has been deleted since) and the shared parts of the page you
-  came from, such as its template and its code components. Below are cards for
-  each Build tool.
+- **Build** opens the Build home. It offers **Continue: _name_** (the
+  template, component, pattern or Brand Kit you opened last, unless it has
+  been deleted since) and what the page you came from uses, such as its
+  template and its code components. Below are cards for each Build tool.
 - **Edit** goes back to the last page you opened, or to the list of pages. On
   a site without pages, the list offers **Create your first page**.
 - On the list of pages, site builders also see a quiet **Setting up the site?**
   link to the Build home. Its **Dismiss** button hides it in that browser. Site
   builders who have no pages to edit get **Set up the site** instead.
-- A bar under the top bar names the shared part you are changing and what a
-  change reaches. For a code component it says on how many saved pages it is
-  used. For a content template it says how many items it applies to, such as
-  "Applies to 34 Article content items shown as Full content". Its **Back to
-  _page_** button returns to your page.
-- In Build, the navigator in the middle of the top bar lists the site's shared
-  parts instead of pages: code components, content templates, page templates
-  and patterns, grouped by kind, with a search. Moving from one part to another
-  keeps the way back to your page.
+- A bar under the top bar names what you are changing and what a change
+  reaches. On the Build home it says **Build · Templates, code components,
+  patterns and the brand kit**. For a code component it says on how many saved
+  pages it is used. For a content template it says how many items it applies
+  to, such as "Applies to 34 Article content items shown as Full content".
+  Its **Back to _page_** button returns to your page.
+- In Build, the navigator in the middle of the top bar lists templates,
+  components and patterns instead of pages: code components, content
+  templates, page templates and patterns, grouped by kind, with a search. On
+  the Build home it is labeled **Build home**. Moving from one to another keeps
+  the way back to your page.
 
 Users who may only edit patterns get the bar on a pattern, with a way back, but
 no switch.
@@ -47,8 +50,8 @@ Each mode has its own side menu.
 - **Build**: **Overview** (the Build home), **Layers**, **Library**,
   **Templates**, **Code**, **Brand Kit** and **Headless frontends**, as your
   permissions allow, plus the extensions that appear in Build. The menu stays
-  the same whichever part is open, so you can move from one part to another
-  without going back to the Build home.
+  the same whichever template, component or pattern is open, so you can move
+  from one to another without going back to the Build home.
 
 Each extension says which modes it appears in. Unless it says otherwise, an
 extension for the code editor appears in Build, and other extensions appear in
@@ -62,7 +65,8 @@ quicker. It only adds them. If you may change a code component, its menu has a *
 all pages** group with **Edit _Card_ code**. If you may change a pattern, its
 menu has a **Change for new uses** group with **Edit pattern**: adding a pattern
 copies it into the page, so pages that already use it keep their copy. These
-links open the part in Build, and its bar leads back to your page.
+links open the component or pattern in Build, and its bar leads back to your
+page.
 
 To create, rename or delete components, patterns and folders, use **Library** in
 Build.
@@ -118,8 +122,8 @@ change who may use the item.
 
 ## Locked rows in Layers
 
-Parts of a page that come from a template, such as the header and footer of a
-page template or the fixed parts of a content template, show as locked rows in
+Components that come from a template, such as the header and footer of a page
+template or the fixed components of a content template, show as locked rows in
 **Layers**. Click one to see which template it comes from. If you may change
 that template, the row offers **Edit _Article_ template**. A content template
 opened this way previews the page you came from. Otherwise, ask a site builder
@@ -140,10 +144,11 @@ menu stays while it is open, and **Done** returns to the Build home.
 ## Reviewing and publishing
 
 **Review _N_ changes** lists your unpublished changes in two sections: **This
-page and content**, and **Shared parts**. Changes to components, templates and
-the Brand Kit reach every page that uses them. Pattern changes apply the next
-time a pattern is added. In Build, **Shared parts** comes first. You can select each section as a
-whole, and everything you select is published together.
+page and content**, and **Used across the site**. Changes to components,
+templates and the Brand Kit reach every page that uses them. Pattern changes
+apply the next time a pattern is added. In Build, **Used across the site**
+comes first. You can select each section as a whole, and everything you select
+is published together.
 
 If you can't publish, the list says that your changes are saved, and that
 someone who can publish will see them there.
@@ -151,8 +156,8 @@ someone who can publish will see them there.
 ## Previewing Edit as an editor
 
 Site builders can check what editors see. In Edit, the eye button next to the
-**Edit | Build** switch turns on **Preview as editor**. Edit then shows what a
-user who may not change shared parts sees:
+**Edit | Build** switch turns on **Preview as editor**: "See this page the way
+people who only edit pages see it." Edit then shows what they see:
 
 - no **Edit | Build** switch;
 - no **Change for all pages** or **Change for new uses** links, and no

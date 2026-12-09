@@ -24,9 +24,9 @@ import styles from './ModeSwitch.module.css';
 export const EDIT_TOOLTIP =
   "Edit pages and content. Changes stay on the page you're editing.";
 export const BUILD_TOOLTIP =
-  'Build the parts every page uses: components, templates, patterns and the brand kit.';
+  'Build templates, code components, patterns and the brand kit. Changes can reach many pages.';
 export const PREVIEW_AS_EDITOR_TOOLTIP =
-  "Preview as editor: see Edit as people who can't change shared parts see it.";
+  'See this page the way people who only edit pages see it.';
 
 /**
  * Switches between Edit and Build, for users who may build.

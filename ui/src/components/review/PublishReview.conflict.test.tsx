@@ -346,11 +346,14 @@ describe('PublishReview sections', () => {
 
     await user.click(screen.getByTestId('canvas-publish-review'));
 
-    expect(sectionTitles()).toEqual(['This page and content', 'Shared parts']);
+    expect(sectionTitles()).toEqual([
+      'This page and content',
+      'Used across the site',
+    ]);
     expect(
-      within(screen.getByRole('region', { name: 'Shared parts' })).getByText(
-        'Card',
-      ),
+      within(
+        screen.getByRole('region', { name: 'Used across the site' }),
+      ).getByText('Card'),
     ).toBeInTheDocument();
     expect(
       within(
@@ -365,7 +368,10 @@ describe('PublishReview sections', () => {
 
     await user.click(screen.getByTestId('canvas-publish-review'));
 
-    expect(sectionTitles()).toEqual(['Shared parts', 'This page and content']);
+    expect(sectionTitles()).toEqual([
+      'Used across the site',
+      'This page and content',
+    ]);
   });
 
   it('omits a section without changes', async () => {
@@ -387,7 +393,7 @@ describe('PublishReview sections', () => {
     );
     expect(screen.getByText('1 of 2 changes selected')).toBeInTheDocument();
     await user.click(
-      screen.getByLabelText('Select all changes in Shared parts'),
+      screen.getByLabelText('Select all changes in Used across the site'),
     );
     expect(screen.getByText('2 of 2 changes selected')).toBeInTheDocument();
 
@@ -404,7 +410,7 @@ describe('PublishReview sections', () => {
     await user.click(screen.getByTestId('canvas-publish-review'));
     await user.click(screen.getByTestId('canvas-publish-review-select-all'));
     await user.click(
-      screen.getByLabelText('Select all changes in Shared parts'),
+      screen.getByLabelText('Select all changes in Used across the site'),
     );
 
     expect(screen.getByText('1 of 2 changes selected')).toBeInTheDocument();

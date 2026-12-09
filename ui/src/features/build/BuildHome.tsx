@@ -333,8 +333,8 @@ const BuildHome: React.FC = () => {
             Build your site
           </Heading>
           <Text color="gray" size="2">
-            Change the parts every page uses. A change here reaches every page
-            that uses that part.
+            Change templates, code components, patterns and the brand kit. Each
+            one shows how far its changes reach.
           </Text>
         </Flex>
 

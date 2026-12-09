@@ -375,6 +375,9 @@ describe('BuildBar', () => {
 
   it('offers the way back on the Build home', () => {
     renderBar('/build', pricing);
+    expect(screen.getByTestId('canvas-build-bar')).toHaveTextContent(
+      'Build·Templates, code components, patterns and the brand kit',
+    );
     expect(
       screen.getByRole('button', { name: 'Back to Pricing' }),
     ).toBeInTheDocument();

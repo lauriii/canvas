@@ -178,8 +178,8 @@ export const useBuildPart = (): BuildPart | null => {
   if (pathname === BUILD_HOME_PATH) {
     return {
       icon: <ComponentInstanceIcon />,
-      name: 'Site parts',
-      scope: 'Changes here reach every page that uses the part',
+      name: 'Build',
+      scope: 'Templates, code components, patterns and the brand kit',
       isLoaded: false,
     };
   }

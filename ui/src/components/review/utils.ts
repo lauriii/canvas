@@ -74,16 +74,16 @@ export function getGroupLabel(entityType: string): string {
  * The sections of the review list.
  *
  * "content" is "This page and content": pages, other content entities and
- * site settings such as the homepage. "shared" is "Shared parts": what pages
- * share, so a change there reaches every page that uses it. Both sections are
- * selectable and publish together: the server checks what a selection
- * depends on.
+ * site settings such as the homepage. "shared" is "Used across the site":
+ * what pages share, such as templates, components and patterns, so a change
+ * there reaches every page that uses it. Both sections are selectable and
+ * publish together: the server checks what a selection depends on.
  */
 export type ReviewSection = 'content' | 'shared';
 
 export const REVIEW_SECTION_LABELS: Record<ReviewSection, string> = {
   content: 'This page and content',
-  shared: 'Shared parts',
+  shared: 'Used across the site',
 };
 
 const SHARED_PART_ENTITY_TYPES = new Set([

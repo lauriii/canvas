@@ -15,7 +15,8 @@ type ChangeSectionProps = ComponentProps<typeof ChangeList> & {
 };
 
 /**
- * A section of the review list: "This page and content" or "Shared parts".
+ * A section of the review list: "This page and content" or "Used across
+ * the site".
  *
  * Its checkbox selects every change in it. The selection is published with
  * the other section's: publishing never depends on the section.

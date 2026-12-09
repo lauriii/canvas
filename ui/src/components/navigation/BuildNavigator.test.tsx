@@ -103,7 +103,7 @@ describe('BuildNavigator', () => {
     );
   });
 
-  it('lists site parts grouped by kind, not pages', () => {
+  it('lists templates, components and patterns grouped by kind, not pages', () => {
     renderNavigator();
 
     expect(groupLinks('Code components')).toEqual(['Banner', 'Card']);
@@ -146,9 +146,12 @@ describe('BuildNavigator', () => {
 
   it('searches across kinds', () => {
     renderNavigator();
-    fireEvent.change(screen.getByLabelText('Search site parts'), {
-      target: { value: 'ar' },
-    });
+    fireEvent.change(
+      screen.getByLabelText('Search templates, components and patterns'),
+      {
+        target: { value: 'ar' },
+      },
+    );
 
     expect(groupLinks('Code components')).toEqual(['Card']);
     expect(groupLinks('Content templates')).toEqual([
@@ -160,11 +163,16 @@ describe('BuildNavigator', () => {
 
   it('says when nothing matches', () => {
     renderNavigator();
-    fireEvent.change(screen.getByLabelText('Search site parts'), {
-      target: { value: 'zzz' },
-    });
+    fireEvent.change(
+      screen.getByLabelText('Search templates, components and patterns'),
+      {
+        target: { value: 'zzz' },
+      },
+    );
 
-    expect(screen.getByText(/No site parts match/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/No templates, components or patterns match/),
+    ).toBeInTheDocument();
   });
 
   it('does not call the site empty when the user may open no listed kind', () => {
@@ -172,9 +180,11 @@ describe('BuildNavigator', () => {
     renderNavigator('/headless/');
 
     expect(
-      screen.getByText('No site parts you can open here'),
+      screen.getByText("You can't open templates, components or patterns here"),
     ).toBeInTheDocument();
-    expect(screen.queryByText('No site parts yet')).toBeNull();
+    expect(
+      screen.queryByText('No templates, components or patterns yet'),
+    ).toBeNull();
   });
 
   it('moves to another part and keeps the page to return to', () => {

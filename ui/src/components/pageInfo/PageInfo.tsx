@@ -286,7 +286,8 @@ const PageInfo = () => {
 
   const isHeadlessFrontends = location.pathname.startsWith('/headless');
   const isBuildHome = routerPathname === BUILD_HOME_PATH;
-  // Build's navigator lists the site's shared parts instead of pages. The
+  // Build's navigator lists templates, code components and patterns instead
+  // of pages. The
   // brand kit opened over a page keeps the navigator of the mode it was
   // opened from.
   // @see getRouteMode()
@@ -306,8 +307,8 @@ const PageInfo = () => {
               {isBuildHome ? (
                 <>
                   <ComponentInstanceIcon />
-                  <span className={styles.pageTitle} title="Site parts">
-                    Site parts
+                  <span className={styles.pageTitle} title="Build home">
+                    Build home
                   </span>
                 </>
               ) : isHeadlessFrontends ? (

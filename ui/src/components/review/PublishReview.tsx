@@ -54,15 +54,15 @@ interface PublishReviewProps {
     string,
     { status: boolean; isNew?: boolean; hasUnsavedStatusChange?: boolean }
   >;
-  // List "Shared parts" before "This page and content", as Build does.
+  // List "Used across the site" before "This page and content", as Build does.
   sharedFirst?: boolean;
 }
 
 /**
  * The review list of unpublished changes, and its Publish button.
  *
- * Changes are listed in two sections, "This page and content" and "Shared
- * parts". Both are selectable and publish together, so the server's
+ * Changes are listed in two sections, "This page and content" and "Used
+ * across the site". Both are selectable and publish together, so the server's
  * dependency checks see the whole selection.
  */
 const PublishReview: React.FC<PublishReviewProps> = ({

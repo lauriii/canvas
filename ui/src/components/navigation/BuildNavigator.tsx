@@ -194,7 +194,7 @@ const BuildNavigator = ({ onSelect }: { onSelect?: () => void }) => {
             id="canvas-build-navigation-search"
             placeholder="Search…"
             radius="medium"
-            aria-label="Search site parts"
+            aria-label="Search templates, components and patterns"
             size="1"
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
@@ -217,14 +217,15 @@ const BuildNavigator = ({ onSelect }: { onSelect?: () => void }) => {
             title={
               term ? (
                 <>
-                  No site parts match "<strong>{searchTerm.trim()}</strong>"
+                  No templates, components or patterns match "
+                  <strong>{searchTerm.trim()}</strong>"
                 </>
               ) : groups.length === 0 ? (
                 // The user's permissions cover none of the listed kinds, e.g.
                 // a user who may only manage headless frontends.
-                'No site parts you can open here'
+                "You can't open templates, components or patterns here"
               ) : (
-                'No site parts yet'
+                'No templates, components or patterns yet'
               )
             }
             variant="surface"
