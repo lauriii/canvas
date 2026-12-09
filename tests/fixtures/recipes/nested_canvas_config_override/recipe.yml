@@ -1,0 +1,9 @@
+name: 'Nested Canvas config override'
+type: 'Test'
+description: 'Applies a nested recipe that installs Canvas without importing its config, then ships its own global asset library and brand kit. Used to assert that config shipped by the parent recipe wins.'
+recipes:
+  - component_reason_sync
+install:
+  - canvas
+config:
+  strict: false

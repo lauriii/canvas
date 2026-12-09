@@ -4,24 +4,31 @@ declare(strict_types=1);
 
 namespace Drupal\Tests\canvas\Kernel\EventSubscriber;
 
+use Drupal\canvas\Entity\AssetLibrary;
+use Drupal\canvas\Entity\BrandKit;
 use Drupal\canvas\Entity\Component;
 use Drupal\canvas\Entity\Folder;
 use Drupal\canvas\Entity\Page;
 use Drupal\canvas\Entity\PageVariant;
 use Drupal\canvas\Plugin\Canvas\ComponentSource\Marker;
 use Drupal\canvas\Plugin\Field\FieldType\ComponentTreeItemList;
+use Drupal\canvas_personalization\Entity\Segment;
 use Drupal\Core\Config\StorageCacheInterface;
 use Drupal\Core\Entity\Entity\EntityViewDisplay;
 use Drupal\Core\Entity\EntityRepositoryInterface;
 use Drupal\Core\Entity\FieldableEntityInterface;
 use Drupal\Core\Extension\ThemeInstallerInterface;
 use Drupal\Core\File\FileUrlGeneratorInterface;
+use Drupal\Core\Recipe\ConfigConfigurator;
 use Drupal\Core\Recipe\Recipe;
 use Drupal\Core\Recipe\RecipeRunner;
+use Drupal\editor\Entity\Editor;
 use Drupal\field\Entity\FieldConfig;
 use Drupal\file\Entity\File;
 use Drupal\file\FileInterface;
+use Drupal\filter\Entity\FilterFormat;
 use Drupal\FunctionalTests\Core\Recipe\RecipeTestTrait;
+use Drupal\image\Entity\ImageStyle;
 use Drupal\KernelTests\KernelTestBase;
 use Drupal\media\Entity\Media;
 use Drupal\media\MediaInterface;
@@ -61,6 +68,10 @@ final class RecipeSubscriberTest extends KernelTestBase {
     // Set up the basic stuff needed for Canvas to work.
     $recipe = Recipe::createFromDirectory(self::FIXTURES_DIR . '/base');
     RecipeRunner::processRecipe($recipe);
+    // The base recipe makes Stark the default theme without installing it.
+    // Validating a CKEditor 5 editor reads the default theme's info.
+    // @see \Drupal\ckeditor5\Hook\Ckeditor5Hooks::themeCss()
+    $this->container->get(ThemeInstallerInterface::class)->install(['stark']);
   }
 
   public function testComponentsAndDefaultContentAvailableOnRecipeApply(): void {
@@ -104,7 +115,10 @@ final class RecipeSubscriberTest extends KernelTestBase {
     $this->assertSame('/homepage', $this->config('system.site')->get('page.front'));
   }
 
-  public function testMarkersCreatedWithoutCanvasConfigImport(): void {
+  /**
+   * Tests config Canvas creates when a recipe installs it without an import.
+   */
+  public function testRequiredConfigCreatedWithoutCanvasConfigImport(): void {
     $config_storage = $this->container->get(StorageCacheInterface::class);
     $this->assertFalse($config_storage->exists('canvas.component.' . Marker::PAGE_CONTENT_COMPONENT_ID));
     $this->assertFalse($config_storage->exists('canvas.component.' . Marker::EMPTY_SLOT_COMPONENT_ID));
@@ -116,6 +130,61 @@ final class RecipeSubscriberTest extends KernelTestBase {
     $empty_slot_marker = Component::load(Marker::EMPTY_SLOT_COMPONENT_ID);
     $this->assertInstanceOf(Component::class, $empty_slot_marker);
     $this->assertFalse($empty_slot_marker->status());
+
+    // Canvas references these by ID, and nobody may customize them.
+    foreach (['canvas_html_block', 'canvas_html_inline'] as $format) {
+      $this->assertInstanceOf(FilterFormat::class, FilterFormat::load($format));
+      $this->assertInstanceOf(Editor::class, Editor::load($format));
+    }
+    foreach (['canvas_avatar', 'canvas_parametrized_width'] as $image_style) {
+      $this->assertInstanceOf(ImageStyle::class, ImageStyle::load($image_style));
+    }
+    // Optional config is not created: a recipe must import it.
+    $this->assertFalse($config_storage->exists('views.view.canvas_pages'));
+
+    // A later recipe that imports the same config with `strict: true` finds it
+    // identical to the active config, so it does not throw.
+    // @see \Drupal\Core\Recipe\RecipePreExistingConfigException
+    new ConfigConfigurator([
+      'strict' => TRUE,
+      'import' => [
+        'canvas' => [
+          'filter.format.canvas_html_block',
+          'filter.format.canvas_html_inline',
+          'editor.editor.canvas_html_block',
+          'editor.editor.canvas_html_inline',
+          'image.style.canvas_avatar',
+          'image.style.canvas_parametrized_width',
+        ],
+      ],
+    ], self::FIXTURES_DIR . '/component_reason_sync', $config_storage);
+  }
+
+  /**
+   * Tests config shipped by a parent recipe wins over a nested Canvas install.
+   */
+  public function testParentRecipeConfigWinsOverNestedCanvasInstall(): void {
+    $recipe = Recipe::createFromDirectory(self::FIXTURES_DIR . '/nested_canvas_config_override');
+    RecipeRunner::processRecipe($recipe);
+
+    $asset_library = AssetLibrary::load(AssetLibrary::GLOBAL_ID);
+    $this->assertInstanceOf(AssetLibrary::class, $asset_library);
+    $this->assertSame('.nested-recipe-override { color: purple; }', $asset_library->get('css')['original']);
+    $brand_kit = BrandKit::load(BrandKit::GLOBAL_ID);
+    $this->assertInstanceOf(BrandKit::class, $brand_kit);
+    $this->assertSame('Brand kit shipped by the parent recipe', $brand_kit->label());
+  }
+
+  /**
+   * Tests config created when a recipe installs Personalization without import.
+   */
+  public function testPersonalizationRequiredConfigCreatedWithoutImport(): void {
+    $recipe = Recipe::createFromDirectory(self::FIXTURES_DIR . '/personalization_without_import');
+    RecipeRunner::processRecipe($recipe);
+
+    $this->assertInstanceOf(Segment::class, Segment::load(Segment::DEFAULT_ID));
+    $this->assertInstanceOf(Component::class, Component::load('p13n.case'));
+    $this->assertInstanceOf(Component::class, Component::load('p13n.switch'));
   }
 
   public function testSiteTemplateMigratesPageRegions(): void {
