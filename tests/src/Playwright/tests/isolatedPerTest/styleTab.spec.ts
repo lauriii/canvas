@@ -93,9 +93,13 @@ test.describe('Style tab', () => {
     // Title Spacing: Small (`p-2`) goes on the h2; the article keeps `p-8`.
     const titleSpacing = titlePart.getByTestId('canvas-style-title.spacing');
     const small = titleSpacing.getByRole('radio', { name: 'Small' });
-    // An option's description is usage guidance, shown on hover.
-    await small.hover();
+    // An option's description is usage guidance, shown on hover and on
+    // keyboard focus, and read out as the item's description.
+    await small.focus();
     await expect(page.getByRole('tooltip')).toHaveText(
+      'For dense content, such as lists.',
+    );
+    await expect(small).toHaveAccessibleDescription(
       'For dense content, such as lists.',
     );
     await small.click();

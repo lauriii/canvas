@@ -447,37 +447,49 @@ const StyleControl = ({
         className={styles.segmented}
         onValueChange={(next) => !readOnly && pick(next)}
       >
-        {options.map((option) => (
-          <SegmentedControl.Item
-            key={option.id}
-            value={option.id}
-            aria-label={option.label}
-            // Choosing the selected option again clears the style. Radix
-            // never reports a deselect, so this listens for the click.
-            title={
-              option.id === value && !readOnly
-                ? 'Click again to clear'
-                : undefined
-            }
-            onClick={() => {
-              if (option.id === value && !readOnly) {
-                onChange(undefined);
+        {options.map((option) => {
+          const icon =
+            (control === 'toolbar' && option.icon && ICONS[option.icon]) ||
+            null;
+          const item = (
+            <SegmentedControl.Item
+              key={option.id}
+              value={option.id}
+              aria-label={option.label}
+              // A tooltip's trigger sets its own `data-state`, which would
+              // hide which option is on, so the item restates it.
+              data-state={option.id === value ? 'on' : 'off'}
+              // Choosing the selected option again clears the style. Radix
+              // never reports a deselect, so this listens for the click.
+              title={
+                option.id === value && !readOnly
+                  ? 'Click again to clear'
+                  : undefined
               }
-            }}
-          >
-            {control === 'toolbar' && option.icon && ICONS[option.icon] ? (
-              <Tooltip content={optionText(option, option.label)}>
-                <span>{ICONS[option.icon]}</span>
-              </Tooltip>
-            ) : option.description ? (
-              <Tooltip content={option.description}>
-                <span>{optionLabel(option)}</span>
-              </Tooltip>
-            ) : (
-              optionLabel(option)
-            )}
-          </SegmentedControl.Item>
-        ))}
+              onClick={() => {
+                if (option.id === value && !readOnly) {
+                  onChange(undefined);
+                }
+              }}
+            >
+              {icon ?? optionLabel(option)}
+            </SegmentedControl.Item>
+          );
+          // The item itself triggers the tooltip, so it also opens on
+          // keyboard focus and describes the item to screen readers.
+          return icon || option.description ? (
+            <Tooltip
+              key={option.id}
+              content={
+                icon ? optionText(option, option.label) : option.description
+              }
+            >
+              {item}
+            </Tooltip>
+          ) : (
+            item
+          );
+        })}
       </SegmentedControl.Root>
     );
   } else {
