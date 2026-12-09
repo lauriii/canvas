@@ -5,7 +5,6 @@ import TemplateIcon from '@assets/icons/template.svg?react';
 import {
   CodeIcon,
   FileTextIcon,
-  GlobeIcon,
   HomeIcon,
   SectionIcon,
   StackIcon,
@@ -14,7 +13,6 @@ import { Button, ChevronDownIcon, Flex, Popover } from '@radix-ui/themes';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import ErrorCard from '@/components/error/ErrorCard';
-import BuildNavigator from '@/components/navigation/BuildNavigator';
 import Navigation from '@/components/navigation/Navigation';
 import PageStatus from '@/components/pageStatus/PageStatus';
 import Panel from '@/components/Panel';
@@ -35,7 +33,6 @@ import { usePaginatedContentList } from '@/hooks/usePaginatedContentList';
 import { useSmartRedirect } from '@/hooks/useSmartRedirect';
 import { useTemplateCaption } from '@/hooks/useTemplateCaption';
 import { useTemplateRef } from '@/hooks/useTemplateRef';
-import useWorkspaceMode from '@/hooks/useWorkspaceMode';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
 import {
   useCreateContentMutation,
@@ -282,11 +279,6 @@ const PageInfo = () => {
     }
   }, [updateContentError, showBoundary]);
 
-  const isHeadlessFrontends = location.pathname.startsWith('/headless');
-  // Build's navigator lists templates, code components and patterns instead
-  // of pages.
-  const isBuildRoute = useWorkspaceMode().mode === 'build';
-
   return (
     <Flex gap="2" align="center">
       <Popover.Root open={popoverOpen} onOpenChange={setPopoverOpen}>
@@ -298,14 +290,7 @@ const PageInfo = () => {
             data-testid="canvas-navigation-button"
           >
             <Flex gap="2" align="center">
-              {isHeadlessFrontends ? (
-                <>
-                  <GlobeIcon />
-                  <span className={styles.pageTitle} title="Headless frontends">
-                    Headless frontends
-                  </span>
-                </>
-              ) : isCodeEditor ? (
+              {isCodeEditor ? (
                 <>
                   <CodeIcon />
                   <span className={styles.pageTitle} title={codeComponentName}>
@@ -361,10 +346,7 @@ const PageInfo = () => {
           align="center"
         >
           <Panel className="canvas-app" mt="4">
-            {isBuildRoute && (
-              <BuildNavigator onSelect={() => setPopoverOpen(false)} />
-            )}
-            {!isBuildRoute && !pageItemsError && (
+            {!pageItemsError && (
               <Navigation
                 loading={isPageItemsLoading}
                 items={pageItems || []}
@@ -381,7 +363,7 @@ const PageInfo = () => {
                 onLoadMore={handleLoadMore}
               />
             )}
-            {!isBuildRoute && pageItemsError && (
+            {pageItemsError && (
               <ErrorCard
                 title="An unexpected error has occurred while loading pages."
                 error={getQueryErrorMessage(pageItemsError)}

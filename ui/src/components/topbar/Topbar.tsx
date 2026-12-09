@@ -35,7 +35,6 @@ const Topbar = () => {
   const isPreview = isPreviewPath(location.pathname);
   const isEditor = location.pathname.includes('/editor');
   const isSegments = location.pathname.includes('/segments');
-  const isHeadlessFrontends = location.pathname.startsWith('/headless');
   const editorFrameContext = useAppSelector(selectEditorFrameContext);
   const isTemplateEditorContext =
     editorFrameContext === EditorFrameContext.TEMPLATE;
@@ -137,7 +136,7 @@ const Topbar = () => {
               )}
               <div className={clsx(styles.verticalDivider)}></div>
               <ModeSwitch />
-              {!isHeadlessFrontends && <UndoRedo />}
+              <UndoRedo />
               {isFrontendEmbedded && (
                 <FrontendSelect settings={headlessSettings} />
               )}
