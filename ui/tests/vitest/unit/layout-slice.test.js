@@ -1,4 +1,9 @@
+import { createElement } from 'react';
+import { Provider } from 'react-redux';
+import { act, renderHook } from '@testing-library/react';
+
 import { makeStore } from '@/app/store';
+import { useRespondToComponentFormUpdates } from '@/components/form/react-hook-form/fields/componentFormHandlers';
 import {
   _addNewComponentToLayout,
   deleteNode,
@@ -414,37 +419,77 @@ describe('Add new component to layout', () => {
 });
 
 describe('Update existing component values', () => {
-  beforeEach(() => {
+  const uuid = 'static-static-card2df';
+  const textField = `canvas_component_props[${uuid}][text][0][value]`;
+  let store;
+  let selections;
+  let updateComponent;
+
+  beforeEach(async () => {
     vi.mocked(isAjaxing).mockReturnValue(false);
+    store = makeStore();
+    store.dispatch(setLayoutModel(layout));
+    // The text prop's widget holds its value in one text element. The href
+    // prop's link widget does not.
+    await store.dispatch(
+      componentAndLayoutApi.util.upsertQueryData('getComponents', undefined, {
+        'sdc.canvas_test_sdc.my-cta': {
+          propSources: {
+            text: { jsonSchema: { type: 'string' } },
+            href: { jsonSchema: { type: 'string', format: 'uri' } },
+          },
+        },
+      }),
+    );
+    // The component instance form stores its transforms here.
+    window._canvasTransforms = {
+      'sdc.canvas_test_sdc.my-cta': {
+        text: { mainProperty: { multiple: false } },
+        href: { link: { multiple: false } },
+      },
+    };
+    store.dispatch(setSelection({ items: [uuid] }));
+    updateComponent = vi
+      .spyOn(previewApi.endpoints.updateComponent, 'initiate')
+      .mockReturnValue(() => Promise.resolve({ data: {} }));
+    // Each change of the selection.
+    selections = [];
+    let lastItems = selectSelection(store.getState()).items;
+    store.subscribe(() => {
+      const { items } = selectSelection(store.getState());
+      if (items !== lastItems) {
+        selections.push(items);
+        lastItems = items;
+      }
+    });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    delete window._canvasTransforms;
   });
 
   it('Should re-select a selected component through Redux only', async () => {
-    const store = makeStore();
-    const uuid = 'static-static-card2df';
-    store.dispatch(setLayoutModel(layout));
-    await store.dispatch(
-      componentAndLayoutApi.util.upsertQueryData('getComponents', undefined, {
-        'sdc.canvas_test_sdc.my-cta': { propSources: { text: {}, href: {} } },
-      }),
-    );
-    store.dispatch(setSelection({ items: [uuid] }));
-    const updateComponent = vi
-      .spyOn(previewApi.endpoints.updateComponent, 'initiate')
-      .mockReturnValue(() => Promise.resolve({ data: {} }));
-    const selections = [];
-    store.subscribe(() => {
-      const { items } = selectSelection(store.getState());
-      if (items !== selections.at(-1)) {
-        selections.push(items);
-      }
-    });
-
     // Fails if the thunk reads drupalSettings.canvas.componentSelectionUtils,
     // which is not set here.
+    await store.dispatch(
+      updateExistingComponentValues({
+        componentToUpdateId: uuid,
+        values: { href: 'https://example.com' },
+      }),
+    );
+
+    expect(updateComponent).toHaveBeenCalledOnce();
+    expect(updateComponent.mock.calls[0][0].model.resolved.href).toBe(
+      'https://example.com',
+    );
+    // The link widget cannot show the new value without rebuilding the form,
+    // so the component is deselected while the form re-renders, then selected
+    // again.
+    expect(selections).toEqual([[], [uuid]]);
+  });
+
+  it('Should set the form field of a selected component without rebuilding the form', async () => {
     await store.dispatch(
       updateExistingComponentValues({
         componentToUpdateId: uuid,
@@ -452,27 +497,76 @@ describe('Update existing component values', () => {
       }),
     );
 
-    expect(updateComponent).toHaveBeenCalledOnce();
     expect(updateComponent.mock.calls[0][0].model.resolved.text).toBe(
       'Updated',
     );
-    // Deselected while the form re-renders, then the same component again.
-    expect(selections).toEqual([[], [uuid]]);
+    // The selection does not change, so the form stays mounted. The text field
+    // is flagged to show the new value.
+    expect(selections).toEqual([]);
+    const formState = store.getState().formState.component_instance_form;
+    expect(formState.values[textField]).toBe('Updated');
+    expect(formState.externalUpdates).toEqual([textField]);
+  });
+
+  it('Should show the value in the flagged form field and cancel its pending write', async () => {
+    const setValue = vi.fn();
+    const cancelPendingWrite = vi.fn();
+    const otherCancelPendingWrite = vi.fn();
+    renderHook(
+      () => {
+        useRespondToComponentFormUpdates(
+          textField,
+          { setValue },
+          store.dispatch,
+          cancelPendingWrite,
+        );
+        useRespondToComponentFormUpdates(
+          'other',
+          { setValue },
+          store.dispatch,
+          otherCancelPendingWrite,
+        );
+      },
+      {
+        wrapper: ({ children }) => createElement(Provider, { store }, children),
+      },
+    );
+    await act(() =>
+      store.dispatch(
+        updateExistingComponentValues({
+          componentToUpdateId: uuid,
+          values: { text: 'Updated' },
+        }),
+      ),
+    );
+
+    expect(cancelPendingWrite).toHaveBeenCalledOnce();
+    expect(setValue).toHaveBeenCalledOnce();
+    expect(setValue.mock.calls[0].slice(0, 2)).toEqual([textField, 'Updated']);
+    // Other fields keep their pending writes.
+    expect(otherCancelPendingWrite).not.toHaveBeenCalled();
+    expect(
+      store.getState().formState.component_instance_form.externalUpdates,
+    ).toEqual([]);
+  });
+
+  it('Should set the previous value in the form field if the server rejects the update', async () => {
+    updateComponent.mockReturnValue(() =>
+      Promise.resolve({ error: { status: 422 } }),
+    );
+    await store.dispatch(
+      updateExistingComponentValues({
+        componentToUpdateId: uuid,
+        values: { text: 'Rejected' },
+      }),
+    );
+
+    const formState = store.getState().formState.component_instance_form;
+    expect(formState.values[textField]).toBe('Art');
+    expect(formState.externalUpdates).toEqual([textField]);
   });
 
   it('Should wait for an in-flight component prop PATCH before it updates', async () => {
-    const store = makeStore();
-    const uuid = 'static-static-card2df';
-    store.dispatch(setLayoutModel(layout));
-    await store.dispatch(
-      componentAndLayoutApi.util.upsertQueryData('getComponents', undefined, {
-        'sdc.canvas_test_sdc.my-cta': { propSources: { text: {}, href: {} } },
-      }),
-    );
-    const updateComponent = vi
-      .spyOn(previewApi.endpoints.updateComponent, 'initiate')
-      .mockReturnValue(() => Promise.resolve({ data: {} }));
-
     // A prop edit typed in the form is in flight.
     startUpdateComponentRequest();
     const update = store.dispatch(

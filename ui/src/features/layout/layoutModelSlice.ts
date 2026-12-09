@@ -2,6 +2,9 @@
 import { v4 as uuidv4, validate as uuidValidate } from 'uuid';
 import { createSelector, createSlice } from '@reduxjs/toolkit';
 
+import { propValuesToFormValues } from '@/components/form/react-hook-form/fields/componentFormData';
+import { FORM_TYPES } from '@/features/form/constants';
+import { updateFieldValuesExternally } from '@/features/form/formStateSlice';
 import {
   DEFAULT_REGION,
   selectEditorFrameContext,
@@ -23,6 +26,7 @@ import {
   replaceUUIDsAndUpdateModel,
 } from './layoutUtils';
 
+import type { PropsValues } from '@drupal-canvas/types';
 import type { PayloadAction } from '@reduxjs/toolkit';
 import type { StateWithHistory } from 'redux-undo';
 import type { AppThunk } from '@/app/store';
@@ -1155,18 +1159,6 @@ export const updateExistingComponentValues =
     const { values, componentToUpdateId, sources = {} } = payload;
     const selectionItems = state?.ui?.selection?.items;
 
-    // If the component being updated is currently selected, it is temporarily
-    // deselected, then re-selected after the value update. This ensures the
-    // form re-renders with the updated values. Only the Redux selection
-    // changes: the same component is re-selected, so the URL stays the same.
-    if (
-      Array.isArray(selectionItems) &&
-      selectionItems.includes(componentToUpdateId)
-    ) {
-      resetSelection = componentToUpdateId;
-      dispatch(setSelection({ items: [] }));
-    }
-
     const layout = selectLayout(state);
     const model = selectModel(state)[componentToUpdateId];
     const node = findComponentByUuid(layout, componentToUpdateId);
@@ -1175,6 +1167,37 @@ export const updateExistingComponentValues =
     ).split('@');
 
     const componentMetadata = components[selectedComponentType];
+
+    // If the component being updated is selected, its form shows the new
+    // values. Where the widgets allow it, they are set in the form state and
+    // react-hook-form, so other fields keep their focus and unsent typing.
+    // Otherwise the component is deselected, then re-selected after the value
+    // update, which rebuilds the form with the updated values. Only the Redux
+    // selection changes: the same component is re-selected, so the URL stays
+    // the same. The selected component's form stores its transforms in
+    // window._canvasTransforms.
+    // @see ComponentInstanceForm
+    const formTransforms = window._canvasTransforms?.[selectedComponentType];
+    let formValues: PropsValues | null = null;
+    if (
+      Array.isArray(selectionItems) &&
+      selectionItems.includes(componentToUpdateId)
+    ) {
+      formValues =
+        Object.keys(sources).length === 0
+          ? propValuesToFormValues(
+              values,
+              componentToUpdateId,
+              componentMetadata,
+              formTransforms,
+            )
+          : null;
+      if (!formValues) {
+        resetSelection = componentToUpdateId;
+        dispatch(setSelection({ items: [] }));
+      }
+    }
+
     // Exit early if attempting to update a prop that does not exist.
     Object.keys(values).forEach((key) => {
       if (!(componentMetadata as PropSourceComponent)?.propSources?.[key]) {
@@ -1219,11 +1242,43 @@ export const updateExistingComponentValues =
         resolved,
       };
     }
-    await dispatch(
+    // The form shows the new values before the PATCH is sent, so that an
+    // edit made while it is in flight carries them.
+    if (formValues) {
+      dispatch(
+        updateFieldValuesExternally({
+          formId: FORM_TYPES.COMPONENT_INSTANCE_FORM,
+          values: formValues,
+        }),
+      );
+    }
+    const result = await dispatch(
       previewApi.endpoints.updateComponent.initiate(valuePayload, {
         fixedCacheKey: componentToUpdateId,
       }),
     );
+    // If the server rejected the values, the form shows the previous ones.
+    if (formValues && 'error' in result) {
+      const previousFormValues = propValuesToFormValues(
+        Object.fromEntries(
+          Object.keys(values).map((propName) => [
+            propName,
+            model.resolved[propName],
+          ]),
+        ),
+        componentToUpdateId,
+        componentMetadata,
+        formTransforms,
+      );
+      if (previousFormValues) {
+        dispatch(
+          updateFieldValuesExternally({
+            formId: FORM_TYPES.COMPONENT_INSTANCE_FORM,
+            values: previousFormValues,
+          }),
+        );
+      }
+    }
 
     // If resetSelection is not undefined, it means a component was deselected
     // before it's values were updated, and should be re-selected now that the

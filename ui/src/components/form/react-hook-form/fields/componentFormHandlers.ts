@@ -1,7 +1,15 @@
+import { useEffect } from 'react';
+
+import { useAppSelector, useAppStore } from '@/app/hooks';
 import {
   forgetPendingFormEdit,
   trackPendingFormEdit,
 } from '@/components/form/react-hook-form/hooks/useDebouncedFormState';
+import { FORM_TYPES } from '@/features/form/constants';
+import {
+  externalFieldUpdateComplete,
+  selectIsFieldUpdatedExternally,
+} from '@/features/form/formStateSlice';
 import {
   isEvaluatedComponentModel,
   syncPropSourcesToResolvedValues,
@@ -12,6 +20,7 @@ import { setPreviewBackgroundUpdate } from '@/features/pagePreview/previewSlice'
 import { getPropsValues } from './componentFormData';
 import { ComponentPreviewUpdateEvent } from './componentPreviewEvents';
 
+import type { UseFormReturn } from 'react-hook-form';
 import type { PropsValues } from '@drupal-canvas/types';
 import type { Dispatch } from '@reduxjs/toolkit';
 import type { PendingFormEdit } from '@/components/form/react-hook-form/hooks/useDebouncedFormState';
@@ -26,6 +35,20 @@ export const POLLED_BACKGROUND_TIMEOUT = 1000;
 export interface PolledBackgroundUpdate extends PendingFormEdit {
   timer: number;
 }
+
+/**
+ * Drops a field's backend update that waits for POLLED_BACKGROUND_TIMEOUT.
+ */
+export const cancelPolledBackgroundUpdate = (
+  polledBackgroundUpdate: React.MutableRefObject<PolledBackgroundUpdate | null>,
+) => {
+  const update = polledBackgroundUpdate.current;
+  if (update) {
+    clearTimeout(update.timer);
+    forgetPendingFormEdit(update);
+    polledBackgroundUpdate.current = null;
+  }
+};
 
 /**
  * Dependencies needed for component form state handling.
@@ -114,11 +137,7 @@ export const createComponentFormStateHandler = (
         });
       };
       if (backgroundPreviewUpdate) {
-        const previousUpdate = deps.polledBackgroundUpdate.current;
-        if (previousUpdate) {
-          clearTimeout(previousUpdate.timer);
-          forgetPendingFormEdit(previousUpdate);
-        }
+        cancelPolledBackgroundUpdate(deps.polledBackgroundUpdate);
         // If we're doing a background update, debounce that so we don't make
         // multiple requests for a single update. If we're not doing a
         // background preview update, we should schedule this immediately -
@@ -147,4 +166,55 @@ export const createComponentFormStateHandler = (
       resolved,
     });
   };
+};
+
+/**
+ * Shows a value that an external update set in the form state in this field.
+ *
+ * updateExistingComponentValues() writes the value with
+ * updateFieldValuesExternally(), so the form does not have to be rebuilt and
+ * other fields keep their focus and unsent typing. This hook sets the value in
+ * react-hook-form and clears the field's flag.
+ *
+ * The external value wins over the field's own pending write: pass
+ * cancelPendingWrite to drop a write that waits for its debounce timeout, its
+ * background update or Drupal AJAX to stop.
+ *
+ * @see propValuesToFormValues
+ */
+export const useRespondToComponentFormUpdates = (
+  fieldName: string,
+  rhfContext: UseFormReturn | null,
+  dispatch: Dispatch,
+  cancelPendingWrite: () => void,
+) => {
+  const formId = FORM_TYPES.COMPONENT_INSTANCE_FORM;
+  const store = useAppStore();
+  const isUpdated = useAppSelector((state) =>
+    selectIsFieldUpdatedExternally(state, { formId, fieldName }),
+  );
+  useEffect(() => {
+    if (!isUpdated || !rhfContext) {
+      return;
+    }
+    cancelPendingWrite();
+    rhfContext.setValue(
+      fieldName,
+      store.getState().formState[formId].values[fieldName],
+      {
+        shouldValidate: false,
+        shouldDirty: false,
+        shouldTouch: false,
+      },
+    );
+    dispatch(externalFieldUpdateComplete({ formId, fieldName }));
+  }, [
+    isUpdated,
+    fieldName,
+    formId,
+    rhfContext,
+    dispatch,
+    store,
+    cancelPendingWrite,
+  ]);
 };

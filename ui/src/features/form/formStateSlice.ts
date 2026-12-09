@@ -9,6 +9,10 @@ import type { InputMessage } from '@/types/Form';
 export interface FormState {
   values: Record<string, any>;
   errors: Record<string, InputMessage>;
+  // Names of fields whose value an external update, such as from the AI
+  // assistant, set in `values` and that react-hook-form does not show yet.
+  // @see useRespondToComponentFormUpdates
+  externalUpdates?: string[];
 }
 
 export interface FormStateSliceFormsState {
@@ -50,6 +54,16 @@ type ClearFieldErrorPayload = {
 type RemoveFieldValuePayload = {
   formId: FormId;
   fieldName: string | string[];
+};
+
+type UpdateFieldValuesExternallyPayload = {
+  formId: FormId;
+  values: Record<string, any>;
+};
+
+type ExternalFieldUpdateCompletePayload = {
+  formId: FormId;
+  fieldName: string;
 };
 
 type SetFieldValuePayload = {
@@ -134,6 +148,41 @@ export const formStateSlice = createSlice({
         return newState;
       },
     ),
+    // Sets field values from outside the form, and flags the fields so that
+    // they show the values without rebuilding the form.
+    updateFieldValuesExternally: create.reducer(
+      (state, action: PayloadAction<UpdateFieldValuesExternallyPayload>) => {
+        const { formId, values } = action.payload;
+        const fieldNames = Object.keys(values);
+        return {
+          ...state,
+          [formId]: {
+            ...state[formId],
+            values: { ...state[formId].values, ...values },
+            externalUpdates: [
+              ...(state[formId].externalUpdates ?? []).filter(
+                (fieldName) => !fieldNames.includes(fieldName),
+              ),
+              ...fieldNames,
+            ],
+          },
+        };
+      },
+    ),
+    externalFieldUpdateComplete: create.reducer(
+      (state, action: PayloadAction<ExternalFieldUpdateCompletePayload>) => {
+        const { formId, fieldName } = action.payload;
+        return {
+          ...state,
+          [formId]: {
+            ...state[formId],
+            externalUpdates: (state[formId].externalUpdates ?? []).filter(
+              (name) => name !== fieldName,
+            ),
+          },
+        };
+      },
+    ),
     removeFieldValue: create.reducer(
       (state, action: PayloadAction<RemoveFieldValuePayload>) => {
         const formState = state[action.payload.formId];
@@ -189,6 +238,11 @@ export const selectFieldValue = createSelector(
     formState[identifiers.formId]?.values[identifiers.fieldName] || null,
 );
 
+export const selectIsFieldUpdatedExternally = (
+  state: RootState,
+  { formId, fieldName }: FieldIdentifier,
+) => !!state.formState[formId]?.externalUpdates?.includes(fieldName);
+
 export const selectFieldError = createSelector(
   [selectFormState, selectFieldIdentifiers],
   (formState: FormStateSliceState, identifiers: FieldIdentifier) =>
@@ -204,4 +258,6 @@ export const {
   clearFieldError,
   clearFieldValues,
   removeFieldValue,
+  updateFieldValuesExternally,
+  externalFieldUpdateComplete,
 } = formStateSlice.actions;

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { Controller } from 'react-hook-form';
 
 import { useAppSelector } from '@/app/hooks';
@@ -27,7 +27,11 @@ import {
   resolveOptionsOverrides,
 } from './componentFieldValidation';
 import { propInputData } from './componentFormData';
-import { createComponentFormStateHandler } from './componentFormHandlers';
+import {
+  cancelPolledBackgroundUpdate,
+  createComponentFormStateHandler,
+  useRespondToComponentFormUpdates,
+} from './componentFormHandlers';
 import { FieldErrorDisplay } from './FieldErrorDisplay';
 import { useComponentFieldHandlers } from './useComponentFieldHandlers';
 
@@ -78,32 +82,30 @@ export const ComponentFormField = <P extends Record<string, any>>({
   ) as unknown as React.ComponentType<P>;
 
   // Store update handler.
-  const updateLayoutModelStore = (() => {
-    const formStateToLayoutModelStore = createComponentFormStateHandler(
-      componentFormInputInfo,
-    );
-    const debounceFormStateToLayoutModelStore = useDebouncedFormState(
-      formStateToLayoutModelStore,
-    );
-    return (newFormState: PropsValues) => {
-      const elementType =
-        props.attributes?.type || props.attributes?.['data-canvas-type'];
-      // Debounce isn't needed for elements that only have an on/off state.
-      const shouldDebounce =
-        !isScalarProp ||
-        components?.[selectedComponentType]?.source !== 'Code component' ||
-        !['checkbox', 'radio'].includes(elementType as string);
-      if (shouldDebounce) {
-        debounceFormStateToLayoutModelStore(
-          newFormState,
-          inputAndUiData,
-          formState,
-        );
-      } else {
-        formStateToLayoutModelStore(newFormState, inputAndUiData, formState);
-      }
-    };
-  })();
+  const formStateToLayoutModelStore = createComponentFormStateHandler(
+    componentFormInputInfo,
+  );
+  const debounceFormStateToLayoutModelStore = useDebouncedFormState(
+    formStateToLayoutModelStore,
+  );
+  const updateLayoutModelStore = (newFormState: PropsValues) => {
+    const elementType =
+      props.attributes?.type || props.attributes?.['data-canvas-type'];
+    // Debounce isn't needed for elements that only have an on/off state.
+    const shouldDebounce =
+      !isScalarProp ||
+      components?.[selectedComponentType]?.source !== 'Code component' ||
+      !['checkbox', 'radio'].includes(elementType as string);
+    if (shouldDebounce) {
+      debounceFormStateToLayoutModelStore(
+        newFormState,
+        inputAndUiData,
+        formState,
+      );
+    } else {
+      formStateToLayoutModelStore(newFormState, inputAndUiData, formState);
+    }
+  };
 
   // Adjusts select options for _none handling and identifies multi-input props.
   const propsOverrides = resolveOptionsOverrides(
@@ -117,26 +119,52 @@ export const ComponentFormField = <P extends Record<string, any>>({
     inputAndUiData,
   );
 
-  const { stableOnChange, stableOnBlur, fieldContextValue, latestPropsRef } =
-    useComponentFieldHandlers({
-      fieldName,
-      props,
-      formState,
-      dispatch,
-      formContext,
-      inputAndUiData,
-      propName,
-      selectedComponent,
-      transforms,
-      multipleInputsSingleValue,
-      updateLayoutModelStore,
-    });
+  const {
+    stableOnChange,
+    stableOnBlur,
+    fieldContextValue,
+    latestPropsRef,
+    cancelQueuedWrites,
+  } = useComponentFieldHandlers({
+    fieldName,
+    props,
+    formState,
+    dispatch,
+    formContext,
+    inputAndUiData,
+    propName,
+    selectedComponent,
+    transforms,
+    multipleInputsSingleValue,
+    updateLayoutModelStore,
+  });
+
+  // Drops this field's writes that wait for Drupal AJAX to stop, for the
+  // debounce timeout or for the background update.
+  const { polledBackgroundUpdate } = componentFormInputInfo;
+  const cancelPendingWrites = useCallback(() => {
+    cancelQueuedWrites();
+    debounceFormStateToLayoutModelStore.cancel();
+    cancelPolledBackgroundUpdate(polledBackgroundUpdate);
+  }, [
+    cancelQueuedWrites,
+    debounceFormStateToLayoutModelStore,
+    polledBackgroundUpdate,
+  ]);
 
   useUndoRedoSync(
     fieldName,
     () => getCurrentValueFromProps(props),
     rhfContext,
     'layoutModel',
+  );
+  // Shows a value that the AI assistant set, without rebuilding the form. The
+  // external value replaces a pending write of this field.
+  useRespondToComponentFormUpdates(
+    fieldName,
+    rhfContext,
+    dispatch,
+    cancelPendingWrites,
   );
   useComponentInitialValue(
     dispatch,

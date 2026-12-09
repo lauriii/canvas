@@ -1,4 +1,7 @@
-import { getPropsValues } from '@/components/form/react-hook-form/fields/componentFormData';
+import {
+  getPropsValues,
+  propValuesToFormValues,
+} from '@/components/form/react-hook-form/fields/componentFormData';
 
 describe('componentFormData - getPropsValues propSource fallback', () => {
   const selectedComponent = 'test-uuid';
@@ -98,5 +101,80 @@ describe('componentFormData - getPropsValues propSource fallback', () => {
     );
 
     expect(propsValues.date_time).toBe('2026-01-15T14:30:00.000Z');
+  });
+});
+
+describe('componentFormData - propValuesToFormValues', () => {
+  const uuid = 'test-uuid';
+  const component = {
+    propSources: {
+      heading: { jsonSchema: { type: 'string' } },
+      count: { jsonSchema: { type: 'integer' } },
+      featured: { jsonSchema: { type: 'boolean' } },
+      body: {
+        jsonSchema: { type: 'string', contentMediaType: 'text/html' },
+      },
+      style: { jsonSchema: { type: 'string', enum: ['primary'] } },
+      href: { jsonSchema: { type: 'string', format: 'uri' } },
+      date: { jsonSchema: { type: 'string', format: 'date' } },
+      image: { jsonSchema: { type: 'object' } },
+      tags: { jsonSchema: { type: 'array' } },
+      empty: { jsonSchema: { type: 'string' } },
+    },
+  };
+  // As the component instance form sends them.
+  const transforms = {
+    heading: { mainProperty: { multiple: false } },
+    count: { mainProperty: {} },
+    featured: { mainProperty: {} },
+    body: { mainProperty: { name: 'value' } },
+    style: {},
+    href: { link: {} },
+    date: { mainProperty: {}, dateTime: {} },
+    image: { mainProperty: { name: 'target_id' }, mediaSelection: {} },
+    tags: { mainProperty: { multiple: true } },
+    empty: { mainProperty: {} },
+  };
+
+  it('maps scalar props with a one-element widget to their element', () => {
+    expect(
+      propValuesToFormValues(
+        { heading: 'Hello', count: 3, featured: true, empty: null },
+        uuid,
+        component,
+        transforms,
+      ),
+    ).toEqual({
+      [`canvas_component_props[${uuid}][heading][0][value]`]: 'Hello',
+      [`canvas_component_props[${uuid}][count][0][value]`]: 3,
+      [`canvas_component_props[${uuid}][featured][0][value]`]: true,
+      [`canvas_component_props[${uuid}][empty][0][value]`]: '',
+    });
+  });
+
+  it.each(['body', 'style', 'href', 'date', 'image', 'tags', 'missing'])(
+    'returns null when the %s prop is among the values',
+    (propName) => {
+      expect(
+        propValuesToFormValues(
+          { heading: 'Hello', [propName]: 'x' },
+          uuid,
+          component,
+          transforms,
+        ),
+      ).toBe(null);
+    },
+  );
+
+  it('returns null for a component without prop sources', () => {
+    expect(
+      propValuesToFormValues({ heading: 'Hello' }, uuid, {}, transforms),
+    ).toBe(null);
+  });
+
+  it('returns null without the transforms of the form', () => {
+    expect(
+      propValuesToFormValues({ heading: 'Hello' }, uuid, component, undefined),
+    ).toBe(null);
   });
 });

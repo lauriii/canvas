@@ -2,11 +2,13 @@ import { makeStore } from '@/app/store';
 import {
   clearFieldError,
   clearFieldValues,
+  externalFieldUpdateComplete,
   formStateSlice,
   initialState,
   setCurrentComponent,
   setFieldError,
   setFieldValue,
+  updateFieldValuesExternally,
 } from '@/features/form/formStateSlice';
 
 const formId = 'component_instance_form';
@@ -98,5 +100,42 @@ describe('Form state slice 🔪', () => {
     expect(
       store.getState().formState.component_instance_form.values,
     ).to.deep.eq({});
+  });
+
+  it('Should set field values externally and flag them until they are shown', () => {
+    let state = formStateSlice.reducer(
+      initialState,
+      setFieldValue({ formId, fieldName: 'typed', value: 'Draft' }),
+    );
+    state = formStateSlice.reducer(
+      state,
+      updateFieldValuesExternally({
+        formId,
+        values: { [fieldName]: 'From AI', other: 'Also from AI' },
+      }),
+    );
+    // A second update of the same field flags it once.
+    state = formStateSlice.reducer(
+      state,
+      updateFieldValuesExternally({ formId, values: { [fieldName]: 'Later' } }),
+    );
+    expect(state.component_instance_form.values).to.deep.eq({
+      typed: 'Draft',
+      b741: 'Later',
+      other: 'Also from AI',
+    });
+    expect(state.component_instance_form.externalUpdates).to.deep.eq([
+      'other',
+      fieldName,
+    ]);
+
+    state = formStateSlice.reducer(
+      state,
+      externalFieldUpdateComplete({ formId, fieldName }),
+    );
+    expect(state.component_instance_form.externalUpdates).to.deep.eq(['other']);
+    // Selecting another component drops the flags with the values.
+    state = formStateSlice.reducer(state, clearFieldValues(formId));
+    expect(state.component_instance_form.externalUpdates).to.eq(undefined);
   });
 });

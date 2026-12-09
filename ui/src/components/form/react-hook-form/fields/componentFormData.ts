@@ -10,7 +10,11 @@ import type {
   ComponentModel,
   EvaluatedComponentModel,
 } from '@/features/layout/layoutModelSlice';
-import type { FieldDataItem, PropSourceComponent } from '@/types/Component';
+import type {
+  CanvasComponent,
+  FieldDataItem,
+  PropSourceComponent,
+} from '@/types/Component';
 import type { InputUIData } from '@/types/Form';
 import type { TransformConfig, Transforms } from '@/utils/transforms';
 
@@ -28,6 +32,68 @@ export function toPropName(inputName: string, selectedComponent: string) {
   return inputName
     .replace(`canvas_component_props[${selectedComponent}][`, '')
     .replace(/\].*$/, '');
+}
+
+/**
+ * Maps prop values to the form element values that show them, keyed by name.
+ *
+ * An external update, such as from the AI assistant, writes these into the
+ * form state, and useRespondToComponentFormUpdates() sets them through
+ * react-hook-form. The form stays mounted, so other fields keep their focus
+ * and unsent typing.
+ *
+ * This works for a scalar prop whose widget has one element that holds the
+ * prop value as is, such as a text, number or checkbox element. For any other
+ * prop it returns null, and the form must be rebuilt instead. Examples are an
+ * enum or a value with a format, such as a link or a date, whose widget
+ * elements hold other values. Formatted text and media widgets also keep state
+ * outside react-hook-form.
+ *
+ * @param {object} values
+ *   Prop values, keyed by prop name.
+ * @param {string} selectedComponent
+ *   The ID of the component instance.
+ * @param {CanvasComponent|undefined} component
+ *   The component, from the components list.
+ * @param {TransformConfig|undefined} transformConfig
+ *   The transforms of the component's form, keyed by prop name.
+ *
+ * @return {object|null}
+ *   Form element values keyed by element name, or null if a prop's widget
+ *   cannot take its value through react-hook-form.
+ *
+ * @see useRespondToComponentFormUpdates
+ */
+export function propValuesToFormValues(
+  values: PropsValues,
+  selectedComponent: string,
+  component: CanvasComponent | undefined,
+  transformConfig: TransformConfig | undefined,
+): PropsValues | null {
+  if (!isPropSourceComponent(component)) {
+    return null;
+  }
+  const formValues: PropsValues = {};
+  for (const [propName, value] of Object.entries(values)) {
+    const jsonSchema = component.propSources[propName]?.jsonSchema;
+    const { mainProperty, ...otherTransforms } =
+      transformConfig?.[propName] ?? {};
+    if (
+      !jsonSchema ||
+      !['string', 'number', 'integer', 'boolean'].includes(jsonSchema.type) ||
+      jsonSchema.enum ||
+      jsonSchema.format ||
+      'contentMediaType' in jsonSchema ||
+      !mainProperty ||
+      mainProperty.multiple ||
+      Object.keys(otherTransforms).length > 0
+    ) {
+      return null;
+    }
+    const elementName = `canvas_component_props[${selectedComponent}][${propName}][0][${mainProperty.name ?? 'value'}]`;
+    formValues[elementName] = value ?? '';
+  }
+  return formValues;
 }
 
 export const isDateOnly = (val: string): boolean =>

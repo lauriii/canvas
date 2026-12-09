@@ -406,3 +406,25 @@ However, if there is Vanilla JS that impacts the layout of elements within the f
 Some of the complexity introduced by Drupal Canvas based component + entity forms is not due to them being rendered in React, but instead because of the need to accommodate auto-save and real time preview updates. Reshaping of data that would occur on form submission is instead done in real time, which necessitates some extra plumbing such as the [3.4 Transforms](#34-transforms) covered earlier in this document.
 
 One example is additional logic required for autocomplete. Although the form element is rerendering to display the autocomplete suggestions, additional logic is required to ensure the autocomplete suggestion process is not triggering a preview update until a selection is made.
+
+### 3.6 Updates from outside the form
+Code outside the form, such as the AI assistant, changes component prop values with `updateExistingComponentValues()`
+(see `ui/src/features/layout/layoutModelSlice.ts`).
+
+It first writes the user's pending form edits and waits for their PATCH responses, as undo and redo do. The update then
+builds on those edits, and a late edit cannot overwrite it.
+
+If the component is selected, its form must show the new values:
+- For a scalar prop whose widget has one `HTML form control element` that holds the prop value as is (for example a
+  text, number or checkbox element), the value is written to the [formState slice](../ui/src/features/form/formStateSlice.ts)
+  with `updateFieldValuesExternally()` before the PATCH is sent. `useRespondToComponentFormUpdates()` then sets it in
+  react-hook-form and cancels that field's pending write. The form stays mounted, so other fields keep their focus and
+  unsent typing, and their later edits carry the new value. If the server rejects the update, the previous values are
+  written back the same way.
+- For any other prop, the form is rebuilt: the component is deselected and selected again. This covers enums and values
+  with a `format`, such as links and dates, whose `field widget`s use other values or several elements, and widgets that
+  keep state outside react-hook-form, such as CKEditor 5 (see [3.5.1](#351-ckeditor-5-and-perhaps-anything-with-existing-support-for-use-in-react))
+  and the media library. Every field then loses its focus.
+
+`propValuesToFormValues()` in `ui/src/components/form/react-hook-form/fields/componentFormData.ts` decides which case
+applies, from the prop's JSON schema and the [3.4 Transforms](#34-transforms) of the form.
