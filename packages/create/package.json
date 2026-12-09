@@ -28,7 +28,7 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.0.0",
-    "@sindresorhus/slugify": "^3.0.0",
+    "@sindresorhus/slugify": "^4.0.0",
     "chalk": "^6.0.0",
     "commander": "^15.0.0",
     "cross-spawn": "^7.1.2",
