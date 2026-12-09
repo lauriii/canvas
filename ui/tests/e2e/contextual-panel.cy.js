@@ -313,7 +313,7 @@ describe('Contextual panel', () => {
     cy.getIframeBody().findByText('A heading element').should('exist');
   });
 
-  it('should show "Edit <component> code" for code components in context menu', () => {
+  it('should show "Edit code component" for code components in context menu', () => {
     cy.loadURLandWaitForCanvasLoaded();
     // Wait for the preview iframe to load
     cy.get('iframe[data-canvas-preview]').should('exist');

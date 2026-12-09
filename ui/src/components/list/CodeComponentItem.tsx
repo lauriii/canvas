@@ -45,8 +45,8 @@ interface CodeComponentItemProps {
   disabled?: boolean;
   insertMenuItem?: React.ReactNode;
   menuTitleItems?: React.ReactNode;
-  // Edit's Library ("Add"): Insert, plus "Edit <name> code" under "Change for
-  // all pages" for users who may edit code components.
+  // Edit's Library ("Add"): Insert, plus "Edit code component" under "Change
+  // for all pages" for users who may edit code components.
   insertOnly?: boolean;
   // "Hide in Edit mode" or "Show in Edit mode", where the Edit-mode kit is
   // chosen.
@@ -133,7 +133,7 @@ const CodeComponentItem: React.FC<CodeComponentItemProps> = ({
           <UnifiedMenu.Separator />
           <UnifiedMenu.Label>{CHANGE_FOR_ALL_PAGES}</UnifiedMenu.Label>
           <UnifiedMenu.Item onClick={handleEditClick}>
-            Edit {component.name} code
+            Edit code component
           </UnifiedMenu.Item>
         </>
       )}

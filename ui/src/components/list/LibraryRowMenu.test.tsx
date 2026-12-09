@@ -111,7 +111,7 @@ describe('Library row menus', () => {
   });
 
   describe('in Edit (insert only)', () => {
-    it('offers Insert and "Edit Card code" under "Change for all pages"', async () => {
+    it('offers Insert and "Edit code component" under "Change for all pages"', async () => {
       permissions.add('codeComponents');
       const store = renderRow(
         <CodeComponentItem
@@ -123,9 +123,11 @@ describe('Library row menus', () => {
       );
 
       expect(await screen.findByText('Change for all pages')).toBeVisible();
-      expect(menuItemNames()).toEqual(['Insert', 'Edit Card code']);
+      expect(menuItemNames()).toEqual(['Insert', 'Edit code component']);
 
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Edit Card code' }));
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: 'Edit code component' }),
+      );
       expect(screen.getByTestId('location')).toHaveTextContent(
         '/code-editor/component/card',
       );
