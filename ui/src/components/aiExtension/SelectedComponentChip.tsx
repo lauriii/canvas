@@ -54,9 +54,9 @@ const SelectedComponentChip = ({
   // selection would show those placements instead.
   const isLocked = turnScope !== null;
   const selectedUuid = useAppSelector(selectSelectedComponentUuid);
-  const { unsetSelectedComponent } = useComponentSelection();
   const uuid = isLocked ? turnScope.componentUuid : selectedUuid;
-  // Selects the node, not the whole layout, for the name lookup.
+  // Selects the node, not the layout, so a layout edit elsewhere (every
+  // placement during a turn) does not re-render the chip.
   const node = useAppSelector((state) =>
     uuid ? findComponentByUuid(selectLayout(state), uuid) : null,
   );
@@ -86,18 +86,33 @@ const SelectedComponentChip = ({
           {name}
         </span>
       </Tooltip>
-      <Tooltip content="Deselect">
-        <button
-          type="button"
-          aria-label={`Deselect ${name}`}
-          className={styles.deselectButton}
-          onClick={unsetSelectedComponent}
-          disabled={isLocked}
-        >
-          <Cross2Icon width={10} height={10} />
-        </button>
-      </Tooltip>
+      <DeselectButton name={name} disabled={isLocked} />
     </div>
+  );
+};
+
+// A separate component because useComponentSelection() subscribes to the
+// layout and the route: a layout edit re-renders only this button.
+const DeselectButton = ({
+  name,
+  disabled,
+}: {
+  name: string;
+  disabled: boolean;
+}) => {
+  const { unsetSelectedComponent } = useComponentSelection();
+  return (
+    <Tooltip content="Deselect">
+      <button
+        type="button"
+        aria-label={`Deselect ${name}`}
+        className={styles.deselectButton}
+        onClick={unsetSelectedComponent}
+        disabled={disabled}
+      >
+        <Cross2Icon width={10} height={10} />
+      </button>
+    </Tooltip>
   );
 };
 
