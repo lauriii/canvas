@@ -70,9 +70,13 @@ const runQueuedCallbacks = () => {
  * Runs a callback once pending edits are in the store.
  *
  * Callbacks run in the order they were passed, so undo or redo pressed again
- * while an earlier press waits is applied after it.
+ * while an earlier press waits is applied after it. Updates from outside the
+ * form, such as from the AI assistant, wait the same way, so they build on the
+ * edits and are not overwritten by them.
+ *
+ * @see updateExistingComponentValues
  */
-const afterPendingEdits = (callback: () => void) => {
+export const afterPendingEdits = (callback: () => void) => {
   queuedCallbacks.push(callback);
   if (queuedCallbacks.length === 1) {
     runQueuedCallbacks();

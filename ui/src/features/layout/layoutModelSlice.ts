@@ -7,6 +7,7 @@ import {
   selectEditorFrameContext,
   setSelection,
 } from '@/features/ui/uiSlice';
+import { afterPendingEdits } from '@/hooks/useUndoRedo';
 import { previewApi } from '@/services/preview';
 import { hasSlotDefinitions, isPropSourceComponent } from '@/types/Component';
 import { setCanvasDrupalSetting } from '@/utils/drupal-globals';
@@ -1127,9 +1128,20 @@ export const addNewComponentToLayout =
     );
   };
 
+// Updates prop values of a component instance from outside its form, such as
+// from the AI assistant.
+//
+// Payload properties:
+// - componentToUpdateId: The UUID of the component instance.
+// - values: Resolved prop values, keyed by prop name.
+// - sources: Optional prop sources, keyed by prop name.
 export const updateExistingComponentValues =
   (payload: any): AppThunk =>
   async (dispatch, getState) => {
+    // Write the user's pending form edits first and wait for their PATCH
+    // responses. Otherwise this update is built from a model without them,
+    // and a late edit carries the old values of the props updated here.
+    await new Promise<void>((resolve) => afterPendingEdits(resolve));
     const state = getState();
     const components: ComponentsList | undefined = state?.componentAndLayoutApi
       ?.queries?.['getComponents(undefined)']?.data as

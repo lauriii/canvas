@@ -23,9 +23,16 @@ import {
   UndoRedoActionCreators,
 } from '@/features/ui/uiSlice';
 import { componentAndLayoutApi } from '@/services/componentAndLayout';
-import { previewApi } from '@/services/preview';
+import {
+  endUpdateComponentRequest,
+  previewApi,
+  startUpdateComponentRequest,
+} from '@/services/preview';
+import { isAjaxing } from '@/utils/isAjaxing';
 
 import layoutFixture from '../../fixtures/layout-default.json';
+
+vi.mock('@/utils/isAjaxing', () => ({ isAjaxing: vi.fn() }));
 
 let layout;
 
@@ -407,6 +414,14 @@ describe('Add new component to layout', () => {
 });
 
 describe('Update existing component values', () => {
+  beforeEach(() => {
+    vi.mocked(isAjaxing).mockReturnValue(false);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('Should re-select a selected component through Redux only', async () => {
     const store = makeStore();
     const uuid = 'static-static-card2df';
@@ -443,5 +458,52 @@ describe('Update existing component values', () => {
     );
     // Deselected while the form re-renders, then the same component again.
     expect(selections).toEqual([[], [uuid]]);
+  });
+
+  it('Should wait for an in-flight component prop PATCH before it updates', async () => {
+    const store = makeStore();
+    const uuid = 'static-static-card2df';
+    store.dispatch(setLayoutModel(layout));
+    await store.dispatch(
+      componentAndLayoutApi.util.upsertQueryData('getComponents', undefined, {
+        'sdc.canvas_test_sdc.my-cta': { propSources: { text: {}, href: {} } },
+      }),
+    );
+    const updateComponent = vi
+      .spyOn(previewApi.endpoints.updateComponent, 'initiate')
+      .mockReturnValue(() => Promise.resolve({ data: {} }));
+
+    // A prop edit typed in the form is in flight.
+    startUpdateComponentRequest();
+    const update = store.dispatch(
+      updateExistingComponentValues({
+        componentToUpdateId: uuid,
+        values: { text: 'Updated' },
+      }),
+    );
+    await Promise.resolve();
+    expect(updateComponent).not.toHaveBeenCalled();
+
+    // Its response sets the model with the typed value of another prop.
+    store.dispatch(
+      setLayoutModel({
+        ...layout,
+        model: {
+          ...layout.model,
+          [uuid]: {
+            ...layout.model[uuid],
+            resolved: { ...layout.model[uuid].resolved, href: '/typed' },
+          },
+        },
+      }),
+    );
+    endUpdateComponentRequest();
+    await update;
+
+    // The update is built on the model with the typed value.
+    expect(updateComponent.mock.calls[0][0].model.resolved).toMatchObject({
+      text: 'Updated',
+      href: '/typed',
+    });
   });
 });
