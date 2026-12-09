@@ -20,16 +20,17 @@ import type {
 /**
  * The Edit-mode kit: which components and patterns editors can add.
  *
- * Site builders choose it in Build's Library, folder by folder, and item by
- * item where an item differs from its folder. An item's visibility resolves
- * from its own setting, then its folder's, then its source's default: Drupal's
- * "System" blocks are hidden by default, and page template components and the
- * "Page content" marker are never offered on pages. So a site that was never
- * set up already offers a sensible kit.
+ * Site builders choose it in Build's Editors' library, folder by folder, and
+ * item by item where an item differs from its folder. An item's visibility
+ * resolves from its own setting, then its folder's, then its source's
+ * default: Drupal's "System" blocks are hidden by default, and page template
+ * components and the "Page content" marker are never offered on pages. So a
+ * site that was never set up already offers a sensible kit.
  *
- * The Build home's "What editors see in Add" card sums it up. Edit's Library
- * ("Add") and the Edit home's "Start from a pattern" leave hidden items out
- * for everyone, builders included, so Edit shows exactly what editors get.
+ * Build's Editors' library section sums it up, and its navigation entry
+ * counts it ("14 of 37"). Edit's Library ("Add") and the Edit home's "Start
+ * from a pattern" leave hidden items out for everyone, builders included, so
+ * Edit shows exactly what editors get.
  * Users who may administer components but can't reach Build choose the kit in
  * Edit's Library instead, where hidden items then stay listed and marked.
  *
@@ -292,23 +293,109 @@ export const describeFolderInEditMode = (
 };
 
 /**
+ * Counts how many items Edit offers, out of how many it can offer.
+ *
+ * Items that are never offered on a page, such as page template components,
+ * are not counted.
+ */
+export const countInEditMode = (
+  kind: EditModeKitKind,
+  items: EditModeKitItem[],
+  folders: FolderData | undefined,
+): { shown: number; total: number } => {
+  const offerable = items.filter((item) => !isNeverInEditMode(item));
+  return {
+    shown: offerable.filter(
+      (item) => !resolveInEditMode(kind, item, folders).hidden,
+    ).length,
+    total: offerable.length,
+  };
+};
+
+const NOUNS: Record<EditModeKitKind, [singular: string, plural: string]> = {
+  component: ['component', 'components'],
+  pattern: ['pattern', 'patterns'],
+};
+
+/**
+ * Says in one sentence what Edit's Add offers editors.
+ *
+ * For example "Editors can add 14 of 37 components and 1 of 1 pattern."
+ *
+ * @param counts
+ *   For each kind of item the user chooses, how many Edit offers, out of how
+ *   many it can offer.
+ *
+ * @see countInEditMode()
+ */
+export const summarizeEditorsLibrary = (
+  counts: Array<{ kind: EditModeKitKind; shown: number; total: number }>,
+): string => {
+  const parts = counts.map(({ kind, shown, total }) => {
+    const [singular, plural] = NOUNS[kind];
+    return total === 0
+      ? `no ${plural}`
+      : `${shown} of ${total} ${total === 1 ? singular : plural}`;
+  });
+  return `Editors can add ${parts.join(' and ')}.`;
+};
+
+/**
+ * Says that a change to what editors can add was saved, with Undo.
+ *
+ * @param name
+ *   The item or folder, e.g. "System".
+ * @param hidden
+ *   Whether editors no longer get it, or get it again.
+ * @param undo
+ *   Puts back the setting it had.
+ */
+export const toastInEditModeChange = (
+  name: string,
+  hidden: boolean,
+  undo: () => void,
+) =>
+  toast(`${name} ${hidden ? 'hidden from' : 'shown to'} editors`, {
+    action: { label: 'Undo', onClick: undo },
+    // The default toast is sized for a word or two.
+    style: {
+      width: 'auto',
+      maxWidth: '480px',
+      padding: '0 var(--space-2) 0 var(--space-3)',
+      gap: 'var(--space-3)',
+    },
+    actionButtonStyle: {
+      background: 'transparent',
+      color: 'inherit',
+      fontWeight: 600,
+      textDecoration: 'underline',
+    },
+  });
+
+/**
  * Returns a function that changes an item's own setting.
  *
  * The listing updates at once, and is restored with an error message if the
- * server rejects the change.
+ * server rejects the change. The function resolves to whether it was saved.
  */
 export const useSetHiddenInEditMode = () => {
   const [setComponentHidden] = useSetComponentHiddenInEditModeMutation();
   const [setPatternHidden] = useSetPatternHiddenInEditModeMutation();
 
   return useCallback(
-    async (kind: EditModeKitKind, id: string, hidden: boolean | null) => {
+    async (
+      kind: EditModeKitKind,
+      id: string,
+      hidden: boolean | null,
+    ): Promise<boolean> => {
       const setHidden =
         kind === 'component' ? setComponentHidden : setPatternHidden;
       try {
         await setHidden({ id, hidden }).unwrap();
+        return true;
       } catch {
         toast.error('Could not change it in Edit mode. Try again.');
+        return false;
       }
     },
     [setComponentHidden, setPatternHidden],
@@ -319,19 +406,19 @@ export const useSetHiddenInEditMode = () => {
  * Returns a function that changes a folder's setting.
  *
  * The folder updates at once, and is restored with an error message if the
- * server rejects the change.
+ * server rejects the change. The function resolves to whether it was saved.
  */
 export const useSetFolderHiddenInEditMode = () => {
   const { data: folders } = useGetFoldersQuery();
   const [setFolderHidden] = useSetFolderHiddenInEditModeMutation();
 
   return useCallback(
-    async (id: string, hidden: boolean | null) => {
+    async (id: string, hidden: boolean | null): Promise<boolean> => {
       // The listing's folders may show only some of their items, so the
       // folder's own record says what it holds.
       const folder = folders?.folders[id];
       if (!folder) {
-        return;
+        return false;
       }
       try {
         await setFolderHidden({
@@ -341,8 +428,10 @@ export const useSetFolderHiddenInEditMode = () => {
           items: folder.items ?? [],
           hidden,
         }).unwrap();
+        return true;
       } catch {
         toast.error('Could not change the folder in Edit mode. Try again.');
+        return false;
       }
     },
     [folders, setFolderHidden],

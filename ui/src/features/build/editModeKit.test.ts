@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { makeStore } from '@/app/store';
 import {
+  countInEditMode,
   describeFolderInEditMode,
   describeItemInEditMode,
   offeredInEditMode,
   resolveEditModeVisibility,
+  summarizeEditorsLibrary,
   withoutNeverInEditMode,
 } from '@/features/build/editModeKit';
 import { initialState as configurationInitialState } from '@/features/configuration/configurationSlice';
@@ -263,6 +265,35 @@ describe('Edit-mode kit resolution', () => {
         next: null,
       });
     });
+  });
+});
+
+describe("Editors' library summary", () => {
+  it('counts what Edit offers, leaving out what it never offers', () => {
+    expect(
+      countInEditMode(
+        'component',
+        [
+          item('a'),
+          item('b', true),
+          item('c', null, 'hidden'),
+          item('d', null, 'never'),
+        ],
+        folders(false, ['c']),
+      ),
+    ).toEqual({ shown: 2, total: 3 });
+  });
+
+  it('says what editors can add, in one sentence', () => {
+    expect(
+      summarizeEditorsLibrary([
+        { kind: 'component', shown: 14, total: 37 },
+        { kind: 'pattern', shown: 1, total: 1 },
+      ]),
+    ).toBe('Editors can add 14 of 37 components and 1 of 1 pattern.');
+    expect(
+      summarizeEditorsLibrary([{ kind: 'pattern', shown: 0, total: 0 }]),
+    ).toBe('Editors can add no patterns.');
   });
 });
 

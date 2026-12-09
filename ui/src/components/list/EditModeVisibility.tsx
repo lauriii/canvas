@@ -1,6 +1,13 @@
 import { useId } from 'react';
 import { EyeNoneIcon, EyeOpenIcon } from '@radix-ui/react-icons';
-import { Flex, IconButton, Switch, Text, Tooltip } from '@radix-ui/themes';
+import {
+  Button,
+  Flex,
+  IconButton,
+  Switch,
+  Text,
+  Tooltip,
+} from '@radix-ui/themes';
 
 import UnifiedMenu from '@/components/UnifiedMenu';
 import {
@@ -16,6 +23,7 @@ import {
   OVERRIDES_FOLDER,
   resolveInEditMode,
   SHOW_IN_EDIT_MODE,
+  toastInEditModeChange,
   useSetFolderHiddenInEditMode,
   useSetHiddenInEditMode,
 } from '@/features/build/editModeKit';
@@ -185,13 +193,102 @@ export const FolderInEditModeToggle: React.FC<{
 };
 
 /**
+ * A folder's "N of M in Edit" in Build's Editors' library, with a switch.
+ *
+ * The switch shows or hides the folder's items in Edit, except those with a
+ * setting of their own, and items put in the folder later follow it. Each
+ * change says so in a toast with Undo. A hidden folder with nothing Edit can
+ * offer says that items added later follow it. The switch is only enabled for users
+ * who may change folders.
+ *
+ * @see describeFolderInEditMode()
+ */
+export const FolderInEditSwitch: React.FC<{
+  folder: Pick<FolderInList, 'id' | 'name' | 'hiddenInEditMode'>;
+  items: EditModeKitItem[];
+}> = ({ folder, items }) => {
+  const countId = useId();
+  const setFolderHiddenInEditMode = useSetFolderHiddenInEditMode();
+  const inEditMode = describeFolderInEditMode(folder, items);
+  const change = async () => {
+    const previous = folder.hiddenInEditMode ?? null;
+    if (await setFolderHiddenInEditMode(folder.id, inEditMode.next)) {
+      toastInEditModeChange(
+        folder.name,
+        !inEditMode.hidden,
+        () => void setFolderHiddenInEditMode(folder.id, previous),
+      );
+    }
+  };
+  return (
+    <Flex align="center" gap="2">
+      <Switch
+        size="1"
+        aria-label={`Show ${folder.name} folder in Edit`}
+        aria-describedby={countId}
+        checked={!inEditMode.hidden}
+        disabled={!canChooseFolderInEditMode()}
+        onCheckedChange={() => void change()}
+      />
+      <Text
+        size="2"
+        weight={inEditMode.total > 0 ? 'medium' : undefined}
+        color={inEditMode.total > 0 ? undefined : 'gray'}
+        id={countId}
+        data-testid="canvas-folder-in-edit-mode"
+      >
+        {inEditMode.total > 0
+          ? `${inEditMode.shown} of ${inEditMode.total} in Edit`
+          : inEditMode.hidden
+            ? 'Hidden · items added later follow the folder'
+            : 'Shown'}
+      </Text>
+    </Flex>
+  );
+};
+
+/**
+ * Returns a function that changes an item's own setting, and says so in a
+ * toast with Undo, as Build does for every change to what editors can add.
+ *
+ * @param kind
+ *   The kind of item.
+ * @param item
+ *   The item, as listed.
+ * @param name
+ *   The item's name, for the toast: "Search form hidden from editors".
+ */
+const useChangeItemInEditMode = (
+  kind: EditModeKitKind,
+  item: EditModeKitItem,
+  name: string,
+  inEditMode: ItemInEditMode,
+) => {
+  const setHiddenInEditMode = useSetHiddenInEditMode();
+  return async (hidden: boolean | null) => {
+    const previous = item.hiddenInEditMode ?? null;
+    // Flipping the switch and resetting to the folder both turn it around.
+    if (await setHiddenInEditMode(kind, item.id, hidden)) {
+      toastInEditModeChange(
+        name,
+        !inEditMode.hidden,
+        () => void setHiddenInEditMode(kind, item.id, previous),
+      );
+    }
+  };
+};
+
+/**
  * Whether Edit offers an item, as a switch, with where that comes from.
  *
- * Build's section lists and item pages show it: "Shown" or "Hidden", then
- * "from folder", "overrides folder", "by default" or "Only in page
- * templates". The switch flips the item's own setting, as the Library's menu
- * item does, and is disabled for users who may not manage that kind of item
- * and for items that are never offered in Edit.
+ * Build's section lists, item pages and Editors' library show it: "Shown" or
+ * "Hidden", then "from folder", "overrides folder", "by default" or "Only in
+ * page templates". An item that overrides its folder (or, outside a folder,
+ * its default) offers "Reset to folder" ("Reset to default"), which clears
+ * its own setting. The switch flips the item's own setting, as the Library's
+ * menu item does, and is disabled for users who may not manage that kind of
+ * item and for items that are never offered in Edit. Each change says so in
+ * a toast with Undo.
  *
  * @param props.name
  *   The item's name, for the switch's accessible name: "Show <name> in Edit".
@@ -207,10 +304,11 @@ export const ShownInEditSwitch: React.FC<{
 }> = ({ kind, item, name, detailed = false }) => {
   const provenanceId = useId();
   const { data: folders } = useGetFoldersQuery();
-  const setHiddenInEditMode = useSetHiddenInEditMode();
   const inEditMode = describeItemInEditMode(kind, item, folders);
+  const change = useChangeItemInEditMode(kind, item, name, inEditMode);
   const folder = getItemFolder(kind, item.id, folders);
   const { from } = resolveInEditMode(kind, item, folders);
+  const mayChange = !inEditMode.never && canChooseEditModeKit(kind);
   let provenance: string;
   if (inEditMode.never) {
     provenance = NEVER_IN_EDIT_MODE;
@@ -234,21 +332,36 @@ export const ShownInEditSwitch: React.FC<{
             aria-label={`Show ${name} in Edit`}
             aria-describedby={provenanceId}
             checked={!inEditMode.hidden}
-            disabled={inEditMode.never || !canChooseEditModeKit(kind)}
-            onCheckedChange={() =>
-              void setHiddenInEditMode(kind, item.id, inEditMode.next)
-            }
+            disabled={!mayChange}
+            onCheckedChange={() => void change(inEditMode.next)}
           />
           {inEditMode.hidden ? 'Hidden' : 'Shown'}
         </Flex>
       </Text>
-      <Text size="1" color="gray" id={provenanceId}>
-        {provenance}
-        {detailed &&
-          (inEditMode.hidden
-            ? " · editors don't see it in Add"
-            : ' · editors find it in Add')}
-      </Text>
+      <Flex align="center" gap="1" wrap="wrap">
+        <Text size="1" color="gray" id={provenanceId}>
+          {provenance}
+          {detailed &&
+            (inEditMode.hidden
+              ? " · editors don't see it in Add"
+              : ' · editors find it in Add')}
+        </Text>
+        {inEditMode.overrides && mayChange && (
+          <>
+            <Text size="1" color="gray" aria-hidden="true">
+              ·
+            </Text>
+            <Button
+              size="1"
+              variant="ghost"
+              onClick={() => void change(null)}
+              aria-label={`Reset ${name} to ${inEditMode.overrides}`}
+            >
+              Reset to {inEditMode.overrides}
+            </Button>
+          </>
+        )}
+      </Flex>
     </Flex>
   );
 };
