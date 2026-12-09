@@ -218,6 +218,7 @@ The base UI components (e.g., `Checkbox`, `TextField`, `Select`) contain ref-bas
 - **`useComponentInitialValue`**: Dispatches initial field value to Redux on mount
 - **`useUndoRedoSync`**: Watches `latestUndoRedoActionId` in Redux; when undo/redo occurs, syncs RHF state back from Redux
 - **`useComponentFormInputInfo`**: Gathers contextual data (component type, transforms, prop name, whether it's a scalar prop, etc.)
+- **`useDebouncedFormState`**: Debounces the store write. Undo and redo do not flush it, because the write sends a PATCH. Text typed in the last 400 ms before undo can still be sent after the undo.
 
 ### Rendering
 
@@ -291,7 +292,7 @@ enhancedOnChange()
 
 - **`usePageDataFormInputInfo`**: Gathers simpler page data retrieval info
 - **`useUndoRedoSync`**: Same undo/redo support as component form
-- **`useDebouncedFormState`**: Debounces the store write. Undo and redo call `flushPendingFormEdits()` first, so text typed in the last 400 ms is written and then undone, instead of an earlier step. While Drupal AJAX runs, undo and redo wait for `drupalAjaxStop`.
+- **`useDebouncedFormState`**: Debounces the store write, with `flushBeforeUndoRedo` set. Undo and redo call `flushPendingFormEdits()` first, so text typed in the last 400 ms is written and then undone, instead of an earlier step. While Drupal AJAX runs, undo and redo wait for `drupalAjaxStop`.
 - **`useRespondToPageDataStoreUpdates`**: Watches for external pageData changes and syncs them to RHF
 
 ### On Change Flow

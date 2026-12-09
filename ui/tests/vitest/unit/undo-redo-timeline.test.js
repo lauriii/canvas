@@ -771,6 +771,7 @@ describe('Undo/redo with a pending page data edit', () => {
       () => ({
         writePageData: useDebouncedFormState(
           createPageDataFormStateHandler(store.dispatch),
+          { flushBeforeUndoRedo: true },
         ),
         undoRedo: useUndoRedo(),
       }),

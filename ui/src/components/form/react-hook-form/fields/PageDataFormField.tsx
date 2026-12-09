@@ -67,6 +67,7 @@ export const PageDataFormField = <P extends Record<string, any>>({
     const formStateToPageDataStore = createPageDataFormStateHandler(dispatch);
     const debounceFormStateToPageDataStore = useDebouncedFormState(
       formStateToPageDataStore,
+      { flushBeforeUndoRedo: true },
     );
     return (newFormState: PropsValues) => {
       const elementType =

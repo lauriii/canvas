@@ -6,7 +6,7 @@ import { DEBOUNCE_TIMEOUT } from '@/components/form/react-hook-form/fields/compo
 import type { DebouncedFunc } from 'lodash';
 
 /**
- * The debounced form state functions of all mounted form fields.
+ * The debounced form state functions that undo and redo flush.
  */
 const activeDebouncedFormStates = new Set<
   DebouncedFunc<(...args: any[]) => any>
@@ -27,13 +27,19 @@ export const flushPendingFormEdits = (): void => {
  * Returns a stable debounced version of formStateToStore and cancels any
  * pending call on unmount.
  *
- * While mounted, flushPendingFormEdits() can write a pending call at once.
+ * With flushBeforeUndoRedo, flushPendingFormEdits() writes a pending call at
+ * once while the field is mounted. Only use it when the store write is
+ * synchronous, such as for page data. Component prop writes send a PATCH, and
+ * flushing one before undo would make its response land after the undo.
  *
  * @param formStateToStore - The function to debounce for form state updates
+ * @param options - Options for the debounced function.
+ * @param options.flushBeforeUndoRedo - Whether undo and redo write a pending call first.
  * @returns The debounced version of the formStateToStore function
  */
 export const useDebouncedFormState = (
   formStateToStore: (...args: any[]) => any,
+  { flushBeforeUndoRedo = false }: { flushBeforeUndoRedo?: boolean } = {},
 ) => {
   // Always call the latest version of the callback.
   const callbackRef = useRef(formStateToStore);
@@ -49,13 +55,15 @@ export const useDebouncedFormState = (
   ).current;
 
   useEffect(() => {
-    activeDebouncedFormStates.add(debouncedFn);
+    if (flushBeforeUndoRedo) {
+      activeDebouncedFormStates.add(debouncedFn);
+    }
     return () => {
       activeDebouncedFormStates.delete(debouncedFn);
       // Cancel any pending debounced calls on unmount.
       debouncedFn.cancel();
     };
-  }, [debouncedFn]);
+  }, [debouncedFn, flushBeforeUndoRedo]);
 
   return debouncedFn;
 };
