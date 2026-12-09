@@ -766,10 +766,14 @@ describe('Undo/redo with a pending page data edit', () => {
     store = makeStore({
       pageData: { present: pageData, past: [], future: [] },
     });
-    // A page data field's debounced store write, as in PageDataFormField.
+    // Two page data fields' debounced store writes, as in PageDataFormField.
     ({ result } = renderHook(
       () => ({
         writePageData: useDebouncedFormState(
+          createPageDataFormStateHandler(store.dispatch),
+          { flushBeforeUndoRedo: true },
+        ),
+        writeOtherPageData: useDebouncedFormState(
           createPageDataFormStateHandler(store.dispatch),
           { flushBeforeUndoRedo: true },
         ),
@@ -807,6 +811,26 @@ describe('Undo/redo with a pending page data edit', () => {
     pageState = selectPageDataHistory(store.getState());
     expect(pageState.present).to.deep.include(typedPageData);
     expect(store.getState().ui.redoStack).to.have.lengthOf(0);
+  });
+
+  it('applies pending edits of two fields in the order they were made', () => {
+    // The first field is written before the second.
+    result.current.writePageData({ ...pageData, alias: '' });
+    act(() => vi.advanceTimersByTime(DEBOUNCE_TIMEOUT * 2));
+    // Each write holds a snapshot of the whole form. Here the second field is
+    // typed in first, so its snapshot has the old title.
+    result.current.writeOtherPageData({ ...pageData, alias: 'x' });
+    result.current.writePageData({ ...typedPageData, alias: 'x' });
+    act(() => result.current.undoRedo.dispatchUndo());
+
+    // Undo reverts the latest snapshot, which has the typed title.
+    const pageState = selectPageDataHistory(store.getState());
+    expect(pageState.present).to.deep.include({ ...pageData, alias: 'x' });
+    expect(pageState.future).to.have.lengthOf(1);
+    expect(pageState.future[0]).to.deep.include({
+      ...typedPageData,
+      alias: 'x',
+    });
   });
 
   it('waits for Drupal AJAX to stop before it undoes', () => {

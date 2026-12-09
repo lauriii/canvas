@@ -6,7 +6,8 @@ import { DEBOUNCE_TIMEOUT } from '@/components/form/react-hook-form/fields/compo
 import type { DebouncedFunc } from 'lodash';
 
 /**
- * The debounced form state functions that undo and redo flush.
+ * The debounced form state functions that undo and redo flush, in the order
+ * they were last called.
  */
 const activeDebouncedFormStates = new Set<
   DebouncedFunc<(...args: any[]) => any>
@@ -20,6 +21,8 @@ const activeDebouncedFormStates = new Set<
  * step, and the late write then lands after the undo.
  */
 export const flushPendingFormEdits = (): void => {
+  // Each pending write holds a snapshot of the whole form, so the most recent
+  // call must be written last.
   activeDebouncedFormStates.forEach((debouncedFn) => debouncedFn.flush());
 };
 
@@ -54,16 +57,23 @@ export const useDebouncedFormState = (
     ),
   ).current;
 
-  useEffect(() => {
+  const trackedFn = useRef((...args: any[]) => {
     if (flushBeforeUndoRedo) {
+      // Move this function to the end of the set, which keeps the set in call
+      // order for flushPendingFormEdits().
+      activeDebouncedFormStates.delete(debouncedFn);
       activeDebouncedFormStates.add(debouncedFn);
     }
+    debouncedFn(...args);
+  }).current;
+
+  useEffect(() => {
     return () => {
       activeDebouncedFormStates.delete(debouncedFn);
       // Cancel any pending debounced calls on unmount.
       debouncedFn.cancel();
     };
-  }, [debouncedFn, flushBeforeUndoRedo]);
+  }, [debouncedFn]);
 
-  return debouncedFn;
+  return trackedFn;
 };

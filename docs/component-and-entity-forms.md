@@ -292,7 +292,7 @@ enhancedOnChange()
 
 - **`usePageDataFormInputInfo`**: Gathers simpler page data retrieval info
 - **`useUndoRedoSync`**: Same undo/redo support as component form
-- **`useDebouncedFormState`**: Debounces the store write, with `flushBeforeUndoRedo` set. Undo and redo call `flushPendingFormEdits()` first, so text typed in the last 400 ms is written and then undone, instead of an earlier step. While Drupal AJAX runs, undo and redo wait for `drupalAjaxStop`.
+- **`useDebouncedFormState`**: Debounces the store write, with `flushBeforeUndoRedo` set. Undo and redo call `flushPendingFormEdits()` first, so text typed in the last 400 ms is written and then undone, instead of an earlier step. Pending writes are flushed in the order they were made. While Drupal AJAX runs, undo and redo wait for `drupalAjaxStop`.
 - **`useRespondToPageDataStoreUpdates`**: Watches for external pageData changes and syncs them to RHF
 
 ### On Change Flow
