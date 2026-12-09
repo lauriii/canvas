@@ -65,3 +65,11 @@ We will extend the available types over time and as we design more use cases. Cu
 - Extension UI in multiple places within the Canvas editor (e.g. sidebar, toolbar, panel) is not supported by this ADR.
 - APIs will be provided for browser and server-side actions.
 - UI registry will be provided for unified appearance.
+
+## Amendments
+
+### 2026-12-09: In-process globals and the style decorations exception
+
+Objects the Canvas UI puts on `drupalSettings.canvas`, such as the Redux store, the layout, component selection and navigation utilities, are internal. They are not part of the extensions API and may change without notice. They stay available only for extensions built before this API.
+
+`drupalSettings.canvas.styleExtensions` is the one allowed in-process extension point. A module's JavaScript, loaded in the editor's own window, may use it to add a header above a component's settings tabs, add a marker and an action to each style row, and receive the style changes made in the editor. This exception exists because these decorations render inside Canvas' Style tab, which an extension iframe cannot reach, and because they must update with each style change without a message round trip. The exception carries data and callbacks only: it does not expose Canvas' DOM, store or components. Any further in-process extension point needs its own amendment to this ADR.

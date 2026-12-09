@@ -9,7 +9,10 @@
  *
  * Exposed as `drupalSettings.canvas.styleExtensions`.
  *
- * @see docs/adr/0027-component-styles-on-the-core-style-api.md D15
+ * This is the one allowed in-process extension point. The other objects on
+ * `drupalSettings.canvas` are internal.
+ *
+ * @see docs/adr/0009-extensions-api-architecture.md
  */
 
 import { useSyncExternalStore } from 'react';
